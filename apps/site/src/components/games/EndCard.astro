@@ -20,9 +20,8 @@ const { t, next } = Astro.props;
     <p class="result" data-against></p>
     <div class="acts">
       <button type="button" class="go" data-again>{t.again}</button>
-      <button type="button" class="go quiet" data-dare>{t.dare}</button>
+      <button type="button" class="go quiet" data-share aria-haspopup="dialog">{t.share}</button>
     </div>
-    <p class="link" data-link hidden></p>
     {next && <p class="next"><a href={next.href}>{t.next.replace('{game}', next.name)}</a></p>}
   </div>
 </div>
@@ -65,8 +64,7 @@ const { t, next } = Astro.props;
     font-size: 0.9375rem;
   }
   .record[hidden],
-  .result:empty,
-  .link[hidden] {
+  .result:empty {
     display: none;
   }
   .result {
@@ -79,13 +77,6 @@ const { t, next } = Astro.props;
     gap: 0.6rem;
     margin-top: 0.6rem;
   }
-  .link {
-    margin-top: 0.35rem !important;
-    overflow-wrap: anywhere;
-    user-select: all;
-    font-size: 0.9375rem;
-  }
-
   .next a {
     display: inline-block;
     padding: 0.35rem 0.5rem;

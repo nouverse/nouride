@@ -25,7 +25,7 @@
  * @property {number} carried     Messages picked up and not delivered yet.
  * @property {number} delivered
  * @property {number} points      What the messages made. The metres come on top.
- * @property {string | null} hit  What ended it.
+ * @property {import('./level.mjs').Kind | null} hit  What ended it.
  * @property {number | null} fell  Where: it rolls on a little, and that is not ridden.
  * @property {Happening[]} happened  Since somebody last read and emptied it.
  */

@@ -93,5 +93,10 @@ export function createGame({ canvas, pictures, calm, speaker }) {
         won,
       };
     },
+    async picture(on, size) {
+      const { drawRun, ended } = await import('./picture.mjs');
+      drawRun(on, size, /** @type {import('./scene.mjs').Pictures} */ (pictures), ended(run, dark()));
+      return dark();
+    },
   };
 }

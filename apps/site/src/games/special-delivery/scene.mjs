@@ -42,13 +42,14 @@ export function createScene({ pen, view }, pictures, calm) {
     const { left, top } = view;
     const right = left + view.w;
     const stage = { left, top, w: view.w, h: 1 - top };
-    town.sky(dark, stage, { ...LIGHT, x: right - LIGHT.x });
+    town.sky(dark, stage, { ...LIGHT, x: right - LIGHT.x, ...view.light });
     town.pass(dark, distance, stage);
     town.both(dark, (paint) => {
       pen.fillStyle = paint.ground;
       pen.fillRect(left, 0, view.w, view.h + top + 2);
       pen.fillStyle = paint.edge;
       pen.fillRect(left, 0, view.w, 3);
+      if (view.light) return;
       pen.fillStyle = paint.mark;
       for (let x = left - ((((distance + left - MARKS.first) % MARKS.apart) + MARKS.apart) % MARKS.apart); x < right; x += MARKS.apart) brush.box(x, 28, 56, 6, 3);
     });

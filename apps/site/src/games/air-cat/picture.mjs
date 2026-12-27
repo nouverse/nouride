@@ -2,12 +2,13 @@
 /**
  * The game in a still picture: a run as it stands, on a canvas of any size, and a moment of a flight to show it by.
  *
- * @typedef {{ run: import('./rules.mjs').Run, dark: number, part: import('../shared/view.mjs').Part }} Shown  What is to be seen: a run, how dark it is, and the part of the sky that is in the picture whole.
+ * @typedef {{ run: import('./rules.mjs').Run, dark: number, part: import('../shared/view.mjs').Part, far?: number }} Shown  What is to be seen: a run, how dark it is, the part of the sky that is in the picture whole, and how much smaller the mainframe is for being further off.
  */
 
 import { stillView } from '../shared/view.mjs';
 import { dart } from './foes.mjs';
-import { newRun } from './rules.mjs';
+import { GROUND } from './level.mjs';
+import { WHEELS, newRun } from './rules.mjs';
 import { createScene } from './scene.mjs';
 import { launch } from './weapons.mjs';
 
@@ -17,10 +18,22 @@ import { launch } from './weapons.mjs';
  * @param {import('./scene.mjs').Pictures} pictures
  * @param {Shown} shown
  */
-export function drawRun(canvas, size, pictures, { run, dark, part }) {
-  const scene = createScene(stillView(canvas, size, part), pictures, true);
+export function drawRun(canvas, size, pictures, { run, dark, part, far }) {
+  const scene = createScene(stillView(canvas, size, part), pictures, true, far);
   scene.fit();
   scene.draw(run, 0, 0, 0, dark);
+}
+
+/** Where over the town the picture of a run is taken: with houses to either side of the cat, and no cloud before the sun. */
+const PLACE = 2500;
+
+/** After it ended: back on the ground under its parachute, or in front of the mainframe it put right. @param {import('./rules.mjs').Run} run @param {number} dark @returns {Shown} */
+export function ended(run, dark) {
+  const { boss } = run;
+  const alone = { ...run, distance: PLACE, foes: [], darts: [], shots: [], crates: [], blast: null };
+  if (run.mode !== 'won' || !boss) return { run: { ...alone, boss: null, cat: { ...run.cat, y: GROUND - WHEELS } }, dark, part: { left: run.cat.x - 80, top: GROUND - 140, wide: 160, tall: 140 } };
+  const cat = { ...run.cat, x: 150, y: GROUND - 58 };
+  return { run: { ...alone, boss: { ...boss, x: cat.x + 92, y: GROUND - 88 }, cat }, dark, far: 0.72, part: { left: cat.x - 56, top: GROUND - 166, wide: 224, tall: 166 } };
 }
 
 /** Letters on their way to bugs, a window and a server that threw something: what the game is about, in one look. @param {boolean} dark @returns {Shown} */

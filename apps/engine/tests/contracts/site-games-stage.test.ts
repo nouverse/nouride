@@ -12,7 +12,8 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
-import { PARTS, SITE, frontOf, openPage, read } from "./site-games/page.ts";
+import { eventually } from "../wait.ts";
+import { type El, PARTS, SITE, frontOf, openPage, read } from "./site-games/page.ts";
 
 const globals = borrowedGlobals();
 afterEach(() => globals.giveBack());
@@ -160,12 +161,21 @@ describe("the look of the stage", () => {
     expect(read("src/components/games/parts.css")).toMatch(/@media \(forced-colors: active\) \{\s*:where\(\.game\) \.go \{\s*border: 1px solid ButtonBorder;/);
   });
 
+  const markup = ["Stage", "Hud", "Start", "EndCard", "ShareSheet"].map((name) => /---\n[\s\S]*?\n---\n([\s\S]*?)(?:<script>|<style>|$)/.exec(read(`src/components/games/${name}.astro`))![1]!).join("\n");
+
   test("every part the script writes on or listens to is on the page, once", () => {
-    const markup = ["Stage", "Hud", "Start", "EndCard"].map((name) => /---\n[\s\S]*?\n---\n([\s\S]*?)(?:<script>|<style>|$)/.exec(read(`src/components/games/${name}.astro`))![1]!).join("\n");
-    const asked = [...new Set([...read("src/components/games/stage.mjs").matchAll(/part\('([\w-]+)'\)/g)].map((found) => found[1]!))];
+    const asked = [...new Set([...(read("src/components/games/stage.mjs") + read("src/components/games/share.mjs")).matchAll(/part\('([\w-]+)'\)/g)].map((found) => found[1]!))];
     expect(asked.length).toBeGreaterThan(8);
     for (const name of [...asked, ...PARTS]) expect([name, markup.match(new RegExp(` data-${name}(?=[\\s>=])`, "g"))?.length]).toEqual([name, 1]);
     expect(PARTS.filter((name) => !asked.includes(name))).toEqual([]);
+  });
+
+  test("a script that looks over its whole page takes none of them for its own", () => {
+    const own = new Set([...markup.matchAll(/ (data-[a-z-]+)/g)].map((found) => found[1]!));
+    const others = readdirSync(join(SITE, "src"), { recursive: true, encoding: "utf8" }).filter((file) => /\.(astro|mjs|ts)$/.test(file) && !/(^|\/)games\//.test(file));
+    const looked = others.flatMap((file) => [...read(`src/${file}`).matchAll(/(?:document\s*\.querySelector(?:All)?|event\.target\.closest)(?:<\w+>)?\((['"`])(.*?)\1\)/g)].flatMap((found) => [...found[2]!.matchAll(/\[(data-[a-z-]+)/g)].map((name) => `${file}: ${name[1]}`)));
+    expect(looked).toContain("components/Landing.astro: data-copy");
+    expect(looked.filter((one) => own.has(one.split(": ")[1]!))).toEqual([]);
   });
 });
 
@@ -254,14 +264,14 @@ describe("a game on its page", () => {
       at.wait(30);
       expect(at.state()).toBe("over");
     };
-    const sent: string[] = [];
-    Object.defineProperty(at.window.navigator as object, "clipboard", { configurable: true, value: { writeText: async (text: string) => void sent.push(text) } });
+    const sheet = at.part("sheet") as El & { close: () => void };
+    const shares = () => sheet.hasAttribute("open");
     // A finger that still jumps when the card comes up under it, let go on the game or on the card's own buttons.
-    for (const under of ["stage", "again", "dare"]) {
+    for (const under of ["stage", "again", "share"]) {
       const jump = at.press(at.part("stage"), "touch");
       over();
       jump.up(at.part(under));
-      expect([under, at.state(), sent]).toEqual([under, "over", []]);
+      expect([under, at.state(), shares()]).toEqual([under, "over", false]);
       at.part("again").click();
       expect([under, at.state()]).toEqual([under, "riding"]);
     }
@@ -270,8 +280,11 @@ describe("a game on its page", () => {
     at.press(at.part("stage"), "touch").swiped();
     at.press(at.document.querySelector("a")!, "touch").up();
     expect(at.state()).toBe("over");
-    at.press(at.part("dare"), "touch").up();
-    expect(sent).toHaveLength(1);
+    at.press(at.part("share"), "touch").up();
+    expect(shares()).toBe(true);
+    // No picture is made here: that has tests of its own.
+    await eventually(() => sheet.dataset.state === "failed");
+    sheet.close();
     at.press(at.part("again"), "touch").up();
     expect(at.state()).toBe("riding");
   });

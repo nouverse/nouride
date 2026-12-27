@@ -25,11 +25,23 @@ export const en = {
   again: 'Play again',
   next: 'Or try {game}',
   record: 'New best!',
-  dare: 'Dare a friend',
-  copied: 'Link copied',
   dared: 'Somebody scored {n}. Beat that.',
   beaten: 'You beat {n}!',
   stands: '{n} still stands.',
+  beat: 'Can you beat that?',
+  share: 'Share',
+  sheet: {
+    title: 'Share your score',
+    close: 'Close',
+    size: 'Size',
+    sizes: { story: 'Story', post: 'Post', square: 'Square' },
+    save: 'Download',
+    copy: 'Copy link',
+    copied: 'Link copied',
+    hint: 'The link dares a friend to beat {n}. A picture carries no link: in a Story, paste it into a link sticker.',
+    refused: 'This browser did not take the picture. Download it and share it from there.',
+    failed: 'The picture did not work out here. The link does:',
+  },
 };
 
 /** @type {GamesCopy} */
@@ -55,11 +67,23 @@ export const id = {
   again: 'Main lagi',
   next: 'Atau coba {game}',
   record: 'Rekor baru!',
-  dare: 'Tantang teman',
-  copied: 'Link disalin',
   dared: 'Ada yang dapat {n}. Berani lewati?',
   beaten: 'Kamu lewati {n}!',
   stands: '{n} belum terkejar.',
+  beat: 'Bisa lewati ini?',
+  share: 'Bagikan',
+  sheet: {
+    title: 'Bagikan skormu',
+    close: 'Tutup',
+    size: 'Ukuran',
+    sizes: { story: 'Story', post: 'Post', square: 'Kotak' },
+    save: 'Unduh',
+    copy: 'Salin link',
+    copied: 'Link disalin',
+    hint: 'Link-nya nantang teman buat lewati {n}. Gambar gak bawa link: di Story, tempel link-nya di stiker link.',
+    refused: 'Browser ini gak mau terima gambarnya. Unduh dulu, lalu bagikan dari situ.',
+    failed: 'Gambarnya gagal dibuat di sini. Link-nya tetap jalan:',
+  },
 };
 
 /** @param {string | undefined} locale @returns {GamesCopy} */

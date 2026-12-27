@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import sharp from "sharp";
 import { GAMES } from "../src/games/catalog.mjs";
+import { ADDRESS } from "../src/games/shared/share.mjs";
 import { DAY } from "../src/games/shared/town.mjs";
 import type { Size } from "../src/games/shared/view.mjs";
 import { FACES, pictureOf } from "./chrome.ts";
@@ -41,7 +42,7 @@ html, body { width: ${width}px; height: ${height}px; overflow: hidden; }
 ${css}
 </style></head><body>${body}</body></html>`;
 /** What a preview says. */
-const over = (name: string) => `<div class="over"><b>${name}</b><span>nouride.com/play</span></div>`;
+const over = (name: string) => `<div class="over"><b>${name}</b><span>${ADDRESS}</span></div>`;
 
 /** A page that is all scene, with whatever lies over it. The game's modules are asked for where they are, and its pictures, which the site's build gives an address each, by an address said here. */
 function pageOf(id: string, size: Size, dark: boolean, words = ""): string {

@@ -10,7 +10,7 @@
  * @typedef {import('../../games/shared/game.mjs').Given} Given
  * @typedef {import('../../games/shared/game.mjs').Words} Own
  * @typedef {import('../../i18n/games.mjs').GamesCopy} Copy
- * @typedef {Copy & Pick<Own, 'lines' | 'why' | 'dare'> & { name: string, dareText: string }} Words  What the script says: the page's words and the game's.
+ * @typedef {Copy & Pick<Own, 'lines' | 'why'> & { name: string, dareText: string }} Words  What the script says: the page's words and the game's.
  */
 
 import { listen } from '../../games/shared/input.mjs';
@@ -59,11 +59,13 @@ export async function openStage(root, createGame) {
   const game = createGame({ canvas: /** @type {HTMLCanvasElement} */ (root.querySelector('canvas')), pictures, calm, speaker });
   const dare = daredBy(location.hash);
 
+  /** The run that was finished last. */
+  let last = { score: 0, record: false, feat: '', link: '' };
   /** `coming`: seconds left for the page to be at the game, after a press on a card in the part of it there was. `over`: when the run ended. */
   const at = { coming: 0, over: 0 };
   let inView = true;
   /** How much of it is in the window, as the browser last said. */
-  let share = 1;
+  let shown = 1;
   const playing = () => root.dataset.state === 'riding';
 
   /** @param {'idle' | 'loading' | 'riding' | 'paused' | 'over'} state */
@@ -156,13 +158,13 @@ export async function openStage(root, createGame) {
   };
   /** It rests when too little of it is in the window, once the page had its time to bring it there. */
   const look = () => {
-    inView = at.coming > 0 || share >= IN_VIEW;
+    inView = at.coming > 0 || shown >= IN_VIEW;
     if (!inView) pause();
     tellPage();
   };
 
   const finish = () => {
-    const { why, line, numbers } = game.ending();
+    const { why, line, numbers, won } = game.ending();
     const score = game.tally().score ?? 0;
     const record = keepScore(key, score);
     const best = bestScore(key);
@@ -173,8 +175,7 @@ export async function openStage(root, createGame) {
     write(part('result'), result);
     write(part('against'), against);
     part('record').hidden = !record;
-    part('link').hidden = true;
-    write(part('dare'), words.dare);
+    last = { score, record, feat: won ? (words.why[why] ?? '') : '', link: dareLink(new URL(root.dataset.page ?? '/', location.href).href, score) };
     write(part('best-score'), best);
     part('top').hidden = false;
     write(part('live'), [`${words.score} ${score}.`, record ? words.record : `${words.best} ${best}.`, result, against].join(' ').trim());
@@ -182,24 +183,23 @@ export async function openStage(root, createGame) {
     if (root.contains(document.activeElement)) part('again').focus({ preventScroll: true });
   };
 
-  /** Hands the link over the way the device does: its own sheet on a phone, the clipboard elsewhere, and in plain sight where neither works. */
-  const dareFriend = async () => {
-    const score = game.tally().score ?? 0;
-    const url = dareLink(new URL(root.dataset.page ?? '/', location.href).href, score);
-    const text = say(words.dareText, { n: score });
-    if (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) {
-      try {
-        await navigator.share({ title: words.name, text, url });
-        return;
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return;
-      }
-    }
+  /** What fills the sheet a run is shared from, once it was fetched. @type {Promise<(finished: import('./share.mjs').Finished) => Promise<void>> | undefined} */
+  let filling;
+  /** The sheet is there with the press, and the picture on it when that is drawn. */
+  const shareRun = async () => {
+    /** @type {HTMLDialogElement} */
+    const sheet = part('sheet');
+    write(part('link'), last.link);
+    sheet.showModal();
+    // Its name has the focus first. The way out would have it otherwise, with a ring around it that is the loudest thing there.
+    part('sheet-title').focus();
     try {
-      await navigator.clipboard.writeText(`${text} ${url}`);
-      write(part('dare'), words.copied);
+      filling ??= import('./share.mjs').then(({ createSheet }) => createSheet(root, game.picture, words));
+      await (await filling)(last);
     } catch {
-      write(part('link'), url);
+      // Not fetched: the link needs nothing that is not here already.
+      filling = undefined;
+      sheet.dataset.state = 'failed';
       part('link').hidden = false;
     }
   };
@@ -210,7 +210,7 @@ export async function openStage(root, createGame) {
     stage,
     pause,
     seen(now) {
-      share = now;
+      shown = now;
       look();
     },
     laidOut(turned) {
@@ -233,7 +233,7 @@ export async function openStage(root, createGame) {
   };
   stage.addEventListener('click', meant(start));
   part('again').addEventListener('click', meant(start));
-  part('dare').addEventListener('click', meant(dareFriend));
+  part('share').addEventListener('click', meant(shareRun));
   part('resume').addEventListener('click', resume);
   part('pause').addEventListener('click', () => pause());
   const knob = part('sound');

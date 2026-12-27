@@ -18,6 +18,7 @@ import { gamesCopy } from '../../i18n/games.mjs';
 import Acts from './Acts.astro';
 import EndCard from './EndCard.astro';
 import Hud from './Hud.astro';
+import ShareSheet from './ShareSheet.astro';
 import Start from './Start.astro';
 
 interface Props {
@@ -37,8 +38,9 @@ const own = front.words[lang];
 const t = gamesCopy(locale);
 
 /** The words the script says, and no others. */
-const { score, best, play, failed, loading, record, beaten, stands, dare, dared, copied } = t;
-const words = { score, best, play, failed, loading, record, beaten, stands, dare, dared, copied, name, lines: own.lines, why: own.why, dareText: own.dare };
+const { score, best, play, failed, loading, record, beaten, stands, dared, beat } = t;
+const { copy, copied, hint } = t.sheet;
+const words = { score, best, play, failed, loading, record, beaten, stands, dared, beat, sheet: { copy, copied, hint }, name, lines: own.lines, why: own.why, dareText: own.dare };
 const files = Object.fromEntries(Object.entries(front.pictures).map(([key, picture]) => [key, picture.src]));
 const { wide, tall, longest } = front.view;
 const { picture, at } = front.waits;
@@ -74,6 +76,7 @@ const { picture, at } = front.waits;
     <button type="button" class="go" data-resume>{own.resume}</button>
   </div>
   <EndCard t={t} next={next && { name: next.name[lang], href: playPath(lang, next.id) }} />
+  <ShareSheet t={t} id={id} />
   <p class="only-read" aria-live="polite" data-live></p>
 </div>
 

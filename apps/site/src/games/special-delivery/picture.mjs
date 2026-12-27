@@ -7,7 +7,7 @@
 
 import { stillView } from '../shared/view.mjs';
 import { KINDS } from './level.mjs';
-import { NIGHTFALL } from './road.mjs';
+import { CAT, NIGHTFALL } from './road.mjs';
 import { newRun } from './rules.mjs';
 import { createScene } from './scene.mjs';
 
@@ -21,6 +21,26 @@ export function drawRun(canvas, size, pictures, { run, night, part }) {
   const scene = createScene(stillView(canvas, size, part), pictures, true);
   scene.fit();
   scene.draw(run, 0, 0, 0, night);
+}
+
+/** Where along the road the picture of a run is taken: between two poles. */
+const PLACE = 1840;
+/** What it ran into stands at its scooter's side, and ends this far from the cat's middle: off its face. */
+const BESIDE = 38;
+/** The cloud hangs lower than it does over the road: up there is the score. */
+const LOWER = 50;
+
+/**
+ * After it ended: the cat on the ground beside its scooter, and what it ran into. Nothing else that was around it: a
+ * message would hang over its face, or behind the score.
+ *
+ * @param {import('./rules.mjs').Run} run @param {number} night @returns {Shown}
+ */
+export function ended(run, night) {
+  const { hit } = run;
+  const things = hit ? [{ kind: hit, x: PLACE - BESIDE - KINDS[hit].w, y: hit === 'noSignal' ? LOWER : 0 }] : [];
+  // It is as late as it was, wherever the picture is taken.
+  return { run: { ...run, distance: PLACE, cat: { y: 0, vy: 0 }, things }, night: night + run.distance - PLACE, part: { left: CAT - 149, top: -127, wide: 282, tall: 127 } };
 }
 
 /** Over a cut cable, with messages in the air and a mailbox to come: what the game is about, in one look. @param {boolean} dark @returns {Shown} */

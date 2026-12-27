@@ -96,8 +96,9 @@ function createHaze() {
  * @param {View} on  Its `left` and `top` say where the field lies on the canvas.
  * @param {Pictures} pictures
  * @param {boolean} calm  No shaking and nothing that flickers: the reader asked for less motion.
+ * @param {number} [far]  How large the mainframe is beside the cat: a picture may have it further off.
  */
-export function createScene({ pen, view }, pictures, calm) {
+export function createScene({ pen, view }, pictures, calm, far = 1) {
   const brush = canvasBrush(pen);
   const town = createBackdrop(pen, [HILLS, TOWN, CLOUDS]);
   const haze = createHaze();
@@ -136,7 +137,7 @@ export function createScene({ pen, view }, pictures, calm) {
     pen.translate(0, GROUND);
     pen.scale(FAR, FAR);
     const stage = { left: view.left / FAR, top: (view.top - GROUND) / FAR, w: view.w / FAR, h: (GROUND - view.top) / FAR + 1 };
-    town.sky(dark, stage, { ...LIGHT, x: FIELD.w / FAR - LIGHT.x });
+    town.sky(dark, stage, view.light ? { ...LIGHT, x: view.light.x / FAR, y: (view.light.y - GROUND) / FAR } : { ...LIGHT, x: FIELD.w / FAR - LIGHT.x });
     town.pass(dark, distance, stage);
     const under = (view.top + view.h - GROUND) / FAR;
     if (under > 0) {
@@ -145,6 +146,7 @@ export function createScene({ pen, view }, pictures, calm) {
         pen.fillRect(stage.left, 0, stage.w, under + 2);
         pen.fillStyle = paint.edge;
         pen.fillRect(stage.left, 0, stage.w, 4);
+        if (view.light) return;
         pen.fillStyle = paint.mark;
         const from = DASHES.first - ((distance * DASHES.pace) % DASHES.apart);
         for (let x = from; x < stage.w; x += DASHES.apart) brush.box(stage.left + x, 34, 56, 6, 3);
@@ -204,7 +206,8 @@ export function createScene({ pen, view }, pictures, calm) {
   const drawBoss = (run, now) => {
     const { boss } = run;
     if (!boss) return;
-    const { units, middle, w, h } = FRAME;
+    const { middle, w, h } = FRAME;
+    const units = FRAME.units * far;
     const jolt = calm || boss.calm ? 0 : Math.sin(now * 23) * 0.8;
     pen.drawImage(pictures.mainframe, boss.calm ? w : 0, 0, w, h, boss.x - middle.x * units + jolt, boss.y - middle.y * units, w * units, h * units);
     if (boss.calm) return;

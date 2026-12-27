@@ -20,7 +20,7 @@
  * @property {Record<string, string>} acts    Of the buttons on the stage, by the name `act` takes.
  * @property {Record<string, string>} lines   What a run came to, by the name an ending gives: `{n}` are its numbers.
  * @property {Record<string, string>} why     What ended a run, by the name an ending gives.
- * @property {string} dare      What a shared score says to a friend, before the link: `{n}` is the score.
+ * @property {string} dare      What a score says to a friend, before the link: `{n}` is the score.
  *
  * @typedef {{ src: string, width: number, height: number }} Picture  As the build gives an imported picture.
  *
@@ -66,6 +66,7 @@
  * @property {() => State} state
  * @property {() => Record<string, number>} tally  `score`, and what its front counts beside it.
  * @property {() => Ending} ending
+ * @property {(canvas: HTMLCanvasElement, size: import('./view.mjs').Size) => Promise<number>} picture  The run that ended, as a still picture on a canvas of its own. Says how dark it is there, from 0 by day to 1 at night.
  */
 
 export {};

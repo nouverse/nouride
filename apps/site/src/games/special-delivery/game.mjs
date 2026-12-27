@@ -68,5 +68,10 @@ export function createGame({ canvas, pictures, calm, speaker }) {
       numbers: { n: run.delivered, m: metres(run) },
       won: false,
     }),
+    async picture(on, size) {
+      const { drawRun, ended } = await import('./picture.mjs');
+      drawRun(on, size, /** @type {import('./scene.mjs').Pictures} */ (pictures), ended(run, night));
+      return darkness(run.distance + night);
+    },
   };
 }

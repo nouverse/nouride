@@ -15,9 +15,12 @@ export const ROOT = join(import.meta.dir, "../../../../..");
 export const SITE = join(ROOT, "apps/site");
 export const read = (file: string): string => readFileSync(join(SITE, file), "utf8");
 
-/** The parts of the stage by their `data-` names, and which of them are buttons. */
-export const PARTS = "stage said total result against record link dare best-score top live again resume pause sound".split(" ");
-export const BUTTONS = ["again", "resume", "pause", "sound", "dare"];
+/** The parts of the stage by their `data-` names, those that stand in the sheet a run is shared from, and which of them all are something else than words. */
+const ON_STAGE = "stage said total result against record share best-score top live again resume pause sound".split(" ");
+const ON_SHEET = "sheet-title picture send save copy-link copy-says refused link hint told".split(" ");
+export const PARTS = [...ON_STAGE, "sheet", ...ON_SHEET];
+const TAGS: Record<string, string> = { again: "button", resume: "button", pause: "button", sound: "button", share: "button", send: "button", "copy-link": "button", save: "a", picture: "img" };
+const markup = (names: string[]) => names.map((name) => (name === "stage" ? '<div data-stage tabindex="-1"><canvas></canvas></div>' : `<${TAGS[name] ?? "p"} data-${name}${name === "sheet-title" ? ' tabindex="-1"' : ""}></${TAGS[name] ?? "p"}>`)).join("");
 
 /** As much of an element as is looked at or touched here. */
 export interface El {
@@ -77,8 +80,13 @@ async function told(id: string) {
   return { best: game.best, files: Object.fromEntries(pictures.map((name) => [name, `/${name}.webp`])), words: { ...en, name: game.name.en, lines: own.lines, why: own.why, dareText: own.dare } };
 }
 
-/** The page as far as a game needs one. What it borrows of `globalThis` the test gives back. */
-export async function openPage(globals: Borrowed, id: string) {
+/** A game as the stage is handed one, as much of it as is asked for here. */
+interface Played {
+  picture: (canvas: El, size: object) => Promise<number>;
+}
+
+/** The page as far as a game needs one. What it borrows of `globalThis` the test gives back. `change`: another answer of the game's, where a test wants one that takes long to come by. */
+export async function openPage(globals: Borrowed, id: string, change = (game: object) => game) {
   // The dashboard's tests have the one there is.
   const found = createRequire(join(ROOT, "apps/dashboard/package.json")).resolve("happy-dom");
   const dom = (await import(found)) as { Window: new (options: object) => Dom };
@@ -87,12 +95,13 @@ export async function openPage(globals: Borrowed, id: string) {
   const { best, files, words } = await told(id);
   const { counts, acts } = frontOf(id);
   const part = (name: string) => root.querySelector(`[data-${name}]`)!;
-  document.body.innerHTML = `<a href="#x">elsewhere</a><div data-game="${id}" data-state="idle" data-page="/en/play/${id}/" data-best="${best}">${PARTS.map((name) =>
-    name === "stage" ? '<div data-stage tabindex="-1"><canvas></canvas></div>' : BUTTONS.includes(name) ? `<button data-${name}></button>` : `<p data-${name}></p>`,
-  ).join("")}${[{ name: "score" }, ...counts].map(({ name }) => `<b data-count="${name}"></b>`).join("")}${acts.map(({ name, count }) => `<button data-act="${name}"><b data-count="${count}"></b></button>`).join("")}</div>`;
+  const { SIZES } = (await import(join(SITE, "src/games/shared/share.mjs"))) as { SIZES: Array<{ id: string }> };
+  const sizes = SIZES.map((size, i) => `<input type="radio" name="size" value="${size.id}"${i ? "" : " checked"}>`).join("");
+  document.body.innerHTML = `<a href="#x">elsewhere</a><div data-game="${id}" data-state="idle" data-page="/en/play/${id}/" data-best="${best}">${markup(ON_STAGE)}<dialog data-sheet data-state="drawing">${sizes}${markup(ON_SHEET)}</dialog>${[{ name: "score" }, ...counts].map(({ name }) => `<b data-count="${name}"></b>`).join("")}${acts.map(({ name, count }) => `<button data-act="${name}"><b data-count="${count}"></b></button>`).join("")}</div>`;
   const root = document.querySelector("[data-game]")!;
   Object.assign(root.dataset, { words: JSON.stringify(words), files: JSON.stringify(files) });
-  const pen: object = new Proxy({}, { get: (_, key) => (key === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  const knows: Record<string | symbol, unknown> = { createLinearGradient: () => ({ addColorStop() {} }), measureText: () => ({ width: 100, actualBoundingBoxAscent: 70 }) };
+  const pen: object = new Proxy(knows, { get: (_, key) => knows[key] ?? (() => {}), set: () => true });
   window.HTMLCanvasElement.prototype.getContext = () => pen;
 
   let now = 0;
@@ -128,8 +137,9 @@ export async function openPage(globals: Borrowed, id: string) {
     cancelAnimationFrame: (own: number) => void (frames = frames.filter(([one]) => one !== own)),
   });
   const { openStage } = (await import(join(SITE, "src/components/games/stage.mjs"))) as { openStage: (root: El, createGame: unknown) => Promise<{ start: () => void }> };
-  const { createGame } = (await import(join(SITE, `src/games/${id}/game.mjs`))) as { createGame: unknown };
-  const game = await openStage(root, createGame);
+  const { createGame } = (await import(join(SITE, `src/games/${id}/game.mjs`))) as { createGame: (given: object) => object };
+  let played = {} as Played;
+  const game = await openStage(root, (given: object) => (played = change(createGame(given)) as Played));
 
   /** A finger or a button of the mouse: down, up, and the click that comes of it unless the page was moved with it. */
   const press = (on: El, how = "mouse") => {
@@ -144,6 +154,7 @@ export async function openPage(globals: Borrowed, id: string) {
   };
   return {
     window, document, root, game, heard, part, dice, here, press, stands, brought,
+    played: () => played,
     /** The page was laid out again: a phone turned, or a window made wider. */
     laidOut: () => laid.forEach((tell) => tell()),
     state: () => root.dataset.state,
