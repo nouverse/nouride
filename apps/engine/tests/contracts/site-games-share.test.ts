@@ -317,6 +317,25 @@ describe("the picture of a finished run", () => {
     }
   });
 
+  test("has no antenna at an edge that lost its mast: the arms would hang in the air", async () => {
+    const [ride, { lost, won }] = [await ridden(), await flown()];
+    const walls = [DAY.wallA, DAY.wallB, DAY.wallC, DAY.wallD];
+    let whole = 0;
+    for (const [id, run] of [["special-delivery", ride], ["air-cat", lost], ["air-cat", won]] as const) {
+      const { ended } = await load<Still>(`games/${id}/picture.mjs`);
+      for (const size of SIZES) {
+        const seen = (await paintedOn(id, size, ended(run, 0))).all.filter(({ name, left, right }) => walls.includes(name) && right > 1 && left < size.width - 1);
+        // Nothing else of a wall's colour is as thin.
+        const arms = seen.filter(({ top, bottom }) => bottom - top < 24);
+        const masts = seen.filter(({ left, right }) => right - left < 24);
+        const loose = arms.filter((arm) => !masts.some((mast) => mast.name === arm.name && mast.left > arm.left && mast.right < arm.right));
+        expect([id, run.mode, size.id, loose.map(({ left, right }) => [Math.round(left), Math.round(right)])]).toEqual([id, run.mode, size.id, []]);
+        whole += masts.length;
+      }
+    }
+    expect(whole).toBeGreaterThan(3);
+  });
+
   test("is as dark as it is where the run ended, for what is written on it", async () => {
     for (const { id } of GAMES) {
       const at = await openPage(globals, id);

@@ -24,8 +24,8 @@ export function drawRun(canvas, size, pictures, { run, dark, part, far }) {
   scene.draw(run, 0, 0, 0, dark);
 }
 
-/** Where over the town the picture of a run is taken: with houses all along it, and nothing but sky behind the name and the score. */
-const PLACE = 135710;
+/** Where over the town the picture of a run is taken: with houses all along it, nothing but sky behind the name and the score, and no antenna cut from its mast by an edge. */
+const PLACE = 135760;
 
 /** After it ended: back on the ground under its parachute, or in front of the mainframe it put right. @param {import('./rules.mjs').Run} run @param {number} dark @returns {Shown} */
 export function ended(run, dark) {
