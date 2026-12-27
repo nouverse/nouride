@@ -35,14 +35,24 @@ const SHOWN_MS = 10 * 60_000;
 /** What a shell answers for a command it did not find. */
 const NOT_FOUND = 127;
 
+/** Why a job failed, as the page says it: what went wrong, and what to do about it. */
+export interface FailedWords {
+  plain: string;
+  todo: string;
+}
+
 /**
  * npm not found where Nouride looks. Not "no Node.js": with nvm it is there, in a folder only the person's shell knows,
  * and a person who had it was told to install it.
  */
-export function noNpm(cli: string, platform: string): string {
+export function noNpm(cli: string, platform: string): FailedWords {
   const how = platform === "darwin" ? 'Run "brew install node" in Terminal' : "Install Node.js for the whole server";
-  return `Nouride could not find npm, which ${cli} is installed with. It comes with Node.js. ${how}, then press Install again. Node.js from nvm is found by your own terminal only.`;
+  return { plain: `Nouride could not find npm, which ${cli} is installed with.`, todo: `It comes with Node.js. ${how}, then press Install again. Node.js from nvm is found by your own terminal only.` };
 }
+
+/** What to do about a failure whose reason only the installer's own lines hold, and about one that may not come twice. */
+const SEE_DETAILS = "Whoever runs this server can see why under Details.";
+const TRY_AGAIN = "Try again. If it stops again, whoever runs this server can see why under Details.";
 
 /** A version as npm names one: never a path, a URL or a tag that would install something else. */
 const VERSION = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
@@ -196,7 +206,7 @@ export class CliJobs {
     this.host.audit?.record({ action: auditOf(action), actor, details: { cli: cliId, stage: "started", ...extra } });
     void run(job).catch((err: unknown) => {
       if (action !== "install") this.host.updates.release(cliId);
-      this.fail(job, actor, { plain: `Something went wrong while ${DOING[action]}. Whoever runs this server can see why under Details.`, problem: err instanceof Error ? err.message : String(err) });
+      this.fail(job, actor, { plain: `Something went wrong while ${DOING[action]}.`, todo: TRY_AGAIN, problem: err instanceof Error ? err.message : String(err) });
     });
     return this.view(cliId)!;
   }
@@ -207,7 +217,7 @@ export class CliJobs {
     while ((await updates.hold(cli.id)) > 0) {
       if (this.clock.now() >= deadline) {
         updates.release(cli.id);
-        return this.fail(job, actor, { plain: `An agent on ${cli.name} kept working for ten minutes, so nothing was installed. Try again when it is done.`, problem: `a turn kept running in ${cli.name} for ten minutes: nothing was installed` });
+        return this.fail(job, actor, { plain: `An agent on ${cli.name} kept working for ten minutes, so nothing was installed.`, todo: "Try again when it is done.", problem: `a turn kept running in ${cli.name} for ten minutes: nothing was installed` });
       }
       await this.clock.pause(POLL_MS);
     }
@@ -217,14 +227,15 @@ export class CliJobs {
     if (!installed.shared || !installed.shared.ok) {
       updates.release(cli.id);
       return this.fail(job, actor, installed.shared
-        ? { plain: `${cli.name} ${to} is installed, but not every agent can use it yet. Whoever runs this server can see why under Details.`, problem: `${pkg}@${to} is installed, but not every agent can run it yet: ${installed.shared.problem}` }
-        : { plain: `The update did not finish. ${cli.name}'s agents go on with the version they had.`, problem: `installing ${pkg}@${to} did not finish (exit ${installed.exitCode ?? "killed"})` });
+        ? { plain: `${cli.name} ${to} is installed, but not every agent can use it yet.`, todo: SEE_DETAILS, problem: `${pkg}@${to} is installed, but not every agent can run it yet: ${installed.shared.problem}` }
+        : { plain: `The update did not finish. ${cli.name}'s agents go on with the version they had.`, todo: TRY_AGAIN, problem: `installing ${pkg}@${to} did not finish (exit ${installed.exitCode ?? "killed"})` });
     }
     job.view.phase = "checking";
     const checked = await updates.check(cli.id, agents());
     if (!checked.passed) {
       return this.fail(job, actor, {
-        plain: checked.before ? `${cli.name} ${to} does not work with this Nouride, so its agents cannot answer. Go back to ${checked.before}.` : `${cli.name} ${to} does not work with this Nouride, so its agents cannot answer until it is updated again.`,
+        plain: `${cli.name} ${to} does not work with this Nouride, so its agents cannot answer.`,
+        todo: checked.before ? `${checked.before} worked here. Go back to it for now.` : "Update it again once a newer version is out.",
         problem: checked.problem ?? `${cli.name} ${to} did not pass Nouride's check`,
         ...(checked.before ? { wayBack: checked.before } : {}),
       });
@@ -241,13 +252,13 @@ export class CliJobs {
     // 127 is a command that was not found, and the command here is Nouride's own: npm, which Node.js brings. On a
     // machine with none, the first thing a person with no API key pressed was "did not finish", with no word of why.
     const noNode = !row.script && ran.exitCode === NOT_FOUND;
-    const plain = noNode ? noNpm(row.name, runningPlatform().platform) : "The install did not finish. Nothing was set up for the agents.";
-    if (!ran.shared) return this.fail(job, actor, { plain, problem: `${row.name}'s installer did not finish (exit ${ran.exitCode ?? "killed"})` });
-    if (!ran.shared.ok) return this.fail(job, actor, { plain: `${row.name} is installed, but not every agent can use it yet. Whoever runs this server can see why under Details.`, problem: `${row.name} is installed, but not every agent can run it yet: ${ran.shared.problem}` });
+    const words = noNode ? noNpm(row.name, runningPlatform().platform) : { plain: "The install did not finish. Nothing was set up for the agents.", todo: TRY_AGAIN };
+    if (!ran.shared) return this.fail(job, actor, { ...words, problem: `${row.name}'s installer did not finish (exit ${ran.exitCode ?? "killed"})` });
+    if (!ran.shared.ok) return this.fail(job, actor, { plain: `${row.name} is installed, but not every agent can use it yet.`, todo: SEE_DETAILS, problem: `${row.name} is installed, but not every agent can run it yet: ${ran.shared.problem}` });
     job.view.phase = "checking";
     const after = (await this.host.scan(true)).find((cli) => cli.id === row.id);
     if (after?.installed) this.host.there?.(row.id, true);
-    if (!after?.installed) return this.fail(job, actor, { plain: `The install finished, but ${row.name} does not start where the agents run it. Whoever runs this server can see why under Details.`, problem: `${row.name}'s installer finished, but \`${row.command}\` does not run where the agents run it` });
+    if (!after?.installed) return this.fail(job, actor, { plain: `The install finished, but ${row.name} does not start where the agents run it.`, todo: SEE_DETAILS, problem: `${row.name}'s installer finished, but \`${row.command}\` does not run where the agents run it` });
     this.finish(job, actor, after.version);
   }
 
@@ -257,7 +268,7 @@ export class CliJobs {
     while ((await updates.hold(row.id, true)) > 0) {
       if (this.clock.now() >= deadline) {
         updates.release(row.id);
-        return this.fail(job, actor, { plain: `An agent on ${row.name} kept working for ten minutes, so nothing was removed. Try again when it is done.`, problem: `a turn kept running in ${row.name} for ten minutes` });
+        return this.fail(job, actor, { plain: `An agent on ${row.name} kept working for ten minutes, so nothing was removed.`, todo: "Try again when it is done.", problem: `a turn kept running in ${row.name} for ten minutes` });
       }
       await this.clock.pause(POLL_MS);
     }
@@ -267,11 +278,11 @@ export class CliJobs {
     job.flush();
     // Let go whatever came of it: what is left answers as a CLI that is there or one that is not, never as one held.
     updates.release(row.id);
-    if (ran.exitCode !== 0) return this.fail(job, actor, { plain: `${row.name} could not be removed. Whoever runs this server can see why under Details.`, problem: `removing ${row.name} did not finish (exit ${ran.exitCode ?? "killed"})` });
+    if (ran.exitCode !== 0) return this.fail(job, actor, { plain: `${row.name} could not be removed.`, todo: TRY_AGAIN, problem: `removing ${row.name} did not finish (exit ${ran.exitCode ?? "killed"})` });
     job.view.phase = "checking";
     const after = (await this.host.scan(true)).find((cli) => cli.id === row.id);
     // Still found: a second copy further down the agents' PATH, which Nouride did not put there and does not touch.
-    if (after?.installed) return this.fail(job, actor, { plain: `Nouride removed its own copy of ${row.name}, but this server has another one, so it is still set up. Whoever runs this server can remove that one.`, problem: `\`${row.command}\` still runs after the uninstall: another copy is on the agents' PATH, outside the install's own folders` });
+    if (after?.installed) return this.fail(job, actor, { plain: `Nouride removed its own copy of ${row.name}, but this server has another one, so it is still set up.`, todo: "Whoever runs this server can remove that one.", problem: `\`${row.command}\` still runs after the uninstall: another copy is on the agents' PATH, outside the install's own folders` });
     this.host.there?.(row.id, false);
     this.finish(job, actor, undefined);
   }
@@ -286,7 +297,7 @@ export class CliJobs {
     this.record(job, actor);
   }
 
-  private fail(job: Job, actor: string, why: { plain: string; problem: string; wayBack?: string }): void {
+  private fail(job: Job, actor: string, why: FailedWords & { problem: string; wayBack?: string }): void {
     job.flush();
     Object.assign(job.view, { phase: "failed", endedAt: this.clock.now(), ...why });
     log.warn("a coding CLI's install or update failed", { cli: job.view.cli, action: job.view.action, problem: why.problem });

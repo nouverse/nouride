@@ -7,17 +7,18 @@
  * An update stops that CLI's agents for a minute or two, so it asks once and says so; an uninstall stops them until it
  * is installed again, so it asks and names them; an install asks nothing. While it runs, the step in plain words and the
  * buttons held. When it ends, the CLIs, their accounts and the agent's CLI are asked again, and the card says how it
- * went: done, or why not, with the way back where there is one.
+ * went: done, or in a red box what went wrong and what to do, with the button that does it (`JobFailed`).
  *
  * What the installer printed is not drawn here: it goes inside the card's one Details (`CliJobLog`). An update that had
  * just run left a second Details under the first, two rows of the same word.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { CheckCircle2, Download, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import type { CliJobView } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
+import { cn } from "@/commons/lib/utils";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { Spinner } from "@/commons/components/ui/Spinner";
@@ -44,8 +45,16 @@ export function useCliJob(cli: string, enabled = true): CliJobView | null {
   return job.data?.job ?? null;
 }
 
+type Step = Pick<CliJobView, "action" | "phase">;
+
+/** The step a job starts with, said from the press on: the daemon's answer, which names the job, is a moment away. */
+function firstStep(pressed: CliOffer | "uninstall"): Step {
+  if (pressed === "uninstall") return { action: "uninstall", phase: "waiting" };
+  return pressed.kind === "install" ? { action: "install", phase: "installing" } : { action: "update", phase: "waiting" };
+}
+
 /** The step a running job is at, in plain words. */
-function jobStep(name: string, job: CliJobView): string {
+function jobStep(name: string, job: Step): string {
   if (job.phase === "waiting") return `Waiting for ${name}'s agents to finish what they are doing.`;
   if (job.action === "uninstall") return job.phase === "removing" ? `Removing ${name} from this server.` : `Checking that ${name} is gone.`;
   const update = job.action === "update";
@@ -82,6 +91,27 @@ export function uninstallQuestion(name: string, uninstall: CliUninstall): string
   return `${who} If ${one ? "it is" : "one is"} in the middle of something, that is finished first.${kept}`;
 }
 
+/**
+ * A job that failed: the red box a step that did not go has everywhere here, with what went wrong, what to do about it
+ * and the button that does it. Amber is for what still works. This was one small amber line under the CLI's name, and a
+ * person with that line on the screen wrote that there was no error message.
+ */
+function JobFailed({ job, children }: { job: CliJobView; children: ReactNode }) {
+  return (
+    <div className="alert alert-error flex items-start gap-2.5 rounded-xl border border-error/30 bg-error/10 p-3.5" data-cli-failed={job.action}>
+      <TriangleAlert size={17} className="mt-0.5 shrink-0 text-error" aria-hidden="true" />
+      <div className="min-w-0 flex-1 space-y-3">
+        {/* Read out as it appears: its words, without the button under them. */}
+        <div role="alert" className="space-y-1 text-sm break-words">
+          <p className="font-semibold text-error">{job.plain}</p>
+          <p className="text-base-content/80">{job.todo}</p>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 interface Props {
   cli: string;
   name: string;
@@ -115,6 +145,14 @@ export function CliJob({ cli, name, offer, shows, signedIn = false, uninstall }:
     was.current = busy;
   }, [busy, queryClient]);
 
+  const failed = now?.phase === "failed" ? now : null;
+  // The job before is over from the press on, on all of the card: its box, its row's glance and what it printed. The
+  // daemon looks at what is installed before it answers, and a refusal is then what there is to say.
+  const begin = (chosen: CliOffer | "uninstall") => {
+    queryClient.setQueryData(key, { job: null });
+    start.mutate(chosen);
+  };
+
   // A failed update with a version that passed before: that is what is offered, whatever the page offered.
   const shown = now?.phase === "failed" && now.wayBack ? ({ kind: "back", version: now.wayBack } as const) : offer;
   const press = async (chosen: CliOffer) => {
@@ -127,41 +165,45 @@ export function CliJob({ cli, name, offer, shows, signedIn = false, uninstall }:
       });
       if (!yes) return;
     }
-    start.mutate(chosen);
+    begin(chosen);
   };
   const remove = async (asked: CliUninstall) => {
-    if (await ask({ title: `Uninstall ${name}?`, body: uninstallQuestion(name, asked), confirmLabel: "Uninstall", danger: true })) start.mutate("uninstall");
+    if (await ask({ title: `Uninstall ${name}?`, body: uninstallQuestion(name, asked), confirmLabel: "Uninstall", danger: true })) begin("uninstall");
   };
 
   if (!shown && !now && !uninstall) return null;
+  const step = start.isPending ? firstStep(start.variables) : now && busy ? now : null;
+  const held = busy || start.isPending;
+  const put = shown ? (
+    <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl by-finger:min-h-11" disabled={held} onClick={() => void press(shown)}>
+      {shown.kind === "back" ? <RotateCcw size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />} {label(shown)}
+    </button>
+  ) : null;
+  const takeOff = uninstall ? (
+    <button type="button" className={cn("btn btn-ghost btn-sm gap-1.5 rounded-xl hover:bg-error/10 by-finger:min-h-11", failed?.action === "uninstall" ? "border border-error/35 text-error" : "text-base-content/70 hover:text-error sm:ml-auto")} disabled={held} onClick={() => void remove(uninstall)}>
+      <Trash2 size={14} aria-hidden="true" /> Uninstall
+    </button>
+  ) : null;
+  // What a failure's box holds is what tries that again; anything else there is to press stays under it.
+  const [again, other] = failed?.action === "uninstall" ? [takeOff, put] : [put, takeOff];
   return (
     <div className="space-y-2" data-cli-job={now?.phase ?? "none"}>
-      {now && busy ? (
+      {step ? (
         <p className="flex items-center gap-2 text-xs text-base-content/75" role="status">
-          <Spinner /> {jobStep(name, now)}
+          <Spinner /> {jobStep(name, step)}
         </p>
       ) : now?.phase === "done" && now.changed ? (
         <p className="text-success flex items-center gap-1.5 text-xs" role="status">
           <CheckCircle2 size={14} className="shrink-0" aria-hidden="true" /> {doneWords(name, now, shows, signedIn)}
         </p>
-      ) : now?.phase === "failed" ? (
-        <p className="text-warning flex items-center gap-1.5 text-xs" role="alert">
-          <TriangleAlert size={14} className="shrink-0" aria-hidden="true" /> {now.plain}
-        </p>
+      ) : failed ? (
+        <JobFailed job={failed}>{again}</JobFailed>
       ) : null}
-      {shown || uninstall ? (
+      {(failed ? other : (put ?? takeOff)) ? (
         // One row for what can be pressed: what puts a version on it at the start, what takes the CLI off at the end.
         <div className="flex flex-wrap items-center gap-2">
-          {shown ? (
-            <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" disabled={busy || start.isPending} onClick={() => void press(shown)}>
-              {shown.kind === "back" ? <RotateCcw size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />} {label(shown)}
-            </button>
-          ) : null}
-          {uninstall ? (
-            <button type="button" className="btn btn-ghost btn-sm gap-1.5 rounded-xl text-base-content/70 hover:bg-error/10 hover:text-error sm:ml-auto" disabled={busy || start.isPending} onClick={() => void remove(uninstall)}>
-              <Trash2 size={14} aria-hidden="true" /> Uninstall
-            </button>
-          ) : null}
+          {failed ? null : again}
+          {other}
         </div>
       ) : null}
       <ErrorNote error={start.error} />

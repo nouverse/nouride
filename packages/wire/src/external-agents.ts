@@ -254,8 +254,9 @@ export interface CliJobView {
   endedAt?: number;
   /** Done: the version there now, where it was read. */
   version?: string;
-  /** Failed: why, in plain words for the page and in the installer's or the check's own. */
+  /** Failed: what went wrong and what to do about it, in plain words for the page, and why in the installer's or the check's own. */
   plain?: string;
+  todo?: string;
   problem?: string;
   /** Failed with a version that passed before: the way back. */
   wayBack?: string;

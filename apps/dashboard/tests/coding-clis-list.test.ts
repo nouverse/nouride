@@ -177,7 +177,7 @@ describe("what a closed row says at a glance", () => {
   });
 
   test("a job that runs, or one that did not finish, is said first", async () => {
-    const { host } = await mount([CLAUDE, GROK], { jobs: { "claude-code": [job({ phase: "waiting" })], grok: [job({ cli: "grok", action: "install", phase: "failed", plain: "The install did not finish. Nothing was set up for the agents.", problem: "exit 1" })] } });
+    const { host } = await mount([CLAUDE, GROK], { jobs: { "claude-code": [job({ phase: "waiting" })], grok: [job({ cli: "grok", action: "install", phase: "failed", plain: "The install did not finish. Nothing was set up for the agents.", todo: "Try again.", problem: "exit 1" })] } });
     await eventually(() => glance(host, "claude-code")[0] === "Updating" && glance(host, "grok")[0] === "The install did not finish", 3_000, "the jobs on their rows");
     expect(glance(host, "grok")).toEqual(["The install did not finish", "Not set up"]);
   });
@@ -231,7 +231,7 @@ describe("one Details a CLI", () => {
   });
 
   test("a job that failed opens it by itself: the sentence above points there", async () => {
-    const failed = job({ phase: "failed", plain: "The update did not finish. Claude Code's agents go on with the version they had.", problem: "installing @agentclientprotocol/claude-agent-acp@0.114.0 did not finish (exit 1)", output: ["npm ERR! network"], lines: 1 });
+    const failed = job({ phase: "failed", plain: "The update did not finish. Claude Code's agents go on with the version they had.", todo: "Try again.", problem: "installing @agentclientprotocol/claude-agent-acp@0.114.0 did not finish (exit 1)", output: ["npm ERR! network"], lines: 1 });
     const { host } = await mount([CLAUDE], { open: "claude-code", jobs: { "claude-code": [failed] } });
     await eventually(() => said(inside(host, "claude-code")).includes("The update did not finish."), 3_000, "the failure");
     expect(details(host, "claude-code").length).toBe(1);
@@ -240,7 +240,7 @@ describe("one Details a CLI", () => {
   });
 
   test("an install that failed, on a CLI that is not set up: its one Details opens too, the install command and the installer's lines in it", async () => {
-    const failed = job({ cli: "grok", action: "install", phase: "failed", plain: "The install did not finish. Nothing was set up for the agents.", problem: "Grok Build's installer did not finish (exit 1)", output: ["curl: (6) could not resolve host"], lines: 1 });
+    const failed = job({ cli: "grok", action: "install", phase: "failed", plain: "The install did not finish. Nothing was set up for the agents.", todo: "Try again.", problem: "Grok Build's installer did not finish (exit 1)", output: ["curl: (6) could not resolve host"], lines: 1 });
     const { host } = await mount([GROK], { open: "grok", jobs: { grok: [failed] } });
     await eventually(() => said(inside(host, "grok")).includes("The install did not finish."), 3_000, "the failure");
     expect(details(host, "grok").length).toBe(1);

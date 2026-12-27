@@ -302,7 +302,7 @@ function CliGlance({ cli, job, signing }: { cli: CliAccountsView; job: ReturnTyp
   return (
     <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs" data-cli-glance>
       {running ? (
-        <span className={cn("flex items-center gap-1.5", running.failed ? "text-warning" : "text-base-content/75")} data-glance="job">
+        <span className={cn("flex items-center gap-1.5", running.failed ? "text-error" : "text-base-content/75")} data-glance="job">
           {running.failed ? <TriangleAlert size={13} aria-hidden="true" /> : <Spinner />} {running.words}
         </span>
       ) : null}
