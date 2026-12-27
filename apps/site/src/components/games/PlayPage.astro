@@ -38,6 +38,11 @@ const after = at.slice(`/${locale}/`.length);
 </div>
 </Site>
 
+<script>
+  // The score a link dares its reader to beat goes along to the other language.
+  document.querySelector<HTMLAnchorElement>('header [hreflang]')!.hash = location.hash;
+</script>
+
 <style>
   .page {
     --m: clamp(1rem, 2.4vw, 2.25rem);

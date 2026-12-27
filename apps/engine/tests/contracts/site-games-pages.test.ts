@@ -142,3 +142,17 @@ describe("a dare sent when the list's address was the first game's", () => {
     expect(page.went).toEqual(["/en/play/special-delivery/#beat=55"]);
   });
 });
+
+describe("a dare in another language", () => {
+  test("a reader who changes the language of a game's page keeps the dare that came with it", () => {
+    const script = /<script>([\s\S]*?)<\/script>/.exec(read("src/components/games/PlayPage.astro"))?.[1] ?? "";
+    for (const hash of ["#beat=1234", ""]) {
+      const other = { hash: "" };
+      const found: string[] = [];
+      new Function("document", "location", ts.transpile(script))({ querySelector: (what: string) => (found.push(what), other) }, { hash });
+      expect([other.hash, found]).toEqual([hash, ["header [hreflang]"]]);
+    }
+    // One link there leads to the other language, and it is that one.
+    expect(read("src/components/games/PlayPage.astro").match(/hreflang=/g)).toHaveLength(1);
+  });
+});
