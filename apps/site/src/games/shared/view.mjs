@@ -4,10 +4,12 @@
  * of `wide` by `tall`; one of another shape shows more of the world, and never less.
  *
  * @typedef {{ wide: number, tall: number }} Least  In the game's units.
- * @typedef {{ width: number, height: number, zoom?: number }} Size  Of a still picture, in pixels. `zoom`: how near it is, for one that leaves room for words; 1 as the game has it. From farther off, what it showed is in its middle.
+ * @typedef {Least & { left: number, top: number }} Part  Of a game's world: how large, and where it begins.
+ * @typedef {{ x: number, y: number, w: number, h: number }} Box
+ * @typedef {{ width: number, height: number, box?: Box }} Size  Of a still picture, in pixels. `box`: where in it the part that is to be seen stands, for a picture that has words beside it; all of it where none is said.
  * @typedef {object} View
  * @property {CanvasRenderingContext2D} pen
- * @property {{ left: number, w: number, h: number, k: number, scale: number }} view  Where in the world its left edge is, how much it shows, in units; the canvas's own pixels to a unit; and the page's.
+ * @property {{ left: number, top: number, w: number, h: number, k: number, scale: number }} view  Where in the world its upper left corner is, which a game says for its own stage; how much it shows, in units; the canvas's own pixels to a unit; and the page's.
  * @property {() => void} fit      The canvas has another size.
  * @property {() => boolean} blur  Draws less sharply: this device is not keeping up. Says whether there was anything left to give.
  */
@@ -18,10 +20,13 @@ const SHARPEST = 2;
 /** @param {HTMLCanvasElement} canvas */
 const penOf = (canvas) => /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { alpha: false }));
 
+/** Something drawn ahead, on a canvas that is on no page: its pen. What was drawn is `pen.canvas`. @param {number} width @param {number} height */
+export const sheet = (width, height) => /** @type {CanvasRenderingContext2D} */ (Object.assign(document.createElement('canvas'), { width: Math.ceil(width), height: Math.ceil(height) }).getContext('2d'));
+
 /** The canvas on the page, as large as its box is. @param {HTMLCanvasElement} canvas @param {Least} least @returns {View} */
 export function createView(canvas, { wide, tall }) {
   let sharp = Math.min(SHARPEST, window.devicePixelRatio || 1);
-  const view = { left: 0, w: 0, h: 0, k: 1, scale: 1 };
+  const view = { left: 0, top: 0, w: 0, h: 0, k: 1, scale: 1 };
 
   const fit = () => {
     const { clientWidth, clientHeight } = canvas;
@@ -44,10 +49,10 @@ export function createView(canvas, { wide, tall }) {
   };
 }
 
-/** A picture of so many pixels, on a canvas that is on no page. @param {HTMLCanvasElement} canvas @param {Size} size @param {Least & { left?: number }} least  `left`: where in the world it begins. @returns {View} */
-export function stillView(canvas, { width, height, zoom = 1 }, { wide, tall, left = 0 }) {
+/** A picture of so many pixels, on a canvas that is on no page: a part of the world whole, as large as its box holds it and in the middle of that, and more of the world around it. @param {HTMLCanvasElement} canvas @param {Size} size @param {Part} part @returns {View} */
+export function stillView(canvas, { width, height, box = { x: 0, y: 0, w: width, h: height } }, { wide, tall, left, top }) {
   Object.assign(canvas, { width, height });
-  const near = Math.min(width / wide, height / tall);
-  const k = near * zoom;
-  return { pen: penOf(canvas), view: { left: left - (width / k - width / near) / 2, w: width / k, h: height / k, k, scale: k }, fit() {}, blur: () => false };
+  const k = Math.min(box.w / wide, box.h / tall);
+  const view = { left: left - (box.x + (box.w - wide * k) / 2) / k, top: top - (box.y + (box.h - tall * k) / 2) / k, w: width / k, h: height / k, k, scale: k };
+  return { pen: penOf(canvas), view, fit() {}, blur: () => false };
 }

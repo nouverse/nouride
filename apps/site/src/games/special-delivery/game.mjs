@@ -2,20 +2,22 @@
 /** Special Delivery as the stage plays it (`shared/game.mjs`): a run, what is seen of it and what is heard. */
 
 import { createView } from '../shared/view.mjs';
-import { NIGHTFALL, TALL, WIDE } from './road.mjs';
+import { DEEP, NIGHTFALL, TALL, WIDE } from './road.mjs';
 import { FASTEST, SLOWEST, STEP, darkness, metres, newRun, press, release, scoreOf, step } from './rules.mjs';
 import { createScene } from './scene.mjs';
 import { createSounds } from './sounds.mjs';
 
 /** @param {import('../shared/game.mjs').Given} given @returns {import('../shared/game.mjs').Game} */
 export function createGame({ canvas, pictures, calm, speaker }) {
-  const view = createView(canvas, { wide: WIDE, tall: TALL });
-  const scene = createScene(view, /** @type {import('./scene.mjs').Pictures} */ (pictures), calm);
+  const on = createView(canvas, { wide: WIDE, tall: TALL });
+  const scene = createScene(on, /** @type {import('./scene.mjs').Pictures} */ (pictures), calm);
   const sounds = createSounds(speaker);
   let run = newRun(1);
   let night = 0;
   const fit = () => {
-    view.fit();
+    on.fit();
+    // The road is at the stage's foot, and the sky has the rest.
+    on.view.top = DEEP - on.view.h;
     scene.fit();
   };
 
@@ -38,7 +40,7 @@ export function createGame({ canvas, pictures, calm, speaker }) {
     draw: (now) => scene.draw(run, 0, 0, now / 1000, night),
     fit,
     blur() {
-      const softer = view.blur();
+      const softer = on.blur();
       if (softer) fit();
       return softer;
     },

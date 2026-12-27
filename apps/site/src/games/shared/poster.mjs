@@ -31,8 +31,9 @@ export function painted({ length, paint }, longest, night = false) {
 /** The stars alone: they are the hills' strip by night, and nothing else of it is another by night but its colours. @param {number} longest */
 export const stars = (longest) => `<g class="play-stars">${painted(HILLS, longest, true).slice(0, -painted(HILLS, longest).length)}</g>`;
 
-/** A layer that stands as the canvas does: the view whole, more where there is room, held to one side and one end. @param {View} view @param {'xMinYMin' | 'xMinYMax' | 'xMidYMin' | 'xMidYMax' | 'xMaxYMin' | 'xMaxYMax'} held @param {string} inside */
-export const layer = ({ left, top, wide, tall }, held, inside) => `<svg viewBox="${left} ${top} ${wide} ${tall}" preserveAspectRatio="${held} meet" aria-hidden="true">${inside}</svg>`;
+/** A layer that stands as the canvas does: the view whole, more where there is room, held to one side and one end. @param {View} view @param {'xMinYMin' | 'xMinYMax' | 'xMidYMin' | 'xMidYMax' | 'xMaxYMin' | 'xMaxYMax'} held @param {string} inside @param {string} [lower]  By how much, in CSS, where the game's world does not begin at the stage's edge. */
+export const layer = ({ left, top, wide, tall }, held, inside, lower) =>
+  `<svg viewBox="${left} ${top} ${wide} ${tall}" preserveAspectRatio="${held} meet"${lower ? ` style="top:${lower};overflow:visible"` : ''} aria-hidden="true">${inside}</svg>`;
 
 /** The sky, and the sun or the moon in it. @param {{ x: number, y: number, r: number }} light */
 export const sky = (light) =>

@@ -11,13 +11,14 @@
  * @param {object} how
  * @param {HTMLElement} how.root   The game on its page: its keys are heard here.
  * @param {HTMLElement} how.stage  What is drawn on: its fingers are felt here.
+ * @param {readonly HTMLElement[]} how.buttons  On the stage, each with what it does (`data-act`): for a thumb, beside the finger that is on the stage already.
  * @param {() => boolean} how.playing
  * @param {Readonly<Record<string, string>>} how.keys  What a key does, by its place on the keyboard.
  * @param {(name: string, on: boolean) => void} how.act
  * @param {(what: Touch, spot: Spot) => void} how.point
  * @param {() => void} how.pause   Escape and P.
  */
-export function listen({ root, stage, playing, keys, act, point, pause }) {
+export function listen({ root, stage, buttons, playing, keys, act, point, pause }) {
   /** The game's keys that are still down. When a card comes meanwhile its button has the focus, and a key coming up there would press it. @type {Set<string>} */
   const held = new Set();
 
@@ -62,5 +63,21 @@ export function listen({ root, stage, playing, keys, act, point, pause }) {
   });
   for (const end of /** @type {const} */ (['pointerup', 'pointercancel'])) window.addEventListener(end, (event) => point('up', spotOf(event)));
   // A long press is a part of the game, not a menu.
-  stage.addEventListener('contextmenu', (event) => playing() && event.preventDefault());
+  for (const el of [stage, ...buttons]) el.addEventListener('contextmenu', (event) => playing() && event.preventDefault());
+
+  for (const button of buttons) {
+    const name = button.dataset.act ?? '';
+    // As the thumb comes down: a click would come when it is gone again.
+    button.addEventListener('pointerdown', (event) => {
+      if (event.button === 0 && playing()) act(name, true);
+    });
+    for (const end of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(end, () => act(name, false));
+    // From a keyboard, or read out: there is no more than the click.
+    button.addEventListener('click', (event) => {
+      if (!event.detail && playing()) {
+        act(name, true);
+        act(name, false);
+      } else if (playing()) stage.focus({ preventScroll: true });
+    });
+  }
 }

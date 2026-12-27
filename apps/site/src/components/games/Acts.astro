@@ -1,0 +1,77 @@
+---
+/** What a thumb does during a run beside steering: a button for each, in the corner the other hand is at, with how many are left. */
+
+import type { Front } from '../../games/shared/game.mjs';
+import Icon from './Icon.astro';
+
+interface Props {
+  acts: Front['acts'];
+  /** What each of them is called. */
+  names: Record<string, string>;
+}
+
+const { acts, names } = Astro.props;
+---
+
+{acts.length > 0 && (
+  <div class="deeds">
+    {acts.map(({ name, icon, count, key }) => (
+      <button type="button" class="knob deed" data-act={name} title={`${names[name]} (${key})`}>
+        <Icon name={icon} />
+        <span class="only-read">{names[name]}</span>
+        <b data-count={count}>0</b>
+      </button>
+    ))}
+  </div>
+)}
+
+<style>
+  .deeds {
+    position: absolute;
+    inset: auto auto 0.75rem 0.75rem;
+    display: none;
+    gap: 0.6rem;
+    pointer-events: none;
+  }
+  :global(.game[data-state='riding']) .deeds {
+    display: flex;
+  }
+  .deed {
+    position: relative;
+    width: 4rem;
+    height: 4rem;
+    transition: scale 120ms ease, opacity 180ms ease;
+  }
+  .deed :global(.icon) {
+    width: 2.25rem;
+    height: 2.25rem;
+    stroke-width: 1.8;
+  }
+  .deed :global(.icon path:first-child) {
+    fill: currentColor;
+  }
+  .deed b {
+    position: absolute;
+    top: -0.15rem;
+    right: -0.15rem;
+    display: grid;
+    place-items: center;
+    min-width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 999px;
+    background: var(--nr-fill-peach);
+    color: var(--nr-on-fill);
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-size: 1.05rem;
+    line-height: 1;
+  }
+  /* None left: it stays where it is, and says so. */
+  .deed[data-none] {
+    opacity: 0.55;
+  }
+  .deed[data-none] b {
+    background: var(--nr-line);
+    color: var(--nr-ink);
+  }
+</style>

@@ -67,7 +67,7 @@ type Brush = Record<"dip" | "box" | "dot" | "shape" | "wire", (...args: never[])
 type Strip = { length: number; paint: (brush: Brush, paint: Record<string, string>, night: boolean) => void };
 const road = (await import(join(GAME, "road.mjs"))) as { CAT: number; DEEP: number; LONGEST: number; FRAME: { w: number; h: number; foot: number }; POLES: Strip };
 /** What stands on the page before anybody rides. */
-const first = (await import(join(GAME, "poster.mjs"))) as { poster: string; waits: { at: string; over: number } };
+const first = (await import(join(GAME, "poster.mjs"))) as { poster: string; waits: { at: string; over: string } };
 const { newRun, press, release, step, STEP } = rules;
 
 /** A run that is under way on an empty road, at a speed: the road is laid by the test. */
@@ -403,8 +403,9 @@ describe("the game's pictures", () => {
     const above = Number(spawnSync(process.execPath, ["-e", asked], { cwd: SITE, encoding: "utf8" }).stdout);
     expect(above).toBeGreaterThan(0.02);
     const ears = stands + road.FRAME.h * (1 - above);
-    expect(first.waits.over).toBeGreaterThanOrEqual(ears);
-    expect(first.waits.over).toBeLessThan(ears + 12);
+    const over = Number(/^calc\((\d+) \* var\(--u\)\)$/.exec(first.waits.over)![1]);
+    expect(over).toBeGreaterThanOrEqual(ears);
+    expect(over).toBeLessThan(ears + 12);
   });
 });
 

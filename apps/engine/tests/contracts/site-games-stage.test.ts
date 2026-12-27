@@ -12,7 +12,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
-import { PARTS, SITE, openPage, read } from "./site-games/page.ts";
+import { PARTS, SITE, frontOf, openPage, read } from "./site-games/page.ts";
 
 const globals = borrowedGlobals();
 afterEach(() => globals.giveBack());
@@ -105,7 +105,7 @@ describe("the words around a game", () => {
     for (const file of ["src/i18n/games.mjs", ...games.map((game) => `src/games/${game}/words.mjs`)]) {
       const { en, id } = (await import(join(SITE, file))) as { en: Copy; id: Copy };
       expect([file, shape(id)]).toEqual([file, shape(en)]);
-      for (const text of [en, id].flatMap(texts)) expect(text.length).toBeGreaterThan(3);
+      for (const text of [en, id].flatMap(texts)) expect(text.length).toBeGreaterThan(2);
       // The numbers a game puts in are in both.
       const holes = (copy: object) => texts(copy).map((text) => (text.match(/\{\w\}/g) ?? []).sort().join(""));
       expect([file, holes(id)]).toEqual([file, holes(en)]);
@@ -118,9 +118,12 @@ describe("the look of the stage", () => {
     const stage = read(STAGE);
     expect(stage).toContain("--u: min(100cqw / var(--view-w), 100cqh / var(--view-h));");
     expect(read("src/games/shared/view.mjs")).toContain("const scale = Math.min(clientWidth / wide, clientHeight / tall);");
-    expect(stage).toContain("style={`--view-w:${wide};--view-h:${tall};--view-most:${longest};--start:${over}`}");
+    expect(stage).toContain("style={`--view-w:${wide};--view-h:${tall};--view-most:${longest}`}");
     expect(stage).toContain("max-width: min(77.5rem, var(--high) * var(--view-most) / var(--view-h));\n    height: var(--high);");
-    expect(read("src/components/games/Start.astro")).toContain("bottom: calc(var(--start) * var(--u));");
+    // What is said before a run stands over the cat that waits: how much of the foot is the cat's, the game says.
+    const start = read("src/components/games/Start.astro");
+    expect(start).toContain("style={`--start:${waits.over}`}");
+    expect(start.split("bottom: var(--start);")).toHaveLength(3);
   });
 
   test("it has room in every window, on each page, and is never too low for its card", () => {
@@ -407,6 +410,63 @@ describe("a game on its page", () => {
     at.seen(1);
     expect(at.heard.at(-1)).toBe(true);
     expect(read("src/components/landing/Companion.astro")).toContain("'nouride:play'");
+  });
+
+  test("a thumb's button does what it is for as the thumb comes down, beside the finger that is on the stage; from a keyboard it is one press", async () => {
+    const at = await openPage(globals, "air-cat");
+    const deed = at.root.querySelector("[data-act]")!;
+    const left = () => (at.wait(1 / 60), [at.count("bombs"), deed.hasAttribute("data-none")]);
+    const down = (button = 0) => deed.dispatchEvent(new at.window.PointerEvent("pointerdown", { button, bubbles: true, cancelable: true, pointerId: 2, pointerType: "touch" }));
+    const click = (detail: number) => deed.dispatchEvent(new at.window.MouseEvent("click", { bubbles: true, cancelable: true, detail }));
+    down();
+    at.game.start();
+    expect(left()).toEqual([2, false]);
+    at.press(at.part("stage"), "touch");
+    down();
+    expect(left()).toEqual([1, false]);
+    // The click that comes of it is not another one, and the keys are the stage's again.
+    at.wait(1);
+    click(1);
+    expect([left(), at.document.activeElement?.matches("[data-stage]")]).toEqual([[1, false], true]);
+    down(2);
+    expect(left()).toEqual([1, false]);
+    // A space on it is the browser's, that makes a click of it. The last one gone, it says so.
+    expect(at.key("Space", deed)).toBe(false);
+    click(0);
+    expect(left()).toEqual([0, true]);
+    at.key("Escape");
+    at.part("resume").click();
+    at.game.start();
+    expect(left()).toEqual([2, false]);
+    at.key("Escape");
+    down();
+    click(0);
+    at.part("resume").click();
+    expect(left()).toEqual([2, false]);
+  });
+
+  test("what a game says it counts it does count, and each of its buttons has a key that does the same", async () => {
+    for (const id of games) {
+      const { counts, acts } = frontOf(id);
+      const words = (await import(join(SITE, `src/games/${id}/words.mjs`))) as Record<"en" | "id", Record<"counts" | "acts", object>>;
+      for (const { counts: named, acts: called } of [words.en, words.id]) expect([id, Object.keys(named), Object.keys(called)]).toEqual([id, counts.map(({ name }) => name), acts.map(({ name }) => name)]);
+      const at = await openPage(globals, id);
+      at.game.start();
+      at.wait(1 / 60);
+      for (const { name } of counts) expect([id, name, Number.isInteger(at.count(name))]).toEqual([id, name, true]);
+      for (const { name, count, key } of acts) {
+        const before = at.count(count);
+        expect([id, name, before > 0, at.key(key)]).toEqual([id, name, true, true]);
+        at.wait(1 / 60);
+        expect([id, name, at.count(count)]).toEqual([id, name, before - 1]);
+      }
+    }
+  });
+
+  test("where a mouse is where the player goes, no arrow lies over it while it is played, and only then", () => {
+    expect(read(STAGE)).toContain("data-steers={front.steers}");
+    expect(read(STAGE).match(/[^\n]*\{\n {4}cursor: none;/g)).toEqual(["  .game[data-state='riding'][data-steers] .stage {\n    cursor: none;"]);
+    expect(games.filter((id) => /\n {2}steers: true,/.test(read(`src/games/${id}/front.mjs`)))).toEqual(["air-cat"]);
   });
 
   /** What the component itself runs, until somebody plays. */

@@ -28,6 +28,16 @@ export const GAMES = [
     // It was the only game there was when browsers began to keep it.
     best: 'nouride-play-best',
   },
+  {
+    id: 'air-cat',
+    name: { en: 'Air Cat', id: 'Air Cat' },
+    line: {
+      en: 'Fly past bugs, spam and pop-ups, and put an old mainframe right.',
+      id: 'Terbang lewati bug, spam, dan pop-up, lalu bereskan mainframe tua.',
+    },
+    picture: 'card-{when}.webp',
+    best: 'nouride-air-cat-best',
+  },
 ];
 
 /** The address of the list, or of a game on it, in a language. @param {string} locale @param {string} [id] */

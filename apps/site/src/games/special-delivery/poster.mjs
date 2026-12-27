@@ -27,5 +27,5 @@ export const poster = [
 /** The cat that waits, on the wheels it will ride on, and the height its ears reach on the stage. */
 export const waits = {
   at: `left: calc(${CAT - FRAME.w / 2} * var(--u)); bottom: calc(${Math.round(DEEP - (FRAME.h - FRAME.foot))} * var(--u)); width: calc(${FRAME.w} * var(--u))`,
-  over: 162,
+  over: 'calc(162 * var(--u))',
 };

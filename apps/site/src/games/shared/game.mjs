@@ -28,10 +28,11 @@
  * @property {Record<Locale, Words>} words
  * @property {string} poster                       Its first picture, as SVG in the page (`shared/poster.mjs`).
  * @property {{ wide: number, tall: number, longest: number }} view  How much of its world the smallest stage shows, in its own units, and how much the widest.
- * @property {{ picture: Picture, at: string, over: number }} waits  The cat on the poster: its place in CSS, where the game will draw it, in the stage's unit (`--u`); and on a narrow stage how much of its foot stays the cat's, so that nothing is said over its ears.
+ * @property {{ picture: Picture, at: string, over: string, under?: boolean }} waits  The cat on the poster: its place in CSS, where the game will draw it, in the stage's unit (`--u`); and how much of the stage's foot stays the cat's where it waits under what is said, so that nothing covers its ears. It does so on a narrow stage, and with `under` on any.
  * @property {Record<string, Picture>} pictures    Fetched with the game.
  * @property {ReadonlyArray<{ name: string, icon: string }>} counts  Beside the score.
- * @property {ReadonlyArray<{ name: string, icon: string, count?: string, key?: string }>} acts  Buttons on the stage, for a thumb: each with a number of the tally on it, and the key that does the same.
+ * @property {ReadonlyArray<{ name: string, icon: string, count: string, key: string }>} acts  Buttons on the stage, for a thumb: each with a number of the tally on it, and the key that does the same.
+ * @property {boolean} [steers]  A mouse is where the player goes: no arrow is drawn over it.
  *
  * @typedef {'riding' | 'ending' | 'still'} State  Under way; over, with something still to be seen; over, and nothing moves any more.
  *

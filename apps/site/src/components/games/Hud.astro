@@ -62,6 +62,12 @@ const { t, counts, names } = Astro.props;
   .knob[aria-pressed='true'] .mute {
     display: none;
   }
+  /* A narrow stage has no room for it beside a dare, and that is the score to beat now. */
+  @container (max-width: 30rem) {
+    :global(.game:is([data-state='idle'], [data-state='loading']):has([data-dared]:not([hidden]))) .top {
+      display: none;
+    }
+  }
   /* A small stage: the card has the top of it. */
   @media (max-width: 47.99rem) {
     :global(.game[data-state='over']) .hud {

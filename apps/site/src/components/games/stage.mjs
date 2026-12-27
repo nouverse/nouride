@@ -75,9 +75,13 @@ export async function openStage(root, createGame) {
   const tellPage = () => document.dispatchEvent(new CustomEvent('nouride:play', { detail: { on: inView && root.dataset.state !== 'idle' } }));
 
   const counts = [...root.querySelectorAll('[data-count]')].map((el) => ({ el, name: /** @type {HTMLElement} */ (el).dataset.count ?? '' }));
+  const deeds = [...root.querySelectorAll('[data-act]')].map((el) => /** @type {HTMLElement} */ (el));
   const count = () => {
     const tally = game.tally();
-    for (const { el, name } of counts) write(el, tally[name] ?? 0);
+    for (const { el, name } of counts) {
+      write(el, tally[name] ?? 0);
+      el.closest('[data-act]')?.toggleAttribute('data-none', !tally[name]);
+    }
   };
 
   const loop = createLoop({
@@ -200,7 +204,7 @@ export async function openStage(root, createGame) {
     }
   };
 
-  listen({ root, stage, playing, keys: game.keys, act: game.act, point: game.point, pause: () => pause() });
+  listen({ root, stage, buttons: deeds, playing, keys: game.keys, act: game.act, point: game.point, pause: () => pause() });
   restWhenLeft({
     root,
     stage,

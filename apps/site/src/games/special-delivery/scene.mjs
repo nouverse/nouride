@@ -13,7 +13,7 @@
 import { createBackdrop } from '../shared/backdrop.mjs';
 import { HILLS, TOWN, canvasBrush } from '../shared/town.mjs';
 import { KINDS } from './level.mjs';
-import { CAT, DEEP, FRAME, LIGHT, MARKS, POLES } from './road.mjs';
+import { CAT, FRAME, LIGHT, MARKS, POLES } from './road.mjs';
 import { JUMP, darkness } from './rules.mjs';
 
 /** The frames of the riding strip, side by side. */
@@ -24,7 +24,7 @@ const CELL = { w: 248, h: 216 };
 const KIND_ORDER = Object.keys(KINDS);
 
 /**
- * @param {View} on
+ * @param {View} on  Its `top` says how far over the road the canvas begins.
  * @param {Pictures} pictures
  * @param {boolean} calm  No shaking: the reader asked for less motion.
  */
@@ -39,14 +39,14 @@ export function createScene({ pen, view }, pictures, calm) {
 
   /** @param {number} dark @param {number} distance */
   const drawBack = (dark, distance) => {
-    const { left } = view;
+    const { left, top } = view;
     const right = left + view.w;
-    const stage = { left, top: DEEP - view.h, w: view.w, h: view.h - DEEP + 1 };
+    const stage = { left, top, w: view.w, h: 1 - top };
     town.sky(dark, stage, { ...LIGHT, x: right - LIGHT.x });
     town.pass(dark, distance, stage);
     town.both(dark, (paint) => {
       pen.fillStyle = paint.ground;
-      pen.fillRect(left, 0, view.w, DEEP + 2);
+      pen.fillRect(left, 0, view.w, view.h + top + 2);
       pen.fillStyle = paint.edge;
       pen.fillRect(left, 0, view.w, 3);
       pen.fillStyle = paint.mark;
@@ -163,7 +163,7 @@ export function createScene({ pen, view }, pictures, calm) {
         bit.y += bit.vy * seconds;
       }
       const jolt = shake * shake * 7;
-      pen.setTransform(view.k, 0, 0, view.k, (Math.sin(now * 71) * jolt - view.left) * view.k, (view.h - DEEP + Math.cos(now * 83) * jolt) * view.k);
+      pen.setTransform(view.k, 0, 0, view.k, (Math.sin(now * 71) * jolt - view.left) * view.k, (Math.cos(now * 83) * jolt - view.top) * view.k);
       drawBack(dark, distance);
       drawThings(run, distance, now, true);
       drawCat(run, distance, high, dark, now);

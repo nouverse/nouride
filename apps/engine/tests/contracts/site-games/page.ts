@@ -30,6 +30,7 @@ export interface El {
   addEventListener: (what: string, hear: (event: { detail: { on: boolean } }) => void) => void;
   querySelector: (found: string) => El | null;
   matches: (found: string) => boolean;
+  hasAttribute: (name: string) => boolean;
 }
 type Made = new (what: string, how?: object) => { defaultPrevented: boolean };
 interface Dom {
@@ -53,8 +54,17 @@ interface Words {
   lines: object;
   why: object;
   dare: string;
-  counts: Record<string, string>;
 }
+interface Front {
+  counts: Array<{ name: string }>;
+  acts: Array<{ name: string; count: string; key: string }>;
+}
+/** What a game's front says it counts, and what there is for a thumb. Read from its text: what a build makes of the pictures it names is not there. */
+export const frontOf = (id: string): Front => {
+  const text = read(`src/games/${id}/front.mjs`);
+  const list = (name: string) => new Function(`return ${new RegExp(`\\n {2}${name}: (\\[.*\\]),`).exec(text)![1]!}`)() as never;
+  return { counts: list("counts"), acts: list("acts") };
+};
 
 /** What the page tells the script, as `Stage.astro` puts it on the element. */
 async function told(id: string) {
@@ -64,7 +74,7 @@ async function told(id: string) {
   const game = gameById(id);
   // The build gives a game's pictures an address each, which is all the script is told of them.
   const pictures = /\n {2}pictures: \{([^}]*)\}/.exec(read(`src/games/${id}/front.mjs`))![1]!.match(/\w+/g)!;
-  return { best: game.best, files: Object.fromEntries(pictures.map((name) => [name, `/${name}.webp`])), words: { ...en, name: game.name.en, lines: own.lines, why: own.why, dareText: own.dare }, counts: ["score", ...Object.keys(own.counts)] };
+  return { best: game.best, files: Object.fromEntries(pictures.map((name) => [name, `/${name}.webp`])), words: { ...en, name: game.name.en, lines: own.lines, why: own.why, dareText: own.dare } };
 }
 
 /** The page as far as a game needs one. What it borrows of `globalThis` the test gives back. */
@@ -74,11 +84,12 @@ export async function openPage(globals: Borrowed, id: string) {
   const dom = (await import(found)) as { Window: new (options: object) => Dom };
   const window = new dom.Window({ url: `https://nouride.com/en/play/${id}/` });
   const { document } = window;
-  const { best, files, words, counts } = await told(id);
+  const { best, files, words } = await told(id);
+  const { counts, acts } = frontOf(id);
   const part = (name: string) => root.querySelector(`[data-${name}]`)!;
   document.body.innerHTML = `<a href="#x">elsewhere</a><div data-game="${id}" data-state="idle" data-page="/en/play/${id}/" data-best="${best}">${PARTS.map((name) =>
     name === "stage" ? '<div data-stage tabindex="-1"><canvas></canvas></div>' : BUTTONS.includes(name) ? `<button data-${name}></button>` : `<p data-${name}></p>`,
-  ).join("")}${counts.map((name) => `<b data-count="${name}"></b>`).join("")}</div>`;
+  ).join("")}${[{ name: "score" }, ...counts].map(({ name }) => `<b data-count="${name}"></b>`).join("")}${acts.map(({ name, count }) => `<button data-act="${name}"><b data-count="${count}"></b></button>`).join("")}</div>`;
   const root = document.querySelector("[data-game]")!;
   Object.assign(root.dataset, { words: JSON.stringify(words), files: JSON.stringify(files) });
   const pen: object = new Proxy({}, { get: (_, key) => (key === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
