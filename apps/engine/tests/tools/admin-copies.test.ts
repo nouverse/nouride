@@ -102,6 +102,18 @@ describe("an admin-only question", () => {
     await eventually(() => gateway.settled.some((one) => one.messageId === "telegram:main#1"), 2_000, "the asked prompt settled");
   });
 
+  test("put to an admin's account, whose one-to-one is a channel of its own on Discord: a press there answers it, and one from anywhere else does not", async () => {
+    const { gateway, gate } = bench();
+    const outcome = gate.request(people());
+    await eventually(() => gateway.sent.length >= 2, 2_000, "the question and the admin's copy");
+    const once = `approval:once:${gate.pending()[0]!.id}`;
+    // Somebody else's one-to-one, and a room the admin is in too.
+    expect(await press(gateway, "channel-of-999", "telegram:main#2", once, "999")).toEqual({ notice: "That request was not asked here." });
+    expect(await press(gateway, "room-1", "telegram:main#2", once, "814", "group")).toEqual({ notice: "That request was not asked here." });
+    expect(await press(gateway, "channel-of-814", "telegram:main#2", once, "814")).toMatchObject({ notice: "Approved." });
+    expect((await outcome).status).toBe("approved");
+  });
+
   test("not copied into the chat it was asked in, and an ordinary question is never copied", async () => {
     const { gateway, gate, posted } = bench();
     void gate.request(people("814"));
@@ -151,7 +163,7 @@ describe("an admin-only question", () => {
     void gate.request(people());
     await eventually(() => gateway.sent.length >= 2, 2_000, "the question and the copy");
     const id = gate.pending()[0]!.id;
-    expect(await press(gateway, "999", "telegram:main#9", `approval:once:${id}`, "814")).toEqual({ notice: "That request was not asked here." });
+    expect(await press(gateway, "999", "telegram:main#9", `approval:once:${id}`, "999")).toEqual({ notice: "That request was not asked here." });
   });
 });
 
@@ -205,11 +217,15 @@ describe("where a question asked in an app's conversation goes", () => {
   const mira: Person = { key: "mira", name: "Mira", ids: ["web:usr_mira", "telegram:814"] };
   const rio: Person = { key: "rio", name: "Rio", ids: ["web:usr_rio"] };
   const openers: Record<string, string> = { "mcp-1": "web:usr_mira", "mcp-2": "telegram:814", "mcp-3": "web:usr_rio", "mcp-4": "web:usr_gone" };
-  const where = (chatId: string, gateway = "web:app", up: Gateway[] = [telegram]) =>
-    askedForApps({ gateways: new Map(up.map((one) => [one.id, one])), turns: { lastFrom: () => [] }, people: () => [mira, rio], openerOfChat: (_, chat) => openers[chat] })({ gateway, chatId });
+  const where = (chatId: string, gateway = "web:app", up: Gateway[] = [telegram], ownChat: (gatewayId: string, account: string) => string | undefined = () => undefined) =>
+    askedForApps({ gateways: new Map(up.map((one) => [one.id, one])), turns: { lastFrom: () => [] }, people: () => [mira, rio], openerOfChat: (_, chat) => openers[chat], ownChat })({ gateway, chatId });
 
-  test("to the chat of whoever connected the app, whichever account they did it with", () => {
-    for (const chatId of ["mcp-1", "mcp-2"]) expect(where(chatId)).toEqual({ gatewayId: "telegram:main", chatId: "814" });
+  test("to the chat of whoever connected the app, whichever account they did it with, and heard on the connection that chat is with", () => {
+    for (const chatId of ["mcp-1", "mcp-2"]) expect(where(chatId)).toEqual({ gatewayId: "telegram:main", chatId: "814", voice: "telegram:main" });
+  });
+
+  test("by the id the platform gives that chat, where it is not the account's", () => {
+    expect(where("mcp-1", "web:app", [telegram], (gatewayId, account) => `${gatewayId}/${account}`)).toEqual({ gatewayId: "telegram:main", chatId: "telegram:main/814", voice: "telegram:main" });
   });
 
   test("nowhere for a person with no chat that is up, one no longer under People, or a conversation nobody opened: it waits on the Approvals page", () => {

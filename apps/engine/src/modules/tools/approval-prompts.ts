@@ -12,7 +12,7 @@
  * says how and by whom, and its buttons go; a press on one already settled, or one a restart left behind, says so.
  */
 
-import { createLogger, type ApprovalDecision, type ApprovalRequest, type ButtonPress, type Gateway, type MessageButton, type PressAnswer } from "@nouride/shared";
+import { actsIn, createLogger, type ApprovalDecision, type ApprovalRequest, type ButtonPress, type Gateway, type MessageButton, type PressAnswer } from "@nouride/shared";
 import { approvalPrompt, approvalSettledLine, type ApprovalNoticeLike, type Notifier } from "@/commons/notify.ts";
 import { TERMINAL_SENDER } from "@/modules/gateways/local.ts";
 import { adminOnly, adminOnlyNotice, mayAnswer } from "./approval-answerers.ts";
@@ -261,8 +261,8 @@ export class ApprovalPrompts {
     // scope `/approve` keeps, so a request is never answered from a chat that did not see it.
     const where = this.where(request);
     // Or its copy in an admin's own chat (0.8.10): put there to be answered, by the same rule for who may.
-    const copied = this.copies.get(request.id)?.some((one) => one.chatId === press.chatId && one.gatewayId === press.gatewayId) === true;
-    if (!copied && (where.chatId !== press.chatId || (press.gatewayId !== where.gatewayId && press.gatewayId !== where.voice))) {
+    const copied = this.copies.get(request.id)?.some((one) => actsIn(press, one.chatId) && one.gatewayId === press.gatewayId) === true;
+    if (!copied && (!actsIn(press, where.chatId) || (press.gatewayId !== where.gatewayId && press.gatewayId !== where.voice))) {
       return { notice: "That request was not asked here." };
     }
     if (request.status !== "pending") return this.alreadySettled(request, press);

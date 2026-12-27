@@ -1,4 +1,5 @@
 import { isAppChat } from "./local-gateway.ts";
+import type { ChatType } from "./types/envelope.ts";
 
 /**
  * Id generation.
@@ -80,6 +81,15 @@ export function platformIdentity(gatewayId: string, senderId: string): string | 
   if (isAppChat({ gatewayId })) return senderId;
   const platform = gatewayId.split(":")[0];
   return platform ? `${platform}:${senderId}` : undefined;
+}
+
+/**
+ * Whether somebody acts in the chat something was put in. A person is addressed by their account, and on Discord the
+ * one-to-one with them is a channel with an id of its own: a question put to the account is answered in that channel.
+ * Only in a one-to-one, and only by whose account it is.
+ */
+export function actsIn(at: { chatId: string; chatType: ChatType; senderId: string }, chatId: string): boolean {
+  return at.chatId === chatId || (at.chatType === "dm" && at.senderId === chatId);
 }
 
 /**

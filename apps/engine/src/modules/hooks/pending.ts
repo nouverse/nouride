@@ -84,6 +84,11 @@ function pendingHere(ctx: HookContext): ApprovalRequest[] {
   const gate = ctx.deps.approvals;
   if (!gate.available) return [];
 
+  // What was put to the person's account stands in their one-to-one, whatever the platform calls that chat (`actsIn`):
+  // a channel of its own on Discord, the account's other address on WhatsApp.
+  const { chatType, senderAlso } = ctx.envelope;
+  const chats = new Set([ctx.chatId, ...(chatType === "dm" ? [ctx.senderId, ...(senderAlso ?? [])] : [])]);
+
   const agentIds = ctx.deps.registry.enabled().map((agent) => agent.config.id);
   // The addressed agent first, so a single pending request of its own is the one a bare `/approve`
   // resolves — the common case keeps its old behaviour exactly.
@@ -96,7 +101,7 @@ function pendingHere(ctx: HookContext): ApprovalRequest[] {
   const all: ApprovalRequest[] = [];
   for (const agentId of ordered) {
     const forAgent = gate.pendingForChat
-      ? gate.pendingForChat(agentId, ctx.gatewayId, ctx.chatId)
+      ? [...chats].flatMap((chatId) => gate.pendingForChat!(agentId, ctx.gatewayId, chatId))
       : gate.pending(agentId);
     for (const request of forAgent) {
       if (seen.has(request.id)) continue;

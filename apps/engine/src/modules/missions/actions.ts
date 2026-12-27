@@ -7,7 +7,7 @@
  * on something else now — it does nothing and says so, rather than accepting a mission the person never looked at again.
  */
 
-import type { ButtonPress, MessageButton, PressAnswer } from "@nouride/shared";
+import { actsIn, type ButtonPress, type MessageButton, type PressAnswer } from "@nouride/shared";
 import type { MissionWaitKind } from "@nouride/wire";
 import { pressedCard } from "./cards.ts";
 import type { MissionsDeps } from "./deps.ts";
@@ -68,7 +68,7 @@ export function buttonsFor(mission: Pick<Mission, "id" | "status" | "waitKind" |
 
 /** Where a mission's buttons may be pressed, and by whom — its chat, and in a room the person who started it or an admin. */
 export function pressRefusal(mission: Pick<Mission, "chatId" | "startedBy">, press: Pick<ButtonPress, "gatewayId" | "chatId" | "chatType" | "senderId">, isAdmin: (who: { gatewayId: string; senderId: string }) => boolean): string | null {
-  if (mission.chatId !== press.chatId) return "That mission does not report to this chat.";
+  if (!actsIn(press, mission.chatId)) return "That mission does not report to this chat.";
   if (press.chatType !== "dm" && mission.startedBy !== press.senderId && !isAdmin(press)) return "Only the person who started this mission, or an admin, can answer it.";
   return null;
 }

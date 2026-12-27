@@ -40,6 +40,7 @@ import { senderHasAccount, senderIsAdmin } from "@/modules/people/match.ts";
 import { Pipeline } from "@/modules/pipeline/index.ts";
 import { RoomMentionStore } from "@/modules/pipeline/room-mention.store.ts";
 import { RoomPeople } from "@/modules/pipeline/group-people.ts";
+import { ownChatOf } from "@/modules/pipeline/known-rooms.ts";
 import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 import { WorkDoneStore } from "@/modules/pipeline/work-done.store.ts";
 import { CandidateStore, ReflectionEngine, ReviewStore, ToolMemory } from "@/modules/reflection/index.ts";
@@ -207,7 +208,12 @@ export function buildTurnParts(
   });
 
   const chats = { gateways, turns, openOn: (gatewayId: string) => isOpenAgent(registry.get(config.gateways.find((gateway) => gateway.id === gatewayId)?.agent ?? "")) };
-  const forApps = askedForApps({ ...chats, people: () => config.people, openerOfChat: (gatewayId, chatId) => stores.sessions.openerOfChat(gatewayId, chatId) });
+  const forApps = askedForApps({
+    ...chats,
+    people: () => config.people,
+    openerOfChat: (gatewayId, chatId) => stores.sessions.openerOfChat(gatewayId, chatId),
+    ownChat: (gatewayId, account) => ownChatOf(stores, gatewayId, account, { of: (...at) => input.pipeline().chatTypeOf(...at) }),
+  });
   // Where a question asked in a conversation nobody reads goes: a mission's to the chat it reports to, an app's to its person's own.
   const askedIn = (request: { gateway: string; chatId: string }) => missions.askedIn(request) ?? forApps(request);
   // The prompt in the chat — with Approve and Deny where the connection carries buttons — its presses, and its rewrite

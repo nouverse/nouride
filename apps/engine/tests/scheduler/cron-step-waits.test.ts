@@ -675,6 +675,13 @@ describe("the question in the chat", () => {
     expect(c.answers).toEqual([{ runId, go: true, by: "Gading" }, { runId, go: false, by: "Gading" }]);
   });
 
+  test("asked of somebody's account, a press in their one-to-one answers it, which on Discord has an id of its own", async () => {
+    const c = chat();
+    const { runId } = await waiting(c);
+    expect(await c.asks.press(press(runId, "go", { chatId: "channel-of-another", senderId: "another" }))).toEqual({ notice: "That was not asked here." });
+    expect((await c.asks.press(press(runId, "go", { chatId: "channel-of-12345", senderId: "12345" }))).notice).toBe("Carrying on.");
+  });
+
   test("in a room only whoever turned the job on, or an admin, may answer; and only where it was asked", async () => {
     const c = chat();
     const { runId } = await waiting(c);

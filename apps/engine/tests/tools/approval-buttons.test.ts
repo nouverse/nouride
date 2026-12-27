@@ -422,6 +422,18 @@ describe("a press", () => {
   });
 });
 
+describe("a question put to somebody's account", () => {
+  test("is answered by a press in their one-to-one, which on Discord has an id of its own; not in another's, nor in a room they are in", async () => {
+    const gateway = Object.assign(new FakeGateway("discord:main", "discord"), { buttons: true });
+    const { gate } = process(gateway);
+    const { id, messageId } = await asked(gateway, gate, { gatewayId: "discord:main", gateway: "discord", chatId: "214", senderId: "214" });
+    expect((await press(gateway, messageId, `approval:once:${id}`, "999", "dm", "channel-of-999")).notice).toBe("That request was not asked here.");
+    expect((await press(gateway, messageId, `approval:once:${id}`, "214", "channel", "general")).notice).toBe("That request was not asked here.");
+    expect(status(id).status).toBe("pending");
+    expect((await press(gateway, messageId, `approval:once:${id}`, "214", "dm", "channel-of-214")).notice).toBe("Approved.");
+  });
+});
+
 describe("through the pipeline, as a turn asks", () => {
   test("the turn waits on its prompt, a press answers it, and the call runs", async () => {
     let runs = 0;

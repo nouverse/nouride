@@ -17,6 +17,7 @@ import { AppGateway, connectionOf } from "@/modules/gateways/app.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { McpTokenStore, type NewToken } from "@/modules/mcp-server/tokens.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
+import { ownChatOf } from "@/modules/pipeline/known-rooms.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { ApprovalReach } from "@/modules/tools/reachability.ts";
@@ -116,7 +117,7 @@ export async function appBench(options: BenchOptions & { knownSecrets?: Record<s
       audit = new AuditLog(db);
       chatEvents = new ChatEventStore(db);
       tokens = new McpTokenStore(db);
-      const askedIn = askedForApps({ gateways, turns, people: () => config.people, openerOfChat: (gatewayId, chatId) => sessions.openerOfChat(gatewayId, chatId) });
+      const askedIn = askedForApps({ gateways, turns, people: () => config.people, openerOfChat: (gatewayId, chatId) => sessions.openerOfChat(gatewayId, chatId), ownChat: (gatewayId, account) => ownChatOf({ sessions }, gatewayId, account) });
       const prompts = new ApprovalPrompts({
         gateways,
         notifier: new Notifier({ gateways }),
