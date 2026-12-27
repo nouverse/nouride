@@ -91,9 +91,14 @@ const { picture, at } = front.waits;
     const words = JSON.parse(root.dataset.words!) as Record<'play' | 'loading' | 'failed' | 'dared', string>;
     const says = part('play-says');
 
-    const best = bestScore(root.dataset.best!);
-    part('best-score').textContent = String(best);
-    part('top').hidden = !best;
+    const tell = () => {
+      const best = bestScore(root.dataset.best!);
+      part('best-score').textContent = String(best);
+      part('top').hidden = !best;
+    };
+    tell();
+    // The browser's own way back brings a page as it was left, and the game may have been played on another since.
+    addEventListener('pageshow', tell);
     const dare = daredBy(location.hash);
     if (dare) part('dared').textContent = words.dared.replace('{n}', String(dare));
     part('dared').hidden = !dare;

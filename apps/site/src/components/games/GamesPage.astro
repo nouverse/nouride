@@ -61,11 +61,16 @@ const wide = widths(cards.length);
 <script>
   import { bestScore } from '../../games/shared/score.mjs';
 
-  for (const el of document.querySelectorAll<HTMLElement>('[data-best]')) {
-    const best = bestScore(el.dataset.best!);
-    el.querySelector('b')!.textContent = String(best);
-    el.hidden = !best;
-  }
+  const tell = () => {
+    for (const el of document.querySelectorAll<HTMLElement>('[data-best]')) {
+      const best = bestScore(el.dataset.best!);
+      el.querySelector('b')!.textContent = String(best);
+      el.hidden = !best;
+    }
+  };
+  tell();
+  // The browser's own way back brings the page as it was left, before the run that was played in between.
+  addEventListener('pageshow', tell);
 </script>
 
 <style>

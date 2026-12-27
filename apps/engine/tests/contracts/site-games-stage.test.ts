@@ -485,6 +485,25 @@ describe("a game on its page", () => {
   /** What the component itself runs, until somebody plays. */
   const script = /<script>([\s\S]*?)<\/script>/.exec(read(STAGE))![1]!;
   const FETCH = "Promise.all([import('./stage.mjs'), games[`../../games/${root.dataset.game}/game.mjs`]!()])";
+  /** What the page does by itself, with what it asks of others in its hand. */
+  const run = (given: { bestScore: () => number; daredBy: () => number | null; bring: () => Promise<unknown>; addEventListener: (what: string, hear: () => void) => void }) => {
+    const plain = ts.transpile(script.replace(/^\s*import .*$/gm, "").replace(/^\s*const games = import\.meta\.glob.*$/m, "").replace(FETCH, "bring()"), { target: ts.ScriptTarget.ESNext });
+    new Function(...Object.keys(given), plain)(...Object.values(given));
+  };
+
+  test("the best score is in the corner before a run, where there is one, and is a new one when the browser brings the page back", async () => {
+    const { root } = await page();
+    root.innerHTML = '<p data-dared></p><p data-top><b data-best-score></b></p><button data-play><span data-play-says></span></button>';
+    let kept = 0;
+    const heard: Array<() => void> = [];
+    run({ bestScore: () => kept, daredBy: () => null, bring: async () => [], addEventListener: (what, hear) => void (what === "pageshow" && heard.push(hear)) });
+    const corner = () => [root.querySelector("[data-top]")!.hidden, root.querySelector("[data-best-score]")!.textContent];
+    expect(corner()[0]).toBe(true);
+    // Played on another page, and the browser's own way back: this one is there as it was left.
+    kept = 148;
+    for (const hear of heard) hear();
+    expect(corner()).toEqual([false, "148"]);
+  });
 
   test("where it does not come, Play is Play still, and what to do is said under it and read out", async () => {
     const both = (await import(join(SITE, "src/i18n/games.mjs"))) as Record<"en" | "id", Record<"play" | "loading" | "failed", string>>;
@@ -502,8 +521,7 @@ describe("a game on its page", () => {
             for (let i = 0; i < 9; i++) await null;
           });
         });
-      const plain = ts.transpile(script.replace(/^\s*import .*$/gm, "").replace(/^\s*const games = import\.meta\.glob.*$/m, "").replace(FETCH, "bring()"), { target: ts.ScriptTarget.ESNext });
-      new Function("bestScore", "daredBy", "bring", plain)(() => 0, () => null, bring);
+      run({ bestScore: () => 0, daredBy: () => null, bring, addEventListener: () => {} });
       const says = () => [root.dataset.state, ...["[data-play-says]", ".how", ".how + .how", "[data-live]"].map((found) => root.querySelector(found)!.textContent)];
       const play = () => root.querySelector("[data-play]")!.click();
       play();

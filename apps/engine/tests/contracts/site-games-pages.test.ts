@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import ts from "typescript";
 import { SITE, read } from "./site-games/page.ts";
 
 interface Catalog {
@@ -87,6 +88,25 @@ describe("the games' pages", () => {
       }
       expect([count, widths(count).length, row]).toEqual([count, count, []]);
     }
+  });
+});
+
+describe("this browser's best score on the list", () => {
+  test("each card says its game's own, says nothing where there is none, and says a new one when the browser brings the page back", () => {
+    const script = /<script>\s*import \{ bestScore \} from [^\n]+\n([\s\S]*?)<\/script>/.exec(read("src/components/games/GamesPage.astro"))![1]!;
+    const kept: Record<string, number> = { one: 148 };
+    const cards = ["one", "other"].map((best) => {
+      const number = { textContent: "" };
+      return { dataset: { best }, hidden: true, number, querySelector: () => number };
+    });
+    const heard: Array<() => void> = [];
+    new Function("bestScore", "document", "addEventListener", ts.transpile(script))((key: string) => kept[key] ?? 0, { querySelectorAll: () => cards }, (what: string, hear: () => void) => what === "pageshow" && heard.push(hear));
+    const said = () => cards.map(({ hidden, number }) => (hidden ? "" : number.textContent));
+    expect(said()).toEqual(["148", ""]);
+    // A run in between, and the browser's own way back: the page is there as it was left, and no script starts anew.
+    kept.other = 390;
+    for (const hear of heard) hear();
+    expect(said()).toEqual(["148", "390"]);
   });
 });
 
