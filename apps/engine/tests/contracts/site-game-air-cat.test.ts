@@ -495,7 +495,7 @@ describe("the old mainframe", () => {
     const run = awake({ hp, act: "swarm", since: 9, turn: 0, lanes: [] });
     Object.assign(run.cat, { x: 100, y });
     aimAt(run, 100, y);
-    while (!run.boss!.lanes.length) step(run);
+    while (run.mode === "flying" && !run.boss!.lanes.length) step(run);
     return Object.assign(run, { hearts: HEARTS, safe: 0, foes: [], darts: [] });
   }
 
@@ -506,7 +506,7 @@ describe("the old mainframe", () => {
         expect([hp, y, run.boss!.lanes.length]).toEqual([hp, y, lanes]);
         expect(Math.min(...run.boss!.lanes.map((lane) => Math.abs(lane - run.cat.y)))).toBeLessThan(45);
         let before = 0;
-        while (!lashes(run.boss!)) {
+        while (run.mode === "flying" && !lashes(run.boss!)) {
           before = run.hearts;
           step(run);
         }
@@ -517,7 +517,7 @@ describe("the old mainframe", () => {
           const away = marks(hp, y);
           play(away, 0.35);
           away.held[key] = true;
-          while (away.boss!.act === "lash") step(away);
+          while (away.mode === "flying" && away.boss!.act === "lash") step(away);
           return away.hearts;
         });
         expect([hp, y, Math.max(...left)]).toEqual([hp, y, HEARTS]);
@@ -577,6 +577,21 @@ describe("the old mainframe", () => {
     step(run);
     step(run);
     expect([run.fixed >= swarm.length, run.points]).toEqual([true, points]);
+  });
+
+  test("with the cat out of it nothing new begins: a marked lane is unmarked, and a cable that is out goes in", () => {
+    const half = (LASH.from + LASH.to) / 2;
+    for (const [act, since] of [["lash", 0.4], ["lash", half], ["fan", 0.3], ["swarm", 0.3], ["swarm", 3.1]] as const) {
+      const run = awake({ act, since, lanes: act === "lash" ? [LANES[1]!] : [] });
+      Object.assign(run, { hearts: 1, safe: 0, foes: [], darts: [dart("spark", run.cat.x, run.cat.y, 0, 0)] });
+      step(run);
+      expect([act, since, run.mode]).toEqual([act, since, "lost"]);
+      run.happened = [];
+      step(run);
+      expect([act, since, run.boss!.lanes.length]).toEqual([act, since, since === half ? 1 : 0]);
+      play(run, 8);
+      expect([act, since, told(run, "dart"), told(run, "lash"), run.foes, lashes(run.boss!), run.boss!.act]).toEqual([act, since, [], [], [], false, act]);
+    }
   });
 
   test("put right it is calm, nothing is left that could hit, and what is left on board counts", () => {

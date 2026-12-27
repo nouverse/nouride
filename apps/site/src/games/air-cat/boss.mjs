@@ -67,6 +67,11 @@ export function stepBoss(run, boss, seconds) {
   if (boss.calm) return;
   const before = boss.since;
   boss.since += seconds * (isHurried(boss) ? QUICKER : 1);
+  if (run.mode !== 'flying') {
+    // The cat is out of it, and nothing new begins. A lane that was only marked is free again; a cable that is out goes in.
+    if (before < LASH.from) boss.lanes = [];
+    return;
+  }
   const { long, does } = ACTS[boss.act];
   for (const [when, what] of does) if (when >= before && when < boss.since) what(run, boss);
   if (boss.since < long) return;
