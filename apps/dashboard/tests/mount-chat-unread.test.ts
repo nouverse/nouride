@@ -73,6 +73,8 @@ describe("a line where the unread messages begin", () => {
     });
     expect(seen.line).toBe("2 new messages");
     expect(seen.before).toContain("read an hour ago");
+    // Under what was asked: the reader's own words are nothing new to them.
+    expect(seen.before).toContain("question t3");
     expect(seen.before).not.toContain("new, twenty minutes ago");
     expect(seen.after).toContain("new, twenty minutes ago");
     expect(seen.after).toContain("the newest");
@@ -117,6 +119,32 @@ describe("a line where the unread messages begin", () => {
       seen.after = unreadLines(host).length;
     });
     expect(seen).toEqual({ before: 0, after: 0, there: true });
+  });
+
+  test("what the daemon woke the agent for came with the answer: the line is over its note", async () => {
+    readTo(LAST_SEEN);
+    const woken: ChatTurn = { ...turn("t3", 60_000, "The port is done."), prompt: "A helper finished", system: true };
+    answer(conversation([turn("t1", 3_600_000, "read an hour ago"), woken]));
+    let after = "";
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => unreadLines(host).length === 1, 3_000, "the unread line");
+      after = (host.textContent ?? "").split("1 new message")[1] ?? "";
+    });
+    expect(after).toStartWith("Nouride started this turn");
+    expect(after).toContain("The port is done.");
+  });
+
+  test("a turn begun since on what was asked elsewhere, still at work: the line is over its agent, under the question", async () => {
+    readTo(LAST_SEEN);
+    const atWork = { ...turn("t2", 0, ""), status: "running", startedAt: NOW - 60_000, endedAt: undefined, cursor: 0, steps: [] } as unknown as LiveTurn;
+    answer(conversation([turn("t1", 3_600_000, "read an hour ago")], atWork));
+    let around: string[] = [];
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => unreadLines(host).length === 1, 3_000, "the unread line");
+      around = (host.textContent ?? "").split("1 new message");
+    });
+    expect(around[0]).toContain("question t2");
+    expect(around[1]).toStartWith("Nouva");
   });
 
   // Stopped before a word of it, by the person who then opened the conversation again: over their own message it said
@@ -300,7 +328,9 @@ describe("a conversation opened again as this page had kept it", () => {
         app.back();
         await eventually(() => host.textContent?.includes("came while away") === true && read(row) > NOW, 3_000, "what came, and its row marked read");
         seen.after = unreadLines(host).map((one) => one.textContent);
-        seen.over = (host.textContent ?? "").split("1 new message")[1]?.includes("came while away") ? "what came" : "something else";
+        // Under what was asked, where the question stands with its answer: only what the agent said is new.
+        const [above = "", under = ""] = (host.textContent ?? "").split("1 new message");
+        seen.over = under.includes("came while away") && !under.includes("question t3") && !above.includes("came while away") ? "what came" : `${above.slice(-80)} | ${under.slice(0, 80)}`;
       });
       expect(seen).toEqual({ before: 0, after: ["1 new message"], over: "what came" });
     });
@@ -363,7 +393,7 @@ describe("in a group on a chat app, read here", () => {
   test("what a person said there since is not, and a turn at work since is", async () => {
     const said = (id: string, text: string, ago: number): RoomMessage => ({ id, gatewayId: "telegram:nouva", chatId: "-100", senderId: "902", senderName: "Rani", text, at: NOW - ago });
     const messages = [said("m1", "question t1", 3_606_000), said("m2", "thanks everyone", 90_000)];
-    const seen = { person: -1, atWork: -1 };
+    const seen = { person: -1, atWork: [] as string[], above: false };
     readTo(NOW - 120_000, ROW);
     answer(group([BEFORE], NOW - 90_000, messages));
     await renderPage("/chat/group/telegram/-100", async (host) => {
@@ -373,15 +403,17 @@ describe("in a group on a chat app, read here", () => {
     readTo(NOW - 120_000, ROW);
     const list = groups(NOW - 60_000);
     answer({
-      ...group([BEFORE], NOW - 60_000),
+      ...group([BEFORE], NOW - 60_000, [...messages, said("m3", "question t2", 61_000)]),
       "/chat-list": { status: 200, body: { ...list, groups: list.groups.map((one) => ({ ...one, working: true })) } },
       "/sessions/ses_g1/live": { status: 200, body: { turn: { ...inGroup(turn("t2", 0, "")), status: "running", startedAt: NOW - 60_000, endedAt: undefined, cursor: 0, steps: [] }, jobs: [] } },
     });
     await renderPage("/chat/group/telegram/-100", async (host) => {
       await eventually(() => host.textContent?.includes("question t2") === true && read(ROW) > NOW - 120_000, 3_000, "the turn at work, and the row marked read");
-      seen.atWork = unreadLines(host).length;
+      seen.atWork = unreadLines(host).map((one) => one.textContent ?? "");
+      seen.above = (host.textContent ?? "").split("1 new message")[0]?.includes("thanks everyone") === true;
     });
-    expect(seen).toEqual({ person: 0, atWork: 1 });
+    // Counted by what agents said, and drawn under what the person had said before the one at work.
+    expect(seen).toEqual({ person: 0, atWork: ["1 new message"], above: true });
   });
 
   test("an answer that comes while it is open is read as it comes: no line over it, and the row marked at once", async () => {

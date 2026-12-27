@@ -10,9 +10,9 @@ import type { Entry } from "@/commons/lib/interleave";
 import type { MessageActs } from "@/commons/lib/message-acts";
 import { lastSaid, saidInEntry } from "@/commons/lib/said";
 import type { Unread } from "@/commons/lib/unread-line";
+import { DayLine } from "./DayLine";
 import { Messages } from "./Messages";
 import { StreamEntry, type StreamContext } from "./StreamEntry";
-import { EntryMarks } from "./StreamMarks";
 import { EarlierMessage, UserBubble } from "./Turn";
 
 interface StreamProps extends Pick<Conversation, "earlier" | "pending"> {
@@ -36,11 +36,12 @@ export function Stream({ earlier, pending, entries, days, unread, at, onChoose, 
       ))}
       {entries.map(({ key, item, motion }, index) => (
         <Fragment key={key}>
-          <EntryMarks day={days[index]} unread={unread?.index === index ? unread.count : undefined} />
+          {days[index] ? <DayLine label={days[index]} /> : null}
           <StreamEntry
             entry={item}
             motion={motion}
             at={at}
+            unread={unread?.index === index ? unread.count : undefined}
             // Its question's choices, pressable while it is the newest thing in the conversation: a turn at work is
             // drawn after it, and so is a message sent and not yet answered.
             onChoose={item.kind === "turn" && item.turn.question && index === entries.length - 1 && pending.length === 0 ? onChoose : undefined}

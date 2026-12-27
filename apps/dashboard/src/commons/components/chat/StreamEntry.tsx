@@ -34,10 +34,12 @@ interface StreamEntryProps {
   entry: Entry;
   motion: string;
   at: StreamContext;
+  /** Where the unread part begins, which is a turn's to draw: over what its agent said (`Turn.tsx`). */
+  unread?: number | undefined;
   onChoose?: ((choice: string) => void) | undefined;
 }
 
-export function StreamEntry({ entry, motion, at, onChoose }: StreamEntryProps) {
+export function StreamEntry({ entry, motion, at, unread, onChoose }: StreamEntryProps) {
   if (entry.kind === "message") {
     /*
       What somebody typed, once, whether or not it was answered. In a room this is
@@ -60,8 +62,8 @@ export function StreamEntry({ entry, motion, at, onChoose }: StreamEntryProps) {
   }
   const asker = at.elsewhere ? (entry.turn.senderName ?? "") : undefined;
   if (entry.kind === "live") {
-    return <LiveTurnView turn={entry.turn} sessionId={at.transcriptId} showPrompt={at.prompted(entry.turn)} asker={asker} onStop={at.onStop} onRevealing={at.onRevealing} motion={motion} />;
+    return <LiveTurnView turn={entry.turn} sessionId={at.transcriptId} showPrompt={at.prompted(entry.turn)} asker={asker} unread={unread} onStop={at.onStop} onRevealing={at.onRevealing} motion={motion} />;
   }
   // In a room the question is a message of its own, above. Its choices are the conversation's to offer (`onChoose`).
-  return <TurnView turn={entry.turn} sessionId={at.transcriptId} showPrompt={at.prompted(entry.turn)} asker={asker} motion={motion} onChoose={onChoose} />;
+  return <TurnView turn={entry.turn} sessionId={at.transcriptId} showPrompt={at.prompted(entry.turn)} asker={asker} unread={unread} motion={motion} onChoose={onChoose} />;
 }
