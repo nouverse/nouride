@@ -74,9 +74,14 @@ test("a license that could not be written leaves its attempt, whose secret is th
 });
 
 test("an attempt and a failed change are read back as they were kept, and a broken file is none", async () => {
-  const connect = { deviceCode: "d", userCode: "Y0FT-J72N", url: "https://app.nouverse.tech/connect", expiresAt: 5, pollMs: 5000, actor: "ana" };
+  const page = "https://app.nouverse.tech/connect";
+  const connect = { deviceCode: "d", userCode: "Y0FT-J72N", link: `${page}?code=Y0FT-J72N`, url: page, buyUrl: null, expiresAt: 5, pollMs: 5000, actor: "ana" };
   await keepAttempt(at.dataDir, { secret: SECRET, connect });
   expect(attemptOn(at.dataDir)).toEqual({ secret: SECRET, connect });
+  // As the version before kept one: it has no page about this machine to open, and the secret is what a license was given to.
+  const { link: _, buyUrl: __, ...before } = connect;
+  put("taking.json", JSON.stringify({ secret: SECRET, connect: before }));
+  expect(attemptOn(at.dataDir)).toEqual({ secret: SECRET, connect: null });
   put("taking.json", "{");
   expect(attemptOn(at.dataDir)).toBeNull();
   expect(failureOn(at.dataDir)).toBeNull();

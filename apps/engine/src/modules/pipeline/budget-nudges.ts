@@ -3,7 +3,7 @@
  *
  * Seen live: a delegate given a destructive job spent fourteen minutes on a production machine chasing a root cause
  * nobody had asked it to chase, and nothing in the harness said a word to it or to the agent waiting on it. There is
- * still no kill — the turn's clock (`llm.limits.max_turn_duration_ms`) is the only hard stop. What there is now is a nudge at
+ * still no kill: the turn's clock (`turn-clock.ts`) stops one that takes no step. What there is now is a nudge at
  * `[agents] nudge_after_minutes` (5) and then at each doubling (10, 20, 40…):
  *
  * - **A delegate** — a helper `delegate` runs, an agent `ask_agent` asked — reads a note before its next step: stop and

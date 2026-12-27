@@ -13,7 +13,7 @@
 import type { ReactNode } from "react";
 import type { AutomationStart, AutomationSummary } from "@nouride/wire";
 import type { Draft } from "../lib/draft";
-import { describeDraft, triggerBody } from "../lib/trigger";
+import { describeDraft, triggerBody } from "@/commons/lib/automation-trigger";
 import { START } from "../lib/words";
 import { Choice, FieldsFrame } from "./form-parts";
 import { HookAddress } from "./Reach";

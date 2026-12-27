@@ -7,7 +7,7 @@ import type { Meter } from "../lib/mission";
 
 export function Meters({ meters }: { meters: Meter[] }) {
   return (
-    <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4" role="list" aria-label="Progress and limits">
+    <div className="grid grid-cols-2 gap-3 @2xl/mission:grid-cols-4" role="list" aria-label="Progress and limits">
       {meters.map((meter) => (
         <div
           key={meter.label}

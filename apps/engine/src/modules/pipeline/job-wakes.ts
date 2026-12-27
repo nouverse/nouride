@@ -25,17 +25,18 @@ import type { TurnCause } from "@nouride/wire";
 import { execHint } from "@/modules/tools/builtins/exec-hints.ts";
 import type { Admission } from "./admission.ts";
 import type { ChatTypes } from "./chat-types.ts";
+import { firstId } from "./asleep.ts";
 import { SYSTEM_SENDER, type PipelineDeps } from "./deps.ts";
 import type { TurnContext } from "./turn-context.ts";
 
 const log = createLogger("pipeline");
 
 export interface JobWakesDeps {
-  deps: Pick<PipelineDeps, "childEnv" | "config" | "gateways" | "ownSecrets" | "turns" | "jobs" | "jobWakes" | "signInLeft">;
+  deps: Pick<PipelineDeps, "childEnv" | "config" | "gateways" | "ownSecrets" | "turns" | "jobs" | "jobWakes" | "signInLeft" | "approvals">;
   queue: Pick<KeyedQueue<MessageEnvelope>, "push">;
   admission: Pick<Admission, "noteJobWake">;
   chatTypes: Pick<ChatTypes, "of">;
-  turnContext: Pick<TurnContext, "waitUntilFree">;
+  turnContext: Pick<TurnContext, "waitUntilFree" | "goingOn">;
   /** The pipeline's own set, so `idle()` and `drain()` wait for a wake still waiting on a turn. */
   pending: Set<Promise<void>>;
   /** How long answers of one call wait for the rest (`answers-together.ts`); a test's is shorter. */
@@ -45,12 +46,13 @@ export interface JobWakesDeps {
 /** Why the daemon pushed this envelope, when it did — what its turn is headed with (`TurnCause`). */
 export function wakeCause(envelope: MessageEnvelope): TurnCause | undefined {
   if (envelope.senderId !== SYSTEM_SENDER) return undefined;
-  const raw = envelope.raw as { via?: unknown; job?: unknown; jobs?: unknown; outcome?: unknown; helper?: unknown; asked?: unknown; update?: unknown } | null | undefined;
+  const raw = envelope.raw as { via?: unknown; job?: unknown; jobs?: unknown; mission?: unknown; outcome?: unknown; helper?: unknown; asked?: unknown; update?: unknown } | null | undefined;
   if (typeof raw?.via !== "string") return undefined;
   const outcome = OUTCOMES.find((known) => known === raw.outcome);
   return {
     via: raw.via,
     ...(typeof raw.job === "string" ? { job: raw.job } : {}),
+    ...(typeof raw.mission === "string" ? { mission: raw.mission } : {}),
     ...(outcome ? { outcome } : {}),
     ...(raw.helper === true ? { helper: true } : {}),
     ...(typeof raw.asked === "string" ? { asked: raw.asked } : {}),
@@ -64,7 +66,7 @@ function jobsOf(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
 }
 
-const OUTCOMES = ["finished", "failed", "stopped", "interrupted"] as const satisfies readonly NonNullable<TurnCause["outcome"]>[];
+const OUTCOMES = ["finished", "failed", "stopped", "interrupted", "waiting"] as const satisfies readonly NonNullable<TurnCause["outcome"]>[];
 
 /** How a job ended, in the words its turn is headed by: a deadline's stop is a stop, whatever the row says. */
 function outcomeOf(completion: JobCompletion): NonNullable<TurnCause["outcome"]> {
@@ -83,6 +85,8 @@ export function jobsOfCompletionWake(envelope: MessageEnvelope): string[] {
 export class JobWakes {
   /** The answers of one `ask_agent` call that moved to the background, held to come together. */
   private readonly together: AnswersTogether;
+  /** Each running job's newest quiet notice, by job: the id of the message that says it (`outdated`). */
+  private readonly notices = new Map<string, string>();
 
   constructor(private readonly o: JobWakesDeps) {
     this.together = new AnswersTogether(
@@ -111,6 +115,7 @@ export class JobWakes {
 
   /** A job ended: its result, and a failure said by the daemon itself when the model might not — or held for its call's others. */
   completion(raw: JobCompletion): void {
+    this.notices.delete(raw.job.id);
     if (this.together.hold(raw)) return;
     this.wake(raw);
   }
@@ -167,7 +172,19 @@ export class JobWakes {
    * completion needs.
    */
   quiet(job: JobRecord, text: string): void {
-    this.enqueue(job, "job quiet", undefined, () => ({ text: this.mask(job, text) }));
+    const id = newId("msg");
+    this.notices.set(job.id, id);
+    this.enqueue(job, "job quiet", undefined, () => ({ id, text: this.mask(job, text) }));
+  }
+
+  /**
+   * Whether this is a quiet notice with nothing left to say: a newer one says it, or the job has ended. Asked as it goes
+   * into the queue and again when its turn comes, since it waits for its agent both times. They come at five minutes,
+   * ten, twenty, forty: an hour of work left four behind it, each a turn of its own.
+   */
+  outdated(envelope: MessageEnvelope): boolean {
+    const cause = wakeCause(envelope);
+    return cause?.via === "job quiet" && cause.job !== undefined && this.notices.get(cause.job) !== firstId(envelope.id);
   }
 
   /**
@@ -204,7 +221,7 @@ export class JobWakes {
     job: JobRecord,
     via: string,
     outcome: TurnCause["outcome"],
-    body: () => Pick<MessageEnvelope, "text" | "owedReport" | "announce">,
+    body: () => Pick<MessageEnvelope, "text" | "owedReport" | "announce"> & Partial<Pick<MessageEnvelope, "id">>,
     /** The jobs of a call whose answers this one wake-up passes on together. */
     jobs?: string[],
   ): void {
@@ -218,7 +235,7 @@ export class JobWakes {
     const to = reportsTo(job, this.o.deps.turns);
     const push = () => {
       const made = body();
-      this.o.queue.push({
+      const envelope: MessageEnvelope = {
         id: newId("msg"),
         timestamp: Date.now(),
         gateway: gateway.platform,
@@ -231,7 +248,8 @@ export class JobWakes {
         ...made,
         ...(to !== job.agentId ? { text: `${askedJobNote(job.agentId)}\n\n${made.text}` } : {}),
         raw: { via, job: job.id, ...(outcome ? { outcome } : {}), ...(job.kind === "helper" ? { helper: true } : {}), ...(job.ask ? { asked: job.ask.agent } : {}), ...(jobs ? { jobs } : {}) },
-      });
+      };
+      if (!this.outdated(envelope)) this.o.queue.push(envelope);
     };
     const wake = this.o.turnContext.waitUntilFree(to, job.chatId, job.gatewayId).then(push);
     this.o.pending.add(wake);

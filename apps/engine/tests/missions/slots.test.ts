@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
-import { autoRunning, inForce, inForceFor, machineFacts, mostRunning } from "@/modules/missions/slots.ts";
+import { agentSlotsCaution, autoRunning, boxSlotsCaution, inForce, inForceFor, machineFacts, mostRunning } from "@/modules/missions/slots.ts";
 
 /** `n` agents that are on, by id. */
 const agents = (n: number) => Array.from({ length: n }, (_, at) => `agent-${at}`);
@@ -65,6 +65,33 @@ describe("the slots on the box", () => {
     // One agent turned off, on a machine with room for four: the one left runs its one.
     delete packs.nix;
     expect(inForceFor(structuredClone(DEFAULT_CONFIG.missions), 4, registry).maxRunning).toBe(1);
+  });
+});
+
+describe("what is said beside a number a person sets", () => {
+  const UNSET = { maxRunning: undefined };
+  const RUNS = "at once across every agent";
+  const RAISE = "More run once missions.max_running is raised.";
+  const SLOW = "missions at once: with more, it can get slow or run out of memory.";
+
+  test("nothing up to what the machine runs, with a number of its own or none", () => {
+    expect([1, 4].map((slots) => agentSlotsCaution(slots, UNSET, 4))).toEqual([null, null]);
+    expect([1, 3].map((slots) => agentSlotsCaution(slots, { maxRunning: 3 }, 4))).toEqual([null, null]);
+    expect([1, 4].map((slots) => boxSlotsCaution(slots, 4))).toEqual([null, null]);
+  });
+
+  test("past what runs: how many do, that every agent shares them, and what lets more run", () => {
+    expect(agentSlotsCaution(5, UNSET, 4)).toBe(`This machine runs at most 4 missions ${RUNS}, as many as it has room for. ${RAISE}`);
+    expect(agentSlotsCaution(2, UNSET, 1)).toBe(`This machine runs at most 1 mission ${RUNS}, as many as it has room for. ${RAISE}`);
+    expect(agentSlotsCaution(4, { maxRunning: 3 }, 4)).toBe(`This machine runs at most 3 missions ${RUNS}. ${RAISE}`);
+    // Held at a number a person set, and past the room as well: both.
+    expect(agentSlotsCaution(10, { maxRunning: 6 }, 4)).toBe(`This machine runs at most 6 missions ${RUNS}. ${RAISE} It has room for about 4 ${SLOW}`);
+  });
+
+  test("run, and more than the machine has room for: that it can get slow, on the agent's number and on the machine's", () => {
+    expect(agentSlotsCaution(10, { maxRunning: 10 }, 4)).toBe(`This machine has room for about 4 ${SLOW}`);
+    expect(boxSlotsCaution(5, 4)).toBe(`This machine has room for about 4 ${SLOW}`);
+    expect(boxSlotsCaution(2, 1)).toBe("This machine has room for about 1 mission at once: with more, it can get slow or run out of memory.");
   });
 });
 

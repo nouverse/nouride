@@ -8,9 +8,7 @@
 
 import {
   ApplicationCommandOptionType,
-  ChannelType,
   Client,
-  DiscordAPIError,
   Events,
   GatewayIntentBits,
   AttachmentBuilder,
@@ -30,28 +28,27 @@ import {
   type GatewayResilienceConfig,
   type Logger,
   type MessageButton,
-  type MessageEnvelope,
   type MessageLink,
   type OutboundMessage,
   type GatewayPresence,
+  type ProfileChange,
 } from "@nouride/shared";
 import { openDownload } from "../../commons/download.ts";
 import { Pacer } from "../../commons/pace.ts";
 import { chunk, sendsText, withLinkLines } from "../../commons/text.ts";
 import { voiceMessageUpload } from "../../commons/voice.ts";
 import { discordAlbumMessage, discordAlbumRun } from "./album.ts";
-import { discordEdit, discordEnvelope, discordSenderId, handleAlso } from "./envelope.ts";
+import { discordEdit, discordEnvelope, discordSenderId } from "./envelope.ts";
 import { discordRoomTitle, ThreadOpeners, type RoomChannel } from "./rooms.ts";
 import { heartbeatAlive } from "./heartbeat.ts";
-import { buttonRow, carryOut, discordPress } from "./presses.ts";
+import { buttonRow, carryOut, discordPress, refusedLinks } from "./presses.ts";
+import { readDiscordProfile, saysItsLimit, writeDiscordProfile } from "./profile.ts";
+import { interactionEnvelope, SLASH_ARGS } from "./slash.ts";
 import { BaseGateway, type GatewayIdentity, deliverInParts, UndeliverableError } from "../../commons/resilience.ts";
 import { sayWhatLoginWaitsOn } from "./waits.ts";
 
 /** Discord rejects anything longer. */
 const MAX_MESSAGE_CHARS = 2000;
-
-/** The one option every slash command carries — see `syncCommands`. */
-const SLASH_ARGS = "args";
 
 /**
  * How long a slash command's description may be. Discord refuses the whole list over one that is longer: a
@@ -115,8 +112,6 @@ const REFUSED_FOR_GOOD = new Set([10003, 10013, 50001, 50007, 50013]);
 
 /** Discord's Unknown Channel: an id that names no channel this bot can see — perhaps a person's (`resolveChannel`). */
 const UNKNOWN_CHANNEL = 10003;
-/** Discord's answer to a message whose fields it will not take: a link button's address among them. */
-const INVALID_FORM_BODY = 50035;
 
 /** The refusal in Discord's words, or null for a failure worth another try. */
 export function discordRefusal(err: unknown): string | null {
@@ -211,6 +206,7 @@ export class DiscordGateway extends BaseGateway {
       // DM channels arrive uncached; without this partial, DMs are dropped. Messages are never cached (below), and
       // without theirs discord.js says nothing when one is edited — an edit is a message it holds.
       partials: [Partials.Channel, Partials.Message],
+      rest: { rejectOnRateLimit: saysItsLimit },
       /**
        * Caches sized for what this adapter actually reads, which is almost nothing.
        *
@@ -410,16 +406,17 @@ export class DiscordGateway extends BaseGateway {
   }
 
   /**
-   * A message we sent with buttons, settled: rewritten, its components gone — or `keep` for a question still open.
-   * Mentions parsed from nothing, as every edit of ours is — the text is ours, and an edit applies its own `allowedMentions`.
+   * A message we sent with buttons, settled: rewritten, its components gone — or `keep` for a question still open, and
+   * `links` for what it goes on opening. Mentions parsed from nothing, as every edit of ours is — the text is ours, and
+   * an edit applies its own `allowedMentions`.
    */
-  override async settleButtons(chatId: string, messageId: string, text: string, keep: readonly MessageButton[] = []): Promise<boolean> {
+  override async settleButtons(chatId: string, messageId: string, text: string, keep: readonly MessageButton[] = [], links: readonly MessageLink[] = []): Promise<boolean> {
     try {
       const message = await (await this.resolveChannel(chatId)).messages.fetch(messageId);
-      const components = keep.length > 0 ? buttonRow(keep) : [];
-      await message.edit({ content: text.slice(0, MAX_MESSAGE_CHARS), components, allowedMentions: { parse: [] } });
+      await message.edit({ content: text.slice(0, MAX_MESSAGE_CHARS), components: buttonRow(keep, false, links), allowedMentions: { parse: [] } });
       return true;
     } catch (err) {
+      if (links.length > 0 && refusedLinks(err)) return await this.settleButtons(chatId, messageId, withLinkLines(text, links), keep);
       this.log.debug("could not settle a message's buttons", { chat_id: chatId, error: String(err) });
       return false;
     }
@@ -466,7 +463,7 @@ export class DiscordGateway extends BaseGateway {
         } catch (err) {
           // A link Discord will not draw as a button (an address it will not take) refused the answer with it: the
           // links go as lines of the message, and the answer arrives.
-          if (!(last && msg.links?.length && err instanceof DiscordAPIError && err.code === INVALID_FORM_BODY)) throw err;
+          if (!(last && msg.links?.length && refusedLinks(err))) throw err;
           this.log.warn("discord refused a link button; the links go as lines of the message", { error: err.message });
           sent = await post(withLinkLines(part, msg.links), undefined);
         }
@@ -669,7 +666,7 @@ export class DiscordGateway extends BaseGateway {
     }
 
     try {
-      this.emitMessage(this.interactionEnvelope(interaction));
+      this.emitMessage(interactionEnvelope(interaction, this.id));
       await interaction.deleteReply();
     } catch (err) {
       this.log.warn("slash command failed", { command: interaction.commandName, error: String(err) });
@@ -679,49 +676,17 @@ export class DiscordGateway extends BaseGateway {
     }
   }
 
-  /**
-   * The envelope a slash command becomes.
-   *
-   * `mentionsSelf`, because it is one. A Discord command belongs to the application that registered
-   * it, so an interaction arriving here was aimed at *this* agent by name — the same thing a tag
-   * means, expressed by the platform instead of by the person. Without it the message reaches a
-   * channel agent that only answers when addressed and is dropped.
-   *
-   * `args` is the one option every command is registered with, so `/approve always` and
-   * `/grants revoke <id>` survive the trip. Discord hands options as structured fields and the engine
-   * parses a command out of a line of text, so they are joined back into the line the person would
-   * have typed — one shape reaching the parser, from both surfaces.
-   */
-  private interactionEnvelope(interaction: ChatInputCommandInteraction): MessageEnvelope {
-    const args = interaction.options.getString(SLASH_ARGS)?.trim();
-    return {
-      // The interaction's own id. Unique, and never collides with a message id, which matters because
-      // the attachment index keys files by the id of the message that carried them.
-      id: interaction.id,
-      timestamp: interaction.createdTimestamp,
-      gateway: "discord",
-      gatewayId: this.id,
-      chatId: interaction.channelId,
-      chatType:
-        interaction.channel?.type === ChannelType.DM
-          ? "dm"
-          : interaction.channel?.type === ChannelType.GroupDM
-            ? "group"
-            : "channel",
-      senderId: interaction.user.id,
-      ...handleAlso(interaction.user),
-      senderName: interaction.member && "displayName" in interaction.member
-        ? String(interaction.member.displayName)
-        : interaction.user.username,
-      text: args ? `/${interaction.commandName} ${args}` : `/${interaction.commandName}`,
-      mentions: [],
-      mentionsSelf: true,
-      raw: interaction,
-    };
-  }
-
   protected override refusal(err: unknown): string | null {
     return discordRefusal(err);
+  }
+
+  /** The bot's username, avatar and its application's description (`profile.ts`). */
+  readProfile = async () => await readDiscordProfile(this.requireRest());
+  writeProfile = async (change: ProfileChange) => await writeDiscordProfile(this.requireRest(), change);
+
+  private requireRest(): Client["rest"] {
+    if (!this.client?.user) throw new GatewayError(this.id, "not connected");
+    return this.client.rest;
   }
 
   /**

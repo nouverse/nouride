@@ -10,7 +10,8 @@ import { clip } from "@nouride/shared";
 import type { HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import type { Review } from "./checking.ts";
-import { toldBy, type Mission } from "./types.ts";
+import { noteWords } from "./note-files.ts";
+import type { Mission } from "./types.ts";
 
 /**
  * Told words the reviewer is shown, the latest, each whole (0.8.11): the person's later word, which the work followed. Cut
@@ -20,10 +21,16 @@ const TOLD_REVIEWED = 5;
 /** An unfinished pass's notes, handed to the next: what it checked and what it left, which a finding's 1,500 would cut. */
 const NOTES_CHARS = 6000;
 
-export function reviewBrief(mission: Pick<Mission, "goal" | "review" | "report" | "files" | "workdir" | "checks" | "told">, earlier?: string): HelperBrief {
+/** The checks a person agreed to put in place of others: said, or a check weaker than the goal reads as the agent's doing. */
+function agreedChanges(mission: Pick<Mission, "answers">): string[] {
+  const agreed = mission.answers.flatMap((one) => (one.check?.agreed ? [`\`${one.check.old}\` became \`${one.check.new}\``] : []));
+  return agreed.length > 0 ? [`Checks the person agreed to replace, since no work could pass the old ones: ${agreed.join("; ")}`] : [];
+}
+
+export function reviewBrief(mission: Pick<Mission, "goal" | "review" | "report" | "files" | "workdir" | "checks" | "told" | "answers">, earlier?: string): HelperBrief {
   // A person's words while it worked (`tell`, 0.8.10): without them, work that followed a change of direction reads as
   // work that strayed from the goal.
-  const told = mission.told.slice(-TOLD_REVIEWED).map((one) => `${toldBy(one)}: "${one.text}"`);
+  const told = mission.told.slice(-TOLD_REVIEWED).map((one) => noteWords(`${one.by}: "${one.text}"`, one.files));
   return {
     goal: "Review whether this mission's work is really done, and say plainly if it is not.",
     context: [
@@ -35,6 +42,7 @@ export function reviewBrief(mission: Pick<Mission, "goal" | "review" | "report" 
       `Files it handed back: ${mission.files.length > 0 ? mission.files.map((file) => `${file.path}${file.send ? " (sent to the person)" : ""}`).join(", ") : "(none named)"}`,
       `Its folder: ${mission.workdir}`,
       mission.checks.length > 0 ? `These commands already passed: ${mission.checks.join("; ")}. They may be weaker than the goal.` : "No commands checked it.",
+      ...agreedChanges(mission),
       ...(earlier ? [`An earlier pass of this review ran out of time before it judged the work. What it checked and found is below: take what it checked as checked, go on with what it left, then judge the whole.\n${earlier}`] : []),
     ].join("\n"),
     constraints:

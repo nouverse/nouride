@@ -51,6 +51,10 @@ const KEY_FILE = /\.(pem|p12|pfx|jks|keystore|kdbx|ppk|asc)$/i;
 /** The database and its copies: listed, never opened. */
 const DATABASE = /\.db(-wal|-shm|\.epoch)?$|\.sqlite3?$/i;
 
+export function isDatabase(path: string): boolean {
+  return DATABASE.test(path);
+}
+
 /**
  * Whether what is at `path`, a path under the data folder with `/` between its parts, is left out of every listing
  * and refused when asked for by name. A folder left out takes what is in it with it.

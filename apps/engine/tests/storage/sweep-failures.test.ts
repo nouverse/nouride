@@ -58,6 +58,7 @@ describe("the retention sweep", () => {
       attachments: { sweep: () => ({ removed: 0, freedBytes: 0 }) },
       usage: count("usage"),
       sessions: count("sessions"),
+      conversationPins: { pinned: () => [] },
       turns: count("turns"),
       chatEvents: count("chatEvents"),
       roomMessages: count("roomMessages"),
@@ -123,6 +124,40 @@ describe("the retention sweep", () => {
       ["a retention sweep failed, but the other stores are swept anyway", "sessions", "Error: database is locked"],
       ["a retention sweep failed, but the other stores are swept anyway", "sessions", "Error: database is locked"],
     ]);
+  });
+});
+
+describe("the retention sweep on a day the pins cannot be read", () => {
+  test("deletes nothing of any conversation, says so once, and sweeps what is no conversation's; the next day it sweeps them all", () => {
+    const swept: string[] = [];
+    const count = (name: string) => ({ sweep: () => (swept.push(name), name === "attachments" ? { removed: 0, freedBytes: 0 } : 0) });
+    let days = 0;
+    const conversations = ["attachmentIndex", "attachments", "chatEvents", "sessions", "turns"];
+    const others = ["approvals", "audit", "drafts", "logs", "spill", "usage"];
+    const timer = startRetentionSweep({
+      config: config(),
+      conversationPins: {
+        pinned: () => {
+          days += 1;
+          if (days === 1) throw new Error("database is locked");
+          return [];
+        },
+      },
+      ...Object.fromEntries([...conversations, ...others, "roomMessages"].map((name) => [name, count(name)])),
+      jobs: { sweepLogs: () => 0 },
+      uploads: { sweep: () => 0 },
+      cron: { sweepRuns: () => 0 },
+    } as never as Parameters<typeof startRetentionSweep>[0]);
+    try {
+      expect(swept.filter((name) => conversations.includes(name))).toEqual([]);
+      expect(swept.filter((name) => others.includes(name)).sort()).toEqual(others);
+      expect(errors.map((line) => [line.message, line.data?.error])).toEqual([["the pinned conversations could not be read, so no conversation is swept today", "Error: database is locked"]]);
+      swept.length = 0;
+      jest.advanceTimersByTime(DAY);
+      expect(swept.filter((name) => conversations.includes(name)).sort()).toEqual(conversations);
+    } finally {
+      clearInterval(timer);
+    }
   });
 });
 

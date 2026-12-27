@@ -9,11 +9,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileExistsSync, runCommand } from "@nouride/runtime";
+import { fileExistsSync } from "@nouride/runtime";
 import { blockedBy, repositoryOf } from "@/modules/missions/decide.ts";
 import { branchOf, branchRefusal, helperWorktreeFor, makeWorktree, ownFolderHome, ownFolderOf, ownFolders, removeExtraWorktrees, removeLeftFolder, uncommittedFiles, removeOwnFolder, trackedIn, worktreeBranch, type AsAgent } from "@/modules/missions/worktree.ts";
 import { doneNotice } from "@/modules/missions/notices.ts";
 import type { Mission } from "@/modules/missions/types.ts";
+import { asAgent as run } from "./as-agent.ts";
 import { missionsHarness } from "./harness.ts";
 
 /** Real git, a dozen commands a test: a second or two on a quiet machine, past bun's 5 s while the box is busy. */
@@ -24,10 +25,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const run: AsAgent = async (argv) => {
-  const out = await runCommand(argv, { cwd: "/", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: tmpdir() }, timeoutMs: 30_000, maxOutputBytes: 1024 * 1024 });
-  return { ok: out.exitCode === 0, out: out.exitCode === 0 ? out.stdout : out.stderr || out.stdout };
-};
 const git = async (repo: string, ...args: string[]) => (await run(["git", "-C", repo, "-c", "user.email=t@example.test", "-c", "user.name=t", ...args])).out.trim();
 
 async function repository() {
@@ -67,7 +64,7 @@ describe("a mission's worktree", () => {
     expect(await git(join(own, "worktree"), "branch", "--show-current")).toBe(branchOf({ id: "m1", branch: null }));
     expect(await git(repo, "branch", "--show-current")).toBe("main");
     expect(worktreeBranch({ id: "m1", workdir: moved!, branch: null })).toBe("mission/m1");
-    expect(doneNotice({ id: "m1", title: "The draft", summary: "Done.", reviewed: false, checks: [], workdir: moved!, branch: null, reason: null }, false)).toEndWith("\nBranch: mission/m1");
+    expect(doneNotice({ id: "m1", title: "The draft", summary: "Done.", reviewed: false, checks: [], workdir: moved!, branch: null, reason: null }, false)).toContain("\n\nBranch: mission/m1\n\n");
   });
 
   test("lets two missions work in one repository side by side, where without it one waits", async () => {
@@ -300,7 +297,7 @@ describe("a branch named at start", () => {
     expect(await git(join(own, "worktree"), "branch", "--show-current")).toBe("feat/mission-ux");
     expect(await git(repo, "branch", "--list", "mission/*")).toBe("");
     expect(worktreeBranch({ ...mission, workdir: moved })).toBe("feat/mission-ux");
-    expect(doneNotice({ id: "m1", title: "The draft", summary: "Done.", reviewed: false, checks: [], workdir: moved, branch: mission.branch, reason: null }, false)).toEndWith("\nBranch: feat/mission-ux");
+    expect(doneNotice({ id: "m1", title: "The draft", summary: "Done.", reviewed: false, checks: [], workdir: moved, branch: mission.branch, reason: null }, false)).toContain("\n\nBranch: feat/mission-ux\n\n");
     expect(await helperWorktreeFor({ mission: { ...mission, workdir: moved }, own: () => own, exists: existsSync, run })).toEqual({ path: join(own, "helpers", "1"), branch: "feat/mission-ux-helper-1" });
     // Its removal takes the worktrees and leaves the branch, named or not.
     await removeOwnFolder(own, run);

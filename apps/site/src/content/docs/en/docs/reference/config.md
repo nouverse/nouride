@@ -30,7 +30,13 @@ blocks below; they are listed once, under [Advanced settings](#advanced-settings
 nouride config check [file]       # would this configuration start? Nothing is launched
 nouride config schema [section]   # every valid key, as JSON Schema
 nouride config explain <path>     # e.g. security.web.search_endpoint
+nouride config get <key>          # its value now, its default and what it does (0.8.73)
+nouride config set <key> <value>  # change that one and leave the rest of the file as it is (0.8.73)
+nouride config reset <key>        # back to its default (0.8.73)
 ```
+
+The last three take `--agent <id>` for an agent's own setting, and need Nouride running. You can also ask an agent for a
+change in a chat: [it asks you before it is saved](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting).
 
 An annotated copy ships beside the binary as `config.example.toml`, with the reasons behind every key
 in it; this page is the map.
@@ -300,7 +306,7 @@ temperature = 0.7                   # a model that takes none is sent none
 [llm.limits]
 max_tokens_per_turn = 32000
 max_tool_iterations = 250
-max_turn_duration_ms = 3600000
+max_turn_duration_ms = 3600000      # a turn this long without a step is stopped
 max_daily_cost_usd = 0              # 0 = off
 max_daily_tokens = 0                # 0 = off. Applies to every model, priced or not
 cost_alert_threshold_pct = 80
@@ -350,7 +356,7 @@ nothing moves by itself.
 ## `[queue]`
 
 ```toml
-max_concurrent_turns = 8            # across every conversation. 0 lifts the ceiling
+max_concurrent_turns = 8            # across every conversation, missions not counted. 0 lifts the ceiling
 steer = true                        # a message sent mid-turn is read at its next step (a room: from whoever started it)
 ```
 
@@ -368,6 +374,9 @@ tool_output_days = 2
 log_days = 3                        # the daemon's own log as the dashboard shows it
 scratchpad_days = 3
 ```
+
+A conversation somebody [pinned in an agent's History](/en/docs/manual/dashboard/#chat) is kept past `session_days`,
+all of it, until nobody has it pinned (0.8.73).
 
 How long a file is kept is **not** in `[attachments]`. It is `session_days`, the same window as the
 transcript that mentions it, a file is part of what was said. It used to have its own key, seven
@@ -467,17 +476,19 @@ in its `[jobs]`. [Scheduled work →](/en/docs/manual/schedule/)
 
 ```toml
 [missions]
-per_agent = 1                       # working at once for one agent; one being checked is not counted
+per_agent = 1                       # working at once for one agent, as many as you set; one being checked is not counted
 # max_running = 3                   # running at once on this box; unset: what the machine has room for, 1 to 4
 limit_hours = 12                    # hours of work; time waiting for you is not counted
-limit_turns = 250                   # each turn up to [llm.limits] max_tool_iterations steps
+limit_turns = 2500                  # each turn up to [llm.limits] max_tool_iterations steps
 limit_tokens = 250000000            # input and output, the reviewer's included
 ```
 
 A mission takes its limits when it is made; reaching one asks you to continue or stop. One mission may be drafted
 with limits of its own, which leave these as they are ([Missions →](/en/docs/manual/missions/#limits)). A mission waiting for you holds
 no slot. Left unset, `max_running` follows the machine (one for each core but one and one for each GiB of memory the
-agents' commands may use, whichever is lower, at least 1 and at most 4), and it can be set as high as every agent at once. Set from the dashboard's settings too. [Missions →](/en/docs/manual/missions/)
+agents' commands may use, whichever is lower, at least 1 and at most 4), and it can be set as high as every agent at
+once. More than the machine has room for is taken, and the dashboard warns of it beside the number. Set from the
+dashboard's settings too. [Missions →](/en/docs/manual/missions/#limits)
 
 ## `[[external_clis]]`
 
@@ -659,7 +670,7 @@ has a control for behind **Advanced**. Each works exactly as it always did when 
 | `[llm.context] preserve_recent_tool_results` | `3` | Recent tool results kept in full when room is made inside a turn. |
 | `[queue] max_concurrent_per_agent` | `1` | Turns at once in one conversation. Must be 1; the loader refuses more. |
 | `[queue] max_queue_depth` | `20` | Messages waiting per conversation before the oldest is dropped. |
-| `[queue] queue_timeout_ms` | `3600000` | How long a message may wait. Matched to `max_turn_duration_ms`; the loader warns when it is shorter. |
+| `[queue] queue_timeout_ms` | `3600000` | How long a message may wait for one of `max_concurrent_turns` to come free before it is dropped. The wait behind its own chat's turn is not counted. |
 | `[queue] steer_reply` | `true` | Under a steered message's "Got it", one sentence in the agent's own words. |
 | `[queue] steer_reply_model` | `""` | The model that sentence is asked of; empty is the agent's own, and a tier's name works. The Models page shows it with the other helpers. |
 | `[queue] steer_reply_timeout_ms` | `15000` | Past this, "Got it" stands alone. |

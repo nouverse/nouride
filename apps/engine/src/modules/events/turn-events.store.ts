@@ -9,7 +9,9 @@
  */
 
 import type { SqliteDb } from "@nouride/runtime";
-import { TURN_STEP_KINDS, type EventCut, type TurnEventData, type TurnEventKind, type TurnStepKind } from "@nouride/shared";
+import { quotedIn } from "@/commons/quoted-messages.ts";
+import { TURN_STEP_KINDS, type EventCut, type SessionKey, type TurnEventData, type TurnEventKind, type TurnStepKind } from "@nouride/shared";
+import { delegatesOf } from "@/modules/turns/removal.store.ts";
 import { EDITED, isDelegated, TurnStore, type BeginTurn, type FinishTurn, type InterruptedTurns, type TurnStep } from "@/modules/turns/turns.store.ts";
 import type { EventInput, EventsPort } from "./events.store.ts";
 
@@ -22,6 +24,11 @@ const REPLY_MAX = 4_000;
 /** `value` cut to `max`, and — when it was — the key to name in `cut`. */
 function clipped(key: string, value: string, max = TEXT_MAX): { value: string; cut: string[] } {
   return value.length > max ? { value: value.slice(0, max), cut: [key] } : { value, cut: [] };
+}
+
+/** What a question answers, beside its words as the record keeps it (1.14) — nothing when it is no reply. */
+function answering({ quoted }: BeginTurn): Pick<TurnEventData["turn"], "quoted"> {
+  return quoted?.length ? { quoted: quoted.map((one) => ({ ...one })) } : {};
 }
 
 /** `truncated` and `cut`, for the keys a writer cut itself — nothing when it cut none. */
@@ -92,7 +99,7 @@ export class EventedTurnStore extends TurnStore {
       const editOf = input.cause?.via === EDITED ? input.cause.of : undefined;
       // A delegate's own turn says whose it is (1.4): a reader following the chat leaves it out of the conversation.
       const delegated = isDelegated(input.cause) ? { via: input.cause.via, by: input.agentId } : {};
-      this.emit(id, "turn", { phase: "start", sessionId: input.sessionId, prompt: prompt.value, ...(input.messageId ? { messageId: input.messageId } : {}), ...(input.senderId ? { senderId: input.senderId } : {}), ...(editOf ? { editOf } : {}), ...delegated, ...said(prompt.cut) });
+      this.emit(id, "turn", { phase: "start", sessionId: input.sessionId, prompt: prompt.value, ...(input.messageId ? { messageId: input.messageId } : {}), ...(input.senderId ? { senderId: input.senderId } : {}), ...(editOf ? { editOf } : {}), ...answering(input), ...delegated, ...said(prompt.cut) });
       return id;
     });
   }
@@ -103,7 +110,7 @@ export class EventedTurnStore extends TurnStore {
       const id = super.note(input);
       const prompt = clipped("prompt", input.prompt);
       // The answer's whole length beside it, as a turn's end has: cut at 4,000, it said nothing of what was left.
-      const data = { phase: "note" as const, prompt: prompt.value, reply: input.reply.slice(0, REPLY_MAX), replyChars: input.reply.length, ...said(prompt.cut) };
+      const data = { phase: "note" as const, prompt: prompt.value, reply: input.reply.slice(0, REPLY_MAX), replyChars: input.reply.length, ...answering(input), ...said(prompt.cut) };
       this.events.append({ kind: "turn", turnId: id, agentId: input.agentId, gatewayId: input.gatewayId, chatId: input.chatId, data });
       return id;
     });
@@ -173,6 +180,11 @@ export class EventedTurnStore extends TurnStore {
     return after > 0 ? steps.filter((step) => step.seq > after) : steps;
   }
 
+  /** Any row but its start, whose time is the record's own: a step, a piece of the answer, what a request carried. */
+  override lastWroteAt(turnId: string): number | null {
+    return this.db.prepare<{ at: number | null }>("SELECT MAX(at) AS at FROM events WHERE turn_id = ? AND kind <> 'turn'").get(turnId)?.at ?? null;
+  }
+
   protected override stepsFor(turnIds: readonly string[]): Map<string, TurnStep[]> {
     return stepsOf(this.db, turnIds);
   }
@@ -215,9 +227,9 @@ export class EventedTurnStore extends TurnStore {
    * Turns a restart cut off, each ended in the stream as in its record — `interrupted`. A follower, or an editor
    * driving a turn, waited for an end that never came; a turn taken up again is a new turn, with a start of its own.
    */
-  override interruptOrphaned(now: number = Date.now()): InterruptedTurns {
+  override interruptOrphaned(): InterruptedTurns {
     return this.events.batch(() => {
-      const interrupted = super.interruptOrphaned(now);
+      const interrupted = super.interruptOrphaned();
       for (const turnId of [...interrupted.conversations.map((conversation) => conversation.turnId), ...interrupted.delegated]) {
         if (turnId) this.emit(turnId, "turn", { phase: "end", status: "interrupted", error: "the daemon restarted while this turn was running" });
       }
@@ -233,7 +245,7 @@ export class EventedTurnStore extends TurnStore {
     return this.events.batch(() => {
       const own = this.db.prepare<{ id: string }>("SELECT id FROM turn_records WHERE session_id = ?").all(sessionId).map((row) => row.id);
       // And its delegates' turns, which the record deletes with it.
-      const ids = [...own, ...this.delegatesOf(sessionId)];
+      const ids = [...own, ...delegatesOf(this.db, sessionId)];
       for (const id of ids) {
         this.live.delete(id);
         this.counters.delete(id);
@@ -245,8 +257,8 @@ export class EventedTurnStore extends TurnStore {
   }
 
   /** The turns' retention is the stream's: one history, read two ways. */
-  override sweep(retentionDays: number, now: number = Date.now()): number {
-    const removed = super.sweep(retentionDays, now);
+  override sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now()): number {
+    const removed = super.sweep(retentionDays, keep, now);
     if (retentionDays > 0) this.events.sweep(now - retentionDays * DAY_MS);
     return removed;
   }
@@ -368,6 +380,8 @@ function assemble(rows: readonly StepEventRow[]): TurnStep[] {
         ...(typeof data.page === "string" ? { page: data.page } : {}),
         ...(typeof data.liveEdit === "string" ? { liveEdit: data.liveEdit } : {}),
         ...(typeof data.editOf === "string" ? { editOf: data.editOf } : {}),
+        ...(typeof data.messageId === "string" ? { messageId: data.messageId } : {}),
+        ...quotedIn(data.quoted),
       });
     }
   }

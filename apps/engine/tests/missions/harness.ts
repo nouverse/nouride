@@ -4,18 +4,18 @@
  */
 
 import { join } from "node:path";
-import { titleFromGoal, type ApprovalStatus, type MessageButton, type MessageEnvelope } from "@nouride/shared";
+import { titleFromGoal, type ApprovalStatus, type MessageEnvelope } from "@nouride/shared";
 import { openAndMigrate } from "@/db/index.ts";
 import type { CheckResult } from "@/modules/missions/checks.ts";
 import type { Review } from "@/modules/missions/checking.ts";
-import type { MissionsDeps } from "@/modules/missions/deps.ts";
+import type { MissionsDeps, Said } from "@/modules/missions/deps.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import type { MissionsInForce } from "@/modules/missions/slots.ts";
 import type { AnswerReach } from "@/modules/missions/asking.ts";
-import type { SteerOutcome } from "@/modules/missions/tell.ts";
-import type { Mission, Told } from "@/modules/missions/types.ts";
+import type { Mission } from "@/modules/missions/types.ts";
 import { NotesStore, type PlanStep } from "@/modules/notes/store.ts";
+import { ownReason } from "../../../dashboard/src/modules/missions/lib/reasons.ts";
 import { tempDir } from "../helpers.ts";
 
 /** Let what was started settle — a mission's first turn and its checks are queued from promises, not timers. */
@@ -31,6 +31,19 @@ async function drain(): Promise<void> {
 export const STARTERS_CTX = {
   config: { people: [{ key: "starter", name: "Starter", ids: ["web:usr_admin", "web:usr_operator", "web:usr_viewer", "web:usr_1", "web:usr_op", "telegram:8142"] }] },
 };
+
+/**
+ * A turn queued, for a reason the mission's page has words for: one it has none for is read out to a person as what the
+ * agent was told to do about it, so a reason new here needs its words there first.
+ */
+function takeTurn(queued: MessageEnvelope[], envelope: MessageEnvelope): boolean {
+  if (!ownReason(envelope.text)) throw new Error(`The mission's page has no words for why this turn starts (apps/dashboard/src/modules/missions/lib/reasons.ts): ${envelope.text}`);
+  queued.push(envelope);
+  return true;
+}
+
+/** The approvals' record as the missions' routes read it, with nothing asked and nothing answered. */
+export const NO_APPROVALS = { pending: () => [], recentlySettledForChat: () => [] };
 
 export const SETTINGS: MissionsInForce = { perAgent: 1, maxRunning: 2, limitHours: 8, limitTurns: 50, limitTokens: 50_000_000 };
 
@@ -72,10 +85,21 @@ function handedOver(options: Pick<MissionsDeps, "sourceRepository" | "runsOnCli"
   };
 }
 
-export async function missionsHarness(options: { workbenchSince?: () => { at: number; first: boolean }; settings?: Partial<MissionsInForce>; agents?: string[]; jobAllowed?: (jobId: string) => readonly string[]; prepare?: (mission: Mission) => Promise<string | void>; branchRefusal?: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>; sourceRepository?: (workdir: string) => string; runsOnCli?: (agentId: string) => boolean; worksOn?: MissionsDeps["worksOn"]; freeToDelete?: (agentId: string) => boolean; readBrief?: (path: string) => string | null; goalBriefOf?: (mission: Mission) => string | null; stopTurn?: (mission: Mission) => void; helperTokens?: (missionId: string, since: number) => number; runningTokens?: (missionId: string) => number; personSaid?: (mission: Mission) => string | null; turnStartedAt?: (turnId: string) => number | null; checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null; steerTurn?: (mission: Mission, told: Told) => SteerOutcome; pageOf?: (mission: Mission) => string | null; diskLow?: () => number | null; left?: () => { agentId: string; id: string; changedAt: number }[]; unsavedInLeft?: (missionId: string) => string[]; unsavedIn?: (mission: Mission) => string[]; leftUncommitted?: (mission: Mission) => Promise<string[]>; answerReach?: AnswerReach | null; noFolder?: (mission: Mission) => boolean; tellDraft?: MissionsDeps["tellDraft"]; /** Awaited before a brief is written to its folder: held, a test sees what waits for it; thrown from, a brief that could not be written. */ briefWritten?: (mission: Mission) => Promise<void> } = {}) {
+/** The message that would start a mission's next turn: the last one queued for it, or one that says to go on. */
+function lastQueued(queued: readonly MessageEnvelope[], mission: Mission): MessageEnvelope {
+  return [...queued].reverse().find((one) => one.chatId === mission.id) ?? ({ gatewayId: "web:mission", chatId: mission.id, text: "continue.", senderId: "nouride:system", raw: { via: "mission" } } as MessageEnvelope);
+}
+
+/** A reviewer that cannot run. */
+async function noReviewer(): Promise<Review> {
+  throw new Error("the model is down");
+}
+
+export async function missionsHarness(options: { workbenchSince?: () => { at: number; first: boolean }; settings?: Partial<MissionsInForce>; agents?: string[]; jobAllowed?: (jobId: string) => readonly string[]; prepare?: (mission: Mission) => Promise<string | void>; branchRefusal?: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>; sourceRepository?: (workdir: string) => string; runsOnCli?: (agentId: string) => boolean; worksOn?: MissionsDeps["worksOn"]; freeToDelete?: (agentId: string) => boolean; readBrief?: (path: string) => string | null; goalBriefOf?: (mission: Mission) => string | null; stopTurn?: (mission: Mission) => void; helperTokens?: (missionId: string, since: number) => number; runningTokens?: (missionId: string) => number; personSaid?: (mission: Mission) => string | null; turnStartedAt?: (turnId: string) => number | null; checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null; steerTurn?: MissionsDeps["steerTurn"]; /** Whether a mission's page opens from its chat, which makes its notices cards: absent, they are typed. */ pageOf?: MissionsDeps["pageOf"]; diskLow?: () => number | null; left?: () => { agentId: string; id: string; changedAt: number }[]; unsavedInLeft?: (missionId: string) => string[]; unsavedIn?: (mission: Mission) => string[]; leftUncommitted?: (mission: Mission) => Promise<string[]>; answerReach?: AnswerReach | null; noFolder?: (mission: Mission) => boolean; tellDraft?: MissionsDeps["tellDraft"]; /** Ports as a test has them, in place of the ones faked here. */ ports?: Partial<MissionsDeps>; /** Awaited before a brief is written to its folder: held, a test sees what waits for it; thrown from, a brief that could not be written. */ briefWritten?: (mission: Mission) => Promise<void> } = {}) {
   const db = await openAndMigrate(join(tempDir("missions"), "nouride.db"));
   const store = new MissionStore(db);
-  const told: { mission: string; text: string; buttons?: MessageButton[] }[] = [];
+  /** Each thing said in a mission's chat, whole: its words, and what went with them. */
+  const told: ({ mission: string } & Said)[] = [];
   const queued: MessageEnvelope[] = [];
   const killed: string[] = [];
   /** The missions whose CLI session was let go. */
@@ -137,8 +161,8 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     withdraw: (mission) => void parked.delete(mission.id),
     letGoCli: (mission) => void letGo.push(mission.id),
     endLeft: (mission) => void endedLeft.push(`${mission.id} ${mission.status}`),
-    tell: async (mission, text, buttons) => void (told.push({ mission: mission.id, text, ...(buttons ? { buttons } : {}) }), sent.push("notice")),
-    queueTurn: (envelope) => (queued.push(envelope), true),
+    tell: async (mission, text, how) => void (told.push({ ...how, mission: mission.id, text }), sent.push("notice")),
+    queueTurn: (envelope) => takeTurn(queued, envelope),
     stopTurn: (mission) => {
       stopped.push(mission.id);
       options.stopTurn?.(mission);
@@ -179,15 +203,18 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
       if (unsaved.length === 0) removed.push(mission.id);
       return unsaved;
     },
+    // Its folder is there until it is removed, as a mission's is.
+    folderKept: (mission) => !removed.includes(mission.id) && options.noFolder?.(mission) !== true,
     deliver: async (_mission, files) => (delivered.push(...files.map((file) => file.path)), captions.push(...files.map((file) => file.caption)), sent.push("files"), unsent),
     heldBack: (_mission, path) => /(^|\/)\.env$/.test(path),
     keepInput: async (mission, name, bytes) => void (given.get(mission.id) ?? given.set(mission.id, new Map()).get(mission.id)!).set(name, bytes),
     dropInput: async (mission, name) => given.get(mission.id)?.delete(name) === true,
     inputsOf: (mission) => [...(given.get(mission.id) ?? new Map<string, Uint8Array>()).entries()].map(([name, bytes]) => ({ name, path: givenPath(mission, name), size: bytes.byteLength })).sort((a, b) => a.name.localeCompare(b.name)),
-    inputBytes: (path) => [...given.entries()].flatMap(([, files]) => [...files.entries()]).find(([name]) => path.endsWith(`/inputs/${name}`))?.[1] ?? null,
+    ownBytes: (_mission, path) => [...given.entries()].flatMap(([, files]) => [...files.entries()]).find(([name]) => path.endsWith(`/inputs/${name}`))?.[1] ?? null,
     sendReport: async (mission) => (reports.push({ mission: mission.id, report: mission.report ?? "" }), sent.push("report.md"), reportRefused),
     sendBrief: async (mission, text) => (briefsSent.push({ mission: mission.id, text }), sent.push("BRIEF.md"), briefRefused),
     now: () => now,
+    ...options.ports,
   };
   let missions = new Missions(deps);
 
@@ -233,6 +260,8 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     settings,
     setChecks: (fn: (mission: Mission) => Promise<CheckResult>) => void (checks = fn),
     setReview: (fn: (mission: Mission, earlier?: string) => Promise<Review>) => void (review = fn),
+    /** From here on the reviewer cannot run: a mission that says it is done comes to its person, to accept or send back. */
+    reviewerDown: () => void (review = noReviewer),
     tick: (ms: number) => void (now += ms),
     now: () => now,
     /** A checklist for a mission, as `notes` would keep it from its `steps`. */
@@ -248,8 +277,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     },
     /** Run the turn its last queued message would start, and end it as given. */
     turn(mission: Mission, outcome: Partial<{ toolCalls: number; worked: number; tokens: number; tokensUnknown: boolean; failed: boolean; error: string; interrupted: boolean; readOutside: boolean }> = {}, during?: () => void) {
-      const envelope = [...queued].reverse().find((one) => one.chatId === mission.id) ?? ({ gatewayId: "web:mission", chatId: mission.id, text: "continue.", senderId: "nouride:system", raw: { via: "mission" } } as MessageEnvelope);
-      const shape = missions.shapeFor(mission.agentId, envelope);
+      const shape = missions.shapeFor(mission.agentId, lastQueued(queued, mission));
       if (!shape) return null;
       // What the agent says through `mission` comes while its turn runs.
       during?.();
@@ -258,8 +286,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     },
     /** A turn in which the agent writes its checklist — kept on disk, so awaited before the turn ends. */
     async turnPlanning(mission: Mission, steps: PlanStep[], outcome: { worked: number }) {
-      const envelope = [...queued].reverse().find((one) => one.chatId === mission.id) ?? ({ gatewayId: "web:mission", chatId: mission.id, text: "continue.", senderId: "nouride:system", raw: { via: "mission" } } as MessageEnvelope);
-      const shape = missions.shapeFor(mission.agentId, envelope);
+      const shape = missions.shapeFor(mission.agentId, lastQueued(queued, mission));
       if (!shape) return null;
       await notes.keepPlan({ agentId: mission.agentId, gatewayId: "web:mission", chatId: mission.id }, "Mission", steps);
       shape.ended({ toolCalls: outcome.worked, worked: outcome.worked, tokens: 1000, failed: false, interrupted: false, readOutside: false });

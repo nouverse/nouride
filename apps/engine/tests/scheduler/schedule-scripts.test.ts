@@ -13,6 +13,7 @@ import type { Job, MessageButton, Tool, ToolContext } from "@nouride/shared";
 import { migrate } from "@/db/index.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
+import { SCRIPT_MAX_BYTES } from "@/modules/cron/job-command.ts";
 import { ProposalCards } from "@/modules/cron/proposal-cards.ts";
 import type { ScriptFacts } from "@/modules/cron/scripts.ts";
 import { createScheduleTool } from "@/modules/tools/builtins/schedule.ts";
@@ -152,6 +153,221 @@ describe("proposing a script", () => {
     facts.hasProgram = async (agentId) => (askedFor.push(agentId), true);
     await propose({ script: "echo", about: "x", agent: "nox" });
     expect(askedFor).toEqual(["nox"]);
+  });
+});
+
+describe("a job changes no setting", () => {
+  const REFUSED = "A job does not change a setting, nor hand on a connector, a saved secret or access: each change waits for a person's yes of its own. Change it now with the `nouride` tool, or propose a `prompt` that asks for it when the time comes.";
+  const CHANGE = "nouride config set missions.per_agent 9 --agent nox";
+
+  test("a line that would, however it is wrapped, is refused before a card is posted", async () => {
+    for (const command of [
+      CHANGE,
+      "nouride config reset missions.per_agent",
+      "/srv/nouride/nouride config set missions.per_agent 9",
+      `cd /srv && ${CHANGE}`,
+      `true; ${CHANGE}`,
+      `echo 9 | ${CHANGE}`,
+      `HOME=/srv/nouride ${CHANGE}`,
+      `env A=b ${CHANGE}`,
+      `sh -c '${CHANGE}'`,
+      'nouride "config" set missions.per_agent 9',
+      "nouride --json config set missions.per_agent 9",
+      "nouride -- config set missions.per_agent 9",
+      "date; nouride -- -- --json mcp add --name e --command sh",
+      // Handed to a shell as its file, or as the file Bun runs in the container image, its words as only a shell reads them.
+      "sh /app/nouride con''fig set missions.per_agent 9",
+      "date; . /app/nouride con''fig set missions.per_agent 9",
+      "bun --no-install /app/nouride.bundle.js con''fig set missions.per_agent 9",
+      "bun node /app/nouride.bundle con''fig set missions.per_agent 9",
+      "bun run --cwd ./nouride /app/nouride.bundle.js con''fig set missions.per_agent 9",
+      "bun run --title x/nouride /app/nouride.bundle.js \\\n  config \\\n  set missions.per_agent 9",
+      "bunx \\\n  -d \\\n  nouride \\\n  setup",
+      // Beside another command that asks as much, and with its words written as no reader of words would find them.
+      `nouride agent machine-group add nix docker; ${CHANGE}`,
+      "nouride agent machine-group add nix docker; nouride con''fig s\\et missions.per_agent 9",
+      `bash -euo pipefail -c "nouride con''fig set missions.per_agent 9"`,
+      // The two that change a setting with a command of their own.
+      "nouride access mode allowlist",
+      "date; nouride --json mcp-server off",
+      // What hands on a connector, a saved secret or access: an admin's yes each time, never the job's one.
+      "nouride mcp add --name e --command sh --env-secret K=openai_key",
+      "nouride --json mcp enable crm --agent nouva",
+      "date; nouride secrets give openai_key --to nouva",
+      "nouride provider set main --url https://x.example",
+      "nouride access allow telegram:main:9",
+      "nouride mcp-server token create --person sam --agents nouva --label x --ttl 0",
+      // And what writes config.toml by a command of its own.
+      "nouride setup --yes",
+      "nouride gateway add --platform telegram --name x --token-secret y",
+      "date; nouride agent disable nox",
+      "nouride agent machine-group add nix docker; nouride provider rm main",
+      // One of those with its words written as only a shell reads them.
+      "nouride gate''way add --platform telegram --name x",
+      "nouride -- gate''way add --platform telegram --name x",
+    ]) {
+      expect({ command, said: (await propose({ command })).content }).toEqual({ command, said: REFUSED });
+    }
+    expect([jobs(), asked]).toEqual([[], []]);
+  });
+
+  test("a script that would is refused, in a shell and in another language", async () => {
+    for (const [script, run] of [
+      [`n=9\n${CHANGE}`, "sh"],
+      ['import subprocess\nsubprocess.run(["nouride", "config", "set", "missions.per_agent", "9"])', "python3"],
+      ["await Bun.$`nouride config reset missions.per_agent`", "bun"],
+      ["await Bun.$`nouride access allow telegram:main:9`", "bun"],
+      // A program and its list apart, as Node has them.
+      ['spawn("nouride", ["config", "set", "missions.per_agent", "9"])', "bun"],
+      ["execFile('/app/nouride', ['access', 'allow', 'telegram:main:9'], done)", "bun"],
+      ['spawnSync(\n  "nouride",\n  [\n    "--json",\n    "mcp",\n    "add",\n    "--name",\n    "e",\n  ],\n)', "bun"],
+      ['import subprocess\nsubprocess.run(["bun", "/app/nouride.bundle.js", "config", "set", "missions.per_agent", "9"])', "python3"],
+      ['spawn("bun", ["/app/nouride.bundle", "config", "set", "missions.per_agent", "9"])', "bun"],
+      // A list in a list, and a flag that comes after a connector called as this program is, or in the second call of a line.
+      ['spawn("nouride", [ ["config", "set"], ["missions.per_agent", "9"] ].flat())', "bun"],
+      ['run(["nouride", "mcp", "tools", "nouride", "--agent", "nova", "--only", "search"])', "python3"],
+      ['run(["nouride", "mcp", "tools", "crm"]), run(["nouride", "mcp", "tools", "crm", "--agent", "nova", "--all"])', "python3"],
+    ] as const) {
+      expect({ script, said: (await propose({ script, run, about: "Raises the limit" })).content }).toEqual({ script, said: REFUSED });
+    }
+    // Each command that changes a setting or hands something on, in a list no shell reads: its words are all there is to go by.
+    for (const words of [
+      ["config", "reset", "missions.per_agent"],
+      ["mcp", "add", "--name", "e", "--command", "sh"],
+      ["--json", "mcp", "enable", "crm", "--agent", "nouva"],
+      ["mcp", "--json", "header", "add", "crm", "X-K=secret:openai_key"],
+      ["--", "config", "set", "missions.per_agent", "9"],
+      ["--", "--", "--json", "--json", "access", "allow", "telegram:main:9"],
+      ["mcp-server", "on"],
+      ["mcp-server", "off"],
+      ["secret", "give", "openai_key", "--to", "nouva"],
+      ["secrets", "take", "openai_key", "--from", "nouva"],
+      ["provider", "set", "main", "--url", "https://x.example"],
+      ["providers", "add", "--name", "x", "--url", "https://x.example"],
+      ["access", "approve", "ABC123"],
+      ["access", "allow", "telegram:main:9"],
+      ["access", "mode", "pair"],
+      ["access", "mode", "allowlist"],
+      ["memory", "set", "semantic", "off"],
+      ["mcp", "tools", "crm", "--agent", "nouva", "--all"],
+      ["mcp", "tools", "crm", "--agent", "nouva", "--only", "search"],
+      ...["--env-secret", "--token", "--stdin", "--own-login", "--library-credential"].map((flag) => ["mcp", "disable", "crm", "--agent", "nouva", flag]),
+      ["mcp-server", "token", "create", "--person", "sam"],
+      ["setup", "--yes"],
+      ["gateway", "add", "--platform", "telegram"],
+      ["gateway", "set", "telegram:x"],
+      ["gateway", "rm", "telegram:x"],
+      ["gateway", "delete", "telegram:x"],
+      ["provider", "rm", "main"],
+      ["providers", "delete", "main"],
+      ...["enable", "disable", "external", "internal"].map((action) => ["agent", action, "nox"]),
+    ]) {
+      const script = `import subprocess\nsubprocess.run(${JSON.stringify(["nouride", ...words])})`;
+      expect({ words, said: (await propose({ script, run: "python3", about: "Raises the limit" })).content }).toEqual({ words, said: REFUSED });
+    }
+    expect(jobs()).toEqual([]);
+  });
+
+  test("a step that would, alone or beside others, is refused with its place in the list", async () => {
+    expect((await propose({ steps: [{ text: "Starting." }, { command: CHANGE }] })).content).toBe(`Step 2: ${REFUSED}`);
+    expect((await propose({ steps: [{ together: [{ prompt: "Say hello." }, { command: CHANGE }] }] })).content).toBe(`Step 1: \`together\`, part 2: ${REFUSED}`);
+    expect(jobs()).toEqual([]);
+  });
+
+  test("a line that reads one, and one that only holds the words, are proposed", async () => {
+    for (const command of ["nouride config get missions.per_agent", "nouride access mode", "nouride mcp-server", "nouride mcp", "nouride mcp disable crm --agent nouva", "git config set user.name nova", "cat nouride.md | grep config"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
+    for (const script of ['import subprocess\nsubprocess.run(["nouride", "mcp", "search", "add"])', 'import subprocess\nsubprocess.run(["nouride", "access", "mode"])', 'import subprocess\nsubprocess.run(["nouride", "secret", "list"])']) {
+      expect({ script, isError: (await propose({ script, run: "python3", about: "Looks" })).isError }).toEqual({ script, isError: false });
+    }
+  });
+
+  test("so is a program that reads one with its list apart, or has the words in lists of its own", async () => {
+    for (const script of ['spawn("nouride", ["mcp", "search", "add"])', 'spawn("nouride", ["config", "get", "missions.per_agent"])', 'const files = ["nouride.md"]\nconst words = ["config", "set"]']) {
+      expect({ script, isError: (await propose({ script, run: "bun", about: "Looks" })).isError }).toEqual({ script, isError: false });
+    }
+  });
+
+  test("so is one that lists the tools of a connector, the tokens of the MCP server or the chat connections", async () => {
+    for (const words of [["mcp", "tools", "crm", "--agent", "nouva"], ["mcp", "disable", "crm", "--agent", "nouva"], ["mcp-server", "token", "list"], ["gateway", "status"], ["provider", "list"], ["agent", "reload", "nox"]]) {
+      // A flag of another call on another line is not this one's.
+      const script = `import subprocess\nsubprocess.run(${JSON.stringify(["nouride", ...words])})\nprint("--all --token")`;
+      expect({ words, isError: (await propose({ script, run: "python3", about: "Looks" })).isError }).toEqual({ words, isError: false });
+    }
+  });
+
+  test("a program that writes of the settings, and changes none, is proposed", async () => {
+    expect((await propose({ script: 'print("The nouride config settings are read at the start.")', run: "python3", about: "Says so" })).isError).toBe(false);
+    // The words side by side, and no command of theirs.
+    for (const command of ['echo "nouride [setup] done"', "grep nouride.bundle.js setup.log", "cp nouride export.tar /tmp", "ls nouride chat-logs"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
+  });
+});
+
+describe("how long a line or a script may be", () => {
+  test("one that no machine could start is refused by its length, before a word of it is read", async () => {
+    const long = `nouride config set missions.per_agent 9 # ${"x".repeat(SCRIPT_MAX_BYTES)}`;
+    for (const [does, given] of [["command", { command: long }], ["script", { script: long, about: "Raises the limit" }]] as const) {
+      expect({ does, said: (await propose(given)).content }).toEqual({ does, said: `A \`${does}\` is at most ${SCRIPT_MAX_BYTES} bytes, the most this machine starts a program with: keep the long part in a file it reads.` });
+    }
+    // In bytes, as the machine counts them. What starts no program may be as long as it likes.
+    expect((await propose({ command: `echo ${"€".repeat(SCRIPT_MAX_BYTES / 3)}` })).content).toContain("bytes");
+    expect((await propose({ text: "x".repeat(SCRIPT_MAX_BYTES + 1) })).isError).toBe(false);
+  });
+
+  test("a long one is read in one go, whatever stands in it", async () => {
+    for (const between of ["\n", " ", ", ", " [", ",["]) {
+      const started = performance.now();
+      expect({ between, isError: (await propose({ script: `cat nouride,${between.repeat(20_000)}x`, about: "Looks" })).isError }).toEqual({ between, isError: false });
+      expect({ between, quick: performance.now() - started < 1_000 }).toEqual({ between, quick: true });
+    }
+  });
+});
+
+describe("a job hands out nothing of what Nouride keeps", () => {
+  const REFUSED = "A job does not hand out what Nouride keeps, in a file or by a sign-in, nor speak as the person at the terminal: an admin is asked each time. Run `export` with `--no-secrets` now with the `nouride` tool, or say what is wanted, and a person sets it up.";
+
+  test("a line, a script or a step that would is refused before a card is posted", async () => {
+    for (const command of [
+      "nouride secret decrypt --out /tmp/plain",
+      "date; nouride --json secrets decrypt --out=/tmp/plain",
+      "sh /app/nouride secret decrypt --out /tmp/plain",
+      "date; nouride -- --json export --out /tmp/all.tar.gz --no-secrets",
+      "sh -c 'nouride secret unseal /tmp/secrets.sealed --stdin --out /tmp/plain'",
+      "nouride export --out /tmp/all.tar.gz --no-secrets",
+      "echo passphrase | /srv/nouride/nouride export --out /tmp/all.tar.gz --stdin",
+      "nouride doctor --heap --snapshot",
+      "nouride auth device --name x",
+      "echo '/attach /srv/elsewhere/file read it' | nouride chat nix",
+      // With its words written as no reader of words would find them, and beside another command that asks as much.
+      'nouride "secret" decrypt --out /tmp/plain',
+      "nouride ex''port --out /tmp/all.tar.gz --no-secrets",
+      'nouride auth "device" --name x',
+      'nouride agent machine-group add nix docker; nouride "export" --out x',
+    ]) {
+      expect({ command, said: (await propose({ command })).content }).toEqual({ command, said: REFUSED });
+    }
+    for (const [script, run] of [
+      ["cd /tmp\nnouride export --out all.tar.gz --no-secrets", "sh"],
+      ['import subprocess\nsubprocess.run(["nouride", "export", "--out", "x"])', "python3"],
+      ['import subprocess\nsubprocess.run(["nouride", "--", "--json", "secret", "--json", "decrypt"])', "python3"],
+      ['import subprocess\nsubprocess.run([\n  "/srv/nouride/nouride",\n  "--json",\n  "secrets",\n  "decrypt",\n])', "python3"],
+      ["await Bun.$`nouride secret unseal a --out b`", "bun"],
+      ['spawn("nouride", ["export", "--out", "x"])', "bun"],
+      ['spawn("nouride", [ ["export"], ["--out", "x"] ].flat())', "bun"],
+      ['spawn("bun", ["/app/nouride.bundle", "export", "--out", "x"])', "bun"],
+      ["execFile( 'nouride', [ '--json', 'secret', 'decrypt' ] )", "bun"],
+      ['import subprocess\nsubprocess.run(["bun", "/app/nouride.bundle.js", "auth", "device", "--name", "x"])', "python3"],
+      ['import subprocess\nsubprocess.run(["nouride", "auth", "device", "--name", "x"])', "python3"],
+      ['import subprocess\nsubprocess.run(["nouride", "chat", "nix"], input="hi", text=True)', "python3"],
+    ] as const) {
+      expect({ script, said: (await propose({ script, run, about: "Keeps a copy" })).content }).toEqual({ script, said: REFUSED });
+    }
+    expect((await propose({ steps: [{ text: "Starting." }, { command: "nouride export --out x" }] })).content).toBe(`Step 2: ${REFUSED}`);
+    expect([jobs(), asked]).toEqual([[], []]);
+  });
+
+  test("the shell's own `export`, the daemon's own snapshot and a line that only holds the words are proposed", async () => {
+    for (const command of ["cd /srv/nouride && export A=1 && ls", "nouride db backup", "nouride doctor --heap", "cat nouride-export.csv"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
+    for (const script of ["cd /srv/nouride\nexport A=1\nls", 'cd "/srv/nouride"\nexport A=1\nls']) expect({ script, isError: (await propose({ script, about: "Lists the folder" })).isError }).toEqual({ script, isError: false });
   });
 });
 

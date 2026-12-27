@@ -19,14 +19,16 @@ import { wrapUpReserveMs } from "@/modules/llm/executor/deadline.ts";
 import type { ExecutorDeps, TurnBrain, TurnRequest } from "@/modules/llm/executor/types.ts";
 import { brainFor } from "./brain.ts";
 import { resolveToolset, writesWhatPromptsRead, type AgentToolset } from "@/modules/tools/registry.ts";
-import { helperRole, MOVED_NOTE, type SubagentRequest, type SubagentResult } from "@/modules/tools/builtins/delegate.ts";
+import { helperRole, movedNote, type SubagentRequest, type SubagentResult } from "@/modules/tools/builtins/delegate.ts";
 import { renderBrief } from "@/modules/tools/builtins/delegate-brief.ts";
 import { planOnly } from "@/modules/tools/builtins/notes.ts";
 import { buildHandoff } from "@/modules/tools/handoff.ts";
 import type { HelperOutcome, RunningHelper } from "@/modules/jobs/helper-jobs.ts";
+import { turnClock, waitedTime } from "./turn-clock.ts";
 import type { TurnContext } from "./turn-context.ts";
 import { DelegateSteps, delegateNote, leadHears, leadNudgeText, nudgeBaseMs, watchTurn } from "./budget-nudges.ts";
-import { helperAsking, logLine, quotable, sayingWho, stopped } from "./background-turn.ts";
+import { SILENT } from "./active-turns.ts";
+import { helperAsking, logLine, quotable, sayingWho, stopped, stoppedBy } from "./background-turn.ts";
 import { endedAlready, type MovableTurn } from "./background-move.ts";
 import { beginDelegated, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
 import { meter } from "@/modules/llm/metered.ts";
@@ -57,14 +59,15 @@ export interface HelperMode {
  * Start one subagent, as its parent, while the parent's turn waits for it. `detachable`: it may move to the background
  * once it outlasts `delegate`'s wait (`background-helper.ts`), and is from then on what a helper started there is:
  *
- * - **Its job's stop, and a clock of its own.** The parent's turn ends without it, so a stop of its job — `/stop`, a
- *   kill, `job_max_ms`, a shutdown — stops it, and its clock is a background helper's (`helperDeadline`). Waited on, it
- *   wraps up a reserve before the parent's, as it always did.
+ * - **Its job's stop, and a time of its own.** The parent's turn ends without it, so a stop of its job — `/stop`, a
+ *   kill, `job_max_ms`, a shutdown — stops it, and it has a background helper's longest time (`helperDeadline`). Waited
+ *   on, its steps are steps of the parent's turn (`waitedTime`), and where the parent's run has a longest time it wraps
+ *   up a reserve before that.
  * - **Its steps are its job's log**, and a turn record of its own; before the move they are the parent turn's rows, and
  *   its job's log begins with them.
  * - **A question it puts to a person names it**, and the parent hears when it has run long.
- * - **It is told it moved**, before its next step (`MOVED_NOTE`): its role said four minutes a command, and its commands
- *   may now take thirty, as a background helper's may.
+ * - **It is told it moved**, before its next step (`movedNote`): its role said four minutes a command, and its commands
+ *   may now take thirty, as a background helper's may, in the time it has left.
  *
  * Its round trips stay half the parent's: the number its prompt gave it, which its loop counts from the first round. At
  * the default that is over a hundred, more than work that was a quick question a minute ago will spend.
@@ -108,6 +111,7 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
     // did not ask for appearing unattributed is worse than one line of noise.
     onActivity: (kind, text, detail) => {
       made.step(kind);
+      time.stillWorking();
       const line = logLine(kind, text);
       if (job) {
         if (line) job.log(line);
@@ -118,8 +122,8 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
       steps?.(kind, text, detail);
     },
     onRequest: (line) => (job ? record?.context(line) : lines?.(line)),
-    onText: (delta) => record?.said(delta),
-    approvals: sayingWho(ctx.deps.approvals, () => (job ? helperAsking(job.id, request.brief.goal) : null)),
+    onText: (delta) => (time.stillWorking(), record?.said(delta)),
+    approvals: sayingWho(ctx.deps.approvals, () => (job ? helperAsking(job.id, request.brief.goal) : null), request.ctx.askedBy),
   });
 
   const sessionId = childSessionId(request.ctx.sessionId, "sub");
@@ -129,9 +133,12 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
   const follow = () => controller.abort(request.ctx.signal.reason);
   if (request.ctx.signal.aborted) follow();
   else request.ctx.signal.addEventListener("abort", follow, { once: true });
-  /** When it must be done: the parent's clock less the parent's reserve while it is waited on, its own once it moved. */
-  const clock = { at: waitedDeadline(ctx, parent, request.ctx.deadlineAt) };
-  /** `MOVED_NOTE`, from the move until its next step reads it. */
+  // A review has no turn waiting for it, so it has a clock of its own: gone silent, nothing else would stop it.
+  let clock = request.ctx.clock ? undefined : turnClock(turnMsOf(ctx, parent), () => controller.abort(SILENT), ctx.deps.turnTimers);
+  const time = waitedTime(request.ctx.clock, () => job !== undefined, clock);
+  /** The longest it may take: what the parent's run has, less the parent's reserve, while it is waited on; its own once it moved. */
+  let longest = waitedDeadline(ctx, parent, request.ctx.deadlineAt);
+  /** `movedNote`, from the move until its next step reads it. */
   let moved: string | null = null;
   /**
    * Run long, it is told to stop and report if stuck (`budget-nudges.ts`). Waited on, the parent waits in a turn of its
@@ -150,9 +157,10 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
     // The parent turn's: its calls' audit rows carry it, and their ids are drawn from the turn's own, since their
     // rows are that turn's.
     ...(request.ctx.turnId ? { turnId: request.ctx.turnId, callIds: ctx.callIdsOf(request.ctx.turnId) } : {}),
-    // Read at each step and each call (`TurnRequest.deadlineAt`), so a move gives it its own clock.
+    clock: time,
+    // Read at each step and each call (`TurnRequest.deadlineAt`), so a move gives it its own.
     get deadlineAt() {
-      return clock.at;
+      return longest;
     },
     // A shutdown stops one that may move at a step, as it stops any job's turn: one that moved is reported by the next boot.
     ...(options.detachable ? { pause: () => ctx.paused } : {}),
@@ -176,7 +184,7 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
       const result = await ctx.inLane(request.ctx.turnId ?? request.ctx.sessionId, () => executor.run(turn));
       // Under the parent's id, because that is who a subagent runs as — the same id its grants, its
       // approvals and its audit rows are keyed on. See `tools/handoff.ts`.
-      const report = buildHandoff({ agentId: blank.config.id, startedAt, result, aborted: controller.signal.aborted });
+      const report = buildHandoff({ agentId: blank.config.id, startedAt, result, ...stoppedBy(controller.signal) });
       // Stopped at a step for a shutdown: what it did is kept, and it says it was not finished.
       if (result.paused) return close({ report: { ...report, status: "incomplete", reason: "a restart stopped it before it finished" }, paused: true }, result);
       return close({ report }, result);
@@ -187,6 +195,7 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
       return close({ report: buildHandoff({ agentId: blank.config.id, startedAt, error: toUserMessage(err) }) });
     } finally {
       settled = true;
+      clock?.stop();
       nudges?.stop();
       request.ctx.signal.removeEventListener("abort", follow);
     }
@@ -204,9 +213,12 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
       const stop = () => controller.abort(to.signal.reason);
       if (to.signal.aborted) stop();
       else to.signal.addEventListener("abort", stop, { once: true });
-      clock.at = helperDeadline({ queuedAt: startedAt, startedAt, turnMs: turnMsOf(ctx, parent), jobMs: ctx.deps.config.security.jobMaxMs });
+      longest = helperDeadline({ queuedAt: startedAt, startedAt, turnMs: turnMsOf(ctx, parent), jobMs: ctx.deps.config.security.jobMaxMs });
+      // And stopped at it, as one started in the background is, where it did not wrap up before.
+      clock?.stop();
+      clock = turnClock(Math.max(0, longest - Date.now()), () => controller.abort("deadline"), ctx.deps.turnTimers);
       mode.background = true;
-      moved = MOVED_NOTE;
+      moved = movedNote(longest - Date.now());
       for (const line of before.splice(0)) to.log(line);
       gathering = false;
       // Its own turn from here, read like a chat turn: what it does now is no row of the parent's.
@@ -251,11 +263,11 @@ export function helperAgent(parent: LoadedAgent, mode: { budget: number; backgro
  * What a helper may not do, of what its parent may: speak as the parent.
  *
  * `delegate` is removed, which keeps the tree one level deep — recursion would be an unbounded fan-out of provider calls
- * started by a model. `send` is removed: a file posted into the chat, or a message into another,
- * is the parent speaking, and what reaches anybody is the parent's call, from the handoff. And it writes no memory, by
- * the same test that holds such a write after outside content (`writesWhatPromptsRead`): the tools that only write are
- * not offered, and a write through one that also reads — a change to a person's notes — is refused at the gate. The
- * parent decides what is kept.
+ * started by a model. `send` is removed, and `ask_choice` with it: a file posted into the chat, a message into another, or
+ * a question put there is the parent speaking, and what reaches anybody is the parent's call, from the handoff. And it
+ * writes no memory, by the same test that holds such a write after outside content (`writesWhatPromptsRead`): the tools
+ * that only write are not offered, and a write through one that also reads — a change to a person's notes — is refused at
+ * the gate. The parent decides what is kept.
  */
 function helperToolset(toolset: AgentToolset, mode: HelperMode, reportsInto: ChatType): AgentToolset {
   const withheld = (name: string): boolean => WITHHELD.has(name) || toolset.get(name)?.keepsInPrompt === true;
@@ -282,14 +294,14 @@ function helperToolset(toolset: AgentToolset, mode: HelperMode, reportsInto: Cha
   };
 }
 
-const WITHHELD: ReadonlySet<string> = new Set(["delegate", "send"]);
+const WITHHELD: ReadonlySet<string> = new Set(["delegate", "send", "ask_choice"]);
 
 /** `exec`'s options that start a job outliving the call — none of which a helper is given. */
 const JOB_OPTIONS: ReadonlySet<string> = new Set(["background", "keep_working", "service", "on_complete"]);
 
 /**
- * How long one command of a helper working in the background may wait, asked for with `timeout_ms`. Its own clock —
- * the turn's whole, or `job_max_ms` — bounds the rest.
+ * How long one command of a helper working in the background may wait, asked for with `timeout_ms`. Its longest time
+ * (`helperDeadline`) bounds the rest.
  */
 const BACKGROUND_COMMAND_MAX_MS = 30 * 60_000;
 
@@ -515,7 +527,8 @@ export function helperTurn(
 }
 
 /**
- * The parent's clock, less the reserve the parent needs to answer with what the helper found.
+ * The longest time the parent's run has, less the reserve the parent needs to answer with what the helper found. None
+ * for a turn that has only its clock: a helper's steps start that again.
  *
  * With no deadline a helper never wrapped up: it ran until the parent's abort cut it off, and handed back
  * `incomplete` with no summary. With the parent's own, it would wrap up into the very reserve the parent keeps for

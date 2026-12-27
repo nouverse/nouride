@@ -4,7 +4,8 @@
  * state indicators, and an elegant segmented tab bar.
  */
 
-import { AgentStatusBadge } from "@/commons/components/agents/agent-status-badge";
+import { AgentStatusBadge, agentState } from "@/commons/components/agents/agent-status-badge";
+import { NeedsMark } from "@/commons/components/agents/NeedsMark";
 import { OpenBadge } from "@/commons/components/agents/AgentName";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -108,6 +109,7 @@ export default function AgentLayoutPage({ agentId }: { agentId: string }) {
     );
   }
 
+  const { needs } = agentState(agent);
   return (
     // A tab's page fades in as it is drawn (`*:animate-fade`); the header above it stays where it is.
     <div className="space-y-6 *:animate-fade">
@@ -128,6 +130,7 @@ export default function AgentLayoutPage({ agentId }: { agentId: string }) {
                 {agent.displayName}
               </h1>
               <AgentStatusBadge agent={agent} />
+              {needs ? <NeedsMark agent={agent} needs={needs} /> : null}
               {agent.access === "open" ? <OpenBadge size="sm" /> : null}
               {agent.external ? (
                 <span className="badge badge-sm badge-ghost gap-1 font-mono" title="It answers through this coding CLI, on this model">

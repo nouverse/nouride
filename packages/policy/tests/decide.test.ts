@@ -87,9 +87,11 @@ describe("the daemon's own state", () => {
     expect(decide(["sqlite3", "/srv/nouride/.nouride/data/nouride.db"], { ownStateByOs: true })).toMatchObject({ action: "ask", grantable: true });
   });
 
-  test("a command on the list is reported by what it does, not what it touches", () => {
+  test("a command on the list says what it does before what it touches, and is asked as the stricter of the two", () => {
     expect(decide(["rm", "-rf", "/srv/nouride/.nouride/agents/nix"])).toMatchObject({ hardlineClass: "shared-delete" });
-    expect(decide(["shred", "/srv/nouride/.nouride/agents/nix/skills.toml"])).toMatchObject({ hardlineClass: "delete" });
+    const shredded = decide(["shred", "/srv/nouride/.nouride/agents/nix/skills.toml"]);
+    expect(shredded).toMatchObject({ hardlineClass: "own-state" });
+    expect((shredded as { reason: string }).reason).toMatch(/^shred writes .*; touches Nouride's own state/);
   });
 });
 

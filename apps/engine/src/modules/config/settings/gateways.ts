@@ -8,7 +8,8 @@
 
 import { createLogger } from "@nouride/shared";
 import { GROUP_CONTEXT_MAX, type ConfigurableGatewayName } from "@nouride/shared";
-import { isAbsolute, join, randomBytes, removePath, statFile } from "@nouride/runtime";
+import { holdsMoreThanLogin, removeWhatsAppLogin } from "@nouride/gateways";
+import { isAbsolute, join, randomBytes, statFile } from "@nouride/runtime";
 import { removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
 import { readConfigText } from "@/modules/config/global/index.ts";
 import { editConfigFile } from "./file.ts";
@@ -38,6 +39,18 @@ export function gateways(deps: SettingsDeps): GatewayView[] {
     // connection itself reads it.
     hasCredential: deps.secrets.has(gateway.encryptionKeySecret ?? gateway.tokenSecret),
   }));
+}
+
+/**
+ * Why a WhatsApp connection may not keep its login in `folder`, or null where it may. The folder goes with its
+ * connection: `gateway add --session-dir` over a folder of somebody's files and then `gateway rm` deleted those, and an
+ * agent at `trusted` was asked about neither. What the folder is can change after this, so the removal keeps to the
+ * login's own files as well (`removeWhatsAppLogin`).
+ */
+function notForALogin(folder: string): string | null {
+  const there = statFile(folder);
+  if (there === null || (there.isDirectory && !holdsMoreThanLogin(folder))) return null;
+  return `${folder} ${there.isDirectory ? "has other files in it" : "is a file"}, and a WhatsApp login needs a folder of its own, which is deleted with the connection. Give an empty one, or one that is not there yet`;
 }
 
 /**
@@ -176,7 +189,13 @@ export async function saveGateway(deps: SettingsDeps, input: {
       held.id = there.find((gateway) => gateway.platform === platform && gateway.agent === agent)?.id;
       if (held.id) return { refused: `${agent} already has ${held.id}` };
     }
-    return upsertTomlTable(source, `gateways.${platform}.${name}`, values);
+    const next = upsertTomlTable(source, `gateways.${platform}.${name}`, values);
+    if (values.session_dir === undefined) return next;
+    // The folder as the loader reads it, a path beside the file too. The one the connection has already stays its own.
+    const folderIn = (list: typeof there) => list.find((gateway) => gateway.id === id)?.sessionDir;
+    const folder = folderIn(readConfigText(next, deps.configPath).gateways);
+    const refused = folder === undefined || folder === folderIn(there) ? null : notForALogin(folder);
+    return refused ? { refused } : next;
   });
   if (held.id) {
     return {
@@ -234,6 +253,7 @@ export async function removeGateway(deps: SettingsDeps, id: string, actor: strin
 
   const saved = await editConfigFile(deps, (source) => removeTomlTable(source, `gateways.${existing.platform}.${existing.name}`));
   if (!saved.ok) return saved;
+  deps.forgetGateway?.(id);
 
   // Read off the running config, which is the file's list now: a second connection a hand edit pointed at the same
   // secret is in it, restarted or not, and keeps its credential.
@@ -256,8 +276,9 @@ export async function removeGateway(deps: SettingsDeps, id: string, actor: strin
   const hadLogin = existing.platform === "whatsapp" && existing.sessionDir !== undefined && statFile(join(existing.sessionDir, "creds.enc")) !== null;
   if (existing.platform === "whatsapp" && existing.sessionDir) {
     try {
-      removePath(existing.sessionDir);
+      const { left } = removeWhatsAppLogin(existing.sessionDir);
       sessionRemoved = true;
+      if (left > 0) log.warn("the whatsapp session was in a folder with other files in it, which stay", { id, dir: existing.sessionDir, left });
     } catch (err) {
       // Said, not swallowed: a session that outlives its gateway is a credential nobody is
       // tracking, and the operator should know it is still there.

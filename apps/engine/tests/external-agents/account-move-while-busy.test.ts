@@ -88,6 +88,36 @@ describe("an account at its limit, with other sessions of the agent in its CLI",
     expect(opened(TELL_WHAT_CAME).map((prompt) => prompt.startsWith(SAID_IN_TWO))).toEqual([true]);
   });
 
+  test("and the turn that is told it starts on the next account, where the one gone on with is near its limit too", async () => {
+    const { chat, open, woken, starts } = setup({ env: { FAKE_USE: JSON.stringify({ "tok-second": 0.95 }) }, external: { moveAt: 90, accounts: ["first", "second", "third"] } });
+    await chat("1").send("LEAVES:download");
+    open("download.says", "reads");
+    open("download", "quiet");
+    await eventually(() => woken.length > 0, 4_000, "the chat woken for the first of it");
+    await chat("2").send("push the fix");
+    open("download.read");
+    // It sends its CLI a prompt, as any turn does, so it goes where any would: not one that only reads what was said.
+    expect((await chat("1").woken()).text).toStartWith("_Account second has used 95% of a limit that starts again in about 60 minutes. Coder goes on with third._\n\n");
+    expect(starts()).toEqual(["tok-first", "tok-second", "tok-third"]);
+  });
+
+  test("and the turn that is told it is on its own clock still, which each of its steps moves", async () => {
+    const { service, chat, open, woken } = setup();
+    await chat("1").send("LEAVES:download");
+    open("download.says", "reads");
+    open("download", "quiet");
+    await eventually(() => woken.length > 0, 4_000, "the chat woken for the first of it");
+    await chat("2").send("push the fix");
+    open("download.read");
+    const lent: TurnRequest[] = [];
+    const lend = service.lend.bind(service);
+    service.lend = (agentId, key, req, deps) => (lent.push(req), lend(agentId, key, req, deps));
+    const clock = { deadlineAt: 1_000, stillWorking: () => {} };
+    await chat("1").send("(woken)", { ownWords: true, systemEvent: true, clock });
+    clock.deadlineAt = 2_000;
+    expect(lent.map((req) => req.clock?.deadlineAt)).toEqual([2_000]);
+  });
+
   test("three sessions refused at once: each goes on with the next account, in the one process started for it", async () => {
     const { chat, open, did, audits } = setup();
     const chats = ["1", "2", "3"].map((id) => chat(id));
@@ -251,6 +281,24 @@ describe("the process on the account the agent left", () => {
     expect(running()).toEqual([]);
     await here.send("and the tests");
     expect(opened("and the tests")[0]).toStartWith('[Nouride: something you left running in the background before your account changed has ended. Of it, this was said there: "You have hit your limit."');
+  });
+
+  test("nor is what was said lost where that turn waits behind one that works for hours: it is told, the process stopped or not", async () => {
+    const { chat, open, opened, ran, service, waits, sweeps, said } = setup();
+    const here = chat("1");
+    await here.send("LEAVES:download");
+    await here.send("push the fix");
+    const long = here.send("HOLD:build");
+    await eventually(() => here.read().includes("On it."), 4_000, "the long prompt at work on the next account");
+    open("download");
+    await eventually(() => ran("download") && said("p1s1"), 4_000, "the command ended, and said to have");
+    waits(3 * 60 * 60_000);
+    await sweeps();
+    expect(service.processes.running("coder").map((one) => one.account)).toEqual(["second"]);
+    open("build");
+    await long;
+    await here.woken();
+    expect(opened(TELL_WHAT_CAME).map((prompt) => prompt.startsWith(SAID))).toEqual([true]);
   });
 
   test("nor while its CLI goes on by itself in a session that wakes no chat: half a minute from the last it said", async () => {

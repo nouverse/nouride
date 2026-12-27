@@ -3,7 +3,7 @@
  * and each turn's end leading where §3 and §7 of the design say — the checks, a person, a limit, or the next turn.
  */
 
-import { workedMs } from "@/modules/missions/page.ts";
+import { doneWhen, workedMs } from "@/modules/missions/page.ts";
 import { describe, expect, test } from "bun:test";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
@@ -81,7 +81,7 @@ describe("starting", () => {
     expect(h.queued).toHaveLength(0);
     // Said as what it is — a draft nothing has run of — not as a result that passed its checks (0.8.11, `drafts.ts`).
     const id = mission.id.slice(0, 10);
-    expect(h.told.at(-1)!.text).toBe(`📝 Draft ${id} · nova: tidy the logs\n\ntidy the logs\n\nno checks · signed off by: the reviewer, then you · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
+    expect(h.told.at(-1)!.text).toBe(`📝 Draft ${id} · nova: tidy the logs\n\ntidy the logs\n\nno checks · signed off by: the reviewer · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
     h.missions.accept(mission.id, "Gading");
     await h.settle();
     expect(h.store.get(mission.id)!.status).toBe("running");
@@ -100,7 +100,7 @@ describe("starting", () => {
     expect(h.missions.shapeFor("nova", { gatewayId: "web:mission", chatId: inChat.id, text: "go", senderId: SYSTEM_SENDER, raw: { via: "mission" } } as never)?.person).toEqual({ gatewayId: "telegram:nova", senderId: "8142" });
 
     const continued = await h.start("tidy the cache", { agentId: "nox", startedBy: SYSTEM_SENDER, byAgent: "nox", proposed: true });
-    h.missions.continueMission(continued.id, "Gading", undefined, { gatewayId: "telegram:nova", senderId: "8142" });
+    h.missions.continueMission(continued.id, { name: "Gading" }, { as: { gatewayId: "telegram:nova", senderId: "8142" } });
     expect(h.store.get(continued.id)!.startedBy).toBe("8142");
 
     const elsewhere = await h.start("tidy the disk", { startedBy: SYSTEM_SENDER, byAgent: "nova", proposed: true });
@@ -295,6 +295,40 @@ describe("a turn", () => {
     expect(after.waitedMs).toBe(3 * 60 * 60_000);
   });
 
+  test("back at the same approvals after another turn, its chat is not asked a second time; one of them answered, it is", async () => {
+    const h = await missionsHarness();
+    const mission = await h.start();
+    const wake = (via: string) => h.missions.shapeFor("nova", { gatewayId: MISSION_GATEWAY_ID, chatId: mission.id, text: via, senderId: SYSTEM_SENDER, raw: { via } } as never)!;
+    const asked = () => h.told.filter((one) => one.mission === mission.id && one.text.includes("#apr_")).map((one) => one.text);
+    const nothing = { toolCalls: 0, worked: 0, tokens: 10, failed: false, interrupted: false, readOutside: false };
+    // An earlier answer's own turn comes up just after it has come to wait on these two, and moves nothing of them.
+    h.parked.set(mission.id, [{ id: "apr_1", what: "exec: make deploy" }, { id: "apr_2", what: "send: a mail" }]);
+    h.turn(mission, { worked: 0 });
+    wake("approval resumed").ended(nothing);
+    expect(h.store.get(mission.id)!).toMatchObject({ status: "waiting", waitKind: "approval", waitingSince: h.now() });
+    expect(asked()).toHaveLength(1);
+    // The first answered, the other alone is left: that is news.
+    h.parked.set(mission.id, [{ id: "apr_2", what: "send: a mail" }]);
+    wake("approval resumed").ended(nothing);
+    expect(asked()).toHaveLength(2);
+    expect(asked().at(-1)).not.toContain("#apr_1");
+  });
+
+  test("a wait of another kind in between, the approvals are asked for again: its chat last heard of that one", async () => {
+    const h = await missionsHarness({ settings: { limitTurns: 2 } });
+    const mission = await h.start();
+    const asked = () => h.told.filter((one) => one.mission === mission.id && one.text.includes("#apr_1"));
+    h.parked.set(mission.id, [{ id: "apr_1", what: "exec: make deploy" }]);
+    h.turn(mission, { worked: 0 });
+    h.missions.shapeFor("nova", { gatewayId: MISSION_GATEWAY_ID, chatId: mission.id, text: "done", senderId: SYSTEM_SENDER, raw: { via: "job completion" } } as never)!.ended({ toolCalls: 1, worked: 1, tokens: 10, failed: false, interrupted: false, readOutside: false });
+    expect(h.store.get(mission.id)!.waitKind).toBe("limit");
+    expect(asked()).toHaveLength(1);
+    expect(h.missions.continueMission(mission.id, { name: "Gading" })).not.toHaveProperty("refused");
+    h.turn(mission, { worked: 0 });
+    expect(h.store.get(mission.id)!.waitKind).toBe("approval");
+    expect(asked()).toHaveLength(2);
+  });
+
   test("waiting, it is resumed only by what answers the wait — never by a job's still-going note or a turn taken up", async () => {
     const h = await missionsHarness();
     const mission = await h.start();
@@ -303,7 +337,7 @@ describe("a turn", () => {
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Which branch?" }));
     for (const via of ["job quiet", "restart resumed", "provider resumed", "approval resumed"]) expect(wake(via)).toBeNull();
     expect(h.store.get(mission.id)!.waitKind).toBe("input");
-    expect("mission" in h.missions.answer(mission.id, "main", "Gading")).toBe(true);
+    expect("mission" in h.missions.answer(mission.id, "main", { name: "Gading" })).toBe(true);
     // Waiting on its approvals: one answered, or a job of its own ending, may be what it waits to move on.
     h.parked.set(mission.id, [{ id: "apr_1", what: "exec: make deploy" }]);
     h.turn(mission, { worked: 0 });
@@ -429,7 +463,17 @@ describe("a turn", () => {
   });
 });
 
+/** How a done notice in words says it is opened again. */
+const missing = (mission: { id: string }): string => `Something still missing? /mission continue ${mission.id.slice(0, 10)} <what is missing>`;
+
 describe("done means checked", () => {
+  test("it is said as what decides it: its checks, the reviewer or both, and a person only of one that ended while their accept did", () => {
+    expect(doneWhen({ checks: ["test -s a"], reviewOn: false, review: null })).toBe("the commands pass (`test -s a`)");
+    expect(doneWhen({ checks: ["test -s a"], reviewOn: true, review: null })).toBe('the commands pass (`test -s a`), then the reviewer agrees: "the goal is met"');
+    expect(doneWhen({ checks: [], reviewOn: true, review: "It names every disk." })).toBe('the reviewer agrees: "It names every disk."');
+    expect(doneWhen({ checks: [], reviewOn: false, review: null })).toBe("a person accepts");
+  });
+
   test("`done` runs the checks; passed, the mission is done: its result told, then its report as `report.md`, then its files", async () => {
     const h = await missionsHarness();
     const mission = await h.start("write it", { checks: ["test -s out.md"] });
@@ -437,7 +481,7 @@ describe("done means checked", () => {
     await h.settle();
     const done = h.store.get(mission.id)!;
     expect(done.status).toBe("done");
-    expect(h.told.at(-1)!.text).toBe(`✓ ${mission.title} (${mission.id.slice(0, 10)}) done (checks passed, reviewed).\n\nThe text is written.`);
+    expect(h.told.at(-1)!.text).toBe(`✓ ${mission.title} (${mission.id.slice(0, 10)}) done (checks passed, reviewed).\n\nThe text is written.\n\n${missing(mission)}`);
     expect(h.reports).toEqual([{ mission: mission.id, report: "Wrote it, all of it." }]);
     expect(h.delivered).toEqual([`${mission.workdir}/out.md`]);
     expect(h.sent.slice(-3)).toEqual(["notice", "report.md", "files"]);
@@ -452,7 +496,7 @@ describe("done means checked", () => {
     await h.settle();
     // Its own `report.md` is not sent beside the daemon's.
     expect(h.delivered).toEqual([`${mission.workdir}/big.zip`]);
-    expect(h.told.at(-1)!.text).toBe("Not sent as files: big.zip. They are on the mission's page");
+    expect(h.told.at(-1)!.text).toBe("Not sent as files: big.zip. They are on the mission's page.");
   });
 
   test("a failed check is the next turn, its output on the page; the same failure three times and a person decides", async () => {
@@ -471,14 +515,45 @@ describe("done means checked", () => {
     expect(h.store.get(mission.id)!.waitKind).toBe("stuck");
   });
 
-  test("no commands: a person accepts", async () => {
+  test("its checks pass and it has no reviewer: done, and nobody is asked to accept it", async () => {
     const h = await missionsHarness();
+    let reviewed = 0;
+    h.setReview(async () => ((reviewed += 1), { pass: true, findings: "", tokens: 0 }));
+    const mission = await h.start("write it", { checks: ["test -s out.txt"], review: false });
+    h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "It is written.", report: "Wrote it.", files: [] }));
+    await h.settle();
+    expect(reviewed).toBe(0);
+    expect(h.store.get(mission.id)).toMatchObject({ status: "done", waitKind: null, reviewed: false });
+    expect(h.told.at(-1)!.text).toBe(`✓ write it (${mission.id.slice(0, 10)}) done (checks passed).\n\nIt is written.\n\n${missing(mission)}`);
+    expect(h.told.at(-1)!.buttons).toBeUndefined();
+  });
+
+  test("no commands: the reviewer judges it against the goal, sends it back with what is missing, and passed it is done with no accept", async () => {
+    const h = await missionsHarness();
+    const verdicts = [{ pass: false, findings: "It names no shade.", tokens: 0 }, { pass: true, findings: "", tokens: 0 }];
+    h.setReview(async () => verdicts.shift()!);
+    const mission = await h.start("decide the colours");
+    const done = (report: string) => h.turn(h.store.get(mission.id)!, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "The colours are blue.", report, files: [] }));
+    done("Blue.");
+    await h.settle();
+    expect(h.store.get(mission.id)).toMatchObject({ status: "running", waitKind: null, lastCheck: "Reviewer: It names no shade." });
+    // Said "a check failed", with how to replace one, to a mission that had none.
+    expect(h.queued.at(-1)!.text).toBe("the reviewer sent it back. What it found is on this page. Do what is missing, then call `mission` done again.");
+    done("Blue, #1d4ed8.");
+    await h.settle();
+    expect(h.store.get(mission.id)).toMatchObject({ status: "done", waitKind: null, reviewed: true });
+    expect(h.told.at(-1)!.text).toBe(`✓ decide the colours (${mission.id.slice(0, 10)}) done (reviewed).\n\nThe colours are blue.\n\n${missing(mission)}`);
+  });
+
+  test("no commands and a reviewer that cannot run: nothing judged it, so a person accepts", async () => {
+    const h = await missionsHarness();
+    h.reviewerDown();
     const mission = await h.start("decide the colours");
     h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "The colours are blue.", report: "Blue, for the reasons below.", files: [] }));
     await h.settle();
     expect(h.store.get(mission.id)!.waitKind).toBe("accept");
     // It had no checks, so it passed none: it is done, and waits for a yes — its report sent with the wait, read first.
-    expect(h.told.at(-1)!.text).toStartWith(`☑ decide the colours (${mission.id.slice(0, 10)}) is done.\n\nThe colours are blue.\n\nAccept:`);
+    expect(h.told.at(-1)!.text).toStartWith(`☑ decide the colours (${mission.id.slice(0, 10)}) is done.\n\nThe colours are blue.\n\n(The reviewer could not run, so this waits for you.)\n\nAccept:`);
     expect(h.reports.map((one) => one.report)).toEqual(["Blue, for the reasons below."]);
     h.missions.accept(mission.id, "Gading");
     await h.settle();
@@ -490,10 +565,11 @@ describe("done means checked", () => {
 
   test("in a worktree of its own, the yes it waits for names the branch its work is on (0.8.1)", async () => {
     const h = await missionsHarness({ prepare: async (mission) => `/srv/agents/nova/missions/${mission.id}/worktree` });
+    h.reviewerDown();
     const mission = await h.start("fix the parser");
     h.turn(h.store.get(mission.id)!, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "The parser is fixed.", report: "Fixed.", files: [] }));
     await h.settle();
-    expect(h.told.at(-1)!.text).toContain(`The parser is fixed.\n\nBranch: mission/${mission.id}\n\nAccept:`);
+    expect(h.told.at(-1)!.text).toContain(`The parser is fixed.\n\n(The reviewer could not run, so this waits for you.)\n\nBranch: mission/${mission.id}\n\nAccept:`);
   });
 });
 
@@ -504,7 +580,7 @@ describe("a person", () => {
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Keep the old sheet?" }));
     expect(h.store.get(mission.id)!.waitKind).toBe("input");
     expect(h.told.at(-1)!.text).toContain("asks:\n\nKeep the old sheet?");
-    h.missions.answer(mission.id, "yes, rename it", "Gading");
+    h.missions.answer(mission.id, "yes, rename it", { name: "Gading" });
     expect(h.queued.at(-1)!.text).toBe("Gading answered your question: yes, rename it");
     const page = h.missions.shapeFor("nova", h.queued.at(-1)!)!.text;
     expect(page).toContain('"Keep the old sheet?" → "yes, rename it"');
@@ -515,7 +591,7 @@ describe("a person", () => {
     const mission = await h.start();
     for (let i = 0; i < 3; i += 1) {
       h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Which sheet?" }));
-      if (i < 2) h.missions.answer(mission.id, "the first", "Gading");
+      if (i < 2) h.missions.answer(mission.id, "the first", { name: "Gading" });
     }
     expect(h.store.get(mission.id)!.waitKind).toBe("stuck");
   });
@@ -552,7 +628,7 @@ describe("limits", () => {
     const waiting = h.store.get(mission.id)!;
     expect(waiting.waitKind).toBe("limit");
     expect(h.told.at(-1)!.text).toContain("reached its turn limit (2 turns)");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     const again = h.store.get(mission.id)!;
     expect(again.status).toBe("running");
     expect(again.limits).toEqual({ turns: 4, tokens: 50_000_000, hours: 8 });
@@ -565,7 +641,7 @@ describe("limits", () => {
     h.tick(57 * 60_000);
     h.turn(mission, { tokens: 6000 });
     expect(h.store.get(mission.id)!.waitKind).toBe("limit");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.limits).toEqual({ turns: 50, tokens: 11_000, hours: 8 });
   });
 
@@ -575,7 +651,7 @@ describe("limits", () => {
     h.tick(61 * 60_000 + 38_000);
     h.turn(mission, { tokens: 2000 });
     expect(h.store.get(mission.id)).toMatchObject({ waitKind: "limit", reason: "its time limit (1h of work)" });
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     const again = h.store.get(mission.id)!;
     expect(again).toMatchObject({ status: "running", limits: { turns: 50, tokens: 50_000_000 } });
     // 1h01m38s worked and an hour more, up to the whole minute: 2h02m, said as it is kept.
@@ -589,7 +665,7 @@ describe("limits", () => {
     h.turn(mission, { tokens: 1000 });
     h.turn(mission, { tokens: 1000 });
     expect(h.store.get(mission.id)).toMatchObject({ waitKind: "limit", turnsUsed: 2, tokensUsed: 2000 });
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.limits).toEqual({ turns: 4, tokens: 3500, hours: 8 });
   });
 
@@ -598,7 +674,7 @@ describe("limits", () => {
     const mission = await h.start();
     h.turn(mission, { tokens: 6000 });
     expect(h.store.get(mission.id)!.waitKind).toBe("limit");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.limits).toEqual({ turns: 1, tokens: 11_000, hours: 8 });
   });
 
@@ -607,7 +683,7 @@ describe("limits", () => {
     const mission = await h.start();
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Which one?" }));
     h.tick(5 * 60 * 60_000);
-    h.missions.answer(mission.id, "the first", "Gading");
+    h.missions.answer(mission.id, "the first", { name: "Gading" });
     h.turn(mission);
     expect(h.store.get(mission.id)!.status).toBe("running");
     h.tick(61 * 60_000);
@@ -655,7 +731,7 @@ describe("limits", () => {
     h.tick(7.9 * 3_600_000);
     h.turn(mission, { tokens: 6000 });
     expect(h.told.at(-1)!.text).toContain("gives it 5k more tokens and 8h more of work,");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     const limits = h.store.get(mission.id)!.limits;
     expect(limits.tokens).toBe(11_000);
     expect(limits.hours).toBeCloseTo(15.9, 5);
@@ -671,7 +747,7 @@ describe("limits", () => {
     h.missions.tick();
     h.turn(h.store.get(mission.id)!);
     expect(h.store.get(mission.id)!.waitKind).toBe("limit");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     h.turn(h.store.get(mission.id)!, { tokens: 100_000 });
     expect(h.told.filter((one) => one.text.includes("used 80%"))).toHaveLength(1);
   });
@@ -681,7 +757,7 @@ describe("limits", () => {
     const mission = await h.start();
     h.turn(mission, { tokens: 6000 });
     expect(h.told.at(-1)!.text).toContain("gives it 1 more turn and 5k more tokens,");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.limits).toEqual({ turns: 2, tokens: 11_000, hours: 8 });
   });
 });
@@ -697,7 +773,7 @@ describe("after a restart", () => {
     const fresh = await missionsHarness();
     const looping = await fresh.start();
     fresh.store.save({ ...fresh.store.get(looping.id)!, resumes: 2 });
-    fresh.missions.afterRestart(new Map([[looping.id, []]]));
+    fresh.missions.afterRestart(new Set([looping.id]));
     expect(fresh.store.get(looping.id)!.status).toBe("failed");
   });
 
@@ -711,18 +787,23 @@ describe("after a restart", () => {
     expect(h.store.get(mission.id)!).toMatchObject({ status: "running", resumes: 0 });
   });
 
-  test("cut off in a call the gate asks about, it waits for a person; cut off in one that changed things, it goes on told to check", async () => {
-    const h = await missionsHarness();
-    const asking = await h.start("clean up");
-    h.missions.afterRestart(new Map([[asking.id, [{ name: "exec", arguments: { command: "rm -rf /srv/old" } }]]]));
-    expect(h.store.get(asking.id)!.waitKind).toBe("unknown_outcome");
-    expect(h.told.at(-1)!.text).toContain("cut off by a restart in the middle of exec rm -rf /srv/old");
-    const other = await missionsHarness();
-    const changing = await other.start("deploy");
-    other.queued.length = 0;
-    other.missions.afterRestart(new Map([[changing.id, [{ name: "exec", arguments: { command: "./deploy.sh" } }]]]));
-    expect(other.queued[0]!.text).toContain("It was cut off in `exec ./deploy.sh`, which may have changed something");
-  });
+  // A planned stop's turns are none of the boot's recovered ones: after one, a mission was told of no call at all, went
+  // on from its page, and could do a delete or a deploy a second time.
+  for (const [how, crashed] of [["a crash", true], ["a planned restart", false]] as const) {
+    test(`cut off by ${how} in a call the gate asks about, it waits for a person; in one that changed things, it goes on told to check`, async () => {
+      const h = await missionsHarness();
+      const asking = await h.start("clean up");
+      h.missions.afterRestart(new Set(crashed ? [asking.id] : []), () => [{ name: "exec", arguments: { command: "rm -rf /srv/old" } }]);
+      expect(h.store.get(asking.id)!).toMatchObject({ status: "waiting", waitKind: "unknown_outcome", resumes: crashed ? 1 : 0 });
+      expect(h.told.at(-1)!.text).toContain("cut off by a restart in the middle of exec rm -rf /srv/old");
+      const other = await missionsHarness();
+      const changing = await other.start("deploy");
+      other.queued.length = 0;
+      other.missions.afterRestart(new Set(crashed ? [changing.id] : []), (mission) => (mission.id === changing.id ? [{ name: "exec", arguments: { command: "./deploy.sh" } }] : []));
+      expect(other.queued[0]!.text).toContain("It was cut off in `exec ./deploy.sh`, which may have changed something");
+      expect(other.store.get(changing.id)!.resumes).toBe(crashed ? 1 : 0);
+    });
+  }
 });
 
 describe("a chat's task", () => {
@@ -806,7 +887,7 @@ describe("what the missions keep in memory", () => {
     // Answered before the turn says done: a done with its question still open waits for the answer, and is not checked.
     h.turn(running, {}, () => {
       h.missions.ask(running.id, { question: "Which file?", meanwhile: true });
-      h.missions.answer(running.id, "out.txt", "Gading");
+      h.missions.answer(running.id, "out.txt", { name: "Gading" });
       h.missions.claim(running.id, { kind: "done", summary: "Done.", report: "Wrote it.", files: [] });
     });
     await h.settle();
@@ -922,7 +1003,7 @@ describe("the tool's answer to a start", () => {
     const h = await missionsHarness({ branchRefusal: async ({ branch }) => (asked.push(branch), branch === "main" ? "main already exists in /srv/repo" : null) });
     const tool = createMissionTools(h.missions).chat;
     const refused = await tool.execute({ action: "start", title: "A test mission", goal: "one", workdir: "/srv/repo", branch: "main" }, ctx);
-    expect(refused).toEqual({ content: "main already exists in /srv/repo", isError: true });
+    expect(refused).toEqual({ content: "No mission was drafted or started. main already exists in /srv/repo", isError: true });
     expect(h.store.recent(5)).toHaveLength(0);
     const taken = await tool.execute({ action: "start", title: "A test mission", goal: "one", workdir: "/srv/repo", branch: "feat/x" }, ctx);
     expect(taken.isError).toBe(false);
@@ -949,21 +1030,21 @@ describe("an agent's missions, for its status (0.8.15)", () => {
     await h.start("three", { agentId: "nox" });
     set(first, "running");
     set(second, "checking");
-    expect(h.missions.forStatus("nova")).toEqual({ atWork: 2, waiting: 0 });
+    expect(h.missions.forStatus("nova")).toEqual({ atWork: 2, waiting: 0, paused: 0 });
     set(second, "waiting", "input");
-    expect(h.missions.forStatus("nova")).toEqual({ atWork: 1, waiting: 1 });
+    expect(h.missions.forStatus("nova")).toEqual({ atWork: 1, waiting: 1, paused: 0 });
     set(second, "waiting", "retry");
-    expect(h.missions.forStatus("nova")).toEqual({ atWork: 2, waiting: 0 });
+    expect(h.missions.forStatus("nova")).toEqual({ atWork: 2, waiting: 0, paused: 0 });
     set(second, "waiting", "approval");
-    expect(h.missions.forStatus("nova")).toEqual({ atWork: 1, waiting: 0 });
+    expect(h.missions.forStatus("nova")).toEqual({ atWork: 1, waiting: 0, paused: 0 });
     // A result to accept, of a mission that ran.
     h.store.save({ ...h.store.get(second.id)!, status: "waiting", waitKind: "accept", startedAt: 1 });
     set(first, "done");
-    expect(h.missions.forStatus("nova")).toEqual({ atWork: 0, waiting: 1 });
-    expect(h.missions.forStatus("nox")).toEqual({ atWork: 1, waiting: 0 });
+    expect(h.missions.forStatus("nova")).toEqual({ atWork: 0, waiting: 1, paused: 0 });
+    expect(h.missions.forStatus("nox")).toEqual({ atWork: 1, waiting: 0, paused: 0 });
     // A draft waits for someone to start it: the agent is not waiting on anybody for it.
     h.store.save({ ...h.store.get(second.id)!, status: "waiting", waitKind: "accept", startedAt: null });
-    expect(h.missions.forStatus("nova")).toEqual({ atWork: 0, waiting: 0 });
+    expect(h.missions.forStatus("nova")).toEqual({ atWork: 0, waiting: 0, paused: 0 });
   });
 
   test("the box's load, as a chat's turn is told it: the missions holding a slot now, running or being checked, of how many may", async () => {

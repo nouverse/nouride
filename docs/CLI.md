@@ -23,7 +23,7 @@ The harness tells it to run `help` before a command it does not know, which is w
 
 The tool is gated like `exec`: it is on the default `approval_required` list, it meets the exec policy, and the commands that change the daemon are on the fixed list (`SPEC.md` §17.4) — `nouride update --start` and `nouride cron add … --command` ask under `careful`; a `config.toml` changed, someone given access or the daemon stopped ask under `balanced` too; and `nouride tools run`, an install for every agent, asks at every level, `trusted` included.
 Some commands notice where they run: `memory episodes` and `memory show` refuse inside an agent's turn and point at `memory`, which answers only what that chat may see; `update --start` and `restart` from an agent take `--then`.
-No CLI verb writes the `trusted` approval level — that is the dashboard's, or `config.toml`'s.
+An agent's own approval level is a setting like any other here, `config set agent.approvals`: from an agent it asks an admin at every level, so none is talked into loosening its own gate.
 
 ---
 
@@ -247,6 +247,9 @@ nouride chat            # the orchestrator, or the only one running
 nouride chat nox        # address a specific agent
 ```
 
+An agent's `nouride` tool is refused it, and `acp` (0.8.73): what is typed there is the operator's word, and the daemon
+opens any file `/attach` names. An agent asks another with `ask_agent`.
+
 Messages travel the **real** path: allowlist, routing, hooks, queue, prompt assembly, tool
 loop, session persistence. Slash commands work (`/status`, `/new`, `/prompt`).
 `/attach <path> [text]` sends a file with the message, and `/quit` leaves.
@@ -347,8 +350,8 @@ The semantic checks run *before* the daemon check, and that ordering is delibera
 returns early when nothing is reachable, and a config broken enough to matter is usually why nothing
 is reachable. They cover the combinations that are individually valid and together do not work —
 a search endpoint on a private address while `allow_private_urls = false`, a `search_kind` with no
-credential and no proxy, a name in `fallback_backends` that no backend answers to, a queue timeout
-below the turn deadline, `exec` running unreviewed, no alert channel, no spend cap.
+credential and no proxy, a name in `fallback_backends` that no backend answers to, `exec` running
+unreviewed, no alert channel, no spend cap.
 
 `--fix` narrows a file mode that is more open than the daemon makes it — the one change doctor makes, because it
 is safe to repeat and the daemon would set the same bits on its next write.
@@ -356,7 +359,8 @@ is safe to repeat and the daemon would set the same bits on its next write.
 `--heap` asks the running daemon (admin only) what its memory is made of, in place of the checks: resident size, the
 JavaScript heap in use and its capacity, and the 25 kinds of object holding the most objects, as names and counts. With
 `--snapshot` it also writes a heap snapshot to `heap/` in the data folder, mode 0600, and prints its path and size; the
-file holds what was in memory, conversations among it.
+file holds what was in memory, conversations and saved secrets among it. From an agent, `--snapshot` asks an admin at
+every approval level (0.8.73).
 
 **0.8.0 starts only on data 0.7.28 has run on**, and refuses every form 0.7.x rewrote on disk where it is read (`DEPLOY.md` § The upgrade window), so the section that listed them before an upgrade (0.7.11–0.7.28) is gone: what it named stops the daemon or that agent now, saying what to write instead.
 
@@ -372,13 +376,17 @@ Who installed what is in `nouride audit`; this is the state, not the history.
 
 ### `nouride config`
 
-Three subcommands, none of which talk to the daemon — they have to work on a box where the config is
-broken enough that nothing is running, which is exactly when they are wanted.
+Three subcommands that do not talk to the daemon — they have to work on a box where the config is
+broken enough that nothing is running, which is exactly when they are wanted — and three that do, since
+only a running daemon knows what is in force, and a change it saves is one it can follow at once.
 
 ```
 nouride config check [file]      would this configuration start?
 nouride config schema [section]  every valid key, as JSON Schema
 nouride config explain <path>    what one key is, and what it needs
+nouride config get <key> [--agent <id>]           its value now, its default and what it does (0.8.73)
+nouride config set <key> <value> [--agent <id>]   change it (0.8.73)
+nouride config reset <key> [--agent <id>]         back to its default, or an agent's to the install's (0.8.73)
 ```
 
 A bare `nouride config` is its help: these lines, exit 0, and `{ help }` under `--json` (since 0.7.11).
@@ -388,7 +396,8 @@ The distinction matters: `check` answers *would it start*, and a semantic findin
 verdict — it starts, and then fails at the first call.
 
 Its `at once` line says how many helpers each agent may have in the background and how many missions run at
-once, and for each whether the file set the number or the machine decides it (`atOnce` under `--json`). It
+once, and for each whether the file set the number or the machine decides it (`atOnce` under `--json`); missions set
+past what the machine has room for are said so, "10 missions at once (set in the config, past the 4 it has room for)". It
 reads the machine itself, with no daemon to ask; `nouride doctor` says the running daemon's own figure, which
 also knows the cgroup its agents' commands run in.
 
@@ -436,6 +445,30 @@ in TOML
 narrows it: `nouride config schema security.web`. Caveats travel as `x-caveat`, examples as
 `x-example`, and a field holding a credential *name* is marked `x-secret-ref` so nothing pastes a key
 into a file a person may share.
+
+`get` reads a setting by its key from the running daemon: the install's, or with `--agent` one agent's own from
+its pack. It says the value in force and, where the file says something else already, the value that waits for a
+restart. An agent that sets none of its own is shown the install's value it follows, by name. A table's name
+(`nouride config get missions`) lists every setting in it. The keys come from the loader's defaults and, for an
+agent, from the list its pack is read by (`packages/persona/src/pack-schema.ts`), so a key added to either is there.
+A credential is never shown: a key that names a secret shows the name, `providers`, `gateways` and `people` show
+the names in them, and text passes the redactor. An agent reads the install's settings and its own; the
+orchestrator reads every agent's.
+
+`set` changes one and `reset` takes its line out of the file, so the default is followed again, and an agent goes by
+the install's. One setting a call: a list is JSON (`'["a", "b"]'`), `--` stands before a value that starts with a dash,
+and a key that names a secret takes the name. The value is checked as the dashboard's save checks it and the file
+loaded before it is kept; a refusal names the key and what it takes. The answer says what it was, and where the change
+waits for a restart, what to run. A number of missions at once past what this machine runs, or has room for, is saved
+with a `!` line that says so (`caution` under `--json`). A setting with a command of its own (a connection, a folder, a
+machine group, who may write) is refused with that command's name. Each change is a `setting_changed` row in the audit
+log: the key, whose, from what to what, and who.
+
+From an agent, through its `nouride` tool, a change is asked of a person at every approval level, `trusted` too, each
+time (`SPEC.md` §17.4). The orchestrator may ask for any of them, another agent for its own only. The question says
+whose setting it is, its value now, the new one and what it does. The yes counts for that change once: where the value
+has moved since, or the yes was used, the agent is told to ask again. Run by an agent any other way, from its shell or
+a job, the command refuses, because nobody was asked.
 
 `applies` (`x-live` in the schema, `live` under `--json`) says when a change takes effect: at once when
 the dashboard or a `nouride` command saves it, or after a restart for a key the daemon reads at boot. A
@@ -684,9 +717,10 @@ What is said about a secret, its fields (0.8.19), is not secret: shown by `nouri
 beside the secret's name, and refused when a text has the shape of a key or a password.
 `restore` and `decrypt` run on the machine, with no daemon: `restore` with Nouride stopped, `decrypt` as the user who
 can read the store's key (root, where `install.sh` kept it in `/etc/nouride/nouride.env`); both write at `0600` and
-never over a file that is there.
+never over a file that is there. `decrypt` and `unseal` write every secret in the clear, so they are a person's: an agent
+is refused before anybody is asked (0.8.73).
 `secret rm` deletes one everywhere: it goes from every agent's `exec_secrets` too, unless the environment still sets it.
-`secret seal` (0.8.18) keeps the public half of a key the passphrase derives as `[daemon] backup_seal` and takes a config snapshot at once; `secret seal --off` stops it. `secret unseal` is local, needs no daemon, writes the store to a new file at 0600 and refuses one that is there.
+`secret seal` (0.8.18) keeps the public half of a key the passphrase derives as `[daemon] backup_seal` and takes a config snapshot at once; `secret seal --off` stops it. Both are a person's: an agent is refused before anybody is asked. `secret unseal` is local, needs no daemon, writes the store to a new file at 0600 and refuses one that is there.
 
 ### `nouride gateway`
 
@@ -703,7 +737,7 @@ nouride gateway rename telegram:main telegram:nouva --apply    # the daemon must
 
 Instances are named (`platform:name`), because each one is a separate bot identity.
 `--stdin` reads the token from standard input, so it never reaches the argv the grant and the audit log keep; `--token <value>` puts it inline, and both of those keep it for good.
-`--token-secret <name>` points at a secret already stored instead, `--session-dir <path>` sets where a WhatsApp connection keeps its login, and `--disabled` writes the instance without connecting it.
+`--token-secret <name>` points at a secret already stored instead, `--session-dir <path>` sets where a WhatsApp connection keeps its login (a folder of its own: one with other files in it is refused, and what goes with the connection is the login's own files, 0.8.73; not one an agent names through its `nouride` tool, since the daemon writes and deletes there with its own rights), and `--disabled` writes the instance without connecting it.
 A gateway added or changed connects at the next restart: adapters are built at boot.
 A WhatsApp number takes no token: `nouride gateway add --platform whatsapp --name shop --agent nora` makes its key, and the command says where its code to scan is (the agent's Connections page, once it has started). Each number is a connection of its own, so a second is added the same way, for another agent, and keeps its login in a folder of its own (`<data_dir>/whatsapp-<name>`). An agent has one connection on each chat app: a second on an app it has is refused, naming the one it has, and two already in the file are left as they are.
 `rename` rewrites everything that names the gateway — the database, `config.toml`, every agent pack's `[channels]` and `sender_allowlist`, and the memory vault (snapshotted first, under `data/backups/memory/<stamp>-before-rename`) — and moves a WhatsApp login kept in the folder named for its connection to the new name's folder, so it refuses while the daemon runs, and it is a dry run until `--apply` — what it protects against is a rename that reached the sessions but not the allowlist.
@@ -821,8 +855,8 @@ source tree is not something to hand out from a one-line prompt, so those keep a
 Some commands are never grantable, however you answer: the fixed list (`SPEC.md` §17.4) — a `config.toml`
 changed, access given, this daemon stopped or replaced, a secret replaced, a credential leaving, the database,
 a delete outside the workspace, infrastructure torn down, a job that runs unasked, a session, a force-push, this
-machine's system packages changed, a program installed for every agent, an agent's persona or People changed, and work
-nobody watches sending somewhere its job did not name.
+machine's system packages changed, a program installed for every agent, an agent's persona or People changed, a setting changed
+by an agent, and work nobody watches sending somewhere its job did not name.
 `allow-always` on one runs it once and tells you it was downgraded. A command touching a credential path is
 grantable, like any new command.
 
@@ -885,12 +919,17 @@ nouride tool-budget                       # tool round-trips one reply may spend
 nouride tool-budget 40                    # the daemon default
 nouride tool-budget --agent nouva 60      # one agent's
 nouride tool-budget --agent nouva follow  # back to the daemon default
-nouride turn-budget                       # seconds one reply may take, the same two scopes
+nouride turn-budget                       # seconds a reply may go without a step, the same two scopes
 nouride turn-budget --agent nouva 900
 ```
 
-Two budgets because they are two questions: an agent can burn its clock waiting inside three calls, or its round-trips on twenty calls that each return at once.
+Two budgets because they are two questions: an agent can hang inside one call, or spend its round-trips on twenty calls that each return at once.
+Neither cuts a reply for being long: the seconds start again at each step.
 `follow` removes the agent's own value rather than writing today's default into its file.
+
+An agent is sent to the setting's key instead, where a person is asked: `config set llm.max_tool_iterations 60 --agent
+nouva`, or `llm.max_turn_seconds` for the clock. The same holds for `update --track` and for `memory set`, but for
+`semantic` and `pass_model`, which have rules of their own.
 
 ### `nouride jobs`
 
@@ -938,13 +977,14 @@ for one); the dashboard's Missions page starts one at once; a terminal is not a 
 not start one.
 
 ```bash
-nouride mission                          # what needs you first, then what runs, then the last five ended
+nouride mission                          # what needs you first, then what runs, drafts not started, and the last five ended
 nouride mission --all                    # every ended one too
 nouride mission show <id>                # its goal, checks, checklist, limits, parked approvals, report and folder
 nouride mission answer <id> <answer>     # the answer to the question it waits on
 nouride mission pause <id>               # hold a running or queued one where it is: its turn cut, its jobs ended, its work kept
-nouride mission continue <id> [text]     # on past a limit it reached or after a pause, with a line for it if you like
-nouride mission accept <id>              # done, where it waits for your yes
+nouride mission continue <id> [text]     # on past a limit it reached or after a pause, with a line for it if you like;
+                                         # an ended one is opened again, with what to do now (0.8.73)
+nouride mission accept <id>              # starts a draft; done, where one waits for your yes
 nouride mission tell <id> <words>        # words for it while it works (0.8.10): read before its next step, never a new goal
 nouride mission stop <id>
 ```
@@ -1125,6 +1165,7 @@ Senders already approved keep talking — the store answers `approved` before th
 every unknown sender is dropped at the gate: no code, no reply, nothing queued, no agent turn. That is
 the anti-spam posture, and it takes effect on the next message, with no restart, because an operator
 switching it off is usually reacting to a flood right now. Switching back to `pair` re-opens the door.
+Run by an agent, it asks an admin at every approval level, `trusted` too, as a setting changed by its key does (0.8.73).
 
 There is no `open` for the install (0.8.48): `nouride access mode open` is refused, saying where one
 agent is opened to everyone instead, on its own Access page in the dashboard. A config file that
@@ -1270,6 +1311,13 @@ them, since the agent's user cannot read that folder: sign it in again for each 
 `--env-secret` where it reads one, or copy what it saved into the agent's own folder (`workspace/private/<id>/`, the
 agent's HOME). In a container, on macOS or without the helper, it runs as the daemon's user, as before.
 
+`--from` never takes the name of a server that is there: an entry is somebody else's server, and it would be handed the
+keys kept for the one it replaced. Say another with `--name`.
+
+An agent that runs one of these through its `nouride` tool asks an admin first, at every approval level (0.8.73): `add`,
+`enable`, `header`, `tools` with `--only` or `--all`, and `disable` with a key. The question says which server, for whom,
+its address or the program it runs, and which saved secrets go with it. Looking, listing, `disable` and `rm` ask nobody.
+
 Every change reloads the agents it reaches, which connects or closes the server — nothing restarts. A pack's own
 `[[mcp_servers]]`, from before the library, is refused since 0.8.0: that agent does not load until the server is added
 here and the block removed. A server's own tools that change while it runs are taken up without a reload, when it declared `tools.listChanged`
@@ -1312,7 +1360,8 @@ A token belongs to a person (their `[[people]] key`): memory is what they would 
 agents it names. Its scopes say what of those agents it reaches: `memory` (search, read, count),
 `memory:write` (save a conversation, condensed, as a transcript filed tonight), `personas` (who each agent is). Without `--scopes` a
 token reads memory and personas and writes nothing. Its value is printed once. All of it is an
-admin's.
+admin's. Run by an agent, `on`, `off` and `token create` ask an admin at every approval level, `trusted` too (0.8.73),
+and `token revoke` asks at `careful` and `balanced`.
 
 What a client is offered — each tool's name, description and parameters, for each scope — is a contract
 with the tools that call it, pinned in [contracts/mcp-surface.json](./contracts/mcp-surface.json): it
@@ -1330,7 +1379,7 @@ nouride sessions 100
 ```
 
 One line each: agent, gateway instance, chat, and the context's approximate size.
-They are kept for `[retention] session_days`.
+They are kept for `[retention] session_days`; one somebody pinned in History is kept until it is unpinned.
 
 ### `nouride turns`
 
@@ -1341,7 +1390,7 @@ nouride turns show turn_8f3a1c0b2d4e6f708192
 nouride turns show turn_8f3a1c     # a shortened id works when it names one turn
 ```
 
-`show` prints one turn whole: the question and how it ended; every model call with its tokens, cost,
+`show` prints one turn whole: the question, what it answers where it was sent as a reply, and how it ended; every model call with its tokens, cost,
 latency and attempts — and, when a gateway such as Nougate said who answered it, `via <provider>` with the
 model it served when that is not the one asked for (since 0.7.4, `069_baseline.sql`), and why it ended as the
 provider said — `stop`, `tool_calls`, `max_tokens` (cut at the output limit) or `error`, nothing when it gave no
@@ -1459,6 +1508,7 @@ printf '%s\nreplace\n' "$PASSPHRASE" | nouride import nouride-export.tar.gz --st
 
 `export` says what the file will hold and how large, then writes a `.tar.gz`: `manifest.json` first, `data/nouride.db` (a snapshot taken and verified as `nouride db backup` takes one), `config/`, `agents/`, `memory/`, `knowledge/`, `uploads/`, `notes/`, `attachments/`, and `secrets.sealed` when a passphrase was given (at least 12 characters).
 It runs beside a running daemon, refuses to write over a file that is there, and exits 2 when neither a passphrase nor `--no-secrets` was given and there is no terminal to ask on.
+From an agent (0.8.73) it is refused without `--no-secrets`: whoever types the passphrase is who can open the secrets. With it an admin is asked at every approval level, `trusted` too, since the file still holds every agent's chats and memory.
 Never in the file: a coding CLI's sign-ins, the snapshots, logs kept as files, installed tools and caches, a chat app's own session, the control token and the store's key. In the agents' folders, links and files that hold a sign-in or a key are passed over, and the manifest counts them.
 
 `import` refuses while a daemon runs on this data directory. It unpacks and checks the file first, and refuses with nothing changed: a file that is not an export or is cut short, a database that does not check out, a file from a newer Nouride ("Update Nouride first"), a passphrase that does not open the secrets, and the word `replace` not typed.

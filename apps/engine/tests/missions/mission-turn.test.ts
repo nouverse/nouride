@@ -85,6 +85,7 @@ async function missionDaemon(turns = PARKS, pack = PACK, extraTools: Tool[] = []
         branchRefusal: async () => null,
         prepare,
         check: async () => ({ passed: true, failed: null }),
+        review: async () => ({ pass: true, findings: "", tokens: 0 }),
       });
       return { approvals: gate, notes, shaper: missions, missionTools: createMissionTools(missions), ...(externalAgents ? { externalAgents } : {}) };
     },
@@ -145,7 +146,7 @@ describe("a mission's turn", () => {
     const [first, , third, fourth] = d.bench.requests;
     expect(lastUser(first)).toContain(`MISSION ${id}: turn 1 of at most 50`);
     const mission = first.tools.find((tool: { function: { name: string } }) => tool.function.name === "mission");
-    expect(mission.function.parameters.properties.action.enum).toEqual(["done", "ask", "fail", "start", "list", "show", "stop", "pause", "resume", "answer", "accept_outside"]);
+    expect(mission.function.parameters.properties.action.enum).toEqual(["done", "ask", "replace_check", "fail", "start", "list", "show", "stop", "pause", "resume", "answer", "accept_outside"]);
 
     // Parked, not waited on — answerable for a day — and asked as the person who started the mission.
     const [ask] = d.gate.asked;

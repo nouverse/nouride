@@ -22,6 +22,7 @@ import { useToast } from "./toast";
 import { ErrorNote } from "./ui";
 import { Markdown } from "./Markdown";
 import { overPage } from "./OverPage";
+import { SegmentedTabs } from "./SegmentedTabs";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
 
 export function NotesModal({
@@ -145,14 +146,15 @@ export function NotesModal({
         <ErrorNote error={error} />
 
         {editable ? (
-          <div role="tablist" className="tabs tabs-box tabs-sm w-fit">
-            <button type="button" role="tab" aria-selected={mode === "edit"} className={`tab gap-1 ${mode === "edit" ? "tab-active" : ""}`} onClick={() => setMode("edit")}>
-              <Pencil size={14} /> Edit
-            </button>
-            <button type="button" role="tab" aria-selected={mode === "preview"} className={`tab gap-1 ${mode === "preview" ? "tab-active" : ""}`} onClick={() => setMode("preview")}>
-              <Eye size={14} /> Preview
-            </button>
-          </div>
+          <SegmentedTabs
+            label="Edit or preview"
+            tabs={[
+              { value: "edit" as const, label: "Edit", icon: Pencil },
+              { value: "preview" as const, label: "Preview", icon: Eye },
+            ]}
+            value={mode}
+            onChange={setMode}
+          />
         ) : null}
 
         {content === undefined ? (

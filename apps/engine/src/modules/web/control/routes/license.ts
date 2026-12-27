@@ -25,7 +25,7 @@ const REFUSED: Readonly<Record<Refusal, string>> = {
   not_found: "No license has this code. Check it, or make a new one in your Nouverse Library.",
   on_machine: "This license is on another machine. Choose Move in your Nouverse Library first, then enter the new code here.",
   licensed:
-    "Nouverse gave this Nouride another license before, and its answer did not arrive here. Enter that license's code again, or connect your Nouverse account and pick that license there.",
+    "Nouverse gave this Nouride another license before, and its answer did not arrive here. Enter that license's code again, or connect your Nouverse account, which finds it.",
   expired: "This code has run out. Make a new one in your Nouverse Library, and enter that one.",
   suspended: "This license is suspended. Write to Nouverse about it, at contact@nouverse.tech.",
   retired: "This license has ended, so its code opens nothing any more. Your Nouverse Library says why.",
@@ -41,15 +41,25 @@ const NOT_NOW: Readonly<Record<NotNow, string>> = {
   busy: "This Nouride is taking a license just now. Wait until it is done.",
   install: "This Nouride cannot change to Pro by itself. The License page says how it is done here.",
   unproven: "Nouride was updated a few minutes ago, and is still making sure the new version runs. Try again in ten minutes.",
-  older: "The newest Pro is older than the Nouride that runs here, so it could not go on with what is on this one. Try again once a newer Pro is out.",
-  update_first: "This Nouride has to be updated before it can change to Pro. Open Update first, then come back here.",
-  none: "There is no Pro for this kind of machine, so a license would do nothing here.",
+  older: "Pro for this version is not out yet.",
+  update_first: "Update Nouride first to get Pro.",
+  none: "Pro is not available for this machine yet.",
 };
 
 const UNREACHABLE = "Nouverse could not be reached. Check this machine's internet connection, and try again.";
 
 export function registerLicenseRoutes(control: ControlApp, deps: ControlDeps): void {
   control.get("/license", (c) => answer(c, deps, async () => {}, c.req.query("force") === "1"));
+
+  /** An edition's picture, by the `v` that names it: another picture has another address, so a browser may keep what it got. */
+  control.get("/license/picture/:edition", (c) =>
+    held(c, deps, async (licenses) => {
+      const edition = c.req.param("edition");
+      const picture = edition === "community" || edition === "pro" ? await licenses.picture(edition, c.req.query("v") ?? "") : null;
+      if (!picture) return c.json({ error: "no such picture" }, 404);
+      return new Response(picture.bytes, { headers: { "content-type": picture.type, "cache-control": "private, max-age=86400" } });
+    }),
+  );
 
   /** A code from the Library. */
   control.post("/license/code", async (c) => {
@@ -66,18 +76,24 @@ export function registerLicenseRoutes(control: ControlApp, deps: ControlDeps): v
   control.post("/license/upgrade", (c) => answer(c, deps, (licenses, actor) => licenses.upgrade(actor)));
 }
 
-/** What every one of them does: hold it to an admin, do it, and answer with the page as it is then, or with why not. */
-async function answer(c: LicenseContext, deps: ControlDeps, work: (licenses: Service, actor: string) => Promise<void>, force = false): Promise<Response> {
+/** What most of them do: the work, and then the page as it is after it. */
+const answer = (c: LicenseContext, deps: ControlDeps, work: (licenses: Service, actor: string) => Promise<void>, force = false): Promise<Response> =>
+  held(c, deps, async (licenses, actor) => {
+    await work(licenses, actor);
+    return c.json((await licenses.status(force)) satisfies LicenseStatus);
+  });
+
+/** Held to an admin, and answered with why not where it could not be done. */
+async function held(c: LicenseContext, deps: ControlDeps, work: (licenses: Service, actor: string) => Promise<Response>): Promise<Response> {
   const principal = c.get("principal");
   if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
   if (!deps.licenses) return c.json({ error: "licenses are not available in this process", plain: NOT_RUNNING }, 501);
   try {
-    await work(deps.licenses, principal.actor);
-    return c.json((await deps.licenses.status(force)) satisfies LicenseStatus);
+    return await work(deps.licenses, principal.actor);
   } catch (err) {
     if (err instanceof LicenseRefused) return c.json({ error: err.message, plain: REFUSED[err.refusal] }, 409);
     if (err instanceof LicenseNotNow) return c.json({ error: err.message, plain: NOT_NOW[err.why] }, 409);
-    if (err instanceof LicenseUnreachable) return c.json({ error: err.message, plain: UNREACHABLE }, 502);
+    if (err instanceof LicenseUnreachable) return c.json({ error: err.message, plain: UNREACHABLE }, 424);
     throw err;
   }
 }

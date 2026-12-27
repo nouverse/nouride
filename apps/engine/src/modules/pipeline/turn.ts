@@ -15,7 +15,6 @@
  *   turn.ts          the cost cap, the chat's surfaces, the settle, the reply, and every way a turn ends
  */
 
-import { capStoredTurns } from "@/modules/llm/context.ts";
 import { createLogger, isOpenAgent, LLMError, NourideError, toUserMessage, type LoadedAgent, type MessageEnvelope, type MessageLink, type SessionKey, type ChatMessage } from "@nouride/shared";
 import type { TurnResult } from "@/modules/llm/executor/types.ts";
 import { settleNotes } from "@/modules/tools/builtins/plan.ts";
@@ -28,8 +27,8 @@ import { forOperator } from "./fallback-alert.ts";
 import { effortRefusedNote, emptyTurnMessage, handleTools } from "./messages.ts";
 import type { AttachmentIntake } from "./attachments.ts";
 import type { RoomMemory } from "./room-memory.ts";
-import { STOPPED_BY_PERSON, TurnContext } from "./turn-context.ts";
-import { causeOf, endEarly } from "./turn-endings.ts";
+import type { TurnContext } from "./turn-context.ts";
+import { causeOf, endEarly, resumable, spent, whyEnded } from "./turn-endings.ts";
 import { compactAfterReply } from "./session-lifecycle.ts";
 import { nameConversation, namesAfter } from "./conversation-name.ts";
 import { hasWords, saysSomething, writtenBesideCalls } from "@/commons/silence.ts";
@@ -38,6 +37,7 @@ import { nudgeBaseMs, replyNote, watchTurn, offersMission } from "./budget-nudge
 import { outcomeOf, type TurnShape } from "./turn-shape.ts";
 import { closedSentence, tellsClosedNow } from "./open-door.ts";
 import { beginTurn, close, tell, type TurnState } from "./turn-state.ts";
+import { CLI_ENDED } from "./brain.ts";
 import { turnBrain } from "./turn-brain.ts";
 import { compose, equip, turnRequest } from "./turn-request.ts";
 import { keepSaid } from "./work-done.ts";
@@ -52,6 +52,8 @@ const log = createLogger("pipeline.turn");
 /** The answer as the turn settled it: what it stored, what it says, and whether a person stopped it. */
 interface Settled {
   stored: ChatMessage[];
+  /** `ActiveTurn.base` as this was stored: another one since, and what was stored is not what the conversation holds. */
+  base: TurnState["active"]["base"];
   said: string;
   /** What the chat is told when the turn said nothing. */
   notice: string | null;
@@ -89,25 +91,26 @@ export class TurnRunner {
     try {
       const kit = equip(this.ctx, turn, this.modelOverrides);
       // For a message steered into it: a credential's handle is said to be used with the tools the turn holds.
-      const active = this.ctx.activeTurns.get(turn.turnKey);
-      if (active) active.handles = handleTools(kit.toolset.definitions);
+      turn.active.handles = handleTools(kit.toolset.definitions);
       const { asked, workspace } = await compose(this.ctx, turn, { rooms: this.rooms, attachments: this.attachments }, kit);
       const recall = await this.ctx.recallFor(agent.config.id, turn.asPerson);
       const result = await brain.executor.run(turnRequest(this.ctx, turn, { kit, asked, workspace, recall, modelOverrides: this.modelOverrides }));
       // No step left to read a message sent from here on — `ActiveTurn.answered`.
       this.ctx.answered(turn.turnKey);
 
-      if (result.paused) return await this.endPaused(turn, result);
+      if (result.paused) return await this.endPaused(turn, result, kit.override);
       const answer = this.settle(turn, result, kit.override);
       if (answer.stoppedByPerson) return await this.endStopped(turn, result);
       linked = await this.reply(turn, result, answer);
-      await this.afterReply(turn, result, { stored: answer.stored, summarize: brain.summarize, override: kit.override });
+      await this.afterReply(turn, result, { stored: answer.stored, base: answer.base, summarize: brain.summarize, override: kit.override });
     } catch (err) {
       await this.fail(turn, err);
     } finally {
       // Its pages went under no answer (it failed, was stopped, or said nothing): owed to the conversation's next one.
       if (!linked) this.ctx.pagesOwed.keep(turn.session.id, turn.record?.pages ?? []);
       this.release(turn);
+      // After its place is let go, so the turn that takes it up does not find it still at work there.
+      if (turn.goesOn && turn.record) this.ctx.carryOn?.(resumable(turn, turn.record.id), turn.goesOn);
     }
   }
 
@@ -191,7 +194,7 @@ export class TurnRunner {
             ...(this.ctx.deps.progressQuietMs ? { quietTickMs: this.ctx.deps.progressQuietMs } : {}),
             // Once its question went out (`choices.ts`), no line is begun under it.
             holdNew: () => this.ctx.choices.hasAsked(turn.record?.id),
-            onPosted: (messageId) => this.ctx.voice.outbound.record({ platform: envelope.gateway, chatId: envelope.chatId, messageId, agentId: agent.config.id }),
+            post: (send) => this.ctx.voice.postLine(voiceGateway, envelope.chatId, send, agent.config.id),
           })
         : undefined);
 
@@ -233,50 +236,24 @@ export class TurnRunner {
   }
 
   /**
-   * Stopped at a step boundary because the daemon is shutting down.
+   * Stopped at a step: the daemon is going down, its agent was put to sleep, or its own clock rang.
    *
    * Closed like any turn cut short — its journal folded into the conversation, the person told
-   * what finished — while the gateways are still up to carry the message.
+   * what finished — and, for a shutdown, while the gateways are still up to carry the message.
    */
-  private async endPaused(turn: TurnState, result: TurnResult): Promise<void> {
+  private async endPaused(turn: TurnState, result: TurnResult, override: string | undefined): Promise<void> {
     turn.failed = true;
-    const asleep = !this.ctx.paused;
-    const error = asleep ? "the agent was put to sleep while this turn was running" : "the daemon restarted while this turn was running";
-    await endEarly(this.ctx, { key: turn.key, history: turn.upkept ?? turn.history, asked: turn.asked, journal: turn.journal, cause: asleep ? { kind: "stopped" } : { kind: "restart" }, envelope: turn.envelope, agentId: turn.agent.config.id, turnId: turn.record?.id, prompt: turn.text, error, close: (patch) => close(turn, patch), progress: turn.progress });
-    tell(turn, outcomeOf(result, true));
+    const cause = causeOf(this.ctx, turn);
+    await endEarly(this.ctx, turn, { cause, result, ...(override ? { override } : {}) });
+    // A mission's turn that its clock stopped is over like any other, and the mission takes its next step from there.
+    tell(turn, outcomeOf(result, cause.kind !== "silent"));
   }
 
   /** What the turn says, decided before anything is written, and the conversation, journal and record settled with it. */
   private settle(turn: TurnState, result: TurnResult, override: string | undefined): Settled {
-    const { agent, envelope, controller, session, key, journal, record, preamble } = turn;
-    // Persisted before sending: if the send fails, the agent still remembers what it said,
-    // which is far less confusing than a reply the user saw but the agent has no record of.
-    //
-    // Capped here, not in the executor: the executor trims what it *sends* (context window),
-    // while this bounds what is *stored*. Without it the session JSON grows for the lifetime
-    // of the chat and every turn re-truncates a longer array — `max_conversation_turns` was
-    // parsed and documented but enforced nowhere.
-    const stored = capStoredTurns(result.messages, this.ctx.deps.config.security.maxConversationTurns);
-    if (stored.length < result.messages.length) {
-      log.info("stored history trimmed to the conversation cap", {
-        agent_id: agent.config.id,
-        chat_id: envelope.chatId,
-        dropped: result.messages.length - stored.length,
-      });
-    }
-    const finishRecord = (reply: string) =>
-      close(turn, {
-        status: controller.signal.aborted ? "cancelled" : "done",
-        reply,
-        model: result.answeredBy ?? override ?? agent.config.llm.model,
-        toolCalls: result.toolCalls,
-        // What the turn actually cost: every one of these re-sent the whole conversation.
-        iterations: result.iterations,
-        inputTokens: result.usage.inputTokens,
-        outputTokens: result.usage.outputTokens,
-      });
-
-    const stoppedByPerson = controller.signal.reason === STOPPED_BY_PERSON;
+    const { agent, envelope, session, journal, record, preamble } = turn;
+    // Only a person's stop: an answer that was whole when the clock rang, or the daemon began to go down, is an answer.
+    const stoppedByPerson = turn.active.stopped === true;
     /**
      * What the turn says, as the chat gets it. A system event's answer with no word in it — `.`, `…` —
      * is the silence it was allowed: told it may reply with nothing when a job's outcome was already
@@ -295,7 +272,7 @@ export class TurnRunner {
     const asked = !said.trim() && (this.ctx.choices.hasAsked(record?.id) || answered);
     const notice = said.trim()
       ? null
-      : emptyTurnMessage(result.stopReason, result.toolCalls, controller.signal.aborted, result.approvalsRefused, !isOpenAgent(agent));
+      : emptyTurnMessage(result.stopReason, result.toolCalls, !isOpenAgent(agent));
     /**
      * This chat's `/effort` level, refused by its model (0.8.17): said under the answer that met it, once, and kept out of
      * the conversation, which holds the model's own words. Not under an answer nobody is sent, stopped or already said
@@ -318,10 +295,11 @@ export class TurnRunner {
      * that finished. One transaction leaves no such moment. The reply goes out after it — persisted
      * before sending, so an agent always remembers what it said.
      */
+    let stored: ChatMessage[] = [];
     this.ctx.atomically(() => {
-      this.ctx.deps.sessions.save(key, stored, result.contextTokens);
+      stored = this.ctx.keepIn(turn, result);
       if (journal) this.ctx.deps.journal?.clear(journal.turnId);
-      finishRecord(recorded);
+      close(turn, { status: stoppedByPerson ? "cancelled" : "done", reply: recorded, ...spent(turn, result, override) });
       // Owed until it lands — except after `/stop`, which sends nothing (below), and a reply that went out in part
       // already: sent again after a restart, the record's whole reply would say its head twice (`boot/delivery.ts`).
       if (!stoppedByPerson && result.told === undefined) this.ctx.awaitDelivery(record?.id);
@@ -334,7 +312,7 @@ export class TurnRunner {
 
     // Reset consecutive failure count on success.
     this.ctx.deps.providerErrors?.set(agent.config.llm.provider, 0);
-    return { stored, said, notice, withRefusal, stoppedByPerson, asked };
+    return { stored, base: turn.active.base, said, notice, withRefusal, stoppedByPerson, asked };
   }
 
   /**
@@ -345,9 +323,8 @@ export class TurnRunner {
    * agent. The person had just been told "Paused, and cancelled what I was doing", and then it
    * said one more thing anyway.
    *
-   * Only for a stop a person asked for. A turn that ran out of clock still reports what it
-   * managed — going quiet there is the failure the fallback below exists for, and the two are
-   * told apart by the reason on the signal rather than by guessing from the text.
+   * Only for a stop a person asked for (`ActiveTurn.stopped`). One its clock stopped says so, and goes on
+   * (`turn-endings.ts`): going quiet there would leave its person waiting for an answer that never comes.
    *
    * Still recorded: the transcript keeps what the turn produced, because "what was it doing when
    * I stopped it" is exactly the question asked afterwards. What it does not do is say it out loud.
@@ -392,7 +369,7 @@ export class TurnRunner {
     if (said.trim()) {
       // Summary-style platforms post their one line here, so it precedes the answer. No-op elsewhere.
       await progress?.beforeAnswer(turn.failed ? "failed" : "ok");
-      // Already in the chat, word for word, as the opening line — a turn cut off by its clock ends on those words.
+      // Already in the chat, word for word, as the opening line.
       // The way to each page its steps made, under the answer where the chat draws no card (`page-links.ts`): with
       // the pages an earlier turn here left owed, and the one a background command wrote where its end woke this turn.
       const { pages, links } = this.pagesFor(turn);
@@ -452,7 +429,7 @@ export class TurnRunner {
   private async afterReply(
     turn: TurnState,
     result: TurnResult,
-    done: { stored: ChatMessage[]; summarize: ReturnType<typeof turnBrain>["summarize"]; override: string | undefined },
+    done: Pick<Settled, "stored" | "base"> & { summarize: ReturnType<typeof turnBrain>["summarize"]; override: string | undefined },
   ): Promise<void> {
     const { agent, envelope, session, shape, record, controller, key, text } = turn;
     // A finished plan goes; one with steps left stays with its task in the work notes (`settleNotes`). A mission's stays
@@ -527,6 +504,7 @@ export class TurnRunner {
         // provider the summary before the answer had, for the model it chose (`plan.summaryModel`).
         provider: done.summarize(done.override ?? agent.config.llm.model).provider,
         signal: controller.signal,
+        changed: () => turn.active.base !== done.base,
         say: (text, detail) => record?.step("compact", text, detail),
       });
     }
@@ -567,11 +545,11 @@ export class TurnRunner {
     // Sanitized for the chat, detailed in the log (§17.2 item 5).
     const message = toUserMessage(err);
     // What the turn did is kept however it ended, and the person is told what they need — `turn-endings.ts`.
-    const cause = causeOf(controller.signal, message);
-    await endEarly(this.ctx, { key: turn.key, history: turn.upkept ?? turn.history, asked: turn.asked, journal: turn.journal, cause, envelope, agentId: agent.config.id, turnId: turn.record?.id, prompt: turn.text, message, error: String(err), close: (patch) => close(turn, patch), progress: turn.progress, ...retryOf(err) });
+    const cause = causeOf(this.ctx, turn, { message, ...(err instanceof NourideError && err.code === CLI_ENDED ? { cliEnded: true } : {}) });
+    await endEarly(this.ctx, turn, { cause, message, error: String(err), ...retryOf(err) });
     // What it had done before it threw is said: a coding CLI's turn of two hours that ends at its plan's limit is not
     // a model that never answered, and its mission counts the two apart (`missions.ts`).
-    tell(turn, { toolCalls: 0, worked: turn.record?.worked ?? 0, tokens: 0, failed: true, error: message, interrupted: controller.signal.reason === STOPPED_BY_PERSON || this.ctx.paused, readOutside: false });
+    tell(turn, { toolCalls: 0, worked: turn.record?.worked ?? 0, tokens: 0, failed: true, error: whyEnded(cause, message), interrupted: turn.active.stopped === true || this.ctx.paused, readOutside: false });
   }
 
   /** However the turn ended: its clock and nudges stopped, its place let go, and nothing left open. */

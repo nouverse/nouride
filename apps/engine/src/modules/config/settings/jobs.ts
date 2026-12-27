@@ -7,15 +7,13 @@
  * could not keep the promise.
  */
 
-import { createLogger, maxBackgroundRefusal } from "@nouride/shared";
+import { createLogger, JOB_QUIET_MINUTES_MAX, maxBackgroundRefusal } from "@nouride/shared";
 import { removeTomlKey, upsertTomlTable } from "@/modules/config/edit.ts";
 import { editPackFile } from "@/modules/config/config-file.ts";
 import { editConfigFile } from "./file.ts";
 import type { SaveResult, SettingsDeps } from "./types.ts";
 
 const log = createLogger("settings");
-
-export const JOB_QUIET_MINUTES_MAX = 24 * 60;
 
 function refusal(minutes: number, where: string): string | null {
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > JOB_QUIET_MINUTES_MAX) {

@@ -15,6 +15,8 @@ import {
   type ChatMessage,
   clip,
   clipTrimmed,
+  commandAsked,
+  fileOf,
   type ImageRefPart,
   type MessageContent,
   type MessageEnvelope,
@@ -26,6 +28,7 @@ import {
 } from "@nouride/shared";
 import { duration } from "@/modules/jobs/wake-text.ts";
 import { PAGES_NOTE_START, pagesNote } from "@/modules/web/dashboard-pages.ts";
+import { foldReplies } from "./quoted.ts";
 
 /**
  * Under an answer whose requests went without this chat's `/effort` level, because the model refused it (0.8.17): once,
@@ -216,36 +219,17 @@ export function secretsNote(taken: readonly TakenSecret[] | undefined, options: 
 }
 
 /**
- * What the model sees: the quoted message, then what the person actually wrote.
- *
- * Quoted lines are marked with `> ` so the two cannot be confused — "what about this?" and the
- * message it points at are different claims, and a model that merges them answers the wrong one.
- */
-export function withQuotedContext(envelope: MessageEnvelope, text: string): string {
-  const quoted = envelope.quotedText?.trim();
-  if (!quoted) return text;
-
-  const attribution = envelope.quotedSender ? `[${envelope.quotedSender}]: ` : "";
-  const block = `> ${attribution}${quoted.replace(/\n/g, "\n> ")}`;
-  return text.trim() ? `${block}\n\n${text}` : block;
-}
-
-/**
  * The command a request was about, short enough to sit in a wake-up line.
  *
  * `exec` is the case that matters — an operator reading "the exec call" learns nothing, and the agent
  * needs to know *which* one it is being handed back. Anything else falls back to nothing rather than
  * dumping a JSON blob into the prompt.
  */
-export function describeApprovalParams(request: Pick<ApprovalRequest, "params">): string {
-  const argv = request.params?.command;
-  // A command arrives as argv or as one line for the shell — the same call either way.
-  const line = typeof argv === "string" ? argv : Array.isArray(argv) && argv.every((part) => typeof part === "string") ? argv.join(" ") : null;
-  if (line !== null) {
-    return `\`${clip(line, 200, 200)}\``;
-  }
-  const path = request.params?.path;
-  return typeof path === "string" ? `\`${path}\`` : "";
+export function describeApprovalParams(request: Pick<ApprovalRequest, "params" | "preview">): string {
+  const line = commandAsked(request);
+  if (line !== undefined) return `\`${clip(line, 200, 200)}\``;
+  const path = fileOf(request.params);
+  return path ? `\`${path}\`` : "";
 }
 
 export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): MessageEnvelope {
@@ -256,6 +240,8 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
   // Each file keeps the message it came with: its ref is that message's, not the burst's (`Attachment.from`).
   const attachments = [...withOrigin(base), ...withOrigin(next)];
   const mentions = Array.from(new Set([...(base.mentions ?? []), ...(next.mentions ?? [])]));
+  // What each of them answered: only the first's was kept, and a later reply reached its agent as words about nothing.
+  const alsoReplied = foldReplies(base, next);
 
   // An edit is of one message: the several a burst became are not an edit of it. And the page is where the person is
   // now, which is the newest message's: an earlier one's would name a page they have left. So is what the panel beside
@@ -271,6 +257,7 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
     text: mergedText || base.text,
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(mentions.length > 0 ? { mentions } : {}),
+    ...(alsoReplied.length > 0 ? { alsoReplied } : {}),
     mentionsSelf: base.mentionsSelf || next.mentionsSelf,
     // Outside content in either is outside content in the one they became.
     ...(base.forwarded || next.forwarded ? { forwarded: true } : {}),
@@ -339,41 +326,17 @@ export function pageNotes(page: OpenPage | undefined, history: readonly ChatMess
  * Written to be actionable rather than apologetic: the sender can usually fix this, but only if they
  * are told what actually happened.
  *
- * The previous version guessed, and the guess was wrong in the case that mattered. Any turn with a
- * tool call in it was reported as "most likely an approval timed out or was denied" — printed live to
- * a Discord channel after twenty-two tool calls that had all succeeded, with no approval anywhere in
- * the turn. It sent the operator to `nouride approvals`, which showed an empty queue, which read as
- * the daemon being broken in some second way.
- *
- * So `aborted` is passed in rather than inferred. It is the one fact that separates "ran out of time
- * — and anything it was waiting on died with it" from "the model genuinely returned nothing", and
- * those two need different next steps from the reader.
+ * Never a guess at a cause. Any turn with a tool call in it was once reported as "most likely an approval timed out or
+ * was denied" — printed live to a Discord channel after twenty-two tool calls that had all succeeded, with no approval
+ * anywhere in the turn. It sent the operator to `nouride approvals`, which showed an empty queue, which read as the
+ * daemon being broken in some second way. A turn that was cut off is told as what cut it off (`turn-endings.ts`).
  */
 export function emptyTurnMessage(
   stopReason: string,
   toolCalls: number,
-  aborted: boolean,
-  approvalsRefused: number,
   /** Whether whoever reads it may have `/status`: never said by an agent open to everyone, whose strangers do not. */
   status = true,
 ): string {
-  const where = status ? ", or `/status` to see where I am." : ".";
-  if (aborted) {
-    /**
-     * An approval is named only when one was actually refused.
-     *
-     * The previous wording said "anything I was waiting on — an approval, a long command — went with
-     * it" on every timeout, and an operator read that as the agent having asked something they never
-     * saw. It had not: that turn made sixteen tool calls against a slow remote host and simply ran
-     * out of clock. Third time this message has misdescribed a turn by guessing at its cause, which is
-     * why the count is threaded through from the executor rather than inferred here.
-     */
-    return approvalsRefused > 0
-      ? "I ran out of time on that one and stopped part-way, and an approval I was waiting on expired " +
-          `with it. Ask me again and I will pick it up${where}`
-      : "I ran out of time on that one and stopped part-way. It was still working, not stuck on you. " +
-          `Ask me again and I will pick it up${where}`;
-  }
   if (stopReason === "length") {
     return "I ran out of room before I could answer. Try asking for a smaller piece of it.";
   }
@@ -395,7 +358,7 @@ export function emptyTurnMessage(
 export function droppedNotice(reason: DropReason): string | null {
   if (reason === "timeout") {
     return (
-      "I never got to your last message: it waited behind the one before it for too long and was " +
+      "I never got to your last message: everything I can work on at once was busy for too long, and it was " +
       "dropped. Send it again and I will pick it up."
     );
   }

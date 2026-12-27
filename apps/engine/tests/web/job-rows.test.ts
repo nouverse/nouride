@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { removePath } from "@nouride/runtime";
-import { sessionIdFor } from "@nouride/shared";
+import { childSessionId, sessionIdFor } from "@nouride/shared";
 import type { BackgroundJob, BackgroundJobDetail } from "@nouride/wire";
 import { openAndMigrate } from "@/db/index.ts";
 import { DEADLINE } from "@/modules/jobs/deadline.ts";
@@ -41,6 +41,9 @@ afterEach(() => {
 });
 
 type Put = Partial<{ id: string; agent: string; at: { gatewayId: string; chatId: string }; command: string; status: string; exit: number | null; started: number; ended: number | null; kind: string; brief: unknown; report: unknown; turn: string; woke: number; title: string; stoppedBy: string; log: string }>;
+/** Conversations of what nix handed on from Ana's chat, each named as the daemon names a helper's and an asked agent's. */
+const helperOf = () => childSessionId(sessionIdFor(ANA), "sub");
+const askedOf = () => childSessionId(sessionIdFor(ANA), "peer");
 type Turn = Partial<{ id: string; at: typeof ANA; session: string; status: string; prompt: string; reply: string; model: string | null; started: number; cause: unknown }>;
 
 async function house() {
@@ -153,8 +156,8 @@ describe("a row of the list", () => {
     const quiet = h.put({ status: "running", kind: "ask", brief: { agent: "nox", task: "Audit it" }, log: "12:00:00 started: nix asked nox: Audit it\n" });
     const command = h.put({ status: "running", log: "\u001b[32mpass\u001b[0m a.test.ts\n\nrunning b.test.ts\n\n" });
     // Hours of work are pages of words: the newest are at their end.
-    h.turn({ session: `${sessionIdFor(ANA)}:h`, status: "running", reply: `${"I read 12 pages.\n\n".repeat(500)}Two links are broken so far`, cause: { via: "delegate", job: helper } });
-    h.turn({ session: `${sessionIdFor(ANA)}:q`, status: "running", reply: "", cause: { via: "ask_agent", job: quiet } });
+    h.turn({ session: helperOf(), status: "running", reply: `${"I read 12 pages.\n\n".repeat(500)}Two links are broken so far`, cause: { via: "delegate", job: helper } });
+    h.turn({ session: askedOf(), status: "running", reply: "", cause: { via: "ask_agent", job: quiet } });
     expect((await h.row(helper))!.soFar).toBe("Two links are broken so far");
     expect((await h.row(quiet))!.soFar).toBeUndefined();
     expect((await h.row(command))!.soFar).toBe("running b.test.ts");
@@ -163,8 +166,8 @@ describe("a row of the list", () => {
   test("an asked agent's page is its work, not what it added once that was handed back", async () => {
     const h = await house();
     const asked = h.put({ kind: "ask", brief: { agent: "nox", task: "Audit it" }, report: handedBack({ agentId: "nox" }) });
-    const work = h.turn({ session: `${sessionIdFor(ANA)}:a`, reply: "All good.", cause: { via: "ask_agent", job: asked } });
-    h.turn({ session: `${sessionIdFor(ANA)}:b`, started: NOW + MINUTE, reply: "One more thing.", cause: { via: "ask_agent", job: asked, update: "upd_1" } });
+    const work = h.turn({ session: askedOf(), reply: "All good.", cause: { via: "ask_agent", job: asked } });
+    h.turn({ session: askedOf(), started: NOW + MINUTE, reply: "One more thing.", cause: { via: "ask_agent", job: asked, update: "upd_1" } });
     expect((await h.page(asked)).turnId).toBe(work);
   });
 
@@ -180,7 +183,7 @@ describe("a row of the list", () => {
   test("a step on its page says what the coding CLI itself says it is for, where it said one", async () => {
     const h = await house();
     const helper = h.put({ kind: "helper", brief: { goal: "Check the links" }, ended: null, status: "running" });
-    const turnId = h.turn({ session: `${sessionIdFor(ANA)}:h`, status: "running", cause: { via: "delegate", job: helper } });
+    const turnId = h.turn({ session: helperOf(), status: "running", cause: { via: "delegate", job: helper } });
     const events = new EventStore(h.db, Date.now, { strict: true });
     new EventedTurnStore(h.db, events).step(turnId, "tool", "cat out.log", { callId: "c1", name: "Bash", about: "Read the last errors" });
     expect((await h.page(helper)).steps).toEqual([{ seq: 1, at: expect.any(Number), kind: "tool", text: "cat out.log", callId: "c1", name: "Bash", about: "Read the last errors" }]);
@@ -288,7 +291,7 @@ describe("one that never handed anything back", () => {
   test("has on its page all it had written by then, stopped or cut off; its row says no more than that", async () => {
     const h = await house();
     const said = "I read ten pages.\n\nTwo links are broken so far.";
-    const own = (id: string, reply: string) => h.turn({ session: `${sessionIdFor(ANA)}:${id}`, status: "cancelled", reply, cause: { via: "delegate", job: id } });
+    const own = (id: string, reply: string) => h.turn({ session: helperOf(), status: "cancelled", reply, cause: { via: "delegate", job: id } });
     const brief = { goal: "Check the links" };
     const [stopped, cut, done, silent] = [h.put({ kind: "helper", brief, status: "killed", report: handedBack({ status: "failed", summary: "" }) }), h.put({ kind: "helper", brief, status: "interrupted" }), h.put({ kind: "helper", brief, report: handedBack() }), h.put({ kind: "helper", brief, status: "killed" })];
     for (const id of [stopped, cut, done]) own(id, said);

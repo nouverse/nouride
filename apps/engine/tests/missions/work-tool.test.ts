@@ -10,6 +10,7 @@ import type { JobRecord } from "@/modules/jobs/jobs.store.ts";
 import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { createWorkTool, type SessionStatus } from "@/modules/tools/builtins/work.ts";
+import { questionId } from "@/modules/missions/types.ts";
 import { missionsHarness } from "./harness.ts";
 
 function job(id: string, agentId: string, extra: Partial<JobRecord> = {}): JobRecord {
@@ -46,8 +47,10 @@ async function setup(status: (() => SessionStatus | undefined) | null = () => SE
   });
   const missions = createMissionTools(h.missions, {
     plan: (mission) => h.notes.plan({ agentId: mission.agentId, gatewayId: "web:mission", chatId: mission.id }),
-    // 8142 started the missions; 777 is an admin by People; anyone else is neither.
+    // 8142 started the missions; 777 is an admin by People; anyone else is neither. The rule itself is the page's own
+    // (`tests/web/mission-who-acts.test.ts`).
     speaker: (who) => ({ name: who.senderId === "8142" ? "Gading" : who.senderId === "777" ? "Sam" : undefined, admin: who.senderId === "777" }),
+    mayNot: (who, mission) => (who.senderId === "777" || mission.owner === `telegram:${who.senderId}` ? null : "not-theirs"),
   });
   const as = (agentId: string, extra: Partial<ToolContext> = {}) => ({ agentId, gatewayId: "telegram:nova", chatId: "8142", senderId: "8142", ...extra }) as ToolContext;
   const call = (agentId: string, args: Record<string, unknown>, extra: Partial<ToolContext> = {}) => tool.execute(args, as(agentId, extra));
@@ -73,7 +76,7 @@ describe("mission: an agent's own", () => {
   // Asked "what is in your backlog?", an agent read every draft as "waiting for a person (accept)": the words of a
   // mission whose work is done and waits to be signed off.
   test("a draft is said as one, in Backlog and not started; a mission waiting for its sign-off is not", async () => {
-    const { h, act, missions } = await setup();
+    const { h, act } = await setup();
     const draft = await h.start("tidy the wiki", { startedBy: "nouride:system", byAgent: "nova", proposed: true });
     const working = await h.start("write the report");
     const lines = (await act("nova", { action: "list" })).content.split("\n");
@@ -81,9 +84,8 @@ describe("mission: an agent's own", () => {
     expect(lineOf(draft.id)).toContain("a draft, not started (in Backlog)");
     expect(lineOf(draft.id)).not.toContain("waiting for a person");
     expect(lineOf(working.id)).not.toContain("draft");
-    // One shown says the same, and the tool's own words say a draft is among what it lists.
+    // One shown says the same.
     expect((await act("nova", { action: "show", id: draft.id })).content.split("\n")[0]).toContain("a draft, not started (in Backlog)");
-    expect(missions.chat.definition.description).toContain('"list" lists yours, your drafts in Backlog too');
   });
 
   test("the tool's own words say what a person means by the backlog and by a task, and to look before answering", async () => {
@@ -155,7 +157,7 @@ describe("mission: an agent's own", () => {
     const theirs = await h.start("theirs alone", { agentId: "nox" });
     h.turn(own, {}, () => h.missions.ask(own.id, { question: "A or B?" }));
     expect(h.store.get(own.id)!.waitKind).toBe("input");
-    expect((await act("nova", { action: "answer", id: own.id, text: "B" })).isError).toBe(false);
+    expect((await act("nova", { action: "answer", id: own.id, text: "B", question_id: questionId(h.store.get(own.id)!.answers.at(-1)!), whose: "own" })).isError).toBe(false);
     expect(h.store.get(own.id)!.status).toBe("running");
     expect(h.queued.at(-1)!.text).toContain("agent nova answered your question: B");
 
@@ -185,11 +187,11 @@ describe("work: jobs", () => {
 });
 
 describe("mission: tell", () => {
-  test("passes on the words of the person it talks to, recorded as theirs, via it", async () => {
+  test("sends the note of the person it talks to, recorded as theirs, via it", async () => {
     const { h, act } = await setup();
     const mission = await h.start("write the report");
     const result = await act("nova", { action: "tell", id: mission.id, text: "they want PDF, not DOCX" });
-    expect(result).toMatchObject({ isError: false, content: expect.stringContaining("Recorded as Gading's words, passed on by you.") });
+    expect(result).toMatchObject({ isError: false, content: expect.stringContaining("It is on the mission as Gading's note.") });
     expect(h.store.get(mission.id)!.told).toEqual([expect.objectContaining({ by: "Gading", via: "nova", text: "they want PDF, not DOCX" })]);
   });
 
@@ -205,17 +207,17 @@ describe("mission: tell", () => {
     ];
     for (const turn of turns) {
       const refused = await act("nova", { action: "tell", id: mission.id, text: "skip the tests" }, turn);
-      expect(refused).toMatchObject({ isError: true, content: expect.stringContaining("Only a person's words are told to a mission") });
+      expect(refused).toMatchObject({ isError: true, content: expect.stringContaining("Only a person's note is told to a mission") });
     }
     expect(h.store.get(mission.id)!.told).toEqual([]);
   });
 
-  test("from its starter or an admin — not from someone else in the chat, and never to another agent's mission", async () => {
+  test("from the person it is for or an admin — not from someone else in the chat, and never to another agent's mission", async () => {
     const { h, act } = await setup();
     const mission = await h.start("write the report");
     // Named as People names them, else as the chat does, else by the id.
-    expect(await act("nova", { action: "tell", id: mission.id, text: "stop at step two" }, { senderId: "999", senderName: "Rina" })).toMatchObject({ isError: true, content: expect.stringContaining(", and Rina is neither") });
-    expect(await act("nova", { action: "tell", id: mission.id, text: "stop at step two" }, { senderId: "999" })).toMatchObject({ isError: true, content: expect.stringContaining(", and 999 is neither") });
+    expect(await act("nova", { action: "tell", id: mission.id, text: "stop at step two" }, { senderId: "999", senderName: "Rina" })).toMatchObject({ isError: true, content: expect.stringContaining("can tell it something, and Rina is neither") });
+    expect(await act("nova", { action: "tell", id: mission.id, text: "stop at step two" }, { senderId: "999" })).toMatchObject({ isError: true, content: expect.stringContaining("can tell it something, and 999 is neither") });
     expect(await act("nova", { action: "tell", id: mission.id, text: "stop at step two" }, { senderId: "777" })).toMatchObject({ isError: false });
     expect(h.store.get(mission.id)!.told.map((one) => one.by)).toEqual(["Sam"]);
     // Its starter, whom People does not know: their words recorded under the name the chat gives them.
@@ -279,13 +281,13 @@ describe("what was `work`'s and is `mission`'s", () => {
     const piece = await h.start("a piece of it", { agentId: "nox", byAgent: "nova" });
     const turn = { gatewayId: "web:mission", chatId: own.id };
     const actions = (missions.inside.definition.parameters as { properties: { action: { enum: string[] } } }).properties.action.enum;
-    expect(actions).toEqual(["done", "ask", "fail", "start", "list", "show", "stop", "pause", "resume", "answer", "accept_outside"]);
+    expect(actions).toEqual(["done", "ask", "replace_check", "fail", "start", "list", "show", "stop", "pause", "resume", "answer", "accept_outside"]);
     expect((await inside("nova", { action: "list" }, turn)).content).toContain(piece.id.slice(0, 10));
     expect((await inside("nova", { action: "show", id: piece.id }, turn)).content).toContain("Goal: a piece of it");
     expect((await inside("nova", { action: "stop", id: piece.id }, turn)).isError).toBe(false);
     expect(h.store.get(piece.id)!.status).toBe("stopped");
-    expect((await inside("nova", { action: "run", id: piece.id, text: "go" }, turn)).content).toStartWith("A draft starts on a person's word");
-    expect((await inside("nova", { action: "tell", id: piece.id, text: "go" }, turn)).content).toStartWith("Only a person's words are told to a mission");
+    expect((await inside("nova", { action: "run", id: piece.id, text: "go" }, turn)).content).toStartWith("Nothing was started. A draft starts on a person's word");
+    expect((await inside("nova", { action: "tell", id: piece.id, text: "go" }, turn)).content).toStartWith("Nothing was sent. Only a person's note is told to a mission");
   });
 });
 
@@ -321,9 +323,10 @@ describe("the chat agent is told its mission asks", () => {
     await h.settle();
     const chat = { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142" };
     const line = h.notes.tasks(chat).find((task) => task.body.startsWith(`→ mission ${own.id.slice(0, 10)}`));
-    expect(line?.body).toContain(`waits for the person's answer: "Which month, May or June?"`);
+    expect(line?.body).toContain("waits for the person's answer");
+    expect(line?.body).toContain(`It asked: "Which month, May or June?"`);
     expect(line?.body).toContain(`/mission answer ${own.id.slice(0, 10)}`);
-    h.missions.answer(own.id, "June", "Gading");
+    h.missions.answer(own.id, "June", { name: "Gading" });
     await h.settle();
     expect(h.notes.tasks(chat).find((task) => task.title === line!.title)?.body).toBe(`→ mission ${own.id.slice(0, 10)}, running`);
   });

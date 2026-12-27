@@ -20,6 +20,7 @@ import { isEdit } from "./edit-rules.ts";
 import { arriveEdit, type EditLedger } from "./edits.ts";
 import type { InboxDesk } from "./inbox-desk.ts";
 import type { RoomMemory } from "./room-memory.ts";
+import { quotedOf } from "./quoted.ts";
 import { isSideQuestion } from "./side-question.ts";
 import { steerOnArrival } from "./steer-accept.ts";
 import { keepPersonMessage } from "./archive-said.ts";
@@ -43,6 +44,10 @@ export interface ArrivalParts {
   secrets?: ChatSecrets;
 }
 
+let lastCame = 0;
+/** When a message came: later than the one before it, though both came in one millisecond. */
+const cameNow = (): number => (lastCame = Math.max(Date.now(), lastCame + 1));
+
 /** One message from `gateway`, from arrival to the queue — or to where it stops. */
 export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEnvelope): void {
   // One of the install's own accounts is no person, whatever the platform marked: with two WhatsApp numbers in a group,
@@ -52,6 +57,7 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
   // typed by a person on that account's phone, and ignored as a bot's they went unanswered.
   const ours = !arrived.senderIsBot && !isSystemEvent(arrived) && gateway.tellsOwnSends !== true && parts.turnContext.voice.agentForSender(arrived.gateway, arrived.senderId, arrived.senderAlso) !== undefined;
   const envelope = ours ? { ...arrived, senderIsBot: true } : arrived;
+  envelope.receivedAt = cameNow();
   // Before anything keeps or reads it — the room's record, the inbox, a steer, a turn — and before the edit's own path,
   // which keeps one as well. The person is told once they are let in (`chat-secrets.ts`).
   const taken = parts.secrets?.take(envelope) ?? [];
@@ -94,6 +100,7 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
       at: envelope.timestamp,
       ...(envelope.idsPerConnection ? { idsPerConnection: true } : {}),
       ...(envelope.forwarded ? { forwarded: true } : {}),
+      quoted: quotedOf(envelope),
     });
     // Memory's archive keeps it on the same terms, and for good: the room log is swept after `session_days`.
     keepPersonMessage(parts.deps, envelope);
@@ -142,11 +149,16 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
    * Before `admit`, deliberately, and for the same reason the two calls above are: somebody is
    * demonstrably in the conversation. Whether the daemon will *answer* them is a separate
    * question — a rate-limited or unpaired sender is still a human being present, and the ceiling
-   * exists to bound work nobody is watching.
+   * exists to bound work nobody is watching. A bot is nobody watching: where each bot is handed what the
+   * others post, one agent's answer lifted the ceiling on another's.
    */
-  if (!isSystemEvent(envelope)) {
+  if (!isSystemEvent(envelope) && !envelope.senderIsBot) {
     parts.admission.resetJobWakeChain(envelope.gatewayId, envelope.chatId);
   }
+  // Words that are only said, a line of the daemon's or an asked agent's answer, are the room's, which has them now, and
+  // nobody's to answer whatever they tag (`Voice.wroteInbound`). Told here, while this process knows what it sent: kept
+  // for after a restart, the line about that restart was a hand-over to the next one, and woke whom it tagged.
+  if (parts.turnContext.voice.wroteInbound(envelope)?.said) return;
   if (!parts.admission.admit(envelope)) return;
   tellTaken(parts.deps, gateway, envelope, taken, strangerTold(parts.admission, envelope));
   if (!parts.inbox.intake(envelope)) return;

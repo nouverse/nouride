@@ -1,17 +1,19 @@
 /**
  * An agent's folders from its Folders card and `nouride agent folder add|rm|list`: listed with whether each reaches,
  * added (or given again, Fix) and taken away by an admin, who is not asked again: the agent's own ask is the one that
- * is (`folder`). And the host's folders as Nouride's own user sees them, for the sheet's browser.
+ * is (`folder`). And the host's folders as Nouride's own user sees them, for the sheet's browser, with their files where
+ * a page picks one to go along with a note (`machine-files.ts`).
  *
  * Registered before `agents.ts`: `POST /agents/:id/:action` would otherwise take `POST /agents/:id/folders`.
  */
 
 import type { AgentFolders, FolderBrowse, FolderChanged } from "@nouride/wire";
-import { dirname, isAbsolute, join, listDir, resolve } from "@nouride/runtime";
+import { dirname, isAbsolute, join, listDir, resolve, statFile } from "@nouride/runtime";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { FolderAccess, FolderRefusal } from "@/modules/setup/folders.ts";
 import { refusalOf, type FolderRefusalKind } from "@/modules/setup/folder-words.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
+import { heldBack } from "../machine-files.ts";
 import { jsonBody } from "../payloads.ts";
 import { CHANGED_MEANWHILE, NOT_RUNNING } from "../plain.ts";
 
@@ -102,7 +104,7 @@ function refused(result: { refused: FolderRefusal; error: string }, path: string
   return { body: { error: result.error, plain: result.refused === "conflict" ? CHANGED_MEANWHILE : plainOf(kind, at, name) }, status: STATUS[result.refused] };
 }
 
-/** The most folders a browse lists: a folder of thousands is named by pasting its path. */
+/** The most a browse lists, of folders and of files: in a folder of thousands, one is named by pasting its path. */
 const BROWSE_MAX = 500;
 
 export function registerFolderRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -163,11 +165,22 @@ export function registerFolderRoutes(control: ControlApp, deps: ControlDeps): vo
     if (reach === "closed" || reach === "privacy") {
       return c.json({ path, parent, folders: [], said: `Nouride cannot look inside ${path}. Paste the path of the folder in it instead.` } satisfies FolderBrowse);
     }
-    const folders = listDir(path)
-      .filter((entry) => entry.isDirectory && !entry.name.startsWith("."))
-      .map((entry) => ({ name: entry.name, path: join(path, entry.name) }))
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .slice(0, BROWSE_MAX);
-    return c.json({ path, parent, folders, said: null } satisfies FolderBrowse);
+    // With its files, to take one along with a note: then nothing is listed that a note would be refused with.
+    const withFiles = c.req.query("files") === "1";
+    const shown = listDir(path)
+      .filter((entry) => !entry.name.startsWith(".") && !(withFiles && heldBack(deps, join(path, entry.name))))
+      .map((entry) => ({ name: entry.name, path: join(path, entry.name), folder: entry.isDirectory, file: entry.isFile }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const folders = shown.filter((entry) => entry.folder);
+    const files = withFiles ? shown.filter((entry) => entry.file) : [];
+    const more = Math.max(0, folders.length - BROWSE_MAX) + Math.max(0, files.length - BROWSE_MAX);
+    return c.json({
+      path,
+      parent,
+      folders: folders.slice(0, BROWSE_MAX).map(({ name, path: at }) => ({ name, path: at })),
+      ...(withFiles ? { files: files.slice(0, BROWSE_MAX).map(({ name, path: at }) => ({ name, path: at, size: statFile(at)?.size ?? 0 })) } : {}),
+      ...(more > 0 ? { more } : {}),
+      said: null,
+    } satisfies FolderBrowse);
   });
 }

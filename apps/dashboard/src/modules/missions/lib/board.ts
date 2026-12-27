@@ -11,7 +11,7 @@
  */
 
 import type { MissionView } from "@nouride/wire";
-import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
+import { asksLine, asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { ago } from "@/commons/lib/format";
 import { dayOf, fullWhen } from "@/commons/lib/when";
 import { isHeldUp } from "@/commons/lib/mission-road";
@@ -70,15 +70,17 @@ export function badgeOf(mission: MissionView): string {
     if (isHeldUp(mission)) return "Held up";
     return mission.status === "queued" ? "Queued" : mission.status === "checking" ? "Checking" : "Working";
   }
+  if (openQuestion(mission)?.check) return "Needs you · a yes";
   if (asksWhileWorking(mission) || mission.waitKind === "input") return "Needs you · a question";
   return { approval: "Needs you · approval", limit: "Needs you · a limit", accept: "Needs you · accept", stuck: "Needs you · stuck", unknown_outcome: "Needs you · check", retry: "Needs you", input: "Needs you · a question", paused: "Paused", after: "Needs you · start it?" }[mission.waitKind ?? "retry"];
 }
 
-/** What it takes to be done, said for a draft: its checks, then the person's accept or the reviewer, where either is on. */
-export function doneWhen(mission: Pick<MissionView, "checks" | "accept" | "reviewOn">): string {
+/** What it takes to be done, said for a draft: its checks, then the reviewer where it is on; the reviewer alone with no checks. */
+export function doneWhen(mission: Pick<MissionView, "checks" | "reviewOn">): string {
   const checks = mission.checks.length;
-  const passing = checks === 0 ? "it says it is done" : `${checks} check${checks === 1 ? "" : "s"} pass`;
-  return mission.accept ? `${passing}, then you accept` : mission.reviewOn ? `${passing}, then a reviewer signs it off` : passing;
+  if (checks === 0) return mission.reviewOn ? "a reviewer signs it off" : "a person accepts it";
+  const passing = checks === 1 ? "1 check passes" : `${checks} checks pass`;
+  return mission.reviewOn ? `${passing}, then a reviewer signs it off` : passing;
 }
 
 /** The one line that matters on a card, by its column: when it is done, what it does now, what it asks, how it ended. */
@@ -88,7 +90,7 @@ export function cardLine(mission: MissionView, now: number = Date.now()): { labe
   if (column === "needs") {
     if (isPaused(mission)) return { label: "Paused", text: `by ${mission.pausedBy ?? "someone"}. Its work so far is kept. Resume lets it go on.` };
     const asked = openQuestion(mission);
-    return { label: asked ? "Asks" : "Needs", text: asked ? asked.question.replace(/\s+/g, " ").trim() : needsYouSaid(mission) };
+    return { label: asked ? "Asks" : "Needs", text: asked ? asksLine(asked) : needsYouSaid(mission) };
   }
   if (column === "working") {
     if (waitsElsewhere(mission)) return { label: "Waits", text: `Only ${mission.person?.name ?? "an admin"} can answer what it waits for.` };
@@ -119,6 +121,16 @@ export function whenLines(mission: MissionView): { label: string; at: number }[]
 /** Those moments in one line: what the time line shows when hovered or reached by keyboard. */
 export function whenTip(mission: MissionView): string {
   return whenLines(mission).map((line) => `${line.label} ${fullWhen(line.at)}`).join(" · ");
+}
+
+/**
+ * The same line at the head of its own page: while it works, how long ago it began, since what it did last and what it
+ * asked are said under it. Waiting or ended, since when, as its card says. `day` is null for one of today.
+ */
+export function headLine(mission: MissionView, now: number = Date.now()): { line: string; day: string | null } {
+  const began = mission.seen === "working" ? mission.startedAt : null;
+  const day = began === null ? dayBeside(mission, now) : dayOf(began, now);
+  return { line: began === null ? timeLine(mission, now) : `started ${ago(began, now)}`, day: day === dayOf(now, now) ? null : day };
 }
 
 /** The day beside the time line where nothing can be hovered (a phone): the day it speaks of, or the day work began. */

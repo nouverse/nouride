@@ -10,7 +10,7 @@
  */
 export const MISSION_LIMIT_BOUNDS = {
   hours: { min: 0.25, max: 168, fraction: true },
-  turns: { min: 1, max: 1000 },
+  turns: { min: 1, max: 100_000 },
   tokens: { min: 100_000 },
 } as const satisfies Record<string, { min: number; max?: number; fraction?: boolean }>;
 

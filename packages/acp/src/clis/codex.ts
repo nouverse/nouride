@@ -41,16 +41,23 @@ export const codex: CliRow = {
   // The folder must exist before it starts, or the handshake itself fails.
   profileEnv: "CODEX_HOME",
   profileFiles: { "config.toml": 'check_for_update_on_startup = false\ncli_auth_credentials_store = "file"\n' },
-  modes: { folder: "agent-full-access", risky: "agent", all: "read-only" },
-  // `agent` and `read-only` run each command in Codex's bubblewrap sandbox; `agent-full-access` runs it without one.
+  // How long its command tool waits before it tells its model that a command still runs: past what a person is given to
+  // answer. After its own thirty seconds a yes came too late for the model: the command ran, and half the time Codex
+  // answered that it still waited for permission. Merged into each session's settings, known to every version since 2.3.0.
+  env: { CODEX_CONFIG: JSON.stringify({ features: { code_mode: { default_exec_yield_time_ms: 330_000 } } }) },
+  // On the two that ask, a mode in which Codex asks the person. Its `agent` mode ("Auto review") is not one: a model of
+  // Codex's own answers there, and it let a delete outside the agent's folder run with nobody asked.
+  modes: { folder: "agent-full-access", risky: "workspace-write", all: "read-only" },
+  // `workspace-write` and `read-only` run each command in Codex's bubblewrap sandbox; `agent-full-access` runs it without one.
   ownSandbox: ["risky", "all"],
   // Codex's own `sandbox` command, through the connector's `cli`. One that does not take a command as it is fails the
   // try, and the kernel's answer stands.
   ownSandboxTry: ["cli", "sandbox", "true"],
   // In the words of its own command tool, which takes a request for escalated permissions with a line saying why.
   ownSandboxSays:
-    "Your commands run in Codex's own sandbox on this level: it has no network and limits what a command may write. " +
-    "When a command needs the network, or failed for want of it, run it again asking for escalated permissions for that one command, with a line saying why: " +
+    "Your commands run in Codex's own sandbox on this level: it has no network, and a command writes at most in the folder you work in and in /tmp, " +
+    "not in your other folders or the one every agent shares. " +
+    "When a command needs the network or writes elsewhere, or failed for want of either, run it again asking for escalated permissions for that one command, with a line saying why: " +
     "the person is asked, and it runs on their yes. Do that before you say something could not be reached or done.",
   steering: true,
   // Its transport's own warnings, passed on as the agent's words above its answer, and as the chat's preview line.

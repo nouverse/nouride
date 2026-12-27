@@ -43,6 +43,8 @@ function show(found: TurnInspection): void {
   const took = turn.endedAt ? ` · ${seconds(turn.endedAt - turn.startedAt)}` : "";
   say(`${BOLD}${turn.id}${RESET} ${turn.agentId} · ${tone(turn.status)} · ${second(turn.startedAt)}${took}`);
   say(`${DIM}asked${RESET}   ${clip(oneLine(turn.prompt), 200)}`);
+  // What it answers, where it was sent as a reply: "yes, the second one" says nothing without it.
+  for (const one of turn.quoted ?? []) say(`${DIM}reply${RESET}   to ${one.name ?? "a message"}: ${clip(oneLine(one.text), 160)}`);
   // A person's edit: of the message it answers, edited while it waited, or of one an earlier turn answered.
   if (turn.cause?.via === EDITED) say(`${DIM}edited${RESET}  ${turn.cause.of === turn.messageId ? "before it was answered" : `message ${turn.cause.of}, answered again`}`);
   // A delegate's own turn (0.7.26): the job it ran as, and the turn that asked — where its calls and audit rows are.

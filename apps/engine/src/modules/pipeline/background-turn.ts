@@ -10,6 +10,7 @@ import type { ActivityKind } from "@/commons/activity.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import { goalLine } from "@/modules/tools/builtins/delegate-brief.ts";
+import { SILENT } from "./active-turns.ts";
 
 /** One step as a line of the job's log: what it called, what came back, what it waited on. Thinking is not a step. */
 export function logLine(kind: ActivityKind, text: string): string | null {
@@ -29,6 +30,13 @@ export function logLine(kind: ActivityKind, text: string): string | null {
   }
 }
 
+/** What stopped a turn, by the reason its signal carries, as the agent that asked for the work reads it. */
+function whyStopped(why: unknown): string {
+  if (why === SILENT) return "it went too long without a step and was stopped before it finished";
+  if (why === "deadline") return "it ran out of time before it finished";
+  return why === "shutdown" ? "a restart stopped it before it finished" : "it was stopped before it finished";
+}
+
 /** A turn stopped before it could say anything: incomplete, with what stopped it — its clock, a restart, or a stop. */
 export function stopped(agentId: string, startedAt: number, why: unknown): SubAgentHandoff {
   return {
@@ -38,8 +46,13 @@ export function stopped(agentId: string, startedAt: number, why: unknown): SubAg
     files: [],
     spills: [],
     metrics: { toolCalls: 0, steps: 0, ms: Math.max(0, Date.now() - startedAt) },
-    reason: why === "deadline" ? "it ran out of time before it finished" : why === "shutdown" ? "a restart stopped it before it finished" : "it was stopped before it finished",
+    reason: whyStopped(why),
   };
+}
+
+/** What a handoff is told of how its turn ended: whether it was stopped, and what stopped it (`HandoffSource`). */
+export function stoppedBy(signal: AbortSignal): { aborted: boolean; why?: string } {
+  return signal.aborted ? { aborted: true, why: whyStopped(signal.reason) } : { aborted: false };
 }
 
 /** The model's words inside a question's quotes: one line, short, and unable to close them. */
@@ -59,8 +72,9 @@ export function helperAsking(jobId: string, goal: string): string {
 /**
  * The approval gate, saying whose work a question is for — `who()`, when it has an answer, put in front of the reason,
  * which every surface shows and the row keeps. Read per question: an ask says it only once it is in the background.
+ * `askedBy`: the agent that asked for the work, whose chat it is asked in (`ApprovalAsk.askedBy`).
  */
-export function sayingWho(gate: ApprovalGate, who: () => string | null): ApprovalGate {
+export function sayingWho(gate: ApprovalGate, who: () => string | null, askedBy?: string): ApprovalGate {
   return {
     get available() {
       return gate.available;
@@ -73,7 +87,7 @@ export function sayingWho(gate: ApprovalGate, who: () => string | null): Approva
     expireAll: (agentId, chat) => gate.expireAll(agentId, chat),
     request: (ask) => {
       const said = who();
-      return gate.request(said ? { ...ask, reason: ask.reason ? `${said}: ${ask.reason}` : said } : ask);
+      return gate.request({ ...ask, ...(askedBy ? { askedBy } : {}), ...(said ? { reason: ask.reason ? `${said}: ${ask.reason}` : said } : {}) });
     },
   };
 }

@@ -127,9 +127,13 @@ export function afterRefusal(mission: Pick<Mission, "id" | "parentId">, after: s
   return null;
 }
 
-/** Missions as a notice lists them, each by its name in quotes: "A", "B" and "C". */
+/** The most missions a notice names: more are counted, since an agent runs as many as a person sets. */
+const MOST_NAMED = 4;
+
+/** Missions as a notice lists them, each by its name in quotes: "A", "B" and "C", or "A", "B", "C" and 7 more. */
 function listed(missions: readonly Pick<Mission, "id" | "title">[]): string {
-  const names = missions.map((one) => `"${named(one)}"`);
+  const all = missions.map((one) => `"${named(one)}"`);
+  const names = all.length > MOST_NAMED ? [...all.slice(0, MOST_NAMED - 1), `${all.length - MOST_NAMED + 1} more`] : all;
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 }
 
@@ -141,7 +145,8 @@ const atATime = (count: number): string => (count === 1 ? "one mission" : `${cou
  * open. In a person's words: what it waits for by its name, and why in plain words, never a setting's name or an id
  * (it said "nova already runs msn_62f5d1 (per_agent 1)", which only the daemon's reader could act on). Slots count missions with a turn or a job: one waiting for a person holds none. One repository, one mission at
  * a time: its folder's repository against every one started and not ended — one waiting for a person still has
- * its work there, and counted with the slots, a second was started over it.
+ * its work there, and counted with the slots, a second was started over it. One opened again and queued has ended once
+ * and holds no folder yet: held against each other, two of them would both wait for good.
  *
  * Its own parent holds nothing against it: a parent takes no turn until the piece it handed out ends (`afterTurn`), so
  * a piece held behind its parent — handed to the parent's own agent at `per_agent` 1, or to any on a box that runs one
@@ -169,7 +174,7 @@ export function blockedBy(
     return `this machine runs ${atATime(settings.maxRunning)} at a time and is running ${listed(busy)}`;
   }
   const repo = repoOf(mission.workdir);
-  const same = others.find((other) => other.startedAt !== null && !isFinal(other.status) && overlaps(repoOf(other.workdir), repo));
+  const same = others.find((other) => other.startedAt !== null && other.status !== "queued" && !isFinal(other.status) && overlaps(repoOf(other.workdir), repo));
   if (same) return `${listed([same])} is working in the same folder (${repo})`;
   return null;
 }
@@ -233,13 +238,23 @@ export function limitsNear(mission: Mission, now: number, inForce: LimitsInForce
   return near;
 }
 
+/** A mission's limits with each of `which` raised by its setting, counted from where the mission stands; any other as it was. */
+export function raisedLimits(mission: Mission, which: readonly MissionLimit[], settings: { limitTurns: number; limitTokens: number; limitHours: number }, now: number): Mission["limits"] {
+  return {
+    turns: which.includes("turns") ? mission.turnsUsed + settings.limitTurns : mission.limits.turns,
+    tokens: which.includes("tokens") ? mission.tokensUsed + settings.limitTokens : mission.limits.tokens,
+    // Up to the minute: a limit is shown in minutes, so the one shown is the one it stops at.
+    hours: which.includes("hours") ? Math.ceil(workedMs(mission, now) / 60_000 + settings.limitHours * 60) / 60 : mission.limits.hours,
+  };
+}
+
 /**
  * The limit a mission has reached, in the words its notice uses — the first, where more than one is — or null. Reached
  * with a running CLI turn's estimate in it, the words say so: what the CLI spent is known only at the turn's end.
  */
 export function limitReached(mission: Mission, now: number, inForce: LimitsInForce = ALL_LIMITS, unsettled: Unsettled = SETTLED): string | null {
   const reached = limitsReached(mission, now, inForce, unsettled)[0];
-  if (reached === "turns") return `its turn limit (${mission.limits.turns} turns)`;
+  if (reached === "turns") return `its turn limit (${mission.limits.turns} ${plural(mission.limits.turns, "turn")})`;
   if (reached === "tokens") {
     const so = unsettled.running > 0 ? `; about ${millions(mission.tokensUsed + unsettled.helpers + unsettled.running)} so far, by what its CLI said while it worked` : "";
     return `its token limit (${millions(mission.limits.tokens)} tokens${so})`;

@@ -27,6 +27,7 @@ import { api } from "@/commons/lib/api";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { useToast } from "@/commons/components/ui/toast";
 import { ErrorNote } from "@/commons/components/ui/ui";
+import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { overPage } from "@/commons/components/ui/OverPage";
 
@@ -139,16 +140,12 @@ export function DocumentEditor({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_220px]">
           <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div role="tablist" className="tabs tabs-box tabs-sm w-fit">
-                <button type="button" role="tab" className={`tab gap-1 ${mode === "preview" ? "tab-active" : ""}`} onClick={() => setMode("preview")}>
-                  <Eye size={14} /> Read
-                </button>
-                {editable ? (
-                  <button type="button" role="tab" className={`tab gap-1 ${mode === "edit" ? "tab-active" : ""}`} onClick={() => setMode("edit")}>
-                    <Pencil size={14} /> Edit
-                  </button>
-                ) : null}
-              </div>
+              <SegmentedTabs
+                label="Read or edit"
+                tabs={[{ value: "preview" as const, label: "Read", icon: Eye }, ...(editable ? [{ value: "edit" as const, label: "Edit", icon: Pencil }] : [])]}
+                value={mode}
+                onChange={setMode}
+              />
               <div className="grow" />
               {editable && dirty ? (
                 <button type="button" className="btn btn-ghost btn-sm rounded-xl" onClick={() => setDraft(null)}>

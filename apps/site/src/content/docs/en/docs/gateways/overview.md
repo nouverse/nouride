@@ -77,7 +77,8 @@ update, a reboot or a crash costs a delay, not a conversation:
 - **A message a platform delivers twice** is answered once.
 - **A turn cut off by a restart** keeps everything it did and tells its chat what was done and what
   was cut off. If the daemon is back within 15 minutes, the agent carries on from there by itself,
-  once. Back after longer than that, nothing runs by itself: say "continue".
+  once. Back after longer than that, or cut off in a command the agent asks about before running, such
+  as a delete (0.8.73), nothing runs by itself: check what was cut off, then say "continue".
 - **A reply written just before a crash** is sent after the restart, if it is under half an hour old.
 
 A planned stop (`systemctl stop`, **Restart Runtime**) asks each running turn to stop at its next

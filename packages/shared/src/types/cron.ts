@@ -210,9 +210,9 @@ export type JobStep = StepCommon &
      * A mission, started with what the step before said as its request. The run waits for it to end, however long that
      * is and across a restart, and hands its result on. One that failed or was stopped is a failed step.
      *
-     * `draft`: the mission is drafted and not started. It waits in the Backlog of whoever turned the job on, with
-     * Start it and Drop it where the job reports, and runs once they start it, however much later. The step is done as
-     * soon as the draft is made and the run goes on, handed a line that says so. One draft of a job waits at a time:
+     * `draft`: the mission is drafted and not started. It waits in the Backlog of whoever turned the job on, its card
+     * where the job reports, and runs once they start it, however much later. The step is done as soon as the draft is
+     * made and the run goes on, handed a line that says so. One draft of a job waits at a time:
      * a run due while the last still waits stops at this step and says so, so a job that runs every hour does not
      * fill a Backlog nobody is reading.
      */

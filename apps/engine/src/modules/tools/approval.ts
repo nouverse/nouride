@@ -35,6 +35,8 @@ export interface ApprovalAsk {
   senderId: string;
   /** The turn asking — on the request's audit row, and how a restart finds the turn it takes up waiting on it. */
   turnId?: string;
+  /** The agent that asked this one for the work (`ask_agent`), in such a turn: `ApprovalRequest.askedBy`. */
+  askedBy?: string;
   tool: string;
   params: Record<string, unknown>;
   /**
@@ -166,6 +168,8 @@ export interface ApprovalGate {
    */
   canAsk?(): boolean;
   pending(agentId?: string): ApprovalRequest[];
+  /** One request as it stands, answered or not. */
+  get?(id: string): ApprovalRequest | null;
   /** What a request showed the person, as stored with it (0.8.13): read after a restart too. */
   previewOf?(id: string): ApprovalPreview | null;
   /**

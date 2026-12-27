@@ -3,18 +3,20 @@
  * room and each group on a chat app, with the last line said there and whether anyone works there now.
  *
  * Read-only, and read as `/sessions` is: anyone signed in, a mission's own conversation left out. Built from what the
- * stores already answer one query at a time — the session rows, each one's newest turn, the room log — so a list of
- * twenty rows costs twenty small indexed reads, not a transcript each.
+ * stores already answer one query at a time — the session rows, each one's newest turn and last answer, the room log —
+ * so a row costs a few small indexed reads, not a transcript.
  */
 
-import { oneLine, type GatewayName, type Session } from "@nouride/shared";
+import { clipTrimmed, oneLine, type GatewayName, type Session } from "@nouride/shared";
 import type { ChatListAgent, ChatListGone, ChatListGroup, ChatListLine, ChatListPayload, ChatListRoom } from "@nouride/wire";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { personFor, SESSIONS_READ, speakersOf, SPOKEN } from "@/modules/pipeline/known-rooms.ts";
 import { personWhoOpened } from "@/modules/sessions/sessions.store.ts";
 import type { TurnRecord } from "@/modules/turns/turns.store.ts";
+import { askedIn, filesOn } from "../said-here.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
+import { untaggedAnswer } from "../untagged.ts";
 import { isMine, readerAs, readerOf, Spoke, whoseAsked, type Reader } from "../whose.ts";
 import { openAgentsOn } from "../agent-open.ts";
 
@@ -25,48 +27,61 @@ const OWN_READ = 30;
 
 /**
  * A message as a list's preview: one line of plain words, its thinking, code blocks and markdown marks gone. Only the
- * marks around words: an identifier keeps its underscores.
+ * marks around words: an identifier keeps its underscores. One that is code and nothing else is its code.
  */
 function preview(text: string): string {
+  const said = text.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, " ");
   const plain = oneLine(
-    text
-      .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, " ")
+    said
       .replace(/```[\s\S]*?(?:```|$)/g, " ")
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/^\s{0,3}(?:#{1,6}|>)\s?/gm, "")
       .replace(/\*\*|__|~~|`/g, ""),
   );
-  return plain.length > LINE ? `${plain.slice(0, LINE - 1).trimEnd()}…` : plain;
+  return clipTrimmed(plain || oneLine(said.replace(/```(?:[^\s`]*\n)?/g, " ")), LINE);
 }
 
+/** What a message is called by, as the conversation calls it: its words, and with none its files' names. */
+const called = (text: string, files: readonly { name: string }[] = []): string => preview(text) || clipTrimmed(files.map((file) => file.name).join(", "), LINE);
+
+type Line = ChatListLine & { at: number };
+
 /** What a turn left as the last word: its answer, else the question it is still on. A wake-up's text is nobody's words. */
-function turnLine(turn: TurnRecord | null): (ChatListLine & { at: number }) | undefined {
-  if (!turn) return undefined;
-  const at = turn.endedAt ?? turn.startedAt;
-  const reply = preview(turn.reply);
-  if (reply) return { from: "agent", name: turn.agentId, text: reply, at };
-  if (turn.cause) return undefined;
-  const asked = preview(turn.prompt);
+function turnLine(turn: TurnRecord | null): Line | undefined {
+  const answered = answerLine(turn);
+  if (answered || !turn || turn.cause) return answered;
+  const asked = called(askedIn(turn), filesOn(turn, "in"));
   return asked ? { from: "person", text: asked, at: turn.startedAt } : undefined;
 }
 
+/** What a turn answered, as a line: the question it asked, its words, the files it sent, or why there is no answer. */
+function answerLine(turn: TurnRecord | null | undefined): Line | undefined {
+  if (!turn) return undefined;
+  const text = called(turn.question?.text ?? turn.reply, filesOn(turn, "out")) || (turn.status === "failed" ? preview(turn.error ?? "") : "");
+  return text ? { from: "agent", name: turn.agentId, text, at: turn.endedAt ?? turn.startedAt } : undefined;
+}
+
 /** The newer of two lines, either missing. */
-function newer<T extends { at: number }>(a: T | undefined, b: T | undefined): T | undefined {
+function newer(a: Line | undefined, b: Line | undefined): Line | undefined {
   if (!a) return b;
   if (!b) return a;
   return b.at > a.at ? b : a;
 }
 
-const bare = (line: (ChatListLine & { at: number }) | undefined): { last?: ChatListLine } =>
+/** A conversation's last line: the answer that came last in it, or what was asked since. */
+const lineIn = (deps: ControlDeps, sessionId: string, newest = deps.turns?.latestForSession(sessionId) ?? null): Line | undefined =>
+  newer(turnLine(newest), answerLine(deps.turns?.lastAnswer({ sessionId })));
+
+const bare = (line: Line | undefined): { last?: ChatListLine } =>
   line ? { last: { from: line.from, ...(line.name ? { name: line.name } : {}), text: line.text } } : {};
 
 /**
  * The person's latest words in a chat, from its room log as any of `connections` heard it, under the name the
  * conversation shows them by (`senders.ts`).
  */
-function saidLast(deps: ControlDeps, connections: readonly string[], chatId: string): (ChatListLine & { at: number }) | undefined {
+function saidLast(deps: ControlDeps, connections: readonly string[], chatId: string): Line | undefined {
   const message = deps.roomMessages?.inRoom(connections, chatId, 1).at(-1);
-  const text = message ? preview(message.text) : "";
+  const text = message ? called(message.text, message.attachments) : "";
   const name = message ? (personFor(deps.ctx.config.people, message.gatewayId, message.senderId)?.name ?? message.senderName) : undefined;
   return message && text ? { from: "person", ...(name ? { name } : {}), text, at: message.at } : undefined;
 }
@@ -107,7 +122,7 @@ function agentsOf(deps: ControlDeps, local: string, rooms: Set<string>, running:
     const sessionId = first && (!row || first.startedAt > row.updatedAt) ? first.sessionId : row?.id;
     if (!sessionId) return { agentId, working: false, helpers: 0 };
     const turn = first?.sessionId === sessionId ? first : (deps.turns?.latestForSession(sessionId) ?? null);
-    const line = turnLine(turn);
+    const line = lineIn(deps, sessionId, turn);
     const chatId = turn?.chatId ?? row?.chatId ?? "";
     const helpers = (deps.jobs?.running(agentId) ?? []).filter((job) => job.kind === "helper" && job.gatewayId === local && job.chatId === chatId).length;
     return {
@@ -134,28 +149,26 @@ function goneOf(deps: ControlDeps, rooms: Set<string>, reader: Reader): ChatList
     .flatMap((agentId): ChatListGone[] => {
       const row = deps.sessions?.list({ ...asked, agentId, limit: OWN_READ }).find((session) => session.sessionType === "main" && !rooms.has(session.chatId) && cronJobOfChat(session.chatId) === null);
       if (!row) return [];
-      const line = turnLine(deps.turns?.latestForSession(row.id) ?? null);
+      const line = lineIn(deps, row.id);
       return [{ agentId, sessionId: row.id, at: Math.max(row.updatedAt, line?.at ?? 0), ...bare(line) }];
     });
 }
 
 /** The dashboard's rooms, with who answers a message there that tags nobody. */
-function roomsOf(deps: ControlDeps, local: string, platform: GatewayName): ChatListRoom[] {
+function roomsOf(deps: ControlDeps, local: string, platform: string): ChatListRoom[] {
   return (deps.rooms?.list(local) ?? []).map((room) => {
     const turn = deps.turns?.forChat(local, room.chatId, 1).at(-1) ?? null;
-    const line = newer(turnLine(turn), saidLast(deps, [local], room.chatId));
-    const untagged = deps.pipeline.untaggedAnswerer({ gateway: platform, gatewayId: local, chatId: room.chatId });
-    // The room's own choice, the one `/mention` writes there: what its header's picker shows as picked.
-    const own = deps.pipeline.roomMention(platform, room.chatId);
+    const answered = answerLine(deps.turns?.lastAnswer({ gatewayId: local, chatId: room.chatId }));
+    const line = newer(newer(turnLine(turn), answered), saidLast(deps, [local], room.chatId));
     return {
       chatId: room.chatId,
       ...(room.title ? { title: room.title } : {}),
+      ...(room.topic ? { topic: room.topic } : {}),
       members: room.members.map((member) => member.agentId),
       at: Math.max(room.createdAt, line?.at ?? 0, turn?.startedAt ?? 0),
       ...bare(line),
       working: (deps.turns?.runningForChat(local, room.chatId) ?? []).length > 0,
-      ...(untagged ? { untagged } : {}),
-      ...(own ? { mention: { requireTag: own.requireMention, ...(own.answerer ? { answerer: own.answerer } : {}) } } : {}),
+      ...untaggedAnswer(deps, { platform, gatewayId: local, chatId: room.chatId }),
     };
   });
 }
@@ -181,7 +194,7 @@ function groupsOf(deps: ControlDeps, running: Set<string>): ChatListGroup[] {
       // Every connection of ours there, all on the group's platform: what `inRoom` reads the group across.
       const connections = [...new Set([group.gatewayId, ...sessions.map((session) => session.gatewayId)])];
       let line = saidLast(deps, connections, group.chatId);
-      for (const session of sessions) line = newer(line, turnLine(deps.turns?.latestForSession(session.id) ?? null));
+      for (const session of sessions) line = newer(line, lineIn(deps, session.id));
       return {
         platform: group.platform,
         chatId: group.chatId,

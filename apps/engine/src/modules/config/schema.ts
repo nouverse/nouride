@@ -23,7 +23,18 @@
  * repeating the literals. A schema that advertises a value the loader rejects is worse than no schema.
  */
 
-import { LLM_EFFORTS, MAX_BACKGROUND_HELPERS, MISSION_LIMIT_BOUNDS, MOST_MISSIONS_PER_AGENT, UPDATE_TRACKS, type GlobalConfig } from "@nouride/shared";
+import {
+  GROUP_CONTEXT_MAX,
+  LLM_EFFORTS,
+  MAX_BACKGROUND_HELPERS,
+  MISSION_LIMIT_BOUNDS,
+  TOOL_ITERATIONS_MAX,
+  TOOL_ITERATIONS_MIN,
+  TURN_SECONDS_MAX,
+  TURN_SECONDS_MIN,
+  UPDATE_TRACKS,
+  type GlobalConfig,
+} from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { ADVANCED_KEYS } from "@/modules/config/advanced.ts";
 import { fallbackKeyNames, isSearchKind, resolveSearch, SEARCH_KINDS } from "@/modules/tools/builtins/search-backends.ts";
@@ -142,20 +153,38 @@ const CONFIG_BOUNDS: Record<string, { min?: number; max?: number; fraction?: tru
   "llm.context.max_context_ratio": { max: 1, fraction: true },
   "llm.context.compact_at_ratio": { max: 1, fraction: true },
   "llm.context.compact_at_tokens": { min: 16_000 },
-  "queue.max_concurrent_turns": { min: 1 },
   "media.max_image_side": { min: 1 },
   "delegate.max_background": { max: MAX_BACKGROUND_HELPERS },
-  "missions.per_agent": { min: 1, max: MOST_MISSIONS_PER_AGENT },
+  // As many as a person sets: `missions.max_running` holds every agent's together.
+  "missions.per_agent": { min: 1 },
   // No fixed most: as high as every agent at once, which only the agents loaded know (`missions/slots.ts`).
   "missions.max_running": { min: 1 },
   // One mission's own limits keep the same (`MISSION_LIMIT_BOUNDS`).
   "missions.limit_hours": MISSION_LIMIT_BOUNDS.hours,
   "missions.limit_turns": MISSION_LIMIT_BOUNDS.turns,
   "missions.limit_tokens": MISSION_LIMIT_BOUNDS.tokens,
-  "queue.max_concurrent_per_agent": { min: 1 },
+  "queue.max_concurrent_per_agent": { min: 1, max: 1 },
   "queue.max_queue_depth": { min: 1 },
   "rollover.at_hour": { max: 23 },
-  "memory.semantic.dimensions": { min: 1 },
+  // Refused at load in words of their own (`validate.ts`, `validate-memory.ts`), at the ends said here.
+  "agents.group_context_messages": { max: GROUP_CONTEXT_MAX },
+  "llm.limits.max_tool_iterations": { min: TOOL_ITERATIONS_MIN, max: TOOL_ITERATIONS_MAX },
+  "llm.limits.max_turn_duration_ms": { min: TURN_SECONDS_MIN * 1000, max: TURN_SECONDS_MAX * 1000 },
+  "security.tool_timeout_ms": { min: 1 },
+  "security.approval_timeout_ms": { min: 1 },
+  "security.job_max_ms": { max: 2_147_483_647 },
+  "queue.queue_timeout_ms": { min: 1 },
+  "queue.steer_reply_timeout_ms": { min: 1 },
+  "daemon.shutdown_timeout_ms": { min: 1 },
+  "cron.min_interval_ms": { min: 1 },
+  "cron.max_jobs": { min: 1 },
+  "cron.fail_streak_limit": { min: 1 },
+  "cron.command_timeout_ms": { min: 1 },
+  "memory.prompt_recent": { max: 20 },
+  "memory.transcript_days": { max: 3650 },
+  "memory.pass_per_night": { min: 1, max: 500 },
+  "memory.max_attempts": { min: 1, max: 10 },
+  "memory.semantic.dimensions": { min: 32, max: 4096 },
 };
 
 /**
@@ -164,12 +193,27 @@ const CONFIG_BOUNDS: Record<string, { min?: number; max?: number; fraction?: tru
  */
 export const UNSET_NUMBERS: ReadonlySet<string> = new Set(["llm.context.compact_at_tokens", "delegate.max_background", "missions.max_running"]);
 
+export interface NumberBounds {
+  min: number;
+  max?: number;
+  integer: boolean;
+}
+
 /** The bounds a number at `path` keeps: its own, over the rule every number keeps. */
-export function boundsOf(path: string): { min: number; max?: number; integer: boolean } {
+export function boundsOf(path: string): NumberBounds {
   const own = CONFIG_BOUNDS[path] ?? {};
   return { min: own.min ?? 0, ...(own.max === undefined ? {} : { max: own.max }), integer: own.fraction !== true };
 }
 
+/** Whether `value` is a number these bounds take. */
+export function withinBounds(value: unknown, bounds: NumberBounds): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= bounds.min && (bounds.max === undefined || value <= bounds.max) && (!bounds.integer || Number.isInteger(value));
+}
+
+/** The bounds as every refusal words them: "a whole number from 0 to 4". */
+export function boundsText(bounds: NumberBounds): string {
+  return `${bounds.integer ? "a whole number" : "a number"} from ${bounds.min}${bounds.max === undefined ? " up" : ` to ${bounds.max}`}`;
+}
 
 /** Sections whose keys are chosen by the operator, so no fixed list can describe them. */
 const OPEN_SECTIONS: ConfigField[] = [
@@ -222,7 +266,11 @@ const OPEN_SECTIONS: ConfigField[] = [
   },
 ];
 
+/** A list whose items are tables, not texts: empty by default, so the walk has no item to read it from. */
+const TABLE_LISTS: ReadonlySet<string> = new Set(["llm.defaults.fallbacks"]);
+
 function typeOf(value: unknown, path: string): ConfigType {
+  if (TABLE_LISTS.has(path)) return "table[]";
   if (Array.isArray(value)) return "string[]";
   if (typeof value === "number" || UNSET_NUMBERS.has(path)) return "number";
   if (typeof value === "boolean") return "boolean";
@@ -366,7 +414,7 @@ const PRIVATE_HOST =
  * "nothing to check" rather than as a failure — `describeConfig` is the thing that knows which paths
  * exist, and it derives them from the same object.
  */
-function valueAtPath(config: GlobalConfig, path: string): unknown {
+export function valueAtPath(config: GlobalConfig, path: string): unknown {
   let cursor: unknown = config;
   for (const segment of path.split(".")) {
     if (cursor === null || typeof cursor !== "object") return undefined;
@@ -482,14 +530,6 @@ export function lintConfig(config: GlobalConfig, options: { secretSet?: (name: s
       level: "warn",
       message: "[security.web] fallback_backends lists searxng, which cannot be reached as a fallback",
       hint: "A fallback uses its own default endpoint, and SearXNG has none: `search_endpoint` belongs to the configured `search_kind`. Make searxng the primary, or use duckduckgo for the fallback.",
-    });
-  }
-
-  if (config.queue.queueTimeoutMs < config.llm.limits.maxTurnDurationMs) {
-    out.push({
-      level: "warn",
-      message: `[queue] queue_timeout_ms (${config.queue.queueTimeoutMs}) is below [llm.limits] max_turn_duration_ms (${config.llm.limits.maxTurnDurationMs})`,
-      hint: "A message queued behind one full-length turn is dropped before it ever runs. Match them, or raise the queue timeout.",
     });
   }
 

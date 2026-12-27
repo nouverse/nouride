@@ -38,11 +38,12 @@ describe("what reaches the chat when a mission hands back its result", () => {
 
   test("a result waiting for the person's accept: `report.md` with the wait, read first, and not again when accepted", async () => {
     const h = await missionsHarness();
+    h.reviewerDown();
     const mission = await h.start("decide it");
     h.turn(mission, {}, () => h.missions.claim(mission.id, done("Blue it is.", "Why blue, at length.")));
     await h.settle();
     expect(h.store.get(mission.id)!.waitKind).toBe("accept");
-    expect(h.told.at(-1)!.text).toContain("\n\nBlue it is.\n\nAccept:");
+    expect(h.told.at(-1)!.text).toContain("\n\nBlue it is.\n\n(The reviewer could not run, so this waits for you.)\n\nAccept:");
     expect(h.reports.map((one) => one.report)).toEqual(["Why blue, at length."]);
     expect(h.sent.slice(-2)).toEqual(["notice", "report.md"]);
     h.missions.accept(mission.id, "Gading");
@@ -53,10 +54,11 @@ describe("what reaches the chat when a mission hands back its result", () => {
 
   test("sent back with continue, its next report is its own `report.md`; stopped at the wait, nothing is sent twice", async () => {
     const h = await missionsHarness();
+    h.reviewerDown();
     const mission = await h.start("decide it");
     h.turn(mission, {}, () => h.missions.claim(mission.id, done("Blue it is.", "First report.")));
     await h.settle();
-    h.missions.continueMission(mission.id, "Gading", "and the border colour");
+    h.missions.continueMission(mission.id, { name: "Gading" }, { note: "and the border colour" });
     await h.settle();
     h.turn(h.store.get(mission.id)!, {}, () => h.missions.claim(mission.id, done("Blue, with a grey border.", "Second report.")));
     await h.settle();
@@ -149,12 +151,12 @@ describe("`done`, as the mission's tool asks for it", () => {
     expect(h.store.get(mission.id)).toMatchObject({ summary: english, report: quoted });
   });
 
-  test("its fields say what each is: the result, the whole report as `report.md`, the files on its page and those sent — formally, in English", () => {
+  test("its fields say what each is: the result, the report read whole, the files on its page and those sent — formally, in English", () => {
     const properties = (createMissionTools({} as never).inside.definition.parameters as { properties: Record<string, { description: string }> }).properties;
     expect(properties.summary!.description).toBe("done: the result (what the mission achieved) in two or three sentences, the chat's message when it ends. In English, formally.");
-    expect(properties.report!.description).toContain("The person receives it whole as `report.md`. In English, formally, as the brief is.");
+    expect(properties.report!.description).toContain("The person reads it whole. In English, formally, as the brief is.");
     expect(properties.files!.description).toContain("Every one is on the mission's page, where the report draws a picture by naming it. `send: true` also sends it to the person's chat");
-    expect(properties.files!.description).toContain("Not the report, sent as `report.md` already. What git tracks in its worktree stays on its branch and is not sent.");
+    expect(properties.files!.description).toContain("Not the report, which they have already. What git tracks in its worktree stays on its branch and is not sent.");
     // Live, 2026-11-01: a blind test's answer key and six evidence stills went to the group the tested agent reads. They
     // are on the page now, and sent only where the person asked for them.
     expect(properties.files!.description).toContain("What you made to check your work (evidence, stills, an answer key) stays on the page unless they asked for it.");
@@ -182,7 +184,7 @@ describe("kept on the record", () => {
 describe("nothing a person wrote is cut", () => {
   test("a draft carries its goal whole", () => {
     const goal = `${"Collect every invoice from the shared inbox. ".repeat(30)}Then file them.`;
-    const notice = draftNotice({ id: "msn_0123456789", title: "The invoices", goal, agentId: "nova", byAgent: null, checks: [], reviewOn: true, accept: false, jobId: null }, false);
+    const notice = draftNotice({ id: "msn_0123456789", title: "The invoices", goal, agentId: "nova", byAgent: null, checks: [], reviewOn: true }, false);
     expect(notice).toContain(goal);
     // Its name first, then the goal: what it is called, and what it will do.
     expect(notice).toStartWith("📝 Draft msn_012345 · nova: The invoices\n\nCollect every invoice");

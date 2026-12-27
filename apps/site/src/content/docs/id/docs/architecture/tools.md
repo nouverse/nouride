@@ -96,7 +96,9 @@ file sistem yang boleh dibaca agent yang punya shell dibaca lewat `exec`. `nouri
 dideklarasikan tapi gak ada, atau yang gak bisa dijangkau user agent-nya, beserta **Fix** di card-nya.
 
 Tool file gak pernah menulis `config.toml` milik agent itu sendiri, atau milik daemon, di level
-approval apa pun. Tool, root dan approval-nya urusan kamu untuk diubah, dari dashboard atau CLI.
+approval apa pun. Tool, root dan approval-nya urusan kamu untuk diubah, dari dashboard atau CLI. Penolakannya
+memberi tahu agent cara [meminta satu setelan ke kamu](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan)
+(0.8.73).
 
 `.nouride/workspace/shared/` adalah tempat path relatif mendarat, dan ia dibagi semua agent dengan
 sengaja. [Kenapa →](/id/docs/architecture/agents/#di-mana-agent-bekerja)
@@ -194,11 +196,12 @@ memegang empat tool milik Nouride sendiri dan gak satu pun dari pack-nya, termas
 | `tool_max_output_bytes` | 100 MB | output yang boleh dihasilkan satu panggilan; yang besar dialirkan ke disk dan cuma ujung-ujungnya yang ditahan |
 | `approval_timeout_ms` | 5 mnt | permintaan yang gak dijawab kedaluwarsa sebagai penolakan |
 | `max_tool_iterations` | 250 | tool call dalam satu giliran |
-| `max_turn_duration_ms` | 1 jam | jam dinding untuk satu giliran penuh |
+| `max_turn_duration_ms` | 1 jam | berapa lama satu giliran boleh tanpa satu langkah pun sebelum dihentikan |
 | `command_timeout_ms` | 10 mnt | payload `--command` terjadwal |
 
 Dua anggaran giliran ini sengaja besar, supaya satu giliran bisa menuntaskan pekerjaan panjang seperti
-yang dilakukan coding agent. Percakapan dipadatkan selagi tumbuh, dan `/stop` menghentikan giliran saat
+yang dilakukan coding agent. Gak ada giliran yang dihentikan karena lama (0.8.73): waktunya dihitung ulang di
+tiap langkah. Percakapan dipadatkan selagi tumbuh, dan `/stop` menghentikan giliran saat
 itu juga. Tool yang gak berhenti waktu gilirannya dihentikan, lewat `/stop` atau karena waktunya habis,
 diberi lima detik; setelah itu giliran berakhir tanpa menunggunya, dan hasilnya bilang tool itu mungkin
 masih jalan di latar belakang. `max_turn_duration_ms` terpisah dari timeout per-permintaan dan per-tool, yang masing-masing

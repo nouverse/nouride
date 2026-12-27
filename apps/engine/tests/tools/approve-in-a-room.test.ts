@@ -130,8 +130,8 @@ describe("in a DM", () => {
     const dm = { gatewayId: "telegram:bot", chatId: "dm-alice" };
     const id = await asked("alice", "persona", dm);
     const alice = said("alice", { chatType: "dm", where: dm });
-    expect((await answerApproval(alice, "allow-once")).reply).toBe("Only an admin can answer this one: it changes an agent's persona.");
-    expect((await answerAllApprovals(alice, "allow-once")).reply).toBe("The request waiting is an admin's alone to answer: it changes an agent's persona.");
+    expect((await answerApproval(alice, "allow-once")).reply).toBe("Only an admin can answer this one: it changes who an agent is, what it takes its instructions from, or whether it is there at all.");
+    expect((await answerAllApprovals(alice, "allow-once")).reply).toBe("The request waiting is an admin's alone to answer: it changes who an agent is, what it takes its instructions from, or whether it is there at all.");
     expect(status(id)).toBe("pending");
     expect((await answerApproval(said("alice", { chatType: "dm", where: dm, admin: true }), "deny")).reply).toBe(`Denied \`${id}\`.`);
   });

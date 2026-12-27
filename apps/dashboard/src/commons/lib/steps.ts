@@ -322,9 +322,12 @@ export function statusMark(status: TurnStatus): { mark: string; tone: string; la
   }
 }
 
-/** What a turn at work is doing, in a line: its newest call, or that it is thinking before its first. */
-export function newestStep(steps: TurnStep[]): string {
-  const latest = stepRows(steps).at(-1);
+/**
+ * What a turn at work is doing, in a line: its newest call, or that it is thinking before its first. That it waits for a
+ * yes only while somebody is `asked` for one (`useAskedIn`): after it, the call it was for is what runs.
+ */
+export function newestStep(steps: TurnStep[], asked = true): string {
+  const latest = stepRows(asked ? steps : steps.filter((step) => step.kind !== "waiting")).at(-1);
   if (latest) return latest.text;
   return workSteps(steps).at(-1)?.kind === "reasoning" ? "Thinking it through" : "Thinking…";
 }
@@ -332,16 +335,18 @@ export function newestStep(steps: TurnStep[]): string {
 /**
  * The newest call where it has not ended and nothing came after it but the model's thoughts: its line, its id where the
  * step has one, and how long it has run by the turn's clock (`elapsedMs`, since the turn began; each step's `ms` is
- * since the one before). Null where the newest call ended, waits on a person, or none began.
+ * since the one before): null where it had to wait for a yes first, which nothing says the moment of. Null altogether
+ * where the newest call ended, waits on a person who is `asked` still, or none began.
  */
-export function openCall(steps: TurnStep[], elapsedMs: number): { text: string; forMs: number; callId?: string } | null {
+export function openCall(steps: TurnStep[], elapsedMs: number, asked = true): { text: string; forMs: number | null; callId?: string } | null {
   const ended = new Set(steps.flatMap((step) => (step.kind === "tool_done" && step.callId ? [step.callId] : [])));
   let at = 0;
-  let open: { text: string; at: number; callId?: string } | null = null;
+  let open: { text: string; at: number | null; callId?: string } | null = null;
   for (const step of steps) {
     at += step.ms;
     if (step.kind === "tool") open = step.callId && ended.has(step.callId) ? null : { text: step.text, at, ...(step.callId ? { callId: step.callId } : {}) };
+    else if (step.kind === "waiting" && open && !asked) open.at = null;
     else if (step.kind !== "reasoning") open = null;
   }
-  return open ? { text: open.text, forMs: Math.max(0, elapsedMs - open.at), ...(open.callId ? { callId: open.callId } : {}) } : null;
+  return open ? { text: open.text, forMs: open.at === null ? null : Math.max(0, elapsedMs - open.at), ...(open.callId ? { callId: open.callId } : {}) } : null;
 }

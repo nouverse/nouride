@@ -14,9 +14,9 @@ import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { ListCard } from "@/commons/components/ui/ListCard";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
-import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
+import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { McpExplore } from "@/commons/components/mcp/McpExplore";
 import { McpServerForm } from "@/commons/components/mcp/McpServerForm";
 import { LibraryServerCard } from "./components/LibraryServerCard";
@@ -84,10 +84,10 @@ export default function McpLibraryPage({ install, agent }: { install?: string; a
       <ErrorNote error={library.error} />
 
       {/* The tabs and the filter stay at the top of the window while the list scrolls under them. */}
-      <StickyBar label="Which connectors" tools={tab === "installed" && servers.length > 0 ? <SearchInput value={filter} onChange={setFilter} placeholder="Filter connectors" className="w-48" /> : undefined}>
+      <StickyBar label="Which connectors" tools={tab === "installed" && servers.length > 0 ? <SearchInput value={filter} onChange={setFilter} placeholder="Filter connectors" className={ROW_SEARCH} /> : undefined}>
         <SegmentedTabs
           tabs={[
-            { value: "installed" as const, label: "Installed", after: <span className="badge badge-xs badge-ghost font-mono">{servers.length}</span> },
+            { value: "installed" as const, label: "Installed", after: <Count n={servers.length} /> },
             { value: "explore" as const, label: "Explore", title: "Connectors from the public catalog" },
           ]}
           value={tab}

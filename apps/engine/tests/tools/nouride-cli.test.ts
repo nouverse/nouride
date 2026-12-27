@@ -101,6 +101,26 @@ describe("it is an adapter, not a second implementation", () => {
     expect(build().gate!({ args: ["approvals"] }, ctx)).not.toHaveProperty("hardlineClass");
   });
 
+  test("what a person says to a mission is refused through it, before anyone is asked, and reading or stopping one is not", async () => {
+    // Said by the CLI as the operator: an agent started its own draft, took its own result and raised its own limit.
+    for (const args of [["mission", "accept", "msn_1"], ["mission", "answer", "msn_1", "yes"], ["mission", "continue", "msn_1"], ["mission", "tell", "msn_1", "go on"], ["--json", "mission", "accept", "msn_1"], ["mission", "accept", "msn_1", "--outside", "merged by hand"]]) {
+      expect({ args, gate: build().gate!({ args }, ctx) }).toMatchObject({ args, gate: { action: "refuse", reason: expect.stringContaining("What is said to a mission is its person's") } });
+      expect({ args, ran: await build().execute({ args }, ctx) }).toMatchObject({ args, ran: { isError: true, content: expect.stringContaining("through your `mission` tool") } });
+    }
+    for (const args of [["mission"], ["mission", "show", "msn_1"], ["mission", "stop", "msn_1"], ["mission", "pause", "msn_1"]]) {
+      expect({ args, gate: build().gate!({ args }, ctx).action }).not.toEqual({ args, gate: "refuse" });
+      expect({ args, gate: build().gate!({ args }, ctx) }).not.toHaveProperty("gate.hardlineClass");
+    }
+  });
+
+  test("an agent deleted, a skill or a fact that waits answered, and a person forgotten are asked of an admin through it, whatever it types for the terminal's own question", () => {
+    // `agent delete` asks for the id to be typed, and the tool's `stdin` types it: nobody was asked.
+    for (const [args, cls] of [[["agent", "delete", "nox"], "persona"], [["skills", "approve", "d_1"], "persona"], [["memory", "approve", "p_1"], "people"], [["memory", "forget", "sam"], "people"]] as [string[], string][]) {
+      const gate = build().gate!({ args, stdin: "nox\n" }, ctx);
+      expect({ args, gate }).toMatchObject({ args, gate: { action: "ask", grantable: false, hardline: true, hardlineClass: cls } });
+    }
+  });
+
   test("a system package change asks every time, and is never remembered (0.8.15)", () => {
     // On the fixed list: `allow-always` writes no grant, and `balanced` asks it too. The 0.8.0 list had left it out.
     const install = build().gate!({ args: ["pkg", "install", "poppler-utils"] }, ctx);

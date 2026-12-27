@@ -303,6 +303,15 @@
         "optional": true,
         "type": "string"
       },
+      "messageId": {
+        "optional": true,
+        "type": "string"
+      },
+      "quoted": {
+        "items": "object",
+        "optional": true,
+        "type": "array"
+      },
       "step": {
         "identity": true,
         "type": "number"
@@ -456,6 +465,11 @@
       "prompt": {
         "optional": true,
         "type": "string"
+      },
+      "quoted": {
+        "items": "object",
+        "optional": true,
+        "type": "array"
       },
       "reply": {
         "optional": true,
@@ -629,5 +643,5 @@
       }
     }
   },
-  "version": "1.13"
+  "version": "1.14"
 }

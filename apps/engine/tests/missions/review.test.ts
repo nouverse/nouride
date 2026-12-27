@@ -14,7 +14,7 @@ import { REVIEW_PASSES, REVIEW_REJECTIONS } from "@/modules/missions/limits.ts";
 import { reviewBrief, reviewNotes, reviewOf, verdictOf } from "@/modules/missions/review.ts";
 import { readOnlyToolset } from "@/modules/tools/read-only.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 describe("the reviewer's answer", () => {
   test("PASS on its first line passes, however it is dressed; FAIL is followed by its findings; anything else fails", () => {
@@ -43,7 +43,7 @@ describe("the reviewer's answer", () => {
   });
 
   test("its brief holds the report as the claim under review, and tells it to change nothing", () => {
-    const brief = reviewBrief({ goal: "mark 52 rows", review: "every row marked with a reason", report: "Done, all marked.", files: [{ path: "/w/KK.xlsx", send: true }, { path: "/w/shot.png", send: false }], workdir: "/w", checks: ["test -f KK.xlsx"], told: [] });
+    const brief = reviewBrief({ goal: "mark 52 rows", review: "every row marked with a reason", report: "Done, all marked.", files: [{ path: "/w/KK.xlsx", send: true }, { path: "/w/shot.png", send: false }], workdir: "/w", checks: ["test -f KK.xlsx"], told: [], answers: [] });
     expect(brief.context).toContain("The agent's report (the claim under review, not evidence): Done, all marked.");
     expect(brief.context).toContain("They may be weaker than the goal");
     // Every file it handed back, evidence too, and which the person was sent.
@@ -55,7 +55,7 @@ describe("the reviewer's answer", () => {
   });
 
   test("a pass after one that ran out of time is handed its notes, to go on from them and judge the whole", () => {
-    const mission = { goal: "write Part C", review: "every path:line exists", report: "Done.", files: [], workdir: "/w", checks: [], told: [] };
+    const mission = { goal: "write Part C", review: "every path:line exists", report: "Done.", files: [], workdir: "/w", checks: [], told: [], answers: [] };
     const notes = "Not a PASS. I ran out of time before finishing. C.1–C.4 hold up; C.5–C.9 unchecked.";
     expect(reviewBrief(mission, notes).context).toContain(
       `An earlier pass of this review ran out of time before it judged the work. What it checked and found is below: take what it checked as checked, go on with what it left, then judge the whole.\n${notes}`,
@@ -69,12 +69,14 @@ describe("the reviewer's answer", () => {
   test("it is shown what a person told the mission while it worked, the later word the work followed (0.8.10)", () => {
     // Without it, work that followed "use the sheet's second tab" reads as work that strayed from "mark 52 rows".
     const told = [{ id: "tel_1", by: "Gading", at: 1, text: "use the second tab, not the first", read: 2 }, { id: "tel_2", by: "Gading", via: "nouva", at: 2, text: "x".repeat(800) }];
-    const brief = reviewBrief({ goal: "mark 52 rows", review: null, report: "Done.", files: [], workdir: "/w", checks: [], told });
+    const brief = reviewBrief({ goal: "mark 52 rows", review: null, report: "Done.", files: [], workdir: "/w", checks: [], told, answers: [] });
     expect(brief.context).toContain("What a person told it while it worked (their later word, which wins over the details of the goal): judge the work against the goal with these applied.");
     expect(brief.context).toContain('Gading: "use the second tab, not the first"');
     // Who passed it on is named, and a long one is whole (0.8.11): cut to 500 characters, an instruction was judged by its
     // first part.
-    expect(brief.context).toContain(`Gading via nouva: "${"x".repeat(800)}"`);
+    // As the person's own, whoever sent them on.
+    expect(brief.context).toContain(`Gading: "${"x".repeat(800)}"`);
+    expect(brief.context).not.toContain("via nouva");
   });
 });
 
@@ -191,7 +193,7 @@ describe("what the review does", () => {
       c.set("principal", { kind: "user", actor: "operator", role: "operator", user: { id: "usr_operator", username: "operator" } });
       await next();
     });
-    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] } } as never);
+    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS } as never);
     const detail = (await (await control.request(`/missions/${mission.id}`)).json()) as { reviewing?: unknown };
     expect(detail.reviewing).toEqual(reviewing);
     finish({ pass: true, findings: "", tokens: 0 });
@@ -250,7 +252,7 @@ describe("what the review does", () => {
     }
     done();
     await h.settle();
-    h.missions.tell(mission.id, "also the summary", "Gading");
+    h.missions.tell(mission.id, "also the summary", { name: "Gading" });
     release({ pass: true, findings: "", tokens: 10 });
     await h.settle();
     expect(h.store.get(mission.id)!.status).toBe("running");

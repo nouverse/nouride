@@ -124,7 +124,7 @@ describe("inside the quiet hours, where a run's words are kept", () => {
     const turns: JobTurnRequest[] = [];
     const executors: CronExecutors = {
       runTurn: async (request) => (turns.push(request), { text: "done" }),
-      dispatchTurn: () => true,
+      dispatchTurn: () => "sent",
       deliver: async () => ({ ok: true }),
       commandSandbox: () => ({ cwd: "/", env: {} }),
     };

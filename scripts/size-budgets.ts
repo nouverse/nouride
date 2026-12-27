@@ -23,16 +23,12 @@ export interface Budget {
 /** Source files over `MAX_CODE_LINES`. */
 export const BUDGET: Record<string, Budget> = {
   "packages/policy/src/hardline.ts": {
-    lines: 584,
-    why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule (+6: agent-copy)",
+    lines: 559,
+    why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
     lines: 508,
     why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the dashboard's trusted proxies, now), and splitting it would hide the list it is",
-  },
-  "apps/engine/src/modules/web/control/routes/chat.ts": {
-    lines: 449,
-    why: "the chat's routes together: upload, send with its page and model, live with a running call's line, transcripts with asked agents' answers and gone pages, files, delete, each held to its type and owner",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
     lines: 781,
@@ -63,10 +59,6 @@ export const BUDGET: Record<string, Budget> = {
     why: "the background job table: command, helper and ask rows, every write to `jobs.status` in one class (one the last daemon left settled by its exit file too), its log sweep, services, who answered",
   },
 
-  "apps/engine/src/boot/missions.ts": {
-    lines: 422,
-    why: "the missions' wiring: every port of the service bound to the daemon's parts, where to read what a mission reaches: learning, a CLI's leftovers, its model and effort, report, brief sent, its tool off",
-  },
   "apps/engine/src/modules/tools/registry.ts": {
     lines: 418,
     why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked and what its gate needs first, what its prompt is told; what the daemon hands out itself",
@@ -75,52 +67,44 @@ export const BUDGET: Record<string, Budget> = {
     lines: 436,
     why: "the exec tool's gate and run: each check a command passes before it starts, in order and rechecked in `execute`; a coding CLI's call waits what its minute has left after a person's answer, or is a job",
   },
-  "apps/engine/src/modules/tools/builtins/files.ts": {
-    lines: 410,
-    why: "the file tools (`read`, `write`, `edit`), the one `resolve` every path goes through and each read via what it opened, so the guards and a window's answers are in one place",
-  },
   "apps/engine/src/modules/tools/approvals.store.ts": {
-    lines: 535,
-    why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is not asked for again",
+    lines: 542,
+    why: "the approval gate: one table and the requests in flight, asked and for which agent, queued per chat, answered once, kept across a restart, a late answer too, and what a chat said no to",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
-    lines: 522,
-    why: "the turn record, its question, causes, files, a sent file's artifact page, the clause leaving a delegate's turns out of a chat, queries, an agent's last end, asks handed on, marks, a call's words",
+    lines: 497,
+    why: "the turn record, its question, causes, files, a sent file's artifact page, the clause leaving a delegate's turns out of a chat, queries, a chat's last agent, last answer, asks handed on, marks",
   },
   "apps/engine/src/modules/missions/missions.ts": {
-    lines: 636,
-    why: "the missions' one service (start, dispatcher and who it follows, a turn's shape and tier, its end, its model and effort (+6, read in `choice.ts`), ask, stop, pause, retry, slots, jobs, a brief, files)",
+    lines: 625,
+    why: "the missions' one service (start, dispatcher, who it follows, a turn's shape, tier, pictures, end and wait, word owed, a yes asked once, model, limits, ask, stop, pause, retry, slots, jobs, files)",
   },
   "packages/gateways/src/channels/telegram/gateway.ts": {
-    lines: 416,
-    why: "one Telegram connection: the bot it starts and waits on, its poll and a failed one, sends in parts at Telegram's pace, files, edits, buttons and links a refusal keeps, the menu; words beside",
+    lines: 418,
+    why: "one Telegram connection: the bot it starts and waits on, its poll and a failed one, sends in parts at Telegram's pace, files, edits, buttons and links an edit or a refusal keeps, the menu",
   },
   "packages/gateways/src/commons/resilience.ts": {
     lines: 457,
     why: "what every gateway inherits: the connect loop and its teardown, backoff, a budget handed back, slow tries once spent, one connect more outside it, health checks, the send buffer and what drops it",
   },
   "packages/gateways/src/channels/discord/gateway.ts": {
-    lines: 450,
+    lines: 432,
     why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit, files as a set, buttons and links a refusal keeps, presence, reconnect, a login's timeout",
-  },
-  "apps/engine/src/modules/pipeline/inbound.ts": {
-    lines: 405,
-    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room, the door, the claim, commands and a command's reply, kept and archived",
   },
   "apps/engine/src/modules/reflection/index.ts": {
     lines: 403,
     why: "the learning loop in its order: a turn or mission observed, triage, the writing call, the draft raised and told, and the queue a person decides from; its buttons' wiring (cards, posted) is the growth",
   },
   "apps/engine/src/modules/pipeline/attachments.ts": {
-    lines: 421,
-    why: "the one place a message's files become what the agent gets (stored, shown, described, heard, transcribed, or put in a CLI's folder) and the note that says which, so note and parts agree",
+    lines: 428,
+    why: "the one place a message's files become what the agent gets (stored, shown, described, heard, transcribed, put in a CLI's folder, or handed to a turn at work) and the note that says which",
   },
   "scripts/build/core.ts": {
     lines: 435,
     why: "the release build in the order a tarball is made: compile, check what is embedded, stage what goes beside the binary, pack, say what was built; staging is the seam; a Mac's own SQLite staged as lib/",
   },
   "scripts/check-sql.ts": {
-    lines: 506,
+    lines: 507,
     why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {

@@ -125,6 +125,12 @@ dengan kedua namanya. Instalasi yang ditautkan sebelum 0.8.48 menyimpan loginnya
 ada yang dipindah, dan gak perlu scan ulang. `nouride config check` mengatakannya sebelum start
 melakukannya.
 
+**Folder yang kamu sebut sendiri khusus untuk login itu.** `nouride gateway add` dan `gateway set`
+menolak `--session-dir` yang berisi file lain (0.8.73). Menghapus koneksinya menghapus file milik login
+itu di sana, dan foldernya kalau sudah kosong: apa pun yang lain di dalamnya tetap ada. Daemon menulis
+di folder itu dengan haknya sendiri, jadi jangan taruh di dalam folder agent. Agent gak bisa menyebut
+folder ini: dia diminta mengosongkannya, dan login itu dapat foldernya sendiri.
+
 `bridge_transport = "ws"`,
 yang menjangkau bridge di tempat lain, dihapus di 0.7.10 (gak pernah ada yang melayaninya), dan
 config yang menyebutnya ditolak saat start. Sejak 0.8.0 begitu juga `bridge_transport = "stdio"` beserta

@@ -80,7 +80,7 @@ export function claimDone(missions: Missions, mission: Mission, args: Record<str
   const summary = text(args.summary);
   if (!summary) return refused("`done` needs a `summary`: the result, in two or three sentences, for the chat.");
   const report = text(args.report);
-  if (!report) return refused("`done` needs a `report`: the whole account of the work, which the person receives as `report.md`.");
+  if (!report) return refused("`done` needs a `report`: the whole account of the work, which the person reads whole.");
   const foreign = notInEnglish({ "The summary": summary, "The report": report });
   if (foreign) return refused(foreign);
   const files = handedBack(args.files, mission.workdir, "done");
@@ -88,13 +88,19 @@ export function claimDone(missions: Missions, mission: Mission, args: Record<str
   missions.claim(mission.id, { kind: "done", summary, report, files });
   // Its question still open: said now, while the agent that asked is the one reading.
   const open = openQuestion(missions.get(mission.id) ?? mission);
+  if (open?.check) {
+    return claimed(
+      "Noted. The person has not said yet whether they agree to the check you proposed. Once they do, the checks run on this result at once; refused, the old check stays and your next turn says so.",
+      `Done: ${summary}`,
+    );
+  }
   if (open) {
     return claimed(
       `Noted, but your question has no answer yet: "${clip(open.question.trim(), 300)}". If the answer comes before this turn ends, the mission goes on to be checked. If not, the mission waits for the answer, this \`done\` is not kept, and the answer starts your next turn: do what it changes, then call done again.`,
       `Done: ${summary}`,
     );
   }
-  return claimed(mission.checks.length > 0 ? `Noted. This turn ends here and the daemon runs the checks: ${mission.checks.join("; ")}.` : "Noted. This turn ends here and it goes to the person to accept.", `Done: ${summary}`);
+  return claimed(mission.checks.length > 0 ? `Noted. This turn ends here and the daemon runs the checks: ${mission.checks.join("; ")}.` : "Noted. This turn ends here and a reviewer judges the result against the goal.", `Done: ${summary}`);
 }
 
 

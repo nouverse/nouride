@@ -1328,7 +1328,7 @@ describe("which pages own the viewport", () => {
   // What scrolls the page: the phone's header first in it, then the page's own `<main>`.
   const SCROLLS = '<div class="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto">';
   // Above the phone's tab bar, where a chat's composer sits (0.8.24).
-  const FILLS = '<main class="flex min-h-0 flex-1 flex-col overflow-hidden *:animate-fade max-lg:pb-[calc(4.75rem+env(safe-area-inset-bottom))]">';
+  const FILLS = '<main class="flex min-h-0 flex-1 flex-col overflow-hidden *:animate-fade max-rail:pb-[calc(4.75rem+env(safe-area-inset-bottom))]">';
   const agent = (id: string) => ({ id, displayName: id, enabled: true, state: "running", provider: "p", model: "m", tools: [], approvals: "careful" });
 
   test("an agent named like one of those pages still scrolls, on every tab", async () => {
@@ -1350,9 +1350,9 @@ describe("which pages own the viewport", () => {
     expect({ scrolls: secrets.includes(SCROLLS), fills: secrets.includes(FILLS) }).toEqual({ scrolls: true, fills: false });
   });
 
-  // A conversation open on a phone is the whole screen, the tab bar stepped aside: only a tablet keeps the bar's room.
-  test("a conversation, a room and a group fill it, above the tab bar on a tablet only", async () => {
-    const PHONE_CHAT = '<main class="flex min-h-0 flex-1 flex-col overflow-hidden *:animate-fade md:max-lg:pb-[calc(4.75rem+env(safe-area-inset-bottom))]">';
+  // A conversation open on a phone is the whole screen, the tab bar stepped aside; wider, the menu is beside it.
+  test("a conversation, a room and a group fill it to the foot, with no room kept for the tab bar", async () => {
+    const PHONE_CHAT = '<main class="flex min-h-0 flex-1 flex-col overflow-hidden *:animate-fade">';
     for (const path of ["/chat/ses_1", "/chat/room/room_1", "/chat/group/telegram/-100200", "/chat?agent=nouva"]) {
       const html = await renderPage(path);
       expect({ path, fills: html.includes(PHONE_CHAT) }).toEqual({ path, fills: true });
@@ -1670,10 +1670,10 @@ describe("missions", () => {
       await eventually(() => host.textContent?.includes("Nothing at work.") === true, 2_000, "no match");
       seen.none = host.textContent ?? "";
     });
-    // The page scrolls as a page, and the search stays in the row at the top of the window, the filters at its end.
+    // The page scrolls as a page, and the search stays in the row at the top of the window, the filters after it.
     expect(seen.all).not.toContain("lg:h-full lg:p-8");
     expect(seen.all).not.toMatch(/lg:overflow-y-auto/);
-    expect(seen.all).toMatch(/data-sticky-bar[^>]*>.*<div class="ml-auto flex min-w-0 flex-wrap items-center gap-2">.*type="search"/s);
+    expect(seen.all).toMatch(/data-sticky-bar[^>]*>.*<div class="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">.*type="search"/s);
     expect(seen.searched).toContain("Tidy the old logs");
     expect(seen.none).toContain("Nothing finished in the last 7 days.");
   });
@@ -1748,7 +1748,7 @@ describe("missions", () => {
     });
     expect(labels).toEqual(expect.arrayContaining(["Answer", "Stop"]));
     expect(labels).not.toContain("Continue");
-    expect(sent).toEqual([{ path: "/missions/msn_1/answer", body: { text: "main, please" } }]);
+    expect(sent).toEqual([{ path: "/missions/msn_1/answer", body: { text: "main, please", question: 1 } }]);
   });
 
   test("an agent's draft starts on Start it — no Continue beside it; a limit reached offers Continue and Accept as it is, not Accept", async () => {
@@ -1798,7 +1798,7 @@ describe("missions", () => {
       sent = record.posts;
     });
     expect(sent).toEqual([{ path: "/policy/missions", body: { limitTurns: 20 } }]);
-    expect(limits).toContain("1–4");
+    expect(limits).toContain("running at once for one agent · 1 or more");
     expect(limits).toContain("0.25–168, fractions allowed");
   });
 
@@ -1806,13 +1806,13 @@ describe("missions", () => {
     // Six agents on, the box's slots set by hand to 5 and the hours to 12.
     const defaults = { perAgent: 1, maxRunning: 3, limitHours: 8, limitTurns: 50, limitTokens: 50_000_000 };
     const bounds = {
-      perAgent: { min: 1, max: 4, integer: true },
+      perAgent: { min: 1, integer: true },
       maxRunning: { min: 1, max: 6, integer: true },
       limitHours: { min: 0.25, max: 168, integer: false },
-      limitTurns: { min: 1, max: 1000, integer: true },
+      limitTurns: { min: 1, max: 100_000, integer: true },
       limitTokens: { min: 100_000, integer: true },
     };
-    overrides["/policy/missions"] = { status: 200, body: { ...defaults, maxRunning: 5, limitHours: 12, auto: false, defaults, bounds, editable: true } };
+    overrides["/policy/missions"] = { status: 200, body: { ...defaults, maxRunning: 5, limitHours: 12, auto: false, room: 3, following: 6, defaults, bounds, editable: true } };
     let sent: { path: string; body: unknown }[] = [];
     let limits = "";
     let fields: { value: string; placeholder: string }[] = [];

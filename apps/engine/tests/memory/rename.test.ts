@@ -11,6 +11,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { removePath } from "@nouride/runtime";
+import { botProfilesState } from "@/commons/daemon-state.ts";
+import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { applyRename, planRename } from "@/modules/gateways/rename.ts";
 import { audienceOf, canSeeEpisode, canSeeFact, scopeOf } from "@/modules/memory/access.ts";
@@ -136,4 +138,14 @@ describe("renaming the gateway a group is on", () => {
 
     expect(await h.memory.cut(to, GADING_DM.chatId)).toBe(0);
   });
+});
+
+test("what was last set on a connection's bot is still its own under the new name", async () => {
+  h = await household();
+  const kept = botProfilesState(new DaemonStateStore(h.db));
+  const mine = { bot: "111", at: 1_000, name: "Nix", cat: { drawn: "cat-1", id: "photo-1" } };
+  const other = { bot: "222", at: 2_000, bio: "Fixes things" };
+  kept.save({ "telegram:bot": mine, "telegram:bot2": other });
+  applyRename(h.db, planRename({ db: h.db, config: "", from: "telegram:bot", to: "telegram:nouva", existing: [] }));
+  expect(kept.load()).toEqual({ "telegram:nouva": mine, "telegram:bot2": other });
 });

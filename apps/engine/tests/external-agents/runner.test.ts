@@ -635,7 +635,7 @@ describe("a turn of an external agent", () => {
     expect(written).toContain("Long work, more than about an hour, that goes on with little from the person goes to a mission: long development");
     // "A mission asked for, however small, is `mission`" is `schedule`'s own description (`harness-lines-moved.test.ts`), read where the tool is looked up.
     expect(written).not.toMatch(/"misi"|proposes an automation, never a mission/);
-    expect(written).toContain('With the `mission` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. Who signs it off: the person in this chat following the work');
+    expect(written).toContain('With the `mission` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. Who signs it off: the person following the work in this chat gets checks with `no_review`;');
   });
 
   test("its instructions say its CLI's own memory is not Nouride's, where memory_write is lent (0.8.10)", async () => {

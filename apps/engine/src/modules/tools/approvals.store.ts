@@ -26,8 +26,9 @@ import type { SqliteDb } from "@nouride/runtime";
 import type { Answerer, ApprovalAsk, ApprovalGate, ApprovalOutcome, JobGrantPayload, Settlement } from "@/modules/tools/approval.ts";
 import { ApprovalFloor, chatKey, type HeldPrompt } from "@/modules/tools/approval-floor.ts";
 import { rowExtras, toRequest, type ApprovalRow } from "@/modules/tools/approval-rows.ts";
-import { askedExtras, callKey, KEEP_AT_LEAST_MS, UnclaimedAnswers, type KeptExtras, type KeptFile } from "@/modules/tools/approvals-kept.ts";
+import { askedExtras, callKey, KEEP_AT_LEAST_MS, type KeptExtras, type KeptFile } from "@/modules/tools/approvals-kept.ts";
 import type { GrantStore } from "@/modules/tools/grants.store.ts";
+import { type LateAnswer, UnclaimedAnswers } from "@/modules/tools/unclaimed-answers.store.ts";
 import type { ToolGrantStore } from "@/modules/tools/tool-grants.store.ts";
 import type { AuditLog } from "@/commons/audit.store.ts";
 
@@ -181,7 +182,7 @@ export class SqliteApprovalGate implements ApprovalGate {
   private closed = false;
 
   constructor(private readonly options: ApprovalStoreOptions) {
-    this.unclaimed = new UnclaimedAnswers(options.timeoutMs, () => this.now());
+    this.unclaimed = new UnclaimedAnswers(options.db, options.timeoutMs, () => this.now());
   }
 
   /**
@@ -272,6 +273,11 @@ export class SqliteApprovalGate implements ApprovalGate {
       const asked = this.turnIds.get(request.id);
       return this.carried.has(request.id) && !this.waiters.has(request.id) && (asked ? asked === turn.id : request.gateway === turn.gatewayId && request.chatId === turn.chatId);
     });
+  }
+
+  /** The answers that came in the last process with nobody waiting, and that no call has taken (`UnclaimedAnswers.left`). */
+  leftUnclaimed(): LateAnswer[] {
+    return this.unclaimed.left();
   }
 
   canAsk(): boolean {
@@ -374,6 +380,7 @@ export class SqliteApprovalGate implements ApprovalGate {
         params: ask.params,
         status: "pending",
         requestedAt,
+        ...(ask.askedBy ? { askedBy: ask.askedBy } : {}),
         grantable: ask.grantable,
         autoCoverable: ask.autoCoverable,
         ...(ask.hardlineClass ? { hardlineClass: ask.hardlineClass } : {}),
@@ -405,9 +412,11 @@ export class SqliteApprovalGate implements ApprovalGate {
     const grant = this.pendingGrants.get(id);
     const toolGrant = this.pendingToolGrants.get(id);
     const jobGrant = this.pendingJobGrants.get(id);
+    const askedBy = this.get(id)?.askedBy;
     const extras: KeptExtras = {
       ...(this.requesters.has(id) ? { requestedBy: this.requesters.get(id)! } : {}),
       ...(this.turnIds.has(id) ? { turnId: this.turnIds.get(id)! } : {}),
+      ...(askedBy ? { askedBy } : {}),
       ...(grant ? { grant } : {}),
       ...(toolGrant ? { toolGrant } : {}),
       ...(jobGrant ? { jobGrant } : {}),
@@ -627,10 +636,10 @@ export class SqliteApprovalGate implements ApprovalGate {
        */
       log.info("approval answered with nobody waiting, so waking the agent", { approval: id, decision });
       const answered = this.row(id);
-      if (answered && call) this.unclaimed.keep(call, toRequest(answered), outcome);
+      if (answered && call) this.unclaimed.keep(call, id, outcome, name ?? by);
       if (answered && this.options.onLateAnswer) {
         try {
-          this.options.onLateAnswer(toRequest(answered), decision, by);
+          this.options.onLateAnswer(toRequest(answered), decision, name ?? by);
         } catch (err) {
           // Never fails the answer: the row is already correct, and a wake-up that throws must not
           // make `/approve` report a failure for something that worked.
@@ -666,17 +675,18 @@ export class SqliteApprovalGate implements ApprovalGate {
    * Read by `/approve` when it finds nothing to answer, so the reply can say *why* — an answer that
    * lost a race with the turn deadline is a very different thing from one typed into an idle chat, and
    * only one of them means something is wrong. Not scoped by agent: the caller already knows the
-   * conversation, and which agent asked is not something the operator typed.
+   * conversation, and which agent asked is not something the operator typed. A mission's page asks for more of them, for
+   * the history of what its agent asked.
    */
-  recentlySettledForChat(gatewayId: string, chatId: string, sinceMs: number): ApprovalRequest[] {
+  recentlySettledForChat(gatewayId: string, chatId: string, sinceMs: number, limit = 5): ApprovalRequest[] {
     return this.options.db
       .prepare<ApprovalRow>(
         `SELECT * FROM approvals
          WHERE status != 'pending' AND gateway = ? AND chat_id = ? AND resolved_at >= ?
          ORDER BY resolved_at DESC
-         LIMIT 5`,
+         LIMIT ?`,
       )
-      .all(gatewayId, chatId, sinceMs)
+      .all(gatewayId, chatId, sinceMs, limit)
       .map(toRequest);
   }
 

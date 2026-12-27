@@ -14,7 +14,6 @@ import { TOOL_ITERATIONS_ADVISED, addLogSink } from "@nouride/shared";
 import { chmodSync } from "node:fs";
 import { ensureDir, removePath, writeTextFile } from "@nouride/runtime";
 import { loadGlobalConfig } from "@/modules/config/global/index.ts";
-import { lintConfig } from "@/modules/config/schema.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 
 let dir: string;
@@ -55,40 +54,10 @@ describe("queue concurrency", () => {
     expect(config.queue.maxConcurrentPerAgent).toBe(1);
     await expect(load("[queue]\nmax_concurrent_per_agent = 0\n")).rejects.toThrow(/at least 1/);
   });
-});
 
-/**
- * The rule still holds; it moved.
- *
- * It was a bespoke `log.warn` in the loader, and once `lintConfig` grew the same check every
- * `nouride config check` reported the finding twice — once as a loader line, once as a lint. Two
- * voices saying one thing reads as two problems, so the loader's copy went and the lint is the
- * single home. It is surfaced at boot, in `nouride doctor`, and in `config check`.
- */
-describe("queue timeout against the turn deadline", () => {
-  const lintsFor = async (toml: string) => lintConfig((await load(toml)).config).map((l) => l.message);
-
-  test("reports when a queued message cannot outlive one full-length turn", async () => {
-    // The combination is survivable — the sender is told when a message is dropped — but it means one
-    // slow turn costs the next message for no reason anyone chose.
-    const lints = await lintsFor("[queue]\nqueue_timeout_ms = 30000\n\n[llm.limits]\nmax_turn_duration_ms = 300000\n");
-    expect(lints.some((m) => m.includes("queue_timeout_ms"))).toBe(true);
-  });
-
-  test("stays quiet when the queue outlives the turn", async () => {
-    const lints = await lintsFor("[queue]\nqueue_timeout_ms = 300000\n\n[llm.limits]\nmax_turn_duration_ms = 120000\n");
-    expect(lints.some((m) => m.includes("queue_timeout_ms"))).toBe(false);
-  });
-
-  test("the shipped defaults do not trip it", async () => {
-    // The defaults used to: 120s of queue against a 300s turn. Anyone running unmodified config hit it.
-    const lints = await lintsFor("[daemon]\nname = \"nouride\"\n");
-    expect(lints.some((m) => m.includes("queue_timeout_ms"))).toBe(false);
-  });
-
-  test("it is not also reported by the loader, because it used to be reported twice", async () => {
-    await load("[queue]\nqueue_timeout_ms = 30000\n\n[llm.limits]\nmax_turn_duration_ms = 300000\n");
-    expect(warnings.some((w) => w.includes("queue_timeout_ms is shorter than"))).toBe(false);
+  test("0 turns at once across every chat lifts the ceiling, as its docs say; less than none, or a part, is refused", async () => {
+    expect((await load("[queue]\nmax_concurrent_turns = 0\n")).config.queue.maxConcurrentTurns).toBe(0);
+    for (const bad of ["-1", "1.5"]) await expect(load(`[queue]\nmax_concurrent_turns = ${bad}\n`)).rejects.toThrow(/max_concurrent_turns must be a whole number \(0 lifts the ceiling\)/);
   });
 });
 

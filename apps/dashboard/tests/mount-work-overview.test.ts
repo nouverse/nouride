@@ -262,7 +262,7 @@ describe("the missions, by state", () => {
     });
     expect(seen.groups).toEqual(["needs", "road", "finished", "backlog"]);
     // The question is read in the row, and answered on the mission's page: the row opens it, and holds no button.
-    expect(seen.needs).toEqual([{ id: "msn_ask", opens: "/dashboard/missions/msn_ask", line: "Nix asks: “Release without the Grok column, or wait? A) release B) wait” · asked 5 min ago", held: false, buttons: 0 }]);
+    expect(seen.needs).toEqual([{ id: "msn_ask", opens: "/dashboard/missions/msn_ask", line: "Nix asks: “Release without the Grok column, or wait?” · asked 5 min ago", held: false, buttons: 0 }]);
     expect(seen.road).toEqual([
       { id: "msn_road", opens: "/dashboard/missions/msn_road", line: "Nix · 31 min so far · at step 3 of 6: the CLI matrix", held: false, buttons: 0 },
       { id: "msn_held", opens: "/dashboard/missions/msn_held", line: `Held upNero · its model did not answer, it tries again at ${new Date(NOW + 20 * MIN).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · 3 of 10 steps`, held: true, buttons: 0 },
@@ -357,7 +357,7 @@ describe("on the road", () => {
     const bare = mission("msn_bare", { agentId: "nero", title: "Tidy the logs", status: "running", seen: "working", workedMs: 0, checklist: null });
     // Queued behind the one at work, and told why: the row says it, as the mission's page and its chat do.
     const queued = mission("msn_queued", { agentId: "nero", title: "Sort the photos", status: "queued", seen: "working", workedMs: 0, checklist: null, queuedFor: 'Nero works on one mission at a time and is on "Tidy the notes"' });
-    const fourth = mission("msn_fourth", { agentId: "nero", title: "A fourth", status: "queued", seen: "working", workedMs: 0, checklist: null });
+    const fourth = mission("msn_fourth", { agentId: "nero", title: "A fourth", status: "queued", seen: "working", startedAt: null, workedMs: 0, checklist: null });
     answer({ ...FULL, "/missions": ok({ missions: [queued, bare, ROAD, fourth] }) });
     let seen = { ids: [] as string[], bare: {} as ReturnType<typeof read>, queued: {} as ReturnType<typeof read>, more: "" };
     await renderPage("/work", async (host) => {
@@ -376,6 +376,8 @@ describe("on the road", () => {
     expect(seen.queued).toMatchObject({ line: 'queued: Nero works on one mission at a time and is on "Tidy the notes"', rider: "0" });
     // One nothing holds back yet (the daemon has said no reason) keeps its short word.
     expect(roadRowLine(fourth, "Nero")).toBe("Nero · starts soon");
+    // Opened again after its end, it had started long before.
+    expect(roadRowLine({ ...fourth, startedAt: 1_760_000_000_000 }, "Nero")).toBe("Nero · goes on soon");
     expect(seen.more).toBe("and 1 more on the road: /dashboard/missions?tab=working");
   });
 });
@@ -428,7 +430,9 @@ describe("automations today", () => {
     expect(seen[0]!.said).toEqual([clock(NOW - 3 * HOUR), "Server report", "Nero · all fine"]);
     expect(seen[1]!.said).toEqual([clock(NOW - 2 * HOUR), "Daily content ideas", "Nexa · failed", "sign-in ended"]);
     expect(seen[2]!.said.slice(1)).toEqual(["Now"]);
-    expect(seen[2]!.said[0]).toMatch(/^12:\d\d$/);
+    // Read as the page was drawn: this file's first line may have been a minute earlier, and on the other side of the hour.
+    const now = seen[2]!.said[0]!;
+    expect([clock(NOW), now, clock(Date.now())]).toEqual([clock(NOW), now, clock(Date.now())].sort());
     expect(seen[3]!.said).toEqual([clock(SOON), "Backup check", "Nero · in 28 min"]);
     expect(seen[4]!.said).toEqual([clock(TOMORROW), "Morning brief", "Nouva · tomorrow"]);
     expect(links).toEqual({ failed: "/dashboard/automations/cron_ideas", all: "/dashboard/automations" });

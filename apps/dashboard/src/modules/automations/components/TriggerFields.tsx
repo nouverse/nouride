@@ -1,14 +1,14 @@
 /**
  * When a scheduled automation starts: every so often, at a time of day, on a pattern of its own, or once.
  *
- * This part edits one `TriggerDraft` and nothing else, and `lib/trigger.ts` is the only thing that reads one. Nothing
+ * This part edits one `TriggerDraft` and nothing else, and `lib/automation-trigger.ts` is the only thing that reads one. Nothing
  * here decides whether a time is one the server takes: it is sent as written, and a refusal comes back in words.
  */
 
-import { dayName, describeDraft, WEEKDAYS, type TriggerDraft, type TriggerMode } from "../lib/trigger";
+import { dayName, describeDraft, WEEKDAYS, type TriggerDraft, type TriggerMode } from "@/commons/lib/automation-trigger";
 import { Field } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
-import { Segmented } from "./form-parts";
+import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 
 const TRIGGERS: { mode: TriggerMode; label: string }[] = [
   { mode: "interval", label: "Every…" },
@@ -44,10 +44,11 @@ export function TriggerFields({
 }) {
   return (
     <div className="space-y-3.5">
-      <Segmented
-        options={TRIGGERS.map((t) => ({ value: t.mode, label: t.label }))}
+      <SegmentedTabs
+        label="When it starts"
+        tabs={TRIGGERS.map((t) => ({ value: t.mode, label: t.label }))}
         value={trigger.mode}
-        onChange={(mode) => onChange({ mode: mode as TriggerMode })}
+        onChange={(mode) => onChange({ mode })}
       />
 
       {trigger.mode === "interval" && (

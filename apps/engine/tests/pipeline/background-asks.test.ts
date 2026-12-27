@@ -692,7 +692,7 @@ describe("an approval the asked agent needs after the asking turn ended", () => 
     await eventually(() => asks.length === 1, 4_000, "the approval asked");
     const [job] = d.jobs.backgroundTurns("nouva");
     expect(replies(d.gateway)).toEqual(["Nox lagi kerja."]);
-    expect(asks[0]).toMatchObject({ agentId: "nox", gatewayId: "telegram:main", chatId: "chat-1", tool: "probe", senderId: "user-1" });
+    expect(asks[0]).toMatchObject({ agentId: "nox", askedBy: "nouva", gatewayId: "telegram:main", chatId: "chat-1", tool: "probe", senderId: "user-1" });
     expect(asks[0]!.reason).toStartWith(`nox, working in the background on what nouva asked (${job!.id}: "Migrate the staging database."), wants to run this: `);
     expect(d.ran).toEqual([]);
 

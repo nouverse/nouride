@@ -41,7 +41,7 @@ test("with more approved than it was sent, the Approved tab says how many, and f
     await eventually(() => said(host).startsWith("The newest"), 3_000, "the newest again");
     seen.back = said(host);
   });
-  expect(seen.tab).toBe("Approved10000");
+  expect(seen.tab).toBe("Approved10,000");
   expect(seen.title).toBe("Approved (10,000)");
   expect(seen.note).toStartWith("The newest 2 of 10,000 are listed. To find another, type an id or a name in the filter, then search everyone.");
   expect(seen.dead).toBe(true);

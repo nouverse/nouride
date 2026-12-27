@@ -93,7 +93,7 @@ function laidOut(sizes: Record<string, PropertyDescriptor>): () => void {
 test("Work's tab bar brings its own selected tab into view: on a phone it otherwise sits past the edge, cut off", async () => {
   daemon(ALL);
   phone();
-  const isBar = (el: HTMLElement) => el.classList?.contains("rounded-2xl") === true;
+  const isBar = (el: HTMLElement) => el.classList?.contains("overflow-x-auto") === true;
   const isTab = (el: HTMLElement) => el.getAttribute?.("aria-current") === "page";
   const across = (left: number, width: number) => ({ left, right: left + width, width, top: 0, bottom: 0, height: 0, x: left, y: 0, toJSON: () => "" }) as DOMRect;
   // A narrow bar, four tabs wider than it is, the selected one past its edge, as a phone shows Work's own.

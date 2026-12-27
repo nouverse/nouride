@@ -17,6 +17,11 @@ export class JobWakeStore {
     this.db.prepare("UPDATE jobs SET woke_at = ? WHERE id = ? AND woke_at IS NULL").run(at, jobId);
   }
 
+  /** Taken, and then kept: its agent is at work in a room, or asleep, and has not read it. Owed until it does. */
+  stillOwed(jobId: string): void {
+    this.db.prepare("UPDATE jobs SET woke_at = NULL WHERE id = ?").run(jobId);
+  }
+
   /**
    * Jobs that finished since `since` and never woke their agent — a wake-up lost to a restart.
    *

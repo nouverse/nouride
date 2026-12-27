@@ -7,11 +7,13 @@
  * one object, as before.
  */
 
-import { createLogger, type ChatMessage, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, type ChatMessage, type MessageEnvelope, type SessionKey } from "@nouride/shared";
 import type { PipelineDeps } from "./deps.ts";
 import { isTell, STEER_CAP, steerMessage } from "./steering.ts";
 import { inboxIds } from "./inbox.store.ts";
 import { mergeEnvelopes, type HandleTools } from "./messages.ts";
+import { giveBack } from "./given-back.ts";
+import { GoingOn } from "./going-on.ts";
 import type { AgentMessageVerdict } from "@/modules/router/agent-mentions.ts";
 
 const log = createLogger("pipeline.active-turns");
@@ -19,15 +21,17 @@ const log = createLogger("pipeline.active-turns");
 /**
  * Why a turn was aborted, when a person is the reason.
  *
- * The distinction the reply path needs. A turn that ran out of clock should still say what it
- * managed — going silent there is the failure `emptyTurnMessage` exists for. A turn somebody stopped
+ * The distinction the reply path needs. A turn its clock stopped says so, and goes on. A turn somebody stopped
  * should say nothing at all: they have already been told "Paused, and cancelled what I was doing",
  * and a second message afterwards is the agent getting the last word after being asked to stop.
  *
- * A reason on the signal rather than a flag beside it, because `AbortSignal` carries one and every
- * layer between here and the reply path already forwards the signal itself.
+ * A reason on the signal, because `AbortSignal` carries one and every layer between here and the reply path already
+ * forwards the signal itself — and on the turn as well (`ActiveTurn.stopped`), since a signal keeps its first reason.
  */
 export const STOPPED_BY_PERSON = "stopped-by-person";
+
+/** The abort reason of a turn that took no step for as long as one may (`turn-clock.ts`), told from one past its longest time. */
+export const SILENT = "silent";
 
 /**
  * The abort reason a shutdown gives the turns it could not wait for. Told apart from a stop and from the
@@ -40,12 +44,13 @@ export const RESTARTING = "daemon-restarting";
  *
  * The address is *stored* rather than parsed back out of the turn key, and that is not a
  * convenience. A chat id can contain a colon — a cron session's is `cron:<jobId>` — so
- * `<agent>:<chat>:<gateway>` cannot be split back into three reliably, which is why
- * `cancelTurnsInChat` matches with `endsWith` instead of splitting. The shutdown notice needs all
+ * `<agent>:<chat>:<gateway>` cannot be split back into three reliably. A stop and the shutdown notice need all
  * three parts, so guessing was not an option.
  */
 export interface ActiveTurn {
   controller: AbortController;
+  /** A person stopped it, whatever had stopped it a moment before: its clock, or the daemon going down. */
+  stopped?: true;
   agentId: string;
   chatId: string;
   gatewayId: string;
@@ -82,7 +87,10 @@ export interface ActiveTurn {
   told?: Set<string>;
   /** Messages past `STEER_CAP` drawn on it with the notice that they wait (`steer-accept.ts`): taken back when it ends. */
   waiting?: MessageEnvelope[];
-  /** Work other agents handed its agent while it was at work here, one for each of them: its next turns (`holdHandover`). */
+  /**
+   * What its agent was sent while it was at work here, its next turns in the order it came: work other agents handed
+   * it, one for each of them (`holdHandover`), and the daemon's own events (`keep`).
+   */
   handovers?: MessageEnvelope[];
   /** What it read as it worked, by message id: an edit of one is a correction to its work, as one of its question is. */
   read?: Map<string, string>;
@@ -91,15 +99,19 @@ export interface ActiveTurn {
    * coding CLI's turn listens while a prompt runs, to hand the words over then rather than once the prompt ends.
    */
   onSteer?: () => void;
+  /**
+   * What its conversation holds now, where that was changed while it worked: nothing after `/new` or `/reset`, the summary
+   * after `/compact`, null once it was deleted. What it said goes on this at its end, not on what it read as it began.
+   */
+  base?: ChatMessage[] | null;
   /** Which tools of its toolset use or keep a credential's handle (`equip`): what one steered into a coding CLI's turn is said to be used with (`secretsNote`). */
   handles?: HandleTools;
 }
 
-/** A hand-over as it came in: the agent that handed it over, how deep in its chain, and since when it has waited. */
+/** A hand-over as it came in: the agent that handed it over, and how deep in its chain. */
 export interface HandedOver {
   from: string;
   hops: number;
-  since: number;
 }
 
 export class ActiveTurns {
@@ -108,8 +120,10 @@ export class ActiveTurns {
   /** Peer turns, by the same key: an agent at work for another agent is at work in that chat (`holdPeer`). */
   private readonly peerTurns = new Map<string, ActiveTurn>();
   private readonly turnEndWaiters = new Map<string, (() => void)[]>();
-  /** Where a steer no turn read goes — the queue, as the next turn. Set by the pipeline. */
-  requeue?: (envelope: MessageEnvelope) => void;
+  /** Where a steer no turn read goes — the queue, as the next turn: ahead of what came after it, or last. Set by the pipeline. */
+  requeue?: (envelope: MessageEnvelope, after?: (waiting: MessageEnvelope) => boolean) => void;
+  /** The first message waiting there that `match` picks. Set by the pipeline. */
+  queued?: (match: (waiting: MessageEnvelope) => boolean) => MessageEnvelope | undefined;
   /** A person's `tell` its mission's turn was handed (0.8.10): marked read on the mission. Set where missions run. */
   toldRead?: (missionId: string, tellIds: string[]) => void;
   /**
@@ -120,6 +134,8 @@ export class ActiveTurns {
   readonly returned = new WeakMap<MessageEnvelope, string>();
   /** How each waiting hand-over came in. It is an agent's message still when its turn comes, at its depth in the chain. */
   readonly handed = new WeakMap<MessageEnvelope, HandedOver>();
+  /** The turns about to be taken up by the daemon, until the turn that does it begins: a person's stop takes them off. */
+  readonly goingOn = new GoingOn((turnId) => this.deps.turns?.leaveStopped(turnId, Date.now()));
 
   /** When each agent's last turn ended: said by a turn as it ends, and before that read from the records, once. */
   private readonly ended = new Map<string, number | null>();
@@ -174,6 +190,12 @@ export class ActiveTurns {
     };
   }
 
+  /** A conversation changed beside the turn at work in it, by a command or a delete: what it holds now (`ActiveTurn.base`). */
+  rebase({ agentId, chatId, gatewayId }: SessionKey, holds: ChatMessage[] | null): void {
+    const turn = this.activeTurns.get(ActiveTurns.turnKey(agentId, chatId, gatewayId));
+    if (turn) turn.base = holds;
+  }
+
   /** The turns this agent runs for other agents now, the oldest first: whom it is working for (`/helpers`). */
   atWorkForOthers(agentId: string): ActiveTurn[] {
     return [...this.peerTurns.values()].filter((turn) => turn.agentId === agentId && turn.asked).sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
@@ -194,17 +216,20 @@ export class ActiveTurns {
     const unread = turn?.steers?.splice(0) ?? [];
     turn?.replyAbort?.abort();
     this.activeTurns.delete(turnKey);
+    // Deleted with the conversation they were sent in: as the next turn's question they began it again.
+    if (turn?.base === null) for (const envelope of unread.splice(0)) this.deps.inbox?.settle(inboxIds(envelope), "done");
     // Waiting in the queue already, each the next turn's question: only the lines drawn for it come off.
     if (turn?.waiting?.length) this.undraw(turn, turn.waiting);
     if (turn && unread.length > 0) this.undraw(turn, unread);
     // A `tell` its turn never read stays unread on the mission, and its next turn's page carries it — as the next
     // message it would start a turn whose reason is the person's words, or be dropped by a mission no longer running.
-    const chat = unread.filter((envelope) => !isTell(envelope));
-    if (turn && chat.length > 0) {
-      const merged = chat.reduce((first, next) => mergeEnvelopes(first, next));
-      this.returned.set(merged, turn.agentId);
-      this.requeue?.(merged);
-    }
+    giveBack(unread.filter((envelope) => !isTell(envelope)), {
+      find: (match) => this.queued?.(match),
+      put: (envelope, after) => {
+        if (turn) this.returned.set(envelope, turn.agentId);
+        this.requeue?.(envelope, after);
+      },
+    });
     if (turn) this.ended.set(turn.agentId, Date.now());
     if (turn) this.handBack(turn);
     this.wakeWaiters(turnKey);
@@ -346,7 +371,7 @@ export class ActiveTurns {
     return handed ? { kind: "agent", from: handed.from, hops: handed.hops } : { kind: "human" };
   }
 
-  /** Work other agents handed over while `turn` ran: each is a turn of its own now, in the order it came. */
+  /** What was kept while `turn` ran: each is a turn of its own now, in the order it came. */
   private handBack(turn: ActiveTurn): void {
     for (const handover of turn.handovers?.splice(0) ?? []) {
       this.returned.set(handover, turn.agentId);
@@ -365,17 +390,29 @@ export class ActiveTurns {
    * its first, as two messages sent in a burst are one, so nothing is lost and an agent that tags twice starts one
    * turn. True when it joined one already waiting, which the room has heard of.
    */
-  holdHandover(turn: ActiveTurn, envelope: MessageEnvelope, by: { from: string; hops: number }, now: number = Date.now()): boolean {
+  holdHandover(turn: ActiveTurn, envelope: MessageEnvelope, by: HandedOver): boolean {
     const waiting = (turn.handovers ??= []);
     const at = waiting.findIndex((one) => this.handed.get(one)?.from === by.from);
     const before = at >= 0 ? waiting[at] : undefined;
     const earlier = before ? this.handed.get(before) : undefined;
     const kept = before ? mergeEnvelopes(before, envelope) : envelope;
-    // Since it first waited: one put back behind another turn keeps its own time, and one that joins takes the first's.
-    this.handed.set(kept, { from: by.from, hops: Math.max(by.hops, earlier?.hops ?? 0), since: this.handed.get(envelope)?.since ?? earlier?.since ?? now });
+    this.handed.set(kept, { from: by.from, hops: Math.max(by.hops, earlier?.hops ?? 0) });
     if (before) waiting[at] = kept;
     else waiting.push(kept);
     return before !== undefined;
+  }
+
+  /**
+   * Keep what the daemon sent an agent at work here until `turn` ends: a job that ended, an approval answered late, work
+   * to go on with, a schedule's message. Each is news of its own and gets its own turn.
+   */
+  keep(turn: ActiveTurn, envelope: MessageEnvelope): void {
+    (turn.handovers ??= []).push(envelope);
+  }
+
+  /** Whether something `match` picks is kept on a turn at work, to be a turn of its own once that one ends. */
+  keeps(match: (envelope: MessageEnvelope) => boolean): boolean {
+    return [...this.turnsAtWork()].some((turn) => turn.handovers?.some(match));
   }
 
   /**
@@ -403,14 +440,24 @@ export class ActiveTurns {
   }
 
   /**
+   * A person's stop: each turn `match` picks, at work or about to be taken up by itself. How many. One rule for every
+   * way they say it, and for both: work stopped as it ran and begun again by the daemon a minute later was not stopped.
+   */
+  private stopWhere(match: (at: { agentId: string; chatId: string; gatewayId: string }) => boolean): number {
+    const running = this.running().filter(match);
+    for (const turn of running) {
+      turn.stopped = true;
+      turn.controller.abort(STOPPED_BY_PERSON);
+    }
+    return running.length + this.goingOn.stop(match);
+  }
+
+  /**
    * Cancel an in-flight turn by turn key. Returns `true` if a turn was actually running and has been
    * aborted.
    */
   cancelTurn(turnKey: string): boolean {
-    const turn = this.activeTurns.get(turnKey);
-    if (!turn) return false;
-    turn.controller.abort(STOPPED_BY_PERSON);
-    return true;
+    return this.stopWhere((at) => ActiveTurns.turnKey(at.agentId, at.chatId, at.gatewayId) === turnKey) > 0;
   }
 
   /**
@@ -427,13 +474,7 @@ export class ActiveTurns {
    * bookkeeping, and matching on it made `/stop` unreliable in exactly the rooms it matters in.
    */
   cancelTurnsForAgent(agentId: string, chatId: string): number {
-    let stopped = 0;
-    for (const turn of this.activeTurns.values()) {
-      if (turn.agentId !== agentId || turn.chatId !== chatId) continue;
-      turn.controller.abort(STOPPED_BY_PERSON);
-      stopped += 1;
-    }
-    return stopped;
+    return this.stopWhere((at) => at.agentId === agentId && at.chatId === chatId);
   }
 
   /**
@@ -454,15 +495,6 @@ export class ActiveTurns {
    * the browser to name the agent would mean asking it to reimplement routing.
    */
   cancelTurnsInChat(gatewayId: string, chatId: string): number {
-    let stopped = 0;
-    for (const turn of this.activeTurns.values()) {
-      // Compared field by field now that the address is stored. It used to match the key with
-      // `endsWith` because the key cannot be split — see `ActiveTurn`.
-      if (turn.chatId === chatId && turn.gatewayId === gatewayId) {
-        turn.controller.abort(STOPPED_BY_PERSON);
-        stopped += 1;
-      }
-    }
-    return stopped;
+    return this.stopWhere((at) => at.chatId === chatId && at.gatewayId === gatewayId);
   }
 }

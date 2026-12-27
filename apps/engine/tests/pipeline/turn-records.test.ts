@@ -172,6 +172,18 @@ describe("a turn the daemon did not live to finish", () => {
     expect(record?.error).toContain("restarted");
   });
 
+  test("ended when it was cut off, not at the boot that found it: its last step, or its start where it had none", () => {
+    const [worked, silent] = [begin(), begin({ chatId: "web-2" })];
+    turns.step(worked, "tool", "npm run build", CALL);
+    const [started, stepped] = [Date.now() - 7_200_000, Date.now() - 3_600_000];
+    db.prepare("UPDATE turn_records SET started_at = ?").run(started);
+    db.prepare("UPDATE events SET at = CASE kind WHEN 'turn' THEN ? ELSE ? END").run(started, stepped);
+    turns.interruptOrphaned();
+
+    expect(turns.get(worked)?.endedAt).toBe(stepped);
+    expect(turns.get(silent)?.endedAt).toBe(started);
+  });
+
   test("and a finished one is left alone", () => {
     const id = begin();
     turns.finish(id, { status: "done", reply: "ok" });
@@ -426,6 +438,16 @@ describe("what came before turn records existed", () => {
     }
     // A person's own square bracket is theirs.
     expect(messagesToTranscript([{ role: "user", content: "see\n\n[3 file(s) are in the folder]", timestamp: 100 }]).map((m) => m.content)).toEqual(["see\n\n[3 file(s) are in the folder]"]);
+  });
+
+  test("the cut lands on a reply, and on several that became one question, whose quotes stand between their words", () => {
+    const cut = (content: string, prompt: string) => messagesToTranscript([{ role: "user", content, timestamp: 6_000 }], { before: 6_050, prompt }).map((m) => m.content);
+    expect(cut("> [Nouva]: Which one?\n\nthe second", "the second")).toEqual([]);
+    expect(cut("> [Nouva]: Which one?\n> The first?\n\nthe second\n\n> [Nouva]: And when?\n\nat nine", "the second\n\nat nine")).toEqual([]);
+    // A question of its own that only ends as another did, further up, is not that one.
+    expect(cut("> [Nouva]: Which one?\n\nthe second", "the first")).toEqual(["> [Nouva]: Which one?\n\nthe second"]);
+    // And what a person marked as a quote themselves is found as they wrote it.
+    expect(cut("> be brief\n\nwhat does this mean?", "> be brief\n\nwhat does this mean?")).toEqual([]);
   });
 
   test("and does not swallow a message that merely mentions the prompt earlier on", () => {

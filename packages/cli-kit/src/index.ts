@@ -11,6 +11,7 @@ export * from "./cli-versions.ts";
 export * from "./client.ts";
 export * from "./diagnose.ts";
 export type * from "./records.ts";
+export * from "./setting-command.ts";
 export * from "./token-wait.ts";
 export * from "./ui.ts";
 export * from "./usage.ts";

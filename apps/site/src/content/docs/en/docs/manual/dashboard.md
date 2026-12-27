@@ -39,7 +39,7 @@ Agents
         Brain           an external agent's, in place of Model: its CLI, account, preset and model,
                         and Nouride's own model for it
         Workspace       its own folder, to look through                       (admin)
-        Connections     the bots and numbers it answers on
+        Connections     the bots and numbers it answers on, and a bot's name, bio and picture (admin)
         Access          whether it takes new senders, how much it asks before it acts, its senders' count
                         (open to everyone: its conversations and today's people counted, and the way to its list)
         Skills          every skill in the pool, and which of them this agent carries
@@ -131,8 +131,8 @@ version, as the browser does.
 **The menu folds to its icons** on any page (0.8.71): press the button at its top, beside Nouride's name. **Expand**,
 at the foot of the folded menu, gives the names back. The browser remembers which way you left it, so a reload or a new
 tab opens the same way. Folded, the menu holds the same pages in the same order, each with the count of what waits
-there, then **Expand** and, under it, **More**, which opens the day or night look, Reload and Sign out. A phone keeps
-its tab bar.
+there, then **Expand** and, under it, **More**, which opens the day or night look, Reload and Sign out. An unfolded
+phone or a small tablet always has the folded menu beside the page, with no **Expand**. A phone keeps its tab bar.
 
 **On Chats** the menu folds by itself, so the list of chats and the conversation fit side by side. It folds the same
 way while you make or change an automation (0.8.54), so its canvas has the room. Expand works there too, for as long as
@@ -696,10 +696,15 @@ admin has it; for anyone else, **Logs** stays under Settings with its two tabs, 
 From three quarters full a bar turns and says **Getting full**; from nine tenths, **Nearly full**. A figure the
 machine does not give is said as not known. It is never drawn as an empty bar.
 
-**License** (0.8.72) is where Community becomes Pro, and where a Pro says what its license is. It shows what Pro adds,
-leads to where it is bought, and takes the license with your Nouverse account or with a code. With one, it says whose
-the license is and which machine it is for, and leads to moving it. [Nouride Pro](/en/docs/deployment/pro/) has the
-steps.
+**License** (0.8.72) is where Community becomes Pro, and where a Pro says what its license is. Community and Pro stand
+beside each other (0.8.73), each with what it brings and what it costs, and the one you are on is marked. **Get Pro in the
+Vault** buys it, and **I have a license, connect it** uses one you have: both open Nouverse, which asks for a yes and
+nothing to type. With a license here, the page says whose it is and which machine it is for, and leads to moving it.
+[Nouride Pro](/en/docs/deployment/pro/) has the steps.
+
+Where the license moved to another machine or was refunded, Pro switches off (0.8.73). A line at the top of every page
+says so to the admin, and only the first admin can sign in.
+[What stays, and how it comes back](/en/docs/deployment/pro/#move-it-to-another-machine).
 
 **Logs** also says why a conversation cost more than the one before it (0.8.36). A provider keeps the front of a
 conversation, so the next request pays a fraction for what it has read before; when something in that front changes,
@@ -780,10 +785,11 @@ with **Continue** and **Stop**, and its card opens the automation. Memory propos
 
 ## Links from a chat
 
-Asked about a mission, an automation or an approval, an agent gives you the link to its page here, and a mission's
-*started*, *needs you* and *done* notices carry one. Links are built from `[dashboard] public_url`, the address the
-dashboard is reached at from outside. Without it there are none: a `localhost` address opens nothing on a phone. An artifact's guest links
-are built from it too.
+Asked about a mission, an automation or an approval, an agent gives you the link to its page here, and what a mission
+tells its chat is a card with **Open**, which leads to the mission's page (0.8.73). Links are built from
+`[dashboard] public_url`, the address the dashboard is reached at from outside. Without it a chat app gets none, since a
+`localhost` address opens nothing on a phone: a mission writes its news out there, with its brief and its report as
+files. An artifact's guest links are built from it too.
 
 - **In a direct chat**, a link goes to a person who holds a dashboard account: an id `web:<account>` in their People
   entry. Anyone else gets the same answer, report and files, without the link.
@@ -909,8 +915,8 @@ message.
 
 ### What you write waits for you
 
-A message you have not sent stays in its chat's box, with the files you attached (0.8.72). Open another page or another
-chat, close the tab, come back later: it is there. Every chat keeps its own, a new chat with each agent and a room
+A message you have not sent stays in its chat's box, with the files you attached (0.8.72) and the message it answers.
+Open another page or another chat, close the tab, come back later: it is there. Every chat keeps its own, a new chat with each agent and a room
 included, and the small chat over a page shows the same box as Chats does for the same conversation. It goes once you
 send it or empty the box, and with the conversation when you delete that.
 
@@ -988,6 +994,11 @@ screen, with an arrow back to the chat in its bar and the chat's field at its fo
 there, since the file has the screen already. The chat that floats over other pages and a room have no panel: what
 they open opens on a page of its own, as before.
 
+**A mission opens there too** (0.8.73). **Open** on a mission's card brings the mission's page into the same panel, and
+its tabs, its buttons and its answers work there as they do on the page itself. The panel's bar says whose mission it is
+and holds the way to the mission's own page. Delete the mission there and the panel closes. The address says it as
+`?pane=mission:…`.
+
 **A file you picked opens before you send it.** On the Chats page at a laptop's width, a file attached to the message
 you are writing opens in the same panel when you press it, read from your browser, under a bar that says "Not sent
 yet": a picture, a video, a sound, a PDF, markdown, text or a table. A new chat opens it too, before its first message
@@ -1010,7 +1021,8 @@ picture or one video alone is drawn as before, a video with its player in place.
 
 **Your chats are yours.** Each account sees its own: its conversations with each agent here, its private chats with the
 agents on Telegram, Discord and WhatsApp (by the person it is under People), the groups that person spoke in, and the
-rooms it made or spoke in. Two accounts talking to the same agent each have their own conversation. An operator or a
+rooms it made or spoke in. Two accounts talking to the same agent each have their own conversation. A viewer reads its
+chats and starts none: it has no box to write in, no **New chat** and no new room. An operator or a
 viewer never sees anyone else's: not in the list, not by its link. An admin picks whose chats in the dropdown beside the
 search, in the list and in History: **Mine** (where it starts), **Everyone**, which lists every conversation set apart by
 person, then what scheduled jobs said on their own, then the private chats of people not yet under People, one person
@@ -1034,15 +1046,55 @@ you change it, also when the conversation starts again with `/new`; leave it emp
 private chat on a chat app can be renamed here too, and nothing changes in the app. **Delete conversation** is in the
 same two menus; you are asked first, and nothing undoes it.
 
+**Pin** in the menu on a row in History keeps that conversation at the top, under **Pinned**, however old it is (0.8.73).
+**Unpin** puts it back under its day. You can pin up to 10 conversations with each agent. Pins are your own: nobody else
+sees them in their History.
+
+A pinned conversation is also kept. The others are deleted once nobody has written in them for as long as conversations
+are kept, 30 days unless an admin changed it (**Agents**, **Settings**, **Conversation history**); a pinned one stays
+whole, with what the agent did and the files sent in it, for as long as anybody has it pinned. After the last of you
+unpins it, it is deleted by its age like the rest. **Delete conversation** deletes a pinned one too.
+
 **A room** is one conversation with several agents. Pick the agents when you make it, then tag the one you mean
-(`@nox`): a tag is how a message reaches a particular agent. The room's header shows its members as the tags you type,
-and says who answers a message with no tag, if anyone does: the orchestrator when it is in the room, or the room's only
-agent. An admin picks it there (0.8.39): **Who answers with no tag**, beside the tags, offers the default, **A tag is
-needed** and each agent of the room; on a phone it is in the room's menu. `/mention` typed in the room does the same,
-and the setting that makes chat-app groups wait for a tag does not apply here. **Add
-agent** brings another one in; the room's menu renames it, takes an agent out, or deletes it. When one agent of the
-room asks another that is in it, the answer is that agent's own message, above the reply of the one that asked
-(0.8.39).
+(`@nox`): a tag is how a message reaches a particular agent. While an agent works on what you asked, tag it again to
+[add to that](/en/docs/manual/chatting/#sending-a-message-while-it-works): it reads your message at its next step. One
+at work for somebody else, or a message with a file, has to wait until it is done, and the list of names says so. A
+message with no tag goes to the orchestrator when it is in the room, or to the room's only agent; the line under the box
+says who will answer it, or that nobody does. When one agent of the room asks another that is in it, the answer is that
+agent's own message, above the reply of the one that asked (0.8.39).
+
+**Room settings** is the button at the end of the room's header, and the room's name opens it too (0.8.73). Everything
+about the room is in it, and each change is saved as you make it:
+
+- **Name.** Leave it empty and the room goes by its agents' names.
+- **Who answers a message with no tag.** An admin picks it: **Default**, **A tag is needed**, or one agent of the room.
+  `/mention` typed in the room does the same. The setting that makes chat-app groups wait for a tag does not apply here.
+- **Agents in this room.** Add one from the list, or take one out with its ✕. What it said stays in the room.
+- **Delete room.** You are asked first, as you are before an agent is taken out.
+
+A topic has the same under **Topic settings**, with **Mark as done** as well. After **Delete topic** you are back in the
+room it was made in. An account that only looks can read all of it and change nothing.
+
+**What you can do with a message** is under it (0.8.73): **Reply**, **Copy** and, in a room, **…** with **Start topic**
+and **Pin**. The buttons are icons, and pointing at one says its name. On a computer they show when you point at the message, and always under the newest one. On a phone
+they stand under an agent's message, and holding a finger on any message, your own too, brings up all of them. A right
+click is your browser's own menu.
+
+**Reply** answers one message among many (0.8.73). The message goes over the box, with who said it, and what you send
+next answers it: the agent reads the two together. **✕** takes it off again. In a room, the agent whose message you
+answer is the one that answers you, with no tag. Tag another agent in it, and both answer. What you sent then has that
+message in a line over its words: press the line to go to it. A chat on a chat app is answered in that app, so its
+messages have no **Reply** here.
+
+**Pins, Topics and Scheduled** stand over a room's chat, so a long room can be read by what matters in it.
+
+- **A topic** is one subject with its own history: its agents read that topic, not the whole room. Give it a name, a tag
+  if you like, and the room's agents that should be in it. Started from a message, that message waits in the topic's box
+  for you to send. **Mark as done**, in **Topic settings**, moves it under the open ones. In Chats a topic is in its room's
+  row, and the search finds it by name. Delete the room and its topics stay, each a room of its own.
+- **A pin** keeps a message at the top for everyone in the room, with its words, even after the message itself is gone.
+  In the chat the message says **Pinned**, beside its agent's name or over your own words.
+- **Scheduled** lists the automations that report to this room, and **New schedule** starts one that does.
 
 **Anything from a chat app is read-only here.** A group, or a private chat with an agent on Telegram, Discord or
 WhatsApp, says its app's name and **Read-only**, and where you would type there is a note: it is answered on its own
@@ -1062,6 +1114,9 @@ under the conversation, what the conversation has running shows while it runs (a
 a helper, a mission, each with its own page and its Stop), and typing `/` lists the slash commands. `/stop` and
 `/approve` act at once rather than waiting behind the turn they are meant to stop or answer. In a one-to-one chat,
 **Send** stays next to **Stop** while the agent works: what you send then is read by the running turn at its next step.
+A message with a file waits for a turn of its own, as does one sent while the answer is already being written. It
+stays in the conversation as you sent it until then, in a second tab and after a reload too, and what waits is answered
+in the order you sent it.
 
 Above the box you type in, the agent's plan for the conversation shows while it works: how many steps
 are done and the one in hand, with the whole list a press away. The agent keeps the plan; the line only

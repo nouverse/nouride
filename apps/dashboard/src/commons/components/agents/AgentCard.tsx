@@ -16,7 +16,8 @@ import { ArrowRight } from "lucide-react";
 import type { AgentSummary } from "@nouride/wire";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { OrchestratorChip } from "@/commons/components/agents/AgentName";
-import { agentState, StatusPill } from "@/commons/components/agents/agent-status-badge";
+import { agentState, pausedSaid, StatusPill } from "@/commons/components/agents/agent-status-badge";
+import { NeedsMark } from "@/commons/components/agents/NeedsMark";
 import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
 import { useNow } from "@/commons/hooks/use-now";
@@ -39,15 +40,18 @@ const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(
 export function cardWords(agent: Pick<AgentSummary, "state" | "activity">, now: number): string {
   const { state, title, detail } = agentState(agent);
   const activity = agent.activity;
+  const paused = pausedSaid(agent);
+  const quietly = (words: string) => [words, paused].filter(Boolean).join(" · ");
   if (!activity || state === "unavailable" || state === "waiting") return detail ? sentence(detail) : title;
   if (state === "working") {
     const chats = activity.working.filter((at) => at.gatewayId !== MISSION_CHATS);
     const where = chats.length === 1 ? `in ${chats[0]!.gatewayId.startsWith("web:") ? "the dashboard" : platformName(chats[0]!.gatewayId)}` : chats.length > 1 ? `in ${chats.length} chats` : "";
     const parts = [where, activity.jobs > 0 ? plural(activity.jobs, "background job") : "", (activity.missions ?? 0) > 0 ? `on ${plural(activity.missions ?? 0, "mission")}` : ""].filter(Boolean);
     const since = activity.workingSince;
-    return sentence([...parts, ...(since ? [howLong(Math.max(0, now - since))] : [])].join(", ")) || title;
+    const words = sentence([...parts, ...(since ? [howLong(Math.max(0, now - since))] : [])].join(", "));
+    return words ? quietly(words) : title;
   }
-  if (state === "idle" && activity.lastWorkedAt) return `Last worked ${ago(activity.lastWorkedAt, now)}`;
+  if (state === "idle" && activity.lastWorkedAt) return quietly(`Last worked ${ago(activity.lastWorkedAt, now)}`);
   return title;
 }
 
@@ -59,7 +63,7 @@ function Card({ agentId, onLeave }: { agentId: string; onLeave: () => void }) {
   const agent = status.data?.agents.find((one) => one.id === agentId);
   if (!agent) return null;
   const name = agent.displayName || agent.id;
-  const { state, title } = agentState(agent);
+  const { state, title, needs } = agentState(agent);
   return (
     <div className="w-full p-4 max-md:pt-1" data-agent-card={agent.id}>
       <div className="flex min-w-0 items-center gap-3">
@@ -76,6 +80,7 @@ function Card({ agentId, onLeave }: { agentId: string; onLeave: () => void }) {
       {agent.headline ? <p className="mt-3 text-sm leading-relaxed text-base-content/70">{agent.headline}</p> : null}
       <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-[14px] bg-base-200 px-3 py-2.5 max-md:bg-base-100" data-agent-card-state>
         <StatusPill state={state} title={title} />
+        {needs ? <NeedsMark agent={agent} needs={needs} onGo={onLeave} /> : null}
         <span className="min-w-0 text-sm text-base-content/75">{cardWords(agent, now)}</span>
       </div>
       <Link to="/agents/$agentId" params={{ agentId: agent.id }} className="btn btn-secondary mt-3 h-11 w-full rounded-[14px] font-bold" onClick={onLeave}>

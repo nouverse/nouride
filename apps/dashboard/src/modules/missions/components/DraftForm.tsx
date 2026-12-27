@@ -6,16 +6,18 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, X } from "lucide-react";
+import { X } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { MissionEdit, MissionView } from "@nouride/wire";
 import { useToast } from "@/commons/components/ui/toast";
 import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { ErrorNote, Field } from "@/commons/components/ui/ui";
+import { checksIn } from "@/commons/lib/mission-checks";
 import { missionName } from "@/commons/lib/mission-name";
 import { shortId } from "../lib/mission";
 import { MILLION, OwnLimits } from "./OwnLimits";
 import { GivenFiles } from "./GivenFiles";
+import { SkipReviewer } from "./SkipReviewer";
 
 /** The most a mission's name holds, as the daemon holds it to (`MISSION_TITLE_MAX`). */
 const TITLE_MAX = 60;
@@ -26,7 +28,6 @@ interface Values {
   checks: string;
   review: string;
   noReview: boolean;
-  accept: boolean;
   workdir: string;
   branch: string;
   /** The mission it starts after, by its id; empty for none. */
@@ -46,7 +47,6 @@ function valuesOf(mission: MissionView, brief: string | null, ownFolder: boolean
     checks: mission.checks.join("\n"),
     review: mission.review ?? "",
     noReview: !mission.reviewOn,
-    accept: mission.accept,
     workdir: ownFolder ? "" : mission.workdir,
     branch: mission.branch ?? "",
     after: mission.after?.id ?? "",
@@ -59,7 +59,9 @@ function valuesOf(mission: MissionView, brief: string | null, ownFolder: boolean
 
 /** What changed, as the route takes it — nothing else, so a field left alone is not judged again. */
 function changeOf(before: Values, after: Values): MissionEdit {
-  const checks = (text: string) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+  // With its last check taken away it has the reviewer again, whatever was ticked while it had some.
+  const checks = checksIn(after.checks);
+  const noReview = after.noReview && checks.length > 0;
   const number = (text: string) => Number(text.trim());
   // Its own limits, the ones retyped: tokens sent as tokens.
   const limits = {
@@ -70,9 +72,8 @@ function changeOf(before: Values, after: Values): MissionEdit {
   return {
     ...(after.title.trim() !== before.title.trim() ? { title: after.title.trim() } : {}),
     ...(after.goal.trim() !== before.goal.trim() ? { goal: after.goal.trim() } : {}),
-    ...(checks(after.checks).join("\n") !== checks(before.checks).join("\n") ? { checks: checks(after.checks) } : {}),
-    ...(after.noReview !== before.noReview ? (after.noReview ? { noReview: true } : { noReview: false, ...(after.review.trim() ? { review: after.review.trim() } : {}) }) : !after.noReview && after.review.trim() !== before.review.trim() ? { review: after.review.trim() } : {}),
-    ...(after.accept !== before.accept ? { accept: after.accept } : {}),
+    ...(checks.join("\n") !== checksIn(before.checks).join("\n") ? { checks } : {}),
+    ...(noReview !== before.noReview ? (noReview ? { noReview: true } : { noReview: false, ...(after.review.trim() ? { review: after.review.trim() } : {}) }) : !noReview && after.review.trim() !== before.review.trim() ? { review: after.review.trim() } : {}),
     ...(after.workdir.trim() !== before.workdir.trim() ? { workdir: after.workdir.trim() || null } : {}),
     ...(after.branch.trim() !== before.branch.trim() ? { branch: after.branch.trim() || null } : {}),
     ...(after.after !== before.after ? { after: after.after || null } : {}),
@@ -81,16 +82,15 @@ function changeOf(before: Values, after: Values): MissionEdit {
   };
 }
 
-export function DraftForm({ mission, brief, ownFolder, writable, inputs = [] }: { mission: MissionView; brief: string | null; ownFolder: boolean; writable: boolean; /** The files it was given, by name and size. */ inputs?: { name: string; size: number }[] }) {
+export function DraftForm({ mission, brief, ownFolder, writable, onClose, inputs = [] }: { mission: MissionView; brief: string | null; ownFolder: boolean; writable: boolean; onClose: () => void; /** The files it was given, by name and size. */ inputs?: { name: string; size: number }[] }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [open, setOpen] = useState(false);
   const before = valuesOf(mission, brief, ownFolder);
   const [values, setValues] = useState(before);
   const set = (key: keyof Values) => (value: string | boolean) => setValues((now) => ({ ...now, [key]: value }));
   const change = changeOf(before, values);
   // What it may start after: the reader's other missions not ended, and the one it follows now, whatever became of it.
-  const listed = useQuery({ queryKey: ["missions", "followable"], queryFn: () => api.missions(), enabled: open, retry: false });
+  const listed = useQuery({ queryKey: ["missions", "followable"], queryFn: () => api.missions(), retry: false });
   const followable = (listed.data?.missions ?? []).filter((one) => one.id !== mission.id && (one.seen === "working" || one.seen === "needs_you" || one.id === before.after));
   // Given and taken away at once, apart from Save: each is a file in its folder and a line in its brief.
   const files = useMutation({
@@ -104,26 +104,10 @@ export function DraftForm({ mission, brief, ownFolder, writable, inputs = [] }: 
       // The page's words (0.8.23): what changed is the chat's list, a folder's path among it, and a brief's failure the
       // server's error.
       toast.success("Draft changed", answer.plain ?? (answer.briefFailed ? `${answer.changed.join(", ")}. The brief could not be written: ${answer.briefFailed}` : answer.changed.join(", ")));
-      setOpen(false);
+      onClose();
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["missions"] }),
   });
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm gap-1.5 rounded-xl"
-        disabled={!writable}
-        onClick={() => {
-          setValues(valuesOf(mission, brief, ownFolder));
-          setOpen(true);
-        }}
-      >
-        <Pencil size={13} aria-hidden="true" /> Change the draft
-      </button>
-    );
-  }
 
   return (
     <form
@@ -148,16 +132,9 @@ export function DraftForm({ mission, brief, ownFolder, writable, inputs = [] }: 
         </Field>
         <div className="space-y-3">
           <Field label="Review criteria" hint="What a second agent checks the result against. Empty: the goal itself.">
-            <input className="input input-sm w-full rounded-xl" value={values.review} disabled={values.noReview} onChange={(e) => set("review")(e.target.value)} />
+            <input className="input input-sm w-full rounded-xl" value={values.review} disabled={values.noReview && checksIn(values.checks).length > 0} onChange={(e) => set("review")(e.target.value)} />
           </Field>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-base-content/80">
-            <input type="checkbox" className="checkbox checkbox-xs" checked={values.noReview} onChange={(e) => set("noReview")(e.target.checked)} />
-            Skip the reviewer
-          </label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-base-content/80">
-            <input type="checkbox" className="checkbox checkbox-xs" checked={values.accept} onChange={(e) => set("accept")(e.target.checked)} />
-            I accept the result before it counts as done
-          </label>
+          <SkipReviewer checks={values.checks} skipped={values.noReview} onChange={set("noReview")} />
         </div>
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
@@ -200,7 +177,7 @@ export function DraftForm({ mission, brief, ownFolder, writable, inputs = [] }: 
           {save.isPending ? <span className="loading loading-spinner loading-xs" /> : null}
           Save the draft
         </button>
-        <button type="button" className="btn btn-ghost btn-sm gap-1.5 rounded-xl" onClick={() => setOpen(false)}>
+        <button type="button" className="btn btn-ghost btn-sm gap-1.5 rounded-xl" onClick={onClose}>
           <X size={13} aria-hidden="true" /> Cancel
         </button>
         {Object.keys(change).length === 0 && <span className="text-[11px] text-base-content/65">Nothing changed yet.</span>}

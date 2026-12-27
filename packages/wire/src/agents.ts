@@ -53,11 +53,15 @@ export interface FolderChanged {
   replaced: string[];
 }
 
-/** One folder of the host's, listed for the add sheet's browser as Nouride's own user sees it. */
+/** One folder of the host's, listed for a page's browser as Nouride's own user sees it. */
 export interface FolderBrowse {
   path: string;
   parent: string | null;
   folders: { name: string; path: string }[];
+  /** Its files, where they were asked for too (`files=1`): none that may hold a credential. Absent otherwise. */
+  files?: { name: string; path: string; size: number }[];
+  /** How many more are in it than are listed. Absent where all are. */
+  more?: number;
   /** Why nothing is listed, where Nouride cannot look; null otherwise. */
   said: string | null;
 }

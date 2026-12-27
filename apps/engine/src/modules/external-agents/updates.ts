@@ -8,9 +8,9 @@
  */
 
 import { blockText, endsTurn, helpersUpdate, type CliRow, type PlanEntry, type RequestPermissionParams, type SessionUpdate, type ToolCall, type ToolKind } from "@nouride/acp";
-import { clip, contained, createLogger } from "@nouride/shared";
+import { clip, contained, createLogger, fileOf } from "@nouride/shared";
 import type { ToolStep } from "@/modules/llm/executor/types.ts";
-import { lentToolOf, PATH_KEYS } from "./permission.ts";
+import { lentToolOf } from "./permission.ts";
 import { PromptSpend } from "./usage.ts";
 import { OUTPUT_LINE_MS, OutputLine, PrintedLines } from "@/commons/output-line.ts";
 
@@ -553,14 +553,14 @@ function readsWeb(call: ToolCall, name: string, fetches: readonly string[] = [])
 
 /**
  * Where a call works, as its CLI says it: the first place the protocol gives for it, else the file its input names
- * (`PATH_KEYS`), else the folder a command is run in. Null where it says none.
+ * (`fileOf`), else the folder a command is run in. Null where it says none.
  */
 function whereOf(locations: ToolCall["locations"], input: unknown): string | null {
   const located = locations?.[0]?.path;
   if (typeof located === "string" && located.trim()) return located;
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
-  const named = [...PATH_KEYS, "cwd"].map((key) => (input as Record<string, unknown>)[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
-  return named ?? null;
+  const { cwd } = input as Record<string, unknown>;
+  return fileOf(input as Record<string, unknown>) ?? (typeof cwd === "string" && cwd.trim() ? cwd : null);
 }
 
 /** An input still streaming: none yet, or an empty object — what Claude Code's adapter sends at a call's first report. */

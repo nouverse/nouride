@@ -18,6 +18,7 @@ import { ErrorNote } from "@/commons/components/ui/ui";
 import { useModelChoices } from "@/commons/hooks/use-model-choices";
 import { api } from "@/commons/lib/api";
 import { worksOnSaid } from "../lib/mission";
+import { useCalled } from "./MissionFace";
 
 const ENDED: readonly MissionView["status"][] = ["done", "failed", "stopped"];
 
@@ -31,7 +32,8 @@ export function MissionModel({ mission, writable }: { mission: Pick<MissionView,
   // Asked at once for one a coding CLI answers: its line names the model as the CLI does, as the picker lists it.
   const offered = useModelChoices(mission.agentId, { enabled: open || Boolean(on?.cli), listed: open });
   const cli = offered.cli;
-  const said = worksOnSaid(mission, offered.named);
+  const agent = useCalled()(mission.agentId).name;
+  const said = worksOnSaid(mission, agent, offered.named);
   // Each pick goes out as it is made, and the panel stays for the other one: a model and its effort are two presses.
   const pick = useMutation({
     mutationFn: (choice: { model?: string | null; effort?: string | null }) => api.chooseForMission(mission.id, choice),
@@ -45,7 +47,7 @@ export function MissionModel({ mission, writable }: { mission: Pick<MissionView,
 
   // What it takes by itself: the one the line names until a person picks, then the one the daemon says it would take.
   const own = on.chosen ? on.own : on.model;
-  const ownName = own ?? (on.cli ? `${on.cli}'s default` : `${mission.agentId}'s own`);
+  const ownName = own ?? (on.cli ? `${on.cli}'s default` : `${agent}'s own`);
   const ownEffort = on.effortChosen ? on.ownEffort : on.effort;
   const choose = (value: string) => {
     const name = value.trim();

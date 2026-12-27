@@ -20,10 +20,11 @@ import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
+import { cn } from "@/commons/lib/utils";
 import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { Elsewhere, elsewhereWords, ShowEveryone } from "@/commons/components/people/Elsewhere";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { Card, EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { useWhose, type Whose } from "@/commons/hooks/use-whose";
 import { useWide } from "@/commons/hooks/use-wide";
@@ -67,7 +68,8 @@ export default function MissionsPage({ agent, tab }: { agent?: string; tab?: str
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
-  const [limitsOpen, setLimitsOpen] = useState(false);
+  // Open where a link asks for them: an agent's Settings page, where the server holds its number to fewer.
+  const [limitsOpen, setLimitsOpen] = useState(tab === "limits");
   const [filter, setFilter] = useState("");
   const linked = fromLink(tab);
   const [days, setDays] = useState<FinishedSpan>(FINISHED_SPAN);
@@ -130,22 +132,26 @@ export default function MissionsPage({ agent, tab }: { agent?: string; tab?: str
 
   return (
     <div className="space-y-6 *:animate-fade">
-      <div className="flex items-start justify-between gap-3">
-        {/* No line of counts under the title: each column's head carries its own. */}
-        <PageHeader ask={PAGE_ASKS.missions} title="Missions" className="min-w-0 flex-1" />
-        <div className="flex shrink-0 items-center gap-2 pt-1">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm min-h-11 gap-2 rounded-xl max-sm:hidden sm:min-h-8"
-            aria-expanded={limitsOpen}
-            onClick={() => setLimitsOpen((open) => !open)}
-          >
-            {limitsOpen ? <X size={15} aria-hidden="true" /> : <SlidersHorizontal size={15} aria-hidden="true" />}
-            {limitsOpen ? "Close limits" : "Limits"}
-          </button>
-          {newMission}
-        </div>
-      </div>
+      {/* No line of counts under the title: each column's head carries its own. */}
+      <PageHeader
+        ask={PAGE_ASKS.missions}
+        title="Missions"
+        actions={
+          <>
+            {/* Not on a phone, but for closing them there: a link opens them on any screen. */}
+            <button
+              type="button"
+              className={cn("btn btn-ghost btn-sm min-h-11 gap-2 rounded-xl sm:min-h-8", !limitsOpen && "max-sm:hidden")}
+              aria-expanded={limitsOpen}
+              onClick={() => setLimitsOpen((open) => !open)}
+            >
+              {limitsOpen ? <X size={15} aria-hidden="true" /> : <SlidersHorizontal size={15} aria-hidden="true" />}
+              {limitsOpen ? "Close limits" : "Limits"}
+            </button>
+            {newMission}
+          </>
+        }
+      />
 
       {creating && (
         <Card title="New mission" description="Saved, it waits in the backlog until you start it. Nothing runs before that." className="border-primary/30 shadow-lg">
@@ -173,7 +179,7 @@ export default function MissionsPage({ agent, tab }: { agent?: string; tab?: str
         label="Which missions"
         tools={
           <>
-            <SearchInput value={filter} onChange={setFilter} placeholder="Search missions" className="w-full max-sm:h-11 sm:w-64" />
+            <SearchInput value={filter} onChange={setFilter} placeholder="Search missions" className={ROW_SEARCH} />
             <MissionFilters picker={canPick ? { whose, setWhose } : null} agent={agent} agents={agents.map((entry) => entry.id)} />
           </>
         }

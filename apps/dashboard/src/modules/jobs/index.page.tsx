@@ -19,9 +19,9 @@ import type { BackgroundJob } from "@nouride/wire";
 import { AgentFilter } from "@/commons/components/agents/AgentFilter";
 import { useAgentIds } from "@/commons/components/agents/AgentName";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
-import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
+import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { ListLoading } from "@/commons/components/ui/Spinner";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { useAgentFaces } from "@/commons/hooks/use-agent-face";
 import { useNow } from "@/commons/hooks/use-now";
@@ -32,7 +32,6 @@ import { plural } from "@/commons/lib/format";
 import { anyRunning } from "@/commons/lib/job-words";
 import { LIST_BESIDE } from "@/commons/lib/panel-room";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
-import { cn } from "@/commons/lib/utils";
 import { JobList } from "./components/JobList";
 import { JobPanel } from "./components/JobPanel";
 import { useOpenJob } from "./hooks/use-open-job";
@@ -48,14 +47,6 @@ const TABS: { value: JobTab; label: string; none: string }[] = [
   { value: "running", label: "Running", none: "Nothing is running." },
   { value: "look", label: "Needs a look", none: "Nothing needs a look." },
 ];
-
-/** The search and the picker, as tall as the tabs beside them and set into the page as they are. */
-const FIELD = "h-12 min-h-12 rounded-[14px] border-base-content/[0.08] bg-base-200/50 text-base sm:h-12 sm:min-h-12 sm:text-base";
-
-/** A tab's count; pink where it counts what waits for somebody. */
-function Counted({ n, asks }: { n: number; asks: boolean }) {
-  return <span className={cn("ml-1.5 sm:ml-2", asks && n > 0 ? "text-accent" : "text-base-content/65")}>{n}</span>;
-}
 
 /** Nothing under a tab, or nothing that matches what was typed, where the list would be. */
 const None = ({ children }: { children: ReactNode }) => <p className="rounded-[22px] bg-base-100 px-5 py-10 text-center text-[15px] text-base-content/65">{children}</p>;
@@ -102,6 +93,7 @@ export default function JobsPage({ jobId, search }: { jobId?: string; search: Jo
     void navigate(jobId ? { to: "/jobs/$jobId", params: { jobId }, search: kept, replace: true } : { to: "/jobs", search: kept, replace: true });
   };
 
+  const countOf = (which: JobTab) => jobs.filter((job) => inTab(job, which)).length;
   const none = TABS.find((entry) => entry.value === tab)!.none;
   const nothing =
     typed.trim() !== "" && listed.length > 0 ? (
@@ -121,14 +113,13 @@ export default function JobsPage({ jobId, search }: { jobId?: string; search: Jo
           <PageHeader title="Helpers" description="What your agents handed to each other or left running, and what came of it." className="pb-0" />
           <StickyBar label="Which helpers">
             <SegmentedTabs<JobTab>
-              tall
               label="Which ones"
-              tabs={TABS.map(({ value, label }) => ({ value, label, ...(list.data ? { after: <Counted n={jobs.filter((job) => inTab(job, value)).length} asks={value === "look"} /> } : {}) }))}
+              tabs={TABS.map(({ value, label }) => ({ value, label, ...(list.data ? { after: <Count n={countOf(value)} highlight={value === "look" && countOf(value) > 0} /> } : {}) }))}
               value={tab}
               onChange={(next) => narrow({ tab: next === "all" ? undefined : next })}
             />
-            <SearchInput value={typed} onChange={setTyped} placeholder="Search" label="Search helpers" className={cn(FIELD, "w-auto min-w-0 flex-1 gap-2.5 px-3.5 sm:max-w-80 sm:min-w-44")} />
-            {agents.length > 1 || agent ? <AgentFilter agents={agents} value={agent} every="All agents" className={cn(FIELD, "px-3.5")} onChange={(next) => narrow({ agent: next })} /> : null}
+            <SearchInput value={typed} onChange={setTyped} placeholder="Search" label="Search helpers" className={ROW_SEARCH} />
+            {agents.length > 1 || agent ? <AgentFilter agents={agents} value={agent} every="All agents" onChange={(next) => narrow({ agent: next })} /> : null}
           </StickyBar>
         </>
       )}

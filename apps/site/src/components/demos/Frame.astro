@@ -1,0 +1,41 @@
+---
+/**
+ * The frame every demo of the manual stands in: what it is, that it is one, and that nothing leaves the browser.
+ *
+ * Its stylesheet is a file of its own, linked from here: a page without a demo does not fetch it, as it would if the
+ * styles were in the components, which are in every page's graph. Kept out of the search, where its words would be the
+ * page's. Without a script there is nothing to try, and it is not shown.
+ *
+ * Every control in it says `autocomplete="off"`: a browser puts back what was chosen when a page is loaded again, which
+ * would then be one thing chosen and another shown.
+ */
+import sheet from '../../styles/demos.css?url';
+import type { DemoName } from '../../demos/places.mjs';
+import * as frame from '../../i18n/demos/frame.mjs';
+
+interface Props {
+  demo: DemoName;
+  locale: 'en' | 'id';
+  title: string;
+  /** What is said under it, where "a simulation" is not what it is. */
+  note?: string;
+  /** The words its script needs, and anything else it was handed at build time. */
+  words: object;
+  own?: object;
+}
+
+const { demo, locale, title, words, own } = Astro.props;
+const t = frame[locale];
+---
+
+<link rel="stylesheet" href={sheet} />
+<noscript><style>.demo { display: none; }</style></noscript>
+<section class="demo not-content" data-demo={demo} data-words={JSON.stringify({ ...words, copy: t.copy, copied: t.copied, selected: t.selected, you: t.you })} data-own={own && JSON.stringify(own)} aria-labelledby={`demo-${demo}`} data-pagefind-ignore>
+  <header class="demo-head">
+    <span class="demo-tag">{t.try}</span>
+    <p class="demo-title" id={`demo-${demo}`}>{title}</p>
+  </header>
+  <div class="demo-body"><slot /></div>
+  <p class="demo-note">{Astro.props.note ?? t.note}</p>
+  <p class="sr-only" role="status" data-live></p>
+</section>

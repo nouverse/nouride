@@ -74,8 +74,8 @@ export class Admission {
 
   constructor(
     private readonly deps: PipelineDeps,
-    /** Which agent wrote the message this one replies to, if one of ours did — the outbound record. */
-    private readonly repliedTo: (envelope: MessageEnvelope) => string | undefined = () => undefined,
+    /** Which of our agents wrote what this message replies to, where one did — the outbound record. */
+    private readonly repliedTo: (envelope: MessageEnvelope) => readonly string[] = () => [],
   ) {}
 
   /** Wake-chain table size, exposed for the same reason. */
@@ -119,8 +119,8 @@ export class Admission {
     const own = owner ? this.deps.registry.get(owner) : undefined;
     if (owner && !own) return false;
     if (mentionedAgents(envelope, own ? [own] : this.deps.registry.enabled()).length > 0) return true;
-    const author = this.repliedTo(envelope);
-    return author !== undefined && (owner === undefined || author === owner);
+    const authors = this.repliedTo(envelope);
+    return owner === undefined ? authors.length > 0 : authors.includes(owner);
   }
 
   /**
@@ -423,10 +423,7 @@ export class Admission {
    * Whether this chat should be told a message of theirs was dropped, and what to say.
    *
    * A drop used to be a `log.warn` and nothing else, so from the sender's side the message simply
-   * vanished — no reply, no error, indistinguishable from the agent ignoring them. The reliable way to
-   * hit it needed no load at all: an approval parks the turn, the turn holds this chat's queue key, and
-   * anything sent in the meantime aged past `queue_timeout_ms` and was discarded on its way to the
-   * handler.
+   * vanished — no reply, no error, indistinguishable from the agent ignoring them.
    *
    * Throttled per chat, because the failure arrives in batches — twenty messages dropped by one full
    * queue must not become twenty apologies. One notice covers the burst; the rest are in the log.

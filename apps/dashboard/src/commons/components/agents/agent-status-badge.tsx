@@ -2,6 +2,9 @@
  * What an agent is doing, as the one pill every place draws it with: a dot and a word, five states. Working, Waiting
  * for you, Idle, Asleep, and Unavailable for one that could not work if asked, whatever else it is.
  *
+ * What waits for a person beside that is a mark of its own next to the pill (`NeedsMark`): an agent at work with a
+ * question open is both. The pill is "Waiting for you" only for one with nothing else going on.
+ *
  * It was a shape for each place: a badge and a second badge beside it on the Agents list, coloured words in a chat's
  * header, a line of symbols under the office. The same agent read as three things on three pages. The Agents list,
  * a chat's header and an agent's card all draw this now, from `/status`'s `activity`;
@@ -46,9 +49,50 @@ export interface AgentStateNow {
   title: string;
   /** What is worth saying beside the pill where there is room for words: the same, without what the pill's word says already. */
   detail?: string;
+  /** What waits for a person while it is in another state than waiting: what the mark beside the pill says. */
+  needs?: Needs;
 }
 
-export function agentState(agent: Pick<AgentSummary, "state" | "activity">): AgentStateNow {
+/** What of an agent's waits for a person: how many things, and which. */
+export interface Needs {
+  count: number;
+  /** "1 approval, 2 missions". */
+  said: string;
+}
+
+type Doing = Pick<AgentSummary, "state" | "activity">;
+
+export function needsOf({ activity }: Doing): Needs | undefined {
+  const [approvals, missions] = [activity?.waiting ?? 0, activity?.missionsWaiting ?? 0];
+  if (approvals + missions === 0) return undefined;
+  return { count: approvals + missions, said: [approvals > 0 ? plural(approvals, "approval") : "", missions > 0 ? plural(missions, "mission") : ""].filter(Boolean).join(", ") };
+}
+
+/** "1 needs you", the mark's words. */
+export const needsWords = ({ count }: Needs): string => `${count} ${count === 1 ? "needs" : "need"} you`;
+
+/** The missions somebody paused, said quietly after what the agent does: they wait on nobody. */
+export function pausedSaid({ activity }: Doing): string {
+  const paused = activity?.missionsPaused ?? 0;
+  return paused > 0 ? `${plural(paused, "mission")} paused` : "";
+}
+
+/** Its state, with what waits for a person beside it. */
+export function agentState(agent: Doing): AgentStateNow {
+  const now = stateNow(agent);
+  const paused = pausedSaid(agent);
+  const needs = now.state === "waiting" ? undefined : needsOf(agent);
+  const detail = [now.detail, now.state === "unavailable" ? "" : paused].filter(Boolean).join(" · ");
+  return { state: now.state, title: [now.title, paused].filter(Boolean).join(" · "), ...(detail ? { detail } : {}), ...(needs ? { needs } : {}) };
+}
+
+/** The states an agent is counted and listed under: its pill's, and Waiting for you too while something of its waits. */
+export function statesOf(agent: Doing): AgentState[] {
+  const { state, needs } = agentState(agent);
+  return needs ? [state, "waiting"] : [state];
+}
+
+function stateNow(agent: Doing): Omit<AgentStateNow, "needs"> {
   const activity = agent.activity;
   // A row with no activity read yet says its pack's state alone.
   if (!activity) {
@@ -58,7 +102,7 @@ export function agentState(agent: Pick<AgentSummary, "state" | "activity">): Age
   if (activity.unavailable) return { state: "unavailable", title: `Could not work if asked: ${activity.unavailable}`, detail: activity.unavailable };
   switch (activity.activity) {
     case "waiting": {
-      const title = `${[activity.waiting > 0 ? plural(activity.waiting, "approval") : "", (activity.missionsWaiting ?? 0) > 0 ? plural(activity.missionsWaiting ?? 0, "mission") : ""].filter(Boolean).join(", ") || plural(0, "approval")} waiting on a person`;
+      const title = `${needsOf(agent)?.said ?? plural(0, "approval")} waiting on a person`;
       return { state: "waiting", title, detail: title };
     }
     case "working": {
@@ -84,23 +128,25 @@ export function StatusPill({ state, title, compact, className }: { state: AgentS
       data-agent-state={state}
     >
       <span className={cn("shrink-0 rounded-full", compact ? "size-1.5" : "size-2", LOOK[state].dot)} aria-hidden="true" />
-      {STATE_WORDS[state]}
+      <span className="truncate" data-fit-whole="">{STATE_WORDS[state]}</span>
     </span>
   );
 }
 
-/** The pill's dot alone, its word said to a screen reader: where a chip has no room for the word. */
-export function StatusDot({ agent }: { agent: Pick<AgentSummary, "state" | "activity"> }) {
-  const { state, title } = agentState(agent);
+/** The pill's dot alone, its word said to a screen reader: where a chip has no room for the word. A second, amber one beside it: something of its waits for a person. */
+export function StatusDot({ agent }: { agent: Doing }) {
+  const { state, title, needs } = agentState(agent);
+  const waits = needs ? needsWords(needs) : "";
   return (
-    <span className="inline-flex shrink-0" title={`${STATE_WORDS[state]}: ${title}`} data-agent-state={state}>
+    <span className="inline-flex shrink-0 gap-1" title={[`${STATE_WORDS[state]}: ${title}`, waits].filter(Boolean).join(" · ")} data-agent-state={state}>
       <span className={cn("size-2 rounded-full", LOOK[state].dot)} aria-hidden="true" />
-      <span className="sr-only">{STATE_WORDS[state]}</span>
+      {needs ? <span className={cn("size-2 rounded-full", LOOK.waiting.dot)} aria-hidden="true" data-needs-dot="" /> : null}
+      <span className="sr-only">{[STATE_WORDS[state], waits].filter(Boolean).join(", ")}</span>
     </span>
   );
 }
 
-export function AgentStatusBadge({ agent, className }: { agent: Pick<AgentSummary, "state" | "activity">; className?: string }) {
+export function AgentStatusBadge({ agent, className }: { agent: Doing; className?: string }) {
   const { state, title } = agentState(agent);
   return <StatusPill state={state} title={title} className={className} />;
 }

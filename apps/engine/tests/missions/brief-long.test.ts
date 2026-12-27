@@ -14,7 +14,7 @@ import type { ToolContext } from "@nouride/shared";
 import { readOwnBrief } from "@/boot/missions.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 const LENGTH = 200_000;
 /** English prose of exactly `LENGTH` characters ending on a full stop (an edit trims), told apart by its tag so an edit is seen to replace it. */
@@ -30,7 +30,7 @@ async function setup() {
     c.set("principal", { kind: "user", actor: "gading", role: "operator", user: { id: "usr_1", username: "gading" } });
     await next();
   });
-  registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+  registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
   const post = async (path: string, body: unknown) => (await control.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Promise<Record<string, any>>;
   const page = async (id: string) => (await (await control.request(`/missions/${id}`)).json()) as Record<string, any>;
   return { h, tools, post, page };

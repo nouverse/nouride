@@ -137,6 +137,26 @@ describe("across a restart", () => {
     expect(grants.liveKeys("nouva").has("gk_apt")).toBe(true);
   });
 
+  test("which agent asked for the work stays with the question, through a restart and a call taking it up", async () => {
+    const before = gate();
+    void before.gate.request(ask({ askedBy: "claude" }));
+    await asked(before.notices);
+    expect(before.notices[0]!.request.askedBy).toBe("claude");
+    before.gate.shutDown();
+
+    // The turn taken up makes the same call and waits on the question, which writes its row again; then the process dies.
+    const middle = gate();
+    middle.gate.carryOver();
+    void middle.gate.request(ask({ turnId: "turn_2", askedBy: "claude" }));
+
+    const after = gate();
+    const [kept] = after.gate.carryOver().kept;
+    expect(kept!.askedBy).toBe("claude");
+    after.gate.resolve(kept!.id, "deny", "ana");
+    // Settled too: a late press is told so on the connection its prompt went through.
+    expect(after.gate.get(kept!.id)).toMatchObject({ status: "denied", askedBy: "claude" });
+  });
+
   test("one too old to be answered is expired at boot, and never asked again", async () => {
     let clock = 1_000_000;
     const before = gate({ now: () => clock });
@@ -341,5 +361,70 @@ describe("an answer nobody was waiting for", () => {
     g.gate.expireAll("nouva");
     void g.gate.request(ask());
     await eventually(() => rows().length === 2, 2_000, "a new question");
+  });
+
+  test("a restart before its agent was told of it: the next process has it, and it is still the answer to that call, once", async () => {
+    const before = gate();
+    await leftOpen(before.gate);
+    const id = rows()[0]!.id;
+    before.gate.resolve(id, "allow-once", { id: "ana", name: "Ana Putri" });
+    before.gate.shutDown();
+
+    const after = gate();
+    expect(after.gate.leftUnclaimed()).toEqual([{ by: "Ana Putri", request: expect.objectContaining({ id, status: "approved", decision: "allow-once", resolvedBy: "ana" }) }]);
+    await expect(after.gate.request(ask({ turnId: "turn_2" }))).resolves.toEqual({ status: "approved", id, by: "ana", decision: "allow-once" });
+    expect(rows()).toHaveLength(1);
+    after.gate.shutDown();
+    expect(gate().gate.leftUnclaimed()).toEqual([]);
+  });
+
+  test("a no as well, and what the last process kept of the question stays on its row", async () => {
+    const before = gate();
+    await leftOpen(before.gate, { askedBy: "nova" });
+    before.gate.resolve(rows()[0]!.id, "deny", "ana");
+    before.gate.shutDown();
+    const after = gate();
+    expect(after.gate.leftUnclaimed()).toEqual([{ by: "ana", request: expect.objectContaining({ status: "denied", decision: "deny", askedBy: "nova" }) }]);
+    await expect(after.gate.request(ask())).resolves.toEqual({ status: "denied", by: "ana" });
+  });
+
+  test("the time it is good for runs from the answer, not from the restart", async () => {
+    let clock = 1_000_000;
+    const [now, timeoutMs] = [() => clock, 60_000];
+    const before = gate({ now, timeoutMs });
+    await leftOpen(before.gate);
+    before.gate.resolve(rows()[0]!.id, "allow-once", "ana");
+    before.gate.shutDown();
+    clock += 50_000;
+    const after = gate({ now, timeoutMs });
+    // Its agent is still owed the news: it is told, and asks again where the answer has run out.
+    expect(after.gate.leftUnclaimed()).toEqual([expect.objectContaining({ request: expect.objectContaining({ resolvedAt: clock - 50_000 }) })]);
+    clock += 10_000;
+    void after.gate.request(ask());
+    await eventually(() => rows().length === 2, 2_000, "a new question");
+  });
+
+  test("one its call was waiting for, and one /reset or a deleted chat took, are nobody's after a restart", async () => {
+    let clock = 1_000_000;
+    const before = gate({ now: () => clock, timeoutMs: 60_000 });
+    const waited = before.gate.request(ask());
+    await asked(before.notices);
+    before.gate.resolve(before.notices[0]!.request.id, "allow-once", "ana");
+    await waited;
+    await leftOpen(before.gate, { params: { command: ["reboot"] } });
+    before.gate.resolve(rows().at(-1)!.id, "allow-once", "ana");
+    // Past its window, and forgotten by this process as the next one is kept: still owed to its agent till the reset.
+    clock += 60_000;
+    await leftOpen(before.gate, { chatId: "chat-2" });
+    before.gate.resolve(rows().at(-1)!.id, "allow-once", "ana");
+    // And one whose row cannot be read stands in the way of nothing.
+    await leftOpen(before.gate, { params: { command: ["halt"] } });
+    before.gate.resolve(rows().at(-1)!.id, "allow-once", "ana");
+    db.prepare("UPDATE approvals SET extras_json = '{' WHERE id = ?").run(rows().at(-1)!.id);
+    expect(before.gate.expireAll("nouva", { gatewayId: "telegram:nouva", chatId: "chat-1" })).toBe(0);
+    before.gate.shutDown();
+    expect(gate().gate.leftUnclaimed().map(({ request }) => request.chatId)).toEqual(["chat-2"]);
+    expect(before.gate.expireAll("nouva")).toBe(0);
+    expect(gate().gate.leftUnclaimed()).toEqual([]);
   });
 });

@@ -34,13 +34,13 @@ const press = (data: string, overrides: Partial<ButtonPress> = {}): ButtonPress 
 const stopped = envelope({ id: "h1", gatewayId: "telegram:main", chatId: "814", chatType: "group", senderIsBot: true, fromAgent: "nox", text: "nouva: done, what next?" });
 const failed = { id: "turn_1", agentId: "nox", gatewayId: "telegram:second", chatId: "814", prompt: "nox: restart the cache", reply: "The model refused the request. What I did so far is kept.", status: "failed" } as TurnRecord;
 
-function owner(overrides: { mayAsk?: boolean; agents?: string[] } = {}) {
+function owner(overrides: { mayAsk?: boolean; agents?: string[]; turn?: Partial<TurnRecord> } = {}) {
   const back: MessageEnvelope[] = [];
   const ctx = { waysOn: new WaysOn(), returned: new WeakMap<MessageEnvelope, string>(), handed: new WeakMap<MessageEnvelope, HandedOver>(), requeue: (one: MessageEnvelope) => void back.push(one) };
   const live = overrides.agents ?? ["nouva", "nox"];
   const presses = wayOnPresses({
     ctx,
-    turns: { get: (id) => (id === failed.id ? failed : null) },
+    turns: { get: (id) => (id === failed.id ? { ...failed, ...overrides.turn } : null) },
     agent: (id) => (live.includes(id) ? agentOf(id, id === "nouva" ? "Nouva" : id) : undefined),
     mayAsk: () => overrides.mayAsk ?? true,
     ownGateway: (agentId) => (agentId === "nouva" ? "telegram:main" : "telegram:second"),
@@ -79,7 +79,7 @@ describe("Continue under a chain that reached its budget", () => {
     const answer = await presses.press(press(button.data, { gatewayId: "telegram:main" }));
     expect(back).toEqual([stopped]);
     expect(ctx.returned.get(stopped)).toBe("nouva");
-    expect(ctx.handed.get(stopped)).toEqual({ from: "nox", hops: 1, since: 5_000 });
+    expect(ctx.handed.get(stopped)).toEqual({ from: "nox", hops: 1 });
     expect(answer.notice).toBe("Carrying on.");
     expect(answer.settled).toBe("(nox and I have gone back and forth 5 times.)\n\nContinued by Gading.");
 
@@ -125,6 +125,13 @@ describe("Hand to under handed-over work that ended early", () => {
     expect((await presses.press(press(data))).notice).toContain("not waiting any more");
     expect(ctx.waysOn.waits(failed.id)).toBe(false);
     expect(back).toHaveLength(1);
+  });
+
+  test("with the message its question answered over the words: the agent handed it was not there when it was said", async () => {
+    const { ctx, back, presses } = owner({ turn: { prompt: "the second one", quoted: [{ id: "q1", name: "Nox", text: "Which cache,\nthe first or the second?" }] } });
+    ctx.waysOn.offer(failed.id);
+    await presses.press(press(handToButtons(failed.id, [{ id: "nouva", name: "Nouva" }])[0]!.data));
+    expect(back[0]!.text).toBe(handedOnText("nox", "> [Nox]: Which cache,\n> the first or the second?\n\nthe second one"));
   });
 
   test("not under a turn whose line never offered it, from another chat, to an agent gone, or from somebody who may not", async () => {
@@ -251,9 +258,10 @@ describe("Continue under a person's own turn that ended early", () => {
     expect(await unknown.presses.press(press("go-on:turn_nobody"))).toEqual({ notice: "That is not waiting any more." });
   });
 
-  test("a connection that is gone is said, with the word that still works", async () => {
+  test("a connection that is gone is said, with the word that still works, which in a room takes a tag", async () => {
     const { presses, button } = own({ resumes: false });
-    expect(await presses.press(press(button.data))).toEqual({ notice: `I could not pick that up from here. Say "continue" instead.` });
+    expect(await presses.press({ ...press(button.data), chatType: "dm" })).toEqual({ notice: `I could not pick that up from here: say "continue" instead.` });
+    expect(await presses.press({ ...press(button.data), chatType: "group" })).toEqual({ notice: `I could not pick that up from here: tag me with "continue" instead.` });
   });
 
   test("handed-over work pressed through this button is held to this rule: the room's own is not asked", async () => {
@@ -504,7 +512,8 @@ describe("in a room, through the pipeline", () => {
     const h = await endedWithWork();
     const at = lineWith(h.second, "go-on:");
     const line = h.second.sent[at]!;
-    expect(line.text).toContain(`What I did so far is kept: say "continue" and I will pick up from there.`);
+    // A message in a room that tags nobody is another agent's to answer.
+    expect(line.text).toContain(`What I did so far is kept: tag me with "continue" and I will pick up from there.`);
     // Their own question: nobody else's to hand on.
     expect(line.text).not.toContain("hand it on");
     expect(line.buttons!.map((button) => button.label)).toEqual(["Continue"]);
@@ -539,7 +548,7 @@ describe("in a room, through the pipeline", () => {
   test("a turn the daemon will try again by itself, and one a restart cut off, carry no such button: each has its own way on", async () => {
     const tried = await endedWithWork(true, "group", "down");
     const promise = tried.second.sent.at(-1)!;
-    expect(promise.text).toContain("I'll try again in a few minutes");
+    expect(promise.text).toEndWith(`I'll try again in a few minutes, or tag me with "continue".`);
     expect(promise.buttons).toBeUndefined();
 
     const cut = await endedWithWork(true, "group", "restart");
@@ -550,7 +559,7 @@ describe("in a room, through the pipeline", () => {
 
   test("on a connection with no buttons, and in a one-to-one chat, the line says the same in words and carries none", async () => {
     const plain = await endedWithWork(false);
-    expect(plain.second.sent.at(-1)!.text).toContain(`say "continue"`);
+    expect(plain.second.sent.at(-1)!.text).toContain(`tag me with "continue"`);
     expect(plain.second.sent.at(-1)!.buttons).toBeUndefined();
     const alone = await endedWithWork(true, "dm");
     expect(alone.second.sent.at(-1)!.text).toContain(`say "continue"`);

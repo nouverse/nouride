@@ -41,7 +41,7 @@ nouride cron add --name <nama> \
 | `--command <shell>` | jalankan satu baris shell, tanpa panggilan model |
 | `--script <file> --about <kata-kata>` | jalankan skrip yang disimpan job itu (0.8.44): teks file-nya, dan satu baris tentang apa yang ia kerjakan. Tanpa panggilan model. `--run <program>` menyebut dijalankan dengan apa (`sh` kalau gak disebut, `python3`, `bun`), `--secrets <nama,nama>` secret milik agent yang diberikan kepadanya. [Apa yang ia baca dan cetak](/id/docs/manual/schedule/#skrip) |
 | `--then agent` | …lalu bangunkan agent dengan apa yang dicetaknya. Run yang tidak mencetak apa pun tidak membangunkan siapa pun dan tidak mengirim apa pun |
-| `--mission <goal>` | jalankan setiap kali sebagai mission; `--check <perintah>` untuk satu cek, `--no-review` tanpa reviewer |
+| `--mission <goal>` | jalankan setiap kali sebagai mission; `--check <perintah>` untuk satu cek, `--no-review` di sampingnya untuk tanpa reviewer |
 | `--steps <file.json>` | beberapa hal di atas dengan urutan tetap, dibaca dari file: [daftarnya, dalam JSON](/id/docs/manual/schedule/#dari-cli) |
 | `--session` | `fresh` (default, tanpa riwayat), `isolated` (thread-nya sendiri), `chat` (percakapan chat tujuan) |
 | `--once` | mengabari sekali, lalu mematikan dirinya (di dashboard sejak 0.8.35; di sini sejak 0.8.44) |

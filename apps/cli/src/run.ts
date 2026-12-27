@@ -20,7 +20,7 @@
 
 import type { AckResponse, Client } from "@nouride/cli-kit";
 import { configureLogger, isLogLevel } from "@nouride/shared";
-import { connectTo, dispatchedArgv, hasFlag, DIM, emit, GREEN, jsonOutput, plain, RESET, say, setJsonOutput, usageError, usageLines, usage, usageFor, lookAtHealth, waitBack } from "@nouride/cli-kit";
+import { connectTo, dispatchedArgv, hasFlag, helpAsked, DIM, emit, GREEN, jsonOutput, plain, RESET, say, setJsonOutput, usageError, usageLines, usage, usageFor, lookAtHealth, waitBack } from "@nouride/cli-kit";
 import type { Install } from "./install.ts";
 import { meantCommand, refuseUnread } from "./grammar.ts";
 
@@ -30,6 +30,7 @@ import { acp } from "./commands/acp.ts";
 import { approvals } from "./commands/approvals.ts";
 import { audit } from "./commands/audit.ts";
 import { chat } from "./commands/chat.ts";
+import { asksTheDaemon, configKeys } from "./commands/config-keys.ts";
 import { toolBudget } from "./commands/tool-budget.ts";
 import { turnBudget } from "./commands/turn-budget.ts";
 import { artifact } from "./commands/artifact.ts";
@@ -81,14 +82,11 @@ export async function runCli(install: Install): Promise<void> {
     configureLogger({ stream: "stderr", level: isLogLevel(level) ? level : "warn" });
   }
 
-  // `nouride <command> --help` answers from the help text instead of running the command with a flag
-  // it does not read. See `usageFor`.
-  if (command && hasFlag(args, "--help", "-h")) {
-    const lines = usageFor(command);
-    if (lines) {
-      emit({ help: plain(lines) });
-      return say(lines);
-    }
+  // `nouride <command> --help` answers from the help text instead of running the command with a flag it does not read.
+  const help = helpAsked(argv);
+  if (help) {
+    emit({ help: plain(help) });
+    return say(help);
   }
   if (jsonOutput() && streams(command, args)) {
     usageError(`--json is not available for \`nouride ${command}${command === "logs" || command === "events" ? " -f" : ""}\`: it keeps the terminal rather than answering once.`);
@@ -228,7 +226,7 @@ export async function runCli(install: Install): Promise<void> {
     case "events":
       return await events(await connect(), args);
     case "config":
-      return await install.config(args);
+      return asksTheDaemon(args[0]) ? await configKeys(await connect(), args) : await install.config(args);
     case "tool-budget":
       return await toolBudget(await connect(), args);
     case "turn-budget":

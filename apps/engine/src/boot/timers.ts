@@ -20,6 +20,7 @@ import type { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { askThroughCli } from "@/modules/external-agents/helper-provider.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
+import { ConversationPinStore } from "@/modules/sessions/conversation-pins.store.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
 import { LAUNCHD_LOG_FILE } from "@/service/unit.ts";
@@ -119,6 +120,7 @@ export function startUpkeep(
     config, attachments: stores.attachments, attachmentIndex: stores.attachmentIndex, usage, sessions: stores.sessions, turns,
     chatEvents: stores.chatEvents, roomMessages: stores.roomMessages, jobs: stores.jobs, spill: stores.spill, uploads: stores.uploads,
     audit: stores.audit, approvals, logs: stores.logStore, cron, drafts: stores.drafts, inbox: stores.durable.inbox, missions: input.missions,
+    conversationPins: new ConversationPinStore(db),
     memoryChanges: new MemoryStateStore(db),
     notes: stores.notes,
     skillReview: input.skillReview,

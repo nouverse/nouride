@@ -136,35 +136,78 @@ describe("KeyedQueue backpressure", () => {
     expect(handled).toEqual([1, 3, 4]);
   });
 
-  test("drops an item that waited past the timeout instead of running it", async () => {
-    const dropped: DropReason[] = [];
+  /** A queue with a slot for one item, timed by hand; an item in `holds` runs until it is let go. */
+  function timed(holds: number[], options: { ceiling?: number } = {}) {
+    const dropped: { n: number; reason: DropReason }[] = [];
+    const handled: number[] = [];
+    const letGo = new Map<number, () => void>();
+    const gates = new Map(holds.map((n) => [n, new Promise<void>((resolve) => letGo.set(n, resolve))]));
     let now = 1000;
-    let release = () => {};
-    const gate = new Promise<void>((r) => {
-      release = r;
-    });
-
     const queue = new KeyedQueue<Job>({
       key: (j) => j.chat,
       queueTimeoutMs: 500,
+      maxConcurrentTotal: options.ceiling ?? 0,
       now: () => now,
       handler: async (j) => {
-        if (j.n === 1) await gate;
+        handled.push(j.n);
+        await gates.get(j.n);
       },
-      onDropped: (_job, reason) => dropped.push(reason),
+      onDropped: (job, reason) => dropped.push({ n: job.n, reason }),
     });
+    return { queue, dropped, handled, letGo: (n: number) => letGo.get(n)!(), pass: (ms: number) => void (now += ms) };
+  }
 
+  test("drops an item that waited past the timeout for a slot under the ceiling, instead of running it", async () => {
+    const { queue, dropped, handled, letGo, pass } = timed([1], { ceiling: 1 });
+    queue.push({ chat: "a", n: 1 });
+    await tick();
+    queue.push({ chat: "b", n: 2 });
+    pass(400);
+    queue.push({ chat: "c", n: 3 });
+    pass(200);
+    letGo(1);
+    await queue.idle();
+
+    // The second waited 600 for the one slot, the third 200.
+    expect(dropped).toEqual([{ n: 2, reason: "timeout" }]);
+    expect(handled).toEqual([1, 3]);
+  });
+
+  test("runs what waited behind its own key's work, however long that work took", async () => {
+    const { queue, dropped, handled, letGo, pass } = timed([1, 2]);
     queue.push({ chat: "a", n: 1 });
     await tick();
     queue.push({ chat: "a", n: 2 });
-
-    // Two minutes pass while the first item is still in flight — answering the queued
-    // message now would be answering a conversation that has moved on.
-    now += 600;
-    release();
+    queue.push({ chat: "a", n: 3 });
+    pass(60_000);
+    letGo(1);
+    await tick();
+    pass(60_000);
+    letGo(2);
     await queue.idle();
 
-    expect(dropped).toEqual(["timeout"]);
+    expect(handled).toEqual([1, 2, 3]);
+    expect(dropped).toEqual([]);
+  });
+
+  test("times a wait for a slot from when its own key was free, not from when the item came", async () => {
+    for (const [held, runs] of [[400, true], [600, false]] as const) {
+      const { queue, dropped, handled, letGo, pass } = timed([1, 2], { ceiling: 1 });
+      queue.push({ chat: "a", n: 1 });
+      await tick();
+      queue.push({ chat: "b", n: 2 });
+      pass(1);
+      queue.push({ chat: "a", n: 3 });
+      pass(450);
+      letGo(1);
+      await tick();
+      // The other chat's item came first and takes the slot; from here the third waits for that slot alone.
+      expect(handled).toEqual([1, 2]);
+      pass(held);
+      letGo(2);
+      await queue.idle();
+      expect({ held, handled, dropped }).toEqual({ held, handled: runs ? [1, 2, 3] : [1, 2], dropped: runs ? [] : [{ n: 3, reason: "timeout" }] });
+    }
   });
 });
 
@@ -606,6 +649,51 @@ describe("find", () => {
   });
 });
 
+/** One that was here before what waits now, and comes back: a message a turn at work was handed and never read. */
+describe("one that comes back", () => {
+  /** Each item's chat and number as it ran, the first held until `release`. */
+  function held(options: { maxConcurrentTotal?: number; now?: () => number } = {}) {
+    let release: () => void = () => {};
+    const ran: string[] = [];
+    const queue = new KeyedQueue<Job>({
+      key: (j) => j.chat,
+      ...options,
+      handler: async (j) => {
+        if (j.n === 0) await new Promise<void>((resolve) => (release = resolve));
+        ran.push(`${j.chat}${j.n}`);
+      },
+    });
+    return { queue, ran, release: () => release(), back: (chat: string, n: number) => queue.push({ chat, n }, (waiting) => waiting.n > n) };
+  }
+
+  test("goes in ahead of the first that came after it, and last where none did", async () => {
+    const h = held();
+    h.queue.push({ chat: "a", n: 0 });
+    await tick();
+    for (const n of [2, 4, 6]) h.queue.push({ chat: "a", n });
+    for (const n of [3, 7, 1]) h.back("a", n);
+    h.release();
+    await h.queue.idle();
+    expect(h.ran).toEqual(["a0", "a1", "a2", "a3", "a4", "a6", "a7"]);
+  });
+
+  test("leaves its key where it stood among those that wait for a slot", async () => {
+    let now = 0;
+    const h = held({ maxConcurrentTotal: 1, now: () => now });
+    h.queue.push({ chat: "x", n: 0 });
+    await tick();
+    for (const [at, chat] of [[1, "a"], [2, "b"]] as const) {
+      now = at;
+      h.queue.push({ chat, n: 5 });
+    }
+    now = 3;
+    h.back("a", 1);
+    h.release();
+    await h.queue.idle();
+    expect(h.ran).toEqual(["x0", "a1", "a5", "b5"]);
+  });
+});
+
 describe("a share of the ceiling", () => {
   /** Handlers that each wait to be let go, by their item's chat and number, and the order they began in. */
   function gated() {
@@ -667,5 +755,61 @@ describe("a share of the ceiling", () => {
     expect(work.began.at(-1)).toBe("home#4");
     work.let("home#4");
     await queue.idle();
+  });
+});
+
+describe("work that holds no slot under the ceiling", () => {
+  /** Handlers that each wait to be let go, by their item's chat and number, and the order they began in. */
+  function gated() {
+    const waiting = new Map<string, () => void>();
+    const began: string[] = [];
+    const handler = async (j: Job) => {
+      began.push(`${j.chat}#${j.n}`);
+      await new Promise<void>((resolve) => waiting.set(`${j.chat}#${j.n}`, resolve));
+    };
+    return { began, let: (id: string) => waiting.get(id)?.(), handler };
+  }
+
+  test("runs past it, one at a time in its own key, and every slot is still everyone else's", async () => {
+    const work = gated();
+    const queue = new KeyedQueue<Job>({ key: (j) => j.chat, maxConcurrentTotal: 2, beside: (j) => j.chat.startsWith("m"), handler: work.handler });
+    for (const [chat, n] of [["m1", 1], ["m2", 1], ["m3", 1], ["m1", 2], ["home", 1], ["work", 1], ["late", 1]] as const) queue.push({ chat, n });
+    await tick();
+    // Three of them at work and both slots free for the rest, whose third waits for one of the two.
+    expect(work.began).toEqual(["m1#1", "m2#1", "m3#1", "home#1", "work#1"]);
+    expect(queue.stats()).toMatchObject({ running: 5, waiting: 2 });
+    // One of them ended frees no slot; its key's next goes on, though the ceiling is reached.
+    work.let("m1#1");
+    await tick();
+    expect(work.began.slice(5)).toEqual(["m1#2"]);
+    work.let("home#1");
+    await tick();
+    expect(work.began.slice(6)).toEqual(["late#1"]);
+    // And it is work all the same: nothing is idle while one of them runs.
+    let idle = false;
+    void queue.idle().then(() => (idle = true));
+    for (const id of ["work#1", "late#1", "m2#1", "m3#1"]) work.let(id);
+    await tick();
+    expect(idle).toBe(false);
+    work.let("m1#2");
+    await queue.idle();
+    expect(queue.stats()).toMatchObject({ running: 0, waiting: 0 });
+  });
+
+  test("never waits past a longest wait for a slot, as it waits for none", async () => {
+    let now = 0;
+    const dropped: string[] = [];
+    const work = gated();
+    const queue = new KeyedQueue<Job>({ key: (j) => j.chat, maxConcurrentTotal: 1, queueTimeoutMs: 100, now: () => now, beside: (j) => j.chat.startsWith("m"), handler: work.handler, onDropped: (j, reason) => void dropped.push(`${j.chat} ${reason}`) });
+    queue.push({ chat: "home", n: 1 });
+    queue.push({ chat: "m1", n: 1 });
+    queue.push({ chat: "m1", n: 2 });
+    now = 5_000;
+    work.let("m1#1");
+    await tick();
+    expect(work.began).toEqual(["home#1", "m1#1", "m1#2"]);
+    for (const id of ["m1#2", "home#1"]) work.let(id);
+    await queue.idle();
+    expect(dropped).toEqual([]);
   });
 });

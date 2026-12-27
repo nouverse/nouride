@@ -34,7 +34,7 @@ class FakeRequest {
     const sub = query.get("sub") ?? "";
     sent.push({ url: this.url, name, replace: query.get("replace") === "1", sub });
     this.status = answers[sub ? `${sub}/${name}` : name]?.shift() ?? 201;
-    const said: Record<number, unknown> = { 422: { plain: "This looks like a credential. Keep it in the secret store.", reason: "credential" }, 409: { plain: "already there", reason: "exists" }, 503: { plain: "Nouride's helper on this server is older than Nouride itself.", reason: "write" } };
+    const said: Record<number, unknown> = { 422: { plain: "This looks like a credential. Keep it in the secret store.", reason: "credential" }, 409: { plain: "already there", reason: "exists" }, 424: { plain: "Nouride's helper on this server is older than Nouride itself.", reason: "write" } };
     this.responseText = JSON.stringify(said[this.status] ?? { ok: true });
     setTimeout(() => {
       this.upload.onprogress?.({ lengthComputable: true, loaded: 5, total: 5 });
@@ -215,7 +215,7 @@ test("a folder dropped lands whole: each file with the folders it was in, one ro
 test("an answer that is every file's stops the folder there: said once on its row, and no file after it is sent", async () => {
   fake();
   // The first file lands; the second is told what every one after it would be told.
-  answers = { "proj/readme.md": [503] };
+  answers = { "proj/readme.md": [424] };
   answer({ "/system/files?path=workspace/shared": { status: 200, body: SHARED }, "/system/files?path=workspace/shared/proj": MISSING });
   const seen = { rows: [] as unknown[], folder: "" };
   await renderPage("/files?path=workspace/shared", async (host) => {

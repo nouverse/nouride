@@ -6,7 +6,7 @@
  */
 
 import { ConfigError, createLogger, GROUP_CONTEXT_MAX, maxBackgroundRefusal, modelGuardRefusal, type GlobalConfig, toolIterationsRefusal, turnSecondsRefusal, parseQuietHours } from "@nouride/shared";
-import { boundsOf, CONFIG_ENUMS, UNSET_NUMBERS } from "@/modules/config/schema.ts";
+import { boundsOf, boundsText, CONFIG_ENUMS, UNSET_NUMBERS, withinBounds } from "@/modules/config/schema.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { isIP, isWritableDir, statFile } from "@nouride/runtime";
 import { isSearchKind, SEARCH_KINDS } from "@/modules/tools/builtins/search-backends.ts";
@@ -448,15 +448,8 @@ function numberProblems(config: GlobalConfig): string[] {
       const value = live[key];
       if (typeof fallback !== "number" && !(UNSET_NUMBERS.has(tomlPath) && value !== undefined)) continue;
       const bounds = boundsOf(tomlPath);
-      const fits =
-        typeof value === "number" &&
-        Number.isFinite(value) &&
-        value >= bounds.min &&
-        (bounds.max === undefined || value <= bounds.max) &&
-        (!bounds.integer || Number.isInteger(value));
-      if (fits) continue;
-      const range = `${bounds.integer ? "a whole number" : "a number"} from ${bounds.min}${bounds.max === undefined ? " up" : ` to ${bounds.max}`}`;
-      problems.push(`${asWritten(tomlPath)} = ${JSON.stringify(value)} is not ${range}`);
+      if (withinBounds(value, bounds)) continue;
+      problems.push(`${asWritten(tomlPath)} = ${JSON.stringify(value)} is not ${boundsText(bounds)}`);
     }
   };
   walk(DEFAULT_CONFIG as unknown as Record<string, unknown>, config as unknown as Record<string, unknown>, "");

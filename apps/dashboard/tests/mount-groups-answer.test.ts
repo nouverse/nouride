@@ -1,6 +1,6 @@
 /**
- * Who answers a message that tags nobody in a room, picked on the Groups page (`groups/components/WhoAnswers.tsx`).
- * Through the whole app.
+ * Who answers a message that tags nobody in a room, picked on the Groups page
+ * (`commons/components/chat/WhoAnswers.tsx`). Through the whole app.
  *
  * It is the room's own setting, the one `/mention` writes from the chat. Before, the only way to give a topic to one
  * agent was a line in a file under every bot's connection, and a person who typed `/mention@TheirBot` in the group was

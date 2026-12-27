@@ -4,7 +4,7 @@
  */
 
 import { useState } from "react";
-import { Check, Circle, CircleDot, Minus } from "lucide-react";
+import { Check, Circle, CircleDot, CirclePause, CircleX, Minus } from "lucide-react";
 import type { NotesPlan, NotesPlanStep } from "@nouride/wire";
 
 const MARK: Record<NotesPlanStep["state"], { icon: typeof Check; tone: string; said: string }> = {
@@ -14,21 +14,29 @@ const MARK: Record<NotesPlanStep["state"], { icon: typeof Check; tone: string; s
   skipped: { icon: Minus, tone: "text-base-content/65", said: "skipped" },
 };
 
+/** The step it was on, where the mission no longer works on it (`haltedAt`): not marked as being worked on. */
+const HALTED = {
+  paused: { icon: CirclePause, tone: "text-warning", said: "paused here", row: "bg-warning/[0.06] ring-1 ring-warning/25" },
+  ended: { icon: CircleX, tone: "text-error", said: "ended here", row: "bg-error/[0.06] ring-1 ring-error/25" },
+} as const;
+
 /** How many steps show before "Show all": a checklist of thirty pushed the turns, and on a phone everything, off the page. */
 const STEPS_SHOWN = 5;
+/** A list up to this long is shown whole: a press to see two more lines is worth less than the two lines. */
+const WHOLE = 8;
 
 /**
  * Which steps show while the list is folded: the one at work with two on either side, so "how far is it" is answered
  * without opening it; with none at work, the first few. `from` is the first one's place in the whole list.
  */
 export function stepsShown(steps: readonly NotesPlanStep[], open: boolean): { from: number; steps: readonly NotesPlanStep[] } {
-  if (open || steps.length <= STEPS_SHOWN) return { from: 0, steps };
+  if (open || steps.length <= WHOLE) return { from: 0, steps };
   const active = steps.findIndex((step) => step.state === "active");
   const from = active < 0 ? 0 : Math.min(Math.max(0, active - 2), steps.length - STEPS_SHOWN);
   return { from, steps: steps.slice(from, from + STEPS_SHOWN) };
 }
 
-export function Checklist({ plan }: { plan: NotesPlan | null }) {
+export function Checklist({ plan, halted }: { plan: NotesPlan | null; halted?: keyof typeof HALTED | undefined }) {
   const [open, setOpen] = useState(false);
   if (!plan || plan.steps.length === 0) {
     return <p className="text-sm text-base-content/65">No checklist yet. Writing one is the first thing a mission does.</p>;
@@ -39,12 +47,14 @@ export function Checklist({ plan }: { plan: NotesPlan | null }) {
       <ol className="space-y-1">
         {shown.steps.map((step, at) => {
           const index = shown.from + at;
-          const mark = MARK[step.state] ?? MARK.pending;
+          const working = step.state === "active";
+          const stopped = working && halted ? HALTED[halted] : null;
+          const mark = stopped ?? MARK[step.state] ?? MARK.pending;
           const Icon = mark.icon;
           return (
             <li
               key={`${index}-${step.text}`}
-              className={`flex gap-3 rounded-xl px-2.5 py-2 ${step.state === "active" ? "bg-primary/[0.06] ring-1 ring-primary/20" : ""}`}
+              className={`flex gap-3 rounded-xl px-2.5 py-2 ${stopped ? stopped.row : working ? "bg-primary/[0.06] ring-1 ring-primary/20" : ""}`}
             >
               <span className={`mt-0.5 shrink-0 ${mark.tone}`}>
                 <Icon size={15} aria-hidden="true" />
@@ -62,7 +72,7 @@ export function Checklist({ plan }: { plan: NotesPlan | null }) {
           );
         })}
       </ol>
-      {plan.steps.length > STEPS_SHOWN ? (
+      {plan.steps.length > WHOLE ? (
         <button type="button" className="btn btn-ghost btn-sm min-h-11 w-full rounded-xl border border-dashed border-base-content/15 sm:min-h-8" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
           {open ? "Show less" : `Show all ${plan.steps.length} steps`}
         </button>

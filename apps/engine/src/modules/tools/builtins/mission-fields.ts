@@ -1,11 +1,11 @@
 /**
  * The `mission` tool's fields as a model reads them (`mission.ts`): what starts a mission, a model and an effort for it
- * alone, and a chat's own (a draft's brief, its limits, the files it is given, the one it starts after). Apart from
+ * alone, and a chat's own (a draft's brief, its limits, the files a draft or a note is given, the one it starts after). Apart from
  * the tool so the tables are read as one list: each description is words sent with every request of every agent that
  * holds the tool, and is counted (`tests/contracts/tool-schema-budget.test.ts`).
  */
 
-import { LLM_EFFORTS, MISSION_TITLE_MAX } from "@nouride/shared";
+import { LLM_EFFORTS, MISSION_LIMIT_BOUNDS, MISSION_TITLE_MAX } from "@nouride/shared";
 import { LIMIT_FIELDS } from "@/modules/missions/start.ts";
 
 /**
@@ -36,8 +36,7 @@ export const START_FIELDS = {
       "Prove what the work leaves (the file holds what it should, or in a repository a commit on its branch), never outside state that can change, such as \"the PR is open\".",
   },
   review: { type: "string", description: "What a fresh reviewer should verify, in English. Default: the goal." },
-  no_review: { type: "boolean", description: "No reviewer: the person following the work in this chat accepts it (`accept`), or the checks are the whole answer." },
-  accept: { type: "boolean", description: "The person accepts after the checks pass: the sign-off when they follow the work in this chat." },
+  no_review: { type: "boolean", description: "No reviewer: the checks alone, for the person following the work in this chat. Never without `checks`." },
   agent: { type: "string", description: "Another agent to do it." },
   workdir: { type: "string", description: "Absolute path of an existing folder. Code in a git repository gets a worktree on its own branch; a person's documents are worked on where they are. Never make a repository for a mission." },
   branch: { type: "string", description: "Its worktree's new branch: code in a git `workdir` only. Default: mission/<id>." },
@@ -45,18 +44,20 @@ export const START_FIELDS = {
 } as const;
 
 /**
- * What a brief is, as the model reads it in both tools. That the person is sent it is said, so an agent neither pastes
- * it into the chat as well nor keeps it in a file of its own, whose path was all the person then saw of it.
+ * What a brief is, as the model reads it in both tools. That the person has it is said, so an agent neither pastes it
+ * into the chat as well nor keeps it in a file of its own, whose path was all the person then saw of it. How they have
+ * it, on the mission's page or as a file, is the answer's to say: it differs from one chat to another.
  */
-export const BRIEF_IS = "brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice";
+export const BRIEF_IS = "brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, opened by the person from its notice";
 
-/** A chat's own fields (0.8.11): a draft's brief, its own limits, and `edit`'s id. */
+/** A chat's own fields (0.8.11): a draft's brief, that brief told to its person, its own limits, and `edit`'s id. */
 export const CHAT_FIELDS = {
-  brief: { type: "string", description: `start, edit: the mission's ${BRIEF_IS}. Change it with \`edit\`, which sends it again, not with your file tools.` },
-  [LIMIT_FIELDS.hours]: { type: "number", description: "A draft's own limit in hours of work, 0.25 to 168. Left out: the setting." },
-  [LIMIT_FIELDS.turns]: { type: "number", description: "Its own limit in turns, 1 to 1000. Left out: the setting." },
+  brief: { type: "string", description: `start, edit: the mission's ${BRIEF_IS}. Change it with \`edit\`, never your file tools.` },
+  summary: { type: "string", description: "start, edit: the brief told to the person, two to four sentences in their language: what they get, what it takes. The notice says it; give it again with a new goal or brief." },
+  [LIMIT_FIELDS.hours]: { type: "number", description: `A draft's own limit in hours of work, ${MISSION_LIMIT_BOUNDS.hours.min} to ${MISSION_LIMIT_BOUNDS.hours.max}. Left out: the setting.` },
+  [LIMIT_FIELDS.turns]: { type: "number", description: `Its limit in turns, ${MISSION_LIMIT_BOUNDS.turns.min} to ${MISSION_LIMIT_BOUNDS.turns.max}. Left out: the setting.` },
   [LIMIT_FIELDS.tokens]: { type: "number", description: "Its own limit in tokens, written whole: 250000000 is 250 million. Left out: the setting." },
-  attachments: { type: "array", items: { type: "string" }, description: "Refs of this chat's files (`attachment_read`) to give a draft, kept in its folder and named in its brief." },
+  attachments: { type: "array", items: { type: "string" }, description: "start, edit, tell, answer: files that go with it, each by its ref in this chat (`attachment_read`) or by a path you can read; with tell and answer a folder too. A file is copied into the mission's folder, a folder is only named." },
   after: { type: "string", description: "Id of a mission a draft starts after, queued until that one is done. \"\" in edit: none." },
   id: { type: "string", description: "Every action but start and list: the mission's id (its short id works)." },
 } as const;

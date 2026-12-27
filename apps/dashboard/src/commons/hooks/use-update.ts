@@ -20,6 +20,7 @@
 
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
+import { useMe } from "@/commons/lib/session";
 import type { UpdateStatus } from "@nouride/wire";
 
 export const UPDATE_QUERY_KEY = ["update"] as const;
@@ -96,4 +97,15 @@ export function editionLabel(edition: string): string {
   if (edition === "router") return "Router";
   if (edition === "pro") return "Pro";
   return edition;
+}
+
+/**
+ * The edition beside a version, wherever a page says what its reader has: Community while Pro is off here, though the
+ * build is Pro's still, as the License page says. Null where the daemon does not know its own. The Update page names
+ * the build itself, which is what its updates are made for.
+ */
+export function useEditionHere(edition: string | undefined): string | null {
+  const off = useMe().data?.proOff !== undefined;
+  if (!edition || edition === "unknown") return null;
+  return editionLabel(off ? "basic" : edition);
 }

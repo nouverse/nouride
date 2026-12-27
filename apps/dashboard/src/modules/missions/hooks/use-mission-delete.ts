@@ -1,6 +1,7 @@
 /**
- * An ended mission deleted (0.8.13), then the list: the page it was on is gone with it. The caller reads a refusal's
- * sentence itself — the daemon's 409 names work nobody committed in its folder, which a second, forced ask may lose.
+ * An ended mission deleted (0.8.13), then the list: the page it was on is gone with it, or the panel it stood in
+ * (`onGone`). The caller reads a refusal's sentence itself — the daemon's 409 names work nobody committed in its folder,
+ * which a second, forced ask may lose.
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/commons/lib/api";
 import { useToast } from "@/commons/components/ui/toast";
 
-export function useMissionDelete(id: string) {
+export function useMissionDelete(id: string, onGone?: () => void) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -17,7 +18,8 @@ export function useMissionDelete(id: string) {
     onSuccess: async () => {
       toast.success("Mission deleted");
       await queryClient.invalidateQueries({ queryKey: ["missions"] });
-      await navigate({ to: "/missions" });
+      if (onGone) onGone();
+      else await navigate({ to: "/missions" });
     },
   });
 }

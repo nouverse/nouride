@@ -11,8 +11,23 @@ describe("how a mission reaches its person, as its page says it", () => {
     const h = await missionsHarness();
     const page = h.turn(await h.start())!.text;
     expect(page).toContain(
-      '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. It reaches them at once and the mission waits for the answer.',
+      '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission.',
     );
+    expect(page).toContain(" It reaches them at once and the mission waits for the answer.");
+  });
+
+  test("a question's first line is the question: a card and a notice show that line alone", async () => {
+    const h = await missionsHarness();
+    const page = h.turn(await h.start())!.text;
+    expect(page).toContain("Its first line is the question itself, clear on its own: a notice and a list show no more of it. What they need to know to answer goes under it, after an empty line.");
+  });
+});
+
+describe("how a mission ends, as its page says it", () => {
+  test("its checklist is marked before it says it is done, which ends its turn at once, and stays on its page", async () => {
+    const h = await missionsHarness();
+    const page = h.turn(await h.start())!.text;
+    expect(page).toContain('- When the goal is met, mark every step of the checklist done, or skipped with why, and leave it there: the person reads it beside the result. Then call `mission` with action "done": the result as `summary`,');
   });
 });
 

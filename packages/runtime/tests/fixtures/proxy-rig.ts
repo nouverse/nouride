@@ -78,7 +78,7 @@ export function startHelloServer() {
 }
 
 /** An HTTP server on `hostname`, answering with `answer`. */
-export function serveHttp(hostname: string, answer: (req: Request) => Response) {
+export function serveHttp(hostname: string, answer: (req: Request) => Response | Promise<Response>) {
   const server = Bun.serve({ port: 0, hostname, fetch: answer });
   return { port: server.port as number, stop: (force?: boolean) => server.stop(force) };
 }

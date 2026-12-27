@@ -195,11 +195,11 @@ describe("running out of time", () => {
     } as unknown as LLMProvider;
   }
 
-  async function runUntilDeadline(deadlineIn: number) {
+  async function runUntilDeadline(deadlineIn: number, turnMs = 100_000, ownMs?: number) {
     const seen: string[] = [];
     const agent = fakeAgent();
-    agent.config.llm = { provider: "test", model: "gpt-4", maxTokens: 128, temperature: 0.7 };
-    const result = await deadlineExecutor(100_000, () => {}).run({
+    agent.config.llm = { provider: "test", model: "gpt-4", maxTokens: 128, temperature: 0.7, ...(ownMs ? { maxTurnDurationMs: ownMs } : {}) };
+    const result = await deadlineExecutor(turnMs, () => {}).run({
       agent,
       provider: pollingProvider(seen),
       toolset: pollToolset(),
@@ -239,6 +239,14 @@ describe("running out of time", () => {
     expect(result.toolCalls).toBe(25);
     expect(seen[0]).toContain("Tool call limit reached");
     expect(result.wrappedUp).toBe("iteration cap");
+  });
+
+  test("what is kept back is a share of the agent's own time, where it has one", async () => {
+    // The daemon's hour keeps a minute back. Taken from an agent's own minute, that was all of it: a helper of its in
+    // the background was asked to wrap up right after its first call.
+    const { result } = await runUntilDeadline(60_000, 3_600_000, 60_000);
+    expect(result.wrappedUp).toBe("iteration cap");
+    expect(result.toolCalls).toBe(25);
   });
 
   /**

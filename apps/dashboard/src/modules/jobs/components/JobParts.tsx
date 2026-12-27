@@ -6,31 +6,35 @@
 import type { ReactNode } from "react";
 import { Check, Minus, Square, Terminal, X } from "lucide-react";
 import type { BackgroundJob } from "@nouride/wire";
-import { CatPortrait } from "@/commons/cat/CatPortrait";
+import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import type { AgentFace } from "@/commons/hooks/use-agent-face";
 import { cn } from "@/commons/lib/utils";
 import { doerOf, handedOver, stateOf, STATE_WORDS, type JobState } from "../lib/job";
 
 export type FaceOf = (agentId: string) => AgentFace;
 
-const FACE = "grid size-[2.625rem] shrink-0 place-items-center overflow-hidden rounded-[13px]";
+/** Where there is no face to show: the tile a face has in a row (`AgentAvatar`, `sm`). */
+const TILE = "grid size-10 place-items-center rounded-[12px]";
 
 /** The agent doing the work, on a tint of its own colour; for a command a terminal, since a program does it. Beside its name, so it adds no words. */
 export function JobFace({ job, faceOf }: { job: BackgroundJob; faceOf: FaceOf }) {
   const doer = doerOf(job);
-  if (doer === null) {
-    return (
-      <span aria-hidden="true" data-face="command" className={cn(FACE, "bg-base-200/75 text-base-content/65")}>
-        <Terminal size={18} />
-      </span>
-    );
-  }
-  const { look, name, tint } = faceOf(doer);
   return (
-    <span aria-hidden="true" data-face={doer} className={cn(FACE, "bg-base-content/[0.07] font-bold text-base-content/65")} style={tint ? { background: `color-mix(in oklab, ${tint} 24%, transparent)` } : undefined}>
-      {look ? <CatPortrait look={look} scale={1.25} label={name} /> : name.trim().charAt(0).toUpperCase() || "?"}
+    <span aria-hidden="true" data-face={doer ?? "command"} className="shrink-0">
+      {doer === null ? (
+        <span className={cn(TILE, "bg-base-200/75 text-base-content/65")}>
+          <Terminal size={18} />
+        </span>
+      ) : (
+        <DoerFace {...faceOf(doer)} />
+      )}
     </span>
   );
+}
+
+function DoerFace({ look, name, tint }: AgentFace) {
+  if (look) return <AgentAvatar look={look} name="" size="sm" tint={tint} />;
+  return <span className={cn(TILE, "bg-base-content/[0.07] font-bold text-base-content/65")}>{name.trim().charAt(0).toUpperCase() || "?"}</span>;
 }
 
 /** "Nix asked Nouva", "Nash ran a command": the names stand out, what is between them does not. */

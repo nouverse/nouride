@@ -1,0 +1,151 @@
+---
+/**
+ * The page for an address that leads nowhere: the pages it may have meant, the ways back, and the game.
+ *
+ * It is a page of the docs' own shell, for the search at its top, and it is written for a reader who wanted something
+ * else: what helps them comes first, and the game is under it. The host answers with it under any address, so what was
+ * asked for is read from the address itself, in the browser (`lost/nearest.mjs`).
+ */
+
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import lost from '@brand/mascot/states/13-lost.webp';
+import { lostCopy } from '../i18n/lost.mjs';
+import Game from './play/Game.astro';
+import LostPages from './LostPages.astro';
+
+interface Props {
+  locale: string;
+}
+
+const { locale } = Astro.props;
+const t = lostCopy(locale);
+---
+
+<StarlightPage
+  frontmatter={{
+    title: t.title,
+    description: t.description,
+    template: 'splash',
+    pagefind: false,
+    head: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' } }],
+  }}
+>
+  <div class="lost not-content">
+    <div class="says">
+      <p>{t.lead}</p>
+      <div data-near hidden>
+        <h2>{t.near}</h2>
+        <ul class="ways"></ul>
+      </div>
+      <h2>{t.start}</h2>
+      <ul class="ways">
+        {Object.entries(t.links).map(([to, label]) => <li><a href={`/${locale}/${to}`}>{label}</a></li>)}
+      </ul>
+      <p class="quiet">{t.search}</p>
+    </div>
+    <img src={lost.src} alt="" width={lost.width} height={lost.height} />
+  </div>
+  <h2 class="not-content game-title">{t.game}</h2>
+  <Game locale={locale} />
+  <LostPages />
+</StarlightPage>
+
+<script>
+  import { inLanguage, nearest } from '../lost/nearest.mjs';
+
+  const near = document.querySelector<HTMLElement>('[data-near]');
+  const pages = document.querySelector('[data-lost-pages]');
+  if (near && pages) {
+    const found = nearest(location.pathname, JSON.parse(pages.textContent ?? '[]'));
+    near.querySelector('ul')!.append(
+      ...found.map(({ href, label }) => {
+        const way = document.createElement('li');
+        const link = way.appendChild(document.createElement('a'));
+        link.href = href;
+        link.textContent = label;
+        return way;
+      }),
+    );
+    near.hidden = found.length === 0;
+  }
+
+  // In another language the same address is asked for, and not this page's own: that one says nothing of what was meant.
+  const languages = [...document.querySelectorAll<HTMLOptionElement>('starlight-lang-select option')];
+  const locales = languages.map((language) => language.value.split('/')[1]!);
+  for (const [i, language] of languages.entries()) language.value = inLanguage(location.pathname, locales[i]!, locales);
+</script>
+
+<style>
+  .lost {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1.5rem 3rem;
+    align-items: center;
+  }
+  .lost img {
+    display: block;
+    width: clamp(9rem, 24vw, 17rem);
+    height: auto;
+  }
+  .lost h2 {
+    margin: 1.75rem 0 0.75rem;
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-size: 1.25rem;
+    line-height: 1.25;
+    color: var(--nr-ink);
+  }
+  .lost p {
+    max-width: 52ch;
+    color: var(--nr-body);
+  }
+  .lost .quiet {
+    margin-top: 1rem;
+    color: var(--nr-soft);
+    font-size: 0.9375rem;
+  }
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* The links put in by the script carry no mark of this component. */
+  .ways :global(a) {
+    display: block;
+    padding: 0.6rem 1.1rem;
+    border: 1px solid var(--nr-line);
+    border-radius: 999px;
+    background: var(--nr-card);
+    color: var(--nr-ink);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .ways :global(a:hover) {
+    background: var(--nr-sunk);
+  }
+  [data-near] .ways :global(a) {
+    border-color: var(--nr-fill-peach);
+    background: var(--nr-fill-peach);
+    color: var(--nr-on-fill);
+  }
+  .game-title {
+    margin: 2.5rem 0 1rem;
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-size: 1.5rem;
+    line-height: 1.2;
+    color: var(--nr-ink);
+  }
+  @media (max-width: 40rem) {
+    .lost {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .lost img {
+      order: -1;
+      width: 9rem;
+    }
+  }
+</style>

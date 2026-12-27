@@ -124,12 +124,15 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     await told.runner.run({ ...told.req, userMessage: { role: "user", content: 'CALL:notes ARGS:{"text":"papaya"}' } } as typeof told.req);
     expect(told.waits).toEqual([45_000]);
     // A turn with less than that left to wait in waits for what it has, as any call's question does: twenty seconds
-    // here, past the forty-five a turn keeps back to say something after.
-    const soon = setup();
-    await soon.runner.run({ ...soon.req, deadlineAt: Date.now() + 65_000, userMessage: { role: "user", content: 'CALL:notes ARGS:{"text":"papaya"}' } } as typeof soon.req);
-    expect(soon.waits).toHaveLength(1);
-    expect(soon.waits[0]!).toBeLessThanOrEqual(20_000);
-    expect(soon.waits[0]!).toBeGreaterThan(10_000);
+    // here, past the forty-five a turn keeps back to say something after. Left on its clock, or of a longest time.
+    const at = Date.now() + 65_000;
+    for (const left of [{ clock: { deadlineAt: at, stillWorking: () => {} } }, { deadlineAt: at }]) {
+      const soon = setup();
+      await soon.runner.run({ ...soon.req, ...left, userMessage: { role: "user", content: 'CALL:notes ARGS:{"text":"papaya"}' } } as typeof soon.req);
+      expect(soon.waits).toHaveLength(1);
+      expect(soon.waits[0]!).toBeLessThanOrEqual(20_000);
+      expect(soon.waits[0]!).toBeGreaterThan(10_000);
+    }
     // Not answered in time: the tool has not run, and the CLI's model reads that the question stands and what to do.
     const open = setup({ unanswered: true });
     const result = await open.runner.run({ ...open.req, userMessage: { role: "user", content: 'CALL:notes ARGS:{"text":"papaya"}' } } as typeof open.req);
@@ -138,15 +141,29 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     expect(result.text).toEndWith("/true");
   });
 
-  test("a call of a model's own waits on its question as before: for as long as its turn has, or with no end where it has none", async () => {
+  test("a call of a model's own waits on its question for as long as its turn has: its clock as it stands, a longest time, the sooner of both, or no end", async () => {
     const waits: (number | undefined)[] = [];
     const approvals = { available: true, canAsk: () => true, request: async (ask: { waitMs?: number }) => (waits.push(ask.waitMs), { status: "approved", by: "555", decision: "allow-once" }) };
     const caller = new ToolCaller({ approvals, approvalLevel: () => "careful", onActivity: () => {} } as unknown as ExecutorDeps);
     const { req } = setup();
-    await caller.run(req, { id: "c1", name: "notes", arguments: { text: "papaya" } }, 1_000);
-    await caller.run({ ...req, deadlineAt: Date.now() + 300_000 } as typeof req, { id: "c2", name: "notes", arguments: { text: "papaya" } }, 1_000);
-    expect(waits[0]).toBeUndefined();
-    expect(waits[1]!).toBeGreaterThan(200_000);
+    const clock = { deadlineAt: Date.now() + 60_000, stillWorking: () => {} };
+    const call = async (turn: Partial<TurnRequest>) => {
+      await caller.run({ ...req, ...turn }, { id: "c1", name: "notes", arguments: { text: "papaya" } }, 1_000);
+      return waits.at(-1);
+    };
+    expect(await call({})).toBeUndefined();
+    // Read when it asks: a step has started the turn's hour again since the turn began.
+    const turn = { clock };
+    clock.deadlineAt = Date.now() + 3_600_000;
+    const onItsClock = (await call(turn))!;
+    expect(onItsClock).toBeGreaterThan(3_500_000);
+    expect(onItsClock).toBeLessThanOrEqual(3_555_000);
+    const longest = (await call({ deadlineAt: Date.now() + 300_000 }))!;
+    expect(longest).toBeGreaterThan(200_000);
+    expect(longest).toBeLessThanOrEqual(255_000);
+    for (const both of [{ clock, deadlineAt: Date.now() + 300_000 }, { clock: { ...clock, deadlineAt: Date.now() + 300_000 }, deadlineAt: Date.now() + 3_600_000 }]) {
+      expect((await call(both))!).toBeLessThanOrEqual(255_000);
+    }
   });
 
   test("a call it makes by name carries its own arguments to the tool, and the tool's words come back to it", async () => {

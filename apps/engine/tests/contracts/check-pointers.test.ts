@@ -110,7 +110,7 @@ describe("nouride lines", () => {
 
   test("so is a word that is none of the command's actions", () => {
     expect(said("`nouride agents reload`")).toEqual(['`nouride agents` has no "reload" — the CLI refuses it with exit 2']);
-    expect(said("`nouride config set security.exec.ask off`")).toEqual(['`nouride config` has no "set" — the CLI refuses it with exit 2']);
+    expect(said("`nouride config write security.exec.ask off`")).toEqual(['`nouride config` has no "write" — the CLI refuses it with exit 2']);
   });
 
   test("a line that shows the refusal on purpose says exit 2", () => {

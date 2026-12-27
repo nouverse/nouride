@@ -229,6 +229,17 @@ describe("a group read here", () => {
     expect(shape(stream)).toEqual(["Gading: hi", "nouva answers"]);
   });
 
+  test("the pictures of an album, sent in one second with no words, are a line each, however many of our bots kept them", () => {
+    const photo = (id: string, name: string, gatewayId: string, url?: string) => ({ ...line(id, "Gading", "", 1_000, gatewayId), attachments: [{ name, mimeType: "image/jpeg", kind: "image", ...(url ? { url } : {}) }] });
+    const said = [photo("57", "a.jpg", "tg-nouva"), photo("58", "b.jpg", "tg-nouva"), photo("102", "a.jpg", "tg-nestor", "/a"), photo("103", "b.jpg", "tg-nestor")];
+    const drawn = (messages: RoomMessage[]) => groupStream([], [], messages).map((entry) => (entry.kind === "message" ? entry.message.attachments?.[0] : null)).map((file) => `${file?.name} ${file?.url ?? "-"}`);
+    // The copy of the bot whose agent opened it, whichever came first.
+    expect(drawn(said)).toEqual(["a.jpg /a", "b.jpg -"]);
+    expect(drawn([...said.slice(2), ...said.slice(0, 2)])).toEqual(["a.jpg /a", "b.jpg -"]);
+    // Two agents behind one bot each hand over its whole log.
+    expect(drawn([...said.slice(0, 2), ...said.slice(0, 2)])).toEqual(["a.jpg -", "b.jpg -"]);
+  });
+
   test("a turn from before the oldest kept line, and a wake-up, draw what they were asked", () => {
     const wake = { ...turn("t3", "nix", "Your background job finished.", 9_000), system: true } as ChatTurn;
     const stream = groupStream([turn("t0", "nouva", "older question", 500), turn("t1", "nouva", "@nouva deploy?", 1_200), wake], [], [line("m1", "Gading", "@nouva deploy?", 1_000)]);

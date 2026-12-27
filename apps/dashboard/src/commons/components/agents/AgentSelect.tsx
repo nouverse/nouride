@@ -78,7 +78,7 @@ export function AgentSelect<V extends string>({
   /** A first row for all of them, picked as "": a list's filter ("Every agent"). Left out where one agent must be picked. */
   every?: string;
   disabled?: boolean;
-  /** As tall as a small field from a tablet's width up, for a filter beside a list's search box. */
+  /** As tall as a small field from a tablet's width up, in a form of small fields. */
   small?: boolean;
   /** The button's words while `value` is none of the picks. */
   placeholder?: string;

@@ -14,7 +14,7 @@
 import type { SqliteDb } from "@nouride/runtime";
 import { newId, type Port } from "@nouride/shared";
 import type { MissionFile, MissionStatus, MissionWaitKind } from "@nouride/wire";
-import type { Answered, Mission, Told } from "./types.ts";
+import type { Answered, Mission, NoteFile, OpenedAgain, Told } from "./types.ts";
 
 interface Row {
   id: string;
@@ -29,7 +29,6 @@ interface Row {
   checks: string;
   review: string | null;
   review_on: number;
-  accept: number;
   status: string;
   wait_kind: string | null;
   reason: string | null;
@@ -69,20 +68,24 @@ interface Row {
   paused_by: string | null;
   paused_by_agent: string | null;
   after_id: string | null;
+  opened_again: string | null;
+  gist: string | null;
+  word_owed_at: number | null;
 }
 
 /** Every column, written whole — `toRow` gives the values in this order. */
 const UPSERT = `INSERT INTO missions (
-  id, agent_id, started_by, by_agent, gateway_id, chat_id, goal, checks, review, review_on, accept, status,
+  id, agent_id, started_by, by_agent, gateway_id, chat_id, goal, checks, review, review_on, status,
   wait_kind, reason, report, files, last_check, answers, workdir, parent_id, untrusted, job_id, request, reviewed,
   limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, warned_at,
   followed_up_at, progress_at, progress_done, nudged_at, created_at, started_at, updated_at, ended_at, branch, told,
-  summary, cli_turns, cli_unreported, helpers_since, owner, title, paused_by, paused_by_agent, after_id
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  summary, cli_turns, cli_unreported, helpers_since, owner, title, paused_by, paused_by_agent, after_id, opened_again, gist,
+  word_owed_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   agent_id = excluded.agent_id, started_by = excluded.started_by, by_agent = excluded.by_agent,
   gateway_id = excluded.gateway_id, chat_id = excluded.chat_id, goal = excluded.goal, checks = excluded.checks,
-  review = excluded.review, review_on = excluded.review_on, accept = excluded.accept, status = excluded.status,
+  review = excluded.review, review_on = excluded.review_on, status = excluded.status,
   wait_kind = excluded.wait_kind, reason = excluded.reason, report = excluded.report, files = excluded.files,
   last_check = excluded.last_check, answers = excluded.answers, workdir = excluded.workdir,
   parent_id = excluded.parent_id, untrusted = excluded.untrusted, job_id = excluded.job_id,
@@ -95,7 +98,8 @@ ON CONFLICT(id) DO UPDATE SET
   ended_at = excluded.ended_at, branch = excluded.branch, told = excluded.told, summary = excluded.summary,
   cli_turns = excluded.cli_turns, cli_unreported = excluded.cli_unreported, helpers_since = excluded.helpers_since,
   owner = excluded.owner, title = excluded.title, paused_by = excluded.paused_by,
-  paused_by_agent = excluded.paused_by_agent, after_id = excluded.after_id`;
+  paused_by_agent = excluded.paused_by_agent, after_id = excluded.after_id, opened_again = excluded.opened_again,
+  gist = excluded.gist, word_owed_at = excluded.word_owed_at`;
 
 /** A list that must parse to strings — read back from a JSON column this store wrote. */
 function strings(text: string): string[] {
@@ -113,6 +117,22 @@ function filesOf(text: string): MissionFile[] {
   });
 }
 
+const KINDS: readonly NoteFile["kind"][] = ["picture", "file", "folder"];
+
+/** What went with a note or an answer, and who said it: what the two keep alike, each field only where it is there. */
+function saidAlike(one: Partial<Told & Answered>): Pick<Told, "from" | "via" | "read" | "files"> {
+  const files = (Array.isArray(one.files) ? one.files : []).flatMap((entry: Partial<NoteFile> | null) => {
+    const kind = KINDS.find((known) => known === entry?.kind);
+    return entry && kind && typeof entry.name === "string" && typeof entry.path === "string" ? [{ name: entry.name, path: entry.path, kind, ...(typeof entry.size === "number" ? { size: entry.size } : {}), ...(entry.closed === true ? { closed: true as const } : {}) }] : [];
+  });
+  return {
+    ...(typeof one.from === "string" ? { from: one.from } : {}),
+    ...(typeof one.via === "string" ? { via: one.via } : {}),
+    ...(typeof one.read === "number" ? { read: one.read } : {}),
+    ...(files.length > 0 ? { files } : {}),
+  };
+}
+
 function answered(text: string): Answered[] {
   const value: unknown = JSON.parse(text);
   if (!Array.isArray(value)) return [];
@@ -125,12 +145,25 @@ function answered(text: string): Answered[] {
             at: one.at,
             ...(Array.isArray(one.options) && one.options.every((option) => typeof option === "string") ? { options: one.options } : {}),
             ...(typeof one.answer === "string" ? { answer: one.answer } : {}),
+            ...(typeof one.by === "string" ? { by: one.by } : {}),
+            ...(typeof one.answeredAt === "number" ? { answeredAt: one.answeredAt } : {}),
+            ...saidAlike(one),
             ...(one.asked === "wait" || one.asked === "meanwhile" ? { asked: one.asked } : {}),
             ...(one.finished === true ? { finished: true as const } : {}),
+            ...(one.check && typeof one.check.old === "string" && typeof one.check.new === "string" ? { check: { old: one.check.old, new: one.check.new, ...(typeof one.check.agreed === "boolean" ? { agreed: one.check.agreed } : {}) } } : {}),
           },
         ]
       : [];
   });
+}
+
+const ENDED: readonly OpenedAgain["was"][] = ["done", "failed", "stopped"];
+
+/** Who opened an ended mission again, as this store wrote it. */
+function openedAgain(text: string | null): OpenedAgain | null {
+  const one = text === null ? null : (JSON.parse(text) as Partial<OpenedAgain> | null);
+  const was = ENDED.find((known) => known === one?.was);
+  return one && was && typeof one.by === "string" ? { by: one.by, was, ...(typeof one.why === "string" ? { why: one.why } : {}) } : null;
 }
 
 function told(text: string): Told[] {
@@ -139,7 +172,7 @@ function told(text: string): Told[] {
   return value.flatMap((entry: unknown) => {
     const one = entry as Partial<Told> | null;
     if (!one || typeof one.id !== "string" || typeof one.by !== "string" || typeof one.at !== "number" || typeof one.text !== "string") return [];
-    return [{ id: one.id, by: one.by, at: one.at, text: one.text, ...(typeof one.via === "string" ? { via: one.via } : {}), ...(typeof one.read === "number" ? { read: one.read } : {}) }];
+    return [{ id: one.id, by: one.by, at: one.at, text: one.text, ...(typeof one.answers === "number" ? { answers: one.answers } : {}), ...saidAlike(one) }];
   });
 }
 
@@ -154,15 +187,17 @@ function fromRow(row: Row): Mission {
     chatId: row.chat_id,
     title: row.title,
     goal: row.goal,
+    gist: row.gist,
     checks: strings(row.checks),
     review: row.review,
     reviewOn: row.review_on === 1,
-    accept: row.accept === 1,
     status: row.status as MissionStatus,
     waitKind: row.wait_kind as MissionWaitKind | null,
     reason: row.reason,
     pausedBy: row.paused_by,
     pausedByAgent: row.paused_by_agent,
+    again: openedAgain(row.opened_again),
+    wordOwedAt: row.word_owed_at,
     report: row.report,
     summary: row.summary,
     files: filesOf(row.files),
@@ -201,7 +236,7 @@ function fromRow(row: Row): Mission {
 function toRow(mission: Mission): unknown[] {
   return [
     mission.id, mission.agentId, mission.startedBy, mission.byAgent, mission.gatewayId, mission.chatId, mission.goal,
-    JSON.stringify(mission.checks), mission.review, mission.reviewOn ? 1 : 0, mission.accept ? 1 : 0, mission.status,
+    JSON.stringify(mission.checks), mission.review, mission.reviewOn ? 1 : 0, mission.status,
     mission.waitKind, mission.reason, mission.report, JSON.stringify(mission.files), mission.lastCheck,
     JSON.stringify(mission.answers), mission.workdir, mission.parentId, mission.untrusted ? 1 : 0, mission.jobId,
     mission.request, mission.reviewed ? 1 : 0, mission.limits.hours,
@@ -210,6 +245,7 @@ function toRow(mission: Mission): unknown[] {
     mission.nudgedAt, mission.createdAt, mission.startedAt, mission.updatedAt, mission.endedAt, mission.branch,
     JSON.stringify(mission.told), mission.summary, mission.cliTurns, mission.cliUnreported, mission.helpersSince,
     mission.owner, mission.title, mission.pausedBy, mission.pausedByAgent, mission.after,
+    mission.again ? JSON.stringify(mission.again) : null, mission.gist, mission.wordOwedAt,
   ];
 }
 
@@ -274,6 +310,14 @@ export class MissionStore {
       .prepare<Row>("SELECT * FROM missions WHERE job_id = ? AND status = 'waiting' AND wait_kind = 'accept' AND started_at IS NULL ORDER BY created_at DESC LIMIT 1")
       .get(jobId);
     return row ? fromRow(row) : null;
+  }
+
+  /** The missions whose agent has owed its person a word since `since` or later, the newest `limit` (`word.ts`). */
+  wordsOwed(since: number, limit: number): Mission[] {
+    return this.db
+      .prepare<Row>("SELECT * FROM missions WHERE word_owed_at >= ? ORDER BY word_owed_at DESC, id LIMIT ?")
+      .all(since, limit)
+      .map(fromRow);
   }
 
   /** The missions reporting to one chat, newest first — what `/mission` lists there. */

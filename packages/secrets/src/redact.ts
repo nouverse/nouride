@@ -18,7 +18,7 @@
  * caught, and "something in your draft looked random" is not a finding anybody can act on.
  */
 
-import { findSecrets } from "./scan.ts";
+import { findSecrets, type ScanMode } from "./scan.ts";
 
 export interface RedactionResult {
   text: string;
@@ -26,9 +26,13 @@ export interface RedactionResult {
   hits: string[];
 }
 
-/** Mask every credential-shaped run in `text`, and say what was masked. Only the value goes: a key's name, a URL's host stay. */
-export function redact(text: string): RedactionResult {
-  const found = findSecrets(text, "eager");
+/**
+ * Mask every credential-shaped run in `text`, and say what was masked. Only the value goes: a key's name, a URL's host stay.
+ * `mode`, for words a person wrote and somebody has to work from: with the rules a message is read by as it arrives
+ * (`ingress`), which leave a git SHA in a note whole.
+ */
+export function redact(text: string, mode: ScanMode = "eager"): RedactionResult {
+  const found = findSecrets(text, mode);
   if (found.length === 0) return { text, hits: [] };
   let out = "";
   let at = 0;

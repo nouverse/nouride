@@ -14,6 +14,7 @@ import { FileUp, KeyRound } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { SecretImportRead } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
+import { base64Of } from "@/commons/lib/base64";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useToast } from "@/commons/components/ui/toast";
 
@@ -35,14 +36,6 @@ interface Row {
 /** A prefix as a name's start: lowercase, anything but a letter, digit or `_` made `_`. */
 function plain(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9_]/g, "_");
-}
-
-async function base64Of(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let text = "";
-  for (const byte of bytes) text += String.fromCharCode(byte);
-  bytes.fill(0);
-  return btoa(text);
 }
 
 export function useSecretImport() {

@@ -15,7 +15,8 @@
 import { NourideError } from "@nouride/shared";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readTextFileSync, removePath } from "./fs.ts";
+import { readTextFileSync } from "./fs.ts";
+import { removePath } from "./remove.ts";
 
 /** How an agent's command reaches its user, from boot (`@nouride/isolation`). */
 export interface AgentCommands {

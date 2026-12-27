@@ -187,18 +187,34 @@ export function registerConversationRoutes(control: ControlApp, deps: ControlDep
       return { kind: listed, ...(opener ? { person: opener } : {}) };
     };
 
+    const atFirst = (session: Session) => ({ ...session, ...described(session), running: true, title: (titles.get(session.id) ?? "").slice(0, 120) });
+    const asRow = (session: Session) => ({
+      ...session,
+      ...described(session),
+      running: running.has(session.id),
+      // Its name once its first answer gave it one (`conversation-name.ts`), else the first thing asked in it.
+      ...(session.title ? {} : titles.has(session.id) ? { title: titles.get(session.id)!.slice(0, 120) } : {}),
+    });
+
+    /**
+     * What the account that asks pinned of this agent's, the newest pin first: with the first page, whatever page each
+     * is on, and held to the same search. Mine has every one of them, an admin's pin on another person's included, so
+     * none is out of sight and still counted; a list of one person's has only that person's.
+     */
+    const account = c.get("principal").user?.id;
+    const pinnedIds = agent && account && before === 0 ? (deps.conversationPins?.of(account, agent) ?? []) : [];
+    const pinned = pinnedIds.length === 0 ? [] : [
+      ...firsts.filter((session) => pinnedIds.includes(session.id)).map(atFirst),
+      ...(deps.sessions?.list({ ...options, ...(whose.kind === "mine" ? { openedBy: undefined } : {}), ids: pinnedIds, limit: pinnedIds.length }) ?? []).filter((session) => mayOpen(deps, reader, session)).map(asRow),
+    ].sort((a, b) => pinnedIds.indexOf(a.id) - pinnedIds.indexOf(b.id));
+
     return c.json({
       sessions: [
-        ...firsts.map((session) => ({ ...session, ...described(session), running: true, title: (titles.get(session.id) ?? "").slice(0, 120) })),
-        ...sessions.map((session) => ({
-          ...session,
-          ...described(session),
-          running: running.has(session.id),
-          // Its name once its first answer gave it one (`conversation-name.ts`), else the first thing asked in it.
-          ...(session.title ? {} : titles.has(session.id) ? { title: titles.get(session.id)!.slice(0, 120) } : {}),
-        })),
+        ...firsts.map(atFirst),
+        ...sessions.map(asRow),
         // Nobody known for is a private chat's: a group, a room and a scheduled job's own are nobody's anyway.
       ].filter((session) => whose.kind !== "unknown" || session.kind === "private"),
+      ...(pinned.length > 0 ? { pinned } : {}),
       total: (deps.sessions?.count(options) ?? 0) + firsts.length,
       /**
        * The cursor for the next page, or nothing when this was the last one.
@@ -210,7 +226,7 @@ export function registerConversationRoutes(control: ControlApp, deps: ControlDep
       ...(sessions.length === limit
         ? { nextBefore: sessions[sessions.length - 1]!.updatedAt }
         : {}),
-    } satisfies { sessions: SessionSummary[]; total: number; nextBefore?: number });
+    } satisfies { sessions: SessionSummary[]; pinned?: SessionSummary[]; total: number; nextBefore?: number });
   });
 
   /**

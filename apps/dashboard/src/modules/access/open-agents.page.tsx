@@ -25,8 +25,8 @@ import { Card, EmptyState, PageHeader } from "@/commons/components/ui/ui";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { AgentSelect } from "@/commons/components/agents/AgentSelect";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
-import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
+import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { useOpenConnections } from "@/commons/hooks/use-open-connections";
 import { ApprovedTab, type SearchState } from "./approved.tab";
@@ -44,7 +44,7 @@ export function limitsSaid(limits: NonNullable<NonNullable<AgentSummary["open"]>
   return `At most ${tokens} tokens a day, and ${messages} from one person a day.`; // plain-words-ok: tokens, as above
 }
 
-const count = (n: number | undefined) => (n ? <span className="badge badge-xs badge-ghost font-semibold font-mono">{n.toLocaleString("en-US")}</span> : null);
+const count = (n: number | undefined) => (n ? <Count n={n} /> : null);
 
 /** A rule line, as the Access page says its own: an icon and a sentence. */
 function Rule({ icon: Icon, children }: { icon: typeof Info; children: ReactNode }) {
@@ -211,9 +211,9 @@ export default function OpenAgentsPage({ search, onSearch }: { search: OpenAgent
             label="Whose people"
             tools={
               <>
-                <SearchInput value={query} onChange={setQuery} placeholder="Filter people" className="w-48" />
+                <SearchInput value={query} onChange={setQuery} placeholder="Filter people" className={ROW_SEARCH} />
                 {/* Open agents only, with no "All": one agent's people at a time. Held to the row's width: a long name is cut in the button. */}
-                <AgentSelect small className="max-w-full" label="Agent" picks={open.map((one) => pickOf(one.id))} value={picked.id} onChange={(agent) => onSearch({ ...search, agent })} width={224} />
+                <AgentSelect className="max-w-full" label="Agent" picks={open.map((one) => pickOf(one.id))} value={picked.id} onChange={(agent) => onSearch({ ...search, agent })} width={224} />
               </>
             }
           >

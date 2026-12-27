@@ -11,29 +11,23 @@
  * list, and an agent named that is not on it is no agent to it (`pipeline/inbound.ts`).
  */
 
-import type { GatewayName } from "@nouride/shared";
-import type { GroupRecord } from "@nouride/wire";
+import type { GroupRecord, UntaggedAnswer } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
+import { untaggedAnswer } from "../untagged.ts";
 import { mayOpen, readerOf, Spoke } from "../whose.ts";
 
 /** The platforms whose adapter says who comes to a group and goes from it. */
 const SAYS_WHO_COMES = new Set(["whatsapp"]);
 
 /**
- * A room's own setting where it has one, who answers a message there that tags nobody now, by the router, and, where
- * its platform says who comes and goes, whether its agent is told.
+ * Who answers a message there that tags nobody, and, where its platform says who comes and goes, whether its agent is
+ * told.
  */
-function answerOf(deps: ControlDeps, group: Pick<GroupRecord, "platform" | "gatewayId" | "chatId">): Pick<GroupRecord, "mention" | "untagged" | "tellsPeople"> {
-  const own = deps.pipeline.roomMention(group.platform, group.chatId);
-  const untagged = deps.pipeline.untaggedAnswerer({ gateway: group.platform as GatewayName, gatewayId: group.gatewayId, chatId: group.chatId });
+function answerOf(deps: ControlDeps, group: Pick<GroupRecord, "platform" | "gatewayId" | "chatId">): UntaggedAnswer & Pick<GroupRecord, "tellsPeople"> {
   const tells = SAYS_WHO_COMES.has(group.platform) ? deps.pipeline.roomPeopleTold(group.platform, group.chatId) : null;
-  return {
-    ...(own ? { mention: { requireTag: own.requireMention, ...(own.answerer ? { answerer: own.answerer } : {}) } } : {}),
-    ...(untagged ? { untagged } : {}),
-    ...(tells === null ? {} : { tellsPeople: tells }),
-  };
+  return { ...untaggedAnswer(deps, group), ...(tells === null ? {} : { tellsPeople: tells }) };
 }
 
 export function registerGroupRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -77,7 +71,7 @@ export function registerGroupRoutes(control: ControlApp, deps: ControlDeps): voi
       return c.json({ error: "no room settings on this daemon", plain: "This cannot be changed on this server." }, 400);
     }
     deps.audit.record({ action: "room_mention_set", actor: c.get("principal").actor, details: { gatewayId, chatId, mention: body.mention, ...(body.mention === "agent" ? { agent } : {}) } });
-    return c.json({ ok: true, ...answerOf(deps, group) } satisfies { ok: boolean } & Pick<GroupRecord, "mention" | "untagged">);
+    return c.json({ ok: true, ...answerOf(deps, group) } satisfies { ok: boolean } & UntaggedAnswer);
   });
 
   /**

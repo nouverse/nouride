@@ -1010,7 +1010,6 @@
         ],
         "review": null,
         "reviewOn": true,
-        "accept": false,
         "status": "running",
         "waitKind": null,
         "reason": null,
@@ -1081,7 +1080,6 @@
         ],
         "review": null,
         "reviewOn": true,
-        "accept": false,
         "status": "stopped",
         "waitKind": null,
         "reason": "stopped by tester",
@@ -1151,7 +1149,6 @@
       ],
       "review": null,
       "reviewOn": true,
-      "accept": false,
       "status": "running",
       "waitKind": null,
       "reason": null,
@@ -1233,26 +1230,28 @@
         "body": ""
       }
     ],
-    "parked": []
+    "parked": [],
+    "settled": []
   },
   "/policy/missions": {
     "perAgent": 1,
     "maxRunning": 1,
     "limitHours": 12,
-    "limitTurns": 250,
+    "limitTurns": 2500,
     "limitTokens": 250000000,
     "auto": true,
+    "room": 2,
+    "following": 1,
     "defaults": {
       "perAgent": 1,
       "maxRunning": 1,
       "limitHours": 12,
-      "limitTurns": 250,
+      "limitTurns": 2500,
       "limitTokens": 250000000
     },
     "bounds": {
       "perAgent": {
         "min": 1,
-        "max": 4,
         "integer": true
       },
       "maxRunning": {
@@ -1267,7 +1266,7 @@
       },
       "limitTurns": {
         "min": 1,
-        "max": 1000,
+        "max": 100000,
         "integer": true
       },
       "limitTokens": {
@@ -1347,6 +1346,7 @@
           "jobs": 0,
           "missions": 0,
           "missionsWaiting": 0,
+          "missionsPaused": 0,
           "waiting": 0,
           "unavailable": null,
           "workingSince": null,
@@ -1467,7 +1467,8 @@
       },
       "missions": {
         "limit": 1,
-        "auto": true
+        "auto": true,
+        "room": 2
       }
     }
   },
@@ -1477,7 +1478,7 @@
     "appliance": false,
     "uptime": 0,
     "version": "0.7.10",
-    "eventProtocol": "1.13",
+    "eventProtocol": "1.14",
     "agents": 1,
     "install": "install_1",
     "gateways": {
@@ -3242,6 +3243,7 @@
   },
   "/license": {
     "edition": "community",
+    "proOff": null,
     "machine": "attic",
     "install": "self",
     "license": null,
@@ -3249,15 +3251,50 @@
     "unreachable": false,
     "connect": null,
     "change": null,
-    "product": {
-      "name": "Nouride Pro",
-      "url": "https://app.nouverse.tech/vault/products/nouride-pro"
+    "community": {
+      "from": "vault",
+      "edition": {
+        "url": "https://app.nouverse.tech/vault/products/nouride-community",
+        "description": "For one person, with agents on their own machine.",
+        "benefits": [
+          "All your agents, with memory, automations and missions",
+          "Telegram, Discord, WhatsApp and your browser",
+          "Your own subscription or API key for the models",
+          "One account on the dashboard"
+        ],
+        "picture": {
+          "v": "2cd83389bfb6ea6d",
+          "alt": "Nouride Community: one Nouride just for you"
+        },
+        "price": null,
+        "moves": null
+      }
     },
-    "targets": [
-      "darwin-arm64",
-      "linux-arm64",
-      "linux-x64"
-    ],
+    "pro": {
+      "from": "vault",
+      "edition": {
+        "url": "https://app.nouverse.tech/vault/products/nouride-pro",
+        "description": "For a family or a team that shares one Nouride.",
+        "benefits": [
+          "An account for each person",
+          "Their own chats, automations and missions",
+          "Admin, operator and viewer roles"
+        ],
+        "picture": {
+          "v": "1027e475d111ab52",
+          "alt": "Nouride Pro: one Nouride for all of you"
+        },
+        "price": {
+          "credits": "500",
+          "was": null,
+          "unit": "NOU"
+        },
+        "moves": {
+          "limit": 3,
+          "months": 3
+        }
+      }
+    },
     "libraryUrl": "https://app.nouverse.tech/vault/library"
   }
 }

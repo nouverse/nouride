@@ -9,8 +9,10 @@ import { AuditLog } from "@/commons/audit.store.ts";
 import { JobStore } from "@/modules/jobs/jobs.store.ts";
 import { JobWakeStore } from "@/modules/jobs/wakes.store.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
+import { createAskChoiceTool } from "@/modules/tools/builtins/ask-choice.ts";
 import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
+import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 import { conversationOf, envelope, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
@@ -133,6 +135,8 @@ export async function daemon(options: {
   /** How long the background answers of one call wait for the rest (`answers-together.ts`), where not five minutes. */
   answersWaitMs?: number;
   configure?: (config: GlobalConfig) => void;
+  /** Turn clocks wound by hand (`hand-clock.ts`), and what answers an agent on a coding CLI (`stand-in-cli.ts`). */
+  beside?: Pick<Partial<PipelineDeps>, "turnTimers" | "externalAgents">;
   /** A process over the same install, after a restart. */
   after?: Bench;
 }) {
@@ -145,7 +149,7 @@ export async function daemon(options: {
   const deps = ({ db, dataDir, config }: { db: Bench["db"]; dataDir: string; config: GlobalConfig }) => {
     jobs = new JobStore({ db, logDir: join(dataDir, "jobs"), maxConcurrentPerAgent: 4, maxMs: () => config.security.jobMaxMs });
     // As boot keeps it: which jobs' ends a turn has taken (`jobs.woke_at`).
-    return { jobs, jobWakes: new JobWakeStore(db), notifier: notifier as never, ...(options.approvals ? { approvals: options.approvals } : {}), ...(options.answersWaitMs ? { answersWaitMs: options.answersWaitMs } : {}) };
+    return { jobs, jobWakes: new JobWakeStore(db), notifier: notifier as never, ...(options.approvals ? { approvals: options.approvals } : {}), ...(options.answersWaitMs ? { answersWaitMs: options.answersWaitMs } : {}), ...options.beside };
   };
   const bench = options.after
     ? await options.after.reboot({ fetch: () => fetchImpl, gateway, deps })
@@ -175,6 +179,9 @@ export async function daemon(options: {
     audit: new AuditLog(bench.db),
   });
   tools.set("probe", probe(ran, askers));
+  // Each question with choices put to the person, by the agent that put it, for a pack that holds the tool.
+  const put: string[] = [];
+  tools.set("ask_choice", createAskChoiceTool({ ask: async (ctx, question) => (put.push(`${ctx.agentId}: ${question}`), { buttons: true }) }));
   bench.pipeline.setTools(tools);
   bench.pipeline.attach();
   // As boot joins them (`boot/jobs.ts`): a job's end wakes the pipeline.
@@ -184,7 +191,7 @@ export async function daemon(options: {
     bench.pipeline.wakeForJob(completion);
     ended.push(completion.job.id);
   });
-  return { bench, gateway, asked, jobs, ran, askers, notices, ended };
+  return { bench, gateway, asked, jobs, ran, askers, notices, ended, put };
 }
 
 export type Daemon = Awaited<ReturnType<typeof daemon>>;

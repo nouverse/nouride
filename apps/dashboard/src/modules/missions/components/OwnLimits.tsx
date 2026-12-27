@@ -5,6 +5,7 @@
  */
 
 import { Field } from "@/commons/components/ui/ui";
+import { cn } from "@/commons/lib/utils";
 
 export const MILLION = 1_000_000;
 
@@ -31,23 +32,28 @@ export function OwnLimits({
   values,
   onChange,
   usual,
+  turns = true,
   note,
 }: {
   values: OwnLimitValues;
   onChange: (key: keyof OwnLimitValues, value: string) => void;
   /** The limits every mission starts with, shown in an empty field: what leaving it empty gives. */
   usual?: OwnLimitValues;
+  /** Left out where no turn limit holds the mission: a coding CLI does its work. */
+  turns?: boolean;
   note: string;
 }) {
   return (
     <div className="space-y-1.5">
-      <div className="grid grid-cols-3 gap-4 sm:max-w-md">
+      <div className={cn("grid gap-4 sm:max-w-md", turns ? "grid-cols-3" : "grid-cols-2")}>
         <Field label="Hours">
           <input className="input input-sm w-full rounded-xl tabular-nums" inputMode="decimal" value={values.hours} placeholder={usual?.hours} onChange={(e) => onChange("hours", e.target.value)} />
         </Field>
-        <Field label="Turns">
-          <input className="input input-sm w-full rounded-xl tabular-nums" inputMode="numeric" value={values.turns} placeholder={usual?.turns} onChange={(e) => onChange("turns", e.target.value)} />
-        </Field>
+        {turns && (
+          <Field label="Turns">
+            <input className="input input-sm w-full rounded-xl tabular-nums" inputMode="numeric" value={values.turns} placeholder={usual?.turns} onChange={(e) => onChange("turns", e.target.value)} />
+          </Field>
+        )}
         <Field label="Tokens">{/* plain-words-ok: tokens, the unit a model's use is billed in, as the Limits card names it */}
           <span className="input input-sm w-full rounded-xl">
             <input className="min-w-0 grow tabular-nums" inputMode="decimal" value={values.tokens} placeholder={usual?.tokens} onChange={(e) => onChange("tokens", e.target.value)} />

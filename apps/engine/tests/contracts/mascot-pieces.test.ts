@@ -115,8 +115,9 @@ describe("the pages that move the pieces", () => {
     const room = /const ROOM = '([^']+)';/.exec(cat)?.[1];
     expect(room).toBe("screen and (min-width: 72rem) and (min-height: 40rem)");
     const css = /<style>([\s\S]*)<\/style>/.exec(cat)?.[1] ?? "";
-    expect(css).toContain(`.docs-cat {\n    display: none;\n  }\n  /* A screen: on paper it would be printed over every page's corner. */\n  @media ${room} {\n    .docs-cat {\n      display: block;`);
-    // Its pieces wait in a template, so a narrow window fetches none; the script takes them out where there is room.
+    expect(css).toContain(`.docs-cat,\n  .docs-peek {\n    display: none;\n  }\n  /* A screen: on paper it would be printed over every page's corner. */\n  @media ${room} {\n    .docs-cat {\n      display: block;`);
+    // Its pieces wait in a template, so a narrow window fetches none: the script takes them out where there is
+    // room.
     expect(cat).toContain("<template><svg viewBox=");
     expect(cat).toContain("if (!room.matches || !waiting) return;");
     // The click and the pointer are listened for only without a reduced-motion preference.
@@ -124,11 +125,12 @@ describe("the pages that move the pieces", () => {
     const guard = script.indexOf("if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {");
     expect(guard).toBeGreaterThan(0);
     expect(script.indexOf("addEventListener('click'")).toBeGreaterThan(guard);
+    expect(script.indexOf("createCalls({")).toBeGreaterThan(guard);
     expect(script.indexOf("addEventListener('pointermove'")).toBeGreaterThan(guard);
     expect(read("src/components/DocsFooter.astro")).toContain("<DocsCat />");
   });
 
-  test("the corner cat is the footer's cat, and a click makes it hop once", () => {
+  test("the corner cat is the footer's cat, and hops once when it is glad or tapped", () => {
     const cat = read("src/components/DocsCat.astro");
     const [width, height] = CUTS.find((cut) => cut.set === "idle")!.crop!.slice(2);
     // Its view box is the idle frame's canvas with room above it for the hop, which goes no higher than that room.
@@ -139,7 +141,7 @@ describe("the pages that move the pieces", () => {
     const rise = Number(/@keyframes dc-hop \{[\s\S]*?translateY\(-(\d+)px\)/.exec(cat)?.[1]);
     expect(rise).toBeGreaterThan(60);
     expect(rise).toBeLessThanOrEqual(-box[0]!);
-    expect(cat).toContain("cat.addEventListener('click', () => cat.classList.add('is-hop'));");
+    expect(cat).toContain("else cat.classList.add('is-hop');");
     expect(cat).toContain("if (event.animationName === 'dc-hop') cat.classList.remove('is-hop');");
     expect(cat).toContain(".docs-cat.is-hop :global(.j-cat) { animation: dc-hop ");
   });

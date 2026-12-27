@@ -36,7 +36,7 @@ describe("the harness on missions", () => {
     expect(text).toContain("- From a chat, `mission` makes a draft, which runs once the person starts it; say what it will do and how it will be judged done.");
     // Never offered to start one at once.
     expect(text).not.toContain("`said`");
-    expect(text).toContain("Who signs it off: the person in this chat following the work gets checks, then `accept`, with `no_review`; the person away or leaving (\"do it, I'm off to sleep\") gets checks and the reviewer.");
+    expect(text).toContain("Who signs it off: the person following the work in this chat gets checks with `no_review`; away or leaving (\"I'm off to sleep\"), checks and the reviewer; what no command proves, the reviewer alone.");
   });
 
   test("where it is read alone (the tool's description, a coding CLI's instructions), shorter work is sent elsewhere", () => {

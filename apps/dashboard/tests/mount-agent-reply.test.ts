@@ -33,6 +33,8 @@ describe("an agent's reply", () => {
       seen.name = column?.firstElementChild?.textContent;
       seen.nameClass = classes(column?.firstElementChild?.firstElementChild);
       seen.column = [...(column?.children ?? [])].map((part) => part.textContent ?? "");
+      seen.row = classes(column?.lastElementChild);
+      seen.acts = [...(column?.lastElementChild?.querySelectorAll("button") ?? [])].map((button) => button.getAttribute("aria-label"));
       seen.copy = classes(column?.lastElementChild?.querySelector("button"));
     });
     expect(seen.face).toBe(true);
@@ -48,9 +50,12 @@ describe("an agent's reply", () => {
     expect(column[0]).toBe("Nouva");
     expect(column.findIndex((part) => part.includes("step"))).toBeGreaterThan(0);
     expect(column.findIndex((part) => part.includes("40% used"))).toBeGreaterThan(column.findIndex((part) => part.includes("step")));
-    expect(column.at(-1)).toContain("Copy");
-    // Its icon where the answer's words start: drawn back by the padding it has.
-    expect(seen.copy).toEqual(expect.arrayContaining(["px-2", "-ml-2"]));
+    expect(seen.acts).toContain("Copy");
+    // Its icon where the answer's words start: the row is drawn back by the padding its buttons have.
+    expect(seen.copy).toEqual(expect.arrayContaining(["px-1.5"]));
+    expect(seen.row).toEqual(expect.arrayContaining(["-ml-1.5", "by-finger:-ml-[9px]"]));
+    // Drawn 24 px high on every screen, and pressed 44 with a finger: 10 above it and 10 below.
+    expect(seen.copy).toEqual(expect.arrayContaining(["h-6", "by-finger:relative", "by-finger:before:absolute", "by-finger:before:-inset-y-2.5"]));
   });
 
   test("only the orchestrator's cat is ringed: another agent's reply has its cat bare", async () => {

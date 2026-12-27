@@ -3,7 +3,8 @@
  * agents' HOME (`agent-home.ts`). The why is in `modules/toolchain/env.ts`.
  *
  * Only where HOME is the agents' own: a unit or the container image. On a person's own machine a
- * `nouride start` must not repoint their npm and pip, so there the PATH is what it always was.
+ * `nouride start` must not repoint their npm and pip. There the PATH gains only what their version managers
+ * answer for, behind everything else.
  *
  * A value already in the daemon's environment wins, and is what the agents get — unless it names a
  * directory this process cannot write, which no install could use. The container image is the case:
@@ -17,7 +18,7 @@ import { createLogger, type GlobalConfig } from "@nouride/shared";
 import { dirExists, dirname, isWritableDir, join, whichBinary } from "@nouride/runtime";
 import { composePath, pythonEnvDir, toolchainEnv } from "@/modules/toolchain/env.ts";
 import { binProblems, binReport } from "@/modules/toolchain/bin-report.ts";
-import { agentsOwnHome } from "@/modules/toolchain/facts.ts";
+import { agentsOwnHome, personsHome } from "@/modules/toolchain/facts.ts";
 import { ensurePythonEnv } from "@/modules/toolchain/python.ts";
 
 const log = createLogger("daemon");
@@ -36,6 +37,7 @@ export function settleToolchain(config: GlobalConfig, buildPythonEnv: typeof ens
   const startup = (process.env.PATH ?? "").split(":").filter((dir) => dir !== bin).join(":");
   const home = agentsOwnHome(config.daemon.dataDir);
   const python = home ? pythonEnvDir(nouride) : undefined;
+  const person = personsHome(nouride);
 
   const replaced: string[] = [];
   if (home) {
@@ -46,7 +48,7 @@ export function settleToolchain(config: GlobalConfig, buildPythonEnv: typeof ens
       process.env[name] = value;
     }
   }
-  process.env.PATH = process.env.NOURIDE_PATH = composePath({ bin, startup, ...(python ? { python } : {}), ...(home ? { home } : {}) });
+  process.env.PATH = process.env.NOURIDE_PATH = composePath({ bin, startup, ...(python ? { python } : {}), ...(home ? { home } : {}), ...(person ? { person } : {}) });
   // Said once at boot, so a broken or shadowing entry is found before an agent trips on it.
   const problems = binProblems(binReport(bin)).map((found) => found.problem);
   if (problems.length > 0) log.warn("the agents' bin directory needs a look (`nouride doctor` lists it)", { bin, problems });

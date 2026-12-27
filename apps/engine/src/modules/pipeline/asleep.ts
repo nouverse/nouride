@@ -15,6 +15,11 @@ import type { MessageEnvelope } from "@nouride/shared";
 const HELD_MAX = 50;
 const TELL_EVERY_MS = 60 * 60_000;
 
+/** The id a message came with, before what was kept of it was given another (`Asleep.release`). */
+export function firstId(id: string): string {
+  return id.split("~", 1)[0]!;
+}
+
 export class Asleep {
   private readonly held = new Map<string, MessageEnvelope[]>();
   private readonly told = new Map<string, number>();
@@ -28,6 +33,11 @@ export class Asleep {
   hold(agentId: string, envelope: MessageEnvelope): void {
     const kept = [...(this.held.get(agentId) ?? []), envelope].slice(-HELD_MAX);
     this.held.set(agentId, kept);
+  }
+
+  /** Whether this is among what is kept: taken by nobody yet. */
+  holds(envelope: MessageEnvelope): boolean {
+    return [...this.held.values()].some((kept) => kept.includes(envelope));
   }
 
   /** What a person's chat is told, the first time this hour — or null. */

@@ -15,7 +15,8 @@ import { RestartButton } from "@/commons/components/box/RestartButton";
 import { useToast } from "@/commons/components/ui/toast";
 import { restartNow, useRestart, useRestartPending, useRestartsFinished, type RestartState } from "@/commons/lib/restart";
 
-const STRIP = "alert rounded-none border-0 border-b px-4 py-2 text-xs flex flex-wrap items-center gap-2 shrink-0";
+/** A line above the page, for what holds on every page of it. */
+export const STRIP = "alert rounded-none border-0 border-b px-4 py-2 text-xs flex flex-wrap items-center gap-2 shrink-0";
 
 /** The words for where a restart is. */
 function line(state: Exclude<RestartState, { phase: "idle" }>): string {

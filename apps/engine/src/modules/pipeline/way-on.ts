@@ -19,6 +19,8 @@
  */
 
 import { newId, type ButtonPress, type LoadedAgent, type MessageButton, type MessageEnvelope, type PressAnswer } from "@nouride/shared";
+import { askedWith } from "@/commons/quoted-messages.ts";
+import { lineOf } from "@/modules/turns/close.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { TurnContext } from "./turn-context.ts";
 
@@ -102,7 +104,7 @@ export function handedOnText(from: string, prompt: string): string {
 }
 
 /** The line once a press settled it: what it said, and who chose what. */
-const settledLine = (line: string, chose: string) => `${line}\n\n${chose}`;
+export const settledLine = (line: string, chose: string) => `${line}\n\n${chose}`;
 
 /**
  * A press on Continue under a stopped chain, or on Hand to under handed-over work that ended early. Continue under
@@ -132,7 +134,7 @@ export function wayOnPresses(deps: {
     if (!deps.mayAsk(press, to)) return notYours;
     deps.ctx.waysOn.takeChain(key);
     // An agent's hand-over still, its chain begun again: the first exchange of a new count.
-    deps.ctx.handed.set(chain.envelope, { from: chain.from, hops: 1, since: now() });
+    deps.ctx.handed.set(chain.envelope, { from: chain.from, hops: 1 });
     deps.ctx.returned.set(chain.envelope, chain.to);
     deps.ctx.requeue?.(chain.envelope);
     return { notice: "Carrying on.", settled: settledLine(chain.notice, `Continued by ${press.senderName}.`) };
@@ -157,14 +159,14 @@ export function wayOnPresses(deps: {
       chatType: press.chatType,
       senderId: press.senderId,
       senderName: press.senderName,
-      text: handedOnText(turn.agentId, turn.prompt),
+      text: handedOnText(turn.agentId, askedWith(turn)),
       timestamp: now(),
       raw: null,
     };
     deps.ctx.returned.set(handed, to.config.id);
     deps.ctx.requeue?.(handed);
     const name = to.config.displayName || to.config.id;
-    return { notice: `Handed to ${name}.`, settled: settledLine(turn.reply, `Handed to ${name} by ${press.senderName}.`) };
+    return { notice: `Handed to ${name}.`, settled: settledLine(lineOf(turn), `Handed to ${name} by ${press.senderName}.`) };
   };
 
   return {

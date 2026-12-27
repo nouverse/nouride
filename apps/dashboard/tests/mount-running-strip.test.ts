@@ -69,7 +69,7 @@ const say = (host: HTMLElement, label: string) => [...question(host)!.querySelec
 /** A row's words with its seconds left out: they count on while the test runs. Hours and days stand still for it. */
 const words = (one: HTMLElement) => (one.textContent ?? "").replace(/\d+s(?=Asked: |$)/, "");
 /** The live read has been drawn: the step its turn is on is on the page, which only that read carries. */
-const drawn = (host: HTMLElement) => eventually(() => (host.textContent ?? "").includes("waiting for approval: exec"), 3_000, "the conversation's live read");
+const drawn = (host: HTMLElement) => eventually(() => (host.textContent ?? "").includes("du -sh cache"), 3_000, "the conversation's live read");
 
 describe("what an agent has running, from its chat", () => {
   test("nothing running here or elsewhere: no line", async () => {

@@ -99,6 +99,22 @@ name and persona): `references/adding-an-agent.md`. Two rules make the differenc
   *is*, not what it is doing. The approval prompt asks "allow this?", which does not convey that the
   decision was the operator's to make.
 
+## Changing a setting
+
+"Let Nix run four missions at once", "use a cheaper model at night": a setting is changed by its key, from the chat.
+
+1. **Find it.** `config get <table>` lists a table's settings with what each does (`config get missions`), and
+   `config schema` has every key of the install. An agent's own take `--agent <id>`: `config get missions --agent nix`.
+2. **Read it.** `config get <key>` says what it is now, what it may be, and when a change applies.
+3. **Change it.** `config set <key> <value>`, or `config reset <key>` to put it back. One setting a call. The call asks
+   a person, every time and at every approval level, with the value now and the new one: run it, and do not ask the same
+   in words first. A value it does not take is refused before anybody is asked, with what it takes.
+4. **Say what came of it.** Where the answer says it waits for a restart, offer the restart. The person decides when.
+
+The orchestrator may ask for any setting. Another agent may ask for its own only, and asks the orchestrator for the
+rest. A setting with a command of its own (a connection, a folder, who may write) is refused with that command's name.
+A setting that needs a credential takes the name it is saved under, never the credential.
+
 ## A skill for one agent, and an MCP server to add
 
 Both are commands of the `nouride` tool, not tools of their own:
@@ -108,7 +124,8 @@ Both are commands of the `nouride` tool, not tools of their own:
   off for every agent is turned back on in the Skills Workshop first: one agent's switch does not
   override that, and the command says so.
 - `mcp search <words>` looks a server up in the registry, best first; `mcp add --agent <id> --from
-  <name>` adds the one found, as the registry describes it.
+  <name>` adds the one found, as the registry describes it. Adding one, switching one on for an agent and
+  changing what it sends or offers each ask an admin, every time: say what it is for, then run it.
 
 ## Setting the daemon up for the first time
 

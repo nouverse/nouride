@@ -12,7 +12,7 @@ import { useState } from "react";
 import { api } from "@/commons/lib/api";
 import type { HealthPayload } from "@nouride/wire";
 import { orchestratorFirst } from "@/commons/lib/agents";
-import { useMe } from "@/commons/lib/session";
+import { canWrite, useMe } from "@/commons/lib/session";
 import { useNow } from "@/commons/hooks/use-now";
 import { useWaitingSteps } from "@/commons/hooks/use-waiting-steps";
 import { MOVING_MISSIONS, missionsWaiting, useNeedsYou } from "@/commons/hooks/use-needs-you";
@@ -72,7 +72,7 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
-      <Hero name={name} line={summaryLine(awake, roads.length, answers, needs.facts)} aside={<BoxLine health={health.data} agents={status.data?.agents ?? []} />} />
+      <Hero name={name} line={summaryLine(awake, roads.length, answers, needs.facts)} starts={canWrite(me.data ?? null)} aside={<BoxLine health={health.data} agents={status.data?.agents ?? []} />} />
       <BoxWarnings health={health.data} />
 
       {/* A grid's column is as wide as its widest word unless its cards may be narrower: a path in one card pushed the next. */}

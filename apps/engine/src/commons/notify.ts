@@ -19,11 +19,15 @@ import {
   type ApprovalPreview,
   type ApprovalRequest,
   clip,
+  COMMAND_READ_WHOLE,
+  commandAsked,
   createLogger,
   type Gateway,
   type HardlineClass,
   type MessageButton,
+  type MessageLink,
   previewHeadline,
+  writtenOut,
 } from "@nouride/shared";
 import { escapeMarkdown } from "@nouride/gateways";
 
@@ -34,7 +38,12 @@ export interface ChatTarget {
   chatId: string;
   /** A message to quote — in a room, what keeps a notice attached to what it answers. */
   replyTo?: string;
+  /** An agent's own answer, sent late (`boot/delivery.ts`), and no notice: a tag in it is one. */
+  answer?: boolean;
 }
+
+/** How a notice is put on a platform: `send` as it is, or the way the pipeline has for a line of the daemon's own. */
+type Post = (gateway: Gateway, chatId: string, send: () => Promise<string[]>) => Promise<string[]>;
 
 /** Where daemon-level alerts go when no particular conversation is involved. */
 export interface OwnerTarget extends ChatTarget {}
@@ -68,6 +77,7 @@ export interface NotifierOptions {
 
 export class Notifier {
   private lastAlertAt = new Map<string, number>();
+  private post: Post = (_gateway, _chatId, send) => send();
 
   constructor(private readonly options: NotifierOptions) {
     for (const [key, at] of Object.entries(options.cooldowns?.load() ?? {})) {
@@ -75,6 +85,14 @@ export class Notifier {
       if (at <= this.now && this.now - at < this.cooldownMs) this.lastAlertAt.set(key, at);
     }
     if (this.lastAlertAt.size > 0) log.info("alerts still in their cooldown from before the restart", { keys: [...this.lastAlertAt.keys()] });
+  }
+
+  /**
+   * Post notices this way from here on: the pipeline's, once there is one (`Voice.postLine`). A platform hands an
+   * agent's bot what another's posts, and the command an approval asks about can hold a tag that is nobody's to answer.
+   */
+  postBy(post: Post): void {
+    this.post = post;
   }
 
   private get now(): number {
@@ -89,17 +107,19 @@ export class Notifier {
    * Send into a specific conversation.
    *
    * Best-effort by design: this is used to say "I am waiting on you" and "still working". If that
-   * message cannot be delivered, the turn it describes must carry on regardless.
+   * message cannot be delivered, the turn it describes must carry on regardless. `links`: what the message opens
+   * (`OutboundMessage.links`).
    */
-  async toChat(target: ChatTarget, text: string): Promise<boolean> {
+  async toChat(target: ChatTarget, text: string, links: readonly MessageLink[] = []): Promise<boolean> {
     const gateway = this.options.gateways.get(target.gatewayId);
     if (!gateway) {
       log.warn("cannot notify: unknown gateway", { gateway_id: target.gatewayId });
       return false;
     }
 
+    const send = () => gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text, ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...this.opening(text, links) });
     try {
-      await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text, ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...(this.options.previewOff?.(text) ? { suppressPreview: true } : {}) });
+      await (target.answer ? send() : this.post(gateway, target.chatId, send));
       return true;
     } catch (err) {
       log.warn("notification failed", { gateway_id: target.gatewayId, error: String(err) });
@@ -108,12 +128,20 @@ export class Notifier {
   }
 
   /**
+   * What a message opens, as it is sent: its links, and no preview where it has any, or where its words hold one of the
+   * dashboard's. A preview would be a card of the login page.
+   */
+  private opening(text: string, links: readonly MessageLink[]): { links?: MessageLink[]; suppressPreview?: true } {
+    return { ...(links.length > 0 ? { links: [...links] } : {}), ...(links.length > 0 || this.options.previewOff?.(text) ? { suppressPreview: true } : {}) };
+  }
+
+  /**
    * Ask the person in this conversation something: as `toChat`, and the message carries `buttons` where the connection
    * can (`Gateway.buttons`). `text` is told whether they go, so it says how to answer without them. `preview` false:
    * no card is drawn of an address in it. The ids of what was posted and whether it has its buttons — or null when
    * nothing was.
    */
-  async ask(target: ChatTarget, text: (buttons: boolean) => string, buttons: MessageButton[], preview = true): Promise<{ ids: string[]; buttons: boolean } | null> {
+  async ask(target: ChatTarget, text: (buttons: boolean) => string, buttons: MessageButton[], more: { preview?: boolean; links?: readonly MessageLink[] } = {}): Promise<{ ids: string[]; buttons: boolean } | null> {
     const gateway = this.options.gateways.get(target.gatewayId);
     if (!gateway) {
       log.warn("cannot ask: unknown gateway", { gateway_id: target.gatewayId });
@@ -122,7 +150,7 @@ export class Notifier {
     const carried = gateway.buttons === true && buttons.length > 0;
     try {
       const said = text(carried);
-      const ids = await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text: said, ...(carried ? { buttons } : {}), ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...(!preview || this.options.previewOff?.(said) ? { suppressPreview: true } : {}) });
+      const ids = await this.post(gateway, target.chatId, () => gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text: said, ...(carried ? { buttons } : {}), ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...this.opening(said, more.links ?? []), ...(more.preview === false ? { suppressPreview: true } : {}) }));
       return { ids, buttons: carried };
     } catch (err) {
       log.warn("notification failed", { gateway_id: target.gatewayId, error: String(err) });
@@ -153,13 +181,14 @@ export class Notifier {
 
   /**
    * A question asked with buttons, settled: the message says how, and its buttons go. Best-effort, like every notice.
-   * With `keep`, a question still open said again, its buttons under it (`Gateway.settleButtons`).
+   * With `keep`, a question still open said again, its buttons under it; `links`, what it goes on opening
+   * (`Gateway.settleButtons`).
    */
-  async settle(target: ChatTarget, messageId: string, text: string, keep?: readonly MessageButton[]): Promise<boolean> {
+  async settle(target: ChatTarget, messageId: string, text: string, keep?: readonly MessageButton[], links?: readonly MessageLink[]): Promise<boolean> {
     const gateway = this.options.gateways.get(target.gatewayId);
     if (!gateway?.settleButtons) return false;
     try {
-      return await gateway.settleButtons(target.chatId, messageId, text, ...(keep ? [keep] : []));
+      return await gateway.settleButtons(target.chatId, messageId, text, keep, links);
     } catch (err) {
       log.warn("could not settle a question's buttons", { gateway_id: target.gatewayId, error: String(err) });
       return false;
@@ -289,19 +318,23 @@ export interface ApprovalNoticeLike {
   elsewhere?: boolean;
 }
 
-/** How long a command line can get before it stops being readable in a chat bubble. */
-const MAX_COMMAND_CHARS = 300;
+/** How long a call's arguments can get, as JSON, before they stop being readable in a chat bubble. */
+const MAX_ARGUMENT_CHARS = 300;
 /** The previews a question in a chat shows instead of the arguments: a change to a file. */
 const FILE_PREVIEWS: ReadonlySet<ApprovalPreview["kind"]> = new Set(["edit", "new_file", "overwrite"]);
 
 /**
  * The questions that say all of it themselves: who asks, for what of whose, and what a yes allows ("Nestor asks for a
- * copy of Nouva's sign-in to x.com (@nouride_ai). With it …"). Asked in those words alone: the tool's name and its
- * arguments beside them tell a person nothing more. A command that names another agent's private folder is asked under
- * the same class, and is answered by reading the command.
+ * copy of Nouva's sign-in to x.com (@nouride_ai). With it …"), and a setting, with whose it is, its value now and the
+ * new one. Asked in those words alone: the tool's name and its arguments beside them tell a person nothing more. A
+ * command that names another agent's private folder, or changes a setting past the `nouride` tool, is asked under the
+ * same class, and is answered by reading the command; so is a command of that tool's that is no setting by its key (a
+ * connector added, somebody let in), which comes with the command to show.
  */
-function saysItself(request: Pick<ApprovalRequest, "tool" | "hardlineClass">): boolean {
-  return request.tool === "agent_copy" && request.hardlineClass === "agent-copy";
+function saysItself(request: Pick<ApprovalRequest, "tool" | "hardlineClass" | "preview">): boolean {
+  const { tool, hardlineClass } = request;
+  const byItsKey = tool === "nouride" && request.preview?.kind !== "command";
+  return (tool === "agent_copy" && hardlineClass === "agent-copy") || (byItsKey && (hardlineClass === "setting" || hardlineClass === "admin-setting"));
 }
 
 /** Such a question, and where it was asked when that is not here and now. */
@@ -332,18 +365,11 @@ function toolLines(notice: ApprovalNoticeLike): string[] {
   if (preview) {
     lines.push("", previewHeadline(preview));
     if (preview.kind === "edit" && preview.hunk.length > 0) {
-      lines.push(
-        "```diff",
-        // A run of backticks in a line closed the block, and the rest of the change was drawn as the chat's own markdown — a
-        // proposal could format its own prompt (0.8.8). A zero-width space between them keeps them text.
-        ...preview.hunk.map((line) => `${line.sign} ${line.text.replace(/`(?=`)/g, "`\u200b")}`),
-        ...(preview.clipped ? ["… clipped"] : []),
-        "```",
-      );
+      lines.push("```diff", ...preview.hunk.map((line) => `${line.sign} ${inBlock(line.text)}`), ...(preview.clipped ? ["… clipped"] : []), "```");
     }
   } else {
-    const command = describeParams(request.params);
-    if (command) lines.push("", "```", command, "```");
+    const asked = request.preview?.kind === "files" ? fileLines(request.preview) : describeParams(request);
+    if (asked) lines.push("", "```", inBlock(asked), "```");
   }
 
   // Free text from outside the daemon — a CLI writes its own title, which the reason carries — is escaped: an underscore
@@ -431,8 +457,8 @@ export function approvalSettledLine(
   const by = who ? ` by ${who}` : "";
   if (saysItself(request) && request.reason) {
     const how = request.status === "approved" ? `✅ Approved${by}` : request.status === "denied" ? `🚫 Denied${by}` : request.resolvedBy === "timeout" ? "⌛ Nobody answered in time" : "⌛ No longer waiting";
-    // What was asked, by its first sentence: the rest said what a yes would allow.
-    return `${how}\n${escapeMarkdown(/^.*?[.!?](?=\s+\p{Lu}|$)/su.exec(request.reason)?.[0] ?? request.reason)}`;
+    // What was asked, by its first sentence: the rest said what a yes would allow. A value in quotes is read past whole.
+    return `${how}\n${escapeMarkdown(/^(?:"[^"]*"|[^"])*?[.!?](?=\s+\p{Lu}|$)/su.exec(request.reason)?.[0] ?? request.reason)}`;
   }
   const agent = `**${request.agentId}**`;
   const tool = `**${request.tool}**`;
@@ -449,25 +475,33 @@ export function approvalSettledLine(
           ? `⌛ Nobody answered in time: ${agent} did not run ${tool}`
           : `⌛ No longer waiting: ${agent} did not run ${tool}`;
   // What it was about, on one short line: the summary a person decided from, else the command.
-  const about = (request.preview ? previewHeadline(request.preview) : describeParams(request.params).split("\n")[0]!).replace(/`/g, "'");
+  const about = (request.preview ? previewHeadline(request.preview) : describeParams(request)).split("\n")[0]!.replace(/`/g, "'");
   return about ? `${head}\n\`${clip(about, 120)}\`` : head;
 }
 
 /**
- * Render tool arguments as one readable line.
- *
- * `exec` gets its argv joined, because that is the form the operator recognises from a terminal;
- * anything else falls back to compact JSON.
+ * A text inside a code block: a run of backticks in it closed the block, and the rest was drawn as the chat's own
+ * markdown, so what is asked could format its own question. A zero-width space between them keeps them text.
  */
-function describeParams(params: Record<string, unknown>): string {
-  const command = params.command;
-  const rendered = Array.isArray(command)
-    ? command.map(String).join(" ")
-    : typeof command === "string"
-      ? command
-      : JSON.stringify(params);
+const inBlock = (text: string) => text.replace(/`(?=`)/g, "`\u200b");
+
+/** The files a call names, one to a line. */
+const fileLines = (named: { paths: string[]; clipped: boolean }) => [...named.paths, ...(named.clipped ? ["… more [clipped, see nouride approvals]"] : [])].join("\n");
+
+/**
+ * Render a call as one readable line.
+ *
+ * `exec` gets its argv joined, because that is the form the operator recognises from a terminal, and a tool that says
+ * which command it runs has that one; anything else falls back to compact JSON. What is in it that nobody sees is
+ * written out (`writtenOut`).
+ */
+function describeParams(request: Pick<ApprovalRequest, "params" | "preview">): string {
+  const { params } = request;
+  const command = commandAsked(request);
+  const rendered = writtenOut(command ?? JSON.stringify(params));
 
   const cwd = typeof params.cwd === "string" ? `\n(in ${params.cwd})` : "";
-  const shown = clip(rendered, MAX_COMMAND_CHARS, MAX_COMMAND_CHARS);
+  const most = command === undefined ? MAX_ARGUMENT_CHARS : COMMAND_READ_WHOLE;
+  const shown = clip(rendered, most, most);
   return shown === rendered ? `${rendered}${cwd}` : `${shown} [clipped, see nouride approvals]${cwd}`;
 }

@@ -56,7 +56,7 @@ export function SaveBar({
   const refused = error ? failureWords(error) : null;
 
   return (
-    <div ref={bar} role="region" aria-label="Unsaved changes" className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 flex w-auto max-w-2xl flex-wrap items-center gap-x-4 gap-y-2 rounded-[22px] border border-base-content/[0.08] bg-base-100 px-4 py-3 shadow-xl animate-enter max-lg:mr-[4.5rem] lg:bottom-6 lg:mr-[25rem]">
+    <div ref={bar} role="region" aria-label="Unsaved changes" className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 flex w-auto max-w-2xl flex-wrap items-center gap-x-4 gap-y-2 rounded-[22px] border border-base-content/[0.08] bg-base-100 px-4 py-3 shadow-xl animate-enter max-lg:mr-[4.5rem] rail:bottom-6 lg:mr-[25rem]">
       <div className="min-w-0 flex-[1_1_14rem] space-y-1 text-sm">
         {refused ? (
           <div role="alert" className="space-y-1 text-error">

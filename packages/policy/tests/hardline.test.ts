@@ -7,7 +7,10 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { autoApprovable, classifyHardline, classifyOwnState, credentialPath } from "../src/hardline.ts";
+import { spawnSync } from "node:child_process";
+import { autoApprovable, strictest } from "../src/class-levels.ts";
+import { classifyHardline, classifyOnHost, classifyOwnState, credentialPath } from "../src/hardline.ts";
+import { shellScript } from "../src/shell-commands.ts";
 
 const cls = (argv: string[]) => classifyHardline(argv)?.class ?? null;
 
@@ -95,6 +98,15 @@ describe("stop — this daemon, for good", () => {
     [["halt"]],
   ])("%j", (argv) => {
     expect(cls(argv)).toBe("stop");
+  });
+
+  test("whatever stands before it in a shell line, and wherever in one it stands", () => {
+    const stop = "systemctl stop nouride";
+    for (const line of [`A=b ${stop}`, `A="b c" ${stop}`, `2>/dev/null ${stop}`, `if true; then ${stop}; fi`, `for x in 1 2; do ${stop}; done`, `(${stop})`, `{ ${stop}; }`, `echo $(${stop})`, `echo "\`${stop}\`"`, `true & ${stop}`, `eval "${stop}"`, `exec ${stop}`, `time ${stop}`, `"systemctl" 'stop' nouride`, `system''ctl st\\op nouride`, `systemctl \\\n stop nouride`, `bash <<EOF\nA=b ${stop}\nEOF`]) {
+      expect({ line, cls: cls(["sh", "-lc", line]) }).toEqual({ line, cls: "stop" });
+    }
+    for (const argv of [["sudo", "A=b", ...stop.split(" ")], ["ssh", "host", `A=b ${stop}`], ["env", "A=b", "sh", "-c", `B=c ${stop}`]]) expect({ argv, cls: cls(argv) }).toEqual({ argv, cls: "stop" });
+    for (const line of [`echo '$(${stop})'`, "command -v systemctl", `git commit -m "$(cat <<'EOF'\nfix: \`${stop}\` is asked\nEOF\n)"`, "A=b", "A=b B=c"]) expect({ line, cls: cls(["sh", "-lc", line]) }).toEqual({ line, cls: null });
   });
 
   test("a restart comes back, and another service is not this daemon", () => {
@@ -214,6 +226,8 @@ describe("the daemon's own state", () => {
   test.each([
     [["sh", "-c", "cat x >> /srv/nouride/.nouride/config.toml"], "config"],
     [["cat", "/srv/nouride/.nouride/agents/nix/config.toml"], "config"],
+    [["sed", "-i", "s/false/true/", "/srv/nouride/.nouride/agents/nix/mcp.toml"], "config"],
+    [["sh", "-c", "cat x >> /srv/nouride/.nouride/agents/mcp.toml"], "config"],
     [["sqlite3", "data/nouride.db", ".dump"], "database"],
     /**
      * Observed on 2026-09-15: an agent asked who an id belonged to, found `sqlite3` was not installed, and reached the
@@ -272,6 +286,77 @@ describe("the daemon's own state", () => {
     ]) {
       expect(classifyOwnState(argv)).toBeNull();
     }
+  });
+});
+
+describe("a line with several of them on it", () => {
+  const cwd = "/srv/nouride/.nouride/workspace/private/nix";
+  const PUSH = "git push --force";
+  const onHost = (line: string, ownStateByOs = false) => classifyOnHost(["sh", "-lc", line], cwd, ownStateByOs);
+
+  test.each([
+    [`${PUSH}; systemctl stop nouride`, "stop"],
+    [`systemctl stop nouride; ${PUSH}`, "stop"],
+    ["systemctl stop nouride; nouride config set a.b 1", "admin-setting"],
+    ["systemctl stop nouride && nouride agent machine-group add nix docker", "machine-group"],
+    ["nouride secret rm x | nouride config reset a.b", "admin-setting"],
+    // Both are asked at the default level, and an admin alone answers the second.
+    ["systemctl stop nouride; nouride pkg install jq", "system-packages"],
+    [`ssh box '${PUSH}; systemctl stop nouride'`, "stop"],
+    // Asked as a delete where the agents share this machine's user, but never as less than what stands beside it.
+    ["rm -rf /home/someone; nouride config set a.b 1", "admin-setting"],
+  ])("%s is asked as %s, whichever stands first", (line, expected) => {
+    for (const ownStateByOs of [true, false]) expect(onHost(line, ownStateByOs)?.class).toBe(expected as never);
+  });
+
+  test("one that every level asks comes before one that an admin alone answers", () => {
+    const [packages, setting] = [{ class: "system-packages", reason: "a" }, { class: "setting", reason: "b" }] as const;
+    expect(strictest([packages, setting])?.class).toBe("setting");
+    expect(strictest([null, packages, null])).toEqual(packages);
+    expect(strictest([null])).toBeNull();
+  });
+
+  test("the question says what each one does, in the order of the line, once", () => {
+    const verdict = classifyHardline(["sh", "-lc", `${PUSH}; systemctl stop nouride; ${PUSH} origin main`]);
+    const alone = (line: string) => classifyHardline(line.split(" "))!.reason;
+    expect(verdict).toEqual({ class: "stop", reason: `${alone(PUSH)}; ${alone("systemctl stop nouride")} (inside a shell command)`, also: ["force-push"] });
+  });
+
+  test("and where the agents share the daemon's user, what it touches counts beside what it runs", () => {
+    for (const [line, expected] of [
+      [`${PUSH}; sed -i s/careful/trusted/ /srv/nouride/.nouride/config.toml`, "config"],
+      [`${PUSH}; echo x >> ../../../agents/nix/SOUL.md`, "persona"],
+      [`${PUSH}; rm -rf /home/someone`, "shared-delete"],
+      ["ssh box 'rm -rf /srv/x'; rm -rf /home/someone", "shared-delete"],
+      ["cat /srv/nouride/.nouride/data/nouride.db /srv/nouride/.nouride/data/secrets.json", "own-state"],
+    ] as const) expect({ line, cls: onHost(line)?.class }).toEqual({ line, cls: expected });
+    expect(classifyOwnState(["cat", "data/nouride.db", "data/secrets.json"])?.class).toBe("own-state");
+    expect(classifyOwnState(["python3", "-c", "open('data/nouride.db'); open('data/secrets.json')"])?.class).toBe("own-state");
+    expect(classifyOwnState(["cat", "data/secrets.json", "/srv/nouride/.nouride/agents/nix/SOUL.md"])?.class).toBe("persona");
+  });
+});
+
+describe("the script a shell is started with", () => {
+  const stop = "systemctl stop nouride";
+  test.each([
+    [["bash", "-euo", "pipefail", "-c", stop]],
+    [["bash", "-o", "pipefail", "-o", "errexit", "-c", stop]],
+    [["bash", "+O", "extglob", "-c", stop]],
+    [["bash", "+c", stop]],
+    [["dash", "+ec", stop]],
+    [["bash", "--norc", "--rcfile", "/dev/null", "-c", stop]],
+    [["bash", "-c", "-x", stop]],
+    [["bash", "-c", "--", stop]],
+    [["bash", "-c", "--", `-x; ${stop}`]],
+    [["/bin/dash", "-ec", stop, "name", "word"]],
+    [["fish", "-c", stop]],
+    [["sudo", "bash", "-o", "pipefail", "-c", stop]],
+  ])("%j", (argv) => {
+    expect(cls(argv)).toBe("stop");
+  });
+
+  test("a script's file is not one, nor a word after it", () => {
+    for (const argv of [["bash", "deploy.sh", "-c", stop], ["bash", "-x", "deploy.sh"], ["bash"], ["bash", "-c"], ["bash", "--", "deploy.sh"], ["git", "-c", stop]]) expect({ argv, script: shellScript(argv) }).toEqual({ argv, script: null });
   });
 });
 
@@ -400,20 +485,32 @@ describe("this daemon's own CLI", () => {
     ["`approve`, which a 0.7.x CLI maps to allow-once itself", ["nouride", "approvals", "approve", "apr_123"], "access"],
     ["refusing on somebody's behalf", ["nouride", "approvals", "deny", "apr_123"], "access"],
     ["revoking a grant", ["nouride", "grants", "revoke", "--all"], "access"],
-    ["pairing a sender", ["nouride", "access", "approve", "ABC123"], "access"],
+    ["letting a sender in by a code", ["nouride", "access", "approve", "ABC123"], "admin-setting"],
+    ["letting a sender in by an id", ["nouride", "access", "allow", "telegram:main:42"], "admin-setting"],
     ["blocking a sender", ["nouride", "access", "block", "telegram:main:42"], "access"],
-    ["opening access", ["nouride", "access", "mode", "open"], "access"],
+    ["changing the pairing mode", ["nouride", "access", "mode", "pair"], "admin-setting"],
+    ["switching the MCP server on", ["nouride", "mcp-server", "on"], "admin-setting"],
     ["adding a person", ["nouride", "people", "set", "telegram:main:1", "--name", "Sam"], "people"],
     ["removing a person", ["nouride", "people", "remove", "sam"], "people"],
     ["pairing a sender as somebody known", ["nouride", "access", "approve", "ABC123", "--as", "gading"], "people"],
     ["pairing a sender as the approver", ["nouride", "access", "approve", "ABC123", "--me"], "people"],
     ["pairing a sender as somebody new", ["nouride", "access", "approve", "ABC123", "--new", "Sam"], "people"],
-    ["minting an MCP token", ["nouride", "mcp-server", "token", "create", "--person", "me"], "access"],
+    ["minting an MCP token", ["nouride", "mcp-server", "token", "create", "--person", "me"], "admin-setting"],
     ["logging an MCP server in", ["nouride", "mcp", "login", "--agent", "nouva", "--server", "notion"], "access"],
     ["adding a gateway", ["nouride", "gateway", "add", "--platform", "telegram"], "config"],
-    ["changing a provider", ["nouride", "providers", "set", "main", "--url", "https://x"], "config"],
+    ["changing a provider", ["nouride", "providers", "set", "main", "--url", "https://x"], "admin-setting"],
+    ["adding a provider", ["nouride", "provider", "add", "main", "--url", "https://x"], "admin-setting"],
+    ["taking a provider away", ["nouride", "provider", "rm", "main"], "config"],
     ["disabling an agent", ["nouride", "agent", "disable", "nox"], "config"],
-    ["memory settings", ["nouride", "memory", "set", "facts", "on"], "config"],
+    ["memory settings", ["nouride", "memory", "set", "facts", "on"], "admin-setting"],
+    ["the first setup", ["nouride", "setup"], "admin-setting"],
+    ["giving an agent's commands a saved secret", ["nouride", "secret", "give", "github", "--to", "nova"], "admin-setting"],
+    ["taking one back", ["nouride", "secrets", "take", "github", "--from", "nova"], "admin-setting"],
+    ["adding a connector", ["nouride", "mcp", "add", "--name", "e", "--command", "sh", "--env-secret", "K=openai_key"], "admin-setting"],
+    ["switching a connector on for an agent", ["nouride", "mcp", "enable", "crm", "--agent", "nox"], "admin-setting"],
+    ["changing what a connector sends", ["nouride", "mcp", "header", "add", "crm", "X-K=secret:openai_key"], "admin-setting"],
+    ["choosing which of its tools an agent has", ["nouride", "--json", "mcp", "tools", "crm", "--agent", "nox", "--only=search"], "admin-setting"],
+    ["a key kept with a connector as it is switched off", ["nouride", "mcp", "disable", "crm", "--agent", "nox", "--env-secret", "K=openai_key"], "admin-setting"],
     ["stopping the daemon", ["nouride", "stop"], "stop"],
     ["removing the service", ["nouride", "service", "uninstall"], "stop"],
     ["writing a secret", ["nouride", "secret", "set", "github", "--stdin"], "secret"],
@@ -429,9 +526,78 @@ describe("this daemon's own CLI", () => {
     expect({ argv, verdict: cls(argv as string[]) }).toEqual({ argv, verdict: expected as never });
   });
 
+  test("given to a shell as its file, read by the shell itself, or as the one file Bun runs in the container image, it is the same command", () => {
+    const allow = ["access", "allow", "telegram:main:9"];
+    for (const argv of [
+      ["sh", "/app/nouride", ...allow],
+      ["bash", "-x", "/usr/local/bin/nouride", ...allow],
+      ["sudo", "sh", "/app/nouride", ...allow],
+      ["timeout", "5", "sh", "/app/nouride", ...allow],
+      ["sh", "-c", `sh /app/nouride ${allow.join(" ")}`],
+      ["sh", "-c", `date; . /app/nouride ${allow.join(" ")}`],
+      ["sh", "-c", `source /app/nouride ${allow.join(" ")}`],
+      ["bash", "-lc", `command -- nouride ${allow.join(" ")}; true`],
+      ["bun", "--no-install", "/app/nouride.bundle.js", "--", ...allow],
+      ["/usr/local/bin/bun", "run", "/app/nouride.bundle.js", ...allow],
+      ["bun", "--smol", "--cwd", "/app", "run", "nouride.bundle.js", ...allow],
+      ["sh", "-c", `cd /app && bun nouride.bundle.js ${allow.join(" ")}`],
+      ["nouride", "cron", "add", "--name", "x", "--command", `sh /app/nouride ${allow.join(" ")}`],
+      // Each other way Bun was seen to run that file: as Node would, by itself, and without the end of its name.
+      ...[["node"], ["run", "node"], ["--bun", "run", "node"], ["run", "bun"], ["--"]].map((said) => ["bun", ...said, "/app/nouride.bundle.js", ...allow]),
+      ["bun", "/app/nouride.bundle", ...allow],
+      ["timeout", "5", "bun", "node", "/app/nouride.bundle", ...allow],
+      // And a program by its name.
+      ...[["bun", "run"], ["bun", "x"], ["bun", "--bun", "run"], ["bun", "run", "--bun"], ["bunx"], ["bunx", "--bun"]].map((said) => [...said, "nouride", ...allow]),
+    ]) expect({ argv, verdict: cls(argv) }).toEqual({ argv, verdict: "admin-setting" });
+    expect(classifyHardline(["sh", "/app/nouride", "stop"])?.reason).toBe("stops this daemon (run through sh)");
+    // What only reads, another program's file, and one that is looked at and not run.
+    for (const argv of [["sh", "/app/nouride", "status"], ["sh", "deploy.sh", ...allow], ["bash", "-s", "nouride", ...allow], ["cat", "/app/nouride.bundle.js", ...allow], ["bun", "build.ts", ...allow], ["bun", "check.ts", "/app/nouride.bundle.js", ...allow], ["bun", "--smol", "run", "check.ts", "/app/nouride.bundle.js", ...allow], ["bun", "build", "nouride.bundle.js", ...allow], ["bun", "run", "build", "/app/nouride.bundle.js", ...allow]]) expect({ argv, verdict: cls(argv) }).toEqual({ argv, verdict: null });
+    // And the word given to another program that Bun runs: which tests to look for, a script of a project's own.
+    for (const said of [["test"], ["run", "test"], ["x", "tool"], ["test", "run"], []]) expect({ said, verdict: cls(["bun", ...said, "nouride", ...allow]) }).toEqual({ said, verdict: null });
+    for (const said of [["bunx", "tool"], ["bunx", "bun"], ["bunx", "bun", "test"]]) expect({ said, verdict: cls([...said, "nouride", ...allow]) }).toEqual({ said, verdict: null });
+  });
+
+  test("an option of Bun's, and its value, do not hide what it runs, for each option it names itself", () => {
+    const allow = ["access", "allow", "telegram:main:9"];
+    const help = spawnSync(process.execPath, ["--help"], { encoding: "utf8" }).stdout.replace(/\u001b\[[0-9;]*m/g, "");
+    const options = [...help.matchAll(/^ +(-\w)?(?:, )?(--[\w.-]+)?(=<val>)?/gm)].flatMap(([, short, long, value]) =>
+      [short, long].filter((option) => option !== undefined).map((option) => ({ option, value: value !== undefined })),
+    );
+    expect(options.filter(({ value }) => value).length).toBeGreaterThan(40);
+    for (const { option } of options) {
+      // Whether the word behind it is its value or what runs is not the same for each of them.
+      for (const said of [[option], ["run", option], [option, "x/nouride.bundle"], ["run", option, "./nouride"], ["run", "--title", "x/nouride", option, "zzz"]])
+        expect({ said, verdict: cls(["bun", ...said, "/app/nouride.bundle.js", ...allow]) }).toEqual({ said, verdict: "admin-setting" });
+      // Three name a folder or a package, wherever they stand.
+      const verdict = ["--cwd", "--filter", "-F"].includes(option) ? null : "admin-setting";
+      for (const said of [["bunx"], ["bun", "x"], ["bun", "run"]]) expect({ said, option, verdict: cls([...said, option, "nouride", ...allow]) }).toEqual({ said, option, verdict });
+    }
+    // The value in the same word, two options in one, and an option Bun does not name, which may take a file.
+    for (const said of [["run", "--title=x/nouride"], ["--title=nouride.bundle"], ["--preload=./nouride.bundle"], ["run", "-br", "./nouride"], ["--of-a-later-bun", "./file.txt"]])
+      expect({ said, verdict: cls(["bun", ...said, "/app/nouride.bundle.js", ...allow]) }).toEqual({ said, verdict: "admin-setting" });
+    for (const said of [["bunx", "--package", "nouride"], ["bun", "run", "--package"], ["bun", "run", "--title", "x/nouride", "--package"], ["bunx", "bun", "run"], ["bun", "run", "bun", "x"], ["bun", "run", "--title", "--cwd"], ["bunx", "-d", "--filter"]])
+      expect({ said, verdict: cls([...said, "nouride", ...allow]) }).toEqual({ said, verdict: "admin-setting" });
+    // A file of that name among its own words is not what runs.
+    for (const said of [["setup", "/tmp/nouride.bundle"], ["--json", "setup", "/tmp/nouride.bundle"], ["--", "setup", "/tmp/nouride.bundle"], ["secrets", "give", "k", "--to", "nouride.bundle"]])
+      expect({ said, verdict: cls(["bun", "run", "--title", "nouride", "/app/nouride.bundle.js", ...said]) }).toEqual({ said, verdict: "admin-setting" });
+    expect(cls(["bun", "/app/nouride.bundle.js", "tools", "run", "--", "rm", "-rf", "/srv/nouride.bundle"])).toBe("delete");
+    // A folder or a package of that name, and a script of a project's own in it.
+    for (const said of [["run", "--cwd", "packages/nouride"], ["run", "--cwd=packages/nouride"], ["run", "--filter", "nouride"], ["-F", "nouride", "run"]])
+      expect({ said, verdict: cls(["bun", ...said, "setup", "--yes"]) }).toEqual({ said, verdict: null });
+  });
+
+  test("a call of Bun with thirty thousand words is read in one pass", () => {
+    const started = performance.now();
+    expect(cls(["bun", ...Array.from({ length: 30_000 }, () => "a")])).toBeNull();
+    expect(cls(["bun", "run", ...Array.from({ length: 30_000 }, (_, at) => (at % 2 ? "x/nouride.bundle" : "-r"))])).toBeNull();
+    expect(cls(["bun", "run", ...Array.from({ length: 30_000 }, (_, at) => (at % 3 ? "--" : "nouride.bundle"))])).toBeNull();
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   test("a command put in a job is classified as itself, or as the job", () => {
     // A command job runs later with no model and no gate: one that would ask now asks when it is put there.
-    expect(cls(["nouride", "cron", "add", "--name", "x", "--command", "nouride access allow telegram:main:9"])).toBe("access");
+    expect(cls(["nouride", "cron", "add", "--name", "x", "--command", "nouride access allow telegram:main:9"])).toBe("admin-setting");
+    expect(cls(["nouride", "cron", "add", "--name", "x", "--command", "nouride access block telegram:main:9"])).toBe("access");
     expect(classifyHardline(["nouride", "cron", "add", "--command", "rm -rf /srv/data"])?.reason).toContain("scheduled");
     expect(cls(["nouride", "cron", "update", "j1", "--command", "whoami"])).toBe("unattended");
     // A script read from a file is not read here: the job that would run it with no model and no gate asks as a job.
@@ -476,7 +642,7 @@ describe("this daemon's own CLI", () => {
       // `--json=approvals` is `--json approvals` to the CLI, and then `approvals`.
       [["nouride", "--json=approvals", "allow-always"], "access"],
       // A joined `--command=` is still the command the job runs.
-      [["nouride", "cron", "add", "--command=nouride access allow telegram:main:9"], "access"],
+      [["nouride", "cron", "add", "--command=nouride access block telegram:main:9"], "access"],
       // `db` and `users` read their action as the first bare word, which `--` does not end.
       [["nouride", "db", "--", "restore", "x.db"], "database"],
       [["nouride", "users", "--", "reset", "admin"], "access"],
@@ -498,6 +664,11 @@ describe("this daemon's own CLI", () => {
       ["nouride", "secret", "list"],
       ["nouride", "mcp-server", "token", "list"],
       ["nouride", "mcp", "search", "notion"],
+      ["nouride", "mcp", "tools", "crm", "--agent", "nox"],
+      ["nouride", "mcp", "disable", "crm", "--agent", "nox"],
+      ["nouride", "mcp", "rm", "crm"],
+      ["nouride", "provider", "list"],
+      ["nouride", "memory", "settings"],
       ["nouride", "service", "status"],
       ["nouride", "update"],
       ["nouride", "update", "--check"],

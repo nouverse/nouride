@@ -11,11 +11,11 @@ import { useMutation } from "@tanstack/react-query";
 import type { AutomationSummary } from "@nouride/wire";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { CLEAR } from "@/commons/components/live-edit/LiveEditBar";
+import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { useToast } from "@/commons/components/ui/toast";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
 import { api } from "@/commons/lib/api";
 import { changeWords } from "../lib/suggested";
-import { Segmented } from "./form-parts";
 
 export type Side = "current" | "suggested";
 
@@ -84,13 +84,14 @@ export function SuggestedBanner({
               </button>
             </div>
           ) : null}
-          <Segmented
-            options={[
-              { value: "current", label: "Current" },
-              { value: "suggested", label: "Suggested" },
+          <SegmentedTabs
+            label="What to show"
+            tabs={[
+              { value: "current" as Side, label: "Current" },
+              { value: "suggested" as Side, label: "Suggested" },
             ]}
             value={side}
-            onChange={(next) => onSide(next as Side)}
+            onChange={onSide}
           />
         </div>
         {held ? <p className="text-xs text-base-content/70">{held}</p> : null}

@@ -3,31 +3,36 @@
  * never a label with a pill stuck to its end.
  */
 
+import { cn } from "@/commons/lib/utils";
+
 export function ToggleRow({
   label,
   hint,
   checked,
   disabled,
+  end = false,
   onChange,
 }: {
   label: string;
   hint?: string;
   checked: boolean;
   disabled?: boolean;
+  /** The switch at the row's far end, for a card whose other rows have what is pressed there too. */
+  end?: boolean;
   onChange: (next: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3">
+    <label className={cn("flex cursor-pointer gap-3", end ? "flex-row-reverse items-center justify-between gap-5" : "items-start")}>
       <input
         type="checkbox"
-        className="toggle toggle-primary toggle-sm mt-0.5 shrink-0"
+        className={cn("toggle shrink-0", end ? "toggle-success" : "toggle-primary toggle-sm mt-0.5")}
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
       />
       <span className="space-y-0.5">
-        <span className="block text-sm font-medium text-base-content">{label}</span>
-        {hint ? <span className="text-base-content/65 block text-xs leading-relaxed">{hint}</span> : null}
+        <span className={cn("block text-sm text-base-content", end ? "font-bold" : "font-medium")}>{label}</span>
+        {hint ? <span className={cn("text-base-content/65 block leading-relaxed", end ? "text-sm" : "text-xs")}>{hint}</span> : null}
       </span>
     </label>
   );

@@ -96,6 +96,19 @@ describe("`mission` start: the page in what it answers", () => {
     expect((await pageIn(dm("555"))).answer).not.toContain("Page:");
   });
 
+  test("a draft whose card opens that page: its address is not handed over as well, to be written out under the card", async () => {
+    const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, pageOf: (mission) => ({ link: `${BASE}/dashboard/missions/${mission.id}` }) });
+    const { chat } = createMissionTools(h.missions, { linkFor: rule() });
+    const ask = async (args: Record<string, unknown>) => (await chat.execute(args, dm("8142"))).content;
+    const drafted = await ask({ action: "start", title: "A test mission", goal: "count the lines", summary: "It counts the lines.", checks: ["true"] });
+    expect(drafted).toStartWith("Drafted mission");
+    expect(drafted).toContain("Open, which leads to its page");
+    expect(drafted).not.toContain(BASE);
+    // Asked for the link itself, the agent has it.
+    const { id } = h.store.open().at(-1)!;
+    expect(await ask({ action: "show", id })).toContain(`Page: ${BASE}/dashboard/missions/${id}`);
+  });
+
   test("a start's result says the mission's page as a path, where the chat gets no link too; a refused start says none", async () => {
     const h = await missionsHarness();
     const { chat } = createMissionTools(h.missions, { linkFor: () => null });
@@ -116,20 +129,22 @@ describe("`mission` start: the page in what it answers", () => {
   });
 });
 
-describe("a mission's notices: *started*, *needs you* and *done* carry its page", () => {
-  test("each under the notice's text, where its chat gets a link", async () => {
-    const h = await missionsHarness({ pageOf: (mission) => `${BASE}/dashboard/missions/${mission.id}` });
+describe("a mission's notices: *started*, *needs you* and *done* open its page", () => {
+  test("each by a way in under its words, where its chat gets a link", async () => {
+    const h = await missionsHarness({ pageOf: (mission) => ({ link: `${BASE}/dashboard/missions/${mission.id}` }) });
     const mission = await h.start("decide it");
-    const page = `\n\nPage: ${BASE}/dashboard/missions/${mission.id}`;
-    expect(h.told.at(-1)!.text).toEndWith(page);
+    const link = `${BASE}/dashboard/missions/${mission.id}`;
+    expect(h.told.at(-1)).toMatchObject({ link, card: { mark: "working" } });
+    h.reviewerDown();
     h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Blue it is.", report: "Why blue.", files: [] }));
     await h.settle();
     expect(h.store.get(mission.id)!.waitKind).toBe("accept");
-    expect(h.told.at(-1)!.text).toContain(page);
+    expect(h.told.at(-1)).toMatchObject({ link, card: { mark: "needs_you" } });
     h.missions.accept(mission.id, "Gading");
     await h.settle();
-    expect(h.told.at(-1)!.text).toStartWith("✓");
-    expect(h.told.at(-1)!.text).toEndWith(page);
+    expect(h.told.at(-1)).toMatchObject({ link, card: { mark: "done" } });
+    // The address is the button's, or the line a chat without buttons draws of it: never a second time in the words.
+    expect(h.told.map((one) => one.text).join("\n")).not.toContain(BASE);
   });
 
   test("none where its chat gets none", async () => {
@@ -137,7 +152,8 @@ describe("a mission's notices: *started*, *needs you* and *done* carry its page"
     const mission = await h.start("write it", { checks: ["true"] });
     h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Written.", report: "How.", files: [] }));
     await h.settle();
-    expect(h.told.map((one) => one.text).join("\n")).not.toContain("Page:");
+    expect(h.told).not.toHaveLength(0);
+    expect(h.told.filter((one) => one.link !== undefined)).toEqual([]);
   });
 });
 

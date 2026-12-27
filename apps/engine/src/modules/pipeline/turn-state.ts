@@ -16,16 +16,20 @@ import {
 } from "@nouride/shared";
 import { APPLIANCE_REPLY_FLUSH, TurnRecorder } from "@/modules/turns/recorder.ts";
 import type { TurnJournal } from "@/modules/turns/journal.store.ts";
+import { FILES_ALONE } from "@/modules/turns/columns.ts";
 import type { TurnCause } from "@nouride/wire";
 import type { ChatProgress } from "./chat-progress.ts";
 import type { Preamble } from "./preamble.ts";
 import type { TurnNudges } from "./budget-nudges.ts";
-import { TurnContext } from "./turn-context.ts";
+import { SILENT, TurnContext, type ActiveTurn } from "./turn-context.ts";
+import type { GoesOn } from "./cut-short.ts";
+import { takenUpBy } from "./restart-resume.ts";
 import { turnClock, type TurnClock } from "./turn-clock.ts";
 import type { TurnOutcome, TurnShape } from "./turn-shape.ts";
 import { editCause } from "./edit-rules.ts";
 import { wakeCause } from "./job-wakes.ts";
 import { isSystemEvent } from "./deps.ts";
+import { quotedOf } from "./quoted.ts";
 import { pageOfJob } from "./active-artifact.ts";
 import { jobWake } from "./pages-owed.ts";
 import { redact } from "@nouride/secrets";
@@ -41,7 +45,7 @@ export interface TurnGiven {
   agent: LoadedAgent;
   envelope: MessageEnvelope;
   key: SessionKey;
-  /** What the person wrote, the address taken off by the caller. */
+  /** What the person wrote, the address taken off by the caller. What it answers is the envelope's, and joins it for the model alone. */
   text: string;
   /** A turn that is not a chat's — a mission's (`turn-shape.ts`): its page, its person, its parked approvals. */
   shape: TurnShape | undefined;
@@ -51,8 +55,9 @@ export interface TurnState extends TurnGiven {
   /** The turn's identity in the running table — one spelling, `TurnContext.turnKey`'s. */
   readonly turnKey: string;
   readonly controller: AbortController;
-  /** When the turn's clock runs out — the approval gate leaves the model room to react before it. */
-  readonly deadlineAt: number;
+  /** Its row in the running table: what is handed to it there, and whether a person stopped it. */
+  readonly active: ActiveTurn;
+  /** What stops it at its time. When that is (`deadlineAt`) is what the approval gate leaves the model room before. */
   readonly clock: TurnClock;
   readonly session: Session;
   /** What the turn starts from: the conversation so far — or, for a mission's turn, nothing but its page. */
@@ -84,6 +89,8 @@ export interface TurnState extends TurnGiven {
   journal?: TurnJournal;
   /** Whether the bubble ends as a failure. */
   failed: boolean;
+  /** Cut off by its clock or its CLI's end, and taken up by itself once its place is free (`cut-short.ts`). */
+  goesOn?: GoesOn | undefined;
   /** What a compaction before the answer left, kept if the turn ends early: the summary is paid for either way. */
   upkept?: ChatMessage[];
   /** The agent's own connection, where everything it emits goes — its bubble, its typing, its words. */
@@ -110,21 +117,20 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
   // to "is this agent working", and the guard would pass while the map said otherwise.
   const turnKey = TurnContext.turnKey(key.agentId, key.chatId, key.gatewayId);
   const controller = new AbortController();
-  // A stated cap, not one derived from iterations × tool timeout — that arithmetic came to 12.5
-  // minutes by default, which is long enough that the chat looks broken rather than busy.
-  // The agent's own clock when it names one, the daemon's otherwise — resolved once so the
-  // deadline and the timer that enforces it cannot disagree.
+  // The agent's own time when it names one, the daemon's otherwise.
   const turnMs = resolveTurnDurationMs(
     agent.config.llm.maxTurnDurationMs,
     ctx.deps.config.llm.limits.maxTurnDurationMs,
   );
-  const deadlineAt = Date.now() + turnMs;
-  // A coding CLI's mission turn is stopped after the turn's time without a step, not after the turn's time (0.8.7).
-  const clock = turnClock(turnMs, () => controller.abort(), shape !== undefined && agent.config.external !== undefined);
-  ctx.activeTurns.set(turnKey, {
+  const clock = turnClock(turnMs, () => controller.abort(SILENT), ctx.deps.turnTimers);
+  const active: ActiveTurn = {
     controller, agentId: key.agentId, chatId: key.chatId, gatewayId: key.gatewayId,
     steers: [], steered: 0, startedAt: Date.now(), trigger: envelope,
-  });
+  };
+  ctx.activeTurns.set(turnKey, active);
+  // From here a stop finds the turn at work, not the one it takes up.
+  const resumes = takenUpBy(envelope.id);
+  if (resumes !== null) ctx.goingOn.over(resumes);
 
   const session = ctx.deps.sessions.load(key);
   const history = shape ? [] : session.messages;
@@ -147,7 +153,8 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
     // What the person actually wrote. The overheard-context block and the attachment notice are the
     // harness talking, and a transcript that shows them as the question is a transcript of a
     // conversation nobody had.
-    prompt: text.trim() || "(attachment)",
+    prompt: text.trim() || wordless(envelope, agent),
+    quoted: quotedOf(envelope),
     // What the daemon pushed this for, when nobody typed it — the transcript's heading for it.
     ...(cause ? { cause } : {}),
     // Metadata only, and taken from the envelope rather than from what the store managed to save:
@@ -171,10 +178,15 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
   if (record) record.onPage = (page) => ctx.pagesOwed.carried(session.id, page);
   if (record) jobPageStep(ctx, record, envelope, { agentId: agent.config.id, sessionId: session.id });
   return {
-    ...given, turnKey, controller, deadlineAt, clock, session, history, person, asPerson, gateway, cause, record, answersIn: taken?.note,
+    ...given, turnKey, controller, active, clock, session, history, person, asPerson, gateway, cause, record, answersIn: taken?.note,
     told: false, finished: false, failed: false,
     voiceGateway: undefined, progress: undefined, preamble: undefined, nudges: undefined,
   };
+}
+
+/** What the record says was asked where the message has no words: files alone say so, and a tag alone is the tag, which its adapter took off. */
+function wordless(envelope: MessageEnvelope, agent: LoadedAgent): string {
+  return envelope.attachments?.length ? FILES_ALONE : `@${agent.config.displayName}`;
 }
 
 /**

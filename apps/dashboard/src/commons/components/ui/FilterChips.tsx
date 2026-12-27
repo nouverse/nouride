@@ -10,6 +10,8 @@ export interface Chip<T extends string> {
   value: T;
   label: string;
   count: number;
+  /** A dot before the label, in the colour the list marks that kind with: a background's class. */
+  dot?: string;
 }
 
 export function FilterChips<T extends string>({ chips, value, onChange, label }: { chips: readonly Chip<T>[]; value: T; onChange: (next: T) => void; label: string }) {
@@ -28,6 +30,7 @@ export function FilterChips<T extends string>({ chips, value, onChange, label }:
               on ? "border-secondary/30 bg-secondary/10 text-secondary" : "border-base-content/10 text-base-content/70 hover:bg-base-content/[0.04]",
             )}
           >
+            {chip.dot ? <span className={cn("size-2 rounded-full", chip.dot)} aria-hidden="true" /> : null}
             <span>{chip.label}</span>
             <span className={cn("tabular-nums", on ? "text-secondary" : "text-base-content/65")}>{chip.count > 999 ? "999+" : chip.count}</span>
           </button>

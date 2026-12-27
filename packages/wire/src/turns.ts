@@ -5,7 +5,7 @@
  */
 
 import type { StopReason } from "@nouride/shared";
-import type { TurnCause, TurnStatus, TurnStep } from "./chat.ts";
+import type { QuotedMessage, TurnCause, TurnStatus, TurnStep } from "./chat.ts";
 
 /** One provider call the turn made — its own, or a helper's or a peer's counted with it. */
 export interface TurnModelCall {
@@ -48,7 +48,7 @@ export interface HandedOffTurn {
 }
 
 export interface TurnRecordDetail {
-  turn: { id: string; agentId: string; status: TurnStatus; prompt: string; reply: string; cause?: TurnCause };
+  turn: { id: string; agentId: string; status: TurnStatus; prompt: string; quoted?: QuotedMessage[]; reply: string; cause?: TurnCause };
   calls: TurnModelCall[];
   steps: Pick<TurnStep, "seq" | "kind" | "text">[];
   contexts?: TurnContextLine[];

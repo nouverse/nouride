@@ -23,7 +23,7 @@ import { registerAutomationRoutes } from "@/modules/web/control/routes/automatio
 import { registerCronRoutes } from "@/modules/web/control/routes/cron.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { registerWebhookRoutes } from "@/modules/web/control/routes/webhooks.ts";
-import { missionsHarness } from "../missions/harness.ts";
+import { missionsHarness, NO_APPROVALS } from "../missions/harness.ts";
 
 const LOCAL = "web:dashboard";
 const PEOPLE = [
@@ -136,7 +136,7 @@ async function house() {
     },
     missions: h.missions,
     notes: h.notes,
-    approvals: { pending: () => [] },
+    approvals: NO_APPROVALS,
     audit: { record: () => {} },
     registry: { get: () => ({ config: { id: "nova" } }) },
     sessions: { openerOfChat: (gatewayId: string, chatId: string) => OPENERS[`${gatewayId}|${chatId}`] },
@@ -261,6 +261,7 @@ describe("an operator asking for another person's", () => {
     expect((await h.ask("POST", `/missions/${id}/edit`, { goal: "hers now" })).status).toBe(404);
     expect((await h.ask("POST", `/missions/${id}/stop`)).status).toBe(404);
     expect((await h.ask("POST", `/missions/${id}/tell`, { text: "stop that" })).status).toBe(404);
+    expect((await h.ask("POST", `/missions/${id}/limits`, { hours: 1 })).status).toBe(404);
     expect((await h.ask("DELETE", `/missions/${id}`)).status).toBe(404);
     expect(h.h.missions.get(id)).toMatchObject({ goal: "his", owner: "telegram:814" });
     expect(["queued", "running"]).toContain(h.h.missions.get(id)!.status);
@@ -290,6 +291,7 @@ describe("one that only reports to her chat", () => {
     expect((read.body.mission as MissionView).changeable).toBe(false);
     expect((await h.ask("POST", `/missions/${id}/stop`)).status).toBe(404);
     expect((await h.ask("POST", `/missions/${id}/tell`, { text: "x" })).status).toBe(404);
+    expect((await h.ask("POST", `/missions/${id}/limits`, { hours: 1 })).status).toBe(404);
     expect((await h.ask("DELETE", `/missions/${id}`)).status).toBe(404);
     expect(["queued", "running"]).toContain(h.h.missions.get(id)!.status);
   });
@@ -478,9 +480,9 @@ describe("a viewer", () => {
   });
 });
 
-/** The route files, and what a door asks with (`whose.ts`'s reader of things, and each file's own helper over it). */
+/** The route files, and what a door asks with (`whose.ts`'s reader of things and its rule for acting on a mission, and each file's own helper over them). */
 const ROUTES = join(import.meta.dir, "../../src/modules/web/control/routes");
-const ASKS = /\b(thingsFor|jobFor)\(/;
+const ASKS = /\b(thingsFor|jobFor|mayNotAct)\(/;
 /** A path that names or lists an automation, a scheduled job, a webhook or a mission. */
 const DOOR = /^\/(automations|cron|webhooks|missions)(\/|$)/;
 /**

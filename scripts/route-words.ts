@@ -110,9 +110,9 @@ export interface Reply extends Omit<Body, "plainAlways" | "bare" | "bareUnread">
 /** A name that holds a sentence rather than data; `what`, the words a helper names a field by (`notSaved`). */
 const SENTENCE = /^(?:e|err|error|errors|message|refused|refusal|reason|note|why|notice|hint|said|problem|failure|cause|detail|what)$|(?:Error|Message|Reason|Note|Refusal|Notice)$/;
 
-/** Calls that make data of data: a list joined, a number written out, a value trimmed. */
+/** Calls that make data of data: a list joined, a number written out, a value trimmed, a path's last part. */
 const DATA_METHODS = new Set(["join", "toString", "toFixed", "trim", "slice", "toLowerCase", "toUpperCase", "toISOString", "padStart", "padEnd"]);
-const DATA_FUNCTIONS = new Set(["String", "Number", "encodeURIComponent", "JSON.stringify", "Math.round", "Math.ceil", "Math.floor", "Math.max", "Math.min"]);
+const DATA_FUNCTIONS = new Set(["String", "Number", "basename", "encodeURIComponent", "JSON.stringify", "Math.round", "Math.ceil", "Math.floor", "Math.max", "Math.min"]);
 
 const lineOf = (node: ts.Node): number => node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1;
 

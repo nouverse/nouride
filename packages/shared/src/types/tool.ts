@@ -16,6 +16,15 @@ import type { ApprovalDecision } from "./config.ts";
 import type { ChatType, GatewayName, LiveEdit } from "./envelope.ts";
 import type { AudioRefPart, ImageRefPart, ToolDefinition } from "./llm.ts";
 
+/**
+ * A turn's time, as what runs inside the turn reads it: when the turn is stopped as that stands now, and a step, which
+ * starts its time again. Handed on as it is: a number taken out of it is as old as the last step.
+ */
+export interface TurnTime {
+  readonly deadlineAt: number;
+  stillWorking(): void;
+}
+
 export interface ToolContext {
   agentId: string;
   sessionId: string;
@@ -28,8 +37,13 @@ export interface ToolContext {
   /** The call this is — unique within its turn — so what records it can be paired with its result. */
   callId?: string;
   /**
-   * When the turn has to have answered by — so a `delegate` helper started from this call can wrap up before it
-   * rather than die on the turn's abort with nothing to hand back. Absent for a turn with no clock.
+   * The turn's clock. Work a call waits on, a helper or another agent, takes steps of its own: each is said here, so the
+   * turn that waits for it is not stopped as silent. Absent for a turn with no clock.
+   */
+  clock?: TurnTime;
+  /**
+   * When the run has to have answered by, where it has a longest time: a helper in the background, a review. A
+   * `delegate` helper started from this call wraps up before it rather than die on the abort with nothing to hand back.
    */
   deadlineAt?: number;
   /**
@@ -114,6 +128,11 @@ export interface ToolContext {
    * reason `ownCliTool` is.
    */
   installSteps?: () => string;
+  /**
+   * Set only by the daemon: whether a question of this class goes to a person, by the approval level the turn runs at. For
+   * a tool that refuses what a person could not read whole: a call nobody is asked about needs no reader.
+   */
+  asks?: (hardlineClass: HardlineClass | undefined) => boolean;
   /**
    * Set only by the daemon for a helper's call (`delegate`): the kind of chat the turn it reports to is in. A helper's
    * own turn is built as a direct chat's, and its report is kept in the conversation of the turn that started it. Read
@@ -406,13 +425,14 @@ export interface Tool {
  * What always asks (0.8.0): one fixed list, the vocabulary `@nouride/policy`'s classifier answers in.
  *
  * A call in one of these is asked *allow once* only and never remembered, through whichever tool does it. `careful`
- * asks every class; `balanced` only the ones in `BALANCED_ASKS` (`@nouride/policy`); `trusted` none. Declared once,
- * here, because two copies of this union drifted silently: `shared` imports nothing, and `policy` reads it from here.
+ * asks every class; `balanced` only the ones in `BALANCED_ASKS` (`@nouride/policy`), `trusted` those of its
+ * `askedAtEveryLevel`. Declared once, here, because two copies of this union drifted silently: `shared` imports
+ * nothing, and `policy` reads it from here.
  */
 export type HardlineClass =
-  /** A `config.toml` changed — the daemon's, the agent's own, or another agent's. A pack's `skills.toml` and `mcp.toml` are not. */
+  /** A `config.toml` or an `mcp.toml` changed: the daemon's, the agent's own, or another agent's. A pack's `skills.toml` is not. */
   | "config"
-  /** Someone given access — a pairing approved, a person or an admin added, the allowlist — or answered for. */
+  /** Someone's access changed (kept out, a sign-in reset, a token made), or a person answered for. Somebody let in to write is `admin-setting`. */
   | "access"
   /** The daemon stopped, killed or uninstalled. A restart is not. */
   | "stop"
@@ -466,7 +486,9 @@ export type HardlineClass =
    * An agent's own `SOUL.md`, `IDENTITY.md` or `AGENTS.md` changed (0.8.8, the `persona` tool): who it is, its
    * confirmation rules and its boundaries. Asked at every level, `trusted` too, and answered in a chat by an admin only:
    * a turn talked into loosening its own rules would otherwise leave no one to see it. And a folder added to or taken
-   * from its skill roots (0.8.24, `skill_root`): the skills it brings are instructions in the agent's prompt too.
+   * from its skill roots (0.8.24, `skill_root`): the skills it brings are instructions in the agent's prompt too. A skill
+   * that waits for a yes, answered through this daemon's own CLI (`nouride skills approve|deny`), for the same reason;
+   * and an agent deleted there for good (`nouride agent delete`).
    */
   | "persona"
   /**
@@ -485,16 +507,35 @@ export type HardlineClass =
    * A copy of one agent's sign-in at a site, or of a file of its private folder, given to another (`agent_copy`): with
    * the sign-in the other can do there all that account can, and every new one reaches it unasked. Asked at every level,
    * `trusted` too, and answered in a chat by an admin only: agents asking for each other's is how one agent's reach
-   * would become every agent's.
+   * would become every agent's. And every agent's at once: what this daemon's own CLI hands out of what Nouride keeps, in
+   * a file (`export`, `secret decrypt|unseal`, a snapshot of the daemon's memory), by a sign-in as an admin (`auth
+   * device`), or for the person at the terminal, whose word `chat` and `acp` carry.
    */
   | "agent-copy"
   /**
    * Who People says a person is changed through this daemon's own CLI (0.8.9): `nouride people set|remove`, and
    * `nouride access approve <code> --as <key>|--me`, which links the sender to that person. An admin is a person in
    * People holding an admin's dashboard account, so a chat id linked to their entry answers what only an admin may.
+   * And what is remembered of a person: a fact that waits, answered for whoever it waits for, and all of it forgotten,
+   * which cannot be undone (`nouride memory approve|deny|forget`).
    * Asked at every level, `trusted` too, and answered in a chat by an admin only.
    */
   | "people"
+  /**
+   * A setting changed by its key, the install's or an agent's (`config set|reset`), where it is one of the few whoever
+   * may answer in the chat says yes to: which model, how much, how fast, how the agent looks. Asked at every level,
+   * `trusted` too, and each time: a yes to one value is no yes to the next. Only the `nouride` tool asks under it, since
+   * only it knows the setting (`config/by-key/asked.ts`).
+   */
+  | "setting"
+  /**
+   * The same for every other setting: who may write, what an agent may do or reach, what is asked first, how the
+   * install runs, and any setting nobody has sorted yet. And those changed by a command of their own: somebody let in, a
+   * connector added or given to an agent, a saved secret given to an agent's commands, a provider's address. Asked at
+   * every level, and answered in a chat by an admin only.
+   * The policy puts the command here whichever setting it names, so one it is not sure of is never asked of less.
+   */
+  | "admin-setting"
   /**
    * What the orchestrator's coding CLI asks before it does it: its own shell, its own edits outside its
    * folder. An orchestrator on a coding CLI is the agent anyone in a room reaches, and Nouride's fixed list does not read
@@ -587,6 +628,11 @@ export interface ApprovalRequest {
    * a crash has none, and then in a room only an admin may answer. In a room it decides who may answer.
    */
   requestedBy?: string;
+  /**
+   * The agent that asked this one for the work the call is part of (`ask_agent`). The chat it is asked in is that agent's,
+   * so in a one-to-one chat the question goes out on the connection that chat is with (`boot/heard-on.ts`).
+   */
+  askedBy?: string;
   /**
    * The entry of the fixed list it was asked under, when it is on one — computed where the class is still in hand and
    * stored with the row (0.8.9). Who may answer reads it: `persona` and `people` are an admin's alone.

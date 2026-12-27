@@ -1,7 +1,8 @@
 /**
- * The side menu folded to its icons, from a laptop's width up: where a person folded it, and by itself on the pages
- * that need the width the names took (`side-menu-fold.ts`). The same pages as the menu with its names, each its icon
- * over a short name, then Expand and, always under it, More. A phone keeps its tab bar.
+ * The side menu folded to its icons: from a laptop's width up where a person folded it, and by itself on the pages that
+ * need the width the names took (`side-menu-fold.ts`); below it, down to an unfolded phone's, always, and then with no
+ * Expand. The same pages as the menu with its names, each its icon over a short name, then Expand and, always under it,
+ * More. A phone keeps its tab bar.
  *
  * More is what the menu with its names has at its foot beside the person's name: the look, Reload, Sign out, and Exit
  * inside Nouride Home. As tiles of their own they took the rail's height from the pages, for buttons pressed once a
@@ -41,7 +42,8 @@ export function CompactSidebar({
 }: {
   pathname: string;
   where: { admin: boolean; onBox: boolean };
-  onExpand: () => void;
+  /** Absent where the window has no room for the menu with its names. */
+  onExpand?: (() => void) | undefined;
   theme: Theme;
   toggleTheme: () => void;
   /** Absent in a device's session, as in the whole menu (`Sidebar`). */
@@ -66,15 +68,19 @@ export function CompactSidebar({
   ];
   return (
     <div className="flex h-full w-[5.5rem] flex-col items-center">
-      <Link to="/" aria-label="Nouride home" className="mt-4 mb-1 grid size-11 shrink-0 place-items-center rounded-[14px] outline-none focus-visible:ring-2 focus-visible:ring-secondary/60">
+      <Link to="/" aria-label="Nouride home" className="mt-4 mb-1 grid size-11 shrink-0 [@media(max-height:26rem)]:hidden place-items-center rounded-[14px] outline-none focus-visible:ring-2 focus-visible:ring-secondary/60">
         <Mascot pose="head" decorative className="w-9" />
       </Link>
+      {/* A window as low as a turned phone's keeps its height for the pages: Home is among them. */}
+      <div className="hidden h-3 shrink-0 [@media(max-height:26rem)]:block" />
       <RailNav pathname={pathname} where={where} whole={whole} nav={nav} />
       <div className="flex shrink-0 flex-col items-center gap-0.5 pb-3">
-        <button type="button" className={TILE} onClick={onExpand} aria-label="Expand the menu">
-          <PanelLeftOpen size={18} aria-hidden="true" />
-          <span aria-hidden="true">Expand</span>
-        </button>
+        {onExpand ? (
+          <button type="button" className={TILE} onClick={onExpand} aria-label="Expand the menu">
+            <PanelLeftOpen size={18} aria-hidden="true" />
+            <span aria-hidden="true">Expand</span>
+          </button>
+        ) : null}
         <DropdownMenu
           trigger={
             <>

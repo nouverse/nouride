@@ -7,7 +7,7 @@
  * person who started it, it works on the tier its shape names, and the mission hears how each turn went.
  */
 
-import type { MessageEnvelope, ModelTier } from "@nouride/shared";
+import type { Attachment, MessageEnvelope, ModelTier } from "@nouride/shared";
 import type { TurnResult } from "@/modules/llm/executor/index.ts";
 import type { Unattended } from "@/modules/llm/executor/types.ts";
 
@@ -35,6 +35,8 @@ export interface TurnOutcome {
 export interface TurnShape {
   /** What the model is handed in place of the message: a mission's page, with why this turn started. */
   text: string;
+  /** Pictures that go with it, each with its bytes: what a person's note or answer brought, which the page names by path. */
+  pictures?: Attachment[];
   /** No history is read, and only this turn is kept: the page is the whole of what the turn starts from. */
   fresh: true;
   /** A call that needs a person is parked — asked, not waited on — and stays answerable this long. */
@@ -70,6 +72,11 @@ export interface TurnShaper {
   shapes(envelope: Pick<MessageEnvelope, "gatewayId">): boolean;
   /** The shape of this turn, or null when it should not run: the mission is waiting, ended, or gone. */
   shapeFor(agentId: string, envelope: MessageEnvelope): TurnShape | null;
+  /**
+   * A message of any chat comes up for its turn: false for the daemon's own word on a mission that has moved on while it
+   * waited there, which is not run then.
+   */
+  stillDue(envelope: Pick<MessageEnvelope, "senderId" | "raw">): boolean;
 }
 
 /** The calls of a turn that ran and did not fail, `notes` aside (a plan, where the work stands) — what `TurnOutcome.worked` counts. */

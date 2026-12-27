@@ -24,6 +24,7 @@
 import { statedBy } from "@/modules/llm/catalog.ts";
 import { dirname, join } from "@nouride/runtime";
 import { childSessionId, createLogger, sessionIdFor, toUserMessage, TOOL_ITERATIONS_MIN, type GateDecision, type LlmEffort, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { commandAddressed } from "@/modules/hooks/registry.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
 import { meter } from "@/modules/llm/metered.ts";
 import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
@@ -32,6 +33,7 @@ import { resolveToolset, type AgentToolset } from "@/modules/tools/registry.ts";
 import { conversationSoFar, workInFlight } from "./aside-context.ts";
 import { alertOnFallback } from "./fallback-alert.ts";
 import { composeContent } from "./messages.ts";
+import { withQuotedContext } from "./quoted.ts";
 import { senderFields } from "./sender-fields.ts";
 import { SideFiles, type SideFilesRead } from "./side-files.ts";
 import type { TurnContext } from "./turn-context.ts";
@@ -57,7 +59,7 @@ const SIDE_MARK = "btw: ";
 
 /** A message that asks a side question: `/btw …`, also addressed (`@bot /btw`, `nova: /btw`) as a room has it. */
 export function isSideQuestion(text: string): boolean {
-  return /^\s*(?:@\S+[\s,:]*|[\p{L}\p{N}_-]+:\s*)?\/btw(?:@\S+)?(?:\s|$)/iu.test(text);
+  return commandAddressed(text)?.command === "/btw";
 }
 
 /** A side answer one of our bots posted, as a platform echoes it back. */
@@ -180,7 +182,7 @@ export class SideQuestions {
       const result = await withinTheMinute(this.executor(agent, sessionId).run({
         signal: controller.signal,
         // A few rounds, not the agent's own budget, at `low` effort: an aside. Its minute is the timer above and
-        // no `deadlineAt`: the reserve kept for a last word is the daemon's turn's (a minute of an hour), and with a
+        // no `deadlineAt`: the reserve kept for a last word is a turn's of the agent's (a minute of an hour), and with a
         // minute's deadline it left no room for a round, so every answer was a wrap-up after the first.
         agent: { ...agent, config: { ...agent.config, llm: { ...agent.config.llm, maxToolIterations: SIDE_ROUNDS, effort: SIDE_EFFORT } } },
         provider: watched(providerOf(this.ctx.deps.providers, agent), "side question", agent),
@@ -190,7 +192,8 @@ export class SideQuestions {
         // in the CLI, and an agent's own history holds every tool result, most of a long session, for an aside.
         history: [],
         // Parts where a picture is shown beside the question, a string otherwise, as a turn's message is.
-        userMessage: { role: "user", content: composeContent(sideQuestionMessage(question.trim(), soFar, steps, files), files.pictures), timestamp: Date.now() },
+        // Sent as a reply, it comes with the message it answers, as any question does: "what does this mean?" says nothing alone.
+        userMessage: { role: "user", content: composeContent(sideQuestionMessage(withQuotedContext(envelope, question.trim()), soFar, steps, files), files.pictures), timestamp: Date.now() },
         workspaceDir: workspace.shared,
         privateDir: workspace.own,
         readOnlyRoots: this.ctx.readOnlyRoots(agent, sessionId),

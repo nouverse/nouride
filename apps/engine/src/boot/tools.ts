@@ -11,7 +11,6 @@
  * closure rather than the object.
  */
 
-import { everyDaemonValue } from "@/modules/tools/credential-files.ts";
 import { filesRoot } from "@/modules/web/control/system-files.ts";
 import { workspaceFileLink, type LinkFor } from "@/modules/web/links.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
@@ -30,11 +29,14 @@ import type { GrantsPort } from "@/modules/tools/grants.store.ts";
 import type { ToolGrantsPort } from "@/modules/tools/tool-grants.store.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { NourideCliOptions } from "@/modules/tools/builtins/nouride-cli.ts";
+import { connectorUsersIn } from "@/modules/tools/builtins/connector-asked.ts";
 import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
+import type { SettingKeys } from "@/modules/config/by-key/index.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import { createSkillHub, type SkillsCatalog } from "@/modules/skills-hub/index.ts";
 import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
-import { filesToSend, type FileChecks } from "@/modules/tools/builtins/attach.ts";
+import { filesToSend } from "@/modules/tools/builtins/attach.ts";
+import { fileChecksFor } from "./file-checks.ts";
 import { createBuiltinTools, type ToolsetDeps } from "@/modules/tools/registry.ts";
 import type { HarnessToolOptions } from "@/modules/tools/builtins/harness.ts";
 import { changesSharedTools } from "@/modules/toolchain/shared-tools.ts";
@@ -50,6 +52,8 @@ export function buildTools(deps: {
   cronJob?: NourideCliOptions["cronJob"];
   /** The machine's groups an agent is given: why one cannot be, for the `nouride` tool to say before anyone is asked. */
   machineGroups?: Pick<MachineGroups, "check">;
+  /** The install's settings and each agent's own, by their key: whose an agent may read, for the `nouride` tool. */
+  settingKeys?: SettingKeys;
   /** A worktree for a writing helper of a mission in one (`delegate` `isolated`). */
   isolateHelper?: (ctx: ToolContext) => Promise<{ path: string; branch: string } | { refused: string }>;
   /** In a mission's turn, the chat that mission reports to (`boot/missions.ts` `reportsTo`). */
@@ -127,18 +131,8 @@ export function buildTools(deps: {
   // A fallback's own key, under the name its service's key is kept by: `search_api_key` is the primary's alone.
   const fallbackKeys = resolveFallbackKeys(config.security.web, (name) => secrets.resolve(name));
   const attachmentRead = pipeline.attachmentReader();
-  /**
-   * What a file is checked with before it leaves, into this chat or carried to another by `send`: one set,
-   * so the two cannot drift.
-   */
-  const fileChecks: FileChecks = {
-    // The same knob that bounds what this install accepts. "How big a file this daemon moves" is
-    // one question, and two numbers would drift until one of them was wrong.
-    maxBytes: config.attachments.maxSizeMb * 1024 * 1024,
-    // So a file holding one of the agent's credentials, or one of the daemon's own, is refused rather than posted unmasked.
-    childEnv,
-    daemonValues: everyDaemonValue(() => secrets.knownValues(), ownSecrets, heldSecrets),
-  };
+  // Into this chat, or carried to another by `send`: checked alike (`file-checks.ts`).
+  const fileChecks = fileChecksFor(config, { secrets, childEnv, ...(ownSecrets ? { ownSecrets } : {}), ...(heldSecrets ? { heldSecrets } : {}) });
   // A picture an MCP server returns is shown the way one `read` opens is: the same `[media]` answers.
   if (attachmentRead) deps.mcp?.showImagesWith(readImagesFrom(attachmentRead));
   return createBuiltinTools({
@@ -217,15 +211,16 @@ export function buildTools(deps: {
      * tool follow.
      */
     ...(attachmentRead ? { attachmentRead } : {}),
-    ...(nourideCli(
-      dirname(dirname(config.daemon.dataDir)),
-      (agentId) => changesSharedTools(config, registry.get(agentId)),
-      (agentId) => registry.get(agentId)?.config.external?.cli,
-      (name) => registry.all().filter((agent) => agent.config.execSecrets.some((secret) => secret.name === name)).map((agent) => agent.config.id),
-      (id) => approvals.get(id),
-      deps.cronJob,
-      deps.machineGroups && ((agentId, group, change) => deps.machineGroups!.check(agentId, group, change)?.error ?? null),
-    ) ?? {}),
+    ...(nourideCli(dirname(dirname(config.daemon.dataDir)), {
+      changesSharedTools: (agentId) => changesSharedTools(config, registry.get(agentId)),
+      ownCli: (agentId) => registry.get(agentId)?.config.external?.cli,
+      secretHolders: (name) => registry.all().filter((agent) => agent.config.execSecrets.some((secret) => secret.name === name)).map((agent) => agent.config.id),
+      approval: (id) => approvals.get(id),
+      connectorUsers: connectorUsersIn(config.daemon.agentsDir, registry),
+      ...(deps.cronJob ? { cronJob: deps.cronJob } : {}),
+      ...(deps.machineGroups ? { machineGroupRefused: (agentId, group, change) => deps.machineGroups!.check(agentId, group, change)?.error ?? null } : {}),
+      ...(deps.settingKeys ? { settings: deps.settingKeys } : {}),
+    }) ?? {}),
     runSubagent: pipeline.subagentRunner(),
     // A helper as a job of its own (0.7.15): its turn ends at once, and its end wakes the agent — `background-helper.ts`.
     startHelper: pipeline.backgroundHelpers(),
@@ -278,17 +273,12 @@ export function buildTools(deps: {
  */
 function nourideCli(
   installDir: string,
-  sharedTools: (agentId: string) => boolean,
-  ownCli: (agentId: string) => string | undefined,
-  secretHolders: (name: string) => readonly string[],
-  approval: NonNullable<NourideCliOptions["approval"]>,
-  cronJob: NourideCliOptions["cronJob"],
-  machineGroupRefused: NourideCliOptions["machineGroupRefused"],
+  asks: Omit<NourideCliOptions, "exec" | "installDir" | "command">,
 ): { nourideCli: Omit<NourideCliOptions, "exec"> } | null {
   const binary = join(installDir, "nouride");
   if (!statFile(binary)) {
     log.info("the `nouride` tool is not offered", { reason: "no binary in the install directory", looked_for: binary });
     return null;
   }
-  return { nourideCli: { installDir, command: binary, changesSharedTools: sharedTools, ownCli, secretHolders, approval, ...(cronJob ? { cronJob } : {}), ...(machineGroupRefused ? { machineGroupRefused } : {}) } };
+  return { nourideCli: { installDir, command: binary, ...asks } };
 }

@@ -14,7 +14,7 @@ import {
   draftFromTrigger,
   startWords,
   triggerBody,
-} from "../src/modules/automations/lib/trigger.ts";
+} from "../src/commons/lib/automation-trigger.ts";
 
 const TZ = "Asia/Jakarta";
 

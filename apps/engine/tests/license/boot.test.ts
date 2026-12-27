@@ -151,7 +151,7 @@ describe("the license service boot makes", () => {
     try {
       const { ctx, licenses } = daemon();
       expect(await licenses.status()).toMatchObject({ edition: "pro", license: null });
-      ctx.appliance = { license: () => held, sync: async () => (syncs += 1, { nextInSeconds: 60, events: [{ level: "info", message: "the license was refreshed", data: { owner: "Ana" } }] }) } as never;
+      ctx.appliance = { license: () => held, proOff: () => null, sync: async () => (syncs += 1, { nextInSeconds: 60, events: [{ level: "info", message: "the license was refreshed", data: { owner: "Ana" } }] }) } as never;
       expect((await licenses.status()).license).toMatchObject({ id: ID, state: "active" });
       expect(syncs).toBe(1);
       expect(logged.filter((entry) => entry.message === "the license was refreshed")).toHaveLength(1);

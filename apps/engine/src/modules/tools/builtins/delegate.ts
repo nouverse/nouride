@@ -447,10 +447,13 @@ const IN_THE_BACKGROUND = [
 
 /**
  * What a helper waited on reads before its next step once it has moved to the background (`pipeline/subagent.ts`). Its
- * role, written when it started, says it is in the foreground with four minutes a command, and that no longer holds:
- * the work it was given is the same, the time it may take is not.
+ * role, written when it started, says it is in the foreground with four minutes a command, and its harness that only
+ * silence stops it. Neither holds any longer: the work it was given is the same, the time it may take is not.
  */
-export const MOVED_NOTE = `[harness] The agent that asked could not wait any longer, so you now work in the background. Carry on with the same brief. ${IN_THE_BACKGROUND.join(" ")}`;
+export function movedNote(leftMs: number): string {
+  const minutes = Math.max(1, Math.round(leftMs / 60_000));
+  return `[harness] The agent that asked could not wait any longer, so you now work in the background. Carry on with the same brief, in at most ${minutes} ${plural(minutes, "minute")} more. ${IN_THE_BACKGROUND.join(" ")}`;
+}
 
 /** A brief, told where its worktree is and that its work is a branch to commit to. */
 function inWorktree(brief: HelperBrief, place: { path: string; branch: string }): HelperBrief {

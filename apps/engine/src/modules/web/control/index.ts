@@ -20,6 +20,7 @@ import { controlGuard } from "./guard.ts";
 import type { ControlApp, ControlDeps, ControlEnv } from "./types.ts";
 import { registerSetupRoutes } from "./routes/setup.ts";
 import { registerFileRoutes } from "./routes/files.ts";
+import { registerSettingKeyRoutes } from "./routes/setting-keys.ts";
 import { registerSkillRootRoutes } from "./routes/skill-roots.ts";
 import { registerFolderRoutes } from "./routes/folders.ts";
 import { registerMachineGroupRoutes } from "./routes/machine-groups.ts";
@@ -28,15 +29,18 @@ import { registerLogRoutes } from "./routes/logs.ts";
 import { registerSystemRoutes } from "./routes/system.ts";
 import { registerConversationRoutes } from "./routes/conversations.ts";
 import { registerConversationNameRoutes } from "./routes/conversation-name.ts";
+import { registerConversationPinRoutes } from "./routes/conversation-pins.ts";
 import { registerChatListRoutes } from "./routes/chat-list.ts";
 import { registerChatRoutes } from "./routes/chat.ts";
 import { registerChatChoiceRoutes } from "./routes/chat-choices.ts";
 import { registerNotesRoutes } from "./routes/notes.ts";
 import { registerMissionRoutes } from "./routes/missions.ts";
+import { registerRoomTopicRoutes } from "./routes/room-topics.ts";
 import { registerRoomRoutes } from "./routes/rooms.ts";
 import { registerAuthRoutes, signInLimits } from "./routes/auth.ts";
 import { registerDeviceRoutes } from "./routes/devices.ts";
 import { registerGatewayRoutes } from "./routes/gateways.ts";
+import { registerGatewayProfileRoutes } from "./routes/gateway-profile.ts";
 import { registerProviderRoutes } from "./routes/providers.ts";
 import { registerSecretRoutes } from "./routes/secrets.ts";
 import { registerUserRoutes } from "./routes/users.ts";
@@ -116,6 +120,8 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   // Before `registerAgentRoutes`: `/agents/:id/files` has to be matched before that module's
   // catch-all `POST /agents/:id/:action`.
   registerFileRoutes(control, deps);
+  // `/config/settings`: one setting by its key, beside the whole file the module above serves.
+  registerSettingKeyRoutes(control, deps);
   // Before it too: `POST /agents/:id/skill-roots` is three segments.
   registerSkillRootRoutes(control, deps);
   // And `POST /agents/:id/folders`, for the same reason.
@@ -127,17 +133,20 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerSystemRoutes(control, deps);
   registerConversationRoutes(control, deps);
   registerConversationNameRoutes(control, deps);
+  registerConversationPinRoutes(control, deps);
   registerChatListRoutes(control, deps);
   registerChatRoutes(control, deps);
   registerChatChoiceRoutes(control, deps);
   registerNotesRoutes(control, deps);
   registerMissionRoutes(control, deps);
   registerRoomRoutes(control, deps);
+  registerRoomTopicRoutes(control, deps);
   // A device token's trade spends the password's allowance per address: a guessed token is a guessed password.
   const limits = signInLimits();
   registerAuthRoutes(control, deps, limits);
   registerDeviceRoutes(control, deps, limits);
   registerGatewayRoutes(control, deps);
+  registerGatewayProfileRoutes(control, deps);
   registerProviderRoutes(control, deps);
   registerSecretRoutes(control, deps);
   registerSignInRoutes(control, deps);

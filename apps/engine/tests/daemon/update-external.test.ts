@@ -20,7 +20,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { BALANCED_ASKS, autoApprovable, classifyHardline } from "@nouride/policy";
+import { autoApprovable, classifyHardline } from "@nouride/policy";
 
 const ENGINE_SRC = join(import.meta.dir, "../../src");
 const PLUGIN_SRC = join(import.meta.dir, "../../../../packages/update/src");
@@ -105,9 +105,8 @@ describe("the gate in front of replacing this binary", () => {
   test("careful asks it every time; balanced answers it itself, as the RFC draws the line", () => {
     /**
      * Stopping the daemon asks at `balanced`; replacing it — an update, a downgrade — is
-     * `careful`'s. Asserted through the policy package's own set, so a change that moved it fails here.
+     * `careful`'s. Asserted through the policy package's own answer, so a change that moved it fails here.
      */
-    expect(BALANCED_ASKS.has("replace")).toBe(false);
     expect(autoApprovable("replace")).toBe(true);
   });
 

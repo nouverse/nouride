@@ -328,6 +328,18 @@ describe("minimized", () => {
     expect(seen.code).toBe("#e3170a");
   });
 
+  test("a call somebody said yes to is what the line says the agent is at, not that it waits for the yes", async () => {
+    keep("nouride-page-chat", "minimized");
+    const call = { at: Date.now(), callId: "c1", name: "exec", ms: 0 };
+    const steps = [{ ...call, seq: 1, kind: "tool", text: "exec make site" }, { ...call, seq: 2, kind: "waiting", text: "waiting for approval: exec" }];
+    answer({ ...AT_REST, "/approvals": ok({ pending: [] }), "/sessions/ses_1/live": turnOf("running", { steps }) });
+    let line = "";
+    await renderPage(FULL, async () => {
+      await eventually(() => (line = dom.document.querySelector("[data-page-chat-line]")?.textContent ?? "").includes("exec make site"), 3_000, "the call");
+    });
+    expect(line).not.toContain("waiting for approval");
+  });
+
   test("a side question answered beside the turn at work does not take the line from it", async () => {
     keep("nouride-page-chat", "minimized");
     const transcript = WIRE["/sessions/ses_1/turns"] as { turns: Record<string, unknown>[] } & Record<string, unknown>;

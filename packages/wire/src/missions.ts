@@ -3,7 +3,7 @@
  * limits it runs under.
  */
 
-import type { ApprovalRequest } from "./approvals.ts";
+import type { ApprovalPreview, ApprovalRequest } from "./approvals.ts";
 import type { NotesPlan, NotesTask } from "./notes.ts";
 
 /** Seven for the page, the CLI and the event stream; people see four (`seenAs`). */
@@ -23,26 +23,85 @@ export type MissionWaitKind = "approval" | "input" | "stuck" | "unknown_outcome"
 /** What a person sees: working, needs you, done, ended. */
 export type MissionSeen = "working" | "needs_you" | "done" | "ended";
 
+/**
+ * What came with a note or an answer: a picture or a file, kept in the mission's folder and read by its place here
+ * (`GET /missions/:id/came/:key/:index`), or a folder, which is named where it lies and never copied.
+ */
+export interface MissionCame {
+  name: string;
+  kind: "picture" | "file" | "folder";
+  /** A picture's or a file's, in bytes. */
+  size?: number;
+  /** A folder's whole path on the machine Nouride runs on. */
+  path?: string;
+  /** The mission's agent may not open this folder: it asks for it if the work needs it. */
+  closed?: true;
+  /** No longer on disk. Said on the mission's own page alone. */
+  gone?: true;
+}
+
+/** How a mission stands in a notice of it, for the mark that notice wears: `held`, waiting for nothing its person does. */
+export type MissionMark = "draft" | "working" | "needs_you" | "held" | "done" | "failed" | "stopped";
+
+/**
+ * What a mission told its chat, as a card: its name, how it stands, and what it says under that (its question, its
+ * result, what a draft is about), in markdown. Kept with the event it is told by (`ChatEventView.details.card`), which
+ * names the mission (`details.mission`), so the card opens its page.
+ */
+export interface MissionCard {
+  mark: MissionMark;
+  title: string;
+  state: string;
+  words?: string;
+}
+
+/** One of its checks and the one its agent proposes in its place; `agreed` once a person has said. */
+export interface MissionCheckChange {
+  old: string;
+  new: string;
+  agreed?: boolean;
+}
+
 /** A question the mission asked, and the answer once there is one. */
 export interface MissionAnswered {
+  /** The question alone: what it offers to pick from is beside it. */
   question: string;
+  options?: string[];
   answer?: string;
+  /** When it was asked, which is also what an answer names it by. */
   at: number;
+  /** Who answered, by the name they go by. Absent on an answer given before that was kept. */
+  by?: string;
+  /** Whoever reads this answered it: said by who they are, never by a name that matches. */
+  mine?: true;
+  /** When it was answered. Absent on an answer given before that was kept, and nothing is known then of whether it was read. */
+  answeredAt?: number;
+  /** The turn that read the answer. Absent while none has. */
+  read?: number;
+  /** What came with the answer. */
+  files?: MissionCame[];
   /** How it was asked: the mission waits for the answer, or works on meanwhile. Absent from a daemon that asks at a turn's end. */
   asked?: "wait" | "meanwhile";
   /** The mission finished everything else and waits for this answer before it says it is done. Absent otherwise. */
   finished?: true;
+  /**
+   * It asks for a yes to one check in place of another, and `question` is why. Its two `options` are Agree and Refuse,
+   * and it is answered with one of them. The check that stands is among the mission's own once agreed.
+   */
+  check?: MissionCheckChange;
 }
 
-/** What a person told it while it worked (0.8.10), and the turn it read it in — absent while unread. */
+/** A note to it: what a person told it, and the turn it read it in, absent while unread. */
 export interface MissionTold {
   id: string;
   by: string;
+  /** Whoever reads this wrote it, themselves or through an agent they asked: said by who they are, never by a name. */
+  mine?: true;
   at: number;
   text: string;
-  /** The agent that passed it on from its chat, when one did. */
-  via?: string;
   read?: number;
+  /** What came with it. */
+  files?: MissionCame[];
 }
 
 /** Whether a mission's tokens are known: all reported, none — a CLI that reports none — or some, a floor (0.8.7). */
@@ -130,9 +189,8 @@ export interface MissionView {
   checks: string[];
   /** The reviewer's criteria; null is the goal itself. */
   review: string | null;
+  /** Whether the reviewer judges it once its checks pass: always for one with no checks. */
   reviewOn: boolean;
-  /** A person accepts the result before it is done. */
-  accept: boolean;
   status: MissionStatus;
   waitKind: MissionWaitKind | null;
   /** What it waits for, or why it ended. */
@@ -187,6 +245,30 @@ export interface MissionView {
   checklist?: { done: number; total: number; active: string | null } | null;
 }
 
+/** A yes its agent asked a person for on the way, and what became of it: for the history on its page. */
+export interface MissionSettled {
+  id: string;
+  /** The tool it was for. */
+  tool: string;
+  /** What it was about, on one line: the command, the file. Absent where its question says all of it. */
+  about?: string;
+  /** What it was to do, whichever tool or coding CLI was to do it: `about` is then that command, or that file. */
+  kind?: ApprovalPreview["kind"];
+  /** Why it was asked; for a folder or a copy of a sign-in, the whole question. */
+  reason?: string;
+  /** The entry of the fixed list it was asked under, as a waiting one has it (`ApprovalRequest`). */
+  hardlineClass?: string;
+  askedAt: number;
+  /** When it was answered, or stopped waiting. */
+  at: number;
+  /** `once` and `always` are a yes. `nobody`: its time ran out, or what asked had ended. */
+  answer: "once" | "always" | "no" | "nobody";
+  /** Who answered, by the name they go by. Absent where only a chat's own id of theirs is known, and for `nobody`. */
+  by?: string;
+  /** Whoever reads this answered it: said by who they are, never by a name. */
+  mine?: true;
+}
+
 /** One mission, as its page reads it. */
 export interface MissionDetail {
   mission: MissionView;
@@ -196,6 +278,8 @@ export interface MissionDetail {
   notes: NotesTask[];
   /** Calls it parked for a person, answerable for a day. */
   parked: ApprovalRequest[];
+  /** The ones that no longer wait, newest first, from the approvals' own record. */
+  settled: MissionSettled[];
   /** The steps its turns took, as each turn's line counts them: a call, or a wait on a person (0.8.0). */
   steps?: number;
   /** The name of the job it is a run of, while that job exists. */
@@ -208,6 +292,13 @@ export interface MissionDetail {
   briefPath?: string | null;
   /** The files it was given with its brief, kept in its folder's `inputs/`. Absent from a daemon before them. */
   inputs?: MissionInput[];
+  /**
+   * It has ended and its folder is still kept, so `continue` with what is missing opens it again there. Absent while it
+   * is open, once the folder is gone, and from a daemon that opens none again.
+   */
+  reopens?: true;
+  /** A draft: what it would wait for were it started now, as its notice says it. Absent where it would start at once. */
+  behind?: string;
 }
 
 /** A draft's change from the dashboard (0.8.11): what is sent changes, what is not stays. `workdir: null` is its own folder. */
@@ -217,13 +308,23 @@ export interface MissionEdit {
   checks?: string[];
   review?: string;
   noReview?: boolean;
-  accept?: boolean;
   workdir?: string | null;
   branch?: string | null;
   /** The mission it starts after, by its whole id; null for none. */
   after?: string | null;
   limits?: { hours?: number; turns?: number; tokens?: number };
   brief?: string;
+}
+
+/** The limits of a mission under way, changed on its page: the ones sent change, the others stay. */
+export type MissionLimitsChange = NonNullable<MissionEdit["limits"]>;
+
+/** A mission's limits as a change left them. `goesOn`: it waited at one, and works again. */
+export interface MissionLimitsAnswer {
+  limits: MissionView["limits"];
+  goesOn: boolean;
+  note: string;
+  plain: string;
 }
 
 /** The reviewer at work on a mission: minutes a pass, where "Running its checks" alone read as stuck. */
@@ -240,9 +341,8 @@ export interface MissionStart {
   goal: string;
   checks?: string[];
   review?: string;
-  /** No reviewer at all: checks, and a person when there are none. */
+  /** No reviewer: its checks alone, so one with no checks is refused with it. */
   noReview?: boolean;
-  accept?: boolean;
   workdir?: string;
   /** The mission it starts after, by its whole id: queued until that one is done. */
   after?: string;
@@ -272,10 +372,14 @@ export interface MissionLimits {
 /**
  * `[missions]`: the values in force, each one's default, and the bounds each keeps — the schema's, so the form and the
  * loader agree. The slots on the box follow the machine while unset (`auto`), held to what the agents that are on could
- * run: their default and their most are worked out from both.
+ * run: their default and their most are worked out from both. `room`: how many missions the machine has room for, which
+ * a number that is set may be past. `following`: how many of the agents that are on have no number of their own, so go by
+ * `perAgent`: the most of `maxRunning` moves by as many for each one more there.
  */
 export interface MissionSettings extends MissionLimits {
   auto: boolean;
+  room: number;
+  following: number;
   defaults: MissionLimits;
   bounds: Record<keyof MissionLimits, { min: number; max?: number; integer: boolean }>;
   editable: boolean;

@@ -79,7 +79,7 @@ export interface StatusResponse {
     open?: { connections: string[]; limits: { maxDailyTokens: number; maxDailyMessagesPerPerson: number } | null; today?: { tokens: number; people: number } };
     /** What the pack pins, or null when it follows the daemon default. */
     maxToolIterations: number | null;
-    /** The same, for the wall clock, in seconds. */
+    /** The same, for how long a reply may go without a step, in seconds. */
     maxTurnSeconds: number | null;
     skills: string[];
     /** Its folders beside its own; `readOnly` for one it only reads. */
@@ -464,6 +464,8 @@ export interface MissionDetailResponse {
   parked: ApprovalRequest[];
   /** The reviewer at work (0.8.10): which pass, of how many, since when. */
   reviewing?: { pass: number; of: number; since: number };
+  /** It has ended and its folder is kept: `continue` with what is missing opens it again. */
+  reopens?: true;
 }
 
 export interface MissionResponse {

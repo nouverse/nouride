@@ -131,9 +131,11 @@ nouride jobs                      # what runs, and the last five ended
 nouride jobs --all                # every job kept
 nouride jobs log <id>
 nouride jobs kill <id>
-nouride mission                   # missions: needs you first, then what runs, then the last five ended
+nouride mission                   # missions: needs you first, then what runs, drafts, and the last five ended
 nouride mission show <id>         # one in full: goal, checks, checklist, limits, report
-nouride mission stop|continue|accept <id> [text]
+nouride mission stop <id>
+nouride mission continue <id> [text]  # on past a limit or a pause; an ended one opened again, with what to do now (0.8.73)
+nouride mission accept <id>       # starts a draft; done, where one waits for your yes
 nouride mission pause <id>        # hold a running or queued one where it is, its work kept; continue goes on
 nouride mission answer <id> <answer>
 nouride mission tell <id> <words> # words for it while it works: read before its next step
@@ -149,7 +151,7 @@ nouride chat [agent]              # interactive chat, no bot token needed
 ## Agents
 
 ```bash
-nouride agents                    # list: waiting for you, working, asleep or idle
+nouride agents                    # list: working, asleep, waiting for you or idle, and what waits beside the work
 nouride agents scan               # the coding CLIs this box has for external agents, and what each runs on
 nouride agents login <id>         # sign an external agent's CLI in: run on the box, answered here
 nouride agents install <cli>      # a built-in coding CLI, by npm or its maker's own installer, for every agent
@@ -267,7 +269,7 @@ nouride import <file>                    # replaces everything here; daemon must
 Since 0.8.41. `export` says what the file will hold, then writes a `.tar.gz` with the database (a verified
 snapshot), the config and people, the agents' packs and skills, the memory, the documents, files sent in chats,
 and the secrets sealed to the passphrase. It works whether the daemon runs or not, and never over a file that is
-there. `import` opens and checks the file first (not an export, damaged, from a newer Nouride, a passphrase that
+there. From an agent it asks an admin first, and only with `--no-secrets` (0.8.73). `import` opens and checks the file first (not an export, damaged, from a newer Nouride, a passphrase that
 does not open it: refused with nothing changed), says what it holds beside what it replaces, and asks for the word
 `replace`. What the install held is kept in `before-import-<date>` beside its data, and a failed import moves it
 all back. `--stdin` reads the passphrase from stdin for `export`, and the passphrase then the word, a line each,
@@ -287,7 +289,8 @@ does not expire; the app trades it for an ordinary dashboard session (`POST /api
 whenever it is signed out, and a failed trade counts against the same sign-in limit as a wrong
 password. An admin sees each one on the dashboard's Users page and takes it off there, which also ends
 the session the app is using. `nouride users reset` removes them with the accounts; changing a password
-leaves them.
+leaves them. Whoever holds the token is signed in as that admin, so it is made in a terminal: an agent is
+refused the command (0.8.73).
 
 ## Artifacts
 
@@ -351,15 +354,16 @@ show it beside the name, and a text shaped like a key or a password is refused.
 
 `secret seal` (0.8.18) reads a passphrase of twelve characters or more on stdin and keeps only what seals to it, then
 takes a config snapshot at once so you can check that it opens; the dashboard's Secrets page sets the same backup
-password. Keep the passphrase somewhere other than the box: nothing on it can open the snapshots. `secret unseal` opens
-a snapshot's `secrets.sealed` into a file at 0600. It needs no daemon, never prints a value, and never writes over a
+password. Keep the passphrase somewhere other than the box: nothing on it can open the snapshots. An agent cannot set
+it for you (0.8.73). `secret unseal` opens a snapshot's `secrets.sealed` into a file at 0600. It needs no daemon, never prints a value, and never writes over a
 file that is there.
 
 `secret restore` (0.8.19) puts the secrets back from a copy sealed to that passphrase, `data/secrets.sealed` unless you
 name a snapshot's, encrypted under this install's key: for a lost key, or an install moved without it. Run it with
 Nouride stopped; a store it could not open is kept aside, never written over. `secret decrypt` (0.8.19) writes the
 store as a version before 0.8.19 reads it, for the way back to one. Both run on the machine with no daemon. On Linux
-run them as root (`sudo nouride …`): the store's key is root's file, and the launcher hands it to the CLI.
+run them as root (`sudo nouride …`): the store's key is root's file, and the launcher hands it to the CLI. `secret decrypt`
+and `secret unseal` write every secret in the clear, so an agent is refused both (0.8.73).
 [Backup →](/en/docs/manual/maintenance/#backup)
 
 ## Approvals, grants and policy
@@ -478,10 +482,14 @@ that can shorten its vectors.
 nouride tool-budget                            # tool round-trips one reply may spend
 nouride tool-budget <n>                        # the daemon default
 nouride tool-budget --agent <id> <n|follow>
-nouride turn-budget                            # seconds one reply may take
+nouride turn-budget                            # seconds a reply may go without a step
 nouride turn-budget <seconds>
 nouride turn-budget --agent <id> <seconds|follow>
 ```
+
+From an agent, a change here is refused and goes by the setting's key instead, where
+[a person is asked first](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting) (0.8.73). So do
+`update --track` and most of `memory set`.
 
 ## MCP
 
@@ -527,7 +535,23 @@ before 0.7.10 has no end: revoke it and make another to give it one.
 nouride config check [file]       # would this configuration start? Nothing is launched
 nouride config schema [section]   # every valid key, as JSON Schema
 nouride config explain <path>     # e.g. nouride config explain security.web.search_endpoint
+nouride config get <key> [--agent <id>]           # its value now, its default and what it does (0.8.73)
+nouride config set <key> <value> [--agent <id>]   # change it (0.8.73)
+nouride config reset <key> [--agent <id>]         # back to its default (0.8.73)
 ```
+
+`get`, `set` and `reset` ask the running daemon; the other three work without one. With `--agent` they are about that
+agent's own setting, and `get` says which setting of the install it follows when it has none. A table's name,
+`nouride config get missions`, lists every setting in it. A credential is never shown, only the name it is saved under.
+
+`set` takes one setting at a time, checks the value before saving it, and says what it was. A list is JSON,
+`'["one", "two"]'`, and a setting that holds a credential takes the name it is saved under. `reset` takes the line out
+of the file, so an agent goes by the install's again. Most changes apply at once; one that waits for a restart says so.
+Where fewer missions will run than the number you set, or the machine has room for fewer, a line under the answer says
+that, and the number is saved.
+A setting with a command of its own, a connection or an agent's folders, is refused with that command's name. An
+agent's `set` or `reset` [asks a person first](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting),
+every time.
 
 `check` exits 1 when an enabled agent pack will not load (since 0.7.11): the daemon would start, but
 without that agent, so each one is named with why. A disabled pack that would not load is said and

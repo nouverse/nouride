@@ -17,5 +17,5 @@ export async function sessions(client: Client, args: string[]): Promise<void> {
     );
   }
   // Retention deletes these on a timer, so knowing the window matters as much as the list.
-  say(`${DIM}kept for [retention] session_days; 0 disables the sweep${RESET}`);
+  say(`${DIM}kept for [retention] session_days, and one pinned in History until it is unpinned; 0 disables the sweep${RESET}`);
 }

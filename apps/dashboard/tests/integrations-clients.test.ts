@@ -11,7 +11,7 @@ import { McpClients } from "@/modules/integrations/clients";
 
 test("the apps offered are Claude Code, VS Code and Zed, with a way to test by hand; Cursor is not one", () => {
   const drawn = renderToStaticMarkup(createElement(McpClients, { url: "https://box.example.test/mcp", token: null, name: "nouride" }));
-  const tabs = [...drawn.matchAll(/<button[^>]*role="tab"[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
+  const tabs = [...drawn.matchAll(/<button[^>]*role="tab"[^>]*><span>([^<]*)<\/span><\/button>/g)].map((match) => match[1]);
   expect(tabs).toEqual(["Claude Code", "VS Code", "Zed", "Test with curl"]);
   // By its name: the page's own styles have a class of that word.
   expect(drawn).not.toContain("Cursor");

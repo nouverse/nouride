@@ -207,11 +207,12 @@ dihentikan dihitung sebagai langkah gagal, jadi automation bisa lanjut ke langka
 
 **Mission yang ditinggal sebagai draft** (0.8.46). Di bawah tombol plus, pilih **Draft a mission**, yang ada di samping
 **Start a mission**; atau di langkah mission, atur **When the run gets here** ke **Leave it in the Backlog as a draft**.
-Jalan itu lalu gak memulai apa pun: mission-nya masuk ke Backlog kamu, chat automation itu
-mendapat draft-nya dengan **Start it** dan **Drop it**, dan jalan langsung lanjut ke langkah berikutnya, dibekali satu
-baris yang bilang sebuah mission sudah dibuat draft-nya. Mission-nya jalan waktu kamu memulainya, dari pesan itu atau
-dari halamannya, kapan pun. Ubah dulu goal, cek, atau batasnya di sana kalau mau, seperti
-[draft](/id/docs/manual/missions/#memulai) mana pun. Kotaknya di canvas bertuliskan **Draft a mission**.
+Jalan itu lalu gak memulai apa pun: mission-nya masuk ke Backlog kamu, chat automation itu mendapat kartu draft-nya
+dengan **Open**, dan jalan langsung lanjut ke langkah berikutnya, dibekali satu baris yang bilang sebuah mission sudah
+dibuat draft-nya. Mission-nya jalan waktu kamu menekan **Start it** di halamannya, kapan pun. Ubah dulu goal, cek, atau
+batasnya di sana kalau mau, seperti [draft](/id/docs/manual/missions/#memulai) mana pun. Chat yang gak bisa membuka
+halamannya mendapat draft itu dalam bentuk tulisan, dengan **Start it** dan **Drop it** di bawahnya. Kotaknya di canvas
+bertuliskan **Draft a mission**.
 
 Satu draft dari sebuah automation menunggu dalam satu waktu. Jalan yang sampai di langkah itu ketika draft terakhirnya
 belum dimulai atau dibuang berhenti di situ, dan halamannya bilang draft mana yang ditunggu, jadi automation yang jalan
@@ -272,7 +273,7 @@ nouride cron add --name "morning-brief" \
 | `--run <program>` | …dijalankan dengan apa: `sh` kalau gak disebut, `python3`, `bun` |
 | `--secrets <nama,nama>` | …secret milik agent yang diberikan kepadanya, lewat namanya |
 | `--then agent` | …lalu bangunkan agent dengan apa yang dicetaknya, kalau ia mencetak sesuatu |
-| `--mission <goal>` | jalankan setiap kali sebagai mission. Dengan `--check <perintah>` untuk satu cek, `--no-review` tanpa reviewer, `--draft` supaya tiap kali cuma dibuat draft-nya untuk kamu mulai; cek lebih banyak dari dashboard |
+| `--mission <goal>` | jalankan setiap kali sebagai mission. Dengan `--check <perintah>` untuk satu cek, `--no-review` di sampingnya untuk tanpa reviewer, `--draft` supaya tiap kali cuma dibuat draft-nya untuk kamu mulai; cek lebih banyak dari dashboard |
 | `--steps <file.json>` | beberapa hal di atas dengan urutan tetap: daftarnya, dalam JSON (di bawah) |
 | `--session <fresh\|isolated\|chat>` | riwayat apa yang dilihat giliran itu |
 | `--once` | mengabari sekali, lalu mematikan dirinya ([Mengawasi sesuatu](#mengawasi-sesuatu)) |
@@ -342,12 +343,13 @@ Biayanya sama dengan perintah, yaitu nol. Lihat [Skrip](#skrip) untuk apa yang i
 
 **`--mission`** memulai sebuah [mission](/id/docs/manual/missions/) setiap kali jadwalnya tiba: kerja
 panjang yang melebihi satu giliran. Mission ini tahan restart, bertanya di chat job-nya kalau butuh
-orang, dan dianggap selesai begitu cek-nya lolos dan reviewer setuju. Gak ada yang perlu menerima
-setiap run, karena pembuat job sudah menyetujui kerjanya waktu itu. Hanya satu yang jalan dalam satu
+orang, dan dianggap selesai begitu cek-nya lolos dan reviewer setuju. Hanya satu yang jalan dalam satu
 waktu: run yang jatuh tempo selagi run sebelumnya masih bekerja dicatat sebagai skipped. Reviewer
 memakan kira-kira satu giliran per run, jadi job yang cek-nya sudah jadi jawaban lengkap bisa tanpa
-reviewer. Body dari webhook sampai ke halaman run sebagai data, gak pernah sebagai perintah. Chat-nya
-diberi kabar waktu run selesai, butuh orang, atau berakhir, bukan waktu run mulai sesuai jadwal.
+reviewer. Job tanpa cek selalu memakai reviewer di setiap run (0.8.73), juga yang dulu disimpan
+tanpa reviewer: gak ada hal lain yang bisa bilang kerjanya sudah selesai. Body dari webhook sampai ke
+halaman run sebagai data, gak pernah sebagai perintah. Chat-nya diberi kabar waktu run selesai, butuh
+orang, atau berakhir, bukan waktu run mulai sesuai jadwal.
 
 ### Riwayat apa yang dilihat giliran itu
 
@@ -614,8 +616,11 @@ Ini ada karena model yang bisa membuat job bisa membuatnya dalam loop. Semuanya 
 **Dua run yang bukan kegagalan.** Job yang bekerja di percakapan chat itu sendiri (`--session chat`)
 dan mengirim hasilnya diam-diam atau ke webhook gak dijalankan menimpa giliran seseorang di sana: run-nya
 dicatat `skipped` (`agent busy: …`) dan jadwal berikutnya datang seperti biasa. Job yang mengumumkan
-hasilnya di chat dikirim sebagai pesan, dan menunggu di belakang giliran itu. Run yang terpotong restart dicatat `interrupted`. Keduanya gak dilaporkan
-ke chat dan gak dihitung ke `fail_streak_limit`. Giliran agent juga menunggu slot di bawah
+hasilnya di chat dikirim sebagai pesan, dan menunggu di belakang giliran itu. Kalau jatuh tempo lagi
+selagi pesan itu masih menunggu, run-nya juga dicatat `skipped` (`its last message still waits …`),
+jadi giliran yang panjang gak diikuti kerjaan yang sama berkali-kali; yang dibawa webhook atau perintah
+selalu hal baru, dan tetap dikirim. Run yang terpotong restart, atau dihentikan orang, dicatat `interrupted`,
+beserta yang mana dari keduanya. Keduanya gak dilaporkan ke chat dan gak dihitung ke `fail_streak_limit`. Giliran agent juga menunggu slot di bawah
 `[queue] max_concurrent_turns`, seperti giliran chat, bukan berjalan di luar batas itu. Run yang jatuh tempo saat
 agent-nya tidur juga dicatat `skipped` (`agent asleep: …`), apa pun yang dijalankan job itu, termasuk perintah.
 
@@ -626,9 +631,14 @@ job, dan rantai itu sah. Saat batas tercapai, pembangunannya tetap dikirim dan a
 hasil lalu gak memulai apa pun lagi; menekannya justru akan menyembunyikan persis kegagalan yang
 ingin dijaga. Pesan apa pun dari manusia mereset hitungannya.
 
-Run yang terpotong restart ditandai interrupted di riwayatnya. Job berulang lanjut di jadwal
-berikutnya. Job sekali-jalan mungkin sudah jalan sebagian, jadi ia dijeda alih-alih dinyalakan lagi
-sendiri; `nouride cron run <id>` mencobanya lagi.
+Run yang terpotong restart, atau dihentikan orang, ditandai interrupted di riwayatnya. Job berulang
+lanjut di jadwal berikutnya. Job sekali-jalan mungkin sudah jalan sebagian, jadi ia dijeda alih-alih
+dinyalakan lagi sendiri; `nouride cron run <id>` mencobanya lagi.
+
+Run agent yang satu jam [tanpa satu langkah pun](/id/docs/manual/chatting/#berapa-lama-sebuah-balasan-boleh-berjalan)
+dihentikan, dan itu kegagalan seperti yang lain (0.8.73): `it was stopped after 1 hour without a step`. Ia gak
+lanjut sendiri seperti giliran di chat, karena jadwalnya yang menjalankannya lagi. Job yang menyimpan
+percakapannya menyimpan juga apa yang sudah dikerjakan run itu.
 
 ## Approval jam 3 pagi
 
@@ -663,7 +673,9 @@ menunggu.
 
 Job yang gak mencetak apa pun untuk sementara gak dihentikan. Setelah `[jobs] quiet_after_minutes` (5)
 agent-nya memberi tahu orangnya bahwa job itu masih jalan, lalu lagi setelah dua kali lipat waktunya.
-Diatur di **Agents → Settings**, dan per agent di tab *Settings*-nya sendiri.
+Agent yang sedang mengerjakan hal lain menyampaikannya begitu selesai: cukup kabar terbaru dari yang
+terlewat, dan kalau job-nya sudah selesai duluan, cukup hasilnya. Diatur di **Agents → Settings**, dan
+per agent di tab *Settings*-nya sendiri.
 
 Job yang jalan terlalu lama bisa dihentikan. `[security] job_max_ms` (mati kecuali diisi)
 menghentikan job yang masih jalan setelah sekian milidetik, dan agent-nya memberi tahu orangnya bahwa

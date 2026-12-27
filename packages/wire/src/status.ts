@@ -4,6 +4,7 @@
  */
 
 import type { AgentExternal } from "./external-agents.ts";
+import type { ProOff } from "./license.ts";
 import type { AgentLook } from "./look.ts";
 import type { HelperTrouble } from "./memory.ts";
 
@@ -130,6 +131,8 @@ export interface Principal {
    * an older daemon.
    */
   device?: boolean;
+  /** Pro is off on this machine, and why: every page says so, to the one admin who still comes in. Absent while it is on. */
+  proOff?: ProOff;
 }
 
 /** A provider profile and a model on it: one of an agent's fallbacks. */
@@ -196,6 +199,8 @@ export interface AgentSummary {
     /** Missions at work, and missions waiting for a person (0.8.15); absent from an older daemon. */
     missions?: number;
     missionsWaiting?: number;
+    /** Missions somebody paused, which wait on nobody; absent from an older daemon. */
+    missionsPaused?: number;
     waiting: number;
     unavailable: string | null;
     /** When the oldest of its running turns began and when its last turn ended, in milliseconds; absent from an older daemon. */
@@ -277,9 +282,10 @@ export interface StatusPayload {
   helpers?: HelperTrouble[];
   /**
    * How much work runs at once: the machine in words, and the helpers each agent may have in the background
-   * and the missions on the box, each with whether nobody set it (`auto`), so the machine decided. Absent before.
+   * and the missions on the box, each with whether nobody set it (`auto`), so the machine decided, and how many
+   * missions the machine has room for. Absent before.
    */
-  atOnce?: { machine: string; helpers: { limit: number; auto: boolean }; missions: { limit: number; auto: boolean } };
+  atOnce?: { machine: string; helpers: { limit: number; auto: boolean }; missions: { limit: number; auto: boolean; room: number } };
 }
 
 export interface FileSummary {

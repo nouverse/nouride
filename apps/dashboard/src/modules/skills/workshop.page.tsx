@@ -33,7 +33,7 @@ import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { ListCard } from "@/commons/components/ui/ListCard";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { skillIsLive, skillIsShipped } from "./pool.facts";
 import { PoolList, type UnsavedTexts } from "./pool.list";
@@ -132,9 +132,9 @@ export default function SkillWorkshopPage() {
         label="Which skills"
         tools={
           showPending && pending.length > 0 ? (
-            <SearchInput value={pendingQuery} onChange={setPendingQuery} placeholder="Filter drafts" className="w-48" />
+            <SearchInput value={pendingQuery} onChange={setPendingQuery} placeholder="Filter drafts" className={ROW_SEARCH} />
           ) : pool && skills.length > 0 ? (
-            <SearchInput value={poolQuery} onChange={setPoolQuery} placeholder="Filter skills" className="w-48" />
+            <SearchInput value={poolQuery} onChange={setPoolQuery} placeholder="Filter skills" className={ROW_SEARCH} />
           ) : undefined
         }
       >

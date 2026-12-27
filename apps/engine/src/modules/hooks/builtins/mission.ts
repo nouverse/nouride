@@ -12,12 +12,12 @@ import type { Missions } from "@/modules/missions/missions.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
 import { missionOffFor, missionOffRefusal } from "@/modules/missions/start.ts";
-import { isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
+import { inChat, isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
 import type { Hook, HookContext } from "../types.ts";
 import { uses } from "../format.ts";
 
 /** What `/mission` reaches of the missions. */
-export type MissionCommands = Pick<Missions, "start" | "stop" | "pause" | "continueMission" | "answer" | "accept" | "acceptOutside" | "tell" | "find" | "forChat" | "openFor" | "now" | "limitsLine" | "forStatus" | "load" | "running" | "retryAttempt" | "queuedFor">;
+export type MissionCommands = Pick<Missions, "start" | "stop" | "pause" | "continueMission" | "answer" | "accept" | "acceptOutside" | "tell" | "bringing" | "find" | "forChat" | "openFor" | "now" | "limitsLine" | "forStatus" | "load" | "running" | "retryAttempt" | "queuedFor">;
 
 const VERBS = ["stop", "pause", "continue", "accept", "answer", "tell", "show"] as const;
 
@@ -29,11 +29,12 @@ const USAGE = [
   uses([
     ["/mission", "what needs you, what is at work and the backlog"],
     ["/mission show <id>", "one in full, an ended one too"],
-    ["/mission accept <id>", "start a draft, or accept a result"],
+    ["/mission accept <id>", "start a draft, or accept one that waits as it is"],
     ["/mission answer <id> <answer>", "answer its question"],
-    ["/mission tell <id> <words>", "tell it something while it works; read before its next step, never a new goal"],
+    ["/mission tell <id> <words>", "tell it something while it works; read before its next step, never a new goal. A picture or file sent with it, or replied to, goes along"],
     ["/mission pause <id>", "stop its work for now and keep everything"],
     ["/mission continue <id>", "go on from its checklist, whenever you like"],
+    ["/mission continue <id> <what is missing>", "open one that has ended again: it goes on where it left off"],
     ["/mission stop <id>", "end it"],
     ['/mission accept <id> --outside "<note>"', "done another way, closed as accepted without its checks"],
   ]),
@@ -59,14 +60,17 @@ function show(mission: Mission, limits: string): string {
 
 /**
  * What the agent's turn is asked for `/mission <goal>`: the goal as the person wrote it, and a draft made of it, never
- * a mission started. The words that carry the rule are asserted by a test.
+ * a mission started. The words that carry the rule are asserted by a test. Both languages are said here: these words
+ * stand where a person's message does, and a model answered an Indonesian goal in the language of the words around it;
+ * told only that what it writes to them is in theirs, it wrote the goal in Indonesian, which is refused.
  */
 export function draftAsked(goal: string): string {
   return (
     `The person sent /mission with this goal: "${goal}"\n\n` +
     "Draft a mission for it with the `mission` tool, action \"start\": read what you need first, then write its title, " +
-    "goal, brief and checks. If the goal is unclear, ask in this chat first and draft once it is clear. The draft runs " +
-    "only when the person starts it."
+    "goal, brief and checks in English, and its summary in the language they wrote the goal in. If the goal is unclear, " +
+    "ask in this chat first and draft once it is clear. The draft runs only when the person starts it. What you write to " +
+    "them here is in their language too."
   );
 }
 
@@ -143,6 +147,35 @@ function list(missions: MissionCommands, ctx: HookContext): string {
   return missionsSaid(listed(missions, ctx), (mission) => mission.gatewayId === ctx.gatewayId && mission.chatId === ctx.chatId, ctx.envelope.chatType !== "dm");
 }
 
+/** The three that say something to a mission, which take the files of their message with them. */
+const SAYING = ["tell", "answer", "continue"] as const;
+
+/** `Hook.readsFiles`: a goal is its agent's to read with what was sent beside it, and those three hand files on. */
+function readsFiles([first]: readonly string[]): boolean {
+  const verb = VERBS.find((one) => one === first?.toLowerCase());
+  return first !== undefined && (verb === undefined || SAYING.some((one) => one === verb));
+}
+
+/**
+ * Words to a mission, with the files of the command's own message and of the one it replies to: a note, an answer, what
+ * is wanted as it goes on. Said back where they went and what went with them; continue and answer otherwise go on quietly.
+ */
+async function say(missions: MissionCommands, ctx: HookContext, mission: Mission, verb: (typeof SAYING)[number], words: string): Promise<string | undefined> {
+  const given = (await ctx.deps.filesWith?.(ctx.agent.config.id, ctx.envelope)) ?? [];
+  if ("error" in given) return `Nothing was sent: ${given.error}`;
+  const as = { gatewayId: ctx.gatewayId, senderId: ctx.senderId };
+  const who = inChat(ctx.envelope.senderName || ctx.senderId, as);
+  const said =
+    verb === "tell"
+      ? await missions.bringing(mission.id, given, (came) => missions.tell(mission.id, words, who, came))
+      : verb === "answer"
+        ? await missions.bringing(mission.id, given, (came) => missions.answer(mission.id, words, who, came))
+        : await missions.bringing(mission.id, given, (came) => missions.continueMission(mission.id, who, { note: words, as, ...came }), true);
+  if ("refused" in said) return said.refused;
+  // One opened again after its end says itself that it goes on, or what it waits for.
+  return said.said ?? (isFinal(mission.status) ? undefined : `Mission ${shortId(mission.id)} goes on.`);
+}
+
 /**
  * `/mission`, and `/goal` as other harnesses name it (0.8.10): one objective worked turn after turn — Codex CLI, Letta
  * Code and others have it. Here it is a mission, signed off by its checks, a reviewer or a person; `/goal` got "Unknown
@@ -151,6 +184,7 @@ function list(missions: MissionCommands, ctx: HookContext): string {
 const missionHook: Hook = {
   command: "/mission",
   description: "Long work it carries on alone: ask for one, or see what has not ended",
+  readsFiles,
   handler: async (ctx) => {
     const missions = ctx.deps.missions;
     if (!missions) return { handled: true, reply: "Missions are not run in this process." };
@@ -165,8 +199,13 @@ const missionHook: Hook = {
     const mission = missions.find(second);
     if (!mission || !mayAct(ctx, mission)) return { handled: true, reply: `No mission ${second} here that you can act on.` };
     if (verb === "show") return { handled: true, reply: show(mission, missions.limitsLine(mission)) };
+    // Words for it, while it works or as it waits: the answer says where they went, and what moves it if it is waiting.
+    const saying = SAYING.find((one) => one === verb);
+    if (saying) {
+      const reply = await say(missions, ctx, mission, saying, rest.join(" "));
+      return { handled: true, ...(reply === undefined ? {} : { reply }) };
+    }
     const by = ctx.envelope.senderName || ctx.senderId;
-    const as = { gatewayId: ctx.gatewayId, senderId: ctx.senderId };
     // `--outside "<note>"`: done another way, closed as accepted without its checks (0.8.7).
     const outside = verb === "accept" && rest[0] === "--outside";
     if (outside) {
@@ -174,25 +213,14 @@ const missionHook: Hook = {
       const closed = missions.acceptOutside(mission.id, note, by);
       return { handled: true, ...("refused" in closed ? { reply: closed.refused } : {}) };
     }
-    // Words for it while it works (0.8.10): the answer says where they went, and what moves it if it is waiting.
-    if (verb === "tell") {
-      const told = missions.tell(mission.id, rest.join(" "), by);
-      return { handled: true, reply: "refused" in told ? told.refused : told.said };
-    }
+    // These three are answered by the mission's own notice.
     const acted =
       verb === "stop"
         ? missions.stop(mission.id, by)
         : verb === "pause"
           ? missions.pause(mission.id, by)
-          : verb === "continue"
-          ? missions.continueMission(mission.id, by, rest.join(" ") || undefined, as)
-          : verb === "accept"
-            ? missions.accept(mission.id, by, as)
-            : missions.answer(mission.id, rest.join(" "), by);
-    if ("refused" in acted) return { handled: true, reply: acted.refused };
-    // Stop, pause and accept are answered by the mission's own notice; continue and answer go on quietly. An answer to one
-    // that went on working says where it went, as a `tell` does.
-    return { handled: true, ...(verb === "continue" || verb === "answer" ? { reply: acted.said ?? `Mission ${shortId(mission.id)} goes on.` } : {}) };
+          : missions.accept(mission.id, by, { gatewayId: ctx.gatewayId, senderId: ctx.senderId });
+    return { handled: true, ...("refused" in acted ? { reply: acted.refused } : {}) };
   },
 };
 

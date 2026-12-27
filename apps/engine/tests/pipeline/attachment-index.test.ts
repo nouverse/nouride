@@ -334,8 +334,8 @@ describe("retention", () => {
     index.register(photo({ key: "old#0", at: now - 40 * 86_400_000 }));
     index.register(photo({ key: "new#0", at: now }));
 
-    expect(index.sweep(0)).toBe(0);
-    expect(index.sweep(30)).toBe(1);
+    expect(index.sweep(0, [])).toBe(0);
+    expect(index.sweep(30, [])).toBe(1);
     expect(index.recent(ROOM, 10)).toHaveLength(1);
   });
 

@@ -238,7 +238,7 @@ describe("a body that ends badly", () => {
     noteHelperBehind({ serves: 1, asks: 2 });
     try {
       const answer = await upload("workspace/shared/reports", "old-helper.txt", "x");
-      expect(answer.status).toBe(503);
+      expect(answer.status).toBe(424);
       expect(String(answer.body.plain)).toContain("helper on this server is older than Nouride itself");
       expect(String(answer.body.error)).toContain("Run the installer once as root.");
       // A write that helper knows and could not do is the write's own failure: not every refusal on such a server

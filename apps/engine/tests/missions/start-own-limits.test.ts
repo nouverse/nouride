@@ -11,7 +11,7 @@ import { Hono } from "hono";
 import type { ToolContext } from "@nouride/shared";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 async function setup(options: Parameters<typeof missionsHarness>[0] = {}) {
   const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, ...options });
@@ -20,7 +20,7 @@ async function setup(options: Parameters<typeof missionsHarness>[0] = {}) {
     c.set("principal", { kind: "user", actor: "gading", role: "operator", user: { id: "usr_1", username: "gading" } });
     await next();
   });
-  registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+  registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
   const make = async (body: Record<string, unknown>) => {
     const answer = await control.request("/missions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent: "nova", goal: "Upgrade the client", ...body }) });
     await h.settle();
@@ -63,7 +63,7 @@ describe("a new mission's own limits, from the dashboard", () => {
     expect(over.body).toEqual({ error: "Its hours limit must be a number from 0.25 to 168, got 1000. It is in hours of work: 12, or 0.5 for half an hour.", plain: "The mission was not made. Check the limits you typed for it, and try again." });
     const words = await make({ limits: { turns: "many" } });
     expect(words.status).toBe(400);
-    expect(words.body.error).toContain('Its turns limit must be a whole number from 1 to 1000, got "many".');
+    expect(words.body.error).toContain('Its turns limit must be a whole number from 1 to 100000, got "many".');
     expect(h.store.recent(5)).toHaveLength(0);
   });
 });

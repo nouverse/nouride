@@ -6,6 +6,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
+import type { MissionWords } from "@/commons/lib/api.missions";
 import type { MissionVerb } from "@nouride/wire";
 import { useToast } from "@/commons/components/ui/toast";
 
@@ -22,14 +23,11 @@ export function useMissionAct(id: string) {
   const queryClient = useQueryClient();
   const toast = useToast();
   return useMutation({
-    mutationFn: (input: { verb: MissionVerb; text?: string }) => api.actOnMission(id, input.verb, input.text),
-    // A tell says where the words went: into the turn at work, or kept for the next and what moves it (0.8.10). In the
-    // page's words (0.8.23), `said` being the chat's, with its `/mission` commands. An answer to a mission that went on
-    // working says the same.
-    onSuccess: (answer, { verb }) => {
-      const where = answer.plain ?? answer.said;
-      return (verb === "tell" || verb === "answer") && where ? toast.success(DONE[verb], where) : toast.success(DONE[verb]);
-    },
+    mutationFn: ({ verb, ...words }: { verb: MissionVerb } & MissionWords) => api.actOnMission(id, verb, words),
+    // Under it, what the daemon has to add in the page's words: where a note or an answer went (into the turn at work, or
+    // kept for the next and what moves it), and what to know about what went along, a folder its agent may not open yet.
+    // That is said of a Continue too. `said` is the chat's own sentence, with its `/mission` commands.
+    onSuccess: (answer, { verb }) => toast.success(DONE[verb], answer.plain),
     onError: (error, { verb }) => toast.error(`Could not ${verb} it`, error),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["missions"] }),
   });

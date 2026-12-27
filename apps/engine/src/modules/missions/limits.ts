@@ -54,8 +54,8 @@ export const RETRY_AFTER_MS = [2 * MINUTE, 10 * MINUTE, 30 * MINUTE, HOUR] as co
 export const RETRY_ATTEMPTS = 24;
 /** A failed check's output on the next page. */
 export const CHECK_OUTPUT_CHARS = 4096;
-/** Questions and answers kept on the page. */
-export const ANSWERS_KEPT = 10;
+/** Questions and answers kept on its record, as many as its notes: its turns are given the count and the latest alone. */
+export const ANSWERS_KEPT = 50;
 /** What a person told a mission while it worked, kept on its record; its page shows the last few (`tell.ts`). */
 export const TOLD_KEPT = 50;
 /** One `tell`, at most: a page is read every turn, and a longer brief belongs in a file it is told about. */
@@ -64,6 +64,14 @@ export const TELL_MAX = 4000;
 export const WARN_AT = 0.8;
 /** What a mission is asked for with, at most — by a person, an agent, or a scheduled job (`cron/validate.ts`). */
 export const GOAL_MAX = 2000;
+/** How much of a draft's summary for its person is kept, for its notice to say whole: a few sentences. */
+export const GIST_MAX = 800;
+/**
+ * A word its agent owes on a mission, lost by a restart on its way, is still said this long after its moment, and this
+ * many at most, the newest: as an ended job's are. A crash loop is no flood, and yesterday's end is no news.
+ */
+export const WORD_LATE_MS = 6 * HOUR;
+export const WORDS_LATE = 3;
 export const CHECKS_MAX = 10;
 export const CHECK_MAX = 500;
 export const REVIEW_MAX = 1000;

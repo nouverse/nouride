@@ -3,7 +3,7 @@
  */
 
 import { DASHBOARD_LINKS } from "./harness-limits.ts";
-import type { HarnessView } from "./types.ts";
+import type { HarnessFacts, HarnessView } from "./types.ts";
 import { BALANCED_LIST, EVERY_LEVEL_ASKS, renderExecPolicy } from "./exec-policy.ts";
 import { toolchainLines } from "./harness-toolchain.ts";
 import { renderDelegate } from "./harness-delegate.ts";
@@ -288,15 +288,7 @@ export function renderTools(view: HarnessView): string[] {
           "- Asked which model you are running, which chat this is, or how full your context is: call `work` (action `status`). Do not answer from what you assume: an operator can change your model between turns and nothing tells you.",
         ]
       : []),
-      /**
-       * Both limits, because the model was only ever told about one of them.
-       *
-       * The round-trip cap has a rescue — reach it and you are asked to summarize. The clock had
-       * none and was invisible, so a turn that spent its budget waiting rather than working hit it
-       * without warning and the person got a harness message instead of an answer. The clock now
-       * has the same rescue; this line is what lets the model avoid needing it.
-       */
-      `- At most ${harness.maxToolIterations} tool round-trips and ${Math.round(harness.maxTurnDurationMs / 1000)} seconds of wall clock per reply. Past either, tools are withdrawn and you are asked to summarize what you did and what is left, so do the important call first and put anything slower than that in a background job.`,
+      replyLimits(harness),
       // Steering (`pipeline/steering.ts`): without this, a message arriving mid-turn reads like a second, unrelated question.
       "- A message the person sends while you work is put in front of you before your next step, marked as sent while you were working. Read it and adjust: it may add to, change or stop what you are doing. If it asks you something, answer it in your reply.",
       // A helper has nobody to answer a question, so the stop-and-ask rule would strand it.
@@ -307,4 +299,20 @@ export function renderTools(view: HarnessView): string[] {
   }
 
   return lines;
+}
+
+/**
+ * What one reply may take. Both limits, because the model was only ever told about one of them.
+ *
+ * The round trips have a rescue: reach the last and you are asked to summarize. Silence has none, and a turn that
+ * waited inside a call hit it without warning, so the person got the harness's words instead of an answer. Work with a
+ * longest time is wrapped up before it, as at the last round trip, and is told that time instead. A helper has no
+ * background job to put anything in.
+ */
+function replyLimits(harness: HarnessFacts): string {
+  const summary = "tools are withdrawn and you are asked to summarize what you did and what is left, so do the important call first.";
+  const calls = `- At most ${harness.maxToolIterations} tool round-trips`;
+  if (harness.longestMs !== undefined) return `${calls} and ${Math.max(1, Math.round(harness.longestMs / 60_000))} minutes in all. Past either, ${summary}`;
+  const slower = harness.helper ? "." : ", so put anything slower in a background job.";
+  return `${calls} per reply. Past them, ${summary} ${Math.round(harness.maxTurnDurationMs / 1000)} seconds without a step stop it${slower}`;
 }

@@ -126,14 +126,14 @@ async function oldMachine(): Promise<Install & { session: string; device: string
   const cron = new CronStore({ db, config: DEFAULT_CONFIG.cron, timezone: "UTC", now: () => NOW });
   cron.create({ agentId: "rex", name: "Morning note", trigger: { kind: "every", everyMs: 3_600_000 }, target: { gatewayId: "telegram:rex", chatId: "8142" }, createdBy: "test", payload: { kind: "agentTurn", message: "good morning" } });
   db.prepare(
-    `INSERT INTO missions (id, agent_id, started_by, gateway_id, chat_id, goal, title, checks, review_on, accept, status, wait_kind, reason, files, answers, told,
+    `INSERT INTO missions (id, agent_id, started_by, gateway_id, chat_id, goal, title, checks, review_on, status, wait_kind, reason, files, answers, told,
        workdir, untrusted, reviewed, limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, progress_done, created_at, started_at, updated_at)
-     VALUES (?, 'rex', '8142', 'telegram:rex', '8142', ?, ?, '["true"]', 1, 0, ?, ?, ?, '[]', '[]', '[]', '/work/x', 0, 0, 8, 50, 50000000, 3, 12000, 0, 0, ?, 0, 1000, 2000, 3000)`,
+     VALUES (?, 'rex', '8142', 'telegram:rex', '8142', ?, ?, '["true"]', 1, ?, ?, ?, '[]', '[]', '[]', '/work/x', 0, 0, 8, 50, 50000000, 3, 12000, 0, 0, ?, 0, 1000, 2000, 3000)`,
   ).run("msn_running", "write the report", "The report", "running", null, null, null);
   db.prepare(
-    `INSERT INTO missions (id, agent_id, started_by, gateway_id, chat_id, goal, title, checks, review_on, accept, status, wait_kind, reason, files, answers, told,
+    `INSERT INTO missions (id, agent_id, started_by, gateway_id, chat_id, goal, title, checks, review_on, status, wait_kind, reason, files, answers, told,
        workdir, untrusted, reviewed, limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, progress_done, created_at, started_at, updated_at)
-     VALUES (?, 'rex', '8142', 'telegram:rex', '8142', ?, ?, '["true"]', 1, 0, ?, ?, ?, '[]', '[]', '[]', '/work/x', 0, 0, 8, 50, 50000000, 3, 12000, 0, 0, ?, 0, 1000, 2000, 3000)`,
+     VALUES (?, 'rex', '8142', 'telegram:rex', '8142', ?, ?, '["true"]', 1, ?, ?, ?, '[]', '[]', '[]', '/work/x', 0, 0, 8, 50, 50000000, 3, 12000, 0, 0, ?, 0, 1000, 2000, 3000)`,
   ).run("msn_asked", "ship it", "Ship it", "waiting", "input", "which box?", 2500);
   db.close();
 

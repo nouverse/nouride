@@ -24,7 +24,7 @@ import { cn } from "@/commons/lib/utils";
 import { stepsOf } from "../lib/draft";
 import { lastRunLine, previewOf, stateOf } from "../lib/list";
 import { whenWords, type Tone } from "../lib/runs";
-import { startWords } from "../lib/trigger";
+import { startWords } from "@/commons/lib/automation-trigger";
 import { KIND, START, stepLine } from "../lib/words";
 import { TONES } from "./StepRun";
 

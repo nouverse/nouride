@@ -112,7 +112,8 @@ describe("the compact harness", () => {
     expect(said).toContain("- Never say something exists, works or is done unless a tool showed you in this conversation.");
     expect(said).toContain("Your working language is English, whatever language the person speaks");
     expect(said).toContain("- When you offer a choice or ask whether to proceed: STOP.");
-    expect(said).toContain("At most 250 tool round-trips and 3600 seconds per reply.");
+    expect(said).toContain("- At most 250 tool round-trips per reply, then you must summarize: do the important call first. 3600 seconds without a step stop it.");
+    expect(compact({ longestMs: 1_200_000 })).toContain("- At most 250 tool round-trips and 20 minutes in all. Past either you are asked to summarize, so do the important call first.");
   });
 
   test("leaves out what the whole one says of doing the same work in fewer round trips and of work it hands on", () => {

@@ -135,9 +135,11 @@ nouride jobs                      # yang sedang jalan, dan lima terakhir yang se
 nouride jobs --all                # semua job yang disimpan
 nouride jobs log <id>
 nouride jobs kill <id>
-nouride mission                   # misi: yang butuh kamu dulu, lalu yang jalan, lalu lima terakhir yang selesai
+nouride mission                   # misi: yang butuh kamu dulu, lalu yang jalan, draft, dan lima terakhir yang selesai
 nouride mission show <id>         # satu misi lengkap: tujuan, cek, checklist, batas, laporan
-nouride mission stop|continue|accept <id> [teks]
+nouride mission stop <id>
+nouride mission continue <id> [teks]  # lanjut melewati batas atau jeda; yang sudah berakhir dibuka lagi, dengan apa yang harus dikerjakan sekarang (0.8.73)
+nouride mission accept <id>       # memulai draft; selesai, di misi yang menunggu persetujuanmu
 nouride mission pause <id>        # tahan misi yang jalan atau antre di tempatnya, kerjanya disimpan; continue melanjutkan
 nouride mission answer <id> <jawaban>
 nouride mission tell <id> <kata>  # pesan untuknya selagi bekerja: dibaca sebelum langkah berikutnya
@@ -153,7 +155,7 @@ nouride chat [agent]              # chat interaktif, tanpa bot token
 ## Agent
 
 ```bash
-nouride agents                    # daftar: waiting for you, working, asleep, atau idle
+nouride agents                    # daftar: working, asleep, waiting for you, atau idle, dan apa yang nunggu di sebelah kerjaannya
 nouride agents scan               # CLI coding untuk agent eksternal di box ini, dan apa saja yang dipakainya
 nouride agents login <id>         # login CLI agent eksternal: jalan di box, dijawab dari sini
 nouride agents install <cli>      # CLI coding bawaan, lewat npm atau installer pembuatnya, untuk semua agent
@@ -274,6 +276,7 @@ nouride import <file>                    # menggantikan semua isi di sini; daemo
 Sejak 0.8.41. `export` menyebut apa isi file-nya, lalu menulis `.tar.gz` berisi database (snapshot yang sudah
 diperiksa), config dan people, pack agent dan skill, memory, dokumen, file yang dikirim di chat, dan secret yang
 disegel dengan passphrase. Ia jalan baik daemon hidup atau gak, dan gak pernah menimpa file yang sudah ada.
+Dari agent ia menanyakan admin dulu, dan cuma dengan `--no-secrets` (0.8.73).
 `import` membuka dan memeriksa file-nya dulu (bukan hasil ekspor, rusak, dari Nouride yang lebih baru, passphrase
 yang gak membukanya: ditolak tanpa ada yang berubah), menyebut isinya di samping apa yang digantikannya, lalu
 meminta kata `replace`. Isi instalasi sebelumnya disimpan di `before-import-<tanggal>` di samping datanya, dan
@@ -294,7 +297,8 @@ kedaluwarsa; aplikasinya menukarnya dengan sesi dashboard biasa (`POST /api/cont
 setiap kali ia keluar, dan penukaran yang gagal dihitung di batas masuk yang sama dengan password yang
 salah. Admin melihat tiap token di halaman Users dashboard dan mencabutnya di sana, yang sekaligus
 mengakhiri sesi yang sedang dipakai aplikasinya. `nouride users reset` menghapusnya bersama akun-akun;
-ganti password gak menyentuhnya.
+ganti password gak menyentuhnya. Siapa pun yang memegang token itu masuk sebagai admin tersebut, jadi
+buatnya di terminal: agent ditolak untuk perintah ini (0.8.73).
 
 ## Artifact
 
@@ -360,7 +364,7 @@ dashboard, dan para agent menampilkannya di samping namanya, dan teks yang bentu
 `secret seal` (0.8.18) membaca passphrase minimal dua belas karakter dari stdin dan cuma menyimpan apa yang dipakai
 untuk menyegel, lalu langsung mengambil snapshot config supaya kamu bisa mengecek bahwa ia terbuka; halaman Secrets di
 dashboard mengatur password backup yang sama. Simpan passphrase-nya di tempat lain selain box: gak ada apa pun di box
-yang bisa membuka snapshot itu. `secret unseal` membuka `secrets.sealed` dari sebuah snapshot ke file dengan mode 0600.
+yang bisa membuka snapshot itu. Agent gak bisa mengaturnya buat kamu (0.8.73). `secret unseal` membuka `secrets.sealed` dari sebuah snapshot ke file dengan mode 0600.
 Ia gak butuh daemon, gak pernah mencetak nilai, dan gak pernah menimpa file yang sudah ada.
 
 `secret restore` (0.8.19) mengembalikan secret dari salinan yang disegel dengan passphrase itu, `data/secrets.sealed`
@@ -369,6 +373,7 @@ instalasi yang dipindah tanpa kuncinya. Jalankan dengan Nouride dihentikan; peny
 terpisah, gak pernah ditimpa. `secret decrypt` (0.8.19) menulis penyimpanan dalam bentuk yang dibaca versi sebelum
 0.8.19, untuk jalan kembali ke versi itu. Keduanya jalan di mesin itu tanpa daemon. Di Linux, jalankan sebagai root
 (`sudo nouride …`): kunci penyimpanan adalah file milik root, dan launcher-nya menyerahkan kunci itu ke CLI.
+`secret decrypt` dan `secret unseal` menulis semua secret apa adanya, jadi agent ditolak untuk keduanya (0.8.73).
 [Backup →](/id/docs/manual/maintenance/#backup)
 
 ## Approval, grant dan policy
@@ -489,10 +494,14 @@ untuk model yang bisa memendekkan vektornya.
 nouride tool-budget                            # tool round-trip yang boleh dipakai satu balasan
 nouride tool-budget <n>                        # default daemon
 nouride tool-budget --agent <id> <n|follow>
-nouride turn-budget                            # detik yang boleh dipakai satu balasan
+nouride turn-budget                            # detik yang boleh lewat tanpa satu langkah pun
 nouride turn-budget <detik>
 nouride turn-budget --agent <id> <detik|follow>
 ```
+
+Dari agent, perubahan di sini ditolak dan harus lewat kunci setelannya, dan di sana
+[orang ditanya dulu](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan) (0.8.73). `update --track` dan
+sebagian besar `memory set` juga begitu.
 
 ## MCP
 
@@ -539,7 +548,24 @@ Token yang dibuat sebelum 0.7.10 gak punya akhir: cabut lalu buat yang baru untu
 nouride config check [file]       # apakah konfigurasi ini akan start? Tidak ada yang dijalankan
 nouride config schema [bagian]    # setiap kunci yang valid, sebagai JSON Schema
 nouride config explain <path>     # mis. nouride config explain security.web.search_endpoint
+nouride config get <key> [--agent <id>]           # nilainya sekarang, bawaannya, dan gunanya (0.8.73)
+nouride config set <key> <value> [--agent <id>]   # ubah nilainya (0.8.73)
+nouride config reset <key> [--agent <id>]         # kembali ke bawaannya (0.8.73)
 ```
+
+`get`, `set`, dan `reset` bertanya ke daemon yang sedang jalan; tiga lainnya bisa tanpa daemon. Dengan `--agent`,
+yang dimaksud setelan agent itu sendiri, dan kalau dia gak punya, `get` menyebut setelan install mana yang dia ikuti.
+Nama tabel, `nouride config get missions`, menampilkan semua setelan di dalamnya. Kredensial gak pernah ditampilkan,
+cuma nama penyimpanannya.
+
+`set` mengubah satu setelan sekali jalan, memeriksa nilainya sebelum disimpan, lalu menyebut nilai sebelumnya. Daftar
+ditulis sebagai JSON, `'["satu", "dua"]'`, dan setelan yang berisi kredensial diisi nama penyimpanannya. `reset`
+menghapus barisnya dari file, jadi agent kembali mengikuti setelan install. Kebanyakan perubahan langsung berlaku; yang
+menunggu restart akan bilang begitu. Kalau misi yang jalan bakal lebih sedikit dari angka yang kamu isi, atau kemampuan
+mesinnya di bawah itu, satu baris di bawah jawabannya bilang begitu, dan angkanya tetap disimpan. Setelan yang punya
+perintah sendiri, seperti koneksi atau folder agent, ditolak
+sambil menyebut perintahnya. `set` atau `reset` dari agent
+[bertanya dulu ke orang](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan), setiap kali.
 
 `check` keluar dengan 1 kalau pack agent yang aktif gak bisa dimuat (sejak 0.7.11): daemon tetap bisa
 start, tapi tanpa agent itu, jadi tiap pack disebut beserta alasannya. Pack yang dinonaktifkan dan gak bisa

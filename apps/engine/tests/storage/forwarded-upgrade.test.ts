@@ -48,12 +48,15 @@ describe("upgrading a database from before a forwarded line was kept as one", ()
     try {
       expect(db.userVersion()).toBe(MIGRATIONS.at(-1)!.version);
       expect(MIGRATIONS.find((one) => one.version === 105)?.name).toBe("105_forwarded.sql");
-      // Every column that was there holds what it held; the new one says not forwarded.
+      // Every column that was there holds what it held; the new one says not forwarded. Columns of later migrations are
+      // those migrations' own to test.
+      const asBefore = (rows: Record<string, unknown>[], before: Record<string, unknown>[]) =>
+        rows.map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => column in before[0]!)));
       const linesAfter = db.prepare<Record<string, unknown>>("SELECT * FROM chat_messages ORDER BY at").all();
-      expect(linesAfter.map(({ forwarded: _forwarded, ...row }) => row)).toEqual(lines);
+      expect(asBefore(linesAfter, lines)).toEqual(lines);
       expect(linesAfter.map((row) => row.forwarded)).toEqual([0, 0]);
       const messagesAfter = db.prepare<Record<string, unknown>>("SELECT * FROM memory_messages ORDER BY id").all();
-      expect(messagesAfter.map(({ forwarded: _forwarded, ...row }) => row)).toEqual(messages);
+      expect(asBefore(messagesAfter, messages)).toEqual(messages);
       expect(messagesAfter.map((row) => row.forwarded)).toEqual([0, 0]);
 
       const room = new RoomMessageStore(db);

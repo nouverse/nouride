@@ -40,7 +40,7 @@ Agents
         Brain           milik agent eksternal, menggantikan Model: CLI, akun, preset, dan model-nya,
                         plus model Nouride sendiri untuknya
         Workspace       folder miliknya sendiri, untuk dilihat-lihat          (admin)
-        Connections     bot dan nomor tempat ia menjawab
+        Connections     bot dan nomor tempat ia menjawab, serta nama, bio, dan gambar bot-nya (admin)
         Access          apakah ia menerima pengirim baru, seberapa banyak ia bertanya, jumlah pengirimnya
                         (terbuka untuk semua: jumlah percakapan dan orang hari ini, dan jalan ke daftarnya)
         Skills          semua skill di kumpulan, dan mana yang dibawa agent ini
@@ -135,7 +135,8 @@ versi baru, sama seperti di browser.
 Nouride. **Expand** di bawah menu yang terlipat mengembalikan nama-namanya. Browser mengingat pilihan terakhirmu, jadi
 reload atau tab baru terbuka dengan keadaan yang sama. Waktu terlipat, menunya berisi halaman yang sama dengan urutan
 yang sama, masing-masing dengan jumlah yang sedang menunggu di sana, lalu **Expand** dan di bawahnya **More**, yang
-membuka tampilan siang atau malam, Reload dan Sign out. HP tetap dengan bar tab-nya.
+membuka tampilan siang atau malam, Reload dan Sign out. HP lipat yang dibuka atau tablet kecil selalu memakai menu
+terlipat di samping halamannya, tanpa **Expand**. HP tetap dengan bar tab-nya.
 
 **Di Chats** menunya terlipat sendiri, supaya daftar chat dan percakapannya muat berdampingan. Begitu juga waktu kamu
 membuat atau mengubah automation (0.8.54), supaya kanvasnya lega. Expand tetap bisa dipakai di sana selama kamu masih
@@ -731,10 +732,15 @@ punya; untuk yang lain, **Logs** tetap ada di bawah Settings dengan dua tabnya, 
 Mulai tiga perempat penuh, batangnya berubah dan bilang **Getting full**; mulai sembilan persepuluh, **Nearly full**.
 Angka yang gak diberikan mesin ditulis sebagai gak diketahui. Gak pernah digambar sebagai batang kosong.
 
-**License** (0.8.72) adalah tempat Community jadi Pro, dan tempat Pro menyebut lisensinya. Halamannya menunjukkan apa yang
-ditambahkan Pro, mengantar ke tempat membelinya, dan memasang lisensinya lewat akun Nouverse-mu atau lewat kode. Kalau
-lisensinya sudah ada, ia bilang itu milik siapa dan untuk mesin mana, dan mengantar ke cara memindahkannya. Langkahnya
-ada di [Nouride Pro](/id/docs/deployment/pro/).
+**License** (0.8.72) adalah tempat Community jadi Pro, dan tempat Pro menyebut lisensinya. Community dan Pro bersebelahan
+di sana (0.8.73), lengkap dengan isi dan harganya, dan yang sedang kamu pakai ditandai. **Get Pro in the Vault** untuk
+membelinya, dan **I have a license, connect it** untuk memakai yang sudah kamu punya: keduanya membuka Nouverse, yang
+cuma meminta yes, tanpa ada yang diketik. Kalau lisensinya sudah ada di sini, halamannya bilang itu milik siapa dan untuk
+mesin mana, dan mengantar ke cara memindahkannya. Langkahnya ada di [Nouride Pro](/id/docs/deployment/pro/).
+
+Kalau lisensinya pindah ke mesin lain atau di-refund, Pro mati (0.8.73). Sebuah baris di atas setiap halaman
+memberitahukannya ke admin, dan cuma admin pertama yang bisa masuk.
+[Apa yang tetap, dan cara mengembalikannya](/id/docs/deployment/pro/#memindahkannya-ke-mesin-lain).
 
 **Logs** juga bilang kenapa sebuah percakapan jadi lebih mahal dari sebelumnya (0.8.36). Penyedia model menyimpan
 bagian depan percakapan, jadi request berikutnya hanya membayar sebagian kecil untuk yang sudah pernah dibacanya; kalau
@@ -822,9 +828,11 @@ automation itu. Memory proposals tampil sebagai angka di tab *Proposals*.
 
 ## Link dari chat
 
-Saat ditanya soal misi, automation, atau approval, agent memberimu link ke halamannya di sini, dan notifikasi misi
-*mulai*, *butuh kamu*, dan *selesai* juga membawanya. Link dibangun dari `[dashboard] public_url`, alamat dashboard dari
-luar. Tanpa itu tidak ada link: alamat `localhost` tidak bisa dibuka dari HP. Link tamu sebuah artifact juga dibangun darinya.
+Saat ditanya soal misi, automation, atau approval, agent memberimu link ke halamannya di sini, dan yang disampaikan
+sebuah misi ke chat-nya adalah kartu dengan **Open**, yang membawamu ke halaman misi itu (0.8.73). Link dibangun dari
+`[dashboard] public_url`, alamat dashboard dari luar. Tanpa itu aplikasi chat tidak mendapat link, karena alamat
+`localhost` tidak bisa dibuka dari HP: di sana misi menuliskan kabarnya, dengan brief dan laporannya sebagai file. Link
+tamu sebuah artifact juga dibangun darinya.
 
 - **Di chat pribadi**, link hanya diberikan ke orang yang punya akun dashboard: id `web:<akun>` di entri People-nya.
   Yang lain tetap mendapat jawaban, laporan, dan file yang sama, tanpa link.
@@ -953,8 +961,8 @@ terakhirnya.
 
 ### Tulisanmu menunggu kamu
 
-Pesan yang belum kamu kirim tetap di kotak chat-nya, beserta file yang kamu lampirkan (0.8.72). Buka halaman lain atau
-chat lain, tutup tab-nya, kembali lagi nanti: masih ada. Tiap chat menyimpan punyanya sendiri, termasuk chat baru
+Pesan yang belum kamu kirim tetap di kotak chat-nya, beserta file yang kamu lampirkan (0.8.72) dan pesan yang
+dijawabnya. Buka halaman lain atau chat lain, tutup tab-nya, kembali lagi nanti: masih ada. Tiap chat menyimpan punyanya sendiri, termasuk chat baru
 dengan tiap agent dan sebuah room, dan chat kecil di atas halaman menampilkan kotak yang sama dengan Chats untuk
 percakapan yang sama. Isinya hilang setelah kamu kirim atau kosongkan, dan ikut terhapus kalau percakapannya kamu
 hapus.
@@ -1036,6 +1044,11 @@ mengembalikannya. Di HP panelnya selayar penuh, dengan panah kembali ke chat di 
 bar-nya di sana gak punya **Open in a tab**, karena filenya sudah selayar penuh. Chat yang mengambang di halaman lain
 dan room gak punya panel: yang mereka buka terbuka di halamannya sendiri, seperti sebelumnya.
 
+**Misi juga terbuka di sana** (0.8.73). **Open** di kartu sebuah misi membawa halaman misi itu ke panel yang sama, dan
+tab, tombol serta jawabannya bekerja di sana seperti di halamannya sendiri. Bar panelnya menyebut misi siapa itu dan
+berisi jalan ke halaman misinya sendiri. Kalau misinya kamu hapus di sana, panelnya tertutup. Alamatnya menyebutnya
+sebagai `?pane=mission:…`.
+
 **File yang kamu pilih bisa dibuka sebelum dikirim.** Di halaman Chats selebar laptop, file yang dilampirkan ke pesan
 yang sedang kamu tulis terbuka di panel yang sama saat ditekan, dibaca dari browser-mu, di bawah bar yang bilang "Not
 sent yet": gambar, video, suara, PDF, markdown, teks atau tabel. Chat baru juga membukanya, sebelum pesan pertamanya
@@ -1061,7 +1074,8 @@ tempat.
 **Chat kamu milik kamu.** Tiap akun melihat miliknya sendiri: percakapannya dengan tiap agent di sini, chat pribadinya
 dengan agent di Telegram, Discord, dan WhatsApp (lewat orang yang jadi akun itu di People), grup tempat orang itu pernah
 bicara, dan room yang ia buat atau pernah bicara di dalamnya. Dua akun yang bicara dengan agent yang sama masing-masing
-punya percakapan sendiri. Operator atau viewer tidak pernah melihat milik orang lain: tidak di daftar, tidak juga lewat
+punya percakapan sendiri. Viewer membaca chat-nya dan gak memulai yang baru: gak ada kotak untuk menulis, **New chat**,
+atau room baru. Operator atau viewer tidak pernah melihat milik orang lain: tidak di daftar, tidak juga lewat
 link-nya. Admin memilih chat siapa lewat dropdown di sebelah kolom cari, di daftar dan di History: **Mine** (bawaannya),
 **Everyone**, yang menampilkan semua percakapan dipisah per orang, lalu yang dikatakan jadwal sendirian, lalu chat
 pribadi orang yang belum ada di People, satu orang (ketik sebagian namanya untuk mencarinya), atau **Not known**. Namamu
@@ -1084,15 +1098,60 @@ dan nama otomatisnya kembali. Chat pribadi di aplikasi chat juga bisa diganti na
 ada yang berubah. **Delete conversation** ada di dua menu yang sama; kamu ditanya dulu, dan gak ada yang bisa
 membatalkannya.
 
+**Pin** di menu sebuah baris di History menyimpan percakapan itu di paling atas, di bawah **Pinned**, setua apa pun
+(0.8.73). **Unpin** mengembalikannya ke harinya. Kamu bisa pin sampai 10 percakapan dengan tiap agent. Pin itu milikmu
+sendiri: gak ada orang lain yang melihatnya di History mereka.
+
+Percakapan yang di-pin juga disimpan. Yang lain dihapus kalau sudah gak ada yang menulis di situ selama batas waktu
+percakapan disimpan, 30 hari kecuali admin mengubahnya (**Agents**, **Settings**, **Conversation history**); yang di-pin
+tetap utuh, dengan apa yang dikerjakan agent-nya dan file yang dikirim di situ, selama masih ada yang mem-pin-nya.
+Setelah orang terakhir menekan **Unpin**, percakapan itu dihapus menurut umurnya seperti yang lain. **Delete
+conversation** menghapus yang di-pin juga.
+
 **Room** adalah satu percakapan dengan beberapa agent. Pilih agent-nya waktu membuat room, lalu tag yang kamu maksud
-(`@nox`): tag adalah cara sebuah pesan sampai ke agent tertentu. Header room menampilkan anggotanya sebagai tag yang kamu
-ketik, dan bilang siapa yang menjawab pesan tanpa tag, kalau memang ada: orchestrator kalau ia ada di room itu, atau
-satu-satunya agent di room itu. Admin memilihnya di situ (0.8.39): **Who answers with no tag**, di sebelah tag-tagnya,
-menawarkan bawaannya, **A tag is needed** dan tiap agent di room itu; di HP pilihannya ada di menu room. `/mention` yang
-diketik di room itu berbuat sama, dan setelan yang membuat grup di aplikasi chat menunggu tag gak berlaku di sini.
-**Add agent** memasukkan agent lain; menu room untuk mengganti nama, mengeluarkan agent, atau
-menghapus room. Kalau satu agent di room bertanya ke agent lain yang juga ada di situ, jawabannya jadi pesan agent itu
-sendiri, di atas balasan agent yang bertanya (0.8.39).
+(`@nox`): tag adalah cara sebuah pesan sampai ke agent tertentu. Selagi agent mengerjakan permintaanmu, tag lagi untuk
+[menambahkan sesuatu](/id/docs/manual/chatting/#mengirim-pesan-selagi-ia-bekerja): ia membacanya di langkah berikutnya.
+Agent yang sedang bekerja untuk orang lain, atau pesan berisi file, harus menunggu sampai ia selesai, dan daftar namanya
+bilang begitu. Pesan tanpa tag dijawab orchestrator kalau ia ada di room itu, atau satu-satunya agent di room itu;
+baris di bawah kotak ketik bilang siapa yang akan menjawab, atau bahwa gak ada yang menjawab. Kalau satu agent di room
+bertanya ke agent lain yang juga ada di situ, jawabannya jadi pesan agent itu sendiri, di atas balasan agent yang
+bertanya (0.8.39).
+
+**Room settings** adalah tombol di ujung header room, dan nama room-nya juga membukanya (0.8.73). Semua tentang room itu
+ada di situ, dan tiap perubahan langsung tersimpan:
+
+- **Name.** Kosongkan, dan room itu memakai nama agent di dalamnya.
+- **Who answers a message with no tag.** Admin yang memilih: **Default**, **A tag is needed**, atau satu agent di room
+  itu. `/mention` yang diketik di room berbuat sama. Setelan yang membuat grup di aplikasi chat menunggu tag gak berlaku
+  di sini.
+- **Agents in this room.** Tambah agent dari daftarnya, atau keluarkan dengan ✕ di sebelah namanya. Yang sudah ia
+  katakan tetap ada di room.
+- **Delete room.** Kamu ditanya dulu, sama seperti sebelum mengeluarkan agent.
+
+Topic punya semuanya juga, di **Topic settings**, ditambah **Mark as done**. Setelah **Delete topic** kamu kembali ke
+room tempat topic itu dibuat. Akun yang hanya boleh melihat bisa membaca semuanya dan gak bisa mengubah apa pun.
+
+**Yang bisa kamu lakukan dengan sebuah pesan** ada di bawah pesannya (0.8.73): **Reply**, **Copy** dan, di room, **…**
+yang isinya **Start topic** dan **Pin**. Tombolnya ikon saja, dan namanya muncul waktu ikonnya kamu tunjuk. Di komputer
+tombolnya muncul waktu pesannya kamu tunjuk, dan selalu ada di bawah pesan terbaru. Di HP tombolnya selalu ada di bawah pesan agent, dan menahan jari di pesan mana pun, pesanmu sendiri juga,
+membuka semuanya. Klik kanan tetap membuka menu browser-mu.
+
+**Reply** menjawab satu pesan di antara yang banyak (0.8.73). Pesan itu muncul di atas kotak ketik, dengan nama yang
+menulisnya, dan yang kamu kirim berikutnya menjawab pesan itu: agent membaca keduanya bersama. **✕** membatalkannya. Di
+room, agent yang pesannya kamu jawab adalah yang menjawabmu, tanpa tag. Kalau di situ kamu tag agent lain, keduanya
+menjawab. Setelah terkirim, pesan yang dijawab ada di sebaris di atas kata-katamu: tekan baris itu untuk menuju ke sana.
+Chat di aplikasi chat dijawab di aplikasinya, jadi pesannya gak punya **Reply** di sini.
+
+**Pins, Topics, dan Scheduled** ada di atas chat sebuah room, jadi room yang panjang bisa dibaca dari yang penting saja.
+
+- **Topic** adalah satu bahasan dengan riwayatnya sendiri: agent di dalamnya membaca topic itu, bukan seluruh room. Beri
+  nama, tag kalau perlu, dan pilih agent room yang ikut. Kalau dimulai dari sebuah pesan, pesan itu menunggu di kotak
+  ketik topic untuk kamu kirim. **Mark as done** di **Topic settings** memindahkannya ke bawah topic yang masih jalan. Di Chats,
+  topic ada di baris room-nya, dan kolom cari menemukannya dari namanya. Kalau room-nya dihapus, topic-nya tetap ada,
+  masing-masing jadi room sendiri.
+- **Pin** menyimpan sebuah pesan di atas untuk semua orang di room itu, lengkap dengan isinya, meski pesannya sendiri
+  sudah tidak ada. Di chat-nya, pesan itu ditandai **Pinned**, di sebelah nama agent-nya atau di atas pesanmu sendiri.
+- **Scheduled** menampilkan automation yang melapor ke room ini, dan **New schedule** membuat yang baru.
 
 **Semua yang dari aplikasi chat hanya bisa dibaca di sini.** Grup, atau chat pribadi dengan agent di Telegram, Discord,
 atau WhatsApp, menampilkan nama aplikasinya dan **Read-only**, dan di tempat kotak ketik ada catatan: balasnya di
@@ -1112,7 +1171,9 @@ Approval menunggu di bawah percakapan, yang sedang dijalankan percakapan itu tam
 server, helper, mission, masing-masing dengan halamannya sendiri dan Stop-nya), dan mengetik `/` menampilkan perintah slash.
 `/stop` dan `/approve` langsung bertindak, gak menunggu di belakang giliran yang mau dihentikan atau dijawabnya. Di chat
 satu lawan satu, **Send** tetap ada di sebelah **Stop** selagi agent bekerja: yang kamu kirim saat itu dibaca giliran
-yang sedang jalan di langkah berikutnya.
+yang sedang jalan di langkah berikutnya. Pesan berisi file menunggu gilirannya sendiri, begitu juga yang dikirim saat
+jawabannya sudah mulai ditulis. Sampai saat itu pesannya tetap tampil di percakapan seperti waktu kamu kirim, juga di
+tab kedua dan setelah reload, dan yang menunggu dijawab sesuai urutan kamu mengirimnya.
 
 Di atas kotak ketik, plan agent untuk percakapan itu tampil selagi ia bekerja: berapa langkah yang sudah
 selesai dan langkah yang sedang dikerjakan, dengan daftar lengkapnya sekali tekan. Plan-nya dipegang agent;

@@ -10,7 +10,7 @@ import type { Client } from "@nouride/cli-kit";
 import { mission as missionCommand } from "../../../cli/src/commands/mission.ts";
 import type { MissionView } from "@nouride/wire";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 const cli = (agentId: string) => agentId === "nova";
 
@@ -124,7 +124,7 @@ describe("when a mission at work last did something", () => {
       ctx: STARTERS_CTX,
       missions: h.missions,
       notes: h.notes,
-      approvals: { pending: () => [] },
+      approvals: NO_APPROVALS,
       audit: { record: () => {} },
       turns: { runningForChat: (gatewayId: string, chatId: string) => (asked.push(`${gatewayId}:${chatId}`), running), stepsIn: () => 0 },
     } as never);

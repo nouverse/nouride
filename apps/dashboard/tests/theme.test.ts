@@ -39,7 +39,7 @@ const daisyThemeVariables = (() => {
 })();
 
 /** The variables each theme carries for the soft look's own rules in `main.css`, beside daisyUI's. */
-const OWN = ["--fill-primary", "--fill-secondary", "--fill-success", "--fill-failed", "--fill-ink", "--shade", "--shade-long"];
+const OWN = ["--fill-primary", "--fill-secondary", "--fill-lavender", "--fill-success", "--fill-failed", "--fill-ink", "--shade", "--shade-long"];
 
 describe("the themes", () => {
   test("are the two the dashboard switches between", () => {
@@ -61,6 +61,20 @@ describe("the themes", () => {
     // without one would draw that piece in nothing.
     for (const theme of themes) expect({ theme: theme.name, own: theme.variables.filter((name) => OWN.includes(name)).sort() }).toEqual({ theme: theme.name, own: [...OWN].sort() });
     for (const name of OWN) expect(css).toContain(`var(${name})`);
+  });
+
+  test("the main button's glow is for one that can be pressed: greyed out, it glowed in peach under a word nobody could read", () => {
+    const rule = /^(\.btn-primary[^{]*?)\s*\{[^}]*--btn-shadow:/m.exec(css)?.[1] ?? "";
+    const page = new Window().document;
+    const glows = (html: string) => {
+      page.body.innerHTML = html;
+      return page.body.firstElementChild!.matches(rule);
+    };
+    expect(glows(`<button class="btn btn-primary">Answer</button>`)).toBe(true);
+    expect(glows(`<button class="btn btn-primary" disabled>Answer</button>`)).toBe(false);
+    expect(glows(`<a class="btn btn-primary btn-disabled">Answer</a>`)).toBe(false);
+    expect(glows(`<a class="btn btn-primary" aria-disabled="true">Answer</a>`)).toBe(false);
+    expect(glows(`<button class="btn btn-primary btn-outline">Answer</button>`)).toBe(false);
   });
 
   test("daisyUI's stock themes are not compiled in", () => {

@@ -20,13 +20,16 @@ import { carried, readOpen, sameStart, type OpenAutomation } from "@/modules/cro
 import { parseDuration, parseScheduleInput } from "@/modules/cron/parse.ts";
 import { stepsFrom } from "@/modules/cron/step-input.ts";
 import type { CronPort, JobInput } from "@/modules/cron/cron.store.ts";
+import { SCRIPT_MAX_BYTES } from "@/modules/cron/job-command.ts";
 import { proposalFor, proposalRefusal } from "@/modules/cron/proposals.ts";
 import { assertScriptsRun, type ScriptFacts } from "@/modules/cron/scripts.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { briefFilesOf } from "@/modules/missions/start.ts";
 import { pagePath, type LinkFor } from "@/modules/web/links.ts";
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
+import { copiesOutLater } from "./copies-out.ts";
 import { describeAddress, resolveSendTarget, type SendTargets } from "./send-message.ts";
+import { changesSettingLater } from "./setting-asked.ts";
 
 export interface ScheduleToolOptions {
   store: CronPort;
@@ -123,9 +126,12 @@ const DOES = ["text", "command", "script", "prompt", "mission"] as const;
 function doesOf(args: Record<string, unknown>): OneKind | string {
   const given = DOES.filter((key) => typeof args[key] === "string" && String(args[key]).trim());
   if (given.length !== 1) return "Give exactly one of `text`, `command`, `script`, `prompt` or `mission`.";
-  const refused = notInEnglish(args);
-  if (refused) return refused;
   const value = String(args[given[0]!]).trim();
+  const runs = given[0] === "command" || given[0] === "script";
+  // Before a word of it is read, which the daemon does on its own thread.
+  if (runs && new TextEncoder().encode(value).length > SCRIPT_MAX_BYTES) return `A \`${given[0]}\` is at most ${SCRIPT_MAX_BYTES} bytes, the most this machine starts a program with: keep the long part in a file it reads.`;
+  const refused = notInEnglish(args) ?? (runs ? (changesSettingLater(value) ?? copiesOutLater(value)) : null);
+  if (refused) return refused;
   switch (given[0]!) {
     case "text":
       return { kind: "systemEvent", text: value };
@@ -405,7 +411,7 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
           mission: { type: "string", description: "Long work: each run's goal, as `mission` takes one." },
           checks: { type: "array", items: { type: "string" }, description: "Mission: commands that say a run is done." },
           review: { type: "string", description: "Mission: what the reviewer checks." },
-          no_review: { type: "boolean", description: "Mission: no reviewer." },
+          no_review: { type: "boolean", description: "Mission: no reviewer, its `checks` alone." },
           draft: { type: "boolean", description: "Mission, or a step's: drafted for the person to start from their Backlog, not started; the run goes on." },
           steps: {
             type: "array",

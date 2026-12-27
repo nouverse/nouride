@@ -11,23 +11,31 @@
  *
  * It is a dialog drawn at the body, where no card's glass can hold a `fixed` box inside it. It stays drawn while
  * closed, out of sight and out of reach, so it is seen to go as well as to come, with the motion and the focus of every
- * drawer (`Drawer`): it takes the focus as it opens, the panel and not a field, which would bring the keyboard up over
- * it, and gives it back to what opened it as it closes.
+ * drawer (`Drawer`): it takes the focus as it opens, the panel and not a field, which would bring the keyboard up before
+ * it is read, and gives it back to what opened it as it closes. Once one of its fields is typed in it stands on the
+ * keyboard.
  */
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { DRAWER_MOTION, DRAWER_SHADE, GONE, MOTION_MS, SHADE_PLACE, useOpenFocus } from "@/commons/components/ui/Drawer";
+import { COME, DRAWER_MOTION, DRAWER_SHADE, GONE, MOTION_MS, SHADE_PLACE, useOpenFocus } from "@/commons/components/ui/Drawer";
 import { DRAG_START_PX, dragOffset, swipeCloses } from "@/commons/lib/sheet-swipe";
 import { cn } from "@/commons/lib/utils";
 
 /** Its corners, its ground, and the room it leaves the home bar. */
 const SHEET_BOX = "max-h-[85dvh] rounded-t-[22px] bg-base-200 pb-[env(safe-area-inset-bottom)] shadow-soft";
 /** Open or put away, along the foot it comes from. */
-const SHEET_PLACE = { open: "visible translate-y-0", closed: `${GONE} translate-y-full` } as const;
+const SHEET_PLACE = { open: `${COME} translate-y-0`, closed: `${GONE} translate-y-full` } as const;
 /** What a swipe down starts on: the sheet's head, or the head a sheet brings of its own. */
 export const SHEET_GRAB = "data-sheet-grab";
+
+/**
+ * How many sheets this one is inside of: an agent's card in a chat that is a sheet itself. It stands over them, its
+ * shade too. By the order the body holds them it would not: drawn at once, the inner one is put there first.
+ */
+const Inside = createContext(0);
+const over = (sheets: number, part: "shade" | "panel") => (sheets > 0 ? { zIndex: 50 + sheets * 2 - (part === "shade" ? 1 : 0) } : undefined);
 
 export function Sheet({
   open,
@@ -56,6 +64,7 @@ export function Sheet({
   children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const sheets = useContext(Inside);
   const [drawn, setDrawn] = useState(open || !lazy);
 
   useEffect(() => {
@@ -69,10 +78,11 @@ export function Sheet({
   }, [open, lazy]);
 
   useOpenFocus(open, panel, onClose, false);
+  useOnKeyboard(open, panel);
   const swipe = useSwipeDown(panel, onClose);
 
   return createPortal(
-    <>
+    <Inside.Provider value={sheets + 1}>
       {/* The shade: a press on it closes the sheet. Out of the tab order, since the head's button is the close. */}
       <button
         type="button"
@@ -80,6 +90,7 @@ export function Sheet({
         aria-label={`Close ${label}`}
         data-sheet-shade=""
         onClick={onClose}
+        style={over(sheets, "shade")}
         className={cn("fixed inset-0 z-40", DRAWER_SHADE, open ? SHADE_PLACE.open : SHADE_PLACE.closed)}
       />
       <div
@@ -91,6 +102,7 @@ export function Sheet({
         data-sheet=""
         data-open={open ? "" : undefined}
         onPointerDown={swipe}
+        style={over(sheets, "panel")}
         className={cn("fixed inset-x-0 bottom-0 z-50 flex flex-col overflow-hidden outline-none", SHEET_BOX, DRAWER_MOTION, open ? SHEET_PLACE.open : SHEET_PLACE.closed, className)}
       >
         {/* `touch-none`: the browser leaves a drag on the head to the sheet, not to a scroll of the page under it. */}
@@ -111,9 +123,41 @@ export function Sheet({
         </div>
         {drawn ? children : null}
       </div>
-    </>,
+    </Inside.Provider>,
     document.body,
   );
+}
+
+/**
+ * On a phone's keyboard and not under it, no taller than what it leaves. A keyboard takes its room from what is seen and
+ * not from the page, so a sheet at the page's foot had its end under the keys, the button that sends a form with it,
+ * where no scroll reaches. Only while it is typed in: a page pinched larger is seen in part too, with no keyboard.
+ */
+function useOnKeyboard(open: boolean, panel: RefObject<HTMLDivElement | null>): void {
+  useEffect(() => {
+    const seen = window.visualViewport;
+    const box = panel.current;
+    if (!open || !seen || !box) return undefined;
+    const place = () => {
+      const isTyped = seen.scale === 1 && box.contains(document.activeElement);
+      const under = isTyped ? Math.round(window.innerHeight - seen.offsetTop - seen.height) : 0;
+      box.style.bottom = under > 0 ? `${under}px` : "";
+      box.style.maxHeight = under > 0 ? `${seen.height}px` : "";
+    };
+    const resized = () => {
+      place();
+      // Shorter now, it may have the field under its own foot. Not as what is seen moves: that is a finger, looking elsewhere.
+      if (box.style.bottom) document.activeElement?.scrollIntoView({ block: "nearest" });
+    };
+    // At once too: a sheet that was put away with the keyboard up still stands where it stood on it.
+    place();
+    seen.addEventListener("resize", resized);
+    seen.addEventListener("scroll", place);
+    return () => {
+      seen.removeEventListener("resize", resized);
+      seen.removeEventListener("scroll", place);
+    };
+  }, [open, panel]);
 }
 
 /**
@@ -127,7 +171,8 @@ function useSwipeDown(panel: RefObject<HTMLDivElement | null>, onClose: () => vo
   return (start: ReactPointerEvent<HTMLDivElement>) => {
     const box = panel.current;
     const target = start.target as Element;
-    if (!box || !start.isPrimary || start.button !== 0 || !target.closest(`[${SHEET_GRAB}]`)) return;
+    // React tells this one of a press in a sheet opened from inside it too: that one's head is not this one's.
+    if (!box?.contains(target) || !start.isPrimary || start.button !== 0 || !target.closest(`[${SHEET_GRAB}]`)) return;
     const y0 = start.clientY;
     // The clock, not the events' own stamps: React's stand in for one that is 0, and the two were from different clocks.
     const t0 = performance.now();

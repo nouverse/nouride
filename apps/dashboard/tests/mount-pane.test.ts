@@ -26,6 +26,10 @@ interface Held {
   show: (open: { kind: string; id: string }, mode?: "beside" | "full") => void;
   /** The pane's way to say the second what plays in it is at, as the kind drawn now was handed it. */
   playedAt: ((second: number | undefined) => void) | null;
+  /** The way to the conversation's own box, as what the kind draws in the pane was handed it. */
+  toChat: (() => void) | undefined;
+  /** How often the page beside was asked for its box. */
+  asked: number;
 }
 
 /** The pane alone, with one kind of the test's own: three pages, a button, and a change where the test says one. */
@@ -33,11 +37,15 @@ async function withPane(first: { kind: string; id: string }, during: (held: Held
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-  const { Pane, PaneFrame } = await import("@/commons/components/pane/Pane");
+  const { Pane, PaneFrame, usePane } = await import("@/commons/components/pane/Pane");
   const { PlayedAtContext } = await import("@/commons/components/pane/open");
+  const Body = ({ id }: { id: string }) => {
+    held.toChat = usePane().toChat;
+    return React.createElement("p", { "data-note-body": id }, `body of ${id}`);
+  };
   const Note = ({ id }: { id: string }) => {
     held.playedAt = React.useContext(PlayedAtContext);
-    return React.createElement(PaneFrame, { title: `Note ${id}`, line: "a note", pages: ["a", "b", "c"], buttons: React.createElement("button", { type: "button", "data-note-button": "" }, "Its own"), changed: changed?.() ?? null, children: React.createElement("p", { "data-note-body": id }, `body of ${id}`) });
+    return React.createElement(PaneFrame, { title: `Note ${id}`, line: "a note", pages: ["a", "b", "c"], buttons: React.createElement("button", { type: "button", "data-note-button": "" }, "Its own"), changed: changed?.() ?? null, children: React.createElement(Body, { id }) });
   };
   const host = page().createElement("div");
   page().body.appendChild(host);
@@ -47,8 +55,10 @@ async function withPane(first: { kind: string; id: string }, during: (held: Held
     opened: [],
     closed: 0,
     playedAt: null,
+    toChat: undefined,
+    asked: 0,
     show: (open, mode = "beside") =>
-      root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Pane, { open, kinds: { note: Note }, mode, from: "ses_1", onOpen: (next) => held.opened.push(next), onClose: () => (held.closed += 1) }))),
+      root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Pane, { open, kinds: { note: Note }, mode, from: "ses_1", onOpen: (next) => held.opened.push(next), onClose: () => (held.closed += 1), onChat: () => (held.asked += 1) }))),
   };
   held.show(first);
   try {
@@ -142,6 +152,18 @@ describe("the pane draws what a kind gives it", () => {
     });
     expect(seen.pane.split(" ")).toContain("h-dvh");
     expect(seen).toMatchObject({ back: "Back to the chat", close: false, closed: 1 });
+  });
+
+  test("what it draws may lead to the conversation's own box beside it, and nowhere over the whole screen where no chat is drawn", async () => {
+    const seen = { asked: 0, led: true };
+    await withPane({ kind: "note", id: "a" }, async (held) => {
+      held.toChat!();
+      seen.asked = held.asked;
+      held.show({ kind: "note", id: "a" }, "full");
+      await eventually(() => one('[data-pane="full"]') !== null, 2_000, "the pane full screen");
+      seen.led = held.toChat !== undefined;
+    });
+    expect(seen).toEqual({ asked: 1, led: false });
   });
 });
 

@@ -16,7 +16,7 @@ import { openAndMigrate } from "@/db/index.ts";
 import { LocalGateway } from "@/modules/gateways/local.ts";
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
-import { conversationOf, tempDir, turnStore } from "../helpers.ts";
+import { conversationOf, envelope, FakeGateway, tempDir, turnStore } from "../helpers.ts";
 import { pipelineBench } from "../pipeline-bench.ts";
 import { sleep } from "../wait.ts";
 
@@ -152,6 +152,7 @@ async function daemon(options: {
   hold?: (agentId: string) => Promise<void> | undefined;
 }) {
   const local = new LocalGateway();
+  const telegram = new FakeGateway();
   let rooms!: RoomStore;
   let roomMessages!: RoomMessageStore;
   let chatEvents!: ChatEventStore;
@@ -183,7 +184,7 @@ async function daemon(options: {
       agents: { mentions_enabled: true, mention_max_hops: 5, groups_require_mention: false },
       daemon: { orchestrator: "nouva" },
     },
-    gateways: [local],
+    gateways: [local, telegram],
     deps: ({ db }) => ({
       rooms: (rooms = new RoomStore(db)),
       roomMessages: (roomMessages = new RoomMessageStore(db)),
@@ -203,6 +204,7 @@ async function daemon(options: {
     turns,
     registry,
     local,
+    telegram,
     pipeline,
     requests,
     async say(text: string, chatId: string) {
@@ -237,7 +239,8 @@ describe("what a membership list narrows", () => {
     // agents in channels the operator invited them to.
     const h = await daemon({ turns: [{ text: "ok" }] });
 
-    await h.say("@nouva halo", "no-room-here");
+    h.telegram.receive(envelope({ text: "nouva: halo", chatId: "-1001", chatType: "group", timestamp: Date.now() }));
+    await h.pipeline.idle();
 
     expect(h.lastPrompt()).toContain("@nero");
     expect(h.lastPrompt()).toContain("@nox");

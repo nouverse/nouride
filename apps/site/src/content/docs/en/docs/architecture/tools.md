@@ -93,7 +93,8 @@ a system file an agent with a shell may read is read with `exec`. `nouride docto
 root that does not exist, or that the agent's user cannot reach, with the card's **Fix**.
 
 The file tools never write the agent's own `config.toml`, or the daemon's, at any approval level. Its
-tools, roots and approvals are yours to change, from the dashboard or the CLI.
+tools, roots and approvals are yours to change, from the dashboard or the CLI. The refusal tells the agent how to
+[ask you for one setting](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting) instead (0.8.73).
 
 `.nouride/workspace/shared/` is where a relative path lands, and it is shared by every agent on
 purpose. [Why →](/en/docs/architecture/agents/#where-an-agent-works)
@@ -189,11 +190,12 @@ and none of its pack's, `exec` among them.
 | `tool_max_output_bytes` | 100 MB | output one call may produce; a large one is spilled to disk and only its ends are held |
 | `approval_timeout_ms` | 5 min | unanswered requests expire as denials |
 | `max_tool_iterations` | 250 | tool calls in a single turn |
-| `max_turn_duration_ms` | 1 hour | wall clock on one whole turn |
+| `max_turn_duration_ms` | 1 hour | how long a turn may go without a step before it is stopped |
 | `command_timeout_ms` | 10 min | a scheduled `--command` payload |
 
 The two turn budgets are large on purpose, so one turn can carry a long piece of work through the way
-a coding agent does. The conversation is compacted as it grows, and `/stop` ends a turn at once. A
+a coding agent does. No turn is stopped for being long (0.8.73): its time starts again at each step. The
+conversation is compacted as it grows, and `/stop` ends a turn at once. A
 tool that does not stop when its turn is stopped, by `/stop` or by the clock, is given five seconds;
 then the turn ends without it, and its result says it may still be running in the background.
 `max_turn_duration_ms` is separate from the per-request and per-tool timeouts, which each bound a

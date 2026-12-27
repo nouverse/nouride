@@ -41,6 +41,7 @@ import type { LogsPort } from "@/commons/logs.store.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import type { GatewayPort } from "@/boot/gateway-switch.ts";
+import type { BotProfiles } from "@/modules/gateways/bot-profile.ts";
 import type { LocalGateway } from "@/modules/gateways/local.ts";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
@@ -50,6 +51,7 @@ import type { Principal } from "@/modules/users/auth.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
 import type { DeviceTokenPort } from "@/modules/users/devices.store.ts";
 import type { SetupService } from "@/modules/setup/service.ts";
+import type { SettingKeys } from "@/modules/config/by-key/index.ts";
 import type { SettingsService } from "@/modules/config/settings/index.ts";
 import type { FileService } from "@/modules/setup/files.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
@@ -64,6 +66,8 @@ import type { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
+import type { ConversationPinsPort } from "@/modules/sessions/conversation-pins.store.ts";
+import type { RoomPinsPort } from "@/modules/rooms/room-pins.store.ts";
 import type { RoomsPort } from "@/modules/rooms/rooms.store.ts";
 import type { RoomMessagesPort } from "@/modules/chat-events/room-messages.store.ts";
 import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments.store.ts";
@@ -141,7 +145,7 @@ export interface ControlDeps {
   autoApprove?: AutoApprovePort;
   /** Tokens for Nouride's MCP server (`/mcp`). */
   mcpTokens?: McpTokenPort;
-  /** What is remembered about people. Absent in harnesses without it, and the memory routes answer 503. */
+  /** What is remembered about people. Absent in harnesses without it, and the memory routes answer 501. */
   memory?: Memory;
   /** Memory's nightly pass: run on demand, reported on, and the model call forgetting someone needs. Absent where it is not scheduled. */
   memoryPass?: Pick<MemoryPass, "run" | "status" | "ask">;
@@ -175,6 +179,8 @@ export interface ControlDeps {
   requestRestart?: (reason: string) => void;
   /** The daemon's own state rows (`daemon_state`, 0.8.18): what the last boot advised, for `/advisories`. Absent: none. */
   state?: Pick<StateRows, "get">;
+  /** The bots' own profiles, read and updated from their connections' cards. Absent: those routes answer 501, and no card offers one. */
+  profiles?: Pick<BotProfiles, "card" | "read" | "update">;
   /** Who, if anyone, will respawn this process — so `/restart` can refuse to be a stop button. */
   supervisor?: () => { kind: string; restartsOnExit: boolean };
   /** `POST /restart`: waits for idle, and arms whatever follow-up was asked for — `modules/update/restart.ts`. */
@@ -182,7 +188,7 @@ export interface ControlDeps {
   /** What the `/update` routes do to the update module; the module itself when absent — see `routes/update.ts`. */
   updates?: UpdateOps;
   /** The License page's service (`routes/license.ts`). Absent in a process that is not a whole daemon. */
-  licenses?: Pick<Licenses, "status" | "enterCode" | "connect" | "stopConnecting" | "upgrade">;
+  licenses?: Pick<Licenses, "status" | "picture" | "enterCode" | "connect" | "stopConnecting" | "upgrade">;
   /** Free bytes on the disk a path is on, for an upload's room; the machine's own when absent. A test hands in its own. */
   freeDisk?: (path: string) => number | null;
   /** Dashboard accounts. Absent in processes that only ever speak to the CLI. */
@@ -203,6 +209,8 @@ export interface ControlDeps {
   agentCopies?: Pick<AgentCopies, "standing" | "remove">;
   /** The machine's groups an agent's user is given (`routes/machine-groups.ts`). */
   machineGroups?: MachineGroups;
+  /** The install's settings and each agent's own, by their key (`routes/setting-keys.ts`). */
+  settingKeys?: SettingKeys;
   /** Guest links to copies of artifacts (`routes/artifact-shares.ts`). */
   shares: ArtifactShareStore;
   /** Conversations, for the dashboard's chat view. */
@@ -243,6 +251,10 @@ export interface ControlDeps {
   chatEvents?: ChatEventsPort;
   /** Who is in a room. Absent for a chat means nothing knows — see the store's own note. */
   rooms?: RoomsPort;
+  /** What each account pinned in an agent's History. */
+  conversationPins?: ConversationPinsPort;
+  /** What was pinned in a room. */
+  roomPins?: RoomPinsPort;
   /** What people said in a room. */
   roomMessages?: RoomMessagesPort;
   /** The conversation's file list, so deleting a room takes its refs with it. */

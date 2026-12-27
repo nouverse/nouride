@@ -125,7 +125,9 @@ sudo sh install.sh --tarball nouride-pro-linux-x64.tar.gz --variant pro
 
 An install that became Pro on the License page has no such tarball. Open your Library at Nouverse, press
 **Move to another machine** on its license, and run the command it then shows on this same machine: it
-installs the newest Pro as root and puts the license back.
+installs the newest Pro as root and puts the license back. This counts as one of
+[the license's moves](/en/docs/deployment/pro/#move-it-to-another-machine), and from 0.8.73 Pro is off
+here until the command has run, so run it right away.
 
 **Check it worked:** the warning is gone from Home, and `nouride doctor` says "what root installed
 (the root helper, the units) is release" followed by your version.
@@ -397,8 +399,8 @@ These cannot, and each is told what does work instead:
 | A container | An image is replaced from outside. A swap made inside is lost on the next recreate | `docker compose pull && docker compose up -d` |
 | An install directory the daemon cannot write | It replaces its own files, and here it cannot | the installer again, as root |
 | Nothing supervising it | The swap would work and nothing would start it again, that is a stop, not an update | `nouride service install` first |
-| A Pro with no license | Pro is not on the public channel: Nouverse gives it to an install that has a license | a server: put a license on it, on [**System**, then **License**](/en/docs/deployment/pro/#put-it-on-this-nouride); a Box: pair it |
-| A Pro whose license is over | The same: no newer Pro comes to it. It keeps running as it is | the License page says why, and where to get another one |
+| A Pro with no license | Pro is not on the public channel: Nouverse gives it to an install that has a license | a server: put a license on it, on [**System**, then **License**](/en/docs/deployment/pro/#use-a-license-you-have); a Box: pair it |
+| A Pro whose license is over | The same: no newer Pro comes to it. It keeps running, with [one account](/en/docs/deployment/pro/#when-a-license-is-over) where the license moved away or was refunded | the License page says why, and where to get another one |
 | A source checkout | There is no binary to replace | `git pull`, `bun install`, `bun run build:binary` |
 
 The refusal always carries the command. A "no" you have to go and research is a "no" that costs an

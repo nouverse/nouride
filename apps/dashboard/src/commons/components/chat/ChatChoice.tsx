@@ -148,7 +148,7 @@ export function ChatChoice({
         onClick={() => setOpen((was) => !was)}
       >
         <Sparkles size={17} aria-hidden="true" />
-        {iconOnly ? null : <span className="max-w-44 truncate font-mono text-xs font-medium max-lg:hidden @max-2xl/head:hidden">{label}</span>}
+        {iconOnly ? null : <span className="max-w-44 truncate font-mono text-xs font-medium bar-icons:hidden">{label}</span>}
       </button>
       )}
 

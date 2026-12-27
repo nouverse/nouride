@@ -13,7 +13,8 @@ import { clip, hoursAndMinutes, hoursLimit, oneLine, turnsSaid } from "@nouride/
 export { hoursLimit, turnsSaid };
 import { ownFolderHome, worktreeBranch } from "./worktree.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
-import { toldBy, type Mission, type Told } from "./types.ts";
+import { noteWords, withIt } from "./note-files.ts";
+import type { Mission, Told } from "./types.ts";
 
 /** A parked approval as the page names it. */
 export interface Parked {
@@ -40,6 +41,8 @@ export interface PageInput {
    * turns. The page told it every turn starts from the page, not from the last turn — true only of an agent on a model.
    */
   onCli?: boolean;
+  /** Its first turn since it was opened again after its end (`again.ts`): a coding CLI's session went with that end. */
+  again?: boolean;
   /** The missions it handed out, open and ended. */
   handedOut?: readonly Pick<Mission, "id" | "agentId" | "status" | "report" | "reason">[];
   /** What its person last wrote in the chat it reports to (`MissionsDeps.personSaid`): the language of a question to them. */
@@ -124,12 +127,11 @@ export function limitsLine(mission: Pick<Mission, "turnsUsed" | "limits" | "toke
 }
 
 /** How a mission is judged done, in one sentence — the same on the page and in the start notice. */
-export function doneWhen(mission: Pick<Mission, "checks" | "reviewOn" | "review" | "accept" | "jobId">): string {
+export function doneWhen(mission: Pick<Mission, "checks" | "reviewOn" | "review">): string {
   const commands = mission.checks.length > 0 ? `the commands pass (${mission.checks.map((check) => `\`${check}\``).join(", ")})` : "";
   const reviewer = mission.reviewOn ? `the reviewer agrees: "${mission.review ?? "the goal is met"}"` : "";
-  // A job's run ends at the reviewer: its person accepted the work when they turned the job on.
-  const person = mission.accept || (mission.checks.length === 0 && mission.jobId === null) ? "a person accepts" : "";
-  return [commands, reviewer, person].filter(Boolean).join(", then ") || (mission.jobId ? "you call it done" : "a person accepts");
+  // Neither is one that ended while a person's accept was still what closed such a mission.
+  return [commands, reviewer].filter(Boolean).join(", then ") || "a person accepts";
 }
 
 function checklistLine(plan: KeptPlan | undefined): string {
@@ -152,15 +154,15 @@ function toldLines(told: readonly Told[], now: number): string[] {
   const follow = unread > 0 ? `${unread} of them NEW. Follow what they say` : "each read in the turn named. Keep following it";
   return [
     `Told by a person while you worked: ${told.length}, ${follow}: their word wins over the details of the goal above. The checks still decide when it is done: if following it would fail them, or it asks for different work altogether, say so with \`mission\` action "ask".`,
-    ...shown.map((one) =>
-      one.read === undefined
-        ? `- NEW, ${ago(one.at)}, from ${toldBy(one)}: "${one.text}"`
-        : `- read in turn ${one.read}, from ${toldBy(one)}: "${one.text}"`,
-    ),
+    ...shown.flatMap((one) => [
+      `- ${one.read === undefined ? `NEW, ${ago(one.at)}` : `read in turn ${one.read}`}, from ${one.by}: "${one.text}"`,
+      ...withIt(one.files).map((line) => `  ${line}`),
+    ]),
   ];
 }
 
-function saidLine(said: string): string {
+/** What a person said, on one line and short: quoted for the language it is in. */
+export function saidLine(said: string): string {
   return clip(oneLine(said), SAID_CHARS);
 }
 
@@ -200,7 +202,7 @@ export function missionPage(input: PageInput): string {
   const asked = mission.answers;
   if (asked.length > 0) {
     const latest = asked.at(-1)!;
-    lines.push(`Asked and answered: ${asked.length}. Latest: "${latest.question}" → ${latest.answer ? `"${latest.answer}"` : "(no answer yet)"}`);
+    lines.push(`Asked and answered: ${asked.length}. Latest: "${latest.question}" → ${latest.answer ? noteWords(`"${latest.answer}"`, latest.files) : "(no answer yet)"}`);
   }
   lines.push(...toldLines(mission.told, now));
   if (input.handedOut?.length) lines.push(`Missions you handed out: ${input.handedOut.map(handedOutLine).join("; ")}`);
@@ -225,7 +227,9 @@ export function missionPage(input: PageInput): string {
   lines.push(
     "",
     input.onCli
-      ? "HOW A MISSION WORKS. Nobody is reading along. Your session lasts the whole mission, so you remember your earlier turns; this page is where the mission stands now, and what changed since your last turn is here:"
+      ? input.again
+        ? "HOW A MISSION WORKS. Nobody is reading along. Your session is new, since the last one ended with the mission: you remember none of your earlier turns, and from here it lasts until the mission ends. This page is where the mission stands now:"
+        : "HOW A MISSION WORKS. Nobody is reading along. Your session lasts the whole mission, so you remember your earlier turns; this page is where the mission stands now, and what changed since your last turn is here:"
       : "HOW A MISSION WORKS. Nobody is reading along, and every turn starts from this page, not from your last turn:",
     "- Keep the checklist with `notes` (`steps`): one step active, and on each finished step a `note` saying what was done and what it left (files, ids).",
     // All of it, thinking included: asked only for plans, notes and check reasoning, mission msn_53b16d wrote 32 of 37
@@ -243,12 +247,18 @@ export function missionPage(input: PageInput): string {
     input.freeToDelete
       ? "- Delete with a command of its own, never chained into another: `rm -rf <absolute path>` alone. Nothing asks before a delete you run, inside this mission's folder or outside it: your coding CLI runs in the `folder` preset, where your Linux user's rights are the only limit, so a delete outside the folder is yours alone to be sure of."
       : "- Delete with a command of its own, never chained into another: `rm -rf <absolute path>` alone. A delete inside this mission's folder, by absolute path, runs without asking anyone; a chained one, or one outside, waits for a person.",
-    '- When the goal is met, call `mission` with action "done": the result as `summary`, two or three sentences, which is the chat\'s message; the whole `report`, markdown, as long as it needs, which the person receives as `report.md` (never write it to a file of its own); and its `files`: every one is on the mission\'s page, and `send: true` also sends it to the person\'s chat, on what they asked to receive and what the work was for, never on what you made only to check the work (evidence, stills, an answer key) unless they asked for it. The daemon runs the checks, and a failure is your next turn.',
+    // The list first: one in six small missions, whatever model worked on them, ended done with steps never ticked. Told
+    // to settle it, one model in one of six took its notes out with the list in them, as a task that is over is.
+    '- When the goal is met, mark every step of the checklist done, or skipped with why, and leave it there: the person reads it beside the result. Then call `mission` with action "done": the result as `summary`, two or three sentences, which is the chat\'s message; the whole `report`, markdown, as long as it needs, which the person reads whole (never write it to a file of its own); and its `files`: every one is on the mission\'s page, and `send: true` also sends it to the person\'s chat, on what they asked to receive and what the work was for, never on what you made only to check the work (evidence, stills, an answer key) unless they asked for it. The daemon runs the checks, and a failure is your next turn.',
     // A report was a wall of text on the mission's page, which draws a table and a picture the mission hands back.
     "- The report is read on the mission's page. Lead with what came of it; a list of things with their state is a table; and where the work has a shape (what connects to what, the steps it took, a before and after), draw it with the `diagrams` skill where you carry it, hand the picture back among the files, and name it in the report where it belongs, `![what it shows](its file name)`: the page draws it there. One or two pictures, and the report still reads without them.",
     // Never a message to another chat: a mission with a question sent it to another chat of its person's, where nobody was reading
-    // and from where no answer could have come back to it.
-    '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
+    // and from where no answer could have come back to it. The first line: a question that began with what had been done
+    // was a card and a notice of half a sentence, with what was asked nowhere in it.
+    '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. Its first line is the question itself, clear on its own: a notice and a list show no more of it. What they need to know to answer goes under it, after an empty line. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
+    ...(mission.checks.length > 0
+      ? ["- The checks in \"Done when\" are not yours to change. One that no work could ever pass, because it tests the wrong thing, is not worked around: `mission` action \"replace_check\" proposes another, and your person agrees or refuses."]
+      : []),
     "- Three turns in a row that call no tool and move no step stop the mission as stuck.",
   );
   return lines.join("\n");

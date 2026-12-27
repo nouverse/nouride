@@ -148,8 +148,8 @@ export function besideItsOwn(lent: { exec: boolean; session: boolean; search: bo
  * refused at a person's folder, one wrote the person how to change its permissions. Not in the block's fingerprint, as
  * the tools' lines are not: a folder added is no change of who the agent is, and would cost every conversation its CLI.
  */
-export function foldersLine(own: string, write: readonly string[], read: readonly string[]): string {
-  const beside = [...write.map((path) => `${path} (read and write)`), ...read.map((path) => `${path} (read only)`)];
+export function foldersLine(own: string, shared: string | undefined, write: readonly string[], read: readonly string[]): string {
+  const beside = [...(shared ? [`${shared} (every agent's, read and write)`] : []), ...write.map((path) => `${path} (read and write)`), ...read.map((path) => `${path} (read only)`)];
   return `Your folders: your own, ${own}${beside.length > 0 ? `, and ${beside.join(", ")}` : ""}. ${FOLDER_ASK.replace(" (your file tools ask by themselves)", " when your own tools are refused there")}`;
 }
 
@@ -284,13 +284,13 @@ export async function writeInstruction(
   agent: LoadedAgent,
   connection: CliConnection,
   own: string,
-  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; skills?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean; notes?: boolean; schedule?: boolean; attachments?: boolean; exec?: boolean; session?: boolean; search?: boolean; folder?: boolean } = {},
+  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; skills?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean; notes?: boolean; schedule?: boolean; attachments?: boolean; exec?: boolean; session?: boolean; search?: boolean; folder?: { shared: string | undefined } | false } = {},
 ): Promise<string> {
   const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, asks: can.ask === true, notes: can.notes === true, schedules: can.schedule === true, attachments: can.attachments === true, missions: can.missions === true, work: can.work === true, memory: can.memory === true, recall: can.recall === true, skills: can.skills === true, links: can.links === true, admin: can.admin === true, nouride: can.nouride === true || can.admin === true };
   const named = partsNamed(await connection.parts);
   const tiers = tiersOfCli(agent, connection.row.name, { delegates: can.delegate === true, asks: can.ask === true });
   const beside = besideItsOwn({ exec: can.exec === true, session: can.session === true, search: can.search === true });
-  const folders = can.folder ? foldersLine(own, agent.config.workspaceRoots, agent.config.workspaceReadOnlyRoots) : undefined;
+  const folders = can.folder ? foldersLine(own, can.folder.shared, agent.config.workspaceRoots, agent.config.workspaceReadOnlyRoots) : undefined;
   const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride, input.asks) } : {}), ...(tiers ? { tiers } : {}), ...(beside ? { beside } : {}), ...(connection.row.mcpEverySchema ? { entry: true } : {}), ...(folders ? { folders } : {}) });
   const profile = profileFile(connection);
   await rewrite(agent, profile ?? join(own, connection.row.instructionFile), (current) => withBlock(current, block));

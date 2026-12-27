@@ -13,7 +13,7 @@
  * in it: a file picked for its first message.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
@@ -48,7 +48,10 @@ export default function ChatPage({
   draft,
   group,
   pane,
+  kinds: more,
 }: {
+  /** What else opens beside a conversation, of other modules' own: handed in by the route, as no module imports another. */
+  kinds?: Readonly<Record<string, PaneKind>>;
   /** What is open in the pane beside the conversation, as its address says it (`paneValue`). */
   pane?: string;
   sessionId?: string;
@@ -60,11 +63,11 @@ export default function ChatPage({
   const data = useChatList();
   // The same rule the shell reads from the address (`chatOpen`): a conversation, a room, a group, or a new chat named.
   const open = Boolean(sessionId || roomChatId || group || agent || draft);
-  // What this browser had last seen of the conversation open now, as the list said it on opening: kept with which
-  // conversation it is, so the one opened next is not drawn with the last one's.
+  // What this browser had last seen of the conversation open now, and its row, as the list said it on opening: kept with
+  // which conversation it is, so the one opened next is not drawn with the last one's.
   const openId = sessionId ?? roomChatId ?? (group ? groupKey(group) : "");
-  const [seenAt, setSeenAt] = useState<{ openId: string; at: number } | null>(null);
-  const lastSeen = seenAt?.openId === openId ? seenAt.at : undefined;
+  const [seenAt, setSeenAt] = useState<{ openId: string; at: number; row: string } | null>(null);
+  const seenHere = seenAt?.openId === openId ? { lastSeen: seenAt.at, readAs: seenAt.row } : {};
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const laptop = useLaptop();
@@ -73,7 +76,10 @@ export default function ChatPage({
   const paned = !roomChatId && !group;
   const shown = paned ? paneOf(pane) : null;
   const beside = laptop ? shown : null;
-  const kinds = sessionId ? KINDS : NEW_CHAT_KINDS;
+  const kinds = sessionId ? { ...KINDS, ...more } : NEW_CHAT_KINDS;
+  /** Where the conversation stands, for what is open beside it to lead to its box. */
+  const chat = useRef<HTMLDivElement>(null);
+  const toBox = () => chat.current?.querySelector<HTMLTextAreaElement>("textarea:not(:disabled)")?.focus();
   /** This conversation's address with what its pane has open; a chat not begun is the agent it starts with. */
   const withPane = (next: PaneOpen | null) => {
     const search = next ? { pane: paneValue(next) } : {};
@@ -114,7 +120,7 @@ export default function ChatPage({
     <div className="flex h-full min-h-0 w-full overflow-hidden" data-side-row="">
       <ChatList
         data={data}
-        onOpened={(at) => setSeenAt({ openId, at })}
+        onOpened={(at, row) => setSeenAt({ openId, at, row })}
         open={{ ...(sessionId ? { sessionId } : {}), ...(roomChatId ? { roomChatId } : {}), ...(group ? { group: groupKey(group) } : {}) }}
         className={cn(
           "flex h-full min-h-0 w-full shrink-0 flex-col border-base-content/[0.08] bg-base-100/50 md:w-[19rem] md:border-r lg:w-[21rem]",
@@ -125,13 +131,14 @@ export default function ChatPage({
       {/* A region, not a `<section>`: a page's sections are its cards, and the phone check wants room under the last card,
           where this is the whole pane down to the box to write in. */}
       <div
+        ref={chat}
         role="region"
         aria-label="Conversation"
         className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col bg-base-100/30", !open && "max-md:hidden")}
         {...(beside ? { "data-side-chat": "", style: sideWidthStyle(sized.width, "28rem") } : {})}
       >
         {group ? (
-          <GroupConversation key={groupKey(group)} platform={group.platform} chatId={group.chatId} data={data} lastSeen={lastSeen} />
+          <GroupConversation key={groupKey(group)} platform={group.platform} chatId={group.chatId} data={data} {...seenHere} />
         ) : (
           <OpenConversation
             {...(sessionId ? { sessionId } : {})}
@@ -139,14 +146,14 @@ export default function ChatPage({
             {...(agent ? { agent } : {})}
             {...(draft ? { draft } : {})}
             data={data}
-            lastSeen={lastSeen}
+            {...seenHere}
           />
         )}
       </div>
       {beside ? <SideDivider sized={sized} /> : null}
       {beside ? (
         <div role="region" aria-label="Open beside the chat" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-          <Pane open={beside} kinds={kinds} mode="beside" from={sessionId ?? ""} onOpen={openPane} onClose={closePane} />
+          <Pane open={beside} kinds={kinds} mode="beside" from={sessionId ?? ""} onOpen={openPane} onClose={closePane} onChat={toBox} />
         </div>
       ) : null}
     </div>

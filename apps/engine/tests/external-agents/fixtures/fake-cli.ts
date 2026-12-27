@@ -144,6 +144,10 @@ const asking = new Set<string>();
 /** The handshake's request ids — answered with the steering extension in `steer` mode. */
 const handshakes = new Set<unknown>();
 const text = (blocks: ContentBlock[]) => blocks.map((block) => (block.type === "text" ? block.text : "")).join("");
+/** `steer` mode: each picture it was handed, and how (`prompt`, or `steer` for one into a running prompt), to stderr. */
+const picturesSaid = (how: "prompt" | "steer", blocks: ContentBlock[]) => {
+  for (const block of blocks) if (block.type === "image") process.stderr.write(`picture:${how}:${block.mimeType}:${block.data}\n`);
+};
 /** The sign-in method it was told, where it must be told one (`FAKE_NEEDS_TOLD`). */
 let told: string | null = null;
 /** Whether the first prompt was refused already (`FAKE_FAIL_FIRST`), and whether the limit's end was said (`FAKE_LIMIT_SAID`). */
@@ -266,6 +270,7 @@ const server = new AcpServer({
         return "end_turn";
       }
       if (mode === "steer") {
+        picturesSaid("prompt", prompt);
         channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Working." } });
         const toolMs = Number(process.env.FAKE_TOOL_MS ?? 0);
         const tool = (left: number) => {
@@ -577,6 +582,7 @@ function steering(line: string): boolean {
   if (message.method !== "_session/steering") return false;
   const words = text(message.params?.prompt ?? []);
   process.stderr.write(`steer:${words}\n`);
+  picturesSaid("steer", message.params?.prompt ?? []);
   let outcome = process.env.FAKE_STEER ?? "injected";
   const session = message.params?.sessionId ?? "";
   const ear = steered.get(session);

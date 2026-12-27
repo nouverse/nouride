@@ -23,6 +23,8 @@
 
 import { createLogger, type Port} from "@nouride/shared";
 import type { SqliteDb } from "@nouride/runtime";
+import type { QuotedMessage } from "@nouride/wire";
+import { parseQuoted, quotedColumn } from "@/commons/quoted-messages.ts";
 
 const log = createLogger("chat-messages");
 
@@ -43,6 +45,8 @@ export interface RoomMessage {
   at: number;
   /** Its sender passed it on from another chat (`MessageEnvelope.forwarded`): the words are not theirs. */
   forwarded?: true;
+  /** The message it answers, where it was sent as a reply. */
+  quoted?: QuotedMessage[];
 }
 
 interface Row {
@@ -56,6 +60,7 @@ interface Row {
   at: number;
   ids_per_connection: number;
   forwarded: number;
+  quoted: string | null;
 }
 
 export class RoomMessageStore {
@@ -81,6 +86,7 @@ export class RoomMessageStore {
     /** The id is this connection's own numbering (the envelope's `idsPerConnection`): see `inRoom`. */
     idsPerConnection?: boolean;
     forwarded?: boolean;
+    quoted?: readonly QuotedMessage[];
   }): void {
     // An empty message with no files is not something somebody said. A bare tag arrives that way and
     // the *turn* records what the harness made of it; a blank bubble would say nothing.
@@ -90,8 +96,8 @@ export class RoomMessageStore {
       this.db
         .prepare(
           `INSERT INTO chat_messages (id, gateway_id, chat_id, sender_id, sender_name, text,
-                                      attachments, at, ids_per_connection, forwarded)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                      attachments, at, ids_per_connection, forwarded, quoted)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(gateway_id, chat_id, id) DO NOTHING`,
         )
         .run(
@@ -105,6 +111,7 @@ export class RoomMessageStore {
           input.at ?? Date.now(),
           input.idsPerConnection ? 1 : 0,
           input.forwarded ? 1 : 0,
+          quotedColumn(input.quoted),
         );
     } catch (err) {
       // A transcript row is not worth failing a turn over: the message is already being routed, and
@@ -129,6 +136,12 @@ export class RoomMessageStore {
     }
   }
 
+  /** One message of a room by its id, or null. */
+  find(gatewayId: string, chatId: string, id: string): RoomMessage | null {
+    const row = this.db.prepare<Row>("SELECT * FROM chat_messages WHERE gateway_id = ? AND chat_id = ? AND id = ?").get(gatewayId, chatId, id);
+    return row ? toMessage(row) : null;
+  }
+
   /** One room's messages, oldest first. */
   forChat(gatewayId: string, chatId: string, limit = 400): RoomMessage[] {
     return this.newest(gatewayId, chatId, limit).reverse().map(toMessage);
@@ -140,15 +153,20 @@ export class RoomMessageStore {
    * Each connection keeps its own copy, so a line two bots heard is two rows; here it is one. By its id in the chat,
    * which every bot there shares on one platform — the connections are one platform's. Where the platform numbered a
    * line for each bot apart (`ids_per_connection`, a Telegram basic group) the copies share no id, and are one line by
-   * who said it, when and what: `at` is the platform's own time for the message, the same in every bot's copy.
+   * who said it, when and what: `at` is the platform's own time for the message, the same in every bot's copy. The
+   * second such line one bot was handed is another line, as an album's pictures are, sent in one second with no words.
    */
   inRoom(gatewayIds: readonly string[], chatId: string, limit = 400): RoomMessage[] {
     // One connection holds a line once, so the room's newest `limit` lines are among each one's newest `limit`. Read
     // oldest first, and sorted stably: lines said in one second keep the order they were said in.
     const lines = new Map<string, RoomMessage>();
     for (const gatewayId of gatewayIds) {
+      const heard = new Map<string, number>();
       for (const row of this.newest(gatewayId, chatId, limit).reverse()) {
-        const line = row.ids_per_connection ? `said\u0000${row.sender_id}\u0000${row.at}\u0000${row.text}` : `id\u0000${row.id}`;
+        const said = `said\u0000${row.sender_id}\u0000${row.at}\u0000${row.text}`;
+        const nth = heard.get(said) ?? 0;
+        heard.set(said, nth + 1);
+        const line = row.ids_per_connection ? `${said}\u0000${nth}` : `id\u0000${row.id}`;
         if (!lines.has(line)) lines.set(line, toMessage(row));
       }
     }
@@ -270,6 +288,7 @@ function toMessage(row: Row): RoomMessage {
     ...(row.attachments ? { attachments: parseAttachments(row.attachments) } : {}),
     at: row.at,
     ...(row.forwarded ? { forwarded: true as const } : {}),
+    ...parseQuoted(row.quoted),
   };
 }
 

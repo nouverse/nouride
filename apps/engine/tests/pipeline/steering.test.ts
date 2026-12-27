@@ -296,7 +296,7 @@ describe("a message sent while the agent works", () => {
 
 /**
  * Past what one turn reads (`STEER_CAP`), a message in a one-to-one chat waits for the turn to end — and waited in
- * silence, up to `queue_timeout_ms`, with no sign it had arrived at all. Its sender is told once a turn now.
+ * silence, for as long as that turn worked, with no sign it had arrived at all. Its sender is told once a turn now.
  */
 describe("past what one turn reads", () => {
   test("the sender is told once that the message waits, and it is answered when the turn ends", async () => {
@@ -946,6 +946,8 @@ describe("what a busy agent does with a message for it", () => {
     expect(whileBusy(turn(), from(), { ...ways, fromPerson: false })).toBe("tell");
     // A turn the daemon started has nobody who started it.
     expect(whileBusy(turn({ trigger: { ...started, senderId: "nouride:system" } }), from(), ways)).toBe("tell");
+    // A run started again may not know whose it was: a message that does not say who sent it is not theirs for that.
+    expect(whileBusy(turn({ trigger: { ...started, senderId: "" } }), from({ senderId: "" }), ways)).toBe("tell");
   });
 
   test("the one who started it reaches it by a message routed to it though it named nobody; anybody else does not", () => {
@@ -954,10 +956,9 @@ describe("what a busy agent does with a message for it", () => {
     expect(whileBusy(turn(), from(), { ...ways, addressed: false })).toBe("quiet");
   });
 
-  test("says nothing to a message that did not address it, to somebody already told, or to its own events", () => {
+  test("says nothing to a message that did not address it, or to somebody already told", () => {
     expect(whileBusy(turn(), from({ senderId: "user-2" }), { ...ways, addressed: false })).toBe("quiet");
     expect(whileBusy(turn({ told: new Set(["user-2"]) }), from({ senderId: "user-2" }), ways)).toBe("quiet");
-    expect(whileBusy(turn(), from({ senderId: "nouride:system" }), ways)).toBe("quiet");
     expect(whileBusy(undefined, from(), ways)).toBe("quiet");
   });
 

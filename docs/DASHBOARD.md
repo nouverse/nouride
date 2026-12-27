@@ -152,6 +152,17 @@ then is read by the running turn at its next step (`SPEC.md` §10.1, steering). 
 from the turn's record: your message under the steps, then "↪ Got it" and the agent's line under it.
 In a room the message keeps its own bubble where it was said, and the card quotes it above the lines.
 
+**A room that holds many subjects is read by its brief.** A room with several agents becomes one long timeline, and what
+was decided last week is far up it. So over a room's chat stand what somebody pinned, its topics, and the automations
+that report there. A topic is a room of its own on the daemon, which is what gives it a history of its own and keeps its
+agents from reading the whole room to answer about one part of it; the Chats list still shows one row for them all.
+`SPEC.md` ("A room's topics") says what each keeps.
+
+**A room's bar says what the room is, and its settings hold what can be changed.** The bar once held the members' tags,
+who answers a message with no tag, a button to add an agent and a menu: four things to press over a conversation most
+people open to read. It is one row with one button now, and Room settings hold all of it, with the controls the Groups
+page and Start topic already had.
+
 **The floating chat is that same conversation, over every other page.** A person looking at a mission, a job or a
 log line wants to ask about it without leaving it, and a button that went to Chats took the page away. So every page
 but Chats has a round button with an agent's face, and it opens a panel over the page: a card in the corner from a
@@ -396,6 +407,7 @@ reaches the daemon over HTTP only (`ARCHITECTURE.md` §3).
 | `src/commons/components/layout/RootLayout.tsx` | the sidebar: its groups, and which entries are admin-only |
 | `src/commons/components/ui/ui.tsx` | `Card`, `Field`, `PageHeader`, `EmptyState`, `StatusDot`, `ErrorNote` |
 | `src/commons/components/ui/confirm.tsx` | `useConfirm()` — the one "are you sure?", promise-shaped |
+| `src/commons/components/ui/DialogSheet.tsx` | something to fill in or to change over the page: a dialog, and on a phone a sheet, with a head that names and closes it. Start topic and Room settings are each this. A sheet (`Sheet.tsx`) stands on the phone's keyboard while it is typed in, so its last button is in reach |
 | `src/commons/components/ui/SearchSelect.tsx` | pick one of a list: a button that opens it. A long list gets a field to narrow it (whose chats, on Chats); a short one takes the keys itself (a list's filters) |
 | `src/commons/components/models/ModelEffort.tsx` | a model and the effort it thinks at, picked together: a field that suggests and takes any name typed, and the levels as chips under it, the first chip the way back to what holds when none is picked. An agent's Brain, the Models page's tiers, a mission and a chat all draw this one |
 | `src/commons/components/agents/AgentSelect.tsx` | pick one agent: `SearchSelect` with each agent's face and a field to type a name into; `every` adds the row for all of them, a list's filter (`AgentFilter.tsx`). `AgentMultiSelect.tsx` picks several, the picked ones as chips over the same list; `AgentPickList.tsx` is the list drawn in place, where a chat is started. The agents and their order come from `commons/hooks/use-agent-picks.ts` |
@@ -409,7 +421,7 @@ reaches the daemon over HTTP only (`ARCHITECTURE.md` §3).
 | `src/commons/components/floating-chat/` | the chat over every page: its button and card or sheet (`FloatingChat`), what is in it (`FloatingPanel`), the page a message says (`page-open.ts`) |
 | `src/commons/lib/page-link.ts` | `pageInDashboard(href)`: whether a link an agent wrote names a page of this dashboard, read as a browser reads it; `Markdown` opens such a link in place |
 | `src/commons/hooks/use-page-subject.ts` | `usePageSubject("…")`: a page says the one thing it is about, for an agent asked from the floating chat |
-| `src/commons/hooks/use-sticky-scroll.ts` | a conversation at its end: opens there, follows what grows (its content, watched from the draw it appears in, and its box), stops only when its reader scrolls up, goes there for what they send; `away` and `toEnd` for `ToNewest`, the Chats page's arrow back |
+| `src/commons/hooks/use-sticky-scroll.ts` | a conversation at its end: opens there, follows what grows (its content, watched from the draw it appears in, and its box), stops only when its reader scrolls up, however little, and goes there for what they send; `away` and `toEnd` for `ToNewest`, the Chats page's arrow back, `left` for what is still unread |
 | `src/modules/chat/components/ChatChoice.tsx` | the model and effort a one-to-one conversation is answered with, picked in its bar: what `/model` and `/effort` do, with no message. The daemon keeps a begun conversation's pick, the page a new one's until its first message takes it; the panel is `ModelEffort` (`commons/components/models`), the one control a model and its effort are picked with: a `Combobox` that says a row was picked (`onPick`) apart from text being typed and lists every model on a press of the field or when it is emptied (in a wide window: on a phone its arrow does), with the effort as chips under it |
 | `src/commons/hooks/use-revealing.ts` | an ended turn held as live while its answer is still being written out: an answer that came whole at the turn's end is written out, not taken by the history with every word at once (`splitForDisplay`, `useTypewriter` in `Turn.tsx`); in a room too, whose list of turns at work never has an ended one, so a turn seen there and then gone is held as it was last seen until the history has it (`useRoomRevealing`, `splitRoomForDisplay`) |
 | `src/commons/hooks/use-page-follows.ts` | the page under the floating chat follows the agent: read again when a call made something with a page (`tool_done.page`) and when the turn ends; on a page that makes a new one, what the agent made is opened in its place |

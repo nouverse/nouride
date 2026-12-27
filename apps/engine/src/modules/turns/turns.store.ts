@@ -17,13 +17,17 @@
  * `EventedTurnStore` (`modules/events/turn-events.store.ts`).
  */
 
-import { createLogger, DELEGATED, EDITED, isDelegated, newId, TURN_SECONDS_MAX, type Port, type TurnEventData, type TurnStepKind } from "@nouride/shared";
+import { createLogger, DELEGATED, EDITED, isDelegated, newId, type Port, type SessionKey, type TurnEventData, type TurnStepKind } from "@nouride/shared";
 
 export { EDITED, isDelegated };
 import type { SqliteDb } from "@nouride/runtime";
-import type { AskAnswer, TurnCause, TurnStatus } from "@nouride/wire";
+import type { AskAnswer, QuotedMessage, TurnCause, TurnStatus } from "@nouride/wire";
+import { parseQuoted, quotedColumn } from "@/commons/quoted-messages.ts";
 import { askAnswers } from "./ask-answers.store.ts";
+import { parseAttachments, parseCause, parseQuestion } from "./columns.ts";
 import { asksBetween, earlierAsks, type ChatAsk, type EarlierAsk } from "./earlier-asks.store.ts";
+import { lastAnswer, type Conversed } from "./last-answer.store.ts";
+import { deleteTurnsOf, sweepTurns } from "./removal.store.ts";
 
 const log = createLogger("turns");
 
@@ -54,11 +58,11 @@ const marks = (values: readonly unknown[]) => values.map(() => "?").join(", ");
  */
 const OWN = `(cause IS NULL OR json_extract(cause, '$.via') NOT IN (${DELEGATED.map((via) => `'${via}'`).join(", ")}))`;
 
-/** The bounds of a conversation's children's ids, `<id>:…` — a range the session index reads, never a `LIKE`. */
-export function childrenOf(sessionId: string): [string, string] {
-  // `;` is the character after `:`: every id that starts with `<id>:` sorts between the two.
-  return [`${sessionId}:`, `${sessionId};`];
-}
+/**
+ * How long before it ended a turn may have begun and still be read back here: a week. A bound for the reads by when a
+ * turn started, not for a turn: one goes on for as long as it takes steps (`pipeline/turn-clock.ts`).
+ */
+export const LONGEST_TURN_MS = 7 * 24 * 60 * 60_000;
 
 /**
  * A file that arrived with the question.
@@ -108,6 +112,9 @@ export interface TurnStep {
   liveEdit?: string;
   /** A `steer` that is a person's edit: the message it changes (`steer.editOf`, 1.3). */
   editOf?: string;
+  /** A `steer`: the message it is, by its id, and what that one answers (1.14). */
+  messageId?: string;
+  quoted?: QuotedMessage[];
 }
 
 export interface TurnRecord {
@@ -119,7 +126,10 @@ export interface TurnRecord {
   messageId?: string;
   senderId?: string;
   status: TurnStatus;
+  /** What was asked, in the words it was asked in. */
   prompt: string;
+  /** The messages it answers, where it was sent as a reply: beside the words, never in them. */
+  quoted?: QuotedMessage[];
   /** Grows while the turn runs, so a reader sees the answer being written. */
   reply: string;
   error?: string;
@@ -159,12 +169,17 @@ export interface TurnView extends TurnRecord {
 
 /** The cause of a scheduled job's own turn (`pipeline/job-turns.ts`): its `job` is the job's id. */
 export const SCHEDULED = "schedule";
+
+/** `turn_records.retry_promised`: tried again once its provider or its plan's limit has had its time, or taken up at once. */
+const PROMISED = { later: 1, now: 2 } as const;
+
 export interface BeginTurn {
   sessionId: string;
   agentId: string;
   gatewayId: string;
   chatId: string;
   prompt: string;
+  quoted?: readonly QuotedMessage[];
   messageId?: string;
   senderId?: string;
   attachments?: TurnAttachment[];
@@ -181,12 +196,14 @@ export interface FinishTurn {
   inputTokens?: number;
   outputTokens?: number;
   /**
-   * The turn's reply told its person it will be tried again (`pipeline/provider-resume.ts`). On the record, so the
-   * boot after a restart finds the promise whatever words it was made in.
+   * The turn's reply told its person it will be tried again (`pipeline/provider-resume.ts`), or is taken up `now`
+   * (`pipeline/cut-short.ts`). On the record, so the boot after a restart finds the promise whatever words it was made in.
    */
-  retryPromised?: true;
+  retryPromised?: true | "now";
   /** And when, where it is held for a limit that said its end rather than tried a few minutes on. */
   retryAt?: number;
+  /** When it ended, where that was before now: a turn closed at boot ended with the process it ran in. */
+  endedAt?: number;
 }
 
 export abstract class TurnStore {
@@ -222,8 +239,8 @@ export abstract class TurnStore {
     this.db
       .prepare(
         `INSERT INTO turn_records (id, session_id, agent_id, gateway_id, chat_id, message_id,
-                                   sender_id, status, prompt, reply, started_at, attachments, cause, seq, public)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, '', ?, ?, ?, ?, ?)`,
+                                   sender_id, status, prompt, quoted, reply, started_at, attachments, cause, seq, public)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, '', ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -234,6 +251,7 @@ export abstract class TurnStore {
         input.messageId ?? null,
         input.senderId ?? null,
         input.prompt,
+        quotedColumn(input.quoted),
         now,
         input.attachments?.length ? JSON.stringify(input.attachments) : null,
         input.cause ? JSON.stringify(input.cause) : null,
@@ -257,8 +275,8 @@ export abstract class TurnStore {
     this.db
       .prepare(
         `INSERT INTO turn_records (id, session_id, agent_id, gateway_id, chat_id, message_id,
-                                   sender_id, status, prompt, reply, started_at, ended_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?)`,
+                                   sender_id, status, prompt, quoted, reply, started_at, ended_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -269,6 +287,7 @@ export abstract class TurnStore {
         input.messageId ?? null,
         input.senderId ?? null,
         input.prompt,
+        quotedColumn(input.quoted),
         input.reply,
         now,
         now,
@@ -352,6 +371,9 @@ export abstract class TurnStore {
   /** Steps numbered after `after`, in order, with what was taken back left out. The poll. */
   abstract stepsSince(turnId: string, after?: number): TurnStep[];
 
+  /** When a turn last wrote anything as it ran, or null where it never did: about when a crash cut it off. */
+  abstract lastWroteAt(turnId: string): number | null;
+
   /** The steps of each turn, keyed by turn id — what `withSteps` attaches. */
   protected abstract stepsFor(turnIds: readonly string[]): Map<string, TurnStep[]>;
 
@@ -381,7 +403,7 @@ export abstract class TurnStore {
       )
       .run(
         patch.status,
-        Date.now(),
+        patch.endedAt ?? Date.now(),
         patch.reply ?? null,
         patch.error ?? null,
         patch.model ?? null,
@@ -389,7 +411,7 @@ export abstract class TurnStore {
         patch.iterations ?? null,
         patch.inputTokens ?? null,
         patch.outputTokens ?? null,
-        patch.retryPromised ? 1 : null,
+        patch.retryPromised === undefined ? null : PROMISED[patch.retryPromised === "now" ? "now" : "later"],
         patch.retryAt ?? null,
         turnId,
       );
@@ -401,17 +423,16 @@ export abstract class TurnStore {
   }
 
   get(id: string): TurnRecord | null {
-    const row = this.db.prepare<TurnRow>("SELECT * FROM turn_records WHERE id = ?").get(id);
-    return row ? toRecord(row) : null;
+    return recordOf(this.db.prepare<TurnRow>("SELECT * FROM turn_records WHERE id = ?").get(id));
   }
 
   /**
    * Turns a restart closed since `since` — `pipeline/restart-resume.ts`. Bounded by `started_at` so the read
-   * is the recent index and not the table: a turn starts at most `TURN_SECONDS_MAX` before it is cut.
+   * is the recent index and not the table (`LONGEST_TURN_MS`).
    */
   interruptedSince(since: number): TurnRecord[] {
     // Not one its person was asked about (`resume_asked_at`): that turn is theirs to take up, whenever a boot finds it.
-    return this.db.prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'interrupted' AND ended_at >= ? AND resume_asked_at IS NULL AND ${OWN} ORDER BY started_at`).all(since - TURN_SECONDS_MAX * 1000, since).map(toRecord);
+    return this.db.prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'interrupted' AND ended_at >= ? AND resume_asked_at IS NULL AND ${OWN} ORDER BY started_at`).all(since - LONGEST_TURN_MS, since).map(toRecord);
   }
 
   /**
@@ -421,7 +442,7 @@ export abstract class TurnStore {
   interruptedBetween(from: number, until: number): TurnRecord[] {
     return this.db
       .prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'interrupted' AND ended_at >= ? AND ended_at < ? AND resume_asked_at IS NULL AND ${OWN} ORDER BY started_at`)
-      .all(from - TURN_SECONDS_MAX * 1000, from, until)
+      .all(from - LONGEST_TURN_MS, from, until)
       .map(toRecord);
   }
 
@@ -434,29 +455,38 @@ export abstract class TurnStore {
   heldSince(since: number): TurnRecord[] {
     return this.db
       .prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND retry_at IS NOT NULL AND ${OWN} ORDER BY started_at`)
-      .all(since - TURN_SECONDS_MAX * 1000, since)
+      .all(since - LONGEST_TURN_MS, since)
       .map(toRecord);
   }
 
   /**
-   * Turns that failed and ended since `since` with the mark that their reply promised another try — at boot, for the
-   * timer the last process took with it (`provider-resume.ts`). Bounded like `interruptedSince`.
+   * Turns that ended since `since` with the mark that their reply promised another try — at boot, for the timer the last
+   * process took with it (`provider-resume.ts`), or for one it was to take up `now`. Bounded like `interruptedSince`.
    */
-  retryPromisedSince(since: number): TurnRecord[] {
+  retryPromisedSince(since: number, when: keyof typeof PROMISED = "later"): TurnRecord[] {
     return this.db
-      .prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND retry_promised = 1 AND ${OWN} ORDER BY started_at`)
-      .all(since - TURN_SECONDS_MAX * 1000, since)
+      .prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND ended_at >= ? AND retry_promised = ? AND ${OWN} ORDER BY started_at`)
+      .all(since - LONGEST_TURN_MS, since, PROMISED[when])
       .map(toRecord);
+  }
+
+  /** Its person said stop before it was taken up: no boot takes it up, whatever was promised, nor asks about it. */
+  leaveStopped(turnId: string, at: number): void {
+    this.db.prepare("UPDATE turn_records SET retry_promised = NULL, retry_at = NULL, resume_asked_at = COALESCE(resume_asked_at, ?) WHERE id = ?").run(at, turnId);
   }
 
   /** Turns that failed and ended since `since` — at boot, for one closed before a record carried that mark, read by its reply. */
   failedSince(since: number): TurnRecord[] {
-    return this.db.prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND ${OWN} ORDER BY started_at`).all(since - TURN_SECONDS_MAX * 1000, since).map(toRecord);
+    return this.db.prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND resume_asked_at IS NULL AND ${OWN} ORDER BY started_at`).all(since - LONGEST_TURN_MS, since).map(toRecord);
   }
 
-  /** Whether a turn started since `since` with this message id — a resumption, `resume:<turn>`, already ran. */
+  /**
+   * Whether a turn started since `since` with this message id — a resumption, `resume:<turn>`, already ran. Or with it
+   * as an asleep agent was given it back, `resume:<turn>~woke` (`pipeline/asleep.ts`): `~` to the character after it.
+   */
   startedFor(messageId: string, since: number): boolean {
-    return Boolean(this.db.prepare<{ n: number }>("SELECT 1 AS n FROM turn_records WHERE started_at >= ? AND message_id = ? LIMIT 1").get(since, messageId));
+    const row = this.db.prepare<{ n: number }>("SELECT 1 AS n FROM turn_records WHERE started_at >= ? AND (message_id = ? OR (message_id >= ? AND message_id < ?)) LIMIT 1");
+    return Boolean(row.get(since, messageId, `${messageId}~`, `${messageId}\x7f`));
   }
 
   /**
@@ -595,8 +625,8 @@ export abstract class TurnStore {
    */
   exchangesBetween(gatewayId: string, chatId: string, after: number, until: number): TurnExchange[] {
     return this.db
-      .prepare<{ agent_id: string; sender_id: string | null; prompt: string; reply: string; started_at: number; ended_at: number | null; public: number | null }>(
-        `SELECT agent_id, sender_id, prompt, reply, started_at, ended_at, public FROM turn_records
+      .prepare<{ agent_id: string; sender_id: string | null; prompt: string; quoted: string | null; reply: string; started_at: number; ended_at: number | null; public: number | null }>(
+        `SELECT agent_id, sender_id, prompt, quoted, reply, started_at, ended_at, public FROM turn_records
          WHERE gateway_id = ? AND chat_id = ? AND started_at > ? AND started_at <= ?
            AND status <> 'running' AND NOT (status = 'done' AND model IS NULL) AND ${OWN}
          ORDER BY started_at, seq`,
@@ -606,6 +636,7 @@ export abstract class TurnStore {
         agentId: row.agent_id,
         ...(row.sender_id ? { senderId: row.sender_id } : {}),
         prompt: row.prompt,
+        ...parseQuoted(row.quoted),
         reply: row.reply,
         startedAt: row.started_at,
         endedAt: row.ended_at ?? row.started_at,
@@ -668,8 +699,12 @@ export abstract class TurnStore {
 
   /** The turn at work in a conversation, else its newest: a finished record can start after the one running (a side question's answer, `note`). */
   latestForSession(sessionId: string): TurnRecord | null {
-    const row = this.db.prepare<TurnRow>("SELECT * FROM turn_records WHERE session_id = ? ORDER BY (status = 'running') DESC, started_at DESC, seq DESC LIMIT 1").get(sessionId);
-    return row ? toRecord(row) : null;
+    return recordOf(this.db.prepare<TurnRow>("SELECT * FROM turn_records WHERE session_id = ? ORDER BY (status = 'running') DESC, started_at DESC, seq DESC LIMIT 1").get(sessionId));
+  }
+
+  /** The turn whose answer came last in a chat, or in one conversation (`last-answer.store.ts`). */
+  lastAnswer(where: Conversed): TurnRecord | null {
+    return recordOf(lastAnswer(this.db, where));
   }
 
   /** The newest finished turn recorded after this one began, or null: a command's answer, written beside a turn at work. */
@@ -741,35 +776,9 @@ export abstract class TurnStore {
     return new Map(rows.map((row) => [row.session_id, row.prompt]));
   }
 
-  /**
-   * Every turn of one conversation, gone. The stream's rows are forgotten by `EventedTurnStore`, in the same
-   * transaction.
-   *
-   * Counted before the delete rather than taken from `changes`: the driver reports cascaded step rows
-   * in that number, so a conversation with one turn and one step deleted "2 turns" — which is the kind
-   * of figure that ends up in an audit log and is then believed.
-   */
+  /** Every turn of one conversation, gone with its delegates'; how many of its own there were. */
   deleteForSession(sessionId: string): number {
-    const row = this.db
-      .prepare<{ n: number }>("SELECT COUNT(*) AS n FROM turn_records WHERE session_id = ?")
-      .get(sessionId);
-    // Its delegates' turns go with it — a helper's brief and report are this conversation's — and are not counted: the
-    // number is what the person had, said back to them by `/reset`.
-    this.db.prepare(`DELETE FROM turn_records WHERE session_id > ? AND session_id < ? AND NOT ${OWN}`).run(...childrenOf(sessionId));
-    this.db.prepare("DELETE FROM turn_records WHERE session_id = ?").run(sessionId);
-    return row?.n ?? 0;
-  }
-
-  /**
-   * The turns of a conversation's delegates (0.7.26): in conversations of their own, each a child of this one
-   * (`childSessionId`: `<this>:sub:…`, `<this>:peer:…`), and marked by their cause — a thread's conversation can begin
-   * with this one's id too, and is not one of them.
-   */
-  protected delegatesOf(sessionId: string): string[] {
-    return this.db
-      .prepare<{ id: string }>(`SELECT id FROM turn_records WHERE session_id > ? AND session_id < ? AND NOT ${OWN}`)
-      .all(...childrenOf(sessionId))
-      .map((row) => row.id);
+    return deleteTurnsOf(this.db, sessionId);
   }
 
   /**
@@ -782,8 +791,11 @@ export abstract class TurnStore {
    * Returns the conversations as well as the count, so somebody can actually be told. A dashboard
    * reading the row learns the turn is over; the person who asked the question in Telegram does not,
    * and until this reported addresses there was no way to reach them.
+   *
+   * Each ended when it was cut off, not now: one left behind yesterday, dated to this boot, reads as cut off a moment
+   * ago and is taken up by itself (`pipeline/restart-resume.ts`).
    */
-  interruptOrphaned(now: number = Date.now()): InterruptedTurns {
+  interruptOrphaned(): InterruptedTurns {
     /**
      * Read before the update, because after it there is nothing left to select.
      *
@@ -795,41 +807,28 @@ export abstract class TurnStore {
      * in one room are two rows and one conversation.
      */
     const orphaned = this.db
-      .prepare<{ id: string; gateway_id: string; chat_id: string; cause: string | null }>(
-        `SELECT id, gateway_id, chat_id, cause FROM turn_records WHERE status = 'running'`,
+      .prepare<{ id: string; gateway_id: string; chat_id: string; cause: string | null; started_at: number }>(
+        `SELECT id, gateway_id, chat_id, cause, started_at FROM turn_records WHERE status = 'running'`,
       )
       .all();
     const delegated = orphaned.filter((row) => isDelegated(parseCause(row.cause)?.cause));
 
-    const result = this.db
-      .prepare(
-        `UPDATE turn_records SET status = 'interrupted', ended_at = ?,
-           error = COALESCE(error, 'the daemon restarted while this turn was running')
-         WHERE status = 'running'`,
-      )
-      .run(now);
-    const changed = Number(result.changes ?? 0);
-    if (changed > 0) log.info("turns interrupted by a restart", { turns: changed });
+    const close = this.db.prepare(
+      "UPDATE turn_records SET status = 'interrupted', ended_at = ?, error = COALESCE(error, 'the daemon restarted while this turn was running') WHERE id = ?",
+    );
+    for (const row of orphaned) close.run(this.lastWroteAt(row.id) ?? row.started_at, row.id);
+    if (orphaned.length > 0) log.info("turns interrupted by a restart", { turns: orphaned.length });
 
     return {
-      turns: changed,
+      turns: orphaned.length,
       conversations: orphaned.filter((row) => !delegated.includes(row)).map((row) => ({ turnId: row.id, gatewayId: row.gateway_id, chatId: row.chat_id })),
       delegated: delegated.map((row) => row.id),
     };
   }
 
-  /**
-   * Delete turns older than `retentionDays`.
-   *
-   * `started_at`, not `ended_at`: an interrupted row has no end, and keying on a column that can be
-   * null is how a sweep quietly stops sweeping. `0` disables it, the same off position the other
-   * retention knobs use.
-   */
-  sweep(retentionDays: number, now: number = Date.now()): number {
-    if (retentionDays <= 0) return 0;
-    const cutoff = now - retentionDays * 24 * 60 * 60_000;
-    const result = this.db.prepare("DELETE FROM turn_records WHERE started_at < ?").run(cutoff);
-    return Number(result.changes ?? 0);
+  /** The turns older than `retentionDays`, gone; a conversation in `keep` keeps every one of its own. */
+  sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now()): number {
+    return sweepTurns(this.db, retentionDays, keep, now);
   }
 }
 
@@ -838,6 +837,7 @@ export interface TurnExchange {
   agentId: string;
   senderId?: string;
   prompt: string;
+  quoted?: QuotedMessage[];
   reply: string;
   startedAt: number;
   endedAt: number;
@@ -855,6 +855,7 @@ export interface TurnRow {
   sender_id: string | null;
   status: string;
   prompt: string;
+  quoted?: string | null;
   reply: string;
   error: string | null;
   model: string | null;
@@ -870,6 +871,8 @@ export interface TurnRow {
   question?: string | null;
 }
 
+const recordOf = (row: TurnRow | null): TurnRecord | null => (row ? toRecord(row) : null);
+
 export function toRecord(row: TurnRow): TurnRecord {
   return {
     id: row.id,
@@ -881,6 +884,7 @@ export function toRecord(row: TurnRow): TurnRecord {
     ...(row.sender_id ? { senderId: row.sender_id } : {}),
     status: row.status as TurnStatus,
     prompt: row.prompt,
+    ...parseQuoted(row.quoted),
     reply: row.reply,
     ...(row.error ? { error: row.error } : {}),
     ...(row.model ? { model: row.model } : {}),
@@ -891,50 +895,10 @@ export function toRecord(row: TurnRow): TurnRecord {
     startedAt: row.started_at,
     ...(row.ended_at === null ? {} : { endedAt: row.ended_at }),
     ...(parseAttachments(row.attachments) ?? {}),
-    ...(parseCause(row.cause ?? null) ?? {}),
+    ...(parseCause(row.cause) ?? {}),
     ...(row.retry_at ? { retryAt: row.retry_at } : {}),
-    ...parseQuestion(row.question ?? null),
+    ...parseQuestion(row.question),
   };
-}
-
-/** As the cause: a column that does not read is a turn that asked nothing, not one that cannot open. */
-function parseQuestion(raw: string | null): { question: TurnQuestion } | Record<string, never> {
-  if (!raw) return {};
-  try {
-    const value = JSON.parse(raw) as Partial<TurnQuestion> | null;
-    return value && typeof value.text === "string" && Array.isArray(value.choices) ? { question: { text: value.text, choices: value.choices.map(String) } } : {};
-  } catch {
-    return {};
-  }
-}
-
-/** Like the attachments: a column that does not read is a turn with no stated cause, not one that cannot open. */
-export function parseCause(raw: string | null): { cause: TurnCause } | undefined {
-  if (!raw) return undefined;
-  try {
-    const value = JSON.parse(raw) as Partial<TurnCause> | null;
-    return value && typeof value.via === "string" ? { cause: value as TurnCause } : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * A malformed column reads as "nothing attached" rather than throwing.
- *
- * The same rule the session context follows: losing the note that a file was sent is bad, and a
- * transcript that cannot be opened at all is worse.
- */
-function parseAttachments(raw: string | null): { attachments: TurnAttachment[] } | undefined {
-  if (!raw) return undefined;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) && parsed.length > 0
-      ? { attachments: parsed as TurnAttachment[] }
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /**

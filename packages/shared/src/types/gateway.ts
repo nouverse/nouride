@@ -1,6 +1,7 @@
 /** Gateway contract and resilience settings — §5.3–5.5 SPEC. */
 
-import type { Attachment, ChatType, GatewayName, MessageButton, MessageEnvelope, OutboundMessage } from "./envelope.ts";
+import type { BotProfile, ProfileChange, ProfileWritten } from "./bot-profile.ts";
+import type { Attachment, ChatType, GatewayName, MessageButton, MessageEnvelope, MessageLink, OutboundMessage } from "./envelope.ts";
 
 /** Somebody pressed a button under a message this gateway sent (`OutboundMessage.buttons`). */
 export interface ButtonPress {
@@ -26,6 +27,8 @@ export interface PressAnswer {
   notice?: string;
   /** The message rewritten to this, its buttons gone: what it asked is settled. Markdown, as `send` takes it. */
   settled?: string;
+  /** What the settled message goes on opening (`OutboundMessage.links`): its links otherwise go with its buttons. */
+  links?: readonly MessageLink[];
 }
 
 /**
@@ -260,6 +263,20 @@ export interface Gateway {
   syncCommands?(commands: { command: string; description: string }[]): Promise<{ synced: number }>;
 
   /**
+   * The bot's own profile as its platform shows it now, with what each field may hold there. Throws where the platform
+   * does not answer. A capability, beside `writeProfile`: both or neither, and the engine asks for the method, never for
+   * the platform. A connection that is a person's own account (WhatsApp) has no profile of a bot's to change.
+   */
+  readProfile?(): Promise<BotProfile>;
+
+  /**
+   * Set the fields given, and those alone. It does not throw for a refusal: a platform takes a profile in more than one
+   * call, so each field is answered for by itself, one taken beside one that is not. Nothing is tried again here, and a
+   * rate limit is answered with its wait rather than waited out: somebody is looking at the button they pressed.
+   */
+  writeProfile?(change: ProfileChange): Promise<ProfileWritten>;
+
+  /**
    * True when this gateway's client puts approvals to the operator itself.
    *
    * The engine posts an "I am waiting on you" notice into the conversation, because a chat platform
@@ -384,9 +401,10 @@ export interface Gateway {
    * however it was answered. `false` when it could not be done. Markdown, as `send` takes it.
    *
    * `keep`, the buttons it goes on carrying: a question still open, said again — how many more wait behind it (0.8.7).
-   * A plain `editMessage` cannot do that: Telegram drops a message's keyboard from any edit that does not repeat it.
+   * `links`, the addresses it goes on opening. A plain `editMessage` cannot do that: Telegram drops a message's keyboard
+   * from any edit that does not repeat it.
    */
-  settleButtons?(chatId: string, messageId: string, text: string, keep?: readonly MessageButton[]): Promise<boolean>;
+  settleButtons?(chatId: string, messageId: string, text: string, keep?: readonly MessageButton[], links?: readonly MessageLink[]): Promise<boolean>;
 
   /**
    * The platform's own name for a room (0.7.24): a WhatsApp group's subject, a Telegram group's title, a Discord

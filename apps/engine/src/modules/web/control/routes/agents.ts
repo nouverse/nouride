@@ -327,10 +327,9 @@ export function registerAgentRoutes(control: ControlApp, deps: ControlDeps): voi
       /**
        * How much this agent asks, for everyone who talks to it.
        *
-       * **Admin only, and the dashboard is the only surface that reaches here.** `trusted` switches off
-       * every gate including deletes and credential paths, so the write path has to be one that knows
-       * who is asking — a chat message does not, and a CLI verb would be reachable by the agent itself
-       * through its own `nouride` tool.
+       * **Admin only.** `trusted` switches off every gate including deletes and credential paths, so a way to write
+       * it has to know who is asking, and a chat message does not. The other way is its key (`setting-keys.ts`),
+       * where an agent's change waits for an admin's yes whatever its level.
        */
       case "approvals": {
         if (!deps.settings) return c.json({ error: "config editing is not available", plain: NO_SETTINGS }, 501);

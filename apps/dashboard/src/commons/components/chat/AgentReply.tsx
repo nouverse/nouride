@@ -17,6 +17,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { AgentCardButton } from "@/commons/components/agents/AgentCard";
 import { TagsInMarkdown } from "@/commons/components/chat/AgentTag";
+import { PinnedMark } from "@/commons/components/chat/MessageRow";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
 
 /** The face's place in a row, a person's and an agent's alike: smaller on a phone, where the column needs the width. */
@@ -39,14 +40,14 @@ export function AgentReply({
   const face = useAgentFace(agentId);
   return (
     <div
-      className={`group flex w-full items-start ${FACE_GAP} origin-top-left ${motion}`}
+      className={`flex w-full items-start ${FACE_GAP} origin-top-left ${motion}`}
       data-agent={agentId}
       style={face?.tint ? ({ "--agent-tint": face.tint } as CSSProperties) : undefined}
     >
       {face?.look && agentId ? (
         // The cat and the name beside it each open the agent's card: a press on either is a press on the agent.
         <AgentCardButton agentId={agentId} label={`About ${face.name}`} className="shrink-0 rounded-[10px]">
-          <AgentAvatar look={face.look} name="" size="xs" className={`${face.orchestrator ? "ring-2 ring-[color:var(--agent-tint)] " : ""}max-sm:size-7 max-sm:rounded-[9px]`} />
+          <AgentAvatar look={face.look} name="" size="reply" className={face.orchestrator ? "ring-2 ring-[color:var(--agent-tint)]" : undefined} />
         </AgentCardButton>
       ) : (
         <span aria-hidden="true" className="size-7 shrink-0 sm:size-8" />
@@ -59,6 +60,7 @@ export function AgentReply({
                 {face.name}
               </AgentCardButton>
             ) : null}
+            <PinnedMark />
             {aside}
           </div>
         ) : null}

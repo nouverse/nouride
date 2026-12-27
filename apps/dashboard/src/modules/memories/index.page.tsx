@@ -29,7 +29,7 @@ import { MemorySummary } from "./summary";
 import { TagsCard, TidyTagsButton } from "./tags-card";
 import { TimelineTab } from "./timeline.tab";
 import { KnowledgeTab } from "./knowledge/knowledge.tab";
-import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
+import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 
@@ -76,12 +76,12 @@ export default function MemoriesPage({ tab: opened, section }: { tab?: MemoryTab
 
       {operator ? (
         // The tabs stay at the top of the window while the tab's own page scrolls under them.
-        <StickyBar label="Which memory" className="justify-between">
+        <StickyBar label="Which memory">
           <SegmentedTabs
             tabs={MEMORY_TABS.map((option) => ({
               value: option.value,
               label: option.label,
-              ...(option.value === "proposals" && waiting > 0 ? { after: <span className="badge badge-xs badge-warning font-mono">{waiting}</span> } : {}),
+              ...(option.value === "proposals" && waiting > 0 ? { after: <Count n={waiting} highlight /> } : {}),
             }))}
             value={tab}
             onChange={setTab}
@@ -89,7 +89,7 @@ export default function MemoriesPage({ tab: opened, section }: { tab?: MemoryTab
           {/* Its own page, not a tab: it wants the whole screen, and only loads its renderer when opened. */}
           <Link
             to="/memories/graph"
-            className="group inline-flex items-center gap-2 rounded-2xl border border-base-content/[0.08] bg-base-100 px-4 py-2.5 text-xs font-semibold text-base-content/80 shadow-xs transition-all hover:border-primary/40 hover:text-primary active:scale-95 sm:text-sm"
+            className="group ml-auto inline-flex h-10 items-center gap-2 rounded-[14px] border border-base-content/[0.08] bg-base-100 px-4 text-sm font-semibold text-base-content/80 shadow-xs transition-all hover:border-primary/40 hover:text-primary active:scale-95 by-finger:h-11.5"
           >
             <Waypoints size={16} className="text-primary transition-transform group-hover:rotate-12" />
             Graph view

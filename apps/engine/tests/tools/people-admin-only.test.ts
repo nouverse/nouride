@@ -119,11 +119,12 @@ describe("an agent's change to People, at trusted", () => {
     expect(ran).toBe(true);
   });
 
-  test("and what names nobody stays where it was: trusted runs a plain pairing or a block without asking", async () => {
-    for (const args of [["access", "approve", "K7Q2MX"], ["access", "block", "telegram:nouva:42"]]) {
-      const { asks, ran } = await agentRuns(args, "trusted");
-      expect({ args, asked: asks.length, ran }).toEqual({ args, asked: 0, ran: true });
-    }
+  test("and what names nobody: somebody let in to write is an admin's to say as well, and a block runs without asking", async () => {
+    const letIn = await agentRuns(["access", "approve", "K7Q2MX"], "trusted");
+    expect(letIn.asks.map((ask) => ask.hardlineClass)).toEqual(["admin-setting"]);
+    expect(letIn.ran).toBe(false);
+    const block = await agentRuns(["access", "block", "telegram:nouva:42"], "trusted");
+    expect({ asked: block.asks.length, ran: block.ran }).toEqual({ asked: 0, ran: true });
   });
 
   test("balanced asks it too", async () => {
@@ -191,9 +192,9 @@ describe("only an admin answers it", () => {
 
   test("in a one-to-one chat the person in it is told so — their own request too — and an admin answers it", async () => {
     const request = await asked();
-    expect((await answerApproval(said("alice"), "allow-once")).reply).toBe("Only an admin can answer this one: it changes who People says a person is, and an admin is one.");
+    expect((await answerApproval(said("alice"), "allow-once")).reply).toBe("Only an admin can answer this one: it changes who People says a person is, an admin among them, or what is remembered of one.");
     expect((await answerAllApprovals(said("alice"), "allow-once")).reply).toBe(
-      "The request waiting is an admin's alone to answer: it changes who People says a person is, and an admin is one.",
+      "The request waiting is an admin's alone to answer: it changes who People says a person is, an admin among them, or what is remembered of one.",
     );
     expect(gate.get(request.id)?.status).toBe("pending");
     expect((await answerApproval(said("alice", true), "deny")).reply).toBe(`Denied \`${request.id}\`.`);

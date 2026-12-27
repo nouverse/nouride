@@ -126,6 +126,10 @@ dibaca pack, entah salah ketik atau sudah dihapus sebuah rilis, disebut di perin
 (`unknown pack config key ignored`, juga di `nouride config check`) dan agent-nya tetap jalan, sama
 seperti config daemon.
 
+`nouride config get`, `set`, dan `reset` dengan `--agent <id>` membaca dan mengubah satu kunci di dalamnya (0.8.73).
+Agent boleh minta mengubah miliknya sendiri, dan
+[orang yang bilang ya dulu](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan).
+
 ```toml
 [agent]
 display_name = "Nouva"
@@ -144,7 +148,7 @@ model = "claude-sonnet-4-20250514"
 max_tokens = 8192
 temperature = 0.7
 max_tool_iterations = 40   # opsional: anggaran milik agent ini sendiri, menggantikan milik daemon
-max_turn_seconds = 900
+max_turn_seconds = 900     # berapa lama gilirannya boleh tanpa satu langkah pun
 
 # Chat tempat agent ini menjawab, dikunci pada id INSTANCE GATEWAY, karena dua bot di satu platform
 # adalah dua audiens berbeda. Kosong berarti ia cuma menjawab saat dipanggil namanya, atau selalu,
@@ -164,7 +168,8 @@ blocked = ["rm", "shutdown", "reboot"]   # perintah yang langsung ditolak exec
 [delegate]
 max_background = 1
 
-# Misi yang boleh dikerjakannya bersamaan (tanpa nilai: [missions] per_agent milik daemon, 1). 1 sampai 4.
+# Misi yang boleh dikerjakannya bersamaan (tanpa nilai: [missions] per_agent milik daemon, 1). Bilangan bulat berapa
+# pun mulai dari 1; max_running milik daemon membatasi misi semua agent bersama-sama.
 [missions]
 per_agent = 3
 
@@ -233,8 +238,8 @@ Catatan itu diberi label sebagai aturan proyek: isinya cara kerja di proyek itu,
 instruksi agent, approval-nya, atau apa yang kamu bilang. Catatan itu juga menumpang di hasil langkah,
 bukan di system prompt, jadi skill root tetap satu-satunya jalan skill sebuah repositori masuk ke
 prompt. Jadikan sebuah proyek skill root kalau proyek itu memang milik agent-nya: skill-nya lalu ada di
-daftar agent sejak langkah pertama tiap giliran. Agent gak bisa menambahkannya sendiri: `config.toml`-nya
-adalah milikmu untuk diubah.
+daftar agent sejak langkah pertama tiap giliran. Agent bisa memintanya lewat tool `skill_root`, dan
+admin yang bilang ya.
 
 ### Skill gak dikonfigurasi di sini
 
@@ -338,9 +343,13 @@ ke registry: `com.notion/mcp` milik notion.com), bagaimana ia jalan di sini (end
 `uvx`, atau `docker` kalau terpasang), dan apa yang dimintanya; yang tidak bisa jalan di mesin ini menyebut apa yang kurang ("needs uv", "Docker not
 usable") dan cara memasangnya. **Add** membuka form biasa yang sudah terisi, versinya
 dikunci; yang cuma bisa kamu isi (token, `{slug}` di URL-nya) ditandai, dan form-nya gak bisa disimpan sebelum diisi.
+Nama yang sudah dipakai konektor lain ditolak (0.8.73): kalau disimpan menimpanya, yang baru akan menerima kunci milik
+yang lama.
 `nouride mcp search [kata]` dan `nouride mcp add --from <nama> [--agent <id>]` melakukan hal yang sama dari shell. Agent
-bisa mencari lewat `nouride mcp search` di tool `nouride`, dan menjawab dengan link yang membuka Explore di server itu: menambahkannya tetap
-keputusanmu.
+bisa mencari lewat `nouride mcp search` di tool `nouride`, dan menjawab dengan link yang membuka Explore di server itu. Ia juga
+bisa menambahkannya, dan untuk itu
+[admin ditanya dulu](/id/docs/manual/approvals/#saat-agent-meminta-konektor-atau-secret-tersimpan), di semua tingkat approval
+(0.8.73).
 
 Tidak ada isi registry yang disimpan di mesinmu: pencarian dikirim ke `service.nouverse.tech/mcp-catalog` (kata-katanya
 saja, tidak ada yang lain), dan cara sebuah server akan jalan di sini dihitung di sini. `NOURIDE_MCP_CATALOG_URL`
@@ -604,8 +613,8 @@ tahu pekerjaannya bakal lama meminta dengan `background: true` dan gak menunggu 
 ## Pekerjaan yang lama diingatkan, bukan dihentikan
 
 Pada `[agents] nudge_after_minutes` (5) lalu tiap kelipatan dua (10, 20, 40 menit), pekerjaan yang lama
-diingatkan soal waktunya. Gak ada yang dimatikan; `llm.limits.max_turn_duration_ms` tetap satu-satunya batas
-keras. `0` mematikannya.
+diingatkan soal waktunya. Gak ada yang dimatikan karenanya: yang menghentikan sebuah giliran adalah
+`llm.limits.max_turn_duration_ms` tanpa satu langkah pun. `0` mematikan pengingatnya.
 
 - **Helper, atau agent yang dimintai lewat `ask_agent`,** membaca sebelum langkah berikutnya: sudah N menit
   ia mengerjakan ini, dan kalau buntu atau masih bakal lama, ia sebaiknya berhenti dan melapor jujur: apa

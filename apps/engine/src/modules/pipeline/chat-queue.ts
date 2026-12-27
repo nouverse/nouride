@@ -5,7 +5,7 @@
  */
 
 import { KeyedQueue } from "@nouride/queue";
-import { createLogger, sessionIdFor, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, LOCAL_GATEWAY_ID, sessionIdFor, type MessageEnvelope } from "@nouride/shared";
 import { parseCommand, type HookRegistry } from "@/modules/hooks/registry.ts";
 import type { PipelineDeps } from "./deps.ts";
 import type { Admission } from "./admission.ts";
@@ -17,21 +17,26 @@ import { commandForAnotherBot } from "./command-for-another.ts";
 import { jobsOfCompletionWake } from "./job-wakes.ts";
 import { answerGroupCommand } from "./room-mention.ts";
 import { conversationSlots, strangerSlots } from "./fair-share.ts";
-import { strangerCommand } from "./open-door.ts";import { keepAgentWords } from "./archive-said.ts";
+import { strangerCommand } from "./open-door.ts";
+import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
-
+import { isMissionChat } from "@/modules/missions/gateway.ts";
 
 const log = createLogger("pipeline");
 
 export function chatQueue(parts: {
-  deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs" | "memory">;
+  deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs" | "memory" | "shaper">;
   hooks: HookRegistry;
-  turnContext: Pick<TurnContext, "returned">;
+  turnContext: Pick<TurnContext, "returned" | "holds" | "asleep" | "goingOn">;
   inbound: Pick<InboundRouter, "handle">;
   admission: Pick<Admission, "noticeDropped" | "strangerOf">;
   voice: Pick<Voice, "reply">;
   /** The inbox, built after the queue it puts messages back into — read when a message is taken or dropped. */
   inbox: () => Pick<InboxDesk, "track" | "dropped">;
+  /** The daemon's own word that is no longer so by the time its turn comes (`WakeUps.outdated`). */
+  outdated: (envelope: MessageEnvelope) => boolean;
+  /** Has the daemon's own word say how things stand as its turn comes (`WakeUps.asOfNow`). */
+  asOfNow: (envelope: MessageEnvelope) => void;
 }): KeyedQueue<MessageEnvelope> {
   const { deps, hooks, turnContext, inbound, admission, voice } = parts;
   const groupCommand = {
@@ -62,6 +67,9 @@ export function chatQueue(parts: {
           return tag ? [[instance.id, tag] as const] : [];
         }),
     );
+  /** For a room made in the dashboard that was deleted while this waited: answered, it began the room's conversation again, where nobody reads it. */
+  const roomGone = ({ gatewayId, chatId, chatType }: MessageEnvelope): boolean =>
+    deps.rooms !== undefined && gatewayId === LOCAL_GATEWAY_ID && chatType !== "dm" && !deps.rooms.get(gatewayId, chatId);
   return new KeyedQueue<MessageEnvelope>({
     // Sequential per (agent-bearing chat), parallel across chats. The key deliberately
     // excludes the agent: two agents in one chat still take turns, because they are
@@ -79,7 +87,7 @@ export function chatQueue(parts: {
     // Deliberately narrow: only text that *already* starts with `/` and names a hook we have. A
     // group message like "nouva: /approve" still queues, because deciding otherwise needs the routed
     // agent and getting it wrong would run two turns at once in one chat — which loses messages.
-    // Everything here is cheap and touches no session, so running it beside a turn is safe.
+    // What one does to the conversation, the turn at work in it is told (`ActiveTurn.base`), so it is safe beside one.
     urgent: (envelope) => {
       const command = parseCommand(envelope.text.trim());
       if (command === null || !hooks.has(command.command)) return false;
@@ -104,29 +112,42 @@ export function chatQueue(parts: {
      */
     maxConcurrentPerKey: (envelope) => conversationSlots(envelope, deps),
     maxConcurrentTotal: deps.config.queue.maxConcurrentTurns,
+    // A mission takes turn after turn for hours, and `[missions]` bounds how many work at once. Counted here as well, as
+    // many of them as there are slots left every person who wrote waiting for one of their turns to end.
+    beside: isMissionChat,
     // Strangers let in only by an open agent hold half the ceiling together, whoever they are (`fair-share.ts`).
     share: (envelope) => (admission.strangerOf(envelope) ? { name: "strangers", most: strangerSlots(deps.config.queue.maxConcurrentTurns) } : null),
     maxQueueDepth: deps.config.queue.maxQueueDepth,
+    // For a slot under the ceiling alone: a turn goes on for as long as it takes steps, and what waited behind it in its
+    // own chat is answered still.
     queueTimeoutMs: deps.config.queue.queueTimeoutMs,
     /**
      * The inbox follows the message through: taken by a turn, then handled — however it was handled. A
      * message whose turn the daemon could not finish is closed with its work kept and its person told,
      * which is handled too: it must not be answered again from the inbox after a restart.
      */
-    handler: (envelope) => {
+    handler: async (envelope) => {
+      // Its agent's word on a mission that has gone on since, or on a job that has: nothing to say, and no turn for it.
+      if (deps.shaper?.stillDue(envelope) === false || parts.outdated(envelope)) return;
+      parts.asOfNow(envelope);
       // Taken from the queue: a finished job's result is now in front of its agent (`069_baseline.sql`).
-      for (const woken of jobsOfCompletionWake(envelope)) deps.jobWakes?.markWoken(woken, Date.now());
+      const jobs = jobsOfCompletionWake(envelope);
+      for (const job of jobs) deps.jobWakes?.markWoken(job, Date.now());
       // A command about the group (`/mention`) before routing: untagged in a shared room, routing would answer nobody.
-      return parts.inbox().track(envelope, async () => {
+      await parts.inbox().track(envelope, async () => {
+        if (roomGone(envelope)) return log.info("not answered: its room was deleted while it waited", { chat_id: envelope.chatId });
         // A command for another of our bots, by the tag in front of it: that bot's own copy answers it.
         if (commandForAnotherBot({ hooks, tags: botTags }, envelope)) return;
         // Not a stranger's on an open agent's connection: a command of theirs is held to their three (`open-door.ts`).
         if (admission.strangerOf(envelope) || !(await answerGroupCommand(groupCommand, envelope))) await inbound.handle(envelope);
       });
+      // Kept for when its agent is free, or awake: in front of nobody yet, so a restart before then still owes it.
+      if (jobs.length > 0 && (turnContext.holds(envelope) || turnContext.asleep.holds(envelope))) for (const job of jobs) deps.jobWakes?.stillOwed(job);
     },
     onDropped: (envelope, reason) => {
       // A shutdown keeps what was waiting: it stays in the inbox and is answered after the restart.
       if (parts.inbox().dropped(envelope, reason)) return;
+      turnContext.goingOn.dropped(envelope.id);
       log.warn("message dropped", {
         chat_id: envelope.chatId,
         gateway: envelope.gatewayId,
@@ -175,7 +196,7 @@ function dropSentence(reason: string): string {
     case "queue_full":
       return "A message was dropped: this conversation had too many waiting to be answered.";
     case "timeout":
-      return "A message was dropped: it waited in the queue longer than the timeout allows.";
+      return "A message was dropped: it waited for a free slot longer than the timeout allows.";
     case "duplicate":
       return "A duplicate copy of a message was ignored.";
     case "shutdown":

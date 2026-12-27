@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatSent, ChatTurn, LiveEditOffer, LiveTurn, OpenPage, Room, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
+import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatSent, LiveEditOffer, LiveTurn, OpenPage, OpenRoom, Room, RoomPin, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
 
 export const chatApi = {
   /**
@@ -34,9 +34,9 @@ export const chatApi = {
    */
   chatList: (whose = "mine") => request<ChatListPayload>(`${control}/chat-list${whose !== "mine" ? `?${new URLSearchParams({ whose })}` : ""}`),
 
-  room: (chatId: string) => request<{ room: Room }>(`${control}/rooms/${encodeURIComponent(chatId)}`),
+  room: (chatId: string) => request<{ room: OpenRoom }>(`${control}/rooms/${encodeURIComponent(chatId)}`),
 
-  createRoom: (input: { agentIds: string[]; title?: string }) =>
+  createRoom: (input: { agentIds: string[]; title?: string; /** The room it is a topic of, and the word it is filed under. */ topic?: { of: string; tag?: string } }) =>
     post<{ room: Room }>(`${control}/rooms`, input),
 
   addRoomMember: (chatId: string, agentId: string) =>
@@ -64,6 +64,23 @@ export const chatApi = {
       body: JSON.stringify({ title }),
     }),
 
+  /** Marks a topic as done, or opens it again. */
+  setTopicDone: (chatId: string, done: boolean) =>
+    request<{ room: Room }>(`${control}/rooms/${encodeURIComponent(chatId)}/topic`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ done }),
+    }),
+
+  roomPins: (chatId: string) => request<{ pins: RoomPin[] }>(`${control}/rooms/${encodeURIComponent(chatId)}/pins`),
+
+  /** Pins a person's message by its id, or an agent's answer by its turn's: the daemon reads the words itself. */
+  pinInRoom: (chatId: string, messageId: string) =>
+    request<{ pins: RoomPin[] }>(`${control}/rooms/${encodeURIComponent(chatId)}/pins/${encodeURIComponent(messageId)}`, { method: "PUT" }),
+
+  unpinInRoom: (chatId: string, messageId: string) =>
+    request<{ pins: RoomPin[] }>(`${control}/rooms/${encodeURIComponent(chatId)}/pins/${encodeURIComponent(messageId)}`, { method: "DELETE" }),
+
   /**
    * What a room is doing right now — a list, because a message naming two agents runs both.
    *
@@ -72,7 +89,7 @@ export const chatApi = {
    * a list whose membership changes as agents finish.
    */
   roomLive: (chatId: string) =>
-    request<{ turns: ChatTurn[] } & RunningHere>(
+    request<{ turns: Omit<LiveTurn, "cursor">[] } & RunningHere>(
       `${control}/rooms/${encodeURIComponent(chatId)}/live`,
     ),
 
@@ -111,20 +128,25 @@ export const chatApi = {
     if (options.before) params.set("before", String(options.before));
     if (options.agent) params.set("agent", options.agent);
     const query = params.toString();
-    return request<{ sessions: SessionSummary[]; total: number; nextBefore?: number }>(
+    return request<{ sessions: SessionSummary[]; pinned?: SessionSummary[]; total: number; nextBefore?: number }>(
       `${control}/sessions${query ? `?${query}` : ""}`,
     );
   },
 
   /**
-   * Where to fetch one of a turn's files.
+   * Where to fetch one of a conversation's files.
    *
    * Joined here rather than sent whole by the daemon: the relative half comes from the record, the
    * conversation is what the page is already looking at, and the API's mount path is this file's
-   * business. The daemon has no reason to know it is served under `/api/control`.
+   * business. The daemon has no reason to know it is served under `/api/control`. A turn's file is under its
+   * session; one with a room's message is under the control API itself, from its `/` (`MessageFile`).
    */
-  attachmentUrl: (sessionId: string, file: TurnAttachment): string | null =>
-    file.url ? `${control}/sessions/${encodeURIComponent(sessionId)}/${file.url}` : null,
+  attachmentUrl: (sessionId: string, file: Pick<TurnAttachment, "url">): string | null =>
+    file.url ? control + (file.url.startsWith("/") ? file.url : `/sessions/${encodeURIComponent(sessionId)}/${file.url}`) : null,
+
+  /** Pinned in its agent's History for the account signed in, or taken off. */
+  pinSession: (id: string) => request<{ pinned: boolean }>(`${control}/sessions/${encodeURIComponent(id)}/pin`, { method: "PUT" }),
+  unpinSession: (id: string) => request<{ pinned: boolean }>(`${control}/sessions/${encodeURIComponent(id)}/pin`, { method: "DELETE" }),
 
   /** A conversation's name, given by a person: null gives the automatic one back. Answers what it is called now. */
   renameSession: (id: string, title: string | null) =>
@@ -174,6 +196,8 @@ export const chatApi = {
     senderName?: string;
     senderId?: string;
     attachments?: { path: string; mimeType: string; filename: string }[];
+    /** The message it answers, by its id alone: the daemon reads its words itself, and refuses an id not of this conversation. */
+    replyTo?: string;
     /** The page it is written from, which the agent is then told: the floating chat's, and nothing else sends one. */
     page?: OpenPage;
     /** What the pane beside the conversation has open as it is written, which the agent is then told (`pane/open.ts`). */

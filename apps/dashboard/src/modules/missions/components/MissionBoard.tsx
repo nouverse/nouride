@@ -1,18 +1,19 @@
 /**
  * The Missions board. On a wide window: three columns side by side for what is still open (Backlog, Working, Needs
  * you), and under them Finished, across the page as a list of rows, since what has been is history and not a stage.
- * When nothing is open the three are one thin strip and Finished has the page: three empty columns took three quarters
+ * When nothing is open the three are one line and Finished has the page: three empty columns took three quarters
  * of the window while the only one with anything in it was squeezed. On a phone: four
  * tabs with their counts, one shown, Finished the fourth so it stays a press away.
  *
  * Every column shows its newest few and "Show N more" under them (`SHOWN`), the same everywhere. Finished has a head of
- * its own: how far back it goes, and chips by how they ended (none chosen is all of them; pressing the chosen one
- * clears it). What is open is listed however old.
+ * its own: how far back it goes, and chips by how they ended, once that was in more than one way. What is open is listed however old.
  */
 
 import { useState, type ReactNode } from "react";
 import type { MissionView } from "@nouride/wire";
+import { FilterChips } from "@/commons/components/ui/FilterChips";
 import { SearchSelect } from "@/commons/components/ui/SearchSelect";
+import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { useWide } from "@/commons/hooks/use-wide";
 import { useMotionList, LEAVE, type Moving } from "@/commons/hooks/use-motion-list";
 import { cn } from "@/commons/lib/utils";
@@ -51,7 +52,6 @@ export interface BoardState {
 function FinishedSpanPicker({ state, wide }: { state: BoardState; wide: boolean }) {
   return (
     <SearchSelect
-      small
       named
       label="Ended in"
       options={FINISHED_SPANS.map((each) => ({ value: String(each), label: `Last ${each} days` }))}
@@ -64,61 +64,36 @@ function FinishedSpanPicker({ state, wide }: { state: BoardState; wide: boolean 
   );
 }
 
-/** Finished by how they ended: none chosen is all of them, and pressing the chosen one clears it. */
+/**
+ * Finished by how they ended, once they ended in more than one way: with one, every row says it already. A way nothing
+ * ended in is not offered, but for the one chosen, which stays to be let go of.
+ */
 function OutcomeChips({ state, count }: { state: BoardState; count: (outcome: Outcome) => number }) {
-  return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="How they ended">
-      {OUTCOMES.map((outcome) => (
-        <button
-          key={outcome.id}
-          type="button"
-          aria-pressed={state.outcome === outcome.id}
-          data-outcome={outcome.id}
-          className={cn("btn btn-sm min-h-11 gap-1.5 rounded-full border-base-content/10 px-3 sm:min-h-8", state.outcome === outcome.id ? "btn-active" : "btn-ghost border")}
-          onClick={() => state.setOutcome(state.outcome === outcome.id ? null : outcome.id)}
-        >
-          <span className={cn("size-2 rounded-full", outcome.dot)} aria-hidden="true" />
-          {outcome.label} {count(outcome.id)}
-        </button>
-      ))}
-    </div>
-  );
+  const ways = OUTCOMES.map((outcome) => ({ value: outcome.id, label: outcome.label, dot: outcome.dot, count: count(outcome.id) })).filter((way) => way.count > 0 || way.value === state.outcome);
+  if (ways.length < 2 && !state.outcome) return null;
+  const all = OUTCOMES.reduce((sum, outcome) => sum + count(outcome.id), 0);
+  return <FilterChips<Outcome | "all"> label="How they ended" chips={[{ value: "all", label: "All", count: all }, ...ways]} value={state.outcome ?? "all"} onChange={(next) => state.setOutcome(next === "all" ? null : next)} />;
 }
 
-/** A phone's four tabs, each with its count: Needs you is marked while it holds anything and is not the one shown. */
+/** A phone's four tabs, each with how many it holds: Needs you is marked while it holds anything. */
 function ColumnTabs({ state, counts }: { state: BoardState; counts: Readonly<Record<Column, number>> }) {
   return (
-    <div role="tablist" aria-label="Columns" className="grid grid-cols-4 gap-2">
-      {COLUMNS.map((column) => (
-        <button
-          key={column.id}
-          type="button"
-          role="tab"
-          aria-selected={state.column === column.id}
-          data-tab={column.id}
-          className={cn("flex min-h-11 flex-col items-center justify-center rounded-2xl border px-1 py-2 text-xs font-semibold", state.column === column.id ? "border-transparent bg-base-content text-base-100" : "border-base-content/10 bg-base-100 text-base-content/70")}
-          onClick={() => state.setColumn(column.id)}
-        >
-          <span className={cn("font-mono text-base tabular-nums", column.id === "needs" && counts.needs > 0 && state.column !== "needs" ? "text-warning" : "")}>{counts[column.id]}</span>
-          {column.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedTabs
+      fill
+      label="Columns"
+      tabs={COLUMNS.map((column) => ({ value: column.id, label: column.label, ...(counts[column.id] > 0 ? { after: <Count n={counts[column.id]} highlight={column.id === "needs"} /> } : {}) }))}
+      value={state.column}
+      onChange={state.setColumn}
+    />
   );
 }
 
-/** The three columns as one thin strip, while nothing is open. */
+/** In the three columns' place while nothing is open: one line, since three counts of nothing say no more than it does. */
 function NothingOpen() {
   return (
-    <section aria-label="Open missions" data-board-strip className="flex flex-wrap items-center gap-x-7 gap-y-2 rounded-[22px] border border-base-content/[0.06] bg-base-200/40 px-5 py-4">
-      {STAGES.map((column) => (
-        <span key={column} className="flex items-baseline gap-2" data-strip={column}>
-          <span className="font-mono text-sm tabular-nums text-base-content/65">0</span>
-          <span className="text-sm font-semibold text-base-content">{LABEL[column]}</span>
-        </span>
-      ))}
-      <p className="text-sm text-base-content/65">Nothing is open. A new mission waits in the backlog until you start it.</p>
-    </section>
+    <p data-board-strip className="rounded-[22px] border border-base-content/[0.06] bg-base-200/40 px-5 py-4 text-sm text-base-content/65">
+      Nothing is open. A new mission waits in the backlog until you start it.
+    </p>
   );
 }
 

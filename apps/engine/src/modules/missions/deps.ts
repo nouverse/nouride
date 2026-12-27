@@ -4,8 +4,8 @@
  * (`boot/missions.ts`), so a mission is tested without a daemon.
  */
 
-import type { ApprovalStatus, MessageButton, MessageEnvelope } from "@nouride/shared";
-import type { MissionWorksOn } from "@nouride/wire";
+import type { ApprovalStatus, Attachment, ImageRefPart, MessageButton, MessageEnvelope } from "@nouride/shared";
+import type { MissionCard, MissionWorksOn } from "@nouride/wire";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { Review } from "./checking.ts";
 import type { CheckResult } from "./checks.ts";
@@ -17,6 +17,7 @@ import type { AnswerReach } from "./asking.ts";
 import type { SteerOutcome } from "./tell.ts";
 import type { KeptInput } from "./inputs.ts";
 import type { Mission, Told } from "./types.ts";
+import type { MissionWord } from "./word.ts";
 
 /** A running job of an agent, as a mission reads it. */
 export interface MissionJob {
@@ -27,6 +28,25 @@ export interface MissionJob {
   service?: boolean;
   /** What it runs, for telling the agent which job is meant. */
   command?: string;
+}
+
+/** What goes with a mission's words into its chat. */
+export interface Telling {
+  /** Under them, where the chat draws buttons: a question's options, or what can be done about a wait. */
+  buttons?: MessageButton[];
+  /** The words where it draws them: how the mission is answered reads differently then. */
+  buttoned?: string;
+  /** The mission's page, which they open. */
+  link?: string;
+  /** The words as the conversation keeps them, for the agent to read back; the ones sent, where this is unsaid. */
+  kept?: string;
+  /** The notice as the dashboard draws it in that conversation. */
+  card?: MissionCard;
+}
+
+/** A mission's words for its chat, with what goes with them. */
+export interface Said extends Telling {
+  text: string;
 }
 
 export interface MissionsDeps {
@@ -65,21 +85,24 @@ export interface MissionsDeps {
    * throws.
    */
   endLeft?: (mission: Mission) => void;
-  /**
-   * Say something in the chat a mission reports to, as its agent — with buttons under it where the chat carries them
-   * (a question's options, 0.8.7). Never throws.
-   */
-  tell: (mission: Mission, text: string, buttons?: MessageButton[]) => Promise<void>;
+  /** Say something in the chat a mission reports to, as its agent. A notice of it goes through `telling.ts`. Never throws. */
+  tell: (mission: Mission, text: string, how?: Telling) => Promise<void>;
   /**
    * A draft's notice: `whole` sent when it is made (`line` null), and when it changes that message rewritten in place
    * where the chat can, `line` said where it cannot (`draft-notices.ts`). Absent, `tell` says it whole each time.
    */
-  tellDraft?: (mission: Mission, whole: string, line: string | null, buttons: MessageButton[]) => Promise<void>;
+  tellDraft?: (mission: Mission, whole: Said, line: Said | null) => Promise<void>;
   /**
    * A progress line (0.8.7): where the chat can edit what it was sent, the mission's one progress message is rewritten
    * rather than a new one sent each time. Absent: `tell`.
    */
   progress?: (mission: Mission, text: string) => Promise<void>;
+  /**
+   * The agent its person talks with, woken in that chat to say in its own words how the mission stands (`word.ts`):
+   * `made`, asked for the agent that speaks there once it is free, is what it is woken with, or null where there is
+   * nothing to say by then. Absent: nobody is.
+   */
+  word?: (mission: Mission, made: (agentId: string) => MissionWord | null) => void;
   /** The model a mission's work runs on, from its agent as set up now (`works-on.ts`); null for an agent that is gone. */
   worksOn?: (mission: Mission) => MissionWorksOn | null;
   /**
@@ -95,9 +118,15 @@ export interface MissionsDeps {
   stopTurn: (mission: Mission) => void;
   /**
    * A person's words (`tell`, 0.8.10) into the mission's turn at work, read before its next step — or why not: no turn
-   * at work, past what one turn reads, past its last step. Absent: kept for the next turn.
+   * at work, past what one turn reads, past its last step. `pictures`: what came with them, as that turn is handed a
+   * picture (`picturesFor`). Absent: kept for the next turn.
    */
-  steerTurn?: (mission: Mission, told: Told) => SteerOutcome;
+  steerTurn?: (mission: Mission, told: Told, pictures?: readonly ImageRefPart[]) => SteerOutcome;
+  /**
+   * Pictures with their bytes in hand, as the mission's turn at work is handed one: the daemon's own copies. None where
+   * its agent is shown no pictures; the words name each by its path either way.
+   */
+  picturesFor?: (mission: Mission, pictures: readonly Attachment[]) => Promise<ImageRefPart[]>;
   /**
    * How words for its turn at work reach it: an agent on a model before its next step, a coding CLI into its prompt, or
    * only after the prompt where the CLI takes none while it works. What `ask` with `keep_working` tells the agent of the
@@ -136,6 +165,8 @@ export interface MissionsDeps {
    * nothing is said to have been.
    */
   remove?: (mission: Mission, how?: { keepUnsaved: boolean }) => Promise<string[] | null>;
+  /** Whether its own folder is still there, and the one it works in where that is inside it: what an ended mission is opened again from. */
+  folderKept?: (mission: Mission) => boolean;
   /**
    * The files in its own folder nobody committed, by name, read and nothing else: what the notice of its end names,
    * with the day the folder goes. Empty where it has no folder of its own, or all of it is committed.
@@ -202,8 +233,17 @@ export interface MissionsDeps {
   dropInput?: (mission: Mission, name: string) => Promise<boolean>;
   /** What it was given, as kept in `inputs/`, by name. */
   inputsOf?: (mission: Mission) => KeptInput[];
-  /** A given picture's bytes, for its first turn; null where it is gone. */
-  inputBytes?: (path: string) => Uint8Array | null;
+  /** A file's bytes, only while it lies in the mission's own folder, is no link and is at most `max`; null else. */
+  ownBytes?: (mission: Pick<Mission, "agentId" | "id">, path: string, max: number) => Uint8Array | null;
+  /**
+   * A file that came with a person's note, written as the mission's agent into a folder of the note's own inside the
+   * mission's folder (`note-keeping.ts`): its path there.
+   */
+  keepNoteFile?: (mission: Mission, note: string, name: string, bytes: Uint8Array) => Promise<string>;
+  /** That folder taken away again: the note it was for was refused. */
+  dropNote?: (mission: Mission, note: string) => Promise<void>;
+  /** Whether the mission's agent opens a folder: one it may use, and its own user can read. */
+  opensFolder?: (mission: Mission, path: string) => Promise<boolean>;
   /** A file it handed back whose name says it may hold credentials (the files listing's `leftOut`): named, never sent. */
   heldBack?: (mission: Mission, path: string) => boolean;
   /**
@@ -215,8 +255,11 @@ export interface MissionsDeps {
   briefOf?: (mission: Mission) => string | null;
   /** A brief its goal names, inside its agent's own folder — the dashboard's, where it has no `BRIEF.md` (`goalBrief`). */
   goalBriefOf?: (mission: Mission) => string | null;
-  /** Its page's link for the chat it reports to, or null where none goes there (`web/links.ts`, 0.8.11). */
-  pageOf?: (mission: Mission) => string | null;
+  /**
+   * Its page, where it opens from the chat the mission reports to: with its address for a chat app a link may go into
+   * (`web/links.ts`), and without need of one in the dashboard's own chat. Null where it does not open from there.
+   */
+  pageOf?: (mission: Pick<Mission, "id" | "gatewayId" | "chatId" | "startedBy">) => { link?: string } | null;
   /** Its report sent to its chat as `report.md` (0.8.11): null once sent, else why it was not. */
   sendReport?: (mission: Mission) => Promise<string | null>;
   /** Its brief sent to its chat as `BRIEF.md`, the way its report goes (`brief-sent.ts`): null once sent, else why not. */
@@ -224,6 +267,6 @@ export interface MissionsDeps {
   /** What a person allowed a job's runs to send without asking again (`Job.allowed`'s keys) — a job's mission reads it each turn. */
   jobAllowed?: (jobId: string) => readonly string[];
   /** The reviewer: a fresh context on the agent's high tier, holding only the tools that read (`checking.ts`); `earlier`, the notes of a pass that ran out of time. */
-  review?: (mission: Mission, earlier?: string) => Promise<Review>;
+  review: (mission: Mission, earlier?: string) => Promise<Review>;
   now?: () => number;
 }

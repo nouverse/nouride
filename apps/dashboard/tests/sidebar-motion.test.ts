@@ -62,7 +62,7 @@ describe("on a phone, More", () => {
       seen.kept = drawer() === frame;
     });
     expect(seen.open).toEqual(expect.arrayContaining(["visible", "translate-y-0"]));
-    expect(seen.shade).toEqual(expect.arrayContaining(["visible", "opacity-100"]));
+    expect(seen.shade).toEqual(expect.arrayContaining(["visible", "opacity-100", "transition-[opacity]"]));
     expect(seen.closed).toEqual(expect.arrayContaining(["invisible", "translate-y-full"]));
     expect(seen.kept).toBe(true);
   });
@@ -90,7 +90,7 @@ describe("on a phone, More and the tab bar", () => {
     // Over the sheet (z-50) while it is open.
     expect(seen.openBar).toContain("z-[60]");
     expect(seen.sheet).toContain("z-50");
-    expect(seen.sheet).toContain("max-lg:pb-[calc(4.75rem+env(safe-area-inset-bottom))]");
+    expect(seen.sheet).toContain("max-rail:pb-[calc(4.75rem+env(safe-area-inset-bottom))]");
   });
 
   test("put away, the sheet and its shade take no tap at once, not only when hidden", async () => {

@@ -193,11 +193,11 @@ go on to a step that tells you about it.
 
 **A mission left as a draft** (0.8.46). Under the plus, pick **Draft a mission**, which stands beside **Start a
 mission**; or in a mission's step, set **When the run gets here** to **Leave it in the Backlog as a draft**. The run
-then starts nothing: the mission is put in your Backlog, the automation's chat gets the draft with
-**Start it** and **Drop it**, and the run goes on to the next step at once, handed one line that says a mission was
-drafted. The mission runs when you start it, from that message or from its page, however much later. Change its goal,
-its checks or its limits there first if you like, as with any [draft](/en/docs/manual/missions/#starting-one). Its box
-on the canvas reads **Draft a mission**.
+then starts nothing: the mission is put in your Backlog, the automation's chat gets the draft's card with **Open**, and
+the run goes on to the next step at once, handed one line that says a mission was drafted. The mission runs when you
+press **Start it** on its page, however much later. Change its goal, its checks or its limits there first if you like,
+as with any [draft](/en/docs/manual/missions/#starting-one). A chat its page cannot be opened from gets the draft written
+out, with **Start it** and **Drop it** under it. Its box on the canvas reads **Draft a mission**.
 
 One draft of an automation waits at a time. A run that reaches the step while the last draft has not been started or
 dropped stops there, and its page says which draft it is waiting on, so an automation that runs every hour does not
@@ -256,7 +256,7 @@ nouride cron add --name "morning-brief" \
 | `--run <program>` | …what runs it: `sh` unless said, `python3`, `bun` |
 | `--secrets <name,name>` | …the agent's secrets it is handed, by name |
 | `--then agent` | …and wake the agent with what it printed, when it printed something |
-| `--mission <goal>` | run each time as a mission. With `--check <command>` for one check, `--no-review` for no reviewer, `--draft` to draft it each time for you to start; more checks from the dashboard |
+| `--mission <goal>` | run each time as a mission. With `--check <command>` for one check, `--no-review` beside it for no reviewer, `--draft` to draft it each time for you to start; more checks from the dashboard |
 | `--steps <file.json>` | several of these in a fixed order: the list, as JSON (below) |
 | `--session <fresh\|isolated\|chat>` | what history the turn sees |
 | `--once` | tell once, then turn itself off ([Watching something](#watching-something)) |
@@ -325,11 +325,12 @@ a command costs, nothing. See [A script](#a-script) for what it reads and prints
 
 **`--mission`** starts a [mission](/en/docs/manual/missions/) every time it fires: long work that
 outlasts a turn. It survives a restart, asks in the job's chat when it needs someone, and counts as
-done once its checks pass and the reviewer agrees. Nobody accepts each run, since whoever made the job
-accepted the work then. One runs at a time: a run due while the last one still works is recorded as
-skipped. The reviewer costs about a turn a run, so a job whose checks are the whole answer can do
-without it. A webhook's body reaches the run's page as data, never as an instruction. Its chat hears
-when a run is done, needs someone or ends, not that it started on schedule.
+done once its checks pass and the reviewer agrees. One runs at a time: a run due while the last one
+still works is recorded as skipped. The reviewer costs about a turn a run, so a job whose checks are
+the whole answer can do without it. A job with no checks has its reviewer every run (0.8.73), also
+one saved without: nothing else would say that the work is done. A webhook's body reaches the run's
+page as data, never as an instruction. Its chat hears when a run is done, needs someone or ends, not
+that it started on schedule.
 
 ### What history the turn sees
 
@@ -582,8 +583,10 @@ except `job_wake_max_chain`, under `[agents]`.
 **Two runs that are not failures.** A job working in the chat's own conversation (`--session chat`)
 and delivering quietly or to a webhook is not started over a person's turn there: the run is recorded
 `skipped` (`agent busy: …`) and the next occurrence comes as usual. One that announces in the chat is
-sent as a message instead, and waits behind the turn. A run a restart cut off is recorded `interrupted`. Neither is reported into the chat or
-counts toward `fail_streak_limit`. An agent turn also waits for a slot under `[queue] max_concurrent_turns`,
+sent as a message instead, and waits behind the turn. Due again while that message still waits, it is
+recorded `skipped` too (`its last message still waits …`), so a long turn is not followed by the same
+work many times over; what a webhook or a command brings is new each time, and is sent. A run a restart
+cut off, or a person stopped, is recorded `interrupted`, with which of the two. Neither is reported into the chat or counts toward `fail_streak_limit`. An agent turn also waits for a slot under `[queue] max_concurrent_turns`,
 as a chat turn does, rather than running beside the ceiling. A run due while its agent is asleep is recorded `skipped`
 too (`agent asleep: …`), whatever the job runs, a command included.
 
@@ -593,9 +596,14 @@ is set high on purpose: a nine-step install is nine jobs, and that chain is legi
 the wake-up is still delivered and the agent is told to report and start nothing further; suppressing
 it would hide exactly the failures this guards against. Any message from a person resets the count.
 
-A run a restart cut off is marked interrupted in its history. A recurring job carries on at its next
-time. A one-shot may have partly run, so it is paused rather than fired again by itself;
-`nouride cron run <id>` retries it.
+A run a restart cut off, or a person stopped, is marked interrupted in its history. A recurring job
+carries on at its next time. A one-shot may have partly run, so it is paused rather than fired again by
+itself; `nouride cron run <id>` retries it.
+
+An agent's run that goes an hour [without a step](/en/docs/manual/chatting/#how-long-a-reply-may-take) is
+stopped, and is a failure like any other (0.8.73): `it was stopped after 1 hour without a step`. It does not go
+on by itself as a chat's turn does, since its schedule runs it again. A job that keeps its conversation keeps
+what the run had done in it.
 
 ## Approvals at 3am
 
@@ -625,8 +633,10 @@ carries on with other work that does not need the result, fixing an unrelated fi
 and hears the result after that turn. When the next step needs the result, it still waits.
 
 A job that prints nothing for a while is not stopped. After `[jobs] quiet_after_minutes` (5) its
-agent tells the person it is still running, then again at double the wait. It is set on
-**Agents → Settings**, and per agent on its own *Settings* tab.
+agent tells the person it is still running, then again at double the wait. An agent at work on
+something else says it when it is done with that: the newest of what it missed, and nothing of a job
+that has ended by then but its end. It is set on **Agents → Settings**, and per agent on its own
+*Settings* tab.
 
 A job that runs too long can be. `[security] job_max_ms` (off unless set) stops a job still running
 after that many milliseconds, and its agent tells the person it did not finish. A service is exempt.

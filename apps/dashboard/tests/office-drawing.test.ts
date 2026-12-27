@@ -297,6 +297,10 @@ describe("what is drawn over a cat", () => {
     expect(bubbleFor({ status: "waiting", unavailable: false }, false)).toBe("question");
     expect(bubbleFor({ status: "working", unavailable: false }, true)).toBeNull();
     expect(bubbleFor({ status: "idle", unavailable: false }, false)).toBeNull();
+    // Something waits for you beside what it does: the question over it at its desk and in bed, and the alert before both.
+    expect(bubbleFor({ status: "working", unavailable: false, needs: true }, false)).toBe("question");
+    expect(bubbleFor({ status: "asleep", unavailable: false, needs: true }, false)).toBe("question");
+    expect(bubbleFor({ status: "working", unavailable: true, needs: true }, false)).toBe("alert");
   });
 
   test("the legend's cat in each state is one the pill reads as that state, and is drawn as the room draws that state", async () => {

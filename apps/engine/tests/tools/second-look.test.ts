@@ -326,7 +326,7 @@ describe("the look, in a scheduled job's run", () => {
     bench.pipeline.attach();
     const store = new CronStore({ db: bench.db, config: bench.config.cron, timezone: "UTC" });
     const job = store.create({ agentId: "nouva", name: "triage", trigger: { kind: "webhook" }, payload: { kind: "agentTurn", message: "Triage the issue." }, target: { gatewayId: bench.gateway.id, chatId: "chat-1" }, session: "chat", delivery: { mode: "announce" }, createdBy: "t" });
-    expect(bench.pipeline.cronExecutors().dispatchTurn(job, "Scheduled job: Triage the issue.", ["a webhook payload"])).toBe(true);
+    expect(bench.pipeline.cronExecutors().dispatchTurn(job, "Scheduled job: Triage the issue.", ["a webhook payload"])).toBe("sent");
     await bench.pipeline.idle();
     return { post, bench, asked };
   }

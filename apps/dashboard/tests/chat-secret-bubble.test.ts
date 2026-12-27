@@ -6,26 +6,12 @@
  * message's id comes.
  */
 
-import { afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { Window } from "happy-dom";
+import { describe, expect, test } from "bun:test";
 import type { ChatTurn, LiveTurn } from "@nouride/wire";
-import type { Conversation } from "@/commons/hooks/use-conversation";
+import { json, useConversationHook } from "./conversation-hook.ts";
 import { eventually } from "./wait.ts";
-import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
-let dom: Window;
-let realFetch: typeof fetch;
-const borrow = useBorrowedGlobals();
-
-beforeAll(() => {
-  dom = new Window({ url: "http://localhost/dashboard/" });
-  borrow(dom, ["window", "document", "navigator", "localStorage", "HTMLElement", "Element", "Node"] as const);
-  realFetch = globalThis.fetch;
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
+const mount = useConversationHook();
 
 /** Not a real token's shape: the page never looks at what a credential is, only at what the daemon answers. */
 const TYPED = "deploy pakai token hunter2-kept-out ya";
@@ -37,7 +23,6 @@ function turnOf(id: string, prompt: string, messageId: string, status: ChatTurn[
 
 /** The daemon's three routes: the send answers with the message's id and its words as kept. Counts the polls. */
 function serve(daemon: { live: () => ChatTurn | null; recorded: () => ChatTurn[]; polls?: number }): void {
-  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://localhost");
     if (url.pathname.endsWith("/chat/send")) return json({ sessionId: "s1", chatId: "dev-1", messageId: "msg_7", agentId: "ren", text: KEPT });
@@ -54,31 +39,6 @@ function serve(daemon: { live: () => ChatTurn | null; recorded: () => ChatTurn[]
   }) as typeof fetch;
 }
 
-async function mount(): Promise<{ latest: () => Conversation | null; unmount: () => void }> {
-  const React = await import("react");
-  const { createRoot } = await import("react-dom/client");
-  const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-  const { useConversation } = await import("@/commons/hooks/use-conversation");
-  let latest: Conversation | null = null;
-  const Probe = (): null => {
-    latest = useConversation({ sessionId: "s1", agentId: "ren", onSession: () => {} });
-    return null;
-  };
-  const host = dom.document.createElement("div");
-  dom.document.body.appendChild(host);
-  const root = createRoot(host as unknown as HTMLElement);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Probe)));
-  return {
-    latest: () => latest,
-    unmount: () => {
-      root.unmount();
-      host.remove();
-      client.clear();
-    },
-  };
-}
-
 describe("a message with a credential, sent from the dashboard", () => {
   test("its bubble shows the words as the daemon kept them, then goes when the turn of its id comes, with no error", async () => {
     let newest: ChatTurn | null = { ...turnOf("turn_1", "an earlier question", "msg_1", "done"), reply: "An earlier answer." };
@@ -89,11 +49,11 @@ describe("a message with a credential, sent from the dashboard", () => {
       await eventually(() => Boolean(view.latest()?.turns.some((turn) => turn.id === "turn_1")), 2_000, "the conversation as it was");
       view.latest()!.send(TYPED);
       // The send's answer is the bubble's words from then on: the handle, never what was typed.
-      await eventually(() => view.latest()?.pending === KEPT, 1_000, "the bubble as kept");
+      await eventually(() => view.waits()[0] === KEPT, 4_000, "the bubble as kept");
 
       // Its turn, as the daemon records it: the handle in the prompt, and the message's id.
       newest = turnOf("turn_2", KEPT, "msg_7");
-      await eventually(() => view.latest()?.pending === null, 2_000, "the placeholder gone once its turn came");
+      await eventually(() => view.waits().length === 0, 2_000, "the placeholder gone once its turn came");
       expect(view.latest()!.error).toBeNull();
 
       // Done: one bubble, its turn's, with the handle, and no placeholder beside it.
@@ -102,7 +62,7 @@ describe("a message with a credential, sent from the dashboard", () => {
       await eventually(() => view.latest()?.liveTurns[0]?.status === "done", 2_000, "the turn done");
       const shown = () => [...view.latest()!.turns, ...view.latest()!.liveTurns].map((turn) => turn.prompt);
       expect(shown().filter((prompt) => prompt === KEPT)).toHaveLength(1);
-      expect(view.latest()!.pending).toBeNull();
+      expect(view.waits()).toEqual([]);
       expect(JSON.stringify(view.latest())).not.toContain("hunter2-kept-out");
     } finally {
       view.unmount();
@@ -115,13 +75,13 @@ describe("a message with a credential, sent from the dashboard", () => {
     serve(daemon);
     const view = await mount();
     try {
-      await eventually(() => view.latest() !== null, 1_000, "the hook drawn");
+      await eventually(() => view.latest() !== null, 4_000, "the hook drawn");
       view.latest()!.send(TYPED);
-      await eventually(() => view.latest()?.pending === KEPT, 1_000, "the bubble as kept");
+      await eventually(() => view.waits()[0] === KEPT, 4_000, "the bubble as kept");
       newest = turnOf("turn_9", KEPT, "msg_other");
       const polls = daemon.polls;
       await eventually(() => daemon.polls > polls + 1, 2_000, "two more polls");
-      expect(view.latest()!.pending).toBe(KEPT);
+      expect(view.waits()).toEqual([KEPT]);
     } finally {
       view.unmount();
     }

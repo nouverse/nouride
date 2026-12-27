@@ -6,10 +6,24 @@
  * with nothing to add stays quiet, and the queue keeps it behind whatever the conversation is doing.
  */
 
-import { newId, type ApprovalDecision, type ApprovalRequest, type MessageEnvelope } from "@nouride/shared";
+import type { ApprovalDecision, ApprovalRequest, MessageEnvelope } from "@nouride/shared";
 import { SYSTEM_SENDER } from "./deps.ts";
 import { describeApprovalParams } from "./messages.ts";
 import { SAY_NOTHING } from "@/commons/silence.ts";
+
+/** The message that tells its agent of a late answer, by a name of its own: whether its turn ever began is read by it. */
+export const lateAnswerId = (approvalId: string): string => `approval:${approvalId}`;
+
+/**
+ * How to go on after a yes. One given once is for that call and no other (`callKey`): told only to run it now, an agent
+ * added an `echo` to its command, and the person was asked again for what they had just approved.
+ */
+const GO_ON: Record<Exclude<ApprovalDecision, "deny">, string> = {
+  "allow-once":
+    "run it now, exactly as you asked for it, every argument the same, then say what came of it. The yes is for that " +
+    "call alone: with anything added or changed, they are asked again.",
+  "allow-always": "run it now, then say what came of it.",
+};
 
 export function approvalResumeEnvelope(
   request: ApprovalRequest,
@@ -21,7 +35,7 @@ export function approvalResumeEnvelope(
   const answer = decision === "deny" ? "refused" : "approved";
   const what = describeApprovalParams(request);
   return {
-    id: newId("msg"),
+    id: lateAnswerId(request.id),
     timestamp: Date.now(),
     gateway: platform,
     gatewayId: request.gateway,
@@ -40,7 +54,7 @@ export function approvalResumeEnvelope(
         ? "They said no. Do not run it, do not look for another way to do the same thing, and do " +
           "not argue. If you had told them you were waiting on it, say in one line that you will " +
           `leave it. Otherwise ${SAY_NOTHING}.`
-        : "Carry on from there if it is still worth doing: run it now, then say what came of it. " +
+        : `Carry on from there if it is still worth doing: ${GO_ON[decision]} ` +
           `If you already finished the request another way, or the moment has passed, ${SAY_NOTHING}.`),
     raw: { via: "approval resumed", approval: request.id, decision },
   };

@@ -27,7 +27,7 @@ const check = (...flags: string[]) => runCli(["config", "check", ...flags], { cw
 interface AtOnce {
   machine: string;
   helpers: { limit: number; auto: boolean };
-  missions: { limit: number; auto: boolean };
+  missions: { limit: number; auto: boolean; room: number };
 }
 
 describe("nouride config check, on how much work runs at once", () => {
@@ -52,7 +52,8 @@ describe("nouride config check, on how much work runs at once", () => {
     expect(run.out).toMatch(/at once {3}[1-4] helpers? in the background for each agent \(from this machine\), 1 mission at once \(from this machine\); this machine: \d+ cores?/);
     const json = JSON.parse((await check("--json")).out) as { data: { atOnce: AtOnce } };
     expect(json.data.atOnce.helpers.auto).toBe(true);
-    expect(json.data.atOnce.missions).toEqual({ limit: 1, auto: true });
+    expect(json.data.atOnce.missions).toMatchObject({ limit: 1, auto: true });
+    expect([1, 2, 3, 4]).toContain(json.data.atOnce.missions.room);
     expect([1, 2, 3, 4]).toContain(json.data.atOnce.helpers.limit);
     expect(json.data.atOnce.machine).toMatch(/^\d+ cores?, [\d.]+(MB|GB) of memory/);
     expect(readFileSync(configPath, "utf8")).toBe(before);

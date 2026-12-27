@@ -286,7 +286,7 @@ export type GiveRefusal = { ok: false; why: "secret" | "agent" | "command" | "ru
 
 /**
  * A stored secret given to an agent's commands, by somebody who may (an admin on the Secrets page, or an agent's
- * `nouride secret give`, asked at its approval level as replacing a secret is): the agent's pack names it from then on,
+ * `nouride secret give`, which asks an admin at every approval level): the agent's pack names it from then on,
  * for the commands said or for every one, and the agent is reloaded with it.
  *
  * An agent could not do this for itself. Its pack is not its own to write since agents run as their own users, the

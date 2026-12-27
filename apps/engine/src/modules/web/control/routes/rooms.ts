@@ -16,13 +16,15 @@
  * `roomAgents` already handles.
  */
 
-import type { Room } from "@nouride/wire";
+import type { OpenRoom, Room } from "@nouride/wire";
 import { newId } from "@nouride/shared";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { mayOpen, readerOf, Spoke } from "../whose.ts";
 import { jsonBody } from "../payloads.ts";
 import { CHAT_OFF } from "../plain.ts";
+import { untaggedAnswer } from "../untagged.ts";
+import { startedWords, topicAsked } from "./room-topics.ts";
 
 /** A room's chat id, generated here so the client never invents one. Matches the DM prefix shape. */
 const newChatId = () => `web-${Date.now()}-${newId("room").slice(-6)}`;
@@ -104,7 +106,7 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
     if (!deps.rooms || !local) return c.json({ error: "rooms are not available" }, 501);
     const room = deps.rooms.get(local, c.req.param("chatId"));
     if (!room || !yours(c.get("principal"), room.chatId)) return c.json({ error: "no such room" }, 404);
-    return c.json({ room } satisfies { room: Room });
+    return c.json({ room: { ...room, ...untaggedAnswer(deps, { ...room, platform: deps.local?.platform ?? "web" }) } } satisfies { room: OpenRoom });
   });
 
   /**
@@ -153,11 +155,16 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
     const chatId = newChatId();
     const title = isString(body.title) && body.title.trim() ? body.title.trim() : undefined;
 
+    // A topic of another room, where one is named: refused before anything is written, as an unknown agent is.
+    const asked = body.topic === undefined ? null : topicAsked(deps, principal, body.topic, title);
+    if (asked && "error" in asked) return c.json({ error: asked.error, plain: "This topic could not be started. Check its name and its tag, and that its room is still there." }, asked.status);
+
     const room = deps.rooms.create({
       gatewayId: local!,
       chatId,
       agentIds: requested,
       ...(title ? { title } : {}),
+      ...(asked ? { topic: asked.topic } : {}),
       createdBy: actor,
     });
 
@@ -173,9 +180,9 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
       chatId,
       audience: "agents",
       kind: "joined",
-      text: `${actor} started this room with ${requested.join(", ")}.`,
+      text: startedWords(actor, requested, title, asked?.parent),
       actor,
-      details: { members: requested },
+      details: { members: requested, ...(asked ? { topicOf: asked.parent.chatId } : {}) },
     });
 
     deps.audit.record({
@@ -317,8 +324,8 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
     let stopped = deps.pipeline.cancelTurnsInChat(local!, chatId);
     let turns = 0;
     let events = 0;
-    for (const member of room.members) {
-      const ended = await deps.pipeline.endConversation({ agentId: member.agentId, gatewayId: local!, chatId }, "delete");
+    for (const agentId of whoSpokeIn(deps, room)) {
+      const ended = await deps.pipeline.endConversation({ agentId, gatewayId: local!, chatId }, "delete");
       stopped += ended.stopped;
       turns += ended.turns;
       events += ended.notices;
@@ -333,6 +340,7 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
      */
     const files =
       deps.attachmentIndex?.deleteForChat({ gateway: local!.split(":")[0] ?? local!, gatewayId: local!, chatId, chatType: "group" }) ?? 0;
+    deps.roomPins?.deleteForChat(local!, chatId);
     deps.rooms.delete(local!, chatId);
 
     deps.audit.record({
@@ -386,6 +394,15 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
     return c.json({ room } satisfies { room: Room });
   });
 
+}
+
+/**
+ * Every agent with a conversation in a room, not its members alone: one taken out of it had kept its own, which stayed
+ * behind with no room to it. One at work there for the first time has none on record yet.
+ */
+function whoSpokeIn(deps: ControlDeps, { gatewayId, chatId, members }: Room): Set<string> {
+  const working = deps.turns?.runningForChat(gatewayId, chatId) ?? [];
+  return new Set([...members, ...working].map((one) => one.agentId).concat(deps.sessions?.agents({ gateway: gatewayId, chatId }) ?? []));
 }
 
 function isString(value: unknown): value is string {

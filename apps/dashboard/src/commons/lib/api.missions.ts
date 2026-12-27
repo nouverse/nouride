@@ -6,7 +6,29 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { MissionDetail, MissionEdit, MissionInputs, MissionSettings, MissionSettingsPatch, MissionStart, MissionVerb, MissionView, MissionWorksOn } from "@nouride/wire";
+import type { MissionDetail, MissionEdit, MissionInputs, MissionLimitsAnswer, MissionLimitsChange, MissionSettings, MissionSettingsPatch, MissionStart, MissionVerb, MissionView, MissionWorksOn } from "@nouride/wire";
+
+/** What a person says to a mission: their words, the question they answer, and what goes with them. */
+export interface MissionWords {
+  text?: string;
+  /** When the question it answers was asked: refused where another was asked since. */
+  question?: number;
+  /** From the device the page is on. */
+  files?: File[];
+  /** Files and folders of the machine Nouride runs on, an admin's alone to name. */
+  paths?: string[];
+}
+
+/** Words alone go as JSON, as every write here does; with files from the device, as a form, given longer to arrive. */
+function sentAs({ text, question, files = [], paths = [] }: MissionWords): { body: string } | { body: FormData; timeoutMs: number } {
+  if (files.length === 0) return { body: JSON.stringify({ ...(text ? { text } : {}), ...(question !== undefined ? { question } : {}), ...(paths.length > 0 ? { paths } : {}) }) };
+  const form = new FormData();
+  if (text) form.append("text", text);
+  if (question !== undefined) form.append("question", String(question));
+  for (const file of files) form.append("files", file);
+  for (const path of paths) form.append("paths", path);
+  return { body: form, timeoutMs: 120_000 };
+}
 
 export const missionsApi = {
   /**
@@ -44,9 +66,18 @@ export const missionsApi = {
   /** The model and the effort it works on, picked by a person: each a value, or null for what it takes by itself. A 409 once it has ended. */
   chooseForMission: (id: string, choice: { model?: string | null; effort?: string | null }) => post<{ worksOn?: MissionWorksOn; note: string; plain: string }>(`${control}/missions/${encodeURIComponent(id)}/model`, choice),
 
-  /** A 409 says why it does not apply now — it ended already, it is not waiting for that. */
-  actOnMission: (id: string, verb: MissionVerb, text?: string) =>
-    post<{ mission: MissionView; said?: string; plain?: string }>(`${control}/missions/${encodeURIComponent(id)}/${verb}`, text ? { text } : {}),
+  /** Its own limits, changed while it is under way: the ones sent. Refused in the page's words, with what the field can hold from there. */
+  changeMissionLimits: (id: string, change: MissionLimitsChange) => post<MissionLimitsAnswer>(`${control}/missions/${encodeURIComponent(id)}/limits`, change),
+
+  /**
+   * The mission as it is after, and where words to it went: in the chat's (`said`) and in the page's (`plain`). A 409 says
+   * why it does not apply now: it ended already, it is not waiting for that, it has asked another question since.
+   */
+  actOnMission: (id: string, verb: MissionVerb, words: MissionWords = {}) =>
+    request<{ mission: MissionView; said?: string; plain?: string }>(`${control}/missions/${encodeURIComponent(id)}/${verb}`, { method: "POST", ...sentAs(words) }),
+
+  /** Where what came with a note or an answer is read from, by its place there: a note is `key` by its id, an answer by when its question was asked. */
+  missionCameUrl: (id: string, key: string, index: number): string => `${control}/missions/${encodeURIComponent(id)}/came/${encodeURIComponent(key)}/${index}`,
 
   /**
    * An ended mission deleted (0.8.13): its record, conversation and own folder. A 409 says why not — it is still open, or

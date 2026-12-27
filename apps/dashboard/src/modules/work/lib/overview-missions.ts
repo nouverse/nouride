@@ -12,6 +12,7 @@ import { ago, howLong } from "@/commons/lib/format";
 import { isHeldUp, onTheRoad } from "@/commons/lib/mission-road";
 import { missionsWaiting } from "@/commons/hooks/use-needs-you";
 import { isDraft, openQuestion, waitingLine } from "@/commons/lib/mission-waits";
+import { questionLine } from "@/commons/lib/question";
 import { doneHow } from "@/commons/lib/mission-notices";
 import { daysAgo } from "@/commons/lib/when";
 
@@ -64,7 +65,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 /** "Nero asks: “Which region…?” · asked 12 min ago", or what else it waits for. */
 export function needsLine(mission: MissionView, name: string, now: number = Date.now()): string {
   const asked = openQuestion(mission);
-  if (asked) return `${name} asks: “${oneLine(asked.question)}” · asked ${ago(asked.at, now)}`;
+  if (asked) return `${name} asks: “${questionLine(asked.question)}” · asked ${ago(asked.at, now)}`;
   return `${name} · ${waitingLine(mission)}`;
 }
 
@@ -83,7 +84,8 @@ export function roadRowLine(mission: MissionView, name: string): string {
   // queued behind another read on Work as if it were about to start.
   // A reason that names the agent already ("Nero works on one mission at a time…") is not led by its name twice.
   if (mission.status === "queued" && mission.queuedFor) return mission.queuedFor.startsWith(`${name} `) ? `queued: ${mission.queuedFor}` : `${name} · queued: ${mission.queuedFor}`;
-  if (mission.status === "queued") return `${name} · starts soon`;
+  // One opened again after its end had started long before.
+  if (mission.status === "queued") return `${name} · ${mission.startedAt === null ? "starts" : "goes on"} soon`;
   if (mission.status === "checking") return `${name} · ${howLong(mission.workedMs ?? 0)} so far · checking the work`;
   const active = list?.active ? oneLine(list.active) : "";
   const at = counted ? `at step ${Math.min(list.done + 1, list.total)} of ${list.total}${active ? `: ${active}` : ""}` : active ? `at ${active}` : "";

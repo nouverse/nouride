@@ -8,7 +8,7 @@
 import { join, readTextFileIfExists, writeTextFileAtomic } from "@nouride/runtime";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
 import { cleanHeadline, HEADLINE_MAX, withHeadline } from "@/modules/setup/identity-headline.ts";
-import { cleanName, NAME_MAX, withName } from "@/modules/setup/identity-name.ts";
+import { cleanName, NAME_MAX, nameInIdentity } from "@/modules/setup/identity-name.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -53,9 +53,7 @@ export function registerAgentIdentityRoutes(control: ControlApp, deps: ControlDe
     if (settings === null) return c.json({ error: `${id} has no config.toml to write its name in`, plain: "This agent's settings file is missing, so its name cannot be saved." }, 409);
     const before = agent.config.displayName;
     await writeTextFileAtomic(pack, upsertTomlTable(settings, "agent", { display_name: name }));
-    const identity = join(agent.dir, "IDENTITY.md");
-    const written = await readTextFileIfExists(identity);
-    if (written !== null && withName(written, name) !== written) await writeTextFileAtomic(identity, withName(written, name));
+    await nameInIdentity(agent.dir, name);
     await deps.registry.reload(id);
     deps.audit.record({ action: "agent_name_changed", actor: principal.actor, agentId: id, details: { name, before } });
     return c.json({ ok: true, name } satisfies { ok: true; name: string });

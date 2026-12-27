@@ -30,5 +30,5 @@ export async function loadConfig(options: { client?: boolean; soft?: boolean } =
 export function unreadableConfig(err: unknown): string | null {
   const { code, path } = (err ?? {}) as { code?: unknown; path?: unknown };
   if (code !== "EACCES" || typeof path !== "string") return null;
-  return `Cannot read ${path}: permission denied. An agent sees its own missions, jobs and approvals with its \`work\` tool.`;
+  return `Cannot read ${path}: permission denied. An agent sees its own missions with its \`mission\` tool, and its jobs and approvals with \`work\`.`;
 }

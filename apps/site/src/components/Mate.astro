@@ -1,0 +1,246 @@
+---
+/**
+ * The mascot out on the page: its picture, its road along the window's foot, its dust, and what it throws.
+ *
+ * It is drawn by the landing page (`landing/Companion.astro`) and by the docs (`DocsCat.astro`), and moved by the
+ * scripts of `companion/`: along the foot with the scroll (`road.mjs`), and once it was clicked after the pointer
+ * (`drive.mjs`). What it carries and throws is the chapter's (`companion/roles.mjs`). What is put inside comes along
+ * over its head: its sign.
+ *
+ * It is decoration: hidden from a screen reader and no stop for the Tab key, absent with reduced motion, on paper and
+ * with no script. It takes a click only on itself, and only where it stands.
+ */
+
+import ride from '@brand/mascot/companion/ride.webp';
+import rideLeft from '@brand/mascot/companion/ride-left.webp';
+import delivery from '@brand/mascot/companion/delivery.webp';
+import deliveryLeft from '@brand/mascot/companion/delivery-left.webp';
+import flag from '@brand/mascot/companion/flag.webp';
+import flagLeft from '@brand/mascot/companion/flag-left.webp';
+import stamp from '@brand/mascot/companion/stamp.webp';
+import stampLeft from '@brand/mascot/companion/stamp-left.webp';
+import night from '@brand/mascot/companion/night.webp';
+import nightLeft from '@brand/mascot/companion/night-left.webp';
+import hello from '@brand/mascot/companion/hello.webp';
+import lookout from '@brand/mascot/companion/lookout.webp';
+import book from '@brand/mascot/companion/book.webp';
+import coffee from '@brand/mascot/companion/coffee.webp';
+import peace from '@brand/mascot/companion/peace.webp';
+import asleep from '@brand/mascot/companion/asleep.webp';
+import startled from '@brand/mascot/companion/startled.webp';
+
+/** Every picture's address by its name in `companion/roles.mjs`, for the script: it loads each when it is needed. */
+const files = Object.fromEntries(
+  Object.entries({
+    ride, 'ride-left': rideLeft, delivery, 'delivery-left': deliveryLeft, flag, 'flag-left': flagLeft,
+    stamp, 'stamp-left': stampLeft, night, 'night-left': nightLeft, hello, lookout, book, coffee, peace, asleep, startled,
+  }).map(([name, picture]) => [name, picture.src]),
+);
+---
+
+<div class="mates" aria-hidden="true" data-mate data-files={JSON.stringify(files)}>
+  {Array.from({ length: 6 }, () => <i class="mate-puff"></i>)}
+  <span class="mate-road"><span class="mate-done"></span></span>
+  <span class="mate">
+    <span class="mate-ground"></span>
+    <span class="mate-lean"><span class="mate-hop"><span class="mate-cat"></span><span class="mate-hit"></span><slot /></span></span>
+  </span>
+  <span class="thrown" data-thrown="letter">
+    <svg viewBox="0 0 48 48"><rect class="paper line" x="5" y="11" width="38" height="27" rx="5" /><path class="line" d="m7 14 17 13 17-13" /><circle class="peach line" cx="24" cy="28" r="4.5" /></svg>
+  </span>
+  <span class="thrown" data-thrown="stamp">
+    <svg viewBox="0 0 48 48"><circle class="mark" cx="24" cy="24" r="20" /><circle class="mark thin" cx="24" cy="24" r="15" /><path class="mark" d="m16.5 24.5 5 5 10-11" /></svg>
+  </span>
+  <span class="thrown" data-thrown="flag">
+    <svg viewBox="0 0 48 48"><path class="line" d="M13 44V6" /><path class="mint line" d="M13 8c8-4 14 4 24 0v17c-10 4-16-4-24 0Z" /></svg>
+  </span>
+  <span class="thrown" data-thrown="star">
+    <svg viewBox="0 0 48 48"><path class="amber line" d="M24 5c2 12 7 17 19 19-12 2-17 7-19 19-2-12-7-17-19-19 12-2 17-7 19-19Z" /></svg>
+  </span>
+  <span class="thrown burst" data-thrown="burst">
+    <svg viewBox="0 0 48 48"><path class="ray" d="M24 2v8M24 38v8M2 24h8M38 24h8M8.4 8.4l5.7 5.7M33.9 33.9l5.7 5.7M8.4 39.6l5.7-5.7M33.9 14.1l5.7-5.7" /></svg>
+  </span>
+</div>
+
+<style>
+  .mates {
+    position: absolute;
+    inset: 0;
+    z-index: var(--mates-over, 6);
+    overflow: clip;
+    pointer-events: none;
+    user-select: none;
+  }
+  .mate {
+    --w: 9rem;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--w);
+    aspect-ratio: 6 / 5;
+    /* The middle of the cat in its picture, which is a little under the picture's own: it grows and turns about it. */
+    transform-origin: 50% 54%;
+    visibility: hidden;
+    will-change: transform;
+  }
+  .mates.is-out .mate {
+    visibility: visible;
+  }
+  .mate-lean,
+  .mate-hop,
+  .mate-cat {
+    position: absolute;
+    inset: 0;
+    transform-origin: 50% 90%;
+  }
+  .mate-lean {
+    transition: transform 120ms linear;
+  }
+  .mate-cat {
+    background-repeat: no-repeat;
+  }
+  /* Where it takes a click: the cat itself, not the air round it, and only while it stands with nothing to press under it. */
+  .mate-hit {
+    position: absolute;
+    inset: 10% 16% 0;
+  }
+  .mates.is-standing .mate-hit {
+    pointer-events: auto;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* What it stands on, in the page's own ink: a shade by day, a faint light by night. */
+  .mate-ground {
+    position: absolute;
+    left: 22%;
+    right: 22%;
+    bottom: 0.5%;
+    height: 6%;
+    border-radius: 50%;
+    background: var(--nr-ink);
+    opacity: 0.12;
+  }
+  .mate-puff {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--nr-ink) 26%, transparent);
+    opacity: 0;
+  }
+
+  /* A drawing it throws. The ones on the page are the pattern; a throw is a copy of one, without its name. */
+  .thrown {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+  .thrown[data-thrown] {
+    display: none;
+  }
+  .burst {
+    width: 4.4rem;
+    height: 4.4rem;
+  }
+  .thrown svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    overflow: visible;
+  }
+  /* Outlined as the cat is, in a line that is dark by day and by night, so the letter is the same letter. */
+  .thrown .line {
+    stroke: var(--nr-on-fill);
+    stroke-width: 2.6;
+  }
+  .thrown .paper { fill: #ffffff; }
+  .thrown .peach { fill: var(--nr-fill-peach); }
+  .thrown .mint { fill: var(--nr-fill-mint); }
+  .thrown .amber { fill: var(--nr-fill-amber); }
+  .thrown .mark {
+    stroke: var(--nr-pink);
+    stroke-width: 3.4;
+  }
+  .thrown .thin { stroke-width: 1.6; }
+  .thrown .ray {
+    stroke: var(--nr-lavender);
+    stroke-width: 2.6;
+  }
+
+  /* At home on the landing page: along the window's foot, over a hairline that is as long as what was read. */
+  .mate-road {
+    display: none;
+  }
+  .mates.is-road {
+    position: fixed;
+    inset: auto 0 0 0;
+    height: calc(4.5rem + env(safe-area-inset-bottom));
+    /* Its sign stands higher than the road is. */
+    overflow: visible;
+  }
+  .mates.is-road .mate-road {
+    display: block;
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 3px;
+    background: color-mix(in oklab, var(--nr-ink) 10%, transparent);
+  }
+  .mate-done {
+    display: block;
+    height: 100%;
+    background: var(--nr-fill-lavender);
+    transform: scaleX(var(--p, 0));
+    transform-origin: left;
+  }
+  .mates.is-road .mate {
+    --w: 4.8rem;
+    top: auto;
+    bottom: 2px;
+    visibility: visible;
+  }
+  .mates.is-road .mate-ground {
+    display: none;
+  }
+  @media (min-width: 48rem) {
+    .mates.is-road .mate {
+      --w: 6.8rem;
+    }
+  }
+  /* Under the edge while the hero's own cat is there. */
+  .mates.is-road .mate-lean {
+    transform: translateY(115%);
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .mates.is-road.is-out .mate-lean {
+    transform: none;
+  }
+  .mates.is-road.is-out.is-riding .mate-lean {
+    transform: rotate(-4deg);
+  }
+  .mates.is-back .mate-lean {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mates.is-asleep .mate-cat {
+      animation: mate-breathe 3.8s ease-in-out infinite;
+    }
+  }
+  @keyframes mate-breathe {
+    0%, 100% { transform: scale(1, 1); }
+    50% { transform: scale(1.015, 0.985); }
+  }
+
+  @media print, (prefers-reduced-motion: reduce) {
+    .mates {
+      display: none;
+    }
+  }
+</style>

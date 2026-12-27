@@ -1,5 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { MISSION_KIND } from "@/commons/components/chat/mission-cards";
 import ChatPage from "@/modules/chat/index.page";
+import MissionPane from "@/modules/missions/mission.pane";
+
+/** What opens beside a conversation that is another module's own. */
+const KINDS = { [MISSION_KIND]: MissionPane };
 
 /**
  * A conversation, by its id, and `?pane=` what is open in the pane beside it (`<kind>:<id>`), so leaving a page's full
@@ -16,5 +21,5 @@ export const Route = createFileRoute("/chat/$sessionId")({
 function ChatSessionRoute() {
   const { sessionId } = Route.useParams();
   const { pane } = Route.useSearch();
-  return <ChatPage sessionId={sessionId} {...(pane ? { pane } : {})} />;
+  return <ChatPage sessionId={sessionId} kinds={KINDS} {...(pane ? { pane } : {})} />;
 }

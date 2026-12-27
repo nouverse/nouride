@@ -10,7 +10,7 @@ import { atLeast } from "@/modules/users/auth.ts";
 import type { GatewayField } from "@/modules/config/settings/gateways.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
-import { NOT_CHANGED, NO_SETTINGS, notSaved } from "../plain.ts";
+import { NO_CONNECTION, NOT_CHANGED, NO_SETTINGS, notSaved } from "../plain.ts";
 
 /** Each field a connection's save can be refused for, as its form on an agent's page names it. */
 const GATEWAY_FIELDS: Record<GatewayField, string> = {
@@ -23,8 +23,13 @@ const GATEWAY_FIELDS: Record<GatewayField, string> = {
 export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): void {
   control.get("/gateways", (c) => {
     if (!deps.settings) return c.json({ gateways: [], editable: false } satisfies { gateways: GatewayInstance[]; editable: boolean; groupContextDefault?: number });
+    // Whether there is a bot's profile to change is told only to whoever may change it (`gateway-profile.ts`).
+    const card = atLeast(c.get("principal"), "admin") ? (id: string) => deps.profiles?.card(id) : () => null;
     return c.json({
-      gateways: deps.settings.gateways(),
+      gateways: deps.settings.gateways().map((gateway) => {
+        const profile = card(gateway.id);
+        return profile ? { ...gateway, profile } : gateway;
+      }),
       editable: true,
       // What a connection with no override of its own inherits, so the form can show it instead of
       // hard-coding a placeholder that drifts from `defaults.ts`.
@@ -79,7 +84,7 @@ export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): v
    */
   control.get("/gateways/:id/pairing", (c) => {
     const gateway = deps.ctx.gateways.get(c.req.param("id"));
-    if (!gateway) return c.json({ error: "no such gateway", plain: "That chat connection is not there any more. Reload the page." }, 404);
+    if (!gateway) return c.json({ error: "no such gateway", plain: NO_CONNECTION }, 404);
 
     const pairable = gateway as unknown as {
       pairingCode?: () => { qr: string; at: number } | null;
@@ -115,7 +120,7 @@ export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): v
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
     const id = c.req.param("id");
     const gateway = deps.ctx.gateways.get(id) as (Gateway & { linkAgain?: () => Promise<{ ok: true } | { ok: false; refused: boolean; reason: string }> }) | undefined;
-    if (!gateway) return c.json({ error: "no such gateway", plain: "That chat connection is not there any more. Reload the page." }, 404);
+    if (!gateway) return c.json({ error: "no such gateway", plain: NO_CONNECTION }, 404);
     if (typeof gateway.linkAgain !== "function") {
       return c.json({ error: "this gateway does not pair with a code", plain: "This chat connection does not pair with a code." }, 400);
     }

@@ -2,12 +2,13 @@
  * A mission job's fields (0.8.0): the goal each run works to, the commands that tell it is done, and how the reviewer
  * judges it. Drawn in an automation's step that starts a mission, whatever starts the automation.
  *
- * Each run is a mission: it survives a restart, asks when it needs someone, and ends at the reviewer rather than at a
- * person's accept, since whoever made the job accepted the work then. The reviewer costs a turn a run, so a run whose
- * checks are the whole answer can go without one.
+ * Each run is a mission: it survives a restart, asks when it needs someone, and is done once its checks pass and the
+ * reviewer agrees. The reviewer costs a turn a run, so a run whose checks are the whole answer can go without one; one
+ * with no checks cannot, since nothing else would judge it.
  */
 
 import { Field } from "@/commons/components/ui/ui";
+import { checksIn } from "@/commons/lib/mission-checks";
 import type { JobPayloadInput } from "@nouride/wire";
 
 type MissionPayload = Extract<JobPayloadInput, { kind: "mission" }>;
@@ -34,6 +35,7 @@ export function missionDraft(payload?: { kind: string; [key: string]: unknown })
 
 export function MissionFields({ draft, onChange }: { draft: MissionDraft; onChange: (draft: MissionDraft) => void }) {
   const set = (patch: Partial<MissionDraft>) => onChange({ ...draft, ...patch });
+  const alone = checksIn(draft.checks).length > 0;
   return (
     <div className="space-y-3">
       <Field label="Goal" hint="What each run works to: what should be true when it is done.">
@@ -55,10 +57,12 @@ export function MissionFields({ draft, onChange }: { draft: MissionDraft; onChan
         />
       </Field>
       <Field label="Reviewer" hint="A fresh look before a run counts as done. It costs about as much as one more answer, each run.">
-        <select className="select select-sm w-full rounded-xl" value={draft.review} onChange={(e) => set({ review: e.target.value as MissionDraft["review"] })}>
+        <select className="select select-sm w-full rounded-xl" value={draft.review === "off" && !alone ? "goal" : draft.review} onChange={(e) => set({ review: e.target.value as MissionDraft["review"] })}>
           <option value="goal">Checks it against the goal</option>
           <option value="criteria">Checks it against these words</option>
-          <option value="off">No reviewer: the checks are the whole answer</option>
+          <option value="off" disabled={!alone}>
+            {alone ? "No reviewer: the checks are the whole answer" : "No reviewer: only where a run has checks"}
+          </option>
         </select>
       </Field>
       {draft.review === "criteria" && (

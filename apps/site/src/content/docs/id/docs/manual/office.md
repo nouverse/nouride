@@ -13,14 +13,21 @@ Home menampilkan office yang sama, kecil dan diam, di **Your agents**, dengan ti
 ## Di mana kucingnya
 
 Tiap kucing ada di tempat yang sesuai status agent-nya. Kalau lebih dari satu berlaku, yang paling atas di tabel ini
-yang dipakai.
+yang dipakai (0.8.73; dulu Nunggu kamu yang paling atas, dan menutupi kerjaan di sebelahnya).
 
 | Status | Di mana | Di atasnya | Kapan |
 |---|---|---|---|
-| Nunggu kamu | Di mejanya, angkat tangan | `?` | Ada approval, atau pertanyaan dari turn-nya, yang nunggu jawaban orang; atau salah satu misinya butuh kamu: pertanyaan yang harus dijawab, macet, kena batas, atau hasilnya nunggu di-accept. |
-| Kerja | Di mejanya, di balik laptop | `…` | Ada yang jalan: turn di chat, job di latar, perintah yang ditinggal jalan di latar oleh CLI coding-nya (Claude Code, Codex), atau misi yang sedang dikerjakan, termasuk di jeda antar turn misi itu dan saat ia mencoba model-nya lagi sendiri. |
+| Kerja | Di mejanya, di balik laptop | `…` | Ada yang jalan: turn di chat, job di latar, perintah yang ditinggal jalan di latar oleh CLI coding-nya (Claude Code, Codex), atau misi yang sedang dikerjakan, termasuk di jeda antar turn misi itu dan saat ia mencoba model-nya lagi sendiri. Kerjaan yang berhenti sampai kamu menjawab approval-nya gak dihitung jalan. |
 | Tidur | Di kasurnya | `z` | Kamu menidurkannya. Agent yang gak bisa kerja juga ada di sana, tapi dengan tanda `!` merah di atasnya sebagai ganti `z` (lihat di bawah). |
+| Nunggu kamu | Di mejanya, angkat tangan | `?` | Gak ada lagi yang jalan, dan ada approval, atau pertanyaan dari turn-nya, yang nunggu jawaban orang; atau salah satu misinya butuh kamu: pertanyaan yang harus dijawab, hasil yang harus diterima, macet, atau kena batas. |
 | Santai | Di kursinya, di lobi | gak ada | Bangun, gak ada yang jalan. |
+
+**Agent yang lagi kerja dan juga butuh kamu** menunjukkan dua-duanya (0.8.73). Pilnya tetap **Working**, dan di
+sebelahnya ada **1 needs you** warna kuning: tekan untuk menuju ke yang menunggu. Kucingnya tetap di mejanya, dengan `?`
+di atasnya. Agent yang tidur atau gak bisa kerja punya tanda yang sama. Di Home tandanya titik kedua di chip agent-nya.
+
+**Misi yang kamu pause** gak mengubah apa pun di sini: agent-nya kerja atau santai seperti kalau misi itu gak ada.
+*2 missions paused* disebut di bawah barisnya, di kartunya, dan di atas chat dengannya.
 
 **Agent yang gak bisa kerja** punya tanda **`!`** merah di atasnya, di mana pun ia berada (0.8.71): pack yang gagal
 dimuat atau dimatikan, model tanpa kredensial, CLI coding yang belum terpasang atau belum login. Kalau gak ada yang
@@ -42,8 +49,8 @@ Tab di atas daftar sekaligus jadi keterangan gambar office. Setelah **All** ada 
 kata tiap keadaan ada gambar kecil cara office menggambarnya: **Working** kucing di mejanya dengan tiga titik di
 atasnya, **Waiting for you** kucing yang angkat tangan dengan tanda tanya, **Idle** kucing di sofa, **Asleep** kucing
 di kasur dengan `z`, dan **Unavailable** kucing di kasur dengan tanda seru merah, yaitu agent yang gak bisa kerja
-kalau diminta, apa pun yang sedang ia lakukan. Tiap tab menghitung agent-nya dan menyaring daftar ke keadaan itu, dan
-jumlahnya kalau ditotal sama dengan **All**. Pil yang sama dipakai di mana-mana untuk keadaan agent: di barisnya, di
+kalau diminta, apa pun yang sedang ia lakukan. Tiap tab menghitung agent-nya dan menyaring daftar ke keadaan itu.
+Agent yang lagi kerja dan juga butuh kamu ada di dua tab. Pil yang sama dipakai di mana-mana untuk keadaan agent: di barisnya, di
 halamannya, dan di atas chat dengannya.
 
 Di bawahnya, tiap agent jadi satu baris: kucingnya, namanya, apa yang menjawabnya, di mana ia bisa dihubungi, dan
@@ -97,7 +104,8 @@ tidak. Gak ada yang bergerak kalau sistem kamu minta gerakan dikurangi, dan di H
 
 Halaman tiap agent punya tab **Look** dengan kucingnya digambar seperti nanti. Pilih bagian mana pun; bagian yang
 kamu biarkan diambil dari id agent itu, jadi agent yang gak pernah diatur tetap punya tampilan yang sama, dan gak ada
-dua agent kembar dalam satu kantor.
+dua agent kembar dalam satu kantor. Seluruh badan kucingnya kelihatan di kantor, di tab ini, dan di chat yang masih
+kosong. Di tempat lain di dashboard yang tampil wajahnya: kepala dan bahu kucing yang sama (0.8.73).
 
 | Bagian | Key | Kata |
 |---|---|---|

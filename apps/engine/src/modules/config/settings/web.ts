@@ -116,19 +116,25 @@ export interface WebSearchPatch {
 /** A field of the Web Search page a refusal names (0.8.23): the service picked, its address, the key or its secret's name. */
 export type WebSearchField = "mode" | "endpoint" | "secret" | "key";
 
+/** Why a search service's address is not one, or null. */
+export function endpointRefusal(endpoint: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return `"${endpoint}" is not a URL`;
+  }
+  return url.protocol === "http:" || url.protocol === "https:" ? null : "the endpoint must be an http:// or https:// URL";
+}
+
 /** Check a patch as the boot would, and say what is wrong in a sentence, and in which field. `null` when it is fine. */
 function checkWebSearchPatch(deps: SettingsDeps, patch: WebSearchPatch): FieldRefusal<WebSearchField> | null {
   if (!WEB_SEARCH_MODES.includes(patch.mode)) return { field: "mode", error: `mode must be one of ${WEB_SEARCH_MODES.join(", ")}` };
   const endpoint = patch.endpoint?.trim() ?? "";
   if (patch.mode === "searxng" || patch.mode === "custom") {
     if (!endpoint) return { field: "endpoint", error: patch.mode === "searxng" ? "SearXNG needs the address of your instance" : "a custom endpoint needs its URL" };
-    let url: URL;
-    try {
-      url = new URL(endpoint);
-    } catch {
-      return { field: "endpoint", error: `"${endpoint}" is not a URL` };
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") return { field: "endpoint", error: "the endpoint must be an http:// or https:// URL" };
+    const refused = endpointRefusal(endpoint);
+    if (refused) return { field: "endpoint", error: refused };
   }
 
   const name = patch.apiKeySecret?.trim() ?? "";

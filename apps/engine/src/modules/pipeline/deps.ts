@@ -35,8 +35,10 @@ import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { TurnJournalPort } from "@/modules/turns/journal.store.ts";
 import type { InboxPort } from "./inbox.store.ts";
+import type { ClockTimers } from "./turn-clock.ts";
 import type { TurnShaper } from "./turn-shape.ts";
 import type { MissionCommands } from "@/modules/hooks/builtins/mission.ts";
+import type { Missions } from "@/modules/missions/missions.ts";
 import type { ScheduleCommands } from "@/modules/hooks/builtins/schedule.ts";
 import type { RoomMentionPort } from "./room-mention.store.ts";
 import type { RoomPeoplePort } from "./group-people.ts";
@@ -112,6 +114,8 @@ export interface PipelineDeps {
    * copy over in one go: at the real wait, sixty messages to a shared room were ninety seconds of one test file.
    */
   copiesWaitMs?: number;
+  /** What every turn's clock runs on (`turn-clock.ts`), in place of the system's time: a test winds it by hand. */
+  turnTimers?: ClockTimers;
   /** A side question's clock, in place of its minute (`SIDE_MS` in `side-question.ts`). A test's is shorter. */
   sideQuestionMs?: number;
   /** How long the background answers of one `ask_agent` call wait for the rest (`answers-together.ts`). A test's is shorter. */
@@ -129,7 +133,7 @@ export interface PipelineDeps {
    */
   cronJobs?: Pick<CronPort, "get">;
   /** Where a finished job's wake-up is recorded as taken, so a restart can find one that never was. */
-  jobWakes?: Pick<JobWakePort, "markWoken">;
+  jobWakes?: Pick<JobWakePort, "markWoken" | "stillOwed">;
   providers: ProviderRegistry;
   sessions: SessionsPort;
   /**
@@ -231,6 +235,8 @@ export interface PipelineDeps {
   shaper?: TurnShaper;
   /** What `/mission` reaches of the missions (`hooks/builtins/mission.ts`). */
   missionCommands?: MissionCommands;
+  /** What an agent is told of the mission its person has open on the dashboard as they write (`open-mission.ts`). */
+  missionOpened?: Missions["opened"];
   /** Who is told what a mission's command left running: an agent's own `exec` is built here too (`toolsetDeps`). */
   commandLeft?: ToolsetDeps["leftBy"];
   /** What `/schedule on|discard` reaches of the proposed jobs (`hooks/builtins/schedule.ts`). */

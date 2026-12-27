@@ -6,9 +6,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { changedDraft } from "@/modules/missions/drafts.ts";
 import { proseCheck } from "@/modules/missions/checks.ts";
-import { startRefusal, type StartRequest } from "@/modules/missions/start.ts";
+import type { StartRequest } from "@/modules/missions/start.ts";
 import { missionsHarness } from "./harness.ts";
 
 /** What this machine's PATH has, as the agent's own commands would find it. */
@@ -58,16 +57,16 @@ describe("a check that is a sentence", () => {
   });
 
   test("refused at a mission's start and at a draft's edit, before anything runs", async () => {
-    const deps = { exists: () => true, store: { get: () => null, startedByAgentSince: () => 0 }, now: 0, checkProse: (_: unknown, command: string) => proseCheck(command, onPath) };
-    const request: StartRequest = { agentId: "nova", title: "A note", goal: "A three-line note about the picture is in notes.md", startedBy: "Gading", gatewayId: "telegram", chatId: "1", byAgent: "nova", checks: ["test -s notes.md", "The note has three short Indonesian lines"] };
-    expect(startRefusal(request, deps)).toContain("The check `The note has three short Indonesian lines` is a sentence, not a command");
-    expect(startRefusal({ ...request, checks: ["test -s notes.md"] }, deps)).toBeNull();
-    const h = await missionsHarness();
-    // A draft as a chat's start leaves one: waiting for its person's yes, not started.
-    const started = h.missions.start({ ...request, checks: ["test -s notes.md"] });
-    if (!("mission" in started)) throw new Error(started.refused);
-    const draft = { ...started.mission, status: "waiting" as const, waitKind: "accept" as const, startedAt: null };
-    const edited = changedDraft(draft, { checks: ["The note has three lines"] }, { by: "nova", agent: true } as never, { exists: () => true, store: h.store, now: 1, ownFolder: "/work/private/nova", checkProse: deps.checkProse });
-    expect(edited).toEqual({ refused: expect.stringContaining("is a sentence, not a command") });
+    // Through the missions themselves, with the daemon's own port: the start was once handed one judge of a check and not this one.
+    const h = await missionsHarness({ ports: { checkProse: (_request, command) => proseCheck(command, onPath) } });
+    const request: StartRequest = { agentId: "nova", title: "A note", goal: "A three-line note about the picture is in notes.md", startedBy: "Sam", gatewayId: "telegram", chatId: "1", byAgent: "nova", proposed: true, checks: ["test -s notes.md", "The note has three short Indonesian lines"] };
+    for (const proposed of [true, false]) {
+      expect(h.missions.start({ ...request, proposed })).toEqual({ refused: expect.stringContaining("The check `The note has three short Indonesian lines` is a sentence, not a command") });
+    }
+    expect(h.store.recent(10)).toEqual([]);
+    const drafted = h.missions.start({ ...request, checks: ["test -s notes.md"] });
+    if (!("mission" in drafted)) throw new Error(drafted.refused);
+    expect(await h.missions.edit(drafted.mission.id, { checks: ["The note has three lines"] }, { byAgent: "nova" })).toEqual({ refused: expect.stringContaining("is a sentence, not a command") });
+    expect(h.store.get(drafted.mission.id)!.checks).toEqual(["test -s notes.md"]);
   });
 });

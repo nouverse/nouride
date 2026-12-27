@@ -4,7 +4,11 @@
  * One screen, grouped the way the commands are actually reached for rather than alphabetically.
  */
 
+import { hasFlag } from "./args.ts";
 import { BOLD, DIM, RESET, emit, plain, say, usageError } from "./ui.ts";
+
+/** The plurals the CLI dispatches to the same command. */
+export const COMMAND_ALIASES: Readonly<Record<string, string>> = { artifacts: "artifact", providers: "provider", secrets: "secret", webhooks: "webhook" };
 
 /**
  * `nouride <command> <action>` with an action the command does not have: exit 2, with the command's own lines of
@@ -53,16 +57,26 @@ export function helpFor(command: string): void {
  * command takes, so this reads it rather than keeping a second copy per command.
  */
 export function usageFor(command: string): string | null {
+  const name = COMMAND_ALIASES[command] ?? command;
   const lines = usageText().split("\n");
   const picked: string[] = [];
   let inside = false;
   for (const line of lines) {
     const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
-    if (/^\s{2}nouride\s/.test(plain)) inside = plain.trimStart().split(/\s+/)[1] === command;
+    if (/^\s{2}nouride\s/.test(plain)) inside = plain.trimStart().split(/\s+/)[1] === name;
     else if (!/^\s{4,}\S/.test(plain)) inside = false;
     if (inside) picked.push(line);
   }
   return picked.length > 0 ? picked.join("\n") : null;
+}
+
+/**
+ * The help a command line asks for in place of its command, which then runs nothing; null where it asks for none:
+ * `--help` or `-h` anywhere before `--`. `argv` is `dispatchedArgv`'s. One function for the CLI, which answers it before
+ * a command reads its words, and for the `nouride` tool, which asks nobody about a call that only shows how one is used.
+ */
+export function helpAsked([command, ...args]: readonly string[]): string | null {
+  return command !== undefined && hasFlag(args, "--help", "-h") ? usageFor(command) : null;
 }
 
 /** The help text. Its first line names the version; a reader of one command's lines has no use for it. */
@@ -104,7 +118,8 @@ ${BOLD}Without a running daemon${RESET} ${DIM}(these read the install's own file
                                    own check, file modes, then whatever the daemon reports if it is up.
                                    --fix narrows a secret's file mode the daemon would have set anyway.
                                    --heap (admin, daemon up) shows what its memory holds by kind of object;
-                                   with --snapshot also writes a private file of the whole heap
+                                   with --snapshot also writes a private file of the whole heap (from an agent
+                                   it asks an admin first)
   nouride db backup                Snapshot the database now, verified before it is kept
   nouride db list                  Snapshots, newest first
   nouride db verify [file]         Integrity-check a snapshot, or the live database
@@ -117,7 +132,8 @@ ${BOLD}Without a running daemon${RESET} ${DIM}(these read the install's own file
                                    This install as one file, to take it to another machine: the database,
                                    the config and people, the agents, the memory, the documents, and the
                                    secrets sealed to a passphrase (asked for; --stdin reads it). --folders
-                                   adds the agents' own folders. Works whether Nouride runs or not.
+                                   adds the agents' own folders. Works whether Nouride runs or not. From an
+                                   agent, with --no-secrets alone, and it asks an admin first
   nouride import <file> [--stdin]  Replace everything this install holds with an export, after the word
                                    "replace" is typed; what was here is kept in a folder beside it. Then
                                    connections and automations wait for Go live. Daemon must be stopped.
@@ -201,7 +217,7 @@ ${BOLD}Talking to a running daemon${RESET}
                                    Change what is said about a secret; its value stays as it is
   nouride secret give <name> --to <agent> [--only curl,gh]
                                    Hand a stored secret to that agent's commands: every one, or only the programs
-                                   named. From an agent, a person answers it first, except at trusted
+                                   named. From an agent it asks an admin first
   nouride secret take <name> --from <agent>
                                    That agent's commands are handed it no more
   nouride secret rm <name>
@@ -214,7 +230,8 @@ ${BOLD}Talking to a running daemon${RESET}
                                    install's key: for a lost key or a moved install (Nouride stopped)
   nouride secret decrypt --out <path>
                                    The store as a version before 0.8.19 reads it (secrets.json), for the way
-                                   back; run as the user who can read the key (root, with install.sh)
+                                   back; run as the user who can read the key (root, with install.sh).
+                                   This and unseal are a person's: refused to an agent
   nouride approvals [list] [--all] Pending tool approvals; --all adds the answered ones
   nouride approvals show <id>      One approval, pending or answered
   nouride approvals <allow-once|allow-always|deny> [id]
@@ -222,7 +239,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride grants revoke <id|--all> [--agent <id>]
   nouride jobs [list] [--all]      Background jobs: what runs, and the last five ended; --all for the rest
   nouride jobs log|kill <id>
-  nouride mission [list] [--all]   Missions: what needs you first, then what runs, then the last five ended
+  nouride mission [list] [--all]   Missions: what needs you first, then what runs, drafts, and the last five ended
   nouride mission show <id>        One mission: its goal, checks, checklist, limits and report
   nouride mission stop|pause|continue|accept <id> [text]
   nouride mission answer <id> <answer>
@@ -263,15 +280,22 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride skills review            Review the library now: tighten, merge, archive. Proposals wait in drafts
   nouride skills search <query> [--source skills.sh,clawhub,well-known]   Find skills in Nouverse's catalog, or on the hubs named
   nouride skills install <source>  Fetch one (owner/repo, URL, clawhub:slug…) as a draft to approve
+  nouride config get <key> [--agent <id>]
+                                   A setting's value now, its default, what it may be and what it does; a table's
+                                   name (missions) lists every setting in it. --agent: that agent's own
+  nouride config set <key> <value> [--agent <id>]
+                                   Change one: from an agent it asks a person first. A list is JSON: '["a", "b"]'
+  nouride config reset <key> [--agent <id>]
+                                   Put one back to its default, or an agent's to the install's
   nouride tool-budget              Tool round-trips one reply may spend, per daemon and per agent
   nouride tool-budget <n>          Set the daemon default
   nouride tool-budget --agent <id> <n|follow>
-  nouride turn-budget              Seconds one reply may take, per daemon and per agent
+  nouride turn-budget              Seconds a reply may go without a step, per daemon and per agent
   nouride turn-budget <seconds>    Set the daemon default
   nouride turn-budget --agent <id> <seconds|follow>
   nouride access [list|pending|approved|denied|blocked]   Who may talk to the agents
   nouride access approved --find <id or name>   One among many approved: the list holds the newest 500
-  nouride access mode [open|allowlist|pair]   What happens to somebody new; no word says which is in force
+  nouride access mode [allowlist|pair]   What happens to somebody new; no word says which is in force
   nouride access approve <code> [--me | --as <person key> | --new "<name>"]
                                    Approve a pairing request, and say who they are
   nouride access allow <gateway:sender> [--name <name>]   Let somebody in before they ask
@@ -351,7 +375,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes memory,memory:write,personas] [--ttl <days>]
   nouride mcp-server token list|revoke <id>
   nouride auth device --name "<label>"   A sign-in for a Home app on this machine that does not expire:
-                                   printed once, traded for a session, revoked on the dashboard's Users page
+                                   printed once, traded for a session, revoked on the Users page. Refused to an agent
   nouride sessions                 Stored conversations
   nouride turns [--agent <id>] [--limit N]   The newest turns, with what each cost
   nouride turns show <id>          One turn whole: every model call (tokens, cost, latency, retries),

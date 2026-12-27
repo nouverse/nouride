@@ -18,7 +18,7 @@ const ok = (body: unknown) => ({ status: 200, body });
 const FIRST = (WIRE["/missions"] as { missions: MissionView[] }).missions[0]!;
 const NOW = Date.now();
 const one = (id: string, title: string, more: Partial<MissionView>): MissionView => ({ ...FIRST, id, title, goal: `${title}, whole`, ...more });
-const DRAFT = one("msn_d", "The small ones", { status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, checklist: null, checks: ["a", "b", "c"], accept: true, createdAt: NOW - 12 * 60_000 });
+const DRAFT = one("msn_d", "The small ones", { status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, checklist: null, checks: ["a", "b", "c"], reviewOn: true, createdAt: NOW - 12 * 60_000 });
 const RUNNING = one("msn_w", "Downloads in Home", { status: "running", seen: "working", checklist: { done: 5, total: 8, active: "running the Android tests" }, activeAt: NOW - 2 * 60_000 });
 const ASKS = one("msn_q", "Metrics to Postgres", { status: "waiting", seen: "needs_you", waitKind: "input", reason: "Keep the SQLite file?", answers: [{ question: "Keep the SQLite file?", at: NOW - 9 * 60_000 }], updatedAt: NOW - 9 * 60_000, checklist: { done: 2, total: 5, active: null } });
 const DONE = one("msn_ok", "Home monorepo", { status: "done", seen: "done", endedAt: NOW - 86_400_000, checklist: { done: 9, total: 9, active: null } });
@@ -42,6 +42,15 @@ function asked(): { urls: string[]; restore: () => void } {
   }) as typeof fetch;
   return { urls, restore: () => void (globalThis.fetch = harness) };
 }
+
+test("the page's buttons are its header's own, in one row with the title's Ask: beside the header they stood lower than it", async () => {
+  let inHeader: (string | null)[] = [];
+  await renderPage("/missions", async (host) => {
+    await eventually(() => buttons(host).includes("Limits"), 2_000, "the page");
+    inHeader = [...(host.querySelector("main h1")?.closest("header")?.querySelectorAll("button") ?? [])].map((button) => button.textContent);
+  });
+  expect(inHeader).toEqual(["Limits", "New mission"]);
+});
 
 test("the Limits button says Close limits while they are open, and closes them", async () => {
   let open: string[] = [];
@@ -76,7 +85,7 @@ describe("the board", () => {
     expect(seen.said).not.toContain("in the backlog");
   });
 
-  test("with nothing open the three columns are one thin strip and Finished has the page", async () => {
+  test("with nothing open the three columns are one line, with no counts of nothing, and Finished has the page", async () => {
     answer({ "/missions": ok({ missions: [DONE, FAILED, STOPPED] }) });
     const seen = { strip: "", columns: [] as (string | null)[], rows: [] as unknown[] };
     await renderPage("/missions", async (host) => {
@@ -85,7 +94,7 @@ describe("the board", () => {
       seen.columns = [...host.querySelectorAll<HTMLElement>("[data-board-column]")].map((section) => section.dataset.boardColumn ?? null);
       seen.rows = idsIn(column(host, "finished"));
     });
-    expect(seen.strip).toBe("0Backlog0Working0Needs youNothing is open. A new mission waits in the backlog until you start it.");
+    expect(seen.strip).toBe("Nothing is open. A new mission waits in the backlog until you start it.");
     expect(seen.columns).toEqual(["finished"]);
     expect(seen.rows).toEqual(["msn_ok", "msn_f", "msn_s"]);
   });
@@ -117,7 +126,7 @@ describe("the board", () => {
       seen.agent = [row.querySelector("[data-agent]")?.textContent, row.querySelector("[data-agent] img, [data-agent] svg, [data-agent] canvas") !== null || row.querySelector("[data-agent]")!.children.length > 1];
     });
     expect(seen).toEqual({
-      msn_d: { badge: "Draft", bar: null, line: "Done when3 checks pass, then you accept", time: "drafted 12 min ago" },
+      msn_d: { badge: "Draft", bar: null, line: "Done when3 checks pass, then a reviewer signs it off", time: "drafted 12 min ago" },
       msn_w: { badge: "Working", bar: "bg-primary", line: "Nowrunning the Android tests", time: "last step 2 min ago" },
       msn_q: { badge: "Needs you · a question", bar: "bg-primary", line: "AsksKeep the SQLite file?", time: "asked 9 min ago" },
       // A finished one is a row: no bar, its steps in words.
@@ -274,21 +283,27 @@ describe("Finished", () => {
     expect(record.urls[0]).toContain("days=7");
   });
 
-  test("chips by how they ended, with counts: none chosen is all, one chosen is its own, pressing it again clears it", async () => {
-    answer({ "/missions": ok({ missions: BOARD }) });
-    const seen = { chips: [] as string[], failed: [] as unknown[], cleared: [] as unknown[] };
+  test("chips by how they ended, with counts: All is all, one chosen is its own; a way nothing ended in is not offered, and with one way there are none", async () => {
+    answer({ "/missions": ok({ missions: BOARD.filter((mission) => mission.id !== "msn_s") }) });
+    const seen = { chips: [] as string[], failed: [] as unknown[], cleared: [] as unknown[], alone: 0 };
+    const chips = (host: HTMLElement) => [...column(host, "finished")!.querySelectorAll<HTMLButtonElement>('[aria-label="How they ended"] button')];
+    const chip = (host: HTMLElement, name: string) => chips(host).find((button) => button.textContent?.startsWith(name))!;
     await renderPage("/missions", async (host) => {
       await eventually(() => shown(host), 3_000, "the board");
-      const chip = (id: string) => column(host, "finished")!.querySelector<HTMLButtonElement>(`[data-outcome="${id}"]`)!;
-      seen.chips = ["done", "failed", "stopped"].map((id) => chip(id).textContent ?? "");
-      chip("failed").click();
+      seen.chips = chips(host).map((button) => button.textContent ?? "");
+      chip(host, "Failed").click();
       await eventually(() => idsIn(column(host, "finished")).length === 1, 2_000, "the failed one");
       seen.failed = idsIn(column(host, "finished"));
-      chip("failed").click();
-      await eventually(() => idsIn(column(host, "finished")).length === 3, 2_000, "all again");
+      chip(host, "All").click();
+      await eventually(() => idsIn(column(host, "finished")).length === 2, 2_000, "all again");
       seen.cleared = idsIn(column(host, "finished"));
     });
-    expect(seen).toEqual({ chips: ["Done 1", "Failed 1", "Stopped 1"], failed: ["msn_f"], cleared: ["msn_ok", "msn_f", "msn_s"] });
+    answer({ "/missions": ok({ missions: [DONE, RUNNING] }) });
+    await renderPage("/missions", async (host) => {
+      await eventually(() => shown(host), 3_000, "the board");
+      seen.alone = chips(host).length;
+    });
+    expect(seen).toEqual({ chips: ["All2", "Done1", "Failed1"], failed: ["msn_f"], cleared: ["msn_ok", "msn_f"], alone: 0 });
   });
 
   test("every column shows its first five and the rest behind \"Show N more\", which opens it and folds it again; one of five has no such button", async () => {
@@ -330,7 +345,8 @@ describe("on a phone", () => {
         seen.tabs = tabs(host).map((tab) => tab.textContent ?? "");
         seen.opened = tabs(host).find((tab) => tab.getAttribute("aria-selected") === "true")?.dataset.tab;
         seen.ids = idsIn(host.querySelector("[data-column-shown]"));
-        seen.heights = tabs(host).map((tab) => (tab.className.includes("min-h-11") ? "44" : "less"));
+        // 36 px, and the bar's own 4 px over and under it are pressed too: a finger's 44.
+        seen.heights = tabs(host).map((tab) => (["by-finger:h-9", "after:-inset-y-1"].every((word) => tab.className.split(" ").includes(word)) ? "44" : "less"));
         tabs(host).find((tab) => tab.dataset.tab === "backlog")!.click();
         await eventually(() => idsIn(host.querySelector("[data-column-shown]"))[0] === "msn_d", 2_000, "the backlog");
         seen.after = idsIn(host.querySelector("[data-column-shown]"));
@@ -338,10 +354,10 @@ describe("on a phone", () => {
     } finally {
       dom.happyDOM.setViewport({ width: 1024, height: 768 });
     }
-    expect(seen).toEqual({ tabs: ["1Backlog", "1Working", "1Needs you", "3Finished"], opened: "needs", ids: ["msn_q"], heights: ["44", "44", "44", "44"], after: ["msn_d"] });
+    expect(seen).toEqual({ tabs: ["Backlog1", "Working1", "Needs you1", "Finished3"], opened: "needs", ids: ["msn_q"], heights: ["44", "44", "44", "44"], after: ["msn_d"] });
   });
 
-  test("a tab shows its first five and \"Show N more\"; nothing can be hovered, so the day stands beside each time line; Finished is cards under its span and chips", async () => {
+  test("a tab shows its first five and \"Show N more\"; nothing can be hovered, so the day stands beside each time line; Finished is cards under its span", async () => {
     phone();
     const drafts = Array.from({ length: 7 }, (_, at) => one(`msn_b${at}`, `Draft ${at}`, { status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, createdAt: NOW - (at + 1) * 60_000 }));
     answer({ "/missions": ok({ missions: [...drafts, DONE] }) });
@@ -360,7 +376,7 @@ describe("on a phone", () => {
         tabs(host).find((tab) => tab.dataset.tab === "finished")!.click();
         await eventually(() => panel(host)?.dataset.columnShown === "finished", 2_000, "Finished");
         const head = panel(host)!.querySelector("[data-finished-head]");
-        seen.finished = [panel(host)!.querySelector("[data-mission]")?.tagName, head?.querySelector("[data-outcome]") !== null, head?.textContent?.includes("Last 7 days")];
+        seen.finished = [panel(host)!.querySelector("[data-mission]")?.tagName, head?.querySelector('[aria-label="How they ended"]') === null, head?.textContent?.includes("Last 7 days")];
       });
     } finally {
       dom.happyDOM.setViewport({ width: 1024, height: 768 });

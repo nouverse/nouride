@@ -67,7 +67,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "agents.nudge_after_minutes": {
     description:
       "Minutes before long work is nudged, then at double, and double again (5, 10, 20, 40…). A helper or an agent asked with `ask_agent` is told to stop and report honestly if it is stuck, and the agent waiting on one in the background is told how long it has run; a chat turn someone is waiting on is asked for a one-line status. 0 is off.",
-    caveat: "Nothing is stopped: `llm.limits.max_turn_duration_ms` stays the one hard limit, and `nouride jobs kill` stops a delegate in the background.",
+    caveat: "Nothing is stopped by it. A turn that goes `llm.limits.max_turn_duration_ms` without a step is, and `nouride jobs kill` stops a delegate in the background.",
     example: "nudge_after_minutes = 5",
   },
   "agents.groups_require_mention": {
@@ -90,7 +90,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "security.approval_timeout_ms": {
     description: "How long a parked approval waits for a human before it expires.",
     caveat:
-      "An approval also dies with the turn that asked, so the effective window is whichever of this and `llm.limits.max_turn_duration_ms` runs out first.",
+      "Waiting for an answer is no step, so the wait also ends just before the turn has gone `llm.limits.max_turn_duration_ms` without one: whichever is sooner.",
   },
   "security.max_conversation_turns": { description: "Turns kept in a stored session before the oldest are dropped." },
   "security.job_max_ms": {
@@ -117,9 +117,9 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "security.access.deny_cooldown_ms": { description: "How long a denied sender waits before they may ask again. Block keeps them out until unblocked." },
   "security.approvals": {
     description:
-      "How much is asked before a tool call runs, when neither the agent nor the person has said. `careful` asks a new command or change once and every entry of the fixed list every time (`nouride policy`); `balanced` asks only a config.toml changed, someone given access, the daemon stopped, a stored secret replaced or deleted, a credential leaving, this machine's system packages changed (`nouride pkg install|remove|upgrade`), and the seven classes every level asks; `trusted` asks nothing but those seven: what the second look held in work nobody watches, a program installed for every agent (`nouride tools run`), a change to an agent's own persona, a folder of this machine's given to an agent (`agent folder add|rm`), one of its groups given to an agent (`agent machine-group add|rm`), a sign-in or a file of one agent's copied to another (`agent_copy`), and a change to who People says a person is (`people set|remove`, `access approve --as|--me|--new`). Unset is `balanced`, and a new install leaves it unset.",
+      "How much is asked before a tool call runs, when neither the agent nor the person has said. `careful` asks a new command or change once and every entry of the fixed list every time (`nouride policy`); `balanced` asks only a config.toml changed, someone given access, the daemon stopped, a stored secret replaced or deleted, a credential leaving, this machine's system packages changed (`nouride pkg install|remove|upgrade`), and what every level asks; `trusted` asks nothing but that: what the second look held in work nobody watches, a program installed for every agent (`nouride tools run`), a change to an agent's own persona, an agent deleted (`agent delete`), a skill or a fact that waits for a yes answered (`skills approve|deny`, `memory approve|deny`), a person forgotten (`memory forget`), a folder of this machine's given to an agent (`agent folder add|rm`), one of its groups given to an agent (`agent machine-group add|rm`), a sign-in or a file of one agent's copied to another (`agent_copy`), a saved secret given to an agent's commands (`secret give|take`), a connector added, given to an agent or changed (`mcp add|enable|header`), somebody let in to write (`access approve|allow`), a provider's address (`provider add|set`), a setting changed by its key (`config set|reset`), and a change to who People says a person is (`people set|remove`, `access approve --as|--me|--new`). Unset is `balanced`, and a new install leaves it unset.",
     caveat:
-      "`trusted` answers everything else by itself, which is why no CLI verb and no chat command can set it: a chat sender is not authenticated. This file and the dashboard are the two ways in.",
+      "`trusted` answers everything else by itself, which is why no chat command sets it: a chat sender is not authenticated. The ways in are this file, the dashboard, and `config set` in a terminal; an agent that runs `config set` has an admin asked first, at every level.",
   },
   "security.model_guard": {
     description:
@@ -253,14 +253,14 @@ export const ANNOTATIONS: Record<string, Annotation> = {
       "`/mission`, from the dashboard, or by the agent when the work needs one. The next one waits in the queue, " +
       "saying which it waits for. An agent's own, in its pack's `[missions] per_agent` or on its Settings page, is used " +
       "in its place (0.8.11).",
-    caveat: "A mission waiting for a person holds no slot. Two missions in one repository take turns, whatever this is.",
+    caveat: "As many as you set, with `missions.max_running` holding every agent's together: raise that too, or fewer run. A mission waiting for a person holds no slot. Two missions in one repository take turns, whatever this is.",
     example: "per_agent = 1",
   },
   "missions.max_running": { live: true,
     description:
       "Missions running at once on this box, across every agent. Unset, it follows the machine as `delegate.max_background` " +
       "does (its cores and memory, at least 1 and at most 4), and never more than its agents could run at once.",
-    caveat: "It may be set as high as every agent running its `per_agent` at once. More could never run.",
+    caveat: "It may be set as high as every agent running its `per_agent` at once. More could never run. Past what the machine has room for it is taken, and the machine can get slow or run out of memory.",
     example: "max_running = 3",
   },
   "missions.limit_hours": { live: true,
@@ -270,7 +270,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   },
   "missions.limit_turns": { live: true,
     description: "Turns a mission may take before it stops and asks to continue, the reviewer's and failed checks' included.",
-    example: "limit_turns = 250",
+    example: "limit_turns = 2500",
   },
   "missions.limit_tokens": { live: true,
     description:
@@ -321,7 +321,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     caveat: "Issued per install, alongside a redirect URI the provider will refuse to vary from.",
   },
   "dashboard.oauth.secret_name": {
-    description: "Name of the secret holding the client secret, never the secret itself.",
+    secretRef: true, description: "Name of the secret holding the client secret, never the secret itself.",
     caveat:
       "Resolved from the environment or the secret store, the same way a provider key is. `nouverse_oauth` reads $NOUVERSE_OAUTH.",
   },
@@ -375,9 +375,9 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     caveat: "Every round-trip re-sends the conversation, compacted as it grows, so a long turn costs more than a short one. Work that waits on something slow (a build, a coding agent's run) belongs in a background job, which wakes the agent when it is done.",
   },
   "llm.limits.max_turn_duration_ms": { live: true,
-    description: "Wall-clock cap on one turn, including time spent waiting for a human.",
+    description: "How long a turn may go without a step (the model's words, a tool's call or result) before it is stopped as stuck. Work that is still taking steps is not cut, however long it takes. Allowed 30000–3600000, in whole seconds.",
     caveat:
-      "A parked approval dies with the turn, so this also bounds `security.approval_timeout_ms` in practice.",
+      "The wait for a person's answer is no step, so this also bounds `security.approval_timeout_ms`. For a helper in the background it is the longest it may take in all.",
   },
   "llm.limits.max_daily_cost_usd": { live: true,
     description: "Spend ceiling per day, in dollars. 0 disables it.",
@@ -425,11 +425,11 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     description: "Turns at once in one conversation.",
     caveat: "1 is what keeps replies in order: turn N's answer is context for turn N+1.",
   },
-  "queue.max_concurrent_turns": { description: "Turns at once across every conversation. 0 removes the ceiling." },
+  "queue.max_concurrent_turns": { description: "Turns at once across every conversation. 0 removes the ceiling. A mission's turns are not counted: `missions.max_running` is their limit." },
   "queue.max_queue_depth": { description: "Messages waiting per conversation before the oldest is dropped." },
   "queue.queue_timeout_ms": {
-    description: "How long a message may wait before it is dropped as stale.",
-    caveat: "Below `llm.limits.max_turn_duration_ms`, a message queued behind one full-length turn is dropped before it ever runs.",
+    description: "How long a message may wait for one of `queue.max_concurrent_turns` to come free before it is dropped, and said to be.",
+    caveat: "The wait behind the turn at work in its own chat is not counted: that one is answered, however long the turn takes.",
   },
   "queue.steer_reply": { live: true, description: "In place of the instant \"Got it\" a steered message gets (rewritten into it where the platform edits messages, under it where not), a one-sentence reply in the agent's own words saying what it will do with it. One small call to the agent's model, beside the turn. None of the conversation is sent.", caveat: "Not sent if it takes longer than `steer_reply_timeout_ms` or the turn reads the message first; \"Got it\" alone then. Needs `steer`." },
   "queue.steer_reply_model": { live: true, description: "Model the steering reply is asked of, on the agent's own provider. A fast one without long reasoning answers in a second. Empty uses the agent's own model. Also a tier's name (`small`, `default` or `high`) for each agent's own model of that tier (0.8.0)." },
@@ -439,7 +439,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
 
   // ── attachments and retention ─────────────────────────────────────────────
   "attachments.max_size_mb": { description: "Inbound files larger than this are reported rather than stored." },
-  "retention.session_days": { live: true, description: "Days of conversation history kept." },
+  "retention.session_days": { live: true, description: "Days of conversation history kept. A conversation somebody pinned in an agent's History is kept whole, however old." },
   "retention.audit_days": { live: true, description: "Days of audit log kept." },
   "retention.job_log_days": { live: true,
     description: "Days a background job's log file is kept on disk. 0 keeps them forever.",

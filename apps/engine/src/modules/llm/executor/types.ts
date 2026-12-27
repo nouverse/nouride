@@ -22,7 +22,7 @@ import type {
   TokenUsage,
   UsagePurpose,
 } from "@nouride/shared";
-import type { ApprovalLevel, LiveEdit, ToolContext } from "@nouride/shared";
+import type { ApprovalLevel, LiveEdit, ToolContext, TurnTime } from "@nouride/shared";
 import type { SharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
@@ -132,15 +132,20 @@ export interface TurnRequest {
   gatewayId: string;
   chatId: string;
   /**
-   * When this turn will be aborted, as an epoch millisecond.
+   * The turn's clock (`pipeline/turn-clock.ts`): when it will be stopped if no step comes, which each step moves.
    *
    * The signal says *that* the turn ends; this says *when*, which is what anything deciding how long
    * to block needs. Without it the approval gate could only be bounded by its own timeout, and since
    * both default to 300s and the turn starts first, the turn always died before the model could react
    * to a refused call.
+   */
+  clock?: TurnTime;
+  /**
+   * The longest this run may take, where it has such a time, as an epoch millisecond: a helper in the background, a
+   * review. No round is begun so late that there would be no room to say what was done (`deadline.ts`).
    *
    * Read at each step and each call, never copied out of the request: a helper that moves to the background has a
-   * getter here, its parent's clock until it moves and its own after (`pipeline/subagent.ts`).
+   * getter here, what its parent has left until it moves and its own after (`pipeline/subagent.ts`).
    */
   deadlineAt?: number;
   /**

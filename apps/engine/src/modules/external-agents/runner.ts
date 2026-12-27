@@ -36,6 +36,7 @@ import { ownKey, type OwnChat, type OwnWords } from "./own-words.ts";
 import type { CliProcess } from "./processes.ts";
 import { isMissionChat, MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { RESTARTING } from "@/modules/pipeline/active-turns.ts";
+import { CLI_ENDED } from "@/modules/pipeline/brain.ts";
 import { ownFolderOf } from "@/modules/missions/worktree.ts";
 import { othersBeside, sharedUserFolders } from "@/modules/tools/shared-user.ts";
 import { missionDeleteScope } from "./inside-delete.ts";
@@ -263,7 +264,6 @@ export class ExternalTurnRunner {
       },
       post: async (words) => (await this.deps.onPreamble?.(asNote(words).trim(), { own: true })) === true,
     });
-    let turn = req;
     let instead: string | undefined;
     let spoke: CliProcess | undefined;
     if (req.ownWords && this.host.moved) {
@@ -271,15 +271,15 @@ export class ExternalTurnRunner {
       const where = await this.host.moved.spoke(this.agent.config.id, keyOf(req), spent, req.signal);
       // Read by a prompt meanwhile, or its CLI gone with it: there is nothing to say.
       if (where === null) return this.result(req, so, "stop", false);
-      if (where === "told") [turn, instead] = [{ ...req, ownWords: false }, TELL_WHAT_CAME];
+      if (where === "told") instead = TELL_WHAT_CAME;
       else spoke = where;
     }
     const attempt = (ran: Attempt) => {
       const within = spoke;
       spoke = undefined;
-      return this.attempt(turn, so, ran, moves, within);
+      return this.attempt(req, so, ran, moves, within);
     };
-    return await moves.run(turn, attempt, instead);
+    return await moves.run(req, attempt, instead);
   }
 
   /** Whether a CLI's question is about a tool of Nouride's own that this turn is lent: Nouride's gate decides that call. */
@@ -392,7 +392,7 @@ export class ExternalTurnRunner {
     const endLending = this.host.lend?.(agentId, key, req, this.deps);
     // A turn the daemon started for what the CLI said by itself reads it in the session it was said in. One gone since —
     // the CLI stopped, the conversation ended — has nothing to read, and the turn says nothing. Not once a message that
-    // came meanwhile was refused: that one is what goes on to the next account.
+    // came meanwhile was refused: that one is what goes on to the next account. Nor where it is told what was said (`instead`).
     const follow = req.ownWords === true && ran.sends === req.userMessage;
     // The session this turn works in, held from when it has one to its end (0.8.8): a `/new` that lands between its
     // prompts lets the conversation go, and the session is closed once the turn is done with it rather than under it.
@@ -635,7 +635,7 @@ export class ExternalTurnRunner {
     // Before the session: a CLI reads its instruction file when one opens. In the agent's own folder or the CLI's
     // profile, never a mission's — that may be a person's repository, whose files are theirs. A file it cannot write
     // leaves the CLI as it was, and the turn goes on — said, not fatal.
-    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory"), skills: this.host.skillsReach?.(this.agent).reach === true, links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent"), notes: lent(req, "notes"), schedule: lent(req, "schedule"), attachments: lent(req, "attachment_read"), exec: lent(req, "exec"), session: lent(req, "session"), search: lent(req, "web_search"), folder: lent(req, "folder") }).catch((err: unknown) => {
+    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory"), skills: this.host.skillsReach?.(this.agent).reach === true, links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent"), notes: lent(req, "notes"), schedule: lent(req, "schedule"), attachments: lent(req, "attachment_read"), exec: lent(req, "exec"), session: lent(req, "session"), search: lent(req, "web_search"), folder: lent(req, "folder") && { shared: req.workspaceDir } }).catch((err: unknown) => {
       this.deps.onActivity?.("note", `could not write ${cli.row.instructionFile}: ${String(err)}`);
       return null;
     });
@@ -739,7 +739,7 @@ export class ExternalTurnRunner {
       if (connection.closed) this.host.setUnavailable(this.agent.config.id, failed);
       else this.host.setRefused?.(this.agent.config.id, failed);
       const reason = sent.model === undefined ? failed : `${failed}${/[.!?]$/.test(failed) ? "" : "."} ${pickedNote(sent.model, row.name, this.host.models?.of(this.agent.config.id) ?? [])}`;
-      return new NourideError("external_agent", reason, reason, { cause: err });
+      return new NourideError(connection.closed ? CLI_ENDED : "external_agent", reason, reason, { cause: err });
     }
     const reason = unavailableReason(row, err, connection.info ? [] : connection.stderrTail);
     if (signedOut(row, err) || /not installed/.test(reason) || connection.closed) this.host.setUnavailable(this.agent.config.id, reason);

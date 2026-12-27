@@ -24,7 +24,7 @@ export function MissionFilters({
   const navigate = useNavigate();
   return (
     <>
-      {picker ? <PeopleFilter small value={picker.whose} onChange={picker.setWhose} label="Whose missions" nobody={NOBODYS} /> : null}
+      {picker ? <PeopleFilter value={picker.whose} onChange={picker.setWhose} label="Whose missions" nobody={NOBODYS} /> : null}
       {agents.length > 1 || agent ? (
         <AgentFilter agents={agents} value={agent} onChange={(next) => void navigate({ to: "/missions", search: next ? { agent: next } : {} })} />
       ) : null}

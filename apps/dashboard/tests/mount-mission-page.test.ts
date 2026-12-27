@@ -18,7 +18,7 @@ const GOAL =
 
 /** Lay the goal out as a window narrower than it would: taller than its three lines, or not. happy-dom lays out nothing. */
 function laidOut(cut: boolean): () => void {
-  const proto = Object.getPrototypeOf(document.createElement("p")) as object;
+  const proto = Object.getPrototypeOf(document.createElement("div")) as object;
   const before = { scroll: Object.getOwnPropertyDescriptor(proto, "scrollHeight"), client: Object.getOwnPropertyDescriptor(proto, "clientHeight") };
   Object.defineProperty(proto, "scrollHeight", { configurable: true, get: () => (cut ? 120 : 60) });
   Object.defineProperty(proto, "clientHeight", { configurable: true, get: () => 60 });
@@ -40,11 +40,11 @@ test("its title is its name, the whole goal under it, folded until opened", asyn
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => host.querySelector("h1") !== null, 2_000, "the page");
     title = host.querySelector("h1")?.textContent ?? "";
-    const goal = [...host.querySelectorAll("p")].find((p) => p.textContent === GOAL);
-    folded = goal?.className.includes("line-clamp-3") === true;
+    const goal = () => [...host.querySelectorAll<HTMLElement>("[data-clamped]")].find((words) => words.textContent === GOAL);
+    folded = goal()?.dataset.clamped === "held" && goal()!.className.includes("line-clamp-3");
     [...host.querySelectorAll("button")].find((b) => b.textContent === "Show the whole goal")!.click();
     await eventually(() => [...host.querySelectorAll("button")].some((b) => b.textContent === "Show less"), 2_000, "opened");
-    opened = !([...host.querySelectorAll("p")].find((p) => p.textContent === GOAL)?.className.includes("line-clamp-3") ?? true);
+    opened = goal()?.dataset.clamped === "open" && !goal()!.className.includes("line-clamp-3");
   });
   restore();
   expect(title).toBe("The delivery test");
@@ -130,7 +130,7 @@ test("a paused one says so under its own word, with who paused it, and offers Re
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Resume"), 2_000, "Resume");
     offered = buttons(host).filter((label) => ["Pause", "Resume", "Stop", "Accept as it is", "Continue", "Answer"].includes(label));
-    said = host.querySelector('[role="status"].alert')?.textContent ?? "";
+    said = host.querySelector('[data-stands="waits"]')?.textContent ?? "";
     const record = recordPosts();
     press(host, "Resume");
     await eventually(() => record.posts.length > 0, 2_000, "the resume");
@@ -139,7 +139,7 @@ test("a paused one says so under its own word, with who paused it, and offers Re
   });
   expect(offered).toEqual(["Resume", "Stop"]);
   // Its own words, and not "Needs you": nothing is asked of the reader until they want it to go on.
-  expect(said).toBe("Paused by Gading. Its work so far is kept, and the time it is paused is not counted. Resume lets it go on from its checklist, whenever you like.");
+  expect(said).toMatch(/^Paused by Gading · .+Its work is kept, the clock is stopped\. Resume goes on from /);
   expect(sent).toEqual([{ path: "/missions/msn_1/continue", body: {} }]);
 });
 
@@ -154,7 +154,7 @@ test("one held up for its model says so under its own word, with when it tries a
   const page = { said: "", badge: "", offered: [] as string[] };
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Continue"), 2_000, "Continue");
-    page.said = host.querySelector('[role="status"].alert')?.textContent ?? "";
+    page.said = host.querySelector('[data-stands="waits"]')?.textContent ?? "";
     page.offered = buttons(host).filter((label) => ["Pause", "Resume", "Stop", "Accept as it is", "Continue", "Answer"].includes(label));
   });
   expect(page.said).toBe("Held upIts model could not answer: usage limit reached. It tries again by itself in 43 min, then an hour apart at most, for about a day. Continue tries now.");
@@ -247,6 +247,25 @@ test("each reason says what it means on hovering it — \"the next step\" with a
   expect(tips).toContain("The turn before ended with work left, so the mission went on with its checklist.");
 });
 
+test("a turn after a refused result says who refused it, by the reviewer or by a check, and shows nothing its agent was told to do", async () => {
+  missionTurns([
+    missionTurn(1, { prompt: why('a check failed. What it said is on this page. Fix it, then call `mission` done again. Only where the check itself is wrong, propose another with action "replace_check".') }),
+    missionTurn(2, { prompt: why("the reviewer sent it back. What it found is on this page. Do what is missing, then call `mission` done again.") }),
+  ]);
+  const seen: string[] = [];
+  let text = "";
+  await renderPage("/missions/msn_1", async (host) => {
+    await eventually(() => host.querySelector("ul.timeline > li") !== null, 2_000, "the timeline");
+    for (const tip of host.querySelectorAll("ul.timeline .tooltip")) seen.push(`${tip.querySelector(".truncate")?.textContent}: ${tip.getAttribute("data-tip")}`);
+    text = host.querySelector("ul.timeline")?.textContent ?? "";
+  });
+  expect(seen).toEqual([
+    "the reviewer sent it back: It said it was done, but the reviewer did not agree yet, so it went on.",
+    "a check failed: It said it was done, but not every check passed, so it went on.",
+  ]);
+  expect(text).not.toMatch(/done again|on this page|replace_check/);
+});
+
 test("its result is across the page, above its turns; no question asked is no Questions card", async () => {
   const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
   missionTurns([missionTurn(1, {})], { "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, report: "All three fixes are merged.", answers: [] } } } });
@@ -258,36 +277,6 @@ test("its result is across the page, above its turns; no question asked is no Qu
   expect(order.indexOf("Result")).toBeGreaterThanOrEqual(0);
   expect(order.indexOf("Result")).toBeLessThan(order.indexOf("Turns"));
   expect(order).not.toContain("Questions");
-});
-
-test("one at work can be told something (0.8.10): the box sends the words, the toast says where they went, and what it was told shows whether it read it", async () => {
-  const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
-  const told = [
-    { id: "tel_1", by: "Gading", at: 1_760_000_000_000, text: "use the second tab", read: 2 },
-    { id: "tel_2", by: "Gading", via: "nouva", at: 1_760_000_060_000, text: "PDF, not DOCX" },
-  ];
-  answer({ "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, status: "running", seen: "working", told } } } });
-  let sent: { path: string; body: unknown }[] = [];
-  let card = "";
-  let toast = "";
-  await renderPage("/missions/msn_1", async (host) => {
-    await eventually(() => buttons(host).includes("Tell"), 2_000, "the tell box");
-    card = [...host.querySelectorAll("section")].find((section) => section.textContent?.includes("Tell it"))?.textContent ?? "";
-    const record = recordPosts({ "/missions/msn_1/tell": { status: 200, body: { mission: { ...shown.mission, told }, said: "Told. It reads this before its next step." } } });
-    type(host.querySelector<HTMLTextAreaElement>('textarea[placeholder^="e.g. use the second tab"]')!, "  and the totals  ");
-    await enabled(host, "Tell");
-    press(host, "Tell");
-    await eventually(() => record.posts.length > 0, 2_000, "the tell");
-    await eventually(() => document.body.textContent?.includes("It reads this before its next step") === true, 2_000, "the toast");
-    toast = document.body.textContent ?? "";
-    record.restore();
-    sent = record.posts;
-  });
-  expect(sent).toEqual([{ path: "/missions/msn_1/tell", body: { text: "and the totals" } }]);
-  expect(toast).toContain("Told. It reads this before its next step.");
-  expect(card).toContain("read in turn 2");
-  expect(card).toContain("not read yet");
-  expect(card).toContain("Gading via nouva");
 });
 
 test("a tell answered in the chat's words and the page's: the toast says the page's, never the chat's command (0.8.23)", async () => {
@@ -317,28 +306,13 @@ test("a tell answered in the chat's words and the page's: the toast says the pag
   expect(toast).not.toContain("/mission continue");
 });
 
-test("one that ended shows what it was told, and offers no box", async () => {
-  const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
-  answer({ "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, status: "done", seen: "done", told: [{ id: "tel_1", by: "Gading", at: 1, text: "use the second tab", read: 2 }] } } } });
-  let text = "";
-  let labels: string[] = [];
-  await renderPage("/missions/msn_1", async (host) => {
-    await eventually(() => host.textContent?.includes("What it was told while it worked.") === true, 2_000, "the told card");
-    text = host.textContent ?? "";
-    labels = buttons(host);
-  });
-  expect(text).toContain("use the second tab");
-  expect(labels).not.toContain("Tell");
-});
-
-
 test("a reviewer's brief naming a long path breaks it, rather than running out of its card", async () => {
   // msn_2edee7 on the live box: "Check the RFC's claims against the code …" ran 140 px past "Done when" (2026-10-31).
   const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
   const review = "Read the revised RFC against the brief at /srv/nouride/.nouride/workspace/private/nix/briefs/v0811-rfc-revision-owner-answers.md.";
   missionTurns([missionTurn(1, {})], { "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, reviewOn: true, review } } } });
   let line: Element | undefined;
-  await renderPage("/missions/msn_1", async (host) => {
+  await renderPage("/missions/msn_1?tab=details", async (host) => {
     await eventually(() => doneWhen(host) !== undefined, 2_000, "what decides it is done");
     doneWhen(host)!.click();
     await eventually(() => (line = [...host.querySelectorAll("p")].find((p) => p.textContent?.startsWith("Reviewer · "))) !== undefined, 2_000, "the reviewer's line");
@@ -360,9 +334,23 @@ test("a mission under review says the reviewer is looking, which pass, and for h
   expect(text).not.toContain("Running its checks");
 });
 
-test("its actions keep one row beside its title from md: Accept, Continue, Stop — Stop wrapped under Accept beside a long title", async () => {
-  // A screenshot of msn_b97876 (2026-10-31): the actions shrank to what the title left, and Stop fell to a row
-  // of its own. happy-dom lays out nothing, so the classes that keep the row are what is asserted.
+test("a command somebody said yes to is what its turn at work says it does, not that it waits for the yes", async () => {
+  const call = { at: at(5), callId: "c1", name: "exec", ms: 0 };
+  const steps = [{ ...call, seq: 1, kind: "tool", text: "exec bun run deploy" }, { ...call, seq: 2, kind: "waiting", text: "waiting for approval: exec" }];
+  missionTurns([missionTurn(1, {})], {
+    "/approvals": { status: 200, body: { pending: [] } },
+    "/sessions/ses_msn_1/live": { status: 200, body: { jobs: [], turn: { ...missionTurn(5, { status: "running", endedAt: null, durationMs: null, steps }), cursor: 2 } } },
+  });
+  let line = "";
+  await renderPage("/missions/msn_1", async (host) => {
+    await eventually(() => (line = host.querySelector("ul.timeline button[aria-controls]")?.textContent ?? "").includes("exec bun run deploy"), 3_000, "the command");
+  });
+  expect(line).not.toContain("waiting for approval");
+});
+
+test("its actions keep one row beside its title where the page is wide enough: Stop wrapped under Accept beside a long title", async () => {
+  // The actions shrank to what the title left, and Stop fell to a row of its own. By the page's own width, since it
+  // stands in a panel beside a chat too. happy-dom lays out nothing, so the classes that keep the row are asserted.
   const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
   missionTurns([missionTurn(1, {})], { "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, status: "waiting", waitKind: "accept", seen: "needs_you", startedAt: 1 } } } });
   let row: HTMLElement | null = null;
@@ -371,44 +359,34 @@ test("its actions keep one row beside its title from md: Accept, Continue, Stop 
   });
   const actions = row as HTMLElement | null;
   // Its own buttons — the confirm dialog it holds has one of its own.
-  expect([...(actions?.querySelectorAll(":scope > button") ?? [])].map((button) => button.textContent?.trim())).toEqual(["Accept", "Continue", "Stop"]);
-  expect(actions?.className).toContain("md:shrink-0");
-  expect(actions?.className).toContain("md:flex-nowrap");
+  expect([...(actions?.querySelectorAll(":scope > button") ?? [])].map((button) => button.textContent?.trim())).toEqual(["Ask Nouva about this mission", "Tell Nouva", "Accept", "Continue", "Stop"]);
+  expect(actions?.className).toContain("@4xl/mission:shrink-0");
+  expect(actions?.className).toContain("@4xl/mission:flex-nowrap");
 });
 
-test("from the top: what it does now and how far it is, its brief across the page, then its checklist over its turns, and beside them its folder, what decides it is done, then the box to tell it", async () => {
-  // "Now" and the meters were under the brief, a scroll away. What decides it is done stood beside the brief for a
-  // moment, where it read as a second brief: it is beside the work, under the folder.
-  missionTurns([missionTurn(1, {})]);
-  answer({ "/missions/msn_1": detailOf({}, { brief: "The brief it works from.", briefPath: "/w/private/nova/missions/msn_1/BRIEF.md" }) });
-  const seen = { order: [] as string[], brief: "", main: [] as string[], side: [] as string[], phone: {} as Record<string, string | undefined> };
+test("from the top: whose it is, then the three parts of its page; Progress has how far it is, what it does now, its checklist and its turns, Details its brief, its folder and what decides it is done", async () => {
+  missionTurns([missionTurn(1, {})], { "/missions/msn_1": detailOf({}, { brief: "The brief it works from.", briefPath: "/w/private/nova/missions/msn_1/BRIEF.md" }) });
+  const seen = { order: [] as string[], tabs: [] as string[], progress: [] as string[], details: [] as string[], away: true };
+  const titled = (root: Element) => [...root.querySelectorAll("h2, h3")].map((head) => head.textContent ?? "");
   await renderPage("/missions/msn_1", async (host) => {
-    await eventually(() => host.querySelector("[data-work]") !== null && buttons(host).includes("Read it whole"), 2_000, "the page");
-    const titled = (root: Element) => [...root.querySelectorAll("h2, h3")].map((head) => head.textContent ?? "");
-    const cardOf = (title: string, root: Element = host) => [...root.querySelectorAll("section")].find((one) => one.querySelector("h2, h3")?.textContent === title);
-    const meters = host.querySelector('[aria-label="Progress and limits"]')!;
-    const brief = cardOf("Brief")!;
-    const work = host.querySelector("[data-work]")!;
-    const before = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    seen.order = [before(meters, brief) ? "meters, then the brief" : "the brief first", before(brief, work) ? "the brief, then the work" : "the work first"];
-    // Across the page: the page's own child, sharing its row with nothing.
-    seen.brief = brief.parentElement === work.parentElement ? "across the page" : "in a row with something";
-    const [main, side] = [...work.children] as [HTMLElement, HTMLElement];
-    seen.main = titled(main).filter((title) => ["Checklist", "Turns", "Done when"].includes(title));
-    const folder = side.querySelector("[data-folder]")!;
-    const done = cardOf("Done when", side)!;
-    const tell = side.querySelector("textarea")!;
-    seen.side = [side.tagName, before(folder, done) ? "its folder, then what decides it" : "what decides it first", before(done, tell) ? "then the box" : "the box first", titled(side).slice(0, 2).join(", ")];
-    // happy-dom lays out nothing, so the classes that order the one column on a phone are what is asserted.
-    const order = (el: Element | null | undefined) => el?.className.split(" ").find((name) => name.startsWith("max-lg:order-"));
-    seen.phone = { checklist: order(cardOf("Checklist", work)), folder: order(folder.closest("section")), done: order(done.closest("[class*='max-lg:order-']")), tell: order(tell.closest("[class*='max-lg:order-']")), turns: order(cardOf("Turns", work)), main: main.className.includes("max-lg:contents") ? "contents" : "a column" };
+    await eventually(() => host.querySelector("ul.timeline") !== null, 2_000, "the page");
+    const at = { head: "main header", tabs: '[role="tablist"]', part: '[role="tabpanel"]:not([hidden])', meters: '#mission-progress [aria-label="Progress and limits"]', now: "#mission-progress [data-now]", list: "#mission-progress [data-checklist]" };
+    const found = Object.entries(at).map(([name, one]) => ({ name, at: host.querySelector(one)! }));
+    seen.order = [...found].sort((one, other) => ((one.at.compareDocumentPosition(other.at) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? -1 : 1)).map((one) => one.name);
+    seen.tabs = [...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent ?? "");
+    seen.progress = titled(host.querySelector("#mission-progress")!);
+    seen.away = host.querySelector("[data-details]") === null;
   });
-  expect(seen.order).toEqual(["meters, then the brief", "the brief, then the work"]);
-  expect(seen.brief).toBe("across the page");
-  expect(seen.main).toEqual(["Checklist", "Turns"]);
-  // Each card of the side column says what it is: the folder was a bare path with no word over it.
-  expect(seen.side).toEqual(["ASIDE", "its folder, then what decides it", "then the box", "Folder, Done when"]);
-  expect(seen.phone).toEqual({ checklist: "max-lg:order-1", folder: "max-lg:order-2", done: "max-lg:order-3", tell: "max-lg:order-4", turns: "max-lg:order-6", main: "contents" });
+  await renderPage("/missions/msn_1?tab=details", async (host) => {
+    await eventually(() => host.querySelector("[data-details]") !== null, 2_000, "Details");
+    const details = host.querySelector("[data-details]")!;
+    seen.details = [...details.querySelectorAll('[aria-label="Progress and limits"], h2, h3')].map((one) => one.getAttribute("aria-label") ?? one.textContent ?? "");
+  });
+  expect(seen.order).toEqual(["head", "tabs", "part", "meters", "now", "list"]);
+  expect(seen.tabs).toEqual(["Progress", "Follow-up", "Details"]);
+  expect(seen.progress).toEqual(["Checklist", "Turns"]);
+  expect(seen.details).toEqual(["Brief", "Folder", "Done when"]);
+  expect(seen.away).toBe(true);
 });
 
 /** The page's answer for msn_1 with the mission changed — a state the fixture's install does not hold. */
@@ -418,27 +396,27 @@ function detailOf(mission: Record<string, unknown>, extra: Record<string, unknow
 }
 
 test("a draft (0.8.11): its brief shown, and changed before it starts — only what changed is sent", async () => {
-  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, checks: ["test -s RFC.md"], reviewOn: true, accept: false }, { brief: "## What to read\nThe owner's answers, first." }) });
+  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, checks: ["test -s RFC.md"], reviewOn: true }, { brief: "## What to read\nThe owner's answers, first." }) });
   let sent: { path: string; body: unknown }[] = [];
   let shown = "";
   let toast = "";
   let there: boolean[] = [];
   let limits = { hours: "", turns: "", tokens: "" };
+  let before: unknown[] = [];
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
-    // Nothing of a draft has run: no meters, no checklist, no turns, no box to tell it something, and no "Needs you".
+    // Nothing of a draft has run: no meters, no tabs, no box to tell it something, and no "Needs you".
     // As yes or no, not the elements themselves: a failure that prints a whole page's nodes never ends.
-    there = ['[aria-label="Progress and limits"]', "[data-work]", '[role="status"].alert'].map((what) => host.querySelector(what) !== null);
-    // The brief folded until opened, then read in place.
-    openBrief(host);
-    await eventually(() => host.textContent?.includes("The owner's answers, first.") === true, 2_000, "the brief, opened");
+    there = ['[aria-label="Progress and limits"]', '[role="tablist"]', "[data-tell]", '[data-stands="waits"]'].map((what) => host.querySelector(what) !== null);
+    // The brief and what decides it is done are open: they are read before the start.
+    await eventually(() => host.textContent?.includes("The owner's answers, first.") === true, 2_000, "the brief, open");
     shown = host.textContent ?? "";
+    // What will be asked of it and what it is held to, both before the form is opened.
+    before = [shown.includes("1 check passes, then a reviewer signs it off."), host.querySelector("[data-done-when]")?.textContent?.includes("test -s RFC.md"), [...host.querySelectorAll("[data-limits] > div")].map((one) => `${one.querySelector("dd")?.textContent} ${one.querySelector("dt")?.textContent}`)];
     press(host, "Change the draft");
     await eventually(() => buttons(host).includes("Save the draft"), 2_000, "the form");
     const checks = [...host.querySelectorAll("textarea")].find((area) => area.value === "test -s RFC.md") as HTMLTextAreaElement;
     type(checks, "test -s RFC.md\nbun run check-paths");
-    const accept = [...host.querySelectorAll("label")].find((label) => label.textContent?.includes("I accept the result"))!.querySelector("input") as HTMLInputElement;
-    accept.click();
     // Its own limits, the three of them: tokens typed in millions, as the Limits card takes them.
     const limit = (label: string) => [...host.querySelectorAll("label")].find((one) => one.querySelector("span")?.textContent === label)!.querySelector("input") as HTMLInputElement;
     limits = { hours: limit("Hours").value, turns: limit("Turns").value, tokens: limit("Tokens").value };
@@ -458,8 +436,9 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
     record.restore();
     sent = record.posts;
   });
-  expect(shown).toContain("Nothing has run. Change it here, then start it, or delete it.");
-  expect(there).toEqual([false, false, false]);
+  expect(shown).toContain("Nothing has run yet. Read it, change what you want, then start it.");
+  expect(before).toEqual([true, true, ["8h of work", "50 turns", "50M tokens"]]);
+  expect(there).toEqual([false, false, false, false]);
   expect(shown).toContain("drafted");
   // Its badge says Draft, as its card on the board does: a draft is no call on the reader.
   expect(shown).toContain("Draft");
@@ -471,17 +450,30 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
   const kept = (WIRE["/missions/msn_1"] as { mission: { limits: { hours: number; turns: number; tokens: number } } }).mission.limits;
   expect(limits).toEqual({ hours: String(kept.hours), turns: String(kept.turns), tokens: String(kept.tokens / 1_000_000) });
   expect(shown).not.toContain("Where this mission stops to ask you");
-  expect(sent).toEqual([{ path: "/missions/msn_1/edit", body: { checks: ["test -s RFC.md", "bun run check-paths"], accept: true, limits: { hours: 24, tokens: 400_000_000 } } }]);
+  expect(sent).toEqual([{ path: "/missions/msn_1/edit", body: { checks: ["test -s RFC.md", "bun run check-paths"], limits: { hours: 24, tokens: 400_000_000 } } }]);
   // The page's words (0.8.23): neither the chat's list, a path in it, nor the server's error.
   expect(toast).toContain("Saved, but its brief could not be written, so it has none for now.");
   expect(toast).not.toContain("/srv/work/rfc");
+});
+
+test("a draft that would wait its turn says so before it is started, and behind what; one that would not says nothing of it", async () => {
+  const draft = { status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null };
+  const said: (string | null)[] = [];
+  for (const extra of [{ behind: 'Nouva works on one mission at a time and is on "Tidy the notes"' }, {}]) {
+    answer({ "/missions/msn_1": detailOf(draft, extra) });
+    await renderPage("/missions/msn_1", async (host) => {
+      await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
+      said.push(host.querySelector("[data-behind]")?.textContent ?? null);
+    });
+  }
+  expect(said).toEqual(['Started now, it waits its turn: Nouva works on one mission at a time and is on "Tidy the notes". It then starts by itself.', null]);
 });
 
 test("a mission at work has no draft form, and its brief is still shown — folded until opened, its file there all along", async () => {
   answer({ "/missions/msn_1": detailOf({}, { brief: "The brief it works from.", briefPath: "/w/private/nova/missions/msn_1/BRIEF.md" }) });
   let folded = "";
   let page = "";
-  await renderPage("/missions/msn_1", async (host) => {
+  await renderPage("/missions/msn_1?tab=details", async (host) => {
     await eventually(() => buttons(host).includes("Read it whole"), 2_000, "the brief's card");
     folded = host.textContent ?? "";
     openBrief(host);
@@ -494,16 +486,23 @@ test("a mission at work has no draft form, and its brief is still shown — fold
 });
 
 test("a mission's page: four meters against its limits, the checklist with each step's note, how it is judged done — and only Stop while it works", async () => {
-  const seen: { html?: string; buttons?: string[] } = {};
+  const seen: { html?: string; buttons?: string[]; checklist?: string; meters?: (string | null)[] } = {};
   await renderPage("/missions/msn_1", async (host) => {
-    await eventually(() => host.textContent?.includes("Checklist") === true, 2_000, "the page");
+    await eventually(() => host.querySelector("[data-checklist]") !== null, 2_000, "the checklist");
+    seen.checklist = host.querySelector("[data-checklist]")!.textContent ?? "";
+    seen.meters = [...host.querySelectorAll('[aria-label="Progress and limits"] > div')].map((meter) => meter.textContent);
+  });
+  expect(seen.meters).toEqual(["Checklist1 of 3", expect.stringMatching(/^Turns0 of 50/), "Hours0m of 8h", "Tokens0 of 50M"]);
+  expect(seen.checklist).toContain("du in sizes.txt — build/ is 41 GB");
+  await renderPage("/missions/msn_1?tab=details", async (host) => {
+    await eventually(() => doneWhen(host) !== undefined, 2_000, "Details");
     // How it is judged done is folded to its one line until opened.
-    [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((button) => button.textContent?.startsWith("Done when"))!.click();
+    doneWhen(host)!.click();
     await eventually(() => host.querySelector("[data-done-when]") !== null, 2_000, "what decides it is done, opened");
     seen.html = host.innerHTML;
     seen.buttons = buttons(host);
   });
-  for (const words of ["1 of 3", "0 of 50", "0m of 8h", "0 of 50M", "du in sizes.txt — build/ is 41 GB", "test -s report.md", "/srv/nouride/workspace/shared/report"]) {
+  for (const words of ["test -s report.md", "/srv/nouride/workspace/shared/report"]) {
     expect(seen.html).toContain(words);
   }
   expect(seen.buttons).toContain("Stop");
@@ -632,24 +631,37 @@ function doneWhen(host: HTMLElement): HTMLButtonElement | undefined {
 test("what decides it is done is one line until opened, and open by itself once a check has failed", async () => {
   // Ten commands open at the top of the page pushed the result down it (live).
   const checks = Array.from({ length: 10 }, (_, at) => `test -s part-${at}.md`);
-  answer({ "/missions/msn_1": detailOf({ checks, accept: true, lastCheck: null }, { brief: "The brief it works from." }) });
+  const page = "/missions/msn_1?tab=details";
+  answer({ "/missions/msn_1": detailOf({ checks, reviewOn: true, lastCheck: null }, { brief: "The brief it works from." }) });
   const seen = { folded: [] as unknown[], opened: [] as unknown[], failed: [] as unknown[] };
   const state = (host: HTMLElement) => [doneWhen(host)?.getAttribute("aria-expanded"), host.querySelector("[data-done-when]") !== null, host.textContent?.includes("test -s part-9.md") === true];
-  await renderPage("/missions/msn_1", async (host) => {
+  await renderPage(page, async (host) => {
     await eventually(() => doneWhen(host) !== undefined, 2_000, "the card");
-    seen.folded = [...state(host), doneWhen(host)!.textContent?.includes("10 checks pass, then you accept.") === true];
+    seen.folded = [...state(host), doneWhen(host)!.textContent?.includes("10 checks pass, then a reviewer signs it off.") === true];
     doneWhen(host)!.click();
     await eventually(() => host.querySelector("[data-done-when]") !== null, 2_000, "opened");
     seen.opened = state(host);
   });
   answer({ "/missions/msn_1": detailOf({ checks, lastCheck: "part-3.md is empty" }) });
-  await renderPage("/missions/msn_1", async (host) => {
+  await renderPage(page, async (host) => {
     await eventually(() => doneWhen(host) !== undefined, 2_000, "the card");
     seen.failed = [...state(host), host.textContent?.includes("part-3.md is empty") === true];
   });
   expect(seen.folded).toEqual(["false", false, false, true]);
   expect(seen.opened).toEqual(["true", true, true]);
   expect(seen.failed).toEqual(["true", true, true, true]);
+});
+
+test("a result its reviewer refused says the reviewer's words, as words: a mission with no checks read \"Last check failed\"", async () => {
+  // Live: sent back for a phrase said twice, under "LAST CHECK FAILED" and in the letters a terminal prints.
+  answer({ "/missions/msn_1": detailOf({ checks: [], reviewOn: true, lastCheck: "Reviewer: It says the same thing twice." }) });
+  const seen: unknown[] = [];
+  await renderPage("/missions/msn_1?tab=details", async (host) => {
+    await eventually(() => host.querySelector("[data-refused-last]") !== null, 2_000, "what refused it");
+    const card = host.querySelector("[data-refused-last]")!;
+    seen.push(card.getAttribute("data-refused-last"), [...card.children].map((one) => `${one.tagName} ${one.textContent}`), host.textContent?.includes("Last check failed"));
+  });
+  expect(seen).toEqual(["reviewer", ["P Why the reviewer sent it back", "P It says the same thing twice."], false]);
 });
 
 /** The Brief card's header, which opens and closes it. */
@@ -783,7 +795,7 @@ test("one still working has no Delete — Stop comes first", async () => {
 });
 
 test("a draft's name is changed in its form: only the name is sent, and no more than a name holds can be typed", async () => {
-  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, title: "The RFC", checks: [], reviewOn: true, accept: false }) });
+  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, title: "The RFC", checks: [], reviewOn: true }) });
   let sent: { path: string; body: unknown }[] = [];
   let most = "";
   await renderPage("/missions/msn_1", async (host) => {
@@ -816,7 +828,7 @@ test("it says the model it works on under its goal, and nothing where the server
     return seen.line;
   };
   answer({ "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, worksOn: { model: "strong-model", stronger: true } } } } });
-  expect(await read()).toBe(`Works on strong-model, ${String(shown.mission.agentId)}'s stronger model. A stronger model costs more.`);
+  expect(await read()).toBe(`Works on strong-model, Nouva's stronger model. A stronger model costs more.`);
 
   answer({ "/missions/msn_1": { status: 200, body: shown } });
   expect(await read()).toBeNull();
@@ -830,7 +842,7 @@ test("one whose first failed says so, offers Start it anyway and Stop alone, and
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Start it anyway"), 2_000, "Start it anyway");
     page.offered = buttons(host).filter((label) => ["Pause", "Resume", "Stop", "Accept as it is", "Continue", "Start it anyway", "Answer"].includes(label));
-    page.said = host.querySelector('[role="status"].alert')?.textContent ?? "";
+    page.said = host.querySelector('[data-stands="waits"]')?.textContent ?? "";
     page.line = host.querySelector("[data-after]")?.textContent ?? "";
     page.link = host.querySelector("[data-after] a")?.getAttribute("href") ?? "";
     const record = recordPosts();

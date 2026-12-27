@@ -80,7 +80,8 @@ itself, in your language, from the conversation so far and the work it has in pr
 briefly, within a minute. From there it does nothing: no tools, nothing run or changed. Ask it to do something and it
 says, in its own words, that this is better asked in the chat itself, where it can. The answer starts with `btw:` and
 is kept out of the conversation: the work goes on as it was, and the next message is answered as if it was never asked.
-The dashboard shows it beside the turn. One at a time per chat.
+The dashboard shows it beside the turn. One at a time per chat. Send it as a reply to a message and the question is
+about that message (0.8.73): `/btw what does this mean?`
 
 Send a picture or a file with `/btw ...` as its caption and the question is about that file too. The agent has no
 tools there, so Nouride reads the file for it first, inside the same minute. A picture is shown to the agent beside
@@ -96,6 +97,9 @@ added to the conversation's files, and the next message is answered as if it was
 A conversation is stored per agent per chat. `/new` starts a fresh one, the agent stops seeing the
 earlier messages. Nothing starts one for you unless you set `[rollover] mode` to `daily` or `idle`;
 it is off by default.
+
+Sent while the agent is still working, `/new` does not stop the work: the answer still comes, and is the
+first thing in the fresh conversation.
 
 What survives `/new`:
 
@@ -173,8 +177,9 @@ approval's own message). A "yes" typed as a message does not answer it.
   way; after that, a message waits for the turn to finish, and you are told so once:
   `⏳ Nouva is still working on "…": this message waits for it, and is answered next.`
 - **A turn already writing its final answer** has no next step. Your message is not lost: it starts
-  the next turn the moment this one ends. If the daemon goes down first, the restart answers it; after
-  `/stop`, it is treated like any message to a paused agent.
+  the next turn the moment this one ends, before a file or anything else you sent after it. If the
+  daemon goes down first, the restart answers it; after `/stop`, it is treated like any message to a
+  paused agent.
 - **Only words are read this way.** A file or a picture waits for the turn, and a slash command is
   answered at once, as always.
 - **An agent answered by Claude Code or Codex** (from 0.8.10) is handed your message in the prompt it is
@@ -217,10 +222,8 @@ The room is told once:
 
 > `⏳ Nox is still working on "deploy the shop" (4m so far): this message waits for it, and is answered next.`
 
-When the turn ends, the busy agent takes the hand-over as its next turn. A second hand-over from the
-same agent meanwhile joins the first, so both are done in one turn. One that has waited longer than a
-message may wait in the queue (`queue_timeout_ms`, an hour by default) is left, and the agent it was
-for says so in the room.
+When the turn ends, the busy agent takes the hand-over as its next turn, however long it waited. A second
+hand-over from the same agent meanwhile joins the first, so both are done in one turn.
 
 ## When an agent asks you to pick
 
@@ -302,6 +305,36 @@ Keeping a value under a name is an admin's, as `/daemon-restart` is. The [secret
 platform still has the message as you sent it: delete it there if that matters to you; Nouride's copy
 never had it.
 
+## How long a reply may take
+
+As long as the work takes (0.8.73). A turn goes on while it takes steps: what the agent writes, each command or
+tool it runs and what came back, and the steps of a helper or another agent it is waiting for. It is the same
+for an agent on a model and for one [on a coding CLI](/en/docs/manual/external-agents/#how-it-runs).
+
+What stops it is silence: an hour without a step by default, which is also the most it may be set to
+(`[llm.limits] max_turn_duration_ms`, or **Turn budget** on the agent's Settings). `/stop`, or Stop on the
+dashboard, ends it at once. Before 0.8.73 a turn was cut an hour after it began, at work or not.
+
+A turn stopped for its silence says so, and goes on by itself with what it had done:
+
+> ⚠️ I was stopped after 1 hour without a step. What I did so far is kept, and I'm carrying on now. If I
+> don't, say "continue".
+
+The agent is told which command hung, so it can give it a time limit or run it in the background. It goes on by
+itself once. Stopped a second time, it leaves the work to you: the line says it is kept, with a **Continue**
+button on Telegram and Discord, in a one-to-one chat too. It leaves it to you the first time if what was cut off
+is a command it asks about before running, such as a delete: check what that did, then say "continue".
+
+In a group, or a room on the dashboard, the line says to tag the agent with "continue" instead: a message there
+that tags nobody is another agent's to answer, or nobody's. Replying to the line works too.
+
+A coding CLI that stops in the middle of its turn is taken up the same way. A scheduled run is not: it is
+[recorded as failed](/en/docs/manual/schedule/#guardrails) and its schedule runs it again. And what you stopped
+yourself never goes on by itself, also where the agent had just said that it would.
+
+An agent on a model also has a number of steps: 250 round trips of its tools in one reply by default (**Tool
+budget**), after which it says how far it got.
+
 ## When the daemon restarts mid-turn
 
 Every step of a turn is saved as it happens: your message, each reply from the model, each tool
@@ -317,8 +350,14 @@ tool that was cut off is marked as such, so the agent checks what it did before 
 that changes something. If the turn was cut off before it did anything, the agent says so and
 answers your message once the daemon is back.
 
-It carries on once. A turn that was itself carrying on after a restart is not taken up again, so a
-turn that crashes the daemon cannot loop, and a scheduled run is not taken up at all.
+Cut off in the middle of a command it asks about before running, such as a delete or a send, it does
+not carry on by itself (0.8.73), however soon the daemon is back: that done twice is worse than
+waiting. The line names the command and leaves the work to you. Check what it did, then say
+"continue" if the rest should go on.
+
+It carries on once. A turn that was itself carrying on is not taken up again, so a turn that crashes
+the daemon cannot loop: it says the work is kept, with a **Continue** button. A scheduled run is not
+taken up at all.
 
 Back after longer than 15 minutes, nothing runs by itself: a command run an hour late may no longer
 be what you want. The agent asks you instead, once, in the chat the work was in:
@@ -328,7 +367,7 @@ be what you want. The agent asks you instead, once, in the chat the work was in:
 
 Say "continue" and it picks the work up from what it kept. On Telegram and Discord the question has
 a **Continue** button that does the same; in a group, the person who asked for the work or an admin
-presses it. After a power cut or a crash nothing could be said at the time, so that question comes
+presses it, and the words say to tag the agent. After a power cut or a crash nothing could be said at the time, so that question comes
 with the list of what was done and what was cut off. It is not asked if you have written in that
 chat since, if the work was a scheduled run, or if it was cut off more than two days ago. To stop
 the work for good, use `/stop`, not a restart.
@@ -385,8 +424,8 @@ It belongs to the group, not to one bot: with several of our bots in the group, 
 same setting, and the command is answered once. Changing it is an admin's, as for `/daemon-restart`;
 anyone else is told so and nothing changes. In a DM it does nothing: a DM always gets an answer. The
 same choice is on the dashboard's **Groups** page, one list per group, and what either says the other
-shows. A room made in the dashboard has it in its header too (0.8.39): **Who answers with no tag**, for an
-admin, among the room's own agents.
+shows. A room made in the dashboard has it in its **Room settings** too: **Who answers a message with no
+tag**, for an admin, among the room's own agents.
 
 `/mention@NovelistBot`, the way Telegram's command menu writes a command for one bot, is answered by
 that bot: it says who answers here now, and how to give the group to it.
@@ -500,15 +539,17 @@ Up to 12,000 characters, the newest kept first. Only the asks of the agent askin
 another agent's are not handed, and `/new` takes them with the conversation. What was asked and answered is
 kept in the chat's memory in the asked agent's name, found from the next day as the rest of the chat is.
 
-**When handed-over work fails.** If the agent that took the work fails or runs out of time, the line
-it leaves carries **Continue** and **Hand to** for up to three other agents of the room (0.8.33).
+**When handed-over work fails.** If the agent that took the work fails, or is stopped for its silence a
+second time, the line it leaves carries **Continue** and **Hand to** for up to three other agents of the
+room (0.8.33).
 Continue has the same agent take it up again. Hand to gives another agent what the first was asked.
 Anyone who may talk to that agent in the room can press, once, and the line then says who chose what.
-Without buttons the line says the same in words: say "continue", or tag another agent.
+Without buttons the line says the same in words: tag it with "continue", or tag another agent.
 
 **When your own request fails in a room.** If the agent had already done part of the work, the line it leaves
 says so and carries **Continue** (from 0.8.35), so you do not have to tag it again. You, or an admin, can press
-it, once. In a one-to-one chat there is no button: saying "continue" is as short.
+it, once. In a one-to-one chat saying "continue" is as short, so the button is there only under work that had
+already gone on by itself once, or that was cut off in a command the agent asks about (0.8.73).
 
 **In a one-to-one chat this is not how it works, and it cannot be.** Each bot has its own private
 conversation with you, so a tag written in a DM reaches nobody, the other agent's bot never sees the

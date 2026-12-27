@@ -96,9 +96,10 @@ describe("a turn, written down as it runs", () => {
 
   test("swept with the turns, on their retention", () => {
     const id = turns.begin({ sessionId: SESSION, ...WHERE, prompt: "old" });
-    clock += 40 * 24 * 60 * 60_000;
+    // Past the record's own clock, which is the machine's.
+    clock = Date.now() + 40 * 24 * 60 * 60_000;
     turns.step(id, "note", "recent");
-    turns.sweep(30, clock);
+    turns.sweep(30, [], clock);
     expect(kinds(events.list({}))).toEqual(["note"]);
   });
 });
@@ -309,9 +310,9 @@ describe("the cursor only moves forward", () => {
     const id = turns.begin({ sessionId: SESSION, ...WHERE, prompt: "old" });
     turns.step(id, "note", "old too");
     const highest = events.latest();
-    clock += 60_000;
-    events.sweep(clock);
-    expect(events.list({ turnId: id })).toEqual([]);
+    clock = Date.now() + 2 * 24 * 60 * 60_000;
+    turns.sweep(1, [], clock);
+    expect(events.list({})).toEqual([]);
     expect(events.append({ kind: "note", turnId: id, data: { step: 9, text: "new" } })).toBeGreaterThan(highest);
   });
 });

@@ -56,5 +56,8 @@ export const CODING_CLIS_ASK: PageAsk = {
   message: "Tell me about coding CLIs here: what one is, what an agent that works inside one is good for, and what I would need to start using one on this server.",
 };
 
+/** On a mission's page, to its own agent, who is told how the mission stands with the message: which one it is stands in the words too. */
+export const missionAsk = (name: string): string => `About the mission "${name}": …`;
+
 /** The same on one automation's page: the request names the automation, so the agent knows which one is meant. */
 export const automationAsk = (name: string): PageAsk => ({ task: "to change it", message: `Change my automation "${name}": …` });

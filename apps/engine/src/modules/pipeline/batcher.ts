@@ -5,14 +5,20 @@
  * answer to one act — the model answers the first picture before it has seen the rest. Text with no
  * attachment is never held: waiting on it would add latency to every ordinary message to fix a case
  * that only arises with media.
+ *
+ * What is said right after a picture is about it, and is folded in. An edit is not, nor is a command (`joins`): either is
+ * a message of its own, and what the burst held goes before it.
  */
 
 import { contained, createLogger, type MessageEnvelope } from "@nouride/shared";
+import { commandAddressed, type HookRegistry } from "@/modules/hooks/registry.ts";
 import { BATCH_WINDOW_MS } from "./deps.ts";
 import { isEdit } from "./edit-rules.ts";
 import { mergeEnvelopes } from "./messages.ts";
 
 const log = createLogger("pipeline.batcher");
+
+const hasFiles = (envelope: MessageEnvelope): boolean => (envelope.attachments?.length ?? 0) > 0;
 
 export class Batcher {
   private readonly buffers = new Map<
@@ -22,22 +28,21 @@ export class Batcher {
 
   /** `push` is the queue's, handed in rather than held: a batcher that could reach the queue's other
    * methods could drain it. */
-  constructor(private readonly push: (envelope: MessageEnvelope) => void) {}
+  constructor(
+    private readonly push: (envelope: MessageEnvelope) => void,
+    private readonly commands: Pick<HookRegistry, "has" | "readsFiles">,
+  ) {}
 
   accept(envelope: MessageEnvelope): void {
     const batchKey = `${envelope.gatewayId}:${envelope.chatId}:${envelope.senderId}`;
-    const existing = this.buffers.get(batchKey);
-    const hasMedia = Boolean(envelope.attachments && envelope.attachments.length > 0);
+    const held = this.buffers.get(batchKey)?.envelope;
 
     // An edit is never folded into a burst: it is about another message, and in a merge it would read as one more thing
     // said. What the burst held goes first, in the order it was sent.
-    if (isEdit(envelope)) {
-      if (existing) this.release(batchKey);
-      this.push(envelope);
-      return;
-    }
+    if (held && (isEdit(envelope) || !this.joins(held, envelope))) this.release(batchKey);
 
-    if (!existing && !hasMedia) {
+    const existing = this.buffers.get(batchKey);
+    if (isEdit(envelope) || (!existing && !hasFiles(envelope))) {
       this.push(envelope);
       return;
     }
@@ -49,6 +54,26 @@ export class Batcher {
     } else {
       this.buffers.set(batchKey, { envelope, timer: this.window(batchKey) });
     }
+  }
+
+  /**
+   * Whether `next` is one message with `before`, sent just ahead of it by the same person: here, and of what a restart
+   * left waiting (`inbox-desk.ts`). A command is not: it is run, where the rest is read. Folded in, it was one more line
+   * for the agent after a picture's words, and after a picture with none it took that picture to where nobody looked.
+   *
+   * Such a picture does go with a command that reads files (`/btw`, `/mission <goal>`), typed or the caption of its album.
+   */
+  joins(before: MessageEnvelope, next: MessageEnvelope): boolean {
+    // What is said after a typed command is no more of its words. The same one sent again is run once.
+    if (this.commandOf(before) && !hasFiles(before)) return before.text.trim() === next.text.trim();
+    const command = this.commandOf(next);
+    if (!command) return true;
+    return before.text.trim() === "" && this.commands.readsFiles(command.command, command.args);
+  }
+
+  private commandOf(envelope: MessageEnvelope): ReturnType<typeof commandAddressed> {
+    const written = commandAddressed(envelope.text);
+    return written && this.commands.has(written.command) ? written : null;
   }
 
   /** Push everything held, now. Called before `idle()` and `drain()` so a held burst cannot be

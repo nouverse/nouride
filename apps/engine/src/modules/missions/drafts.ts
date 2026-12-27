@@ -10,7 +10,7 @@ import { hoursLimit, missionLimitRefusal, plural, titleFromGoal, type MissionsSe
 import { afterRefusal } from "./decide.ts";
 import { GAP } from "./notices.ts";
 import { millions, shortId } from "./page.ts";
-import { briefFilesOf, briefRefusal, LIMIT_KEYS, startRefusal, titleRefusal, type StartRequest } from "./start.ts";
+import { briefFilesOf, briefRefusal, gistOf, LIMIT_KEYS, startRefusal, titleRefusal, type CheckJudges, type StartRequest } from "./start.ts";
 import type { MissionsPort } from "./missions.store.ts";
 import type { Mission } from "./types.ts";
 import { ownFolderOf } from "./worktree.ts";
@@ -44,10 +44,9 @@ export function briefPath(privateDir: string, missionId: string): string {
   return `${ownFolderOf(privateDir, missionId)}/${BRIEF_FILE}`;
 }
 
-/** Who signs its result off, as the person reads it: the reviewer, they themselves, or its checks alone. */
-export function signedOffBy(mission: Pick<Mission, "checks" | "reviewOn" | "accept" | "jobId">): string {
-  const person = mission.accept || (mission.checks.length === 0 && mission.jobId === null);
-  return [mission.reviewOn ? "the reviewer" : "", person ? "you" : ""].filter(Boolean).join(", then ") || "its checks";
+/** Who signs its result off, as the person reads it: the reviewer, or its checks alone. */
+export function signedOffBy(mission: Pick<Mission, "reviewOn">): string {
+  return mission.reviewOn ? "the reviewer" : "its checks";
 }
 
 /** The settings a draft's own limits are read against. */
@@ -75,7 +74,7 @@ export function ownLimits(mission: Pick<Mission, "limits">, settings: LimitSetti
  * words. A person who wanted two drafts to follow the mission at work left them unstarted, since nothing said that
  * a start then is a place in the queue and not a second mission at once.
  */
-export function draftNotice(mission: Pick<Mission, "id" | "title" | "goal" | "agentId" | "byAgent" | "checks" | "reviewOn" | "accept" | "jobId">, brief: boolean, changed: readonly string[] = [], behind: string | null = null, limits: string | null = null): string {
+export function draftNotice(mission: Pick<Mission, "id" | "title" | "goal" | "agentId" | "byAgent" | "checks" | "reviewOn">, brief: boolean, changed: readonly string[] = [], behind: string | null = null, limits: string | null = null): string {
   const id = shortId(mission.id);
   const who = mission.byAgent && mission.byAgent !== mission.agentId ? `${mission.agentId}, drafted by ${mission.byAgent}` : mission.agentId;
   const checks = mission.checks.length === 0 ? "no checks" : `${mission.checks.length} ${plural(mission.checks.length, "check")}`;
@@ -113,7 +112,6 @@ export interface DraftChange {
   checks?: readonly string[];
   /** Criteria in words; false for no reviewer; true for the reviewer on the goal. */
   review?: string | boolean;
-  accept?: boolean;
   /** A folder to work in, or null for the mission's own. */
   workdir?: string | null;
   branch?: string | null;
@@ -122,6 +120,8 @@ export interface DraftChange {
   after?: string | null;
   /** `BRIEF.md`'s new text, written whole. */
   brief?: string;
+  /** What the work is, for its person (`Mission.gist`). Left out beside a new goal, there is none: the last was of the old one. */
+  gist?: string;
 }
 
 /** Who changes it: an agent's words are working text, held to English as its start is; a person's are theirs. */
@@ -142,8 +142,7 @@ export function changedDraft(
     store: Pick<MissionsPort, "get">;
     now: number;
     ownFolder: string;
-    checkRefusal?: (request: Pick<StartRequest, "agentId" | "workdir">, command: string) => string | null;
-    checkProse?: (request: Pick<StartRequest, "agentId">, command: string) => string | null;
+    judges: CheckJudges;
   },
 ): { mission: Mission; changed: string[] } | { refused: string } {
   if (!isDraft(mission)) return { refused: `Mission ${shortId(mission.id)} has started; a running mission's goal and checks stay as they are. Tell it something instead.` };
@@ -158,7 +157,13 @@ export function changedDraft(
   }
   if (change.goal !== undefined && change.goal.trim() !== mission.goal) {
     next.goal = change.goal.trim();
+    next.gist = null;
     changed.push("goal");
+  }
+  if (change.gist !== undefined && gistOf(change.gist) !== next.gist) {
+    next.gist = gistOf(change.gist);
+    // Beside a new goal or a new brief it is that change said to its person, not one of its own.
+    if (!changed.includes("goal") && change.brief === undefined) changed.push("its summary");
   }
   if (change.checks !== undefined) {
     const checks = change.checks.map((check) => (typeof check === "string" ? check.trim() : check)).filter(Boolean);
@@ -175,10 +180,6 @@ export function changedDraft(
       next.review = on ? (typeof change.review === "string" ? criteria : mission.review) : null;
       changed.push(on ? "the reviewer's criteria" : "no reviewer");
     }
-  }
-  if (change.accept !== undefined && change.accept !== mission.accept) {
-    next.accept = change.accept;
-    changed.push(change.accept ? "you accept it" : "no accept of yours");
   }
   if (change.workdir !== undefined) {
     const workdir = change.workdir?.trim() || deps.ownFolder;
@@ -233,8 +234,7 @@ export function changedDraft(
     exists: deps.exists,
     store: { get: (id) => deps.store.get(id), startedByAgentSince: () => 0 },
     now: deps.now,
-    ...(deps.checkRefusal ? { checkRefusal: deps.checkRefusal } : {}),
-    ...(deps.checkProse ? { checkProse: deps.checkProse } : {}),
+    judges: deps.judges,
   });
   if (refused) return { refused };
   next.updatedAt = deps.now;

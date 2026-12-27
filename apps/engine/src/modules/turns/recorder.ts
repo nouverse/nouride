@@ -178,6 +178,11 @@ export class TurnRecorder {
     }
   }
 
+  /** What has been written of the reply so far: all a turn said, where it ends with no result to read it from. */
+  get said(): string {
+    return this.text;
+  }
+
   /** A text delta from the provider. Accumulated here, written when it is worth a write. */
   delta(delta: string): void {
     this.text += delta;

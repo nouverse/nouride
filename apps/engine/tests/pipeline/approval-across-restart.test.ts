@@ -9,11 +9,12 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { SqliteDb } from "@nouride/runtime";
-import type { Tool } from "@nouride/shared";
+import type { ApprovalRequest, Tool } from "@nouride/shared";
 import { askKeptApprovals, lapsedNotice } from "@/boot/approvals-kept.ts";
 import { resumeAfterBoot } from "@/boot/durable.ts";
 import { stopTurns } from "@/boot/interrupted.ts";
 import { Notifier, approvalPrompt } from "@/commons/notify.ts";
+import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { envelope, eventually, type FakeGateway, type scriptedOpenAI } from "../helpers.ts";
 import { pipelineBench, type Bench, type RebootOptions } from "../pipeline-bench.ts";
@@ -71,6 +72,19 @@ async function boot(previous: Bench | null, turns: Parameters<typeof scriptedOpe
 const prompts = (gateway: FakeGateway) => gateway.sent.filter((msg) => msg.text.includes("is waiting on you") || msg.text.includes("still waiting on you"));
 const rows = (db: SqliteDb) => db.prepare<{ id: string; status: string }>("SELECT id, status FROM approvals").all();
 
+test("a question that could not be kept is said to be gone where it was asked: in another agent's chat, on that chat's connection", async () => {
+  const told: unknown[] = [];
+  const request = { id: "apr_1", agentId: "nova", gateway: "telegram:claude", chatId: "8142", tool: "exec", params: {}, askedBy: "claude", status: "expired", requestedAt: 0, timeoutMs: 1 } as unknown as ApprovalRequest;
+  askKeptApprovals({
+    approvals: { showKept: () => 0 },
+    kept: [],
+    lapsed: [request, { ...request, id: "apr_2", askedBy: undefined } as unknown as ApprovalRequest],
+    notifier: { toChat: async (target) => (told.push(target), true) },
+    voice: (agentId, gatewayId, _chatId, askedBy) => (askedBy ? gatewayId : `telegram:${agentId}`),
+  });
+  expect(told).toEqual([{ gatewayId: "telegram:claude", chatId: "8142" }, { gatewayId: "telegram:nova", chatId: "8142" }]);
+});
+
 describe("an approval across a restart", () => {
   test("is asked again after it, and the turn taken up waits on it: one answer, and the call runs once", async () => {
     const runs = { count: 0 };
@@ -110,6 +124,7 @@ describe("an approval across a restart", () => {
     // The turn taken up was told its question is still open, makes the same call, and waits on that question.
     await eventually(() => second.requests.length === 1, 3_000);
     expect(JSON.stringify(second.requests[0])).toContain("is still open, and has been put in front of them again");
+    expect(JSON.stringify(second.requests[0])).toContain("make that same call again, every argument the same");
     // Parked on it: a `waiting` step of its own names the kept question — and nothing has run, nor been asked a second
     // time. The first process's step named it too, so only what this one wrote counts.
     const waitsOnKept = () => second.bench.events.list({ since: resumedFrom, limit: 1_000 }).some((row) => row.kind === "waiting" && row.data.approvalId === kept[0]!.id);
@@ -124,6 +139,100 @@ describe("an approval across a restart", () => {
     expect(rows(first.db).map((row) => row.status)).toEqual(["approved"]);
     // One question in the chat after the restart, however it was answered.
     expect(prompts(second.gateway)).toHaveLength(1);
+  });
+
+  test.each([
+    ["deny", "has been refused since. Do not make that call again", 0],
+    ["allow-once", "has been approved since. Where its result is in the conversation above, it ran", 1],
+  ] as const)("answered (%s) in the turn of a message that waited: the turn taken up after it is told so, and asks nobody again", async (decision, told, ran) => {
+    const runs = { count: 0 };
+    const call = (id: string) => ({ toolCalls: [{ id, name: "probe", args: { target: "db" } }] });
+    const first = await boot(null, [call("c1")], runs);
+    const message = (id: string, text: string) => envelope({ id, chatType: "dm", chatId: "chat-1", text, timestamp: Date.now() });
+    first.gateway.receive(message("m1", "probe the db"));
+    await eventually(() => prompts(first.gateway).length === 1, 3_000);
+    await stopTurns({ pipeline: first.pipeline, pauseMs: 30, abortMs: 2_000 });
+    first.approvals.shutDown();
+
+    // The message that waited is answered first, and its turn makes the call the restart cut off.
+    const second = await boot(first.bench, [call("c2"), { text: "Bananas." }, { text: "Left as you said." }], runs);
+    const { kept } = second.approvals.carryOver();
+    askKeptApprovals({ approvals: second.approvals, kept, lapsed: [], notifier: second.notifier, voice: (_agent, gatewayId) => gatewayId });
+    second.gateway.receive(message("m2", "and then say bananas"));
+    await resumeAfterBoot({ recovered: [], orphaned: [], stores: second.durable, startedAt: Date.now(), pipeline: second.pipeline, turns: second.turns, notifier: second.notifier, chatEvents: { record: () => null }, keptFor: (turn) => second.approvals.keptFor(turn) });
+    await eventually(() => second.bench.events.list({ since: 0, limit: 1_000 }).filter((row) => row.kind === "waiting" && row.data.approvalId === kept[0]!.id).length === 2, 3_000, "its call waiting on the kept question");
+
+    expect(second.approvals.resolve(kept[0]!.id, decision, "user-1")).toBe(true);
+    await eventually(() => second.requests.length === 3, 3_000, "the turn taken up");
+    await second.pipeline.idle();
+    const takenUp = JSON.stringify(second.requests[2]);
+    expect(takenUp).toContain("The daemon restarted while you were working on");
+    expect(takenUp).toContain(told);
+    expect(takenUp).not.toContain("is still open, and has been put in front of them again");
+    expect(runs.count).toBe(ran);
+    expect(prompts(second.gateway)).toHaveLength(1);
+  });
+
+  test("answered with nobody waiting while its agent was at work: a restart then does not lose the answer, and it is told once", async () => {
+    const runs = { count: 0 };
+    const bootAfter = async (previous: Bench, turns: Parameters<typeof scriptedOpenAI>[0]) => {
+      const next = await boot(previous, turns, runs);
+      next.approvals.carryOver();
+      await resumeAfterBoot({ recovered: [], orphaned: [], stores: next.durable, startedAt: Date.now(), pipeline: next.pipeline, turns: next.turns, notifier: next.notifier, chatEvents: { record: () => null }, unclaimed: () => next.approvals.leftUnclaimed() });
+      await next.pipeline.idle();
+      return next;
+    };
+    // At work on something else: its model says nothing until the shutdown stops it.
+    const first = await boot(null, [{ hang: true }], runs);
+    first.gateway.receive(envelope({ id: "m1", chatType: "dm", chatId: "chat-1", text: "read the logs", timestamp: Date.now() }));
+    await eventually(() => first.requests.length === 1, 3_000, "the agent at work");
+    // What an earlier turn asked and stopped waiting for, answered now: its agent hears of it once it is free.
+    await first.approvals.request({ agentId: "nouva", chatId: "chat-1", gateway: "telegram", gatewayId: first.gateway.id, senderId: "user-1", tool: "probe", params: { target: "db" }, grantable: false, autoCoverable: false, reason: "it touches the box", waitMs: 1 });
+    expect(first.approvals.resolve(rows(first.db)[0]!.id, "allow-once", { id: "5550001111", name: "Mira Santoso" })).toBe(true);
+    await stopTurns({ pipeline: first.pipeline, pauseMs: 30, abortMs: 2_000 });
+    first.approvals.shutDown();
+
+    const second = await bootAfter(first.bench, [{ text: "Read them." }, { toolCalls: [{ id: "c1", name: "probe", args: { target: "db" } }] }, { text: "Probed the db." }]);
+    // The work it was at first, then the answer: the call runs on it, with no second question.
+    expect(JSON.stringify(second.requests[1])).toContain("[system] Mira Santoso has just approved the `probe` call you asked about");
+    expect(second.gateway.sent.at(-1)?.text).toBe("Probed the db.");
+    expect(runs.count).toBe(1);
+    expect(prompts(second.gateway)).toEqual([]);
+
+    await stopTurns({ pipeline: second.pipeline, pauseMs: 30, abortMs: 2_000 });
+    second.approvals.shutDown();
+    const third = await bootAfter(second.bench, [{ text: "never asked for" }]);
+    expect(third.requests).toEqual([]);
+  });
+
+  test("a no its agent was told of before the restart is not said again after it", async () => {
+    const runs = { count: 0 };
+    const first = await boot(null, [{ text: "I'll leave it." }], runs);
+    await first.approvals.request({ agentId: "nouva", chatId: "chat-1", gateway: "telegram", gatewayId: first.gateway.id, senderId: "user-1", tool: "probe", params: { target: "db" }, grantable: false, autoCoverable: false, reason: "it touches the box", waitMs: 1 });
+    first.approvals.resolve(rows(first.db)[0]!.id, "deny", "Gading");
+    await first.pipeline.idle();
+    expect(first.requests).toHaveLength(1);
+    await stopTurns({ pipeline: first.pipeline, pauseMs: 30, abortMs: 2_000 });
+    first.approvals.shutDown();
+
+    const second = await boot(first.bench, [{ text: "never asked for" }], runs);
+    await resumeAfterBoot({ recovered: [], orphaned: [], stores: second.durable, startedAt: Date.now(), pipeline: second.pipeline, turns: second.turns, notifier: second.notifier, chatEvents: { record: () => null }, unclaimed: () => second.approvals.leftUnclaimed() });
+    await second.pipeline.idle();
+    // Nobody took it, so it is there still for the call, and its agent knows.
+    expect(second.approvals.leftUnclaimed()).toHaveLength(1);
+    expect(second.requests).toEqual([]);
+  });
+
+  test("one answered long before the restart is no news in a chat; the mission that may wait on it is told however long ago it was", async () => {
+    const { durable, turns, notifier, pipeline } = await boot(null, [], { count: 0 });
+    const minutesAgo = (gateway: string, chatId: string, minutes: number) => ({ by: "Mira", request: { id: `apr_${chatId}`, agentId: "nouva", gateway, chatId, tool: "probe", params: {}, status: "approved", decision: "allow-once", requestedAt: 0, resolvedAt: Date.now() - minutes * 60_000, timeoutMs: 1 } as unknown as ApprovalRequest });
+    const told: string[] = [];
+    await resumeAfterBoot({
+      recovered: [], orphaned: [], stores: durable, startedAt: Date.now(), turns, notifier, chatEvents: { record: () => null },
+      pipeline: Object.assign(Object.create(pipeline) as typeof pipeline, { resumeAfterApproval: (request: ApprovalRequest, decision: string, by: string) => (told.push(`${request.chatId}: ${decision} by ${by}`), true) }),
+      unclaimed: () => [minutesAgo("telegram:nouva", "chat-1", 14), minutesAgo("telegram:nouva", "chat-2", 16), minutesAgo(MISSION_GATEWAY_ID, "msn_1", 26 * 60)],
+    });
+    expect(told).toEqual(["chat-1: allow-once by Mira", "msn_1: allow-once by Mira"]);
   });
 
   test("one too old to keep is expired at boot, and its chat is told in words — nothing ran", async () => {

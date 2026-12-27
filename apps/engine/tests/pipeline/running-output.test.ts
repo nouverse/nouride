@@ -31,7 +31,9 @@ describe("a running command's last line in the live view", () => {
       agentToml: PACK,
       turns: [
         // Its last line comes within three seconds of the one before, as the call ends: held, and dropped with it.
-        { toolCalls: [{ id: "e1", name: "exec", args: { command: "printf 'resolving\\nfetched 3 of 9 packages\\n'; sleep 2; echo installed" } }] },
+        // Its first two by the program, which writes both at once: bash's own writes a line at a time, and on a busy machine
+        // the first was read alone.
+        { toolCalls: [{ id: "e1", name: "exec", args: { command: "env printf 'resolving\\nfetched 3 of 9 packages\\n'; sleep 2; echo installed" } }] },
         // Still at work when the held line's three seconds are over.
         { toolCalls: [{ id: "e2", name: "exec", args: { command: "sleep 2; echo linked" } }] },
         { text: "installed" },

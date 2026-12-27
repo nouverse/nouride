@@ -64,7 +64,7 @@ function hands(answers: Record<string, JobTurnResult | Error> = {}, held: string
       if (answer instanceof Error) throw answer;
       return answer;
     },
-    dispatchTurn: () => true,
+    dispatchTurn: () => "sent",
     deliver: async (target, text) => {
       delivered.push({ target, text });
       return { ok: true };

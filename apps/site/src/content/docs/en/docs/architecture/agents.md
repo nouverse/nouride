@@ -121,6 +121,9 @@ Everything omitted falls back to the daemon defaults. The agent's id is its dire
 pack does not read, a typo or one a release removed, is named in a warning at load (`unknown pack config
 key ignored`, and in `nouride config check`) and the agent loads, as the daemon's own config does.
 
+`nouride config get`, `set` and `reset` with `--agent <id>` read and change one key of it (0.8.73). An agent may ask for
+a change to its own, and [a person says yes first](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting).
+
 ```toml
 [agent]
 display_name = "Nouva"
@@ -139,7 +142,7 @@ model = "claude-sonnet-4-20250514"
 max_tokens = 8192
 temperature = 0.7
 max_tool_iterations = 40   # optional: this agent's own budgets, instead of the daemon's
-max_turn_seconds = 900
+max_turn_seconds = 900     # how long its turn may go without a step
 
 # Chats this agent answers in, keyed by GATEWAY INSTANCE id, because two bots on one platform are
 # two different audiences. Empty means it answers only when addressed by name, or always, if a
@@ -159,7 +162,8 @@ blocked = ["rm", "shutdown", "reboot"]   # commands exec refuses outright
 [delegate]
 max_background = 1
 
-# Missions it may have working at once (absent: the daemon's [missions] per_agent, 1). 1 to 4.
+# Missions it may have working at once (absent: the daemon's [missions] per_agent, 1). Any whole number from 1 up;
+# the daemon's max_running holds every agent's together.
 [missions]
 per_agent = 3
 
@@ -226,7 +230,7 @@ It is labelled as the project's conventions: it says how work is done there, and
 agent's instructions, its approvals or what you tell it. And it rides on the step's result, not on the
 system prompt, so a skill root is still the only way a repository's skills reach the prompt. Make a
 project a skill root when it is the agent's own: its skills are then in the agent's list from the
-first step of every turn. The agent cannot add one itself: its `config.toml` is yours to change.
+first step of every turn. The agent can ask for one, with its `skill_root` tool, and an admin says yes.
 
 ### Skills are not configured here
 
@@ -323,9 +327,12 @@ result says who published it (the namespace the registry made them prove: `com.n
 would run here (a remote endpoint, or a package through `npx`, `uvx` or `docker` when that is installed), and what it
 asks for; one this machine cannot run says what it lacks ("needs uv", "Docker not usable") and how to get it.
 **Add** opens the ordinary form filled in, the version pinned; something only you can give (a token, a
-`{slug}` in its URL) is marked, and the form will not save until it is filled. `nouride mcp search [words]` and
+`{slug}` in its URL) is marked, and the form will not save until it is filled. A name another connector has is refused
+(0.8.73): saved over it, the new one would be handed the keys kept for the old one. `nouride mcp search [words]` and
 `nouride mcp add --from <name> [--agent <id>]` do the same from a shell. An agent can look with `nouride mcp search` through the `nouride` tool, and answers
-with the link that opens Explore on that server: adding one is yours to do.
+with the link that opens Explore on that server. It can also add one, and then
+[an admin is asked first](/en/docs/manual/approvals/#when-an-agent-asks-for-a-connector-or-a-saved-secret), at every approval
+level (0.8.73).
 
 Nothing of the registry is stored on your machine: a search is sent to `service.nouverse.tech/mcp-catalog` (the words,
 nothing else), and what it says about how a server would run here is worked out here. `NOURIDE_MCP_CATALOG_URL` points
@@ -574,7 +581,8 @@ at all.
 ## Work that runs long is nudged, not stopped
 
 At `[agents] nudge_after_minutes` (5) and then at each doubling (10, 20, 40 minutes), long work is reminded
-of the time. Nothing is killed; `llm.limits.max_turn_duration_ms` stays the one hard limit. `0` turns it off.
+of the time. Nothing is killed for it: what stops a turn is going `llm.limits.max_turn_duration_ms` without a
+step. `0` turns the reminders off.
 
 - **A helper, or an agent asked with `ask_agent`,** reads before its next step: it has been on this for N
   minutes, and if it is stuck, or it will take much longer, it should stop and report honestly: what is

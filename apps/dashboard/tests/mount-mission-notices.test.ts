@@ -1,6 +1,6 @@
 /**
- * A notice when a mission ends or needs the reader (`use-mission-notices.ts`), on a page that is not about missions:
- * a toast with its name, its agent, Open and Dismiss; none for what was already so when the page came, none again
+ * A notice when a mission ends or needs the reader (`use-mission-notices.ts`), on any page but that mission's own: a
+ * toast with its name, its agent, Open and Dismiss; none for what was already so when the page came, none again
  * after a reload, none for a mission held up; and the browser's own notification only once it was allowed and while
  * the tab is behind another. The browser is asked only from Work's button, never on load.
  */
@@ -87,6 +87,42 @@ describe("a mission's notice, on any page", () => {
     expect(seen.words).toBe("Mission doneNouride Home 0.2.3Nix · checks passed, reviewedOpenDismiss");
     expect(seen.buttons).toEqual(["Open", "Dismiss"]);
     expect(seen.at).toBe("/missions/msn_n");
+  });
+
+  test("none over its own page, alone or beside a chat: how it stands is there; another mission's is said there", async () => {
+    const other: MissionView = { ...AT_WORK, id: "msn_o", title: "The other one" };
+    const page = WIRE["/missions/msn_1"] as { mission: MissionView };
+    const names = [AT_WORK.title!, other.title!];
+    const seen: Record<string, string[]> = {};
+    for (const path of ["/missions/msn_1", "/chat/ses_1?pane=mission:msn_1", "/missions/msn_o", "/chat/ses_1?pane=file:msn_1"]) {
+      const list = (ended: Partial<MissionView>) => {
+        const both = [{ ...AT_WORK, id: "msn_1", ...ended }, { ...other, ...ended }];
+        const pages = both.map((one) => [`/missions/${one.id}`, ok({ ...page, mission: { ...page.mission, ...one } })] as const);
+        answer({ "/status": STATUS, "/missions": ok({ missions: both }), ...Object.fromEntries(pages) });
+      };
+      list({});
+      browserNotices("granted");
+      await renderPage(path, async (_host, app) => {
+        await eventually(() => app.queryClient.getQueryState(["missions", "home"])?.status === "success", 3_000, "the missions read");
+        behind(true);
+        list({ status: "done", seen: "done", reviewed: true, endedAt: Date.now() });
+        await app.queryClient.invalidateQueries({ queryKey: ["missions"] });
+        // Behind another tab the browser says each, whichever page is open; the toasts are drawn by then, or soon after.
+        await eventually(() => made.length === 2, 3_000, "the browser's own notices");
+        await eventually(() => notices().length > 0, 3_000, "a toast");
+        seen[path] = notices().map((one) => names.find((name) => said(one).includes(name)) ?? said(one));
+      });
+      made.length = 0;
+      behind(false);
+      dom.localStorage.clear();
+    }
+    expect(seen).toEqual({
+      "/missions/msn_1": ["The other one"],
+      "/chat/ses_1?pane=mission:msn_1": ["The other one"],
+      "/missions/msn_o": ["Nouride Home 0.2.3"],
+      // Something else beside the chat, whatever its name is.
+      "/chat/ses_1?pane=file:msn_1": ["Nouride Home 0.2.3", "The other one"],
+    });
   });
 
   test("said once: read again and after a reload, nothing; held up, nothing", async () => {

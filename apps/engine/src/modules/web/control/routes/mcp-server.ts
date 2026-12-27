@@ -36,9 +36,9 @@ function ttlDays(value: unknown): number | string {
 
 export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps): void {
   /** The CLI's words, the status, and the page's (0.8.20). */
-  function refusal(principal: Parameters<typeof atLeast>[0]): [string, 403 | 503, string] | null {
+  function refusal(principal: Parameters<typeof atLeast>[0]): [string, 403 | 501, string] | null {
     if (!atLeast(principal, "admin")) return ["admin only: a token is a new way into someone's memory", 403, "Only an admin can let other apps in, or take a key back."];
-    if (!deps.mcpTokens) return ["the MCP server is not wired in this process", 503, NOT_RUNNING];
+    if (!deps.mcpTokens) return ["the MCP server is not wired in this process", 501, NOT_RUNNING];
     return null;
   }
 

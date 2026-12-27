@@ -118,6 +118,17 @@ describe("a quiet-job notice", () => {
     expect(w.pushed[0]!.text).not.toContain("sekret-value-123");
   });
 
+  test("is the newest of its job alone, and none of one that ended: an older one takes no place in the chat's queue", async () => {
+    const w = wakes();
+    for (const minutes of [5, 10, 20]) w.subject.quiet(job, `${minutes} minutes`);
+    for (const minutes of [5, 10]) w.subject.quiet({ ...job, id: "job_2" }, `${minutes} minutes`);
+    w.subject.completion({ job: { ...job, id: "job_2", status: "succeeded", exitCode: 0, endedAt: 10 }, tail: "" });
+    w.release();
+    await Promise.all(w.pending);
+    expect(w.pushed.map((envelope) => (envelope.raw as { via: string; job: string }).via + " " + (envelope.raw as { job: string }).job)).toEqual(["job quiet job_1", "job completion job_2"]);
+    expect(w.pushed[0]!.text).toBe("20 minutes");
+  });
+
   test("does not count against the chat's allowance of job results", async () => {
     const w = wakes();
     w.subject.quiet(job, "still going");

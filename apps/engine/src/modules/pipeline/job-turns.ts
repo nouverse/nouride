@@ -33,7 +33,6 @@ import {
 } from "@nouride/shared";
 import { scratchpadFor } from "@nouride/persona";
 import { brainFor } from "./brain.ts";
-import { capStoredTurns } from "@/modules/llm/context.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { buildEnv, ownHomeEnv } from "@/modules/tools/builtins/exec.ts";
 import { variableOf } from "@/modules/tools/exec-secrets.ts";
@@ -42,15 +41,17 @@ import { settleNotes } from "@/modules/tools/builtins/plan.ts";
 import { notesOf } from "@/modules/notes/tail.ts";
 import { UnattendedApprovalGate } from "@/modules/cron/approval.ts";
 import { carriesHistory, deliveryTarget } from "@/modules/cron/addressing.ts";
-import { type CronExecutors, type JobTurnRequest, type JobTurnResult } from "@/modules/cron/scheduler.ts";
+import { type CronExecutors, type Dispatched, type JobTurnRequest, type JobTurnResult } from "@/modules/cron/scheduler.ts";
 import { jobGoal, unattendedPreamble } from "@/modules/cron/prompts.ts";
 import { secondLookFor } from "@/modules/tools/second-look.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
-import { RESTARTING, STOPPED_BY_PERSON, type TurnContext } from "./turn-context.ts";
+import { turnClock } from "./turn-clock.ts";
+import { RESTARTING, SILENT, type ActiveTurn, type TurnContext } from "./turn-context.ts";
+import { causeOf, ENDED_AS, saidByCli, spent, whyEnded } from "./turn-endings.ts";
 import { APPLIANCE_REPLY_FLUSH, TurnRecorder } from "@/modules/turns/recorder.ts";
 import { SCHEDULED } from "@/modules/turns/turns.store.ts";
 import type { InterruptCause } from "@/modules/turns/close.ts";
-import type { Unattended } from "@/modules/llm/executor/types.ts";
+import type { TurnResult, Unattended } from "@/modules/llm/executor/types.ts";
 import { meter } from "@/modules/llm/metered.ts";
 import { summarizerFor } from "@/modules/llm/summarizer.ts";
 import { alertOnFallback } from "@/modules/pipeline/fallback-alert.ts";
@@ -82,6 +83,8 @@ export class JobTurns {
     private readonly rollOver: (agent: LoadedAgent, key: SessionKey) => Promise<void>,
     /** A slot under `max_concurrent_turns`, held for the turn — the queue's, so chat turns and these share one ceiling. */
     private readonly slot: <R>(work: () => Promise<R>) => Promise<R>,
+    /** Whether a message `match` picks still waits for its turn: in its chat's queue, or behind a turn of its agent. */
+    private readonly waits: (match: (envelope: MessageEnvelope) => boolean) => boolean,
   ) {}
 
   /**
@@ -130,7 +133,23 @@ export class JobTurns {
     const busy = () => this.ctx.isBusy(agent.config.id, request.session.chatId, request.session.gatewayId);
     const skipped = { text: "", skipped: `agent busy: ${agent.config.id} was in a turn in that chat` };
     if (busy()) return skipped;
-    return await this.slot(async () => (busy() ? skipped : await this.run(request, agent)));
+    return await this.slot(async () => {
+      if (busy()) return skipped;
+      /**
+       * A conversation that has gone stale is captured and closed before this turn joins it.
+       *
+       * The same rollover a person's message triggers, on the same policy — and it was missing here
+       * entirely, which is the half of the context problem that had nothing to do with which chat a job
+       * used. An `isolated` job ran against a private history that no clock and no idle timer ever
+       * ended: it grew until `max_conversation_turns` capped it, and every run in between paid to send
+       * it and then paid a summarizer to compress it.
+       *
+       * Skipped for `fresh`, which has no history to roll over by definition. And asked after it once more: nothing is
+       * awaited between the last answer and the run taking the agent's place in the chat.
+       */
+      if (carriesHistory(request.job)) await this.rollOver(agent, { agentId: agent.config.id, ...request.session });
+      return busy() ? skipped : await this.run(request, agent);
+    });
   }
 
   private async run(request: JobTurnRequest, agent: LoadedAgent): Promise<JobTurnResult> {
@@ -139,23 +158,7 @@ export class JobTurns {
       gatewayId: request.session.gatewayId,
       chatId: request.session.chatId,
     };
-    // Resolved up here because the rollover below needs its platform, not only the turn.
     const gateway = this.ctx.deps.gateways.get(request.session.gatewayId);
-
-    /**
-     * A conversation that has gone stale is captured and closed before this turn joins it.
-     *
-     * The same rollover a person's message triggers, on the same policy — and it was missing here
-     * entirely, which is the half of the context problem that had nothing to do with which chat a job
-     * used. An `isolated` job ran against a private history that no clock and no idle timer ever
-     * ended: it grew until `max_conversation_turns` capped it, and every run in between paid to send
-     * it and then paid a summarizer to compress it.
-     *
-     * Skipped for `fresh`, which has no history to roll over by definition.
-     */
-    if (carriesHistory(request.job)) {
-      await this.rollOver(agent, key);
-    }
 
     // `"cron"` as the session type, so an operator reading the sessions table can tell a scheduled
     // conversation from one a person had. An isolated job's chat id (`cron:<jobId>`) says the same
@@ -214,22 +217,14 @@ export class JobTurns {
 
     const turnKey = `${key.agentId}:${key.chatId}:${key.gatewayId}`;
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(),
-      resolveTurnDurationMs(
-        agent.config.llm.maxTurnDurationMs,
-        this.ctx.deps.config.llm.limits.maxTurnDurationMs,
-      ),
-    );
-    // The scheduler's signal is the shutdown path; the timer is the turn's own ceiling. Both have
+    const turnMs = resolveTurnDurationMs(agent.config.llm.maxTurnDurationMs, this.ctx.deps.config.llm.limits.maxTurnDurationMs);
+    // As a chat's turn has it: a run is stopped when it takes no step, not when it is long.
+    const clock = turnClock(turnMs, () => controller.abort(SILENT), this.ctx.deps.turnTimers);
+    // The scheduler's signal is the shutdown path; the clock is the turn's own. Both have
     // to reach the executor, and it takes one signal.
-    request.signal.addEventListener("abort", () => controller.abort(), { once: true });
-    this.ctx.activeTurns.set(turnKey, {
-      controller,
-      agentId: key.agentId,
-      chatId: key.chatId,
-      gatewayId: key.gatewayId,
-    });
+    request.signal.addEventListener("abort", () => controller.abort(RESTARTING), { once: true });
+    const active: ActiveTurn = { controller, agentId: key.agentId, chatId: key.chatId, gatewayId: key.gatewayId };
+    this.ctx.activeTurns.set(turnKey, active);
 
     const executor = brainFor(this.ctx.deps.externalAgents, agent, {
       maxImageBytes: this.ctx.deps.config.media.maxImageBytes,
@@ -271,9 +266,9 @@ export class JobTurns {
       // Its steps, rows of its own turn in the conversation it runs in — `cron:<job>` for a job with a history of its
       // own: `nouride events`, `nouride turns` and that conversation's page show them. They went to the target chat's
       // in-memory feed until 0.7.11, which only `nouride chat` read, and only for the dashboard's chat.
-      onActivity: (kind, text, detail) => record?.step(kind, text, detail),
+      onActivity: (kind, text, detail) => (clock.stillWorking(), record?.step(kind, text, detail)),
       onRequest: (line) => record?.context(line),
-      ...(record ? { onText: (delta: string) => record.delta(delta) } : {}),
+      onText: (delta: string) => (clock.stillWorking(), record?.delta(delta)),
       onGrantUsed: (agentId, grantKey) => {
         if (!grantKey) return;
         this.ctx.deps.grants?.touch(agentId, grantKey);
@@ -308,8 +303,19 @@ export class JobTurns {
     const journal = keepsHistory
       ? this.ctx.deps.journal?.open(record?.id ?? newId("turn"), { agentId: key.agentId, gatewayId: key.gatewayId, chatId: key.chatId, kind: "job", startedAt: Date.now() }, asked)
       : undefined;
-    const fold = (cause: InterruptCause) => {
-      if (journal) this.ctx.closeUnfinished({ key, history: session.messages, asked, journal, cause });
+    /**
+     * Ended before its end: what it did is kept in its conversation, and its record and its run say why. Not taken up
+     * again by itself, as a chat's turn is: its schedule runs it again.
+     */
+    const cutShort = (cause: InterruptCause, result?: TurnResult): JobTurnResult => {
+      const shut = () => close({ status: ENDED_AS[cause.kind], error: whyEnded(cause), ...(result ? spent({ agent }, result, request.model) : {}) });
+      const byCli = saidByCli({ agent, record, asked }, result);
+      if (journal) this.ctx.closeUnfinished({ active, key, history: session.messages, asked, journal, cause, ...(byCli ? { said: byCli.messages } : {}), worked: (record?.worked ?? 0) > 0 }, shut);
+      else shut();
+      // Interrupted, not failed: nothing about the job went wrong, and a failure report would say it had.
+      if (cause.kind === "restart") return { text: "", interrupted: "interrupted by a daemon restart" };
+      if (cause.kind === "stopped") return { text: "", interrupted: "stopped by a person" };
+      return { text: "", error: cause.kind === "silent" ? `it was stopped after ${cause.after} without a step` : cause.message };
     };
 
     try {
@@ -325,7 +331,8 @@ export class JobTurns {
         history: keepsHistory ? session.messages : [],
         userMessage: asked,
         ...(journal ? { journal } : {}),
-        pause: () => this.ctx.paused,
+        // Its own clock too: it did not finish, whatever call that cut off (`turn-request.ts`).
+        pause: () => this.ctx.paused || controller.signal.reason === SILENT,
         // The conversation's work notes, as a chat turn reads them (`modules/notes/`).
         ...notesOf(this.ctx.deps.notes, { agentId: agent.config.id, gatewayId: request.session.gatewayId, chatId: request.session.chatId }),
         workspaceDir: workspace.shared,
@@ -339,6 +346,7 @@ export class JobTurns {
         // handover section is built from this — a scheduled job in a channel used to be told it was in
         // a one-to-one chat and that a tag would reach nobody. See `chat-types.ts`.
         chatType: this.ctx.chatTypes.of(request.session.gatewayId, request.session.chatId) ?? "dm",
+        clock,
         sessionId: session.id,
         ...(record ? { turnId: record.id, callIds: this.ctx.callIdsOf(record.id) } : {}),
         senderId: SYSTEM_SENDER,
@@ -356,29 +364,16 @@ export class JobTurns {
         },
       });
 
-      // Stopped at a step for a shutdown: closed with what it did, and the run says it was interrupted.
-      if (result.paused) {
-        fold({ kind: "restart" });
-        close({ status: "interrupted", error: "the daemon restarted while this turn was running" });
-        // Interrupted, not failed: nothing about the job went wrong, and a failure report would say it had.
-        return { text: "", interrupted: "interrupted by a daemon restart" };
-      }
+      // Stopped at a step: by a shutdown, its own clock or a person.
+      if (result.paused || active.stopped) return cutShort(causeOf(this.ctx, { agent, controller, active, clock }), result);
 
       // The conversation, the journal and the record move together, as a chat turn's do.
       this.ctx.atomically(() => {
         if (keepsHistory) {
-          this.ctx.deps.sessions.save(key, capStoredTurns(result.messages, this.ctx.deps.config.security.maxConversationTurns), result.contextTokens);
+          this.ctx.keepIn({ active, key }, result);
           if (journal) this.ctx.deps.journal?.clear(journal.turnId);
         }
-        close({
-          status: controller.signal.aborted ? "cancelled" : "done",
-          reply: result.text,
-          model: result.answeredBy ?? request.model ?? agent.config.llm.model,
-          toolCalls: result.toolCalls,
-          iterations: result.iterations,
-          inputTokens: result.usage.inputTokens,
-          outputTokens: result.usage.outputTokens,
-        });
+        close({ status: "done", reply: result.text, ...spent({ agent }, result, request.model) });
       });
       this.ctx.deps.providerErrors?.set(agent.config.llm.provider, 0);
 
@@ -392,34 +387,27 @@ export class JobTurns {
       });
       return { text: result.text, ...(held.length > 0 ? { held } : {}) };
     } catch (err) {
+      // Shaped for a human, like any other error that reaches a chat — this one lands in the run
+      // history and, on failure, in the job's chat.
+      const cause = causeOf(this.ctx, { agent, controller, active, clock }, { message: toUserMessage(err) });
+      const said = { agent_id: agent.config.id, job: request.job.id, error: String(err) };
       /**
-       * Cut off by a shutdown in the middle of a call — a model answering slowly does not reach a step in the 15 s the
-       * shutdown gives it, and is aborted (`stopTurns`). Interrupted, as one stopped at a step is: it was not
-       * the job that failed, nor the provider, and both were said — "The model is not responding right now".
+       * Stopped in the middle of a call — a model answering slowly does not reach a step in the 15 s a shutdown gives
+       * it, and is aborted (`stopTurns`): it was not the job that failed, nor the provider, and both were said, "The
+       * model is not responding right now".
        */
-      if (controller.signal.reason === RESTARTING) {
-        fold({ kind: "restart" });
-        close({ status: "interrupted", error: "the daemon restarted while this turn was running" });
-        log.info("cron turn interrupted by a daemon restart", { agent_id: agent.config.id, job: request.job.id });
-        return { text: "", interrupted: "interrupted by a daemon restart" };
+      if (cause.kind !== "error") {
+        log.info("cron turn stopped", { ...said, by: cause.kind });
+        return cutShort(cause);
       }
       if (err instanceof LLMError) {
         const profile = agent.config.llm.provider;
         this.ctx.deps.providerErrors?.set(profile, (this.ctx.deps.providerErrors.get(profile) ?? 0) + 1);
       }
-      log.error("cron turn failed", {
-        agent_id: agent.config.id,
-        job: request.job.id,
-        error: String(err),
-      });
-      // What the run did is kept in its conversation, however it ended.
-      fold(controller.signal.aborted ? { kind: "deadline" } : { kind: "error", message: toUserMessage(err) });
-      close({ status: controller.signal.reason === STOPPED_BY_PERSON ? "cancelled" : "failed", error: toUserMessage(err) });
-      // Shaped for a human, like any other error that reaches a chat — this one lands in the run
-      // history and, on failure, in the job's chat.
-      return { text: "", error: toUserMessage(err) };
+      log.error("cron turn failed", said);
+      return cutShort(cause);
     } finally {
-      clearTimeout(timer);
+      clock.stop();
       // Through `releaseTurn`, never a bare delete: a wake for a job this turn started waits on the key
       // (`waitUntilFree`), and a delete leaves that wait unanswered — the job's result never arrives.
       this.ctx.releaseTurn(turnKey);
@@ -439,7 +427,7 @@ export class JobTurns {
    * The `unattendedPreamble` is already applied by the scheduler, so the text arriving here is
    * the full prompt the agent will see.
    */
-  private dispatchCronTurn(job: Job, message: string, outsideContent?: string[]): boolean {
+  private dispatchCronTurn(job: Job, message: string, outsideContent?: string[]): Dispatched {
     /**
      * Always the target chat — this path is only for `session: "chat"` jobs.
      *
@@ -452,7 +440,14 @@ export class JobTurns {
     const gateway = this.ctx.deps.gateways.get(target.gatewayId);
     if (!gateway) {
       log.warn("cron dispatch has no gateway", { job: job.id, gateway_id: target.gatewayId });
-      return false;
+      return "refused";
+    }
+
+    // Its last message still waits there, word for word this one: the same work twice over. Every ten minutes behind a
+    // turn of two hours were twelve of them in a row. A webhook's next call and a command's next output are other words.
+    if (this.waits((one) => one.text === message && one.chatId === target.chatId && one.gatewayId === target.gatewayId && scheduledInChat(one)?.jobId === job.id)) {
+      log.info("a scheduled turn still waits in its chat: not sent again", { job: job.id, name: job.name, chat_id: target.chatId });
+      return "waiting";
     }
 
     // The return value is the point. `push` refuses a message when the queue is full, draining, or
@@ -480,11 +475,11 @@ export class JobTurns {
 
     if (!accepted) {
       log.warn("cron dispatch was refused by the queue", { job: job.id, name: job.name });
-      return false;
+      return "refused";
     }
 
     log.info("cron turn dispatched into pipeline", { job: job.id, name: job.name });
-    return true;
+    return "sent";
   }
 
   /**

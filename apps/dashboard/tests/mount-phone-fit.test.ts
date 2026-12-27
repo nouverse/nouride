@@ -74,7 +74,7 @@ describe("on a phone, nothing spills out of its box", () => {
     await renderPage("/", async (host) => {
       ground = classes(host.ownerDocument.querySelector('nav[aria-label="Tabs"]')?.previousElementSibling);
     });
-    expect(ground).toEqual(expect.arrayContaining(["bg-app-foot", "fixed", "bottom-0", "lg:hidden", "pointer-events-none"]));
+    expect(ground).toEqual(expect.arrayContaining(["bg-app-foot", "fixed", "bottom-0", "rail:hidden", "pointer-events-none"]));
     const css = readFileSync(join(import.meta.dir, "../src/styles/main.css"), "utf8");
     expect(css).toMatch(/@utility bg-app-foot \{\s*background: linear-gradient\(to top, color-mix\(in oklab, var\(--color-base-200\) 50%, var\(--color-base-100\)\)/);
   });

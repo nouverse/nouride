@@ -23,6 +23,7 @@ audit trail, none of which anybody wants to read as a file.
 │   ├── secrets.enc            0600, encrypted (0.8.19), write-only from outside; its key is kept elsewhere
 │   ├── secrets.sealed         a copy sealed to the backup password, made again at each change (0.8.19)
 │   ├── .control-token         0640 - what the CLI reads to authenticate (group-readable)
+│   ├── editions/              what the License page last read of Community and Pro, for when it is offline (0.8.73)
 │   ├── whatsapp/              Baileys session, AES-256-GCM at rest
 │   ├── backups/agents/        dated copies of the persona packs, their skills.toml and mcp.toml too
 │   ├── backups/config/        dated copies of config.toml, people/, agents/mcp.toml and secrets.sealed (0.8.18)
@@ -161,7 +162,7 @@ install's key: for a lost key, or an install moved without it. Without a backup 
 
 ```toml
 [retention]
-session_days     = 30    # conversations, and the attachments belonging to them
+session_days     = 30    # conversations, and the attachments belonging to them; a pinned one stays
 audit_days       = 30    # the audit trail and usage records
 job_log_days     = 3     # background command output
 tool_output_days = 2     # tool results spilled to disk
@@ -216,6 +217,9 @@ mode = "none"        # none | daily | idle
 `daily` clears a conversation that *began* before today's boundary; `idle` clears one nobody has
 touched for a while. That is the whole difference between them: a chat kept up all day is still stale
 at the next boundary, and one started an hour ago is not idle however old the chat is.
+
+A conversation that ends on work that was cut off is not cleared, however old it is (0.8.73): you were told that
+work is kept, and "continue" the next morning goes on with it. The first message after it is done clears as usual.
 
 ## Health
 

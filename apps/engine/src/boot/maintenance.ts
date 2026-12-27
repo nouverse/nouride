@@ -11,7 +11,7 @@
 import { INBOX_KEEP_MS } from "@/modules/pipeline/inbox.store.ts";
 import { contained, createLogger, crashDetail } from "@nouride/shared";
 import { copyFileAtomic, freeDiskBytes, statFile, truncateFile, type SqliteDb } from "@nouride/runtime";
-import type { GlobalConfig } from "@nouride/shared";
+import type { GlobalConfig, SessionKey } from "@nouride/shared";
 import { backupAgents, newestAgentBackupAt, prepareBackupDir } from "@nouride/persona";
 import { backupDatabase, newestBackupAt } from "@/db/backup.ts";
 import { scheduledBackupDir } from "@/commons/backup-dir.ts";
@@ -30,6 +30,7 @@ import type { LogsPort } from "@/commons/logs.store.ts";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
 import type { Notifier } from "@/commons/notify.ts";
+import type { ConversationPinsPort } from "@/modules/sessions/conversation-pins.store.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { UploadStore } from "@/modules/web/control/uploads.ts";
@@ -97,6 +98,8 @@ export function startRetentionSweep(deps: {
   attachments: AttachmentStore;
   usage: UsagePort;
   sessions: SessionsPort;
+  /** The accounts' pins: a conversation somebody pinned in an agent's History is kept past its days, all of it. */
+  conversationPins: Pick<ConversationPinsPort, "pinned">;
   /** What each turn did. Same knob as sessions — it is the same history, seen from the other side. */
   turns: TurnsPort;
   /**
@@ -158,7 +161,23 @@ export function startRetentionSweep(deps: {
     }
   };
 
+  /**
+   * The conversations somebody pinned, or null where the pins cannot be read: nothing of any conversation is swept then.
+   * Read as none, one bad moment would delete what a person asked to keep; the next day's sweep takes the rest.
+   */
+  const pinned = (): SessionKey[] | null => {
+    try {
+      return deps.conversationPins.pinned();
+    } catch (err) {
+      log.error("the pinned conversations could not be read, so no conversation is swept today", crashDetail(err));
+      return null;
+    }
+  };
+
   const sweep = () => {
+    // Asked once, so that every store passes over the same ones: a transcript kept without its files, or its steps, is not kept.
+    const keep = pinned();
+    const history = (store: string, sweepOne: (keep: readonly SessionKey[]) => number): number => (keep ? swept(store, () => sweepOne(keep)) : 0);
     /**
      * Files on the conversation window, which is the same argument the turn store already makes.
      *
@@ -172,10 +191,11 @@ export function startRetentionSweep(deps: {
      * say, and it is true of *size* and false of *lifetime*: a file is part of what was said. Two
      * knobs for one history is how the turn store's own note puts it, and it applies unchanged.
      */
-    const removed = swept("attachments", () => attachments.sweep(config.retention.sessionDays).removed);
+    const removed = history("attachments", (keep) => attachments.sweep(config.retention.sessionDays, keep).removed);
     if (removed > 0) log.info("old attachments removed", { directories: removed });
-    if (deps.agentFolders) {
-      void sweepFolders(deps.agentFolders(), config.retention.sessionDays)
+    if (keep && deps.agentFolders) {
+      const keptOn = (agentId: string, day: string) => keep.filter((one) => one.agentId === agentId).flatMap((one) => attachments.namesOn(one, day));
+      void sweepFolders(deps.agentFolders(), config.retention.sessionDays, keptOn)
         .then((days) => days > 0 && log.info("old copies of attachments in agents' folders removed", { directories: days }))
         .catch((err: unknown) => log.error("a retention sweep failed, but the other stores are swept anyway", { store: "attachments in agents' folders", ...crashDetail(err) }));
     }
@@ -194,15 +214,16 @@ export function startRetentionSweep(deps: {
     const usageRows = swept("usage", () => usage.sweep(config.retention.auditDays));
     if (usageRows > 0) log.info("old usage rows removed", { rows: usageRows });
 
-    const staleSessions = swept("sessions", () => sessions.sweep(config.retention.sessionDays));
+    const staleSessions = history("sessions", (keep) => sessions.sweep(config.retention.sessionDays, keep));
     if (staleSessions > 0) log.info("stale sessions removed", { rows: staleSessions });
     // On the sessions knob, not its own: a turn record is that conversation's history seen from the
     // other side, and two knobs for one history is how you end up with steps for a transcript that
     // has been deleted.
-    const staleTurns = swept("turns", () => turns.sweep(config.retention.sessionDays));
+    const staleTurns = history("turns", (keep) => turns.sweep(config.retention.sessionDays, keep));
     if (staleTurns > 0) log.info("stale turn records removed", { rows: staleTurns });
-    const staleEvents = swept("room events", () => chatEvents.sweep(config.retention.sessionDays));
+    const staleEvents = history("room events", (keep) => chatEvents.sweep(config.retention.sessionDays, keep));
     if (staleEvents > 0) log.info("stale room events removed", { rows: staleEvents });
+    // A room's only, and a room cannot be pinned: a private chat has no line here.
     const staleMessages = swept("room messages", () => roomMessages.sweep(config.retention.sessionDays));
     if (staleMessages > 0) log.info("stale room messages removed", { rows: staleMessages });
     // On the sessions knob too: a mission's page is its conversation's record, and outliving it opened onto turns gone.
@@ -214,7 +235,7 @@ export function startRetentionSweep(deps: {
     // transcript that mentions it — and with the bytes, swept above on the same knob. The two are separate sweeps, so a
     // row can still outlive its file by a day, which is why a read verifies the path and re-fetches instead of
     // trusting it.
-    const staleFiles = swept("attachment index", () => attachmentIndex.sweep(config.retention.sessionDays));
+    const staleFiles = history("attachment index", (keep) => attachmentIndex.sweep(config.retention.sessionDays, keep));
     if (staleFiles > 0) log.info("stale attachment index rows removed", { rows: staleFiles });
     // The two directories of transient files the daemon writes and nothing used to delete. Both hold
     // paths an agent may still be carrying, so neither can be cleaned at the end of a turn — which is

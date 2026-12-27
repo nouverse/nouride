@@ -162,6 +162,16 @@ describe("two of our bots in a Telegram basic group, which numbers a line for ea
       ["who is on call tonight?", second + 1_000],
     ]);
   });
+
+  test("the pictures of an album, sent in one second with no words, are a line each", async () => {
+    const h = await daemon({ bots: ["nouva", "nestor"], mention: true });
+    const second = 1_762_000_000_000;
+    const album = [["57", "102", "a.jpg"], ["58", "103", "b.jpg"]] as const;
+    for (const [at, bot] of h.bots.entries()) {
+      for (const [one, other, filename] of album) await h.said(bot, { id: at === 0 ? one : other, chatId: "-300", text: "", timestamp: second, idsPerConnection: true, attachments: [{ type: "image", mimeType: "image/jpeg", filename }] });
+    }
+    expect(h.roomMessages.inRoom(["telegram:nouva", "telegram:nestor"], "-300").map((message) => message.attachments?.[0]?.name)).toEqual(["a.jpg", "b.jpg"]);
+  });
 });
 
 describe("a database of 0.8.28, its room log keyed by the id alone", () => {

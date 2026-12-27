@@ -4,6 +4,9 @@
  * files (`Missions.end`, `Missions.wait`). And, between them, a progress line
  * the daemon writes from the checklist, at most one every half hour. The chat stays quiet: the work is on the mission's
  * page.
+ *
+ * In words, answered by typing: what a chat is sent where that page does not open from it. Where it does, each goes as
+ * a card instead (`cards.ts`, picked by `telling.ts`).
  */
 
 import type { MissionWaitKind, MissionWorksOn } from "@nouride/wire";
@@ -12,7 +15,7 @@ import { worktreeBranch } from "./worktree.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import { retryRhythm } from "./decide.ts";
 import { shortId } from "./page.ts";
-import type { Mission } from "./types.ts";
+import type { Answered, Mission } from "./types.ts";
 import { worksOnLine } from "./works-on.ts";
 
 /**
@@ -52,33 +55,30 @@ export function called(mission: Pick<Mission, "id" | "title">): string {
  * is whole since 0.8.11: cut to its first hundred characters, a person read half of what they had asked for. It is at
  * most `GOAL_MAX`, and a gateway splits a long message itself.
  */
-export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "checks" | "reviewOn" | "accept" | "jobId">, worksOn?: MissionWorksOn | null, after?: Pick<Mission, "id" | "title"> | null): string {
+export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "checks" | "reviewOn">, worksOn?: MissionWorksOn | null, after?: Pick<Mission, "id" | "title"> | null): string {
   const id = shortId(mission.id);
   const judged = [
     mission.checks.length > 0 ? `${mission.checks.length} ${plural(mission.checks.length, "check")}` : "",
     mission.reviewOn ? "reviewer" : "",
-    mission.accept || (mission.checks.length === 0 && mission.jobId === null) ? "you accept" : "",
   ].filter(Boolean);
   // Its name, then the goal whole, as before: a person who typed a goal reads it back, and one who read a draft knows it.
   // Then the model it works on, where the daemon can say: a stronger model costs more, and this is where a person learns it.
   // Told to start after another, it says that one is done: nobody pressed anything now, so why it began is said.
   const followed = after ? `It was to start after ${after.title.trim() || shortId(after.id)}, which is done.${GAP}` : "";
-  return `▶ ${called(mission)}${GAP}${followed}${mission.goal.trim()}${GAP}${worksOn ? `${worksOnLine(worksOn)}\n` : ""}${judged.join(" + ") || "you accept"} · stop: /mission stop ${id}`;
-}
-
-/**
- * A notice with the mission's page under it, where a link goes into its chat (0.8.11, `web/links.ts`): *started*, *needs
- * you* and *done*. The chat said "the work is on the mission's page" and linked nothing.
- */
-export function paged(text: string, page: string | null | undefined): string {
-  return page ? `${text}${GAP}Page: ${page}` : text;
+  return `▶ ${called(mission)}${GAP}${followed}${mission.goal.trim()}${GAP}${worksOn ? `${worksOnLine(worksOn)}\n` : ""}${judged.join(" + ")} · stop: /mission stop ${id}`;
 }
 
 /** How much of a question one notice carries; past it, the rest is named, never dropped unsaid. */
 export const QUESTION_CHARS = 3000;
 
-export function queuedNotice(mission: Pick<Mission, "id" | "title">, behind: string): string {
-  return `⏳ ${called(mission)} is queued: ${behind}. It starts by itself.`;
+export function queuedNotice(mission: Pick<Mission, "id" | "title" | "again">, behind: string): string {
+  // One opened again has started before: it goes on when its turn comes.
+  return mission.again ? `⏳ ${called(mission)}, opened again by ${mission.again.by}, is queued: ${behind}. It goes on by itself.` : `⏳ ${called(mission)} is queued: ${behind}. It starts by itself.`;
+}
+
+/** *Goes on* again after it had ended: who opened it. What they said is missing is on its page, and its chat was told of its end. */
+export function againNotice(mission: Pick<Mission, "id" | "title">, by: string): string {
+  return `▶ ${called(mission)} goes on: ${by} opened it again.`;
 }
 
 /**
@@ -144,19 +144,40 @@ export function asksMeanwhileNotice(mission: Pick<Mission, "id" | "title">, ques
   return `${then(`❓ ${called(mission)} asks, and works on meanwhile:`, questionShown(id, question))}${GAP}Answer: reply to this in your own words, or /mission answer ${id} <your answer>`;
 }
 
+/** How a change of a check is answered from a chat: by the person's own word, which no agent there passes on. */
+const agreeOrRefuse = (id: string): string => `Answer: /mission answer ${id} agree, or /mission answer ${id} refuse`;
+
+/**
+ * Its agent proposes one check in place of another (`check-change.ts`). `question` names both, whole: what is agreed to
+ * is never cut. An automation's run says whose check changes, since the automation starts the next run with its own.
+ */
+export function changeNotice(mission: Pick<Mission, "id" | "title" | "jobId">, agent: string, question: string, meanwhile: boolean): string {
+  const asks = `❓ ${called(mission)}: ${agent} wants to replace a check${meanwhile ? ", and works on meanwhile" : ""}.`;
+  const run = mission.jobId ? "Agreed, it is replaced for this run. The automation keeps its own check for the next one." : "";
+  return [then(asks, question.trim()), run, agreeOrRefuse(shortId(mission.id))].filter(Boolean).join(GAP);
+}
+
+/** A question said again, with how it is answered: cut to its start, but a change of a check, which is agreed to whole. */
+function askedAgain(id: string, asked: Pick<Answered, "question" | "check">): { words: string; answer: string } {
+  const words = asked.question.trim();
+  return asked.check ? { words, answer: agreeOrRefuse(id) } : { words: clip(words, 400), answer: `Answer: reply to this in your own words, or /mission answer ${id} <your answer>` };
+}
+
 /** Its turn ended with that question still open: what it could do without the answer is done, and it waits now. Said once. */
-export function nowWaitsNotice(mission: Pick<Mission, "id" | "title">, question: string): string {
+export function nowWaitsNotice(mission: Pick<Mission, "id" | "title">, asked: Pick<Answered, "question" | "check">): string {
   const id = shortId(mission.id);
-  return `${then(`⏸ ${called(mission)} has done what it could without your answer, and waits for it now:`, clip(question.trim(), 400))}${GAP}Answer: reply to this in your own words, or /mission answer ${id} <your answer> · or accept it as it is: /mission accept ${id}`;
+  const { words, answer } = askedAgain(id, asked);
+  return `${then(`⏸ ${called(mission)} has done what it could without your answer, and waits for it now:`, words)}${GAP}${answer} · or accept it as it is: /mission accept ${id}`;
 }
 
 /**
  * It said it was done with that question still open: nothing is checked and nothing is offered for acceptance until the
  * answer, which may change the work. Said once, in place of the result the person would otherwise be asked to accept.
  */
-export function finishedWaitsNotice(mission: Pick<Mission, "id" | "title">, question: string): string {
+export function finishedWaitsNotice(mission: Pick<Mission, "id" | "title">, asked: Pick<Answered, "question" | "check">): string {
   const id = shortId(mission.id);
-  return `${then(`⏸ ${called(mission)} has finished everything else, and waits for your answer before it says it is done:`, clip(question.trim(), 400))}${GAP}Answer: reply to this in your own words, or /mission answer ${id} <your answer> · or accept it as it is: /mission accept ${id}`;
+  const { words, answer } = askedAgain(id, asked);
+  return `${then(`⏸ ${called(mission)} has finished everything else, and waits for your answer before it says it is done:`, words)}${GAP}${answer} · or accept it as it is: /mission accept ${id}`;
 }
 
 /** A mission held up for its model answered again (`retry`): said once, so the person knows it is no longer stalled. */
@@ -189,11 +210,14 @@ export function keptUntilNotice(mission: Pick<Mission, "id" | "title" | "workdir
   return `${called(mission)} ended a while ago, and its folder was kept for files nobody committed. A mission's folder is now removed a week after it ends, whatever is in it. ${leftLine(mission, left, goes)}`;
 }
 
-/**
- * *Done* (0.8.11): how it ended, its result, its branch. Its whole report follows as `report.md`, then its files; the
- * report cut to 1,500 characters here, and a `Files:` line naming the code it changed, are gone.
- */
-export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "reviewed" | "checks" | "workdir" | "branch" | "reason">, accepted: boolean, left: { files: readonly string[]; goes: string } = { files: [], goes: "" }): string {
+/** What an ended mission's folder holds that nobody committed, by name, and the day the folder goes. */
+export interface Left {
+  files: readonly string[];
+  goes: string;
+}
+
+/** How a mission came to be done, in a few words, and the note of whoever closed it outside its checks. */
+export function howDone(mission: Pick<Mission, "reviewed" | "checks" | "reason">, accepted: boolean): { how: string; note: string } {
   // What happened, not what was asked for: a reviewer that could not run left a person to accept, and is not "reviewed".
   // A done mission has a reason only when a person closed it without its checks passing — done outside them, or
   // accepted as it stood (`person.ts`): the reason says which, and by whom. Saying they passed would be the one claim
@@ -202,11 +226,19 @@ export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "
   // Closed as done outside its checks: the note saying where is whoever closed it's own words, and long. In the
   // brackets with the rest, the first line ran on for a paragraph before the result began.
   const at = reason.indexOf(`${OUTSIDE}: `);
-  const how = at < 0 ? reason : reason.slice(0, at + OUTSIDE.length);
-  const note = at < 0 ? "" : reason.slice(at + OUTSIDE.length + 2).trim();
+  return at < 0 ? { how: reason, note: "" } : { how: reason.slice(0, at + OUTSIDE.length), note: reason.slice(at + OUTSIDE.length + 2).trim() };
+}
+
+/**
+ * *Done* (0.8.11): how it ended, its result, its branch. Its whole report follows as `report.md`, then its files; the
+ * report cut to 1,500 characters here, and a `Files:` line naming the code it changed, are gone. Where something of the
+ * work is still missing, it is opened again (`again.ts`), and only a person who knows the command would.
+ */
+export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "reviewed" | "checks" | "workdir" | "branch" | "reason">, accepted: boolean, left: Left = { files: [], goes: "" }): string {
+  const { how, note } = howDone(mission, accepted);
   // A mission in a worktree of its own ends with its branch: where its work is, whether or not it was merged.
   const branch = worktreeBranch(mission);
-  return [`✓ ${called(mission)} done${how ? ` (${how})` : ""}.`, note, mission.summary?.trim() ?? "", branch ? `Branch: ${branch}` : "", leftLine(mission, left.files, left.goes)].filter(Boolean).join(GAP);
+  return [`✓ ${called(mission)} done${how ? ` (${how})` : ""}.`, note, mission.summary?.trim() ?? "", branch ? `Branch: ${branch}` : "", leftLine(mission, left.files, left.goes), `Something still missing? /mission continue ${shortId(mission.id)} <what is missing>`].filter(Boolean).join(GAP);
 }
 
 /**
@@ -215,7 +247,7 @@ export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "
  * doing: Nix's mission was stopped with seven files staged and the notice said "stopped by agent nix" and nothing of
  * them. Said, the person knows the work is there, what it is, and until when.
  */
-export function endedNotice(mission: Pick<Mission, "id" | "title" | "status" | "workdir" | "branch">, why: string, left: { files: readonly string[]; goes: string } = { files: [], goes: "" }): string {
+export function endedNotice(mission: Pick<Mission, "id" | "title" | "status" | "workdir" | "branch">, why: string, left: Left = { files: [], goes: "" }): string {
   const first = `✗ ${called(mission)} ${mission.status === "stopped" ? "stopped" : "ended"}: ${clip(why.trim(), 600)}`;
   return [first, leftLine(mission, left.files, left.goes)].filter(Boolean).join(GAP);
 }

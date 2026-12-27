@@ -56,7 +56,7 @@ describe("SessionStore.sweep", () => {
     seedSession("stale", NOW - 91 * DAY);
     seedSession("recent", NOW - 3 * DAY);
 
-    expect(store.sweep(90, NOW)).toBe(2);
+    expect(store.sweep(90, [], NOW)).toBe(2);
     expect(sessionIds()).toEqual(["recent"]);
   });
 
@@ -70,7 +70,7 @@ describe("SessionStore.sweep", () => {
        VALUES ('long-running', 'nouva', 'chat-1', 'telegram:main', 0, 'main', 'active', ?, ?)`,
     ).run(NOW - 700 * DAY, NOW - DAY);
 
-    expect(store.sweep(90, NOW)).toBe(0);
+    expect(store.sweep(90, [], NOW)).toBe(0);
     expect(sessionIds()).toEqual(["long-running"]);
   });
 
@@ -79,8 +79,8 @@ describe("SessionStore.sweep", () => {
     const store = new SessionStore(db);
     seedSession("ancient", NOW - 1000 * DAY);
 
-    expect(store.sweep(0, NOW)).toBe(0);
-    expect(store.sweep(-1, NOW)).toBe(0);
+    expect(store.sweep(0, [], NOW)).toBe(0);
+    expect(store.sweep(-1, [], NOW)).toBe(0);
     expect(sessionIds()).toEqual(["ancient"]);
   });
 
@@ -89,7 +89,7 @@ describe("SessionStore.sweep", () => {
     const store = new SessionStore(db);
     seedSession("boundary", NOW - 90 * DAY);
 
-    expect(store.sweep(90, NOW)).toBe(0);
+    expect(store.sweep(90, [], NOW)).toBe(0);
     expect(sessionIds()).toEqual(["boundary"]);
   });
 
@@ -100,7 +100,7 @@ describe("SessionStore.sweep", () => {
     store.save(key, [{ role: "user", content: "hi" }], 3);
     db.prepare("UPDATE sessions SET updated_at = ?").run(NOW - 400 * DAY);
 
-    expect(store.sweep(90, NOW)).toBe(1);
+    expect(store.sweep(90, [], NOW)).toBe(1);
     expect(store.load(key).messages).toEqual([]);
     // Its messages went with it: rows nothing names any more would stay on the disk for ever.
     expect(db.prepare<{ n: number }>("SELECT COUNT(*) AS n FROM session_messages").get()?.n).toBe(0);

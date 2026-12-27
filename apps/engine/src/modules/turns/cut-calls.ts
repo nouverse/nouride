@@ -13,6 +13,7 @@ import { classifyHardline } from "@nouride/policy";
 import { describeToolCall } from "@/commons/activity.ts";
 import { normalizeCommand } from "@/modules/tools/builtins/exec.ts";
 import { READ_ONLY_TOOLS } from "@/modules/tools/read-only.ts";
+import { goOnWords } from "./go-on-words.ts";
 
 export type CutKind = "read" | "changed" | "asks";
 
@@ -43,11 +44,17 @@ export function worstCut(calls: readonly CutCall[]): { kind: CutKind; call: CutC
   return null;
 }
 
-/** What a chat is told when its turn is left for a person: what was cut off, and how to go on. */
-export function cutAsksNotice(agentId: string, call: CutCall): string {
+/** What a person is to check before its work goes on, as a line names it: the call cut off that the gate asks about. */
+export function toCheck(calls: readonly CutCall[]): string | null {
+  const cut = worstCut(calls);
+  return cut?.kind === "asks" ? describeToolCall(cut.call.name, cut.call.arguments) : null;
+}
+
+/** What a chat is told of it by its agent, whose clock or CLI cut the turn off, under why (`pipeline/cut-short.ts`). */
+export function cutAsksSentence(call: CutCall, room: boolean): string {
   return (
-    `${agentId} was cut off by a restart in the middle of \`${describeToolCall(call.name, call.arguments)}\` (one I ask about), ` +
-    "and whether it ran is unknown, so I have not taken it up by myself. Check, then say continue if it should go on."
+    `I was in the middle of \`${describeToolCall(call.name, call.arguments)}\` (one I ask about), and whether it ran is unknown, ` +
+    `so I have not carried on by myself. Check, then ${goOnWords(room)} if it should go on.`
   );
 }
 

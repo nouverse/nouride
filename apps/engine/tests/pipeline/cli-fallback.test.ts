@@ -1,7 +1,7 @@
 /**
  * An external agent whose CLI cannot answer a turn (0.8.1): its own model answers that turn, and says so first — the
  * owner asked that an agent never go silent when its CLI is signed out or out of its account's limit. Not where the CLI
- * had already said something, nor a turn a person stopped.
+ * had already said or done something, nor a turn a person stopped.
  */
 
 import { describe, expect, spyOn, test } from "bun:test";
@@ -67,6 +67,16 @@ describe("an external agent whose CLI cannot answer", () => {
     controller.abort();
     const stopped = brainFor(cli(async () => { throw new Error("cancelled"); }), agent, deps([]));
     await expect(stopped.run(request(controller.signal))).rejects.toThrow("cancelled");
+  });
+
+  test("nor where it had begun its work, which our model would do over: it is given the message as if nothing was done", async () => {
+    const texts: string[] = [];
+    const worked = brainFor(cli(async (d) => { d.onActivity?.("tool", "./deploy.sh", { callId: "c1" }); throw new Error("the CLI exited"); }), agent, deps(texts));
+    await expect(worked.run(request())).rejects.toThrow("the CLI exited");
+    expect(texts).toEqual([]);
+    // A line about the turn is not its work.
+    const opened = brainFor(cli(async (d) => { d.onActivity?.("note", "its session is new"); throw new Error("the CLI exited"); }), agent, deps([]));
+    expect((await opened.run(request())).text).toEndWith("Here is the answer.");
   });
 });
 

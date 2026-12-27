@@ -23,6 +23,7 @@ audit, gak ada yang mau membaca itu sebagai file.
 │   ├── secrets.enc            0600, terenkripsi (0.8.19), cuma bisa ditulis dari luar; kuncinya disimpan di tempat lain
 │   ├── secrets.sealed         salinan yang disegel ke password backup, dibuat ulang di tiap perubahan (0.8.19)
 │   ├── .control-token         0640 - yang dibaca CLI untuk autentikasi (bisa dibaca grup)
+│   ├── editions/              isi Community dan Pro yang terakhir dibaca halaman License, untuk saat offline (0.8.73)
 │   ├── whatsapp/              sesi Baileys, AES-256-GCM saat disimpan
 │   ├── backups/agents/        salinan bertanggal persona pack, termasuk skills.toml dan mcp.toml-nya
 │   ├── backups/config/        salinan bertanggal config.toml, people/, agents/mcp.toml dan secrets.sealed (0.8.18)
@@ -165,7 +166,7 @@ yang dipindah tanpa kuncinya. Tanpa password backup, gak ada snapshot yang memua
 
 ```toml
 [retention]
-session_days     = 30    # percakapan, dan lampiran yang menjadi bagiannya
+session_days     = 30    # percakapan, dan lampiran yang menjadi bagiannya; yang di-pin tetap ada
 audit_days       = 30    # audit log dan catatan pemakaian
 job_log_days     = 3     # output perintah background
 tool_output_days = 2     # hasil tool yang tumpah ke disk
@@ -224,6 +225,10 @@ mode = "none"        # none | daily | idle
 `daily` mengosongkan percakapan yang *dimulai* sebelum batas hari ini; `idle` mengosongkan yang gak
 disentuh selama sekian lama. Itu seluruh bedanya: chat yang dipakai sepanjang hari tetap basi di batas
 berikutnya, dan chat yang dimulai sejam lalu gak idle seberapa pun tuanya chat itu.
+
+Percakapan yang berakhir di kerjaan yang terputus gak dikosongkan, seberapa pun tuanya (0.8.73): kamu sudah diberi
+tahu kerjaan itu disimpan, dan "continue" besok paginya melanjutkannya. Pesan pertama setelah itu selesai
+mengosongkannya seperti biasa.
 
 ## Kesehatan
 

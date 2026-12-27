@@ -33,7 +33,7 @@ import { Card, EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { ListCard } from "@/commons/components/ui/ListCard";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { BackupPasswordCard } from "./components/BackupPasswordCard";
 import { LockNote } from "./components/LockNote";
@@ -214,7 +214,7 @@ export default function SecretsPage() {
       {/* The search stays at the top of the window while the list scrolls under it. */}
       {entries.length > 0 ? (
         <StickyBar label="Which secrets">
-          <SearchInput value={filter} onChange={setFilter} placeholder="Search secrets" className="w-full max-w-sm" />
+          <SearchInput value={filter} onChange={setFilter} placeholder="Search secrets" className={ROW_SEARCH} />
         </StickyBar>
       ) : null}
 

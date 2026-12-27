@@ -38,9 +38,9 @@ function jsonGzipped(c: { req: { header(name: string): string | undefined }; jso
 }
 
 export function registerMemoryDocumentRoutes(control: ControlApp, deps: ControlDeps): void {
-  function refusal(principal: Parameters<typeof atLeast>[0]): [string, 403 | 503] | null {
+  function refusal(principal: Parameters<typeof atLeast>[0]): [string, 403 | 501] | null {
     if (!atLeast(principal, "operator")) return ["operator only", 403];
-    if (!deps.memory) return ["memory is not wired in this process", 503];
+    if (!deps.memory) return ["memory is not wired in this process", 501];
     return null;
   }
 

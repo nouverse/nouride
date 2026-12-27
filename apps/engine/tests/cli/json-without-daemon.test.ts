@@ -68,7 +68,7 @@ describe("--json without a daemon (D5)", () => {
 
   test("each answers with what its lines were printed from", async () => {
     await cli(["db", "backup"]);
-    const [list, verify, check, schema, explain, rules, gated, ungated, flagged, rename] = await Promise.all([
+    const [list, verify, check, schema, explain, rules, gated, setting, ungated, flagged, rename] = await Promise.all([
       cli(["db", "list"]),
       cli(["db", "verify"]),
       cli(["config", "check"]),
@@ -76,6 +76,7 @@ describe("--json without a daemon (D5)", () => {
       cli(["config", "explain", "daemon.data_dir"]),
       cli(["policy"]),
       cli(["policy", "check", "--", "rm", "-rf", "/"]),
+      cli(["policy", "check", "--", "nouride", "config", "set", "missions.per_agent", "4"]),
       cli(["policy", "check", "--", "ls"]),
       cli(["policy", "check", "--", "rg", "--pre=sh", "x"]),
       cli(["gateway", "rename", "telegram:a", "telegram:b"]),
@@ -95,6 +96,7 @@ describe("--json without a daemon (D5)", () => {
       asks: { careful: true, balanced: false, trusted: false },
       withoutOwnUsers: { class: "shared-delete", asks: { careful: true, balanced: true, trusted: false } },
     });
+    expect(setting.answer.data).toMatchObject({ class: "admin-setting", asks: { careful: true, balanced: true, trusted: true } });
     // An everyday program runs unasked; one with a flag that runs something is a new command, asked once at careful.
     expect(ungated.answer.data).toMatchObject({ command: ["ls"], class: null, everyday: true, asks: { careful: false, balanced: false, trusted: false } });
     expect(flagged.answer.data).toMatchObject({ command: ["rg", "--pre=sh", "x"], class: null, asks: { careful: "once", balanced: false, trusted: false } });

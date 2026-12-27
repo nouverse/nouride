@@ -25,7 +25,7 @@
  * bytes at all, and is what makes one agent able to open a file another one received.
  */
 
-import { createLogger, type Attachment, type ChatType, type Port } from "@nouride/shared";
+import { createLogger, type Attachment, type ChatType, type Port, type SessionKey } from "@nouride/shared";
 import { createHash, type SqliteDb } from "@nouride/runtime";
 
 const log = createLogger("attachments.index");
@@ -231,6 +231,21 @@ export class ChatAttachmentIndex {
     return row ? toAttachment(row) : null;
   }
 
+  /**
+   * The files of a platform that no agent has a copy of, each by where it came from. For the dashboard's uploads
+   * that is the one copy there is: a picture sent in a room with nobody tagged has no reader, and was deleted with the
+   * spare copies a day later, before anybody could be asked about it.
+   */
+  onlyCopies(gateway: string): Set<string> {
+    const rows = this.db
+      .prepare<{ came_from: string | null }>(
+        `SELECT json_extract(handle, '$.url') AS came_from FROM chat_attachments
+         WHERE gateway = ? AND local_path IS NULL AND json_valid(handle)`,
+      )
+      .all(gateway);
+    return new Set(rows.flatMap(({ came_from }) => (came_from ? [came_from] : [])));
+  }
+
   /** A conversation's files, newest first. What the tool answers a bare listing with. */
   recent(scope: FileScope, limit: number): ChatAttachment[] {
     return this.db
@@ -272,12 +287,15 @@ export class ChatAttachmentIndex {
    * Days, and the same number the room's messages use: this is a record of a conversation, and it
    * makes no sense for the list of files to outlive the transcript that mentions them. The bytes are
    * swept separately by `AttachmentStore.sweep`, on the attachment window — so a row can outlive its
-   * file, which is why a read re-fetches rather than trusting the path.
+   * file, which is why a read re-fetches rather than trusting the path. A conversation in `keep` keeps
+   * its list, as it keeps the files.
    */
-  sweep(retentionDays: number): number {
+  sweep(retentionDays: number, keep: readonly SessionKey[]): number {
     if (retentionDays <= 0) return 0;
     const cutoff = Date.now() - retentionDays * 24 * 60 * 60_000;
-    const result = this.db.prepare(`DELETE FROM chat_attachments WHERE at < ?`).run(cutoff);
+    const result = this.db
+      .prepare("DELETE FROM chat_attachments WHERE at < ? AND (gateway_id, chat_id) NOT IN (SELECT json_extract(value, '$.gatewayId'), json_extract(value, '$.chatId') FROM json_each(?))")
+      .run(cutoff, JSON.stringify(keep));
     const removed = Number(result.changes ?? 0);
     if (removed > 0) log.info("attachment index swept", { removed, retention_days: retentionDays });
     return removed;

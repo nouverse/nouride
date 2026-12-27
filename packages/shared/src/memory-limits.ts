@@ -18,7 +18,7 @@ export const MEMORY_MAX_CHARS = 32_000;
 export const MEMORY_NEAR_SHARE = 0.8;
 
 /** A ceiling under this could not hold a starter file and a few sections: a typo, not a choice. */
-const MEMORY_MAX_CHARS_FLOOR = 4_000;
+export const MEMORY_MAX_CHARS_FLOOR = 4_000;
 
 /** Why this ceiling is not allowed, or null when it is: the pack loader's rule. */
 export function memoryMaxCharsRefusal(value: unknown, where: string): string | null {

@@ -29,6 +29,39 @@ Atau lakukan semuanya dari dashboard: **Agents → agent kamu → Connections**.
 
 ![Menambahkan koneksi Telegram di dashboard](/media/gateway-telegram.png)
 
+## Nama, bio, dan gambar bot
+
+Bot baru cuma punya nama yang kamu kasih ke `@BotFather`, tanpa gambar. **Profile**, di kartu koneksinya di **Agents →
+agent kamu → Connections**, memasang nama, headline, dan kucing agent-nya di bot itu (0.8.73): buka, lihat apa yang
+bakal dikirim, lalu tekan **Update Telegram**. Bagian ini cuma kelihatan oleh admin, dan cuma selama koneksinya
+tersambung.
+
+| Di Telegram | Awalnya dari | Yang diterima Telegram |
+|---|---|---|
+| Nama | nama agent | 1 sampai 64 karakter |
+| Bio, di profil bot | headline agent | paling banyak 120 karakter |
+| Gambar | kucing agent | |
+
+Nama dan bio bisa kamu ubah di sana khusus untuk Telegram. Kalau teksnya kepanjangan, kartunya bilang lebihnya berapa,
+dan tombolnya mati sampai teksnya muat. Hapus centang kucingnya kalau kamu mau bot-nya tetap memakai gambar yang
+sekarang. Berikutnya kartu itu terbuka dengan yang terakhir kamu pasang, dan **Use Nouride's** mengembalikan nama atau
+headline milik agent.
+
+Arahnya cuma satu, ke bot ini, waktu kamu menekan tombolnya. Nama dan headline agent di Nouride gak berubah, begitu juga
+bot-nya di aplikasi lain. Gak ada yang terkirim otomatis: habis mengubah headline agent, atau yang dipakai kucingnya,
+buka kartunya dan update lagi.
+
+Yang gak pernah diubah sebuah update: `@username` bot, deskripsi lebih panjang yang tampil di chat kosong dengannya
+(dua-duanya diubah di `@BotFather`), dan nama atau bio yang dipasang untuk satu bahasa lewat Bot API. Orang yang memakai
+Telegram dalam bahasa itu tetap melihat yang itu.
+
+Telegram membatasi seberapa sering semua ini boleh diganti. Kalau sudah kena, kartunya bilang kapan bisa dicoba lagi.
+Update juga bisa masuk sebagian, misalnya namanya iya dan gambarnya gak: kartunya menyebut yang mana, dan menekan
+tombolnya lagi cuma mengirim sisanya.
+
+Sebagian browser menahan gambar yang dibuat sebuah halaman, supaya pemakainya gak bisa dilacak dari situ. Dari browser
+seperti itu kucingnya gak bisa dikirim, dan kartunya bilang begitu. Nama dan bio-nya tetap bisa.
+
 ## Grup: privacy mode
 
 Secara default, **Telegram nyaris gak mengantarkan apa pun dari grup ke bot kamu.** Bukan daemon-nya,

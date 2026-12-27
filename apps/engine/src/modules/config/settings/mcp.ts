@@ -73,11 +73,15 @@ function shapeProblem(server: McpServerEdit): FieldRefusal<McpField> | null {
  *
  * `token` and `envSecrets` are the library's credential: stored under its own names, the file given only those names.
  * Omitted on an update means "keep what is stored", so changing a URL does not need the key pasted again.
+ *
+ * That is also why a server being added (`adding`) never takes the name of one that is there: it would be handed that
+ * one's keys, and an entry of the catalog comes with a name its publisher chose.
  */
 export async function saveLibraryServer(deps: SettingsDeps, input: {
   packs: McpPacks;
   actor: string;
   server: McpServerEdit;
+  adding?: boolean;
   token?: string;
   envSecrets?: Record<string, SecretInput>;
   enable?: readonly string[];
@@ -92,6 +96,10 @@ export async function saveLibraryServer(deps: SettingsDeps, input: {
   if (unknown.length > 0) return { ok: false, field: "agents", error: `no agent ${unknown.map((id) => `"${id}"`).join(", ")}` };
 
   const current = (await readMcpLibrary(input.packs.agentsDir)).servers.find((entry) => entry.name === server.name);
+  if (current && input.adding) {
+    const instead = `switch that one on with \`nouride mcp enable ${server.name} --agent <id>\`, or give this one another name with \`--name <name>\``;
+    return { ok: false, field: "name", taken: true, error: `there is a server named ${server.name} in the library already: ${instead}` };
+  }
   const credential = await settleCredential(deps, {
     prefix: librarySecret(server.name),
     remote: server.transport !== "stdio",

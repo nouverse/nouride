@@ -6,11 +6,11 @@
  * not inherited, a hard timeout, and a capped output buffer.
  */
 
-import type { ExecPolicySection, GateAsk, GateDecision, LeftRunning, SandboxOptions, Tool, ToolContext } from "@nouride/shared";
+import { AGENT_COMMAND, type ExecPolicySection, type GateAsk, type GateDecision, type LeftRunning, type SandboxOptions, type Tool, type ToolContext } from "@nouride/shared";
 import { agentCommandsHaveOwnUsers, dirExists, join, resolveWithin, runCommand, type TextFilter } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
-import { autoApprovable, decideExec, sendDestinations, sendsOverNetwork, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
-import { foregroundTimeoutFor, isService, isShellScript, shouldAutoBackground } from "./exec-background.ts";
+import { autoApprovable, decideExec, ownCliIn, sendDestinations, sendsOverNetwork, shellCommands, shellFile, shellScript, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
+import { foregroundTimeoutFor, isService, shouldAutoBackground } from "./exec-background.ts";
 import { OutputCapture } from "./exec-output.ts";
 import { findBlocked } from "./exec-blocked.ts";
 import { jobStarted } from "./exec-started.ts";
@@ -591,23 +591,24 @@ export { findBlocked };
  * own checkout, is its own business: that is the one real call in the audit, and refusing it would
  * be this rule misfiring on work that has nothing to do with the running daemon.
  */
-export function reachesOwnCli(argv: string[], roots: readonly string[]): boolean {
-  if (isShellScript(argv)) {
+export function reachesOwnCli(argv: string[], roots: readonly string[], depth = 0): boolean {
+  const script = depth < 3 ? shellScript(argv) : null;
+  if (script !== null) {
     // Every command position in the script, because `sh -lc "nouride status"` is the same door with
     // a shell in front of it. Only at a command position: `cd /opt/projects/nouride && bun test`
     // names the word and runs something else.
-    for (const match of argv.slice(2).join(" ").matchAll(/(?:^|[;&|\n(])\s*([^\s;&|)]+)/g)) {
-      if (isOwnCli(match[1] ?? "", roots)) return true;
-    }
-    return false;
+    for (const match of script.matchAll(/(?:^|[;&|\n(])\s*([^\s;&|)]+)/g)) if (isOwnCli(match[1] ?? "", roots)) return true;
+    return shellCommands(script).some((words) => reachesOwnCli(words, roots, depth + 1));
   }
-  return isOwnCli(argv[0] ?? "", roots);
+  // A shell given the CLI as its file runs it as surely: in the container image, and behind `install.sh`'s launcher, it is a script.
+  const file = depth < 3 ? shellFile(argv) : null;
+  return file ? reachesOwnCli(file, roots, depth + 1) : (ownCliIn(argv)?.named ?? [argv[0] ?? ""]).some((word) => isOwnCli(word, roots));
 }
 
 function isOwnCli(word: string, roots: readonly string[]): boolean {
-  if (!word.endsWith("nouride")) return false;
-  // A bare name is a `PATH` lookup, and which install it finds is not knowable from here.
-  if (!word.includes("/")) return true;
+  if (!/nouride(?:\.bundle(?:\.js)?)?$/.test(word)) return false;
+  // A bare name is a `PATH` lookup, and which install it finds is not knowable from here. The bundle's is a file where the command runs.
+  if (word.endsWith("nouride") && !word.includes("/")) return true;
   return !roots.some((root) => {
     try {
       resolveWithin(root, word);
@@ -673,7 +674,7 @@ export function normalizeCommand(raw: unknown): { argv: string[] } | { error: st
 /**
  * The caller's own identity, as the CLI's fallback variables expect to find them.
  *
- * Filtered to exactly three names rather than spread: this value is handed over by a tool, and a
+ * Filtered to these names rather than spread: this value is handed over by a tool, and a
  * passthrough that took any key would be a way to set `PATH` or `LD_PRELOAD` on a child process
  * from inside a tool call. And taken only from the `nouride` tool, which sets it from its own
  * context: from a model's own `exec` call it would be the model saying which chat it calls from.
@@ -682,7 +683,7 @@ function callerEnv(value: unknown, ctx: Pick<ToolContext, "ownCliTool">): Record
   if (!ctx.ownCliTool || typeof value !== "object" || value === null) return {};
   const source = value as Record<string, unknown>;
   const out: Record<string, string> = {};
-  for (const key of ["NOURIDE_AGENT_ID", "NOURIDE_GATEWAY_ID", "NOURIDE_CHAT_ID"]) {
+  for (const key of ["NOURIDE_AGENT_ID", "NOURIDE_GATEWAY_ID", "NOURIDE_CHAT_ID", "NOURIDE_APPROVAL_ID"]) {
     const found = source[key];
     if (typeof found === "string" && found !== "") out[key] = found;
   }
@@ -702,6 +703,8 @@ function callerEnv(value: unknown, ctx: Pick<ToolContext, "ownCliTool">): Record
  * comment that said this: an `exec_secrets` entry named
  * `path` arrives upper-cased as `PATH`, and would have replaced the PATH of every command that agent
  * ran — or `HOME`, or an installer's prefix. Boot warns about such a name (`childEnv` in `index.ts`).
+ *
+ * After both, the mark that says an agent runs it (`AGENT_COMMAND`), which nothing here takes off.
  */
 export function buildEnv(extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
@@ -712,7 +715,7 @@ export function buildEnv(extra: Record<string, string> = {}): Record<string, str
     const value = process.env[key];
     if (value) env[key] = value;
   }
-  return env;
+  return { ...env, [AGENT_COMMAND]: "1" };
 }
 
 /**

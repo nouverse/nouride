@@ -55,7 +55,7 @@ describe("a suggested change", () => {
       seen.added = stepCard(host, "log").dataset.state ?? "";
       seen.words = stepCard(host, "find").textContent ?? "";
       seen.edits = host.querySelectorAll('[aria-label^="Edit step"], [aria-label^="Add a step"], [aria-label^="Move step"]').length;
-      seen.pressed = [...banner(host)!.querySelectorAll('[role="group"] button')].map((button) => button.getAttribute("aria-pressed"));
+      seen.pressed = [...banner(host)!.querySelectorAll('[role="tab"]')].map((button) => button.getAttribute("aria-selected"));
       side(host, "Current");
       await eventually(() => drawn(host).includes("ok"), 2_000, "the steps as they run");
       seen.back = drawn(host);

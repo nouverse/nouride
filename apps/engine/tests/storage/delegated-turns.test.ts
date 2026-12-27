@@ -114,8 +114,10 @@ describe("deleting a conversation", () => {
   test("takes its delegates' turns and what they streamed — and not a conversation whose id only begins the same", () => {
     const { own, helper } = aChatWithAHelper();
     turns.step(helper, "tool", "exec ls", { callId: "c1", name: "exec" });
-    // A thread of the same chat has a conversation of its own whose id starts with this one's.
+    // A thread of the same chat has a conversation of its own whose id starts with this one's, and helpers of its own.
     const thread = turns.begin({ ...chat, chatId: "chat-1:7", sessionId: `${SESSION}:7`, prompt: "in the thread" });
+    const itsHelper = turns.begin({ ...chat, chatId: "chat-1:7", sessionId: `${SESSION}:7:sub:sub_2`, prompt: "GOAL\ncount the links", cause: { via: "delegate", parent: thread } });
+    turns.step(itsHelper, "note", "counting");
 
     // The turns cleared are the conversation's own: a helper's is no turn the person had.
     expect(turns.deleteForSession(SESSION)).toBe(1);
@@ -123,6 +125,21 @@ describe("deleting a conversation", () => {
     expect(turns.get(helper)).toBeNull();
     expect(events.list({ turnId: helper })).toEqual([]);
     expect(turns.get(thread)?.prompt).toBe("in the thread");
+    expect(turns.get(itsHelper)?.prompt).toBe("GOAL\ncount the links");
+    expect(events.list({ turnId: itsHelper, kinds: ["note"] })).toHaveLength(1);
+  });
+});
+
+describe("what an agent was asked before in a conversation", () => {
+  test("is not what it was asked in a thread of the same chat, whose id only goes on from it", () => {
+    const ask = (sessionId: string, prompt: string) => {
+      const id = turns.begin({ ...chat, agentId: "nox", sessionId: `${sessionId}:peer:peer_${prompt}`, prompt, cause: { via: "ask_agent", parent: "turn_1" } });
+      turns.finish(id, { status: "done", reply: `${prompt}: done`, model: "m" });
+    };
+    ask(SESSION, "disk");
+    ask(`${SESSION}:7`, "salary");
+    expect(turns.earlierAsks(SESSION, "nox", 5).map((one) => one.task)).toEqual(["disk"]);
+    expect(turns.earlierAsks(`${SESSION}:7`, "nox", 5).map((one) => one.task)).toEqual(["salary"]);
   });
 });
 

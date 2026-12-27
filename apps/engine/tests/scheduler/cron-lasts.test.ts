@@ -48,7 +48,7 @@ function hands(overrides: Partial<CronExecutors> = {}) {
   const delivered: { target: JobTarget; text: string }[] = [];
   const executors: CronExecutors = {
     runTurn: async () => ({ text: "turn output" }),
-    dispatchTurn: () => true,
+    dispatchTurn: () => "sent",
     deliver: async (target, text) => {
       delivered.push({ target, text });
       return { ok: true };

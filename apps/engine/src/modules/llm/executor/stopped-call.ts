@@ -8,6 +8,9 @@
  *
  * Only a stop ends the wait. There is deliberately no deadline per call: an approval or a question waits for a person
  * on purpose, and a long build is a long build.
+ *
+ * And a call whose turn was stopped before it began does not begin (`notBegun`). A model asks for several in one reply,
+ * and they run one after another: stopped in the first, the turn ran the rest all the same, a message sent among them.
  */
 
 import { contained, createLogger, type ToolResult } from "@nouride/shared";
@@ -23,6 +26,9 @@ interface CallOf {
   agentId: string;
   turnId?: string;
 }
+
+/** A call its turn was stopped ahead of: said as one that did nothing, so whoever reads it next need not check. */
+export const notBegun = (): ToolResult => ({ content: "Not started: this turn was stopped before this call ran. Nothing happened.", isError: true });
 
 /**
  * The call's own result, or — when `signal` aborts and the call has not settled `graceMs` later — a result that says it

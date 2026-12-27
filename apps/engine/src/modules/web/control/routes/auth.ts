@@ -7,7 +7,7 @@
  * dashboard whose whole purpose is an agent that can run commands.
  */
 
-import type { Principal, User } from "@nouride/wire";
+import type { Principal, ProOff, User } from "@nouride/wire";
 import type { Context } from "hono";
 import { createLogger } from "@nouride/shared";
 import { rateLimiter, retryAfterSeconds } from "@nouride/rate-limit";
@@ -25,6 +25,7 @@ import {
   sessionCookie,
   SESSION_COOKIE,
 } from "@/modules/users/auth.ts";
+import { PRO_IS_OFF } from "@/modules/users/pro-off.ts";
 import { pathInDashboard } from "@/modules/web/links.ts";
 import { secureCookies } from "../guard.ts";
 import type { ControlApp, ControlDeps, ControlEnv } from "../types.ts";
@@ -103,14 +104,22 @@ export function tooManySignIns(c: Context, verdict: { retryAfterMs: number }): R
  * into one, so the dashboard can tell "signed in as someone" from "holding the host's credential". A session a
  * device's token made says so, and no other answer carries the field.
  */
-function whoAsks(principal: ControlPrincipal): Principal {
+function whoAsks(principal: ControlPrincipal, proOff: ProOff | null): Principal {
   return {
     kind: principal.kind,
     role: principal.role,
     actor: principal.actor,
     user: principal.user ?? null,
     ...(principal.device ? { device: true } : {}),
+    ...(proOff ? { proOff } : {}),
   };
+}
+
+/** Whether somebody who has just proved who they are is kept out, Pro being off here: no session is begun, and the log says so. */
+export function keptOut(deps: ControlDeps, user: User): boolean {
+  if (!deps.users || deps.users.comesIn(user)) return false;
+  deps.audit.record({ action: "login_refused", actor: user.username, details: { username: user.username, why: "pro_off" } });
+  return true;
 }
 
 export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limits: ReturnType<typeof signInLimits>): void {
@@ -174,6 +183,8 @@ export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limit
     // The right password costs nothing. Only being wrong accumulates — see the note on the rules.
     limits.refund({ ip: address });
     limits.reset({ account });
+    // Said once the password is right, and only then: who has an account here is nobody else's to learn.
+    if (keptOut(deps, user)) return c.json(PRO_IS_OFF, 403);
 
     const session = deps.users.startSession(user.id);
     c.header("set-cookie", sessionCookie(session.token, session.expiresAt, secureCookies(c)));
@@ -274,6 +285,7 @@ export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limit
     // Proving who you are through the provider costs nothing, the same as the right password.
     limits.refund({ ip: signInAddress(c) });
     limits.reset({ account: user.username.trim().toLowerCase() });
+    if (keptOut(deps, user)) return c.redirect(loginAgain("pro_off", next));
 
     const session = deps.users.startSession(user.id);
     // Two `set-cookie` headers: the cleared flow cookie above and the session below. `c.header`
@@ -320,7 +332,7 @@ export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limit
     return c.json({ ok: true } satisfies { ok: true });
   });
 
-  control.get("/auth/me", (c) => c.json(whoAsks(c.get("principal")) satisfies Principal));
+  control.get("/auth/me", (c) => c.json(whoAsks(c.get("principal"), deps.users?.proOff() ?? null) satisfies Principal));
 
   /**
    * Change your own password.

@@ -18,7 +18,7 @@ import { FOLLOW_UP_MS } from "@/modules/missions/limits.ts";
 import { called } from "@/modules/missions/notices.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 type Harness = Awaited<ReturnType<typeof missionsHarness>>;
 
@@ -77,11 +77,12 @@ async function inState(state: State): Promise<{ h: Harness; mission: Mission }> 
     }
     case "unknown_outcome": {
       const mission = await started();
-      h.missions.afterRestart(new Map([[mission.id, [{ name: "send", arguments: { to: "telegram:nova:8142", text: "hi" } }]]]));
+      h.missions.afterRestart(new Set([mission.id]), () => [{ name: "send", arguments: { to: "telegram:nova:8142", text: "hi" } }]);
       return { h, mission };
     }
     case "accept": {
-      const mission = await h.start("ship the report", { checks: CHECKS, accept: true });
+      h.reviewerDown();
+      const mission = await h.start("ship the report", { checks: CHECKS });
       h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "wrote out.md", files: [] }));
       await h.settle();
       return { h, mission };
@@ -137,8 +138,9 @@ describe("each state is reached the way the daemon reaches it", () => {
   }
 });
 
-type Verb = "accept" | "outside" | "continue" | "answer" | "stop";
-const VERBS: readonly Verb[] = ["accept", "outside", "continue", "answer", "stop"];
+/** `missing`: continue with words, which opens an ended one again. */
+type Verb = "accept" | "outside" | "continue" | "missing" | "answer" | "stop";
+const VERBS: readonly Verb[] = ["accept", "outside", "continue", "missing", "answer", "stop"];
 
 function act(h: Harness, mission: Mission, verb: Verb) {
   const as = { gatewayId: "telegram:nova", senderId: "8142" };
@@ -148,9 +150,11 @@ function act(h: Harness, mission: Mission, verb: Verb) {
     case "outside":
       return h.missions.acceptOutside(mission.id, "merged by hand", "Gading");
     case "continue":
-      return h.missions.continueMission(mission.id, "Gading", undefined, as);
+      return h.missions.continueMission(mission.id, { name: "Gading" }, { as });
+    case "missing":
+      return h.missions.continueMission(mission.id, { name: "Gading" }, { as, note: "Add the totals." });
     case "answer":
-      return h.missions.answer(mission.id, "B", "Gading");
+      return h.missions.answer(mission.id, "B", { name: "Gading" });
     case "stop":
       return h.missions.stop(mission.id, "Gading");
   }
@@ -164,22 +168,23 @@ type Outcome = { status: Mission["status"] | "started" } | { refused: RegExp };
 const ENDED = { refused: /has already ended|is (done|failed|stopped), not waiting|no question waiting/ };
 const NO_QUESTION = { refused: /has no question waiting/ };
 const NOT_WAITING = { refused: /not waiting for you/ };
+const SAY_WHAT = { refused: /has ended\. Say what is still missing.*\/mission continue msn_\w+ <what is missing>/ };
 
 const MATRIX: Record<State, Record<Verb, Outcome>> = {
-  queued: { accept: { refused: /has not started yet.*\/mission stop/ }, outside: { status: "done" }, continue: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
-  running: { accept: { refused: /still working.*--outside.*\/mission stop/ }, outside: { status: "done" }, continue: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
-  checking: { accept: { refused: /checks are running now/ }, outside: { status: "done" }, continue: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
-  input: { accept: { status: "done" }, outside: { status: "done" }, continue: { refused: /asked a question\. Answer it/ }, answer: { status: "running" }, stop: { status: "stopped" } },
-  approval: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  stuck: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  retry: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  limit: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  unknown_outcome: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  accept: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  proposal: { accept: { status: "started" }, outside: { status: "done" }, continue: { status: "started" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  done: { accept: ENDED, outside: ENDED, continue: ENDED, answer: ENDED, stop: ENDED },
-  failed: { accept: ENDED, outside: ENDED, continue: ENDED, answer: ENDED, stop: ENDED },
-  stopped: { accept: ENDED, outside: ENDED, continue: ENDED, answer: ENDED, stop: ENDED },
+  queued: { accept: { refused: /has not started yet.*\/mission stop/ }, outside: { status: "done" }, continue: NOT_WAITING, missing: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
+  running: { accept: { refused: /still working.*--outside.*\/mission stop/ }, outside: { status: "done" }, continue: NOT_WAITING, missing: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
+  checking: { accept: { refused: /checks are running now/ }, outside: { status: "done" }, continue: NOT_WAITING, missing: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
+  input: { accept: { status: "done" }, outside: { status: "done" }, continue: { refused: /asked a question\. Answer it/ }, missing: { refused: /asked a question\. Answer it/ }, answer: { status: "running" }, stop: { status: "stopped" } },
+  approval: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  stuck: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  retry: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  limit: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  unknown_outcome: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  accept: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  proposal: { accept: { status: "started" }, outside: { status: "done" }, continue: { status: "started" }, missing: { status: "started" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  done: { accept: ENDED, outside: ENDED, continue: SAY_WHAT, missing: { status: "running" }, answer: ENDED, stop: ENDED },
+  failed: { accept: ENDED, outside: ENDED, continue: SAY_WHAT, missing: { status: "running" }, answer: ENDED, stop: ENDED },
+  stopped: { accept: ENDED, outside: ENDED, continue: SAY_WHAT, missing: { status: "running" }, answer: ENDED, stop: ENDED },
 };
 
 describe("what a person says, from every state", () => {
@@ -332,7 +337,7 @@ describe("a command typed as an answer", () => {
     test(`"${text}" is refused, saying how to accept, and the question still waits`, async () => {
       const { h, mission } = await inState("input");
       const queued = h.queued.length;
-      const result = h.missions.answer(mission.id, text, "Gading");
+      const result = h.missions.answer(mission.id, text, { name: "Gading" });
       expect(result).toMatchObject({ refused: expect.stringContaining(`/mission accept ${mission.id.slice(0, 10)}`) });
       expect(h.store.get(mission.id)).toMatchObject({ status: "waiting", waitKind: "input" });
       expect(h.store.get(mission.id)!.answers.at(-1)!.answer).toBeUndefined();
@@ -342,7 +347,7 @@ describe("a command typed as an answer", () => {
 
   test("an answer that only begins like one is an answer", async () => {
     const { h, mission } = await inState("input");
-    expect("refused" in h.missions.answer(mission.id, "/missions page shows it, B", "Gading")).toBe(false);
+    expect("refused" in h.missions.answer(mission.id, "/missions page shows it, B", { name: "Gading" })).toBe(false);
     expect(h.store.get(mission.id)!.status).toBe("running");
   });
 });
@@ -468,8 +473,9 @@ describe("pressing them", () => {
     expect(h.store.get(mission.id)!.status).toBe("running");
     expect(h.queued.at(-1)!.text).toContain("sent its result back without saying what is missing. Check the work against the goal again, then call `mission` done.");
     const typed = await inState("accept");
-    typed.h.missions.continueMission(typed.mission.id, "Gading", "the totals are missing");
-    expect(typed.h.queued.at(-1)!.text).toContain("Gading said to go on: the totals are missing");
+    typed.h.missions.continueMission(typed.mission.id, { name: "Gading" }, { note: "the totals are missing" });
+    expect(typed.h.queued.at(-1)!.text).toBe("Gading said to go on and left you a note, marked NEW on this page: follow it.");
+    expect(typed.h.turn(typed.h.store.get(typed.mission.id)!)!.text).toContain('- NEW, 0m ago, from Gading: "the totals are missing"');
   });
 
   test("Stop on an unknown outcome stops it", async () => {
@@ -489,7 +495,7 @@ describe("pressing them", () => {
 
   test("a button for a wait it has left does nothing — continued meanwhile from elsewhere", async () => {
     const { h, mission } = await inState("stuck");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     const pressed = await buttonsPresses(h).actions.press(pressOf(data(mission, "accept", "stuck")));
     const name = `ship the report (${mission.id.slice(0, 10)})`;
     expect(pressed).toEqual({ notice: `${name} has moved on (running), so this button no longer applies.`, settled: `${name}: moved on before this was answered (running).` });
@@ -498,7 +504,7 @@ describe("pressing them", () => {
 
   test("a button for a wait it has left does nothing — waiting on something else now", async () => {
     const { h, mission } = await inState("stuck");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     h.turn(mission, {}, () => h.missions.ask(mission.id, ASK));
     const pressed = await buttonsPresses(h).actions.press(pressOf(data(mission, "accept", "stuck")));
     expect(pressed.notice).toContain("waiting for input");
@@ -520,7 +526,7 @@ describe("pressing them", () => {
     const { actions, options } = buttonsPresses(h, ["777"]);
     expect((await actions.press(pressOf(data(mission, "accept", "stuck"), { ...room, senderId: "999" }))).notice).toBe("Only the person who started this mission, or an admin, can answer it.");
     expect(h.store.get(mission.id)!.waitKind).toBe("stuck");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     h.turn(mission, {}, () => h.missions.ask(mission.id, ASK));
     const b = buttonsFor(h.store.get(mission.id)!)![1]!.data;
     expect((await options.press(pressOf(b, { ...room, senderId: "999" }))).notice).toBe("Only the person who started this mission, or an admin, can answer it.");
@@ -551,7 +557,7 @@ describe("pressing them", () => {
   test("an option pressed after the mission went on to wait for something else is its answer, kept for when it goes on, and moves nothing", async () => {
     const { h, mission } = await inState("input");
     const a = buttonsFor(h.store.get(mission.id)!)![0]!.data;
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.waitKind).toBe("input");
     // Stuck while its question still has no answer: a restart's cut, say. The question is as open as it was, and its
     // answer is what the mission will need once a person lets it go on; what it waits on now is not answered by it.
@@ -642,7 +648,7 @@ describe("from the dashboard's API", () => {
       await next();
     });
     registerMissionRoutes(control as never, {
-      ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+      ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     return (mission: Mission, verb: string, body: unknown = {}) => control.request(`/missions/${mission.id}/${verb}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   }
 

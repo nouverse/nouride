@@ -2,7 +2,7 @@
  * `[missions]` as the dashboard's Missions page sets it (0.8.0): how many run at once, for one agent and on the box, and
  * the three limits a mission stops at to ask whether to go on.
  *
- * A person's, never an agent's: the limits are what keeps work nobody watches bounded. Read live by the missions
+ * A person's to set, and an agent's to ask a person for: the limits keep work nobody watches bounded. Read live by the missions
  * service (`boot/missions.ts` reads `config.missions` at every decision), so a save is in force at once — the slots at
  * the next start, the limits for each mission started after it, since a mission takes its limits when it starts.
  *
@@ -14,7 +14,7 @@ import { createLogger, missionsPerAgentRefusal, type MissionsSection } from "@no
 import { editPackFile } from "@/modules/config/config-file.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { removeTomlKey, upsertTomlTable } from "@/modules/config/edit.ts";
-import { boundsOf } from "@/modules/config/schema.ts";
+import { boundsOf, boundsText, withinBounds, type NumberBounds } from "@/modules/config/schema.ts";
 import { autoRunning, mostRunning } from "@/modules/missions/slots.ts";
 import { editConfigFile } from "./file.ts";
 import type { SaveResult, SettingsDeps } from "./types.ts";
@@ -32,13 +32,12 @@ const KEYS = {
 
 /** A setting of the Missions page's limits: what a refusal names (0.8.23). */
 export type MissionSetting = keyof typeof KEYS;
-type Bounds = ReturnType<typeof boundsOf>;
 
 /** The agents that are on, each by its own `per_agent` — its pack's, or undefined where it follows the daemon's (0.8.11). */
 export type AgentSlots = readonly (number | undefined)[];
 
 /** The bounds a setting keeps: the schema's, and for the slots on the box every agent at its own `per_agent` at once. */
-function boundsFor(name: MissionSetting, agents: AgentSlots, perAgent: number): Bounds {
+function boundsFor(name: MissionSetting, agents: AgentSlots, perAgent: number): NumberBounds {
   const bounds = boundsOf(`missions.${KEYS[name]}`);
   return name === "maxRunning" ? { min: bounds.min, max: mostRunning(agents.map((own) => own ?? perAgent)), integer: bounds.integer } : bounds;
 }
@@ -46,7 +45,8 @@ function boundsFor(name: MissionSetting, agents: AgentSlots, perAgent: number): 
 /**
  * What the page shows, with `agents` the agents that are on and `byMachine` what the machine has room for
  * (`commons/machine.ts`): the values in force, each one's default — the box's slots as many as the machine and the
- * agents give it now — whether those slots follow the machine (`auto`), and the bounds each keeps.
+ * agents give it now — whether those slots follow the machine (`auto`), the machine's room itself, which a number may be
+ * past, how many agents go by the daemon's `per_agent`, and the bounds each keeps.
  */
 export function missionSettings(deps: Pick<SettingsDeps, "config">, agents: AgentSlots, byMachine: number) {
   const missions = deps.config.missions;
@@ -56,22 +56,21 @@ export function missionSettings(deps: Pick<SettingsDeps, "config">, agents: Agen
     ...missions,
     maxRunning: missions.maxRunning ?? auto,
     auto: missions.maxRunning === undefined,
+    room: byMachine,
+    following: agents.filter((own) => own === undefined).length,
     defaults: { ...DEFAULT_CONFIG.missions, maxRunning: auto },
-    bounds: bounds as Record<MissionSetting, Bounds>,
+    bounds: bounds as Record<MissionSetting, NumberBounds>,
   };
 }
 
 /** Why a value cannot be saved, in the words the loader would refuse it with — or null. */
-function refusal(name: MissionSetting, value: unknown, bounds: Bounds): string | null {
-  const fits =
-    typeof value === "number" &&
-    Number.isFinite(value) &&
-    value >= bounds.min &&
-    (bounds.max === undefined || value <= bounds.max) &&
-    (!bounds.integer || Number.isInteger(value));
-  if (fits) return null;
-  const range = `${bounds.integer ? "a whole number" : "a number"} from ${bounds.min}${bounds.max === undefined ? " up" : ` to ${bounds.max}`}`;
-  return `[missions] ${KEYS[name]} must be ${range}, got ${JSON.stringify(value)}`;
+function refusal(name: MissionSetting, value: unknown, bounds: NumberBounds): string | null {
+  return withinBounds(value, bounds) ? null : `[missions] ${KEYS[name]} must be ${boundsText(bounds)}, got ${JSON.stringify(value)}`;
+}
+
+/** Why the box may not run this many missions at once, or null: more than its agents could, each at its own `per_agent`. */
+export function maxRunningRefusal(value: number, agents: AgentSlots, perAgent: number): string | null {
+  return refusal("maxRunning", value, boundsFor("maxRunning", agents, perAgent));
 }
 
 /**

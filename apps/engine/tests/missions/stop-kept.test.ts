@@ -131,6 +131,6 @@ describe("the notice of a mission that stopped", () => {
     expect(asked).toEqual([failed.id, done.id]);
     const notice = h.told.findLast((one) => one.text.startsWith("✓"))!.text;
     expect(notice).toContain(`Branch: mission/${done.id}`);
-    expect(notice).toEndWith(`Not committed in its folder, so not on mission/${done.id}: next-env.d.ts. The folder is removed on ${goes(h, done.id)} with whatever is in it: have what should be kept committed before then.`);
+    expect(notice).toContain(`\n\nNot committed in its folder, so not on mission/${done.id}: next-env.d.ts. The folder is removed on ${goes(h, done.id)} with whatever is in it: have what should be kept committed before then.\n\n`);
   });
 });

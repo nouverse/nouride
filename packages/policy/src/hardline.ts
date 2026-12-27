@@ -5,7 +5,7 @@
  * approved 100 times still never yields an rm allowlist entry."* Frequency of approval is
  * evidence that a command is convenient, not that it is safe to stop looking at. So a command on the
  * list is asked *allow once* and never remembered — under `careful` every entry, under `balanced` only
- * `BALANCED_ASKS`, under `trusted` none (`approvals.ts`).
+ * `BALANCED_ASKS`, under `trusted` the few of `askedAtEveryLevel` (`class-levels.ts`).
  *
  * Two things this is **not**:
  *
@@ -25,55 +25,12 @@
  */
 
 import { clip, type HardlineClass, oneLine } from "@nouride/shared";
+import { strictest, type HardlineVerdict } from "./class-levels.ts";
 import { resolvedFrom } from "./command-places.ts";
-import { classifyOwnCli, ownCliInner } from "./own-cli.ts";
+import { classifyOwnCli, ownCliIn, ownCliInner } from "./own-cli.ts";
 import { anothersFolder, anothersFolderSaid, type OwnFolders } from "./private-folders.ts";
+import { ASSIGNMENT, shellCommands, shellFile, shellScript } from "./shell-commands.ts";
 import { programName } from "./shell-segments.ts";
-
-/**
- * The entries `balanced` asks about — the default level, and the owner's everyday one.
- *
- * Four from the start — a `config.toml` changed, someone given access, the daemon stopped, a stored secret replaced or
- * deleted — and two more that are older than it and stay: a credential leaving (the secret guard, "off only under
- * `trusted`"), and the daemon's own state on an install where nothing else stands in front of it. Since then: what
- * every level asks, `trusted` too (`unwatched`, `shared-tools`, `persona`, `folder`, `machine-group`, `agent-copy`,
- * `people`), and this machine's packages changed as root (`system-packages`, 0.8.15). Everything else on the list is
- * `careful`'s alone.
- *
- * A class added here is a line in every text that names what `balanced` asks: the prompt's, `/approvals`, the
- * dashboard's and the docs' — `tests/llm/harness-levels.test.ts` fails until the prompt's names it.
- */
-export const BALANCED_ASKS: ReadonlySet<HardlineVerdict["class"]> = new Set([
-  "config",
-  "access",
-  "stop",
-  "secret",
-  "credential-out",
-  "own-state",
-  "shared-delete",
-  "unwatched",
-  "shared-tools",
-  "system-packages",
-  "persona",
-  "folder",
-  "machine-group",
-  "agent-copy",
-  "people",
-]);
-
-/** Whether `balanced` answers a question of this class by itself — a question with no class it always does. */
-export function autoApprovable(hardlineClass: HardlineVerdict["class"] | undefined): boolean {
-  return hardlineClass === undefined || !BALANCED_ASKS.has(hardlineClass);
-}
-
-export interface HardlineVerdict {
-  /** Stable identifier, recorded in the audit log so classifier changes are traceable. */
-  class: HardlineClass;
-  /** Shown to the operator in the approval prompt. Written for a human deciding in a chat. */
-  reason: string;
-  /** A recursive delete outside the workspace on this machine, not over ssh: `shared-delete` where agents share a user. */
-  recursive?: true;
-}
 
 /**
  * Elevation, which the list looks *through*: what `sudo` runs decides, not that it elevates.
@@ -179,6 +136,8 @@ const CREDENTIAL_PATTERNS = [
  * paths by concatenation (`agents_dir + "/" + name + "/config.toml"`): the only literal in it was the directory.
  * `.nouride/workspace/` and the job logs are deliberately not here: they are where the agent works. The other agents'
  * private folders in it are a rule of their own, since which one is the agent's is not in the path (`private-folders.ts`).
+ *
+ * In the order of what asks most: an argument that names two is asked as the first of them.
  */
 const OWN_STATE: readonly { pattern: RegExp; class: HardlineClass; what: string }[] = [
   /**
@@ -188,7 +147,8 @@ const OWN_STATE: readonly { pattern: RegExp; class: HardlineClass; what: string 
    */
   { pattern: /(^|\/)\.nouride\/agents\/[^/\s'"]+\/(?:SOUL|IDENTITY|AGENTS)\.md\b/, class: "persona", what: "an agent's persona: its SOUL.md, IDENTITY.md or AGENTS.md, which an admin alone changes" },
   { pattern: /(^|\/)\.nouride\/(agents\/[^/\s'"]+\/)?config\.toml/, class: "config", what: "a config.toml that decides what agents may do" },
-  { pattern: /nouride\.db/, class: "database", what: "the daemon's database, which holds every agent's conversations" },
+  // The connectors' library and each agent's word on it: which it has, and the saved secrets that go with them.
+  { pattern: /(^|\/)\.nouride\/agents\/([^/\s'"]+\/)?mcp\.toml/, class: "config", what: "an mcp.toml that says which connectors agents have" },
   { pattern: /secrets\.json|\.control-token|(^|\/)\.nouride\/agents\b/, class: "own-state", what: "Nouride's own state" },
   /**
    * What is remembered and the documents kept for reference (0.8.20): memory's tools open them only
@@ -196,6 +156,7 @@ const OWN_STATE: readonly { pattern: RegExp; class: HardlineClass; what: string 
    * collection kept for one person, in any chat.
    */
   { pattern: /(^|\/)\.nouride\/(memory|knowledge)\b/, class: "own-state", what: "what is remembered and the documents kept for reference, which memory's tools open only where they may be read" },
+  { pattern: /nouride\.db/, class: "database", what: "the daemon's database, which holds every agent's conversations" },
 ];
 
 const RECURSIVE_FLAGS = new Set(["-r", "-R", "-rf", "-fr", "-rF", "--recursive"]);
@@ -506,9 +467,6 @@ function sshPayload(args: string[]): string[] | null {
   return remote.length > 0 ? remote : null;
 }
 
-/** Shells whose `-c` payload is another command, not a filename. */
-const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash"]);
-
 /** Flags for `docker exec` that consume the next argument as a value. */
 const DOCKER_EXEC_FLAGS_WITH_VALUE = new Set(["-u", "--user", "-w", "--workdir", "-e", "--env", "--env-file"]);
 
@@ -776,11 +734,12 @@ function remoteExecPayload(argv: string[]): string[] | null {
 }
 
 /**
- * Split a shell payload into the commands it runs.
+ * Split a shell payload into the commands it runs, read two ways and asked about under either.
  *
- * Deliberately naive: it splits on the operators that separate commands and tokenises on
- * whitespace. It is not a shell parser and does not pretend to be one — quoting, `$()`, here-docs
- * and variable expansion can all hide a command from it.
+ * Naively, split on the operators that separate commands and tokenised on whitespace, which sees a command inside a
+ * quoted text too. And as a shell reads it (`shell-commands.ts`): read the first way alone, `A=b systemctl stop
+ * nouride`, the same in a loop, in brackets or in `$()`, and one with its words in quotes were each on no list. What is
+ * left hides a command still: a program named by a variable or an alias, a text piped into a shell.
  *
  * That limit is worth stating plainly rather than papering over, because the alternative was worse.
  * Before this, `sh -lc "rm -rf /"` matched **nothing**: the program was `sh`, so every rule below
@@ -791,10 +750,8 @@ function remoteExecPayload(argv: string[]): string[] | null {
  * A heuristic that catches the obvious cases beats a perfect check that is never reached.
  */
 function shellSegments(payload: string): string[][] {
-  return payload
-    .split(/(?:\|\||&&|[;\n|])/)
-    .map((segment) => segment.trim().split(/\s+/).filter(Boolean))
-    .filter((tokens) => tokens.length > 0);
+  const naive = payload.split(/(?:\|\||&&|[;\n|])/).map((segment) => segment.trim().split(/\s+/).filter(Boolean));
+  return [...naive.filter((tokens) => tokens.length > 0), ...shellCommands(payload)];
 }
 
 /**
@@ -807,26 +764,22 @@ function shellSegments(payload: string): string[][] {
  * in a container — where no operand is inside this agent's workspace, so a relative path is as wide as any.
  */
 export function classifyHardline(argv: string[], depth = 0, remote = false): HardlineVerdict | null {
+  // `sudo A=b reboot`, `ssh host A=b reboot`: what is set for a command stands before its program.
+  if (ASSIGNMENT.test(argv[0] ?? "")) {
+    const at = argv.findIndex((word) => !ASSIGNMENT.test(word));
+    return at < 0 ? null : classifyHardline(argv.slice(at), depth, remote);
+  }
   const program = programName(argv[0] ?? "");
   const args = argv.slice(1);
   if (!program) return null;
 
-  // A shell's `-c` payload is a command, not data. Classify what it would actually run.
-  if (SHELLS.has(program) && depth < 3) {
-    const payload = args.find((arg) => !isFlag(arg));
-    if (payload && args.some((arg) => /^-[a-z]*c[a-z]*$/.test(arg))) {
-      for (const segment of shellSegments(payload)) {
-        const verdict = classifyHardline(segment, depth + 1, remote);
-        if (verdict) {
-          return {
-            ...verdict,
-            // Said explicitly, because the operator is looking at `sh -lc "…"` in the prompt and the
-            // dangerous part may be the third command in a pipeline.
-            reason: `${verdict.reason} (inside a shell command)`,
-          };
-        }
-      }
-    }
+  // A shell's `-c` payload is a command, not data. Classify what it would actually run, each command on the line.
+  const script = depth < 3 ? shellScript(argv) : null;
+  if (script !== null) {
+    const verdict = strictest(shellSegments(script).map((segment) => classifyHardline(segment, depth + 1, remote)));
+    // Said explicitly, because the operator is looking at `sh -lc "…"` in the prompt and the dangerous part may be the
+    // third command in a pipeline.
+    if (verdict) return { ...verdict, reason: `${verdict.reason} (inside a shell command)` };
   }
 
   // What `ssh` would run over there is a command, exactly like a shell payload — and on a homelab
@@ -834,21 +787,13 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
   if ((program === "ssh" || program === "rsh") && depth < 3) {
     const payload = sshPayload(args);
     if (payload) {
-      // First, try classifying the remote payload directly — this preserves argv boundaries,
-      // which matters when the remote command is itself a wrapper: `ssh host pct exec 102 --
-      // sh -c "systemctl stop x"` keeps `"systemctl stop x"` as one token.
-      const direct = classifyHardline(payload, depth + 1, true);
-      if (direct) {
-        return { ...direct, reason: `${direct.reason} (on the remote host, over ssh)` };
-      }
-      // Then, join and re-split through the shell splitter: `ssh host "a && b"` arrives as one
-      // argument, while `ssh host a b` arrives as several. Both are one remote command line.
-      for (const segment of shellSegments(payload.join(" "))) {
-        const verdict = classifyHardline(segment, depth + 1, true);
-        if (verdict) {
-          return { ...verdict, reason: `${verdict.reason} (on the remote host, over ssh)` };
-        }
-      }
+      // The remote payload as it was given — this preserves argv boundaries, which matters when the
+      // remote command is itself a wrapper: `ssh host pct exec 102 -- sh -c "systemctl stop x"` keeps
+      // `"systemctl stop x"` as one token. And joined and re-split through the shell splitter:
+      // `ssh host "a && b"` arrives as one argument, while `ssh host a b` arrives as several. Both are
+      // one remote command line.
+      const verdict = strictest([payload, ...shellSegments(payload.join(" "))].map((segment) => classifyHardline(segment, depth + 1, true)));
+      if (verdict) return { ...verdict, reason: `${verdict.reason} (on the remote host, over ssh)` };
     }
   }
 
@@ -866,9 +811,10 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
     }
   }
 
-  // Prefix wrappers — `timeout`, `env`, `nohup`, `nice`, `xargs`. Same shape, one layer simpler.
+  // Prefix wrappers — `timeout`, `env`, `nohup`, `nice`, `xargs`. Same shape, one layer simpler. And a shell given a file,
+  // which runs it with the words after it: this daemon's CLI is a script where its own program is not on the PATH.
   if (depth < 3) {
-    const wrapped = prefixWrapperInner(argv);
+    const wrapped = prefixWrapperInner(argv) ?? shellFile(argv);
     if (wrapped) {
       const verdict = classifyHardline(wrapped, depth + 1, remote);
       if (verdict) {
@@ -878,12 +824,12 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
   }
 
   // This daemon's own CLI: one verb table — see `own-cli.ts` — and what it runs for the agent, classified as itself.
-  if (program === "nouride") {
-    const inner = depth < 3 ? ownCliInner(args) : null;
+  const own = ownCliIn(argv);
+  if (own) {
+    const inner = depth < 3 ? ownCliInner(own.args) : null;
     const within = inner ? (classifyHardline(inner.argv, depth + 1, remote) ?? (inner.asDaemon ? classifyOwnState(inner.argv) : null)) : null;
     if (within) return { ...within, reason: `${within.reason} (${inner!.how})` };
-    const verdict = classifyOwnCli(args);
-    if (verdict) return verdict;
+    return classifyOwnCli(own.args);
   }
 
   // What an elevation runs decides, never that it elevates: `sudo rm -rf /` is a delete, `sudo cat` is on no list.
@@ -987,8 +933,8 @@ export function classifyOnHost(argv: string[], cwd: string | undefined, ownState
   if (ownStateByOs) return listed;
   const whose = own ? anothersFolder(argv, cwd, own) : null;
   if (whose !== null) return { class: "agent-copy", reason: [anothersFolderSaid(whose), ...(listed ? [listed.reason] : [])].join("; ") };
-  if (listed?.recursive) return { class: "shared-delete", reason: `${listed.reason}; the agents share this machine's user, so nothing else stops it` };
-  return listed ?? classifyOwnState(argv, cwd);
+  const shared: HardlineVerdict | null = listed?.recursive ? { class: "shared-delete", reason: "the agents share this machine's user, so nothing else stops it" } : null;
+  return strictest([listed, shared, classifyOwnState(argv, cwd)]);
 }
 
 /**
@@ -999,15 +945,14 @@ export function classifyOnHost(argv: string[], cwd: string | undefined, ownState
  */
 export function classifyOwnState(argv: readonly string[], cwd?: string): HardlineVerdict | null {
   const from = cwd ? resolvedFrom("/", cwd) : null;
-  for (const arg of argv.slice(1)) {
-    if (isFlag(arg)) continue;
+  const named = argv.slice(1).filter((arg) => !isFlag(arg)).map((arg): HardlineVerdict | null => {
     // The argument as written, then each path in it resolved from the command's folder: `../../agents/nix/SOUL.md`
     // from an agent's workspace names its pack without the literal `.nouride/agents`.
-    const named = [arg, ...(from ? pathsIn(arg).map((path) => resolvedFrom(from, path)) : [])];
-    const hit = OWN_STATE.find((entry) => named.some((one) => entry.pattern.test(one)));
-    if (hit) return { class: hit.class, reason: `touches ${hit.what} (${matchedLine(arg)})` };
-  }
-  return null;
+    const written = [arg, ...(from ? pathsIn(arg).map((path) => resolvedFrom(from, path)) : [])];
+    const hit = OWN_STATE.find((entry) => written.some((one) => entry.pattern.test(one)));
+    return hit ? { class: hit.class, reason: `touches ${hit.what} (${matchedLine(arg)})` } : null;
+  });
+  return strictest(named);
 }
 
 /** The words of an argument — a script's included — that read as a relative path: a `/` in them, not at the start. */
@@ -1052,7 +997,7 @@ function matchedLine(value: string): string {
 
 /**
  * The fixed list, for a person: what each entry is and what reaches it. `careful` asks every row; `balanced` the ones
- * in `BALANCED_ASKS`; `trusted` none.
+ * in `BALANCED_ASKS`; `trusted` those of `askedAtEveryLevel`.
  *
  * Exported because the rules were only discoverable by reading this file or by tripping over one. Deliberately prose
  * rather than a dump of the tables: `classifyHardline` remains the authority — `nouride policy check` runs the real
@@ -1061,16 +1006,16 @@ function matchedLine(value: string): string {
 export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; examples: string[] }[] = [
   {
     class: "config",
-    what: "A config.toml changed: the daemon's, the agent's own, another agent's (a pack's skills.toml and mcp.toml are not)",
-    examples: ["nouride gateway|provider add|set|rm, agent enable|disable, memory set, secret give|take", "edit or write of a .nouride config.toml"],
+    what: "A config.toml changed: the daemon's, the agent's own, another agent's (a pack's skills.toml is not)",
+    examples: ["nouride gateway add|set|rm, provider rm, agent enable|disable|external|internal", "edit or write of a .nouride config.toml or mcp.toml"],
   },
   {
     class: "access",
-    what: "Someone given access, or a person's answer given for them",
-    examples: ["nouride access approve|allow|mode …, users reset", "nouride approvals allow-once|allow-always|deny, grants revoke", "nouride mcp-server on|off|token, mcp login|logout"],
+    what: "Someone's access changed, or a person's answer given for them (somebody let in to write is admin-setting)",
+    examples: ["nouride access deny|block|revoke …, users reset", "nouride approvals allow-once|allow-always|deny, grants revoke", "nouride mission accept|answer|continue|tell|delete", "nouride mcp-server token revoke, mcp login|logout"],
   },
   { class: "stop", what: "This daemon stopped, killed or uninstalled (a restart is not)", examples: ["nouride stop, service install|uninstall", "systemctl stop|disable nouride, pkill nouride", "shutdown, halt, poweroff"] },
-  { class: "secret", what: "A stored secret replaced or deleted", examples: ["nouride secret set|rm", "secret_save over a name already kept"] },
+  { class: "secret", what: "A stored secret replaced or deleted", examples: ["nouride secret set|rm|restore", "secret_save over a name already kept"] },
   {
     class: "credential-out",
     what: "A credential leaving: sent off the machine, handed to a command bound to it, or used after outside content (the secret guard)",
@@ -1082,16 +1027,16 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
     what: "A recursive delete outside the workspace, where agents run as the daemon's user (Docker, macOS, no helper)",
     examples: ["rm -rf /srv/data, rm -r ~/old, sudo rm -rf /opt/x (over ssh it is a delete)"],
   },
-  { class: "replace", what: "This daemon replaced", examples: ["nouride update --start, --rollback"] },
-  { class: "database", what: "The daemon's database read or written (it holds every agent's conversations)", examples: ["sqlite3 …/nouride.db", "nouride db restore|adopt"] },
+  { class: "replace", what: "This daemon replaced", examples: ["nouride update --start, update --rollback --apply, update --retry --apply"] },
+  { class: "database", what: "The daemon's database read or written (it holds every agent's conversations)", examples: ["sqlite3 …/nouride.db", "nouride db restore|adopt, import <file>"] },
   {
     class: "delete",
     what: "Deleted for good outside the workspace",
     examples: [
       "rm by absolute path, ~, glob or .. (rm -rf build/ in the workspace is not), anything rm'd over ssh",
-      "dd, mkfs, shred, fdisk, parted",
       "docker volume rm, system prune, compose down -v; dropdb, redis-cli FLUSHALL",
-      "find … -delete, crontab -r, apt purge, pacman -R",
+      "dd, mkfs, shred, fdisk, parted, find … -delete, crontab -r, apt purge, pacman -R",
+      "nouride knowledge rm <document>",
     ],
   },
   { class: "teardown", what: "Infrastructure torn down (creating and changing are not)", examples: ["terraform|tofu|pulumi destroy", "kubectl delete, helm uninstall", "pct|qm destroy, lxc|incus delete"] },
@@ -1115,8 +1060,8 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   },
   {
     class: "persona",
-    what: "An agent's own SOUL.md, IDENTITY.md or AGENTS.md changed, or the folders it takes skills from; asked under trusted too, and answered in a chat by an admin only",
-    examples: ["persona, the one way an agent changes them", "skill_root, its request for a project's skills", "nouride agent skill-root add|rm"],
+    what: "An agent's own SOUL.md, IDENTITY.md or AGENTS.md changed, or the folders it takes skills from, a skill that waits answered for a person, or an agent deleted; asked under trusted too, and answered in a chat by an admin only",
+    examples: ["persona, the one way an agent changes them", "skill_root, its request for a project's skills", "nouride agent skill-root add|rm, skills approve|deny, agent delete"],
   },
   {
     class: "folder",
@@ -1126,16 +1071,31 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   { class: "machine-group", what: "One of this machine's groups given to an agent's user or taken away; asked under trusted too, and answered in a chat by an admin only", examples: ["nouride agent machine-group add|rm"] },
   {
     class: "agent-copy",
-    what: "One agent's sign-in at a site, or a file of its private folder, copied to another; asked under trusted too, and answered in a chat by an admin only",
+    what: "One agent's sign-in at a site, or a file of its private folder, copied to another, or what Nouride keeps handed out, in a file or by a sign-in as an admin; asked under trusted too, and answered in a chat by an admin only",
     examples: [
       "agent_copy, asked by the agent that needs it or by the one that has it",
+      "nouride export --out <file>, secret decrypt|unseal, doctor --heap --snapshot, auth device, chat, acp",
       "where agents run as the daemon's user: a command that names another agent's private folder (one that does not name it is not seen)",
     ],
   },
   {
     class: "people",
-    what: "Who People says a person is, changed (an admin is one); asked under trusted too, and answered in a chat by an admin only",
-    examples: ["nouride people set|remove", "nouride access approve <code> --as <key>|--me"],
+    what: "Who People says a person is, changed (an admin is one), or what is remembered of one answered for or forgotten; asked under trusted too, and answered in a chat by an admin only",
+    examples: ["nouride people set|remove", "nouride access approve <code> --as <key>|--me", "nouride memory approve|deny|forget"],
+  },
+  {
+    class: "setting",
+    what: "An everyday setting changed by its key: a model, a limit, an agent's look; asked under trusted too, each time",
+    examples: ["nouride config set|reset missions.per_agent …"],
+  },
+  {
+    class: "admin-setting",
+    what: "Any other setting changed, by its key or by a command of its own: who may write, what an agent may do or reach, what is asked first, which connectors it has, where a saved secret goes; asked under trusted too, each time, and answered in a chat by an admin only",
+    examples: [
+      "nouride config set|reset security.approvals …",
+      "nouride access approve|allow …, access mode pair|allowlist, mcp-server on|off, mcp-server token create, knowledge in-groups <collection> on|off",
+      "nouride mcp add|enable|header …, secret give|take …, provider add|set …, memory set …, setup",
+    ],
   },
 ];
 

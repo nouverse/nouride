@@ -499,7 +499,7 @@ describe("retention sweeping", () => {
     const old = await seed("2026-08-01");
     const recent = await seed("2026-08-10");
 
-    const result = storeAt("2026-08-11").sweep(7);
+    const result = storeAt("2026-08-11").sweep(7, []);
     expect(result.removed).toBe(1);
     expect(result.freedBytes).toBe(100);
     expect(existsSync(old.localPath)).toBe(false);
@@ -512,7 +512,7 @@ describe("retention sweeping", () => {
     const strangers = { ...SCOPE, agentId: "nora", gatewayId: "telegram:nora", chatId: "7001" };
     const old = await seed("2026-08-01", strangers);
     const recent = await seed("2026-08-10", strangers);
-    expect(storeAt("2026-08-11").sweep(7)).toEqual({ removed: 1, freedBytes: 100 });
+    expect(storeAt("2026-08-11").sweep(7, [])).toEqual({ removed: 1, freedBytes: 100 });
     expect({ old: existsSync(old.localPath), recent: existsSync(recent.localPath) }).toEqual({ old: false, recent: true });
   });
 
@@ -520,27 +520,27 @@ describe("retention sweeping", () => {
     // 7 days back from the 11th is the 4th. The 4th itself is inside the window; the 3rd is not.
     await seed("2026-08-04");
     await seed("2026-08-03");
-    expect(storeAt("2026-08-11").sweep(7).removed).toBe(1);
+    expect(storeAt("2026-08-11").sweep(7, []).removed).toBe(1);
   });
 
   test("0 disables it entirely rather than deleting everything", async () => {
     // The dangerous misreading: 0 days meaning "keep nothing".
     const kept = await seed("2020-01-01");
-    expect(storeAt("2026-08-11").sweep(0).removed).toBe(0);
+    expect(storeAt("2026-08-11").sweep(0, []).removed).toBe(0);
     expect(existsSync(kept.localPath)).toBe(true);
   });
 
   test("sweeps every conversation, not just the first", async () => {
     await seed("2026-08-01", SCOPE);
     await seed("2026-08-01", OTHER_CHAT);
-    expect(storeAt("2026-08-11").sweep(7).removed).toBe(2);
+    expect(storeAt("2026-08-11").sweep(7, []).removed).toBe(2);
   });
 
   test("an emptied conversation directory is removed too", async () => {
     // Otherwise the tree accumulates a folder per chat that ever sent a file, forever.
     const old = await seed("2026-08-01");
     const conversationDir = join(old.localPath, "..", "..");
-    storeAt("2026-08-11").sweep(7);
+    storeAt("2026-08-11").sweep(7, []);
     expect(existsSync(conversationDir)).toBe(false);
   });
 
@@ -549,7 +549,7 @@ describe("retention sweeping", () => {
     const recent = await seed("2026-08-10");
     const stray = join(recent.localPath, "..", "..", "notes");
     mkdirSync(stray, { recursive: true });
-    storeAt("2026-08-11").sweep(7);
+    storeAt("2026-08-11").sweep(7, []);
     expect(existsSync(stray)).toBe(true);
   });
 
@@ -558,6 +558,6 @@ describe("retention sweeping", () => {
     // either wipes a restored archive immediately or never fires at all.
     const old = await seed("2026-08-01");
     utimesSync(old.localPath, new Date(), new Date());
-    expect(storeAt("2026-08-11").sweep(7).removed).toBe(1);
+    expect(storeAt("2026-08-11").sweep(7, []).removed).toBe(1);
   });
 });

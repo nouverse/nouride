@@ -69,7 +69,7 @@ export function ChatArtifacts({ sessionId, agentId, name, buttonClassName, wordC
       <button
         ref={anchor}
         type="button"
-        className={cn(buttonClassName, "gap-2 bg-secondary/10 text-secondary hover:bg-secondary/20", "max-sm:w-auto max-sm:px-3 @max-2xl/head:w-auto @max-2xl/head:px-3")}
+        className={cn(buttonClassName, "gap-2 bg-secondary/10 text-secondary hover:bg-secondary/20", "max-sm:w-auto max-sm:px-3 bar-icons:w-auto bar-icons:px-3 sm:bar-packed:w-auto sm:bar-packed:px-2")}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={`${count} ${word} in this conversation`}

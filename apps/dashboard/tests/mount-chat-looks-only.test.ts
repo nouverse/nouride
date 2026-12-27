@@ -1,20 +1,31 @@
 /**
  * What a chat offers an account that only looks. The daemon refuses every change such an account asks for, and the page
- * offered it History's Rename and Delete, the conversation's own, a room's menu and a box to write in: each led to a
- * refusal. Every case is drawn for an account that may write too, so a control that went for everybody would show.
+ * offered it History's Rename and Delete, the conversation's own, a room's menu, a box to write in, and a new chat or a
+ * room to begin: each led to a refusal. Every case is drawn for an account that may write too, so a control that went
+ * for everybody would show.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { barLayout } from "./bar-layout.ts";
 import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
-afterEach(() => dom.happyDOM.setViewport({ width: 1024, height: 768 }));
+let layout: ReturnType<typeof barLayout> | undefined;
+afterEach(() => {
+  layout?.restore();
+  layout = undefined;
+  dom.happyDOM.setViewport({ width: 1024, height: 768 });
+});
 
 const ok = (body: unknown) => ({ status: 200, body });
 const ME = WIRE["/auth/me"] as { user: object };
-const as = (role: "viewer" | "operator") => ({ "/auth/me": ok({ ...ME, role, user: { ...ME.user, role } }) });
+const as = (role: "viewer" | "operator" | "admin") => ({ "/auth/me": ok({ ...ME, role, user: { ...ME.user, role } }) });
 const HISTORY = { "/sessions?agent=nouva": ok({ sessions: [{ id: "ses_old", agentId: "nouva", chatId: "web-old", gatewayId: "web:dashboard", updatedAt: Date.now(), title: "Masak besar" }], total: 1 }) };
+
+const STATUS = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
+/** Another agent beside the one whose chat is open, and nobody has talked to it. */
+const KURO = { "/status": ok({ ...STATUS, agents: [...STATUS.agents, { ...STATUS.agents[0], id: "kuro", displayName: "Kuro" }] }) };
 
 const body = () => dom.document.body as unknown as HTMLElement;
 const button = (label: string) => body().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
@@ -51,17 +62,72 @@ describe("an account that only looks", () => {
     await renderPage("/chat/ses_1", async (host) => {
       const titles = () => [...body().querySelectorAll("[data-conversation-more-rows] span.font-semibold")].map((one) => one.textContent ?? "");
       await eventually(() => host.querySelector("[data-conversation-more]") !== null && titles().includes("Work notes"), 3_000, "the sheet");
-      expect(titles().filter((title) => /Rename|Delete/.test(title))).toEqual(writes ? ["Rename", "Delete this conversation"] : []);
+      expect(titles().filter((title) => /New chat|Rename|Delete/.test(title))).toEqual(writes ? ["New chat", "Rename", "Delete this conversation"] : []);
     });
   });
 
-  test.each([["viewer", false], ["operator", true]] as const)("a room's bar, for a %s", async (role, writes) => {
+  test.each([["viewer", false, "Nothing said here yet"], ["operator", true, "Say hi to Kuro"]] as const)("a chat or a room to begin, for a %s", async (role, writes, unsaid) => {
+    answer({ ...as(role), ...HISTORY, ...KURO });
+    await renderPage("/chat/ses_1", async (host) => {
+      const kuro = () => [...host.querySelectorAll('aside[aria-label="Chats"] a')].find((one) => one.textContent?.includes("Kuro"));
+      await eventually(() => kuro() !== undefined && host.querySelector('button[aria-label$="\'s conversations"]') !== null, 3_000, "the list and the bar");
+      (host.querySelector('button[aria-label$="\'s conversations"]') as HTMLElement).click();
+      const inHistory = () => [...body().querySelectorAll('[data-drawer="left"] a')].map((one) => one.textContent ?? "");
+      await eventually(() => inHistory().some((words) => words.includes("Masak besar")), 3_000, "History");
+      expect({
+        list: button("Start a chat or a room") !== null,
+        bar: host.querySelector('header a[aria-label="New chat with Nouva"]') !== null,
+        history: inHistory().some((words) => words.includes("New chat with Nouva")),
+        row: kuro()!.textContent?.includes(unsaid),
+      }).toEqual({ list: writes, bar: writes, history: writes, row: true });
+    });
+  });
+
+  test.each([["viewer", ["History"]], ["operator", ["History", "New chat"]]] as const)("the menu of a bar with no room for its buttons, for a %s", async (role, rows) => {
+    answer(as(role));
+    layout = barLayout({ words: 10, icons: 20, packed: 300 });
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => host.querySelector('header[data-fit="packed"]') !== null && button("More for this conversation") !== null, 3_000, "the narrow bar");
+      button("More for this conversation")!.click();
+      const open = () => [...body().querySelectorAll("li button, li a")].map((one) => one.textContent?.trim() ?? "").filter((words) => /^(History|New chat)$/.test(words));
+      await eventually(() => open().length > 0, 2_000, "the menu open");
+      expect(open()).toEqual([...rows]);
+    });
+  });
+
+  test.each([["viewer", false], ["operator", true]] as const)("a list with nobody talked to yet, for a %s", async (role, writes) => {
+    answer({ ...as(role), "/chat-list": ok({ agents: [], gone: [], rooms: [], groups: [] }) });
+    await renderPage("/chat", async (host) => {
+      const list = () => host.querySelector('aside[aria-label="Chats"]')?.textContent ?? "";
+      await eventually(() => list().includes("Nobody has been talked to here yet."), 3_000, "the list");
+      expect(list().includes("Pick an agent to say hi.")).toBe(writes);
+    });
+  });
+
+  test.each([["viewer", "An admin makes the first one on Agents."], ["admin", "Make an agent on Agents, and you can talk to it here."]] as const)("a list with no agent, for a %s", async (role, words) => {
+    answer({ ...as(role), "/status": ok({ ...STATUS, agents: [] }), "/chat-list": ok({ agents: [], gone: [], rooms: [], groups: [] }) });
+    await renderPage("/chat", async (host) => {
+      const list = () => host.querySelector('aside[aria-label="Chats"]')?.textContent ?? "";
+      await eventually(() => list().includes("No agents yet"), 3_000, "the list");
+      expect(list()).toContain(words);
+    });
+  });
+
+  test.each([["viewer", false], ["operator", true]] as const)("Home's greeting, for a %s", async (role, writes) => {
+    answer(as(role));
+    await renderPage("/", async (host) => {
+      await eventually(() => host.querySelector(".hero-soft h1") !== null, 3_000, "Home");
+      expect([...host.querySelectorAll(".hero-soft a")].some((one) => one.textContent?.includes("New chat"))).toBe(writes);
+    });
+  });
+
+  test.each([["viewer", false], ["operator", true]] as const)("a room's box, for a %s", async (role, writes) => {
     const room = { gatewayId: "web:dashboard", chatId: "room_1", title: "Build crew", createdAt: 1, members: [{ agentId: "elsewhere", addedAt: 1 }] };
     answer({ ...as(role), "/rooms/room_1": ok({ room }) });
     await renderPage("/chat/room/room_1", async (host) => {
       await eventually(() => host.querySelector("header h2")?.textContent === "Build crew", 3_000, "the room's bar");
-      await eventually(() => (writes ? box() !== null : note() !== null), 3_000, "what is under it");
-      expect([button("More for this room") !== null, [...host.querySelectorAll("header button")].some((one) => one.textContent?.includes("Add agent"))]).toEqual([writes, writes]);
+      await eventually(() => box() !== null || note() !== null, 3_000, "what is under it");
+      expect([box() !== null, note() !== null]).toEqual([writes, !writes]);
     });
   });
 

@@ -79,8 +79,9 @@ neither ships there.
   in `.nouride/bin` and makes it every agent's to run; the `nouride` on `PATH` runs as the service account when root
   runs it. Node and npm come from the system: check `node --version`, as a distribution's own package can be older
   than 22.
-- **macOS**: `npm i -g @agentclientprotocol/claude-agent-acp` as yourself, with Node from Homebrew. The daemon runs as
-  you, with Homebrew first on its `PATH`.
+- **macOS**: `npm i -g @agentclientprotocol/claude-agent-acp` as yourself, with Node from Homebrew
+  (`brew install node`). The daemon runs as you, with Homebrew first on its `PATH`. **Install** on the dashboard finds
+  Node from Homebrew, proto, Volta, mise or asdf. Node from nvm or fnm is found by your own terminal only.
 - **Docker**: Node.js and npm are in the image (0.8.46; Node 24, from the image's Alpine packages). Install the
   adapter into the volume, where it outlives a recreate:
   `docker exec -u bun -e NPM_CONFIG_PREFIX=/app/.nouride nouride npm i -g @agentclientprotocol/claude-agent-acp`.
@@ -331,6 +332,13 @@ background job. Each conversation keeps its own CLI session, reopened after a re
 [its own user](/en/docs/architecture/overview/#each-agent-its-own-user), the CLI runs as that user, with the agent's
 folder as its HOME.
 
+A turn goes on for as long as its CLI takes steps, as [any agent's does](/en/docs/manual/chatting/#how-long-a-reply-may-take):
+hours, where the work is hours long. An hour of silence stops it, or you, at once, with `/stop` or Stop.
+
+Stopped for its silence, or because the CLI itself stopped in the middle of the turn, it goes on by itself, once
+(0.8.73): the chat is told, what it had written so far is sent, and the CLI, started again where it has to be, is
+told what happened and where it was. A second time the line says how to go on, with **Continue** under it.
+
 A session that begins new in a conversation that already has turns is told what was said (0.8.55): the session could
 not be reopened, the agent's persona changed, the agent moved to another CLI or from a model to one. Its first message
 opens with the newest turns, what came in and what the agent answered, about ten of them, said as earlier talk and not
@@ -378,7 +386,7 @@ another is picked with **Use for …**), and what is set in `[external]` in its 
 | Preset | `permissions` | Claude Code's mode | Codex's mode | Antigravity's mode |
 |---|---|---|---|---|
 | Free in its folder | `folder` | `bypassPermissions` | `agent-full-access` | `auto` |
-| Ask when risky | `risky` | `acceptEdits` | `agent` | `accept-edits` |
+| Ask when risky | `risky` | `acceptEdits` | `workspace-write` | `accept-edits` |
 | Ask for everything | `all` | `default` | `read-only` | `default` |
 
 Grok Build has no modes Nouride sets yet: it starts in its own. On *Free in its folder*, whatever a
@@ -597,8 +605,9 @@ subscription.
 ## When it cannot answer
 
 When its CLI cannot answer a message (not signed in, not installed, or it failed), the agent's own model answers that
-one, starting with a line that says so, and the CLI answers the next once it can. A message the CLI had begun to answer,
-or one you stopped, is not answered again. The line tells a CLI that did not start from one that started and then
+one, starting with a line that says so, and the CLI answers the next once it can. A message the CLI had begun, by a word
+or by a step of its work, is not given to the other model, which would do that work a second time (0.8.73), nor is one
+you stopped. The line tells a CLI that did not start from one that started and then
 refused the message (an account's limit, say), and where the chat is on a model picked with `/model`, it says so and
 how to go back.
 
@@ -655,12 +664,20 @@ room's among them, so whoever you let reach it is answered from the plan of the 
 and counts against its limits. What a subscription may be used for is its maker's to say: their terms are worth
 reading before you pair a second person or add the bot to a group.
 
-**Codex, set to ask, gives a command no network until it asks for it.** On *Ask when risky* and *Ask for everything*
-Codex runs each command in its own sandbox, which has no network and limits what a command may write. A command that
-needs the network, a skill's helper that reads a page or an install, fails there the first time; Codex then asks for
-that one command, the question comes to the chat like any other, and the command runs on your yes. Nouride tells an
-agent on Codex this as a conversation starts: left to itself, Codex more often said the page could not be reached than
-asked. On *Free in its folder* there is no sandbox, and nothing is asked.
+**Codex, set to ask, keeps a command from the network and from other folders until it asks.** On *Ask when risky* and
+*Ask for everything* Codex runs each command in its own sandbox, which has no network. On *Ask when risky* a command
+writes only in the folder it works in and in `/tmp`: not in the shared folder or a project's, though they are the
+agent's own. On *Ask for everything* it writes nowhere, so an edit is asked for too. A command that needs more, a
+skill's helper that reads a page, an install, a file for the shared folder, fails there the first time; Codex then asks
+for that one command, the question comes to the chat like any other, and the command runs on your yes. On your no Codex
+stops there with nothing more said: write what it should do instead. Nouride tells an agent on Codex to ask as a
+conversation starts, for the network and, from 0.8.73, for other folders: left to itself, Codex more often said the page
+could not be reached than asked, and gave up a mission whose file belonged in the shared folder. On *Free in its folder*
+there is no sandbox, and nothing is asked.
+
+Before 0.8.73, *Ask when risky* on Codex was its *Auto review* (`agent`). There a model of Codex's own answers what
+Codex asks, in your place: a command that deleted a folder outside the agent's own ran with nobody asked. An agent on
+that level asks you more often from 0.8.73 on, in its missions too.
 
 **Codex, where its own sandbox cannot start.** Set to ask, Codex runs its commands in its own sandbox. On one virtual
 machine that sandbox did not start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`), and every command

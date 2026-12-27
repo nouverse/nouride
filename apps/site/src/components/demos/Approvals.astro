@@ -1,0 +1,39 @@
+---
+/** The Approvals page's demo, under "Answering": a question, and what each answer to it leads to (`demos/approvals.mjs`). */
+import { START, chatMarkup, whySaid } from '../../demos/approvals.mjs';
+import { rich } from '../../demos/markup.mjs';
+import * as copy from '../../i18n/demos/approvals.mjs';
+import * as frame from '../../i18n/demos/frame.mjs';
+import Chips from './Chips.astro';
+import Frame from './Frame.astro';
+
+interface Props {
+  locale: 'en' | 'id';
+}
+
+const { locale } = Astro.props;
+const t = { ...copy[locale], you: frame[locale].you };
+const tasks = Object.fromEntries(Object.entries(t.tasks).map(([task, { label }]) => [task, label]));
+const levels = Object.fromEntries(Object.keys(t.levels).map((level) => [level, level]));
+---
+
+<Frame demo="approvals" locale={locale} title={t.title} words={t}>
+  <Chips name="task" legend={t.task} options={tasks} checked={START.task} />
+  <Chips name="level" legend={t.level} options={levels} checked={START.level}>
+    <p class="demo-hint" data-level-says set:html={rich(t.levels[START.level])} />
+  </Chips>
+  <ol class="demo-chat demo-steady" aria-label={t.chat} tabindex="-1" data-chat set:html={chatMarkup(START, t)} />
+  <div class="demo-after">
+    <p data-why set:html={rich(whySaid(START, t))} />
+    <button type="button" class="demo-button" data-late>{t.late}</button>
+    <button type="button" class="demo-button" data-again hidden>{t.again}</button>
+    <button type="button" class="demo-button" data-revoke hidden>{t.revoke}</button>
+  </div>
+</Frame>
+
+<script>
+  import { openApprovals } from '../../demos/approvals.mjs';
+
+  const root = document.querySelector<HTMLElement>('[data-demo="approvals"]');
+  if (root) openApprovals(root);
+</script>

@@ -148,7 +148,7 @@ export interface ParseAgentOptions {
  * only `read` and therefore could not find anything. Both are read-only and need no approval, so
  * including them widens what the agent can *see*, never what it can change.
  */
-const DEFAULT_TOOLS = [
+export const DEFAULT_TOOLS = [
   "read",
   "glob",
   "grep",

@@ -1,4 +1,4 @@
-/** The automation page's small form pieces: a card that is a radio button, a segmented switch, and the frame a pressed box's fields stand in. */
+/** The automation page's small form pieces: a card that is a radio button, and the frame a pressed box's fields stand in. */
 
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -56,33 +56,5 @@ export function Choice({
       </span>
       <span className="mt-0.5 block text-xs leading-snug text-base-content/65">{hint}</span>
     </button>
-  );
-}
-
-export function Segmented({
-  options,
-  value,
-  onChange,
-}: {
-  options: { value: string; label: string }[];
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div role="group" className="inline-flex max-w-full flex-wrap gap-0.5 rounded-full border border-base-content/10 bg-base-200 p-0.5">
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={value === option.value}
-          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all max-sm:min-h-8 ${
-            value === option.value ? "bg-base-100 text-base-content shadow-xs" : "text-base-content/65 hover:text-base-content"
-          }`}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
   );
 }

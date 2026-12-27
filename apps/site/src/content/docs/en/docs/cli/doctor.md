@@ -181,5 +181,6 @@ most objects. It names kinds (`Function`, `string`, `Promise`) and counts, never
 It needs the daemon up and an admin's token.
 
 `--snapshot` also writes a heap snapshot to `heap/` in the data folder (readable by the daemon's user
-only) and prints its path and size. The file holds everything that was in memory, conversations among
-it, so treat it as private. Open it in the memory tab of a Chromium browser's developer tools.
+only) and prints its path and size. The file holds everything that was in memory, conversations and saved
+secrets among it, so treat it as private. An agent that makes one asks an admin first (0.8.73). Open it in
+the memory tab of a Chromium browser's developer tools.

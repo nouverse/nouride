@@ -12,6 +12,8 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Pin, PinOff } from "lucide-react";
 import type { ChatListGroup, ChatTurn, LiveTurn } from "@nouride/wire";
 import { GroupAvatar } from "@/commons/components/chat/Avatars";
+import { BETWEEN_MESSAGES } from "@/commons/components/chat/MessageRow";
+import { Messages } from "@/commons/components/chat/Messages";
 import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
 import { ReadOnlyNote } from "@/commons/components/chat/ReadOnlyNote";
 import { RoomLine } from "@/commons/components/chat/PersonMessage";
@@ -24,23 +26,29 @@ import { cn } from "@/commons/lib/utils";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { usePinnedGroups } from "../hooks/use-pinned";
 import { groupKey } from "../lib/chat-list";
-import { groupStream, readTags } from "@/commons/lib/group-stream";
-import { HEADER_BUTTON } from "./AgentHeader";
+import { groupStream, readTags, type GroupEntry } from "@/commons/lib/group-stream";
+import { lastSaid, saidInRoom, saidInTurn } from "@/commons/lib/said";
+import { HEADER, HEADER_BUTTON } from "./AgentHeader";
 import { groupName } from "./ListRows";
+import { NoConversation } from "./NoConversation";
 import { LiveTurnView, TurnView } from "@/commons/components/chat/Turn";
-import { EntryMarks } from "@/commons/components/chat/StreamMarks";
-import { streamMarks } from "@/commons/lib/stream-marks";
+import { DayLine } from "@/commons/components/chat/DayLine";
+import { useStreamMarks } from "@/commons/hooks/use-stream-marks";
+import { lineMarked, turnMarked } from "@/commons/lib/stream-marks";
 
-export function GroupConversation({ platform, chatId, data, lastSeen }: { platform: string; chatId: string; data: ChatListData; lastSeen?: number | undefined }) {
+const saidIn = (entry: GroupEntry) => (entry.kind === "message" ? [saidInRoom(entry.message)] : saidInTurn(entry.turn, { asks: entry.showPrompt, over: !entry.live }));
+
+/** What this browser had read of the group as it was opened, and the row that is marked by what is read here (`use-stream-marks.ts`). */
+interface Read {
+  lastSeen?: number;
+  readAs?: string;
+}
+
+export function GroupConversation({ platform, chatId, data, ...read }: { platform: string; chatId: string; data: ChatListData } & Read) {
   const group = data.list.data?.groups.find((one) => one.platform === platform && one.chatId === chatId);
   if (!group) {
     return (
-      <div className="flex h-full flex-col">
-        <div className="flex h-[4.25rem] shrink-0 items-center border-b border-base-content/[0.08] px-2 md:hidden">
-          <Link to="/chat" className="btn btn-ghost btn-square size-11 rounded-[14px]" aria-label="Back to chats">
-            <ChevronLeft size={22} aria-hidden="true" />
-          </Link>
-        </div>
+      <NoConversation>
         {data.list.isPending ? (
           <div className="mx-auto w-full max-w-3xl p-6">
             <ListLoading count={3} />
@@ -48,13 +56,13 @@ export function GroupConversation({ platform, chatId, data, lastSeen }: { platfo
         ) : (
           <EmptyState pose="confused" title="This group is not here any more" description="No agent has talked in it lately, or it was left. Pick another from Groups." />
         )}
-      </div>
+      </NoConversation>
     );
   }
-  return <GroupView group={group} data={data} lastSeen={lastSeen} />;
+  return <GroupView group={group} data={data} {...read} />;
 }
 
-function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: ChatListData; lastSeen: number | undefined }) {
+function GroupView({ group, data, lastSeen, readAs }: { group: ChatListGroup; data: ChatListData } & Read) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const [pinned, togglePin] = usePinnedGroups();
@@ -68,6 +76,7 @@ function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: Chat
     queries: group.sessions.map((session) => ({
       queryKey: ["transcript", session.sessionId],
       queryFn: () => api.transcript(session.sessionId),
+      refetchOnMount: "always" as const,
       refetchInterval: group.working ? 3_000 : 15_000,
     })),
   });
@@ -86,17 +95,21 @@ function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: Chat
   const said = transcripts.flatMap((query) => query.data?.messages ?? []).map((message) => ({ ...message, text: untag(message.text) }));
   const running = lives.flatMap((query) => (group.working && query.data?.turn?.status === "running" ? [{ ...query.data.turn, reply: untag(query.data.turn.reply ?? "") } as LiveTurn] : []));
   const stream = groupStream(turns, running, said);
-  const { days, unread } = streamMarks(stream.map((entry) => ({ at: entry.at, fromAgent: entry.kind === "turn", saidAt: entry.kind === "turn" ? (entry.turn.endedAt ?? entry.at) : entry.at })), lastSeen);
   const loading = transcripts.some((query) => query.isPending);
+  // Read since it was opened: until then it is as this page last had it (`use-stream-marks.ts`).
+  const loaded = transcripts.every((query) => query.isFetchedAfterMount && query.isSuccess);
 
-  useStickyScroll({ container: scrollRef, content: streamRef, resetKey: key });
+  const scroll = useStickyScroll({ container: scrollRef, content: streamRef, resetKey: key });
+  const entries = stream.map((entry) => (entry.kind === "turn" ? turnMarked(entry.turn, entry.at, entry.live) : lineMarked(entry.at)));
+  const { days, unread } = useStreamMarks(entries, lastSeen, { away: scroll.left, scope: key, loaded, readAs });
+  const newFrom = (index: number) => (unread?.index === index ? unread.count : undefined);
 
   const agentsHere = group.agents.map(data.nameOf).join(", ");
   const people = group.people === 1 ? "1 person" : `${group.people} people`;
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden">
-      <header className="z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5">
+      <header className={HEADER}>
         <Link to="/chat" className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px] md:hidden" aria-label="Back to chats">
           <ChevronLeft size={22} aria-hidden="true" />
         </Link>
@@ -127,29 +140,29 @@ function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: Chat
           transcript came, it was never watched, and a group with more than a screen of history opened at its oldest
           line (live on the box: a Discord channel at 09:20 when its last word was at 10:11).
         */}
-        <div ref={streamRef} data-stream="" className={cn("mx-auto w-full max-w-3xl py-6", !loading && stream.length === 0 ? "my-auto" : "space-y-5")}>
+        <div ref={streamRef} data-stream="" className={cn("mx-auto w-full max-w-3xl py-6", !loading && stream.length === 0 ? "my-auto" : BETWEEN_MESSAGES)}>
           {loading ? (
             <ListLoading count={3} />
           ) : stream.length === 0 ? (
             <EmptyState pose="sleeping" title="Nothing said here yet" description={`What people say in this ${roomWord(group.platform)} on ${app}, and what the agents answer, shows here.`} />
           ) : (
-            <>
+            <Messages last={lastSaid(stream, saidIn)}>
             {/* People on the left under their names: in a group on a chat app, none of it is the reader's own. */}
             {/* And a line where each day begins, in the reader's own time zone (`day-lines.ts`). */}
             {stream.map((entry, index) => (
               <Fragment key={entry.key}>
-                <EntryMarks day={days[index]} unread={unread?.index === index ? unread.count : undefined} />
+                {days[index] ? <DayLine label={days[index]} /> : null}
                 {entry.kind === "message" ? (
                   <RoomLine message={entry.message} />
                 ) : entry.live ? (
-                  <LiveTurnView turn={entry.turn as LiveTurn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} />
+                  <LiveTurnView turn={entry.turn as LiveTurn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} unread={newFrom(index)} />
                 ) : (
-                  <TurnView turn={entry.turn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} />
+                  <TurnView turn={entry.turn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} unread={newFrom(index)} />
                 )}
               </Fragment>
             ))}
             {stream.every((entry) => entry.kind === "message") ? <p className="text-center text-xs text-base-content/65">No agent has said anything here yet.</p> : null}
-            </>
+            </Messages>
           )}
         </div>
       </div>

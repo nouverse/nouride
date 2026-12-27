@@ -14,6 +14,7 @@ import type { JobDelivery, JobPayload, JobScript, JobStep, StepGo, TogetherStep 
 import { assertTimezone, nextCronOccurrence, parseCronExpr } from "@/modules/cron/expr.ts";
 import type { JobInput } from "@/modules/cron/cron.store.ts";
 import { CHECK_MAX, CHECKS_MAX, GOAL_MAX, REVIEW_MAX } from "@/modules/missions/limits.ts";
+import { NOBODY_JUDGES } from "@/modules/missions/start.ts";
 import { SCRIPT_MAX_BYTES } from "./job-command.ts";
 import { APPROVAL_WAIT_MAX_MS, APPROVAL_WAIT_MIN_MS, STEPS_MAX } from "./steps.ts";
 import { TOGETHER_MAX, TOGETHER_MIN } from "./together.ts";
@@ -294,6 +295,7 @@ function missionProblems(payload: { goal: string; checks?: string[]; review?: st
   if (checks.length > CHECKS_MAX || checks.some((check) => typeof check !== "string" || !check.trim() || check.length > CHECK_MAX)) {
     throw new CronValidationError(`a mission takes at most ${CHECKS_MAX} checks, each one command under ${CHECK_MAX} characters.`, "checks");
   }
+  if (payload.review === false && checks.length === 0) throw new CronValidationError(NOBODY_JUDGES, "review");
   if (typeof payload.review === "string" && payload.review.length > REVIEW_MAX) {
     throw new CronValidationError(`keep the review criteria under ${REVIEW_MAX} characters.`, "review");
   }

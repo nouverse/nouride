@@ -1,8 +1,7 @@
 /**
  * A conversation given a name: from its row in History, where the name is changed in the row's own place, and from its
  * own menu, whose bar shows the agent and not what the conversation is called. The field opens on the name there is; it
- * is saved by Enter or its button, kept as it was by Escape, and an emptied one asks for the automatic name back. A
- * room's name is changed with the same field, in its bar.
+ * is saved by Enter or its button, kept as it was by Escape, and an emptied one asks for the automatic name back.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -36,7 +35,7 @@ const body = () => dom.document.body as unknown as HTMLElement;
 const bodyButton = (text: string) => [...body().querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === text);
 const drawer = () => body().querySelector<HTMLElement>('[data-drawer="left"]')!;
 const rowMenu = (title: string) => drawer().querySelector<HTMLButtonElement>(`button[aria-label="More for “${title}”"]`);
-const field = (label = "The conversation's name") => body().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+const field = () => body().querySelector<HTMLInputElement>('input[aria-label="The conversation\'s name"]');
 const press = (label: string) => body().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
 const key = (name: string) => field()!.dispatchEvent(new (dom.window as unknown as { KeyboardEvent: typeof KeyboardEvent }).KeyboardEvent("keydown", { key: name, bubbles: true }));
 
@@ -184,34 +183,5 @@ describe("the conversation's own menu", () => {
       await eventually(() => bodyButton("Delete conversation") !== undefined, 2_000, "the menu open");
       expect(bodyButton("Rename")).toBeUndefined();
     });
-  });
-});
-
-describe("a room", () => {
-  test("is renamed in its bar, and an emptied name is sent as none, which its members' names stand for", async () => {
-    const room = { gatewayId: "web:dashboard", chatId: "room_1", title: "Build crew", createdAt: 1, members: [{ agentId: "nouva", addedAt: 1 }] };
-    answer({ "/rooms/room_1": ok({ room }) });
-    const recorded = recordNames((title) => ok({ room: { ...room, title: title ?? undefined } }));
-    const heading = (host: HTMLElement) => host.querySelector("header h2.truncate")?.textContent;
-    try {
-      await renderPage("/chat/room/room_1", async (host) => {
-        const rename = async (to: string) => {
-          await eventually(() => host.querySelector('button[aria-label="More for this room"]') !== null, 3_000, "the room's menu");
-          press("More for this room");
-          await eventually(() => bodyButton("Rename room") !== undefined, 2_000, "the menu open");
-          bodyButton("Rename room")!.click();
-          await eventually(() => field("Room name") !== null, 2_000, "the room's field");
-          type(field("Room name")!, to);
-          press("Save the name");
-          await eventually(() => field("Room name") === null, 2_000, "the bar again");
-        };
-        await eventually(() => heading(host) === "Build crew", 3_000, "the room's name");
-        await rename("Night crew");
-        await rename("");
-      });
-    } finally {
-      recorded.restore();
-    }
-    expect(recorded.names).toEqual([["/rooms/room_1/title", "Night crew"], ["/rooms/room_1/title", null]]);
   });
 });

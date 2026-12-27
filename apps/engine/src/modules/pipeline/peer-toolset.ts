@@ -16,7 +16,15 @@ function askedBy(tool: Tool | undefined, asker: string): Tool | undefined {
 }
 
 /**
- * What an asked agent works with: its own tools, told who asked (`askedBy`), less two, plus one lent to this turn.
+ * Its own tools an asked agent is not given in such a turn: `ask_agent`, for the reason below, and `ask_choice`. That one
+ * puts a question to the person and ends the turn, and their pick is their next message to the agent that put it: the agent
+ * that asked was handed an empty answer, and the pick went to this one, in a chat of its own. What it needs from the person
+ * it says in its answer.
+ */
+const NOT_FOR_PEERS: ReadonlySet<string> = new Set(["ask_agent", "ask_choice"]);
+
+/**
+ * What an asked agent works with: its own tools, told who asked (`askedBy`), less those, plus one lent to this turn.
  *
  * One level, the same rule `delegate` follows and for the same reason: an agent that can ask an agent that can ask back
  * is a chain of paid provider calls with no ceiling, started by a model. A peer that needs somebody else says so in its
@@ -27,7 +35,7 @@ function askedBy(tool: Tool | undefined, asker: string): Tool | undefined {
  * agents of this install and nothing outside it, so there is nothing to ask a person about.
  */
 export function peerToolset(toolset: ReturnType<typeof resolveToolset>, asker: string, tellAsker: Tool): ReturnType<typeof resolveToolset> {
-  const notForPeers = (name: string) => name === "ask_agent";
+  const notForPeers = (name: string) => NOT_FOR_PEERS.has(name);
   const lent = tellAsker.definition.name;
   return {
     ...toolset,

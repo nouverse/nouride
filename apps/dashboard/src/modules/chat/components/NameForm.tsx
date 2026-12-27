@@ -1,7 +1,7 @@
 /**
- * A name changed where it stands: a room's in its bar, a conversation's on its row in History and under its own menu.
- * The field opens on the name there is, all of it picked, so typing replaces it. Enter saves, Escape keeps the name as
- * it was, and each has a button too, a finger's size on a phone.
+ * A conversation's name changed where it stands: on its row in History, and under its own menu. The field opens on the
+ * name there is, all of it picked, so typing replaces it. Enter saves, Escape keeps the name as it was, and each has a
+ * button too, a finger's size on a phone.
  */
 
 import { useState } from "react";

@@ -9,9 +9,10 @@
  *
  * It is the foreground helper's turn (`subagent.ts`), run on a clock of its own rather than the parent's:
  *
- * - **The parent's whole budget**, rounds and wall clock, not half: it is not an errand inside a turn somebody waits on,
- *   it is a turn of the parent's that nobody does. `job_max_ms`, when the operator sets one, stops it like any job —
- *   and the helper wraps up before it rather than being cut off with nothing to say.
+ * - **The parent's whole budget** of rounds, not half: it is not an errand inside a turn somebody waits on, it is a turn
+ *   of the parent's that nobody does. And a longest time in all, where a turn has none: the parent's turn time, or
+ *   `job_max_ms` where the operator set a shorter one. The helper wraps up before it rather than being cut off with
+ *   nothing to say.
  * - **Its own slot, not one of the chats'.** It holds none under `[queue] max_concurrent_turns`: it exists so the parent
  *   stays free for the person, and one that took a chat's slot would be the thing keeping them waiting. What bounds
  *   helpers is `[delegate] max_background`, per agent.
@@ -32,7 +33,7 @@ import { goalLine, renderBrief, type HelperBrief } from "@/modules/tools/builtin
 import { buildHandoff } from "@/modules/tools/handoff.ts";
 import type { HelperOutcome, RunningHelper } from "@/modules/jobs/helper-jobs.ts";
 import type { JobRecord } from "@/modules/jobs/jobs.store.ts";
-import { helperAsking, logLine, quotable, sayingWho, stopped } from "./background-turn.ts";
+import { helperAsking, logLine, quotable, sayingWho, stopped, stoppedBy } from "./background-turn.ts";
 import { helperView, moveToBackground } from "./background-move.ts";
 import { helperAgent, helperDeadline, helperExecutor, helperRunsOn, helperTurn, startSubagent } from "./subagent.ts";
 import { DelegateSteps, delegateNote, leadHears, leadNudgeText, nudgeBaseMs, watchTurn } from "./budget-nudges.ts";
@@ -118,8 +119,8 @@ async function runBackgroundHelper(ctx: TurnContext, parent: LoadedAgent, reques
   const blank = helperAgent(parent, { budget, background: true });
   const turnMs = resolveTurnDurationMs(parent.config.llm.maxTurnDurationMs, ctx.deps.config.llm.limits.maxTurnDurationMs);
   const deadlineAt = helperDeadline({ queuedAt, startedAt, turnMs, jobMs });
-  // Its own clock, as a turn has one (`turn.ts`): the wrap-up comes a reserve before it, and this is what stops a turn
-  // that did not wrap up. Stopped too, with the reason given, when its job is.
+  // Its longest time, in all: the wrap-up comes a reserve before it, and this is what stops a turn that did not wrap up.
+  // Stopped too, with the reason given, when its job is.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort("deadline"), deadlineAt - startedAt);
   job.signal.addEventListener("abort", () => controller.abort(job.signal.reason), { once: true });
@@ -174,7 +175,7 @@ async function runBackgroundHelper(ctx: TurnContext, parent: LoadedAgent, reques
       pause: () => ctx.paused,
       ...(nudges ? { harnessNote: nudges.take } : {}),
     });
-    const report = buildHandoff({ agentId: parent.config.id, startedAt, result, aborted: controller.signal.aborted });
+    const report = buildHandoff({ agentId: parent.config.id, startedAt, result, ...stoppedBy(controller.signal) });
     // Stopped at a step for a shutdown: what it did is kept, and it says it was not finished — the next boot reports it.
     if (result.paused) return ended({ report: { ...report, status: "incomplete", reason: "a restart stopped it before it finished" }, paused: true }, result);
     return ended({ report }, result);

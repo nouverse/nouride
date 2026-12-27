@@ -11,6 +11,7 @@
 
 import type { AgentRegistry } from "@nouride/persona";
 import { sessionIdFor, type GlobalConfig } from "@nouride/shared";
+import { askedWith } from "@/commons/quoted-messages.ts";
 import type { JobRecord, JobsPort } from "@/modules/jobs/jobs.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import { askForName, type NamingDeps } from "./conversation-name.ts";
@@ -56,5 +57,5 @@ function workOf(job: JobRecord, turns: Pick<TurnsPort, "get">): string {
   if (job.ask) return part("The work", job.ask.task).join("");
   const turn = job.turnId ? turns.get(job.turnId) : null;
   // A turn the daemon started has no message of a person's: what it says is the daemon's own.
-  return [...part("The command", job.command), ...part("It was run while answering", turn && !turn.cause ? turn.prompt : null), ...part("When it ends", job.onComplete)].join("\n\n");
+  return [...part("The command", job.command), ...part("It was run while answering", turn && !turn.cause ? askedWith(turn) : null), ...part("When it ends", job.onComplete)].join("\n\n");
 }

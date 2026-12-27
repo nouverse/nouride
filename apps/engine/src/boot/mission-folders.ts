@@ -3,13 +3,14 @@
  * its agent's own, and what is asked of it once the mission has ended or been stopped.
  */
 
-import { freeDiskBytes, join, listDir, readBytesSync, statFile, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
+import { closeBeneath, freeDiskBytes, join, listDir, openBeneath, readBeneath, resolveWithin, statFile, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
 import type { GlobalConfig } from "@nouride/shared";
 import { privateWorkspace, type AgentRegistry } from "@nouride/persona";
 import { localTime } from "@/commons/clock.ts";
 import { DaemonStateStore, type StateRows } from "@/commons/daemon-state.store.ts";
 import type { MissionsDeps } from "@/modules/missions/deps.ts";
 import { INPUTS_DIR, keptName } from "@/modules/missions/inputs.ts";
+import { NOTES_DIR } from "@/modules/missions/note-keeping.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { inOwnFolder, ownFolderOf, ownFolders, removeExtraWorktrees, removeLeftFolder, removeOwnFolder, uncommittedFiles, uncommittedIn, type AsAgent } from "@/modules/missions/worktree.ts";
 import { DISK_WARN_MB } from "./maintenance.ts";
@@ -22,7 +23,7 @@ import { DISK_WARN_MB } from "./maintenance.ts";
 export function ownFolderPorts(
   params: { config: () => GlobalConfig; registry: Pick<AgentRegistry, "get" | "enabled">; /** Where the daemon keeps its own state; without it no folder is from before. */ db?: SqliteDb },
   asTheAgent: (agentId: string) => AsAgent,
-): Pick<MissionsDeps, "remove" | "unsaved" | "leftBehind" | "dayOf" | "workbenchSince" | "folders" | "removeLeft" | "diskLow" | "tidy"> {
+): Pick<MissionsDeps, "remove" | "folderKept" | "unsaved" | "leftBehind" | "dayOf" | "workbenchSince" | "folders" | "removeLeft" | "diskLow" | "tidy"> {
   const privateOf = (agentId: string) => privateWorkspace(params.config().daemon.workspaceDir, agentId);
   const ownOf = (mission: Pick<Mission, "agentId" | "id">) => ownFolderOf(privateOf(mission.agentId), mission.id);
   return {
@@ -31,6 +32,11 @@ export function ownFolderPorts(
       // too, with what the daemon wrote for it, and that stood until its record went. The named folder is never this.
       if (!params.registry.get(mission.agentId)) return null;
       return await removeOwnFolder(ownOf(mission), asTheAgent(mission.agentId), how);
+    },
+    folderKept: (mission) => {
+      const own = ownOf(mission);
+      const there = (path: string) => statFile(path)?.isDirectory === true;
+      return there(own) && (!inOwnFolder(mission.workdir, own) || there(mission.workdir));
     },
     unsaved: async (mission) => {
       const own = ownOf(mission);
@@ -94,8 +100,9 @@ function parsed(value: string | null): unknown {
 export function givenFilePorts(
   params: { config: () => GlobalConfig },
   asTheAgent: (agentId: string) => AsAgent,
-): Pick<MissionsDeps, "keepInput" | "dropInput" | "inputsOf" | "inputBytes"> {
-  const inputsOf = (mission: Pick<Mission, "agentId" | "id">) => join(ownFolderOf(privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), mission.id), INPUTS_DIR);
+): Pick<MissionsDeps, "keepInput" | "dropInput" | "inputsOf" | "ownBytes"> {
+  const ownOf = (mission: Pick<Mission, "agentId" | "id">) => ownFolderOf(privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), mission.id);
+  const inputsOf = (mission: Pick<Mission, "agentId" | "id">) => join(ownOf(mission), INPUTS_DIR);
   return {
     keepInput: async (mission, name, bytes) => {
       const dir = inputsOf(mission);
@@ -117,12 +124,61 @@ export function givenFilePorts(
         .map((entry) => ({ name: entry.name, path: join(dir, entry.name), size: statFile(join(dir, entry.name))?.size ?? 0 }))
         .sort((a, b) => a.name.localeCompare(b.name));
     },
-    inputBytes: (path) => {
+    ownBytes: (mission, path, max) => {
       try {
-        return readBytesSync(path);
+        // Its agent writes this folder: read through what was opened, so a link put there since, or one where a folder on
+        // the way was, is never followed out of it with the daemon's rights.
+        const opened = openBeneath([ownOf(mission)], path);
+        if (typeof opened === "string") return null;
+        try {
+          return opened.isDirectory || opened.size > max ? null : readBeneath(opened);
+        } finally {
+          closeBeneath(opened);
+        }
       } catch {
         return null;
       }
+    },
+  };
+}
+
+/**
+ * What came with a person's note (`missions/note-keeping.ts`), in a folder of the note's own under `notes/` of the
+ * mission's folder, outside its worktree: written, and taken away again, as the mission's agent. `opensIn`: the folders
+ * that agent may use, a mission's own command context (`commandContext`), beside the ones it may only read.
+ */
+export function noteFilePorts(
+  params: { config: () => GlobalConfig; registry: Pick<AgentRegistry, "get"> },
+  asTheAgent: (agentId: string) => AsAgent,
+  opensIn: (mission: Mission) => readonly string[],
+): Pick<MissionsDeps, "keepNoteFile" | "dropNote" | "opensFolder"> {
+  const ownOf = (mission: Pick<Mission, "agentId" | "id">) => ownFolderOf(privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), mission.id);
+  return {
+    keepNoteFile: async (mission, note, name, bytes) => {
+      const dir = join(ownOf(mission), NOTES_DIR, note);
+      const made = await asTheAgent(mission.agentId)(["mkdir", "-p", dir]);
+      if (!made.ok) throw new Error(made.out.trim() || `${dir} could not be made`);
+      const path = join(dir, name);
+      await writeFileAsAgent(mission.agentId, path, bytes);
+      return path;
+    },
+    dropNote: async (mission, note) => {
+      const gone = await asTheAgent(mission.agentId)(["rm", "-rf", "--", join(ownOf(mission), NOTES_DIR, note)]);
+      if (!gone.ok) throw new Error(gone.out.trim() || "it could not be removed");
+    },
+    opensFolder: async (mission, path) => {
+      const agent = params.registry.get(mission.agentId);
+      if (!agent) return false;
+      const within = [...opensIn(mission), ...agent.config.workspaceReadOnlyRoots].some((root) => {
+        try {
+          resolveWithin(root, path);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      // Its folders by the config, and its user by the system: a folder may be named for it and closed to it all the same.
+      return within && (await asTheAgent(mission.agentId)(["sh", "-c", 'test -r "$1" && test -x "$1"', "sh", path])).ok;
     },
   };
 }

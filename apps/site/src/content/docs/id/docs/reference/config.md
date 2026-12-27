@@ -30,7 +30,14 @@ file itu maupun di blok-blok di bawah; semuanya didaftar sekali, di [Setelan lan
 nouride config check [file]       # apakah konfigurasi ini akan start? Tidak ada yang dijalankan
 nouride config schema [bagian]    # setiap kunci yang valid, sebagai JSON Schema
 nouride config explain <path>     # mis. security.web.search_endpoint
+nouride config get <key>          # nilainya sekarang, bawaannya, dan gunanya (0.8.73)
+nouride config set <key> <value>  # ubah yang satu itu, isi file lainnya tetap (0.8.73)
+nouride config reset <key>        # kembali ke bawaannya (0.8.73)
 ```
+
+Tiga yang terakhir menerima `--agent <id>` untuk setelan milik satu agent, dan butuh Nouride yang sedang jalan. Kamu
+juga bisa minta perubahannya ke agent di chat:
+[dia bertanya dulu sebelum menyimpannya](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan).
 
 Salinan beranotasi ikut di sebelah binary sebagai `config.example.toml`, lengkap dengan alasan di balik
 tiap kunci di dalamnya; halaman ini petanya.
@@ -307,7 +314,7 @@ temperature = 0.7                   # model yang tidak menerimanya tidak dikirim
 [llm.limits]
 max_tokens_per_turn = 32000
 max_tool_iterations = 250
-max_turn_duration_ms = 3600000
+max_turn_duration_ms = 3600000      # giliran yang selama ini tanpa satu langkah pun dihentikan
 max_daily_cost_usd = 0              # 0 = mati
 max_daily_tokens = 0                # 0 = mati. Berlaku untuk semua model, ada harganya atau gak
 cost_alert_threshold_pct = 80
@@ -359,7 +366,7 @@ model murah cukup satu kata per kunci, dan gak ada yang pindah sendiri.
 ## `[queue]`
 
 ```toml
-max_concurrent_turns = 8            # untuk semua percakapan. 0 mencabut plafonnya
+max_concurrent_turns = 8            # untuk semua percakapan, misi tidak dihitung. 0 mencabut plafonnya
 steer = true                        # pesan di tengah giliran dibaca di langkah berikutnya (room: dari yang memulainya)
 ```
 
@@ -377,6 +384,9 @@ tool_output_days = 2
 log_days = 3                        # log daemon sendiri seperti yang ditampilkan dashboard
 scratchpad_days = 3
 ```
+
+Percakapan yang [di-pin seseorang di History sebuah agent](/id/docs/manual/dashboard/#chat) tetap disimpan melewati
+`session_days`, semuanya, sampai gak ada lagi yang mem-pin-nya (0.8.73).
 
 Berapa lama sebuah file disimpan **gak** ada di `[attachments]`. Itu `session_days`, jendela yang sama
 dengan transkrip yang menyebutnya, sebuah file adalah bagian dari apa yang dikatakan. Dulu ia punya
@@ -478,10 +488,10 @@ lipat lagi. Gak ada yang dihentikan karena diam (yang menghentikan job yang jala
 
 ```toml
 [missions]
-per_agent = 1                       # yang bekerja bersamaan untuk satu agent; yang sedang dicek tidak dihitung
+per_agent = 1                       # yang bekerja bersamaan untuk satu agent, sebanyak yang kamu isi; yang sedang dicek tidak dihitung
 # max_running = 3                   # yang jalan bersamaan di box ini; kosong: sesuai kemampuan mesin, 1 sampai 4
 limit_hours = 12                    # jam kerja; waktu menunggu kamu gak dihitung
-limit_turns = 250                   # tiap giliran sampai [llm.limits] max_tool_iterations langkah
+limit_turns = 2500                  # tiap giliran sampai [llm.limits] max_tool_iterations langkah
 limit_tokens = 250000000            # input dan output, termasuk milik pemeriksa
 ```
 
@@ -489,8 +499,9 @@ Misi mengambil batasnya saat dibuat; kalau satu batas tercapai, ia bertanya mau 
 dibuat draft-nya dengan batasnya sendiri, tanpa mengubah setelan ini ([Misi →](/id/docs/manual/missions/#batas)). Misi yang
 menunggu kamu gak memakai slot. Kalau `max_running` gak diisi, nilainya ikut mesin (satu untuk tiap core selain satu,
 dan satu untuk tiap GiB memori yang boleh dipakai perintah agent, diambil yang lebih kecil, minimal 1 dan maksimal 4),
-dan bisa diisi sampai sebanyak semua agent. Bisa diatur dari pengaturan di
-dashboard juga. [Misi →](/id/docs/manual/missions/)
+dan bisa diisi sampai sebanyak semua agent. Angka di atas kemampuan mesin tetap diterima, dan dashboard
+memperingatkannya di sebelah angkanya. Bisa diatur dari pengaturan di dashboard juga.
+[Misi →](/id/docs/manual/missions/#batas)
 
 ## `[[external_clis]]`
 
@@ -674,7 +685,7 @@ ditulis di `config.toml`, dan `nouride config explain <kunci>` menjelaskannya le
 | `[llm.context] preserve_recent_tool_results` | `3` | Hasil tool terbaru yang disimpan utuh waktu ruang dibuat di tengah giliran. |
 | `[queue] max_concurrent_per_agent` | `1` | Giliran sekaligus dalam satu percakapan. Harus 1; loader menolak lebih. |
 | `[queue] max_queue_depth` | `20` | Pesan yang boleh antre per percakapan sebelum yang tertua dibuang. |
-| `[queue] queue_timeout_ms` | `3600000` | Berapa lama sebuah pesan boleh menunggu. Disamakan dengan `max_turn_duration_ms`; loader memperingatkan kalau lebih pendek. |
+| `[queue] queue_timeout_ms` | `3600000` | Berapa lama sebuah pesan boleh menunggu salah satu dari `max_concurrent_turns` kosong sebelum dibuang. Menunggu giliran di chat-nya sendiri gak dihitung. |
 | `[queue] steer_reply` | `true` | Di bawah "Got it" pesan yang menyetir, satu kalimat dari agent dengan kata-katanya sendiri. |
 | `[queue] steer_reply_model` | `""` | Model yang ditanya kalimat itu; kosong berarti model agent sendiri, dan nama tingkat juga boleh. Halaman Models menampilkannya bersama helper lain. |
 | `[queue] steer_reply_timeout_ms` | `15000` | Lewat dari ini, "Got it" saja yang dikirim. |

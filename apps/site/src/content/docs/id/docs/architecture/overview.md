@@ -56,9 +56,10 @@ ke agent sebagai konteks, termasuk pesan orang asing tadi. Ikut dengar bukan ber
 waktu, jadi tiap jawaban jadi konteks untuk giliran berikutnya. Di grup, tiap agent punya percakapan
 sendiri, jadi beberapa giliran bisa jalan sekaligus, tapi gak pernah dua untuk agent yang sama: pesan
 ke agent yang masih bekerja di situ ditolak dengan catatan, bukan diantrekan di belakangnya. Antar
-chat, giliran jalan paralel sampai `[queue] max_concurrent_turns` (8). Itu sebabnya memori naik
-mengikuti jumlah *giliran serentak*, bukan jumlah agent. Perintah slash menyalip antrean, jadi
-`/stop` dan `/approve` tetap dijawab selagi sebuah giliran berjalan.
+chat, giliran jalan paralel sampai `[queue] max_concurrent_turns` (8), dan misi di luar itu sampai
+`[missions] max_running`. Itu sebabnya memori naik mengikuti jumlah *giliran serentak*, bukan jumlah
+agent. Perintah slash menyalip antrean, jadi `/stop` dan `/approve` tetap dijawab selagi sebuah giliran
+berjalan.
 
 Empat hal terjadi di luar jalur itu:
 

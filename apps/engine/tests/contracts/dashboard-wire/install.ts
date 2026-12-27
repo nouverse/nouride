@@ -277,6 +277,7 @@ async function missions(bench: Bench, notes: NotesStore, account: string): Promi
     branchRefusal: async () => null,
     prepare: async () => {},
     check: async () => ({ passed: true, failed: null }),
+    review: async () => ({ pass: true, findings: "", tokens: 0 }),
     now: () => INSTANT,
   });
   const start = (goal: string, workdir: string) => {
@@ -315,7 +316,7 @@ async function automations(bench: Bench, account: string): Promise<{ cron: NonNu
     quiet: new Quiet({ hours: () => bench.config.cron.quietHours, timeZone: () => "Asia/Jakarta", now: () => INSTANT }),
     executors: {
       runTurn: async () => ({ text: "The payment service was restarting after its update. It answers again now, and nothing else is down." }),
-      dispatchTurn: () => true,
+      dispatchTurn: () => "sent",
       deliver: async () => ({ ok: true }),
       commandSandbox: () => ({ cwd: bench.dataDir, env: {} }),
     },

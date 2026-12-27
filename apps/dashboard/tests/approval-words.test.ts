@@ -29,10 +29,89 @@ test("a command that names another agent's private folder is shown as the comman
   expect(text(drawn({ ...asked, tool: "agent_copy" }))).not.toContain(command);
 });
 
+test("a setting an agent asks to change is its question and what it sets, with no command line and no tool's name", () => {
+  const why = 'nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder". What it sets: What stands under its name.';
+  const params = { args: ["config", "set", "look.title", "Builder", "--agent", "nix"] };
+  const asked: ApprovalRequest = { ...request, tool: "nouride", params, preview: { kind: "params", json: JSON.stringify(params), clipped: false }, hardlineClass: "setting", reason: why };
+  for (const hardlineClass of ["setting", "admin-setting"]) {
+    const card = text(drawn({ ...asked, hardlineClass })).replace(/&#x27;/g, "'");
+    expect(card).toContain('nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder".');
+    expect(card).toContain("What it sets: What stands under its name.");
+    expect(card).not.toContain("look.title Builder");
+    expect(card).not.toContain('"args"');
+    expect(card).not.toContain("asks to use nouride");
+  }
+  // Past that tool it is a command, and is read as one.
+  const command = "/srv/app/nouride config set look.title Builder";
+  expect(text(drawn({ ...asked, tool: "exec", params: { command }, preview: { kind: "command", command, clipped: false }, hardlineClass: "admin-setting" }))).toContain(command);
+});
+
+describe("another command of the nouride tool, asked under a setting's class", () => {
+  const command = "nouride mcp add --name crm --command python3 --arg /srv/crm/serve.py --env-secret KEY=crm_key --agent nova";
+  const asked: ApprovalRequest = { ...request, agentId: "nova", tool: "nouride", params: { args: command.split(" ").slice(1) }, preview: { kind: "command", command, clipped: false }, hardlineClass: "admin-setting", reason: "nova asks to add the connector `crm` for itself. It runs the program `python3` on this machine. The saved secret `crm_key` is handed to it" };
+
+  test("is its sentence, what a yes does, and the command itself: the script it runs is only there", () => {
+    const card = drawn(asked);
+    expect(/<p class="font-display[^"]*">(.*?)<\/p>/.exec(card)?.[1]).toBe("nova asks to add the connector crm for itself.");
+    expect(text(card)).toContain("It runs the program python3 on this machine. The saved secret crm_key is handed to it.");
+    expect(/<pre [^>]*>([\s\S]*?)<\/pre>/.exec(card)?.[1]).toBe(command);
+    expect(text(card)).not.toContain('"args"');
+  });
+
+  test("asked in the list's own words, it says who would use what, and shows the command, which alone says for whom", () => {
+    const card = text(drawn({ ...asked, params: { args: ["access", "approve", "ABC123"] }, preview: { kind: "command", command: "nouride access approve ABC123", clipped: false }, reason: "lets somebody write to the agents on this daemon, which an admin alone answers" }));
+    expect(card).toContain("asks to use nouride");
+    expect(card).toContain("lets somebody write to the agents on this daemon");
+    expect(card).toContain("nouride access approve ABC123");
+  });
+});
+
+test("a command is shown whole, past what a chat has room for, with its own line breaks and nothing beside it", () => {
+  const command = `# clean up first\nrm -rf build\n${"bun run build && ".repeat(30)}echo done`;
+  const asked: ApprovalRequest = { ...request, tool: "claude-code:Bash", params: { command, description: "Build it again" }, preview: { kind: "command", command: command.slice(0, 300), cwd: "/srv/app", clipped: true }, reason: "Claude Code asks to run this command" };
+  const block = (one: ApprovalRequest) => /<pre class="([^"]*)">([\s\S]*?)<\/pre>/.exec(drawn(one));
+  const plain = (words = "") => words.replace(/&amp;/g, "&").replace(/&quot;/g, '"');
+  expect(plain(block(asked)?.[2])).toBe(command);
+  // Its lines stay lines, and a long one is read without moving it sideways.
+  expect(block(asked)?.[1]).toContain("whitespace-pre-wrap");
+  expect(block(asked)?.[1]).toContain("[overflow-wrap:anywhere]");
+  expect(text(drawn(asked))).toContain("in /srv/app");
+  // By another CLI's name for it, and as its words.
+  expect(plain(block({ ...asked, params: { CommandLine: command } })?.[2])).toBe(command);
+  expect(plain(block({ ...asked, params: { command: ["ls", "-la"] } })?.[2])).toBe("ls -la");
+});
+
+test("a path wraps wherever the card is narrower than it, in the question and in why it is asked", () => {
+  const long = "/srv/nouride/.nouride/workspace/private/nova/README.md";
+  const said = (one: ApprovalRequest) => [...drawn(one).matchAll(/<p class="([^"]*)">(.*?)<\/p>/g)].filter((found) => found[2]!.includes(long)).map((found) => found[1]!);
+  const why = said({ ...request, tool: "claude-code:Read", params: { file_path: long }, reason: `Claude Code asks to read ${long}: it names nova's private folder` });
+  const question = said({ ...request, tool: "folder", params: { path: long }, hardlineClass: "folder", reason: `Nova asks to read ${long}. A yes opens it for good.` });
+  expect([why.length, question.length]).toEqual([1, 1]);
+  for (const drawnAs of [...why, ...question]) expect(drawnAs).toContain("[overflow-wrap:anywhere]");
+});
+
+test("a call of no known shape shows all it says, however long", () => {
+  const params = { url: "https://example.com", prompt: "Its title. ".repeat(60).trim() };
+  const card = drawn({ ...request, tool: "claude-code:WebFetch", params, preview: { kind: "params", json: JSON.stringify(params).slice(0, 300), clipped: true } });
+  expect(text(card)).toContain(params.prompt);
+  expect(text(card)).not.toContain("clipped");
+});
+
+test("the files an agent asks to read are lines under its question, not the call's JSON, and more than are shown is said", () => {
+  const paths = ["/srv/notes/palette.txt", "/srv/notes/kit/address.txt"];
+  const asked: ApprovalRequest = { ...request, tool: "read", params: { paths }, preview: { kind: "files", paths, clipped: false }, hardlineClass: "folder", reason: "Nova asks to read /srv/notes and /srv/notes/kit." };
+  const card = drawn(asked);
+  expect(text(card)).toContain("Nova asks to read /srv/notes and /srv/notes/kit.");
+  expect([...card.matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((found) => found[1])).toEqual(paths);
+  expect(text(card)).not.toContain('"paths"');
+  expect(text(card)).not.toContain("clipped");
+  expect(text(drawn({ ...asked, preview: { kind: "files", paths, clipped: true } }))).toContain("… clipped");
+});
+
 describe("the words of what an agent asks to do", () => {
   test("a name between backticks is drawn as code, and the sentence keeps no backtick", () => {
     const card = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ApprovalCard, { request, onAnswer: () => {}, pending: false })));
-    const reason = /<p class="text-sm text-base-content\/70">(.*?)<\/p>/.exec(card)?.[1] ?? "";
+    const reason = /<p class="text-sm text-base-content\/70[^"]*">(.*?)<\/p>/.exec(card)?.[1] ?? "";
     expect(text(reason)).toBe('it sends a message with laporan.pdf to the telegram group "Keluarga", outside this conversation');
     expect(reason).toContain('<code class="font-mono text-base-content/70">laporan.pdf</code>');
   });

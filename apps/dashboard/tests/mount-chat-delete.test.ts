@@ -42,7 +42,7 @@ const byLabel = (root: ParentNode, label: string) => root.querySelector(`button[
 const bodyButton = (text: string) =>
   [...dom.document.body.querySelectorAll("button")].find((button) => button.textContent?.trim() === text) as HTMLButtonElement | undefined;
 
-/** Opens the bar's menu, presses its delete, and confirms; returns what the dialog said. */
+/** Opens the bar's menu, or a room's settings, presses its delete, and confirms; returns what the question said. */
 async function deleteFromMenu(host: HTMLElement, menuLabel: string, item: string, confirm: string): Promise<string> {
   await eventually(() => byLabel(header(host), menuLabel) !== null, 2_000, "the menu's button");
   byLabel(header(host), menuLabel)!.click();
@@ -76,15 +76,15 @@ describe("deleting the chat or room on screen", () => {
     expect(recorded.deletes).toEqual(["/sessions/ses_1"]);
   });
 
-  test("a room: the room's bar has no bin, the same menu deletes the room, naming every member whose conversation goes", async () => {
+  test("a room: its bar has no bin, its settings delete it, naming every member whose conversation goes", async () => {
     answer({ "/rooms/room_1": { status: 200, body: { room } } });
     const recorded = recordDeletes({ ok: true, turns: 3, events: 0, messages: 1, stopped: 0 });
     const seen: Record<string, string | boolean> = {};
     try {
       await renderPage("/chat/room/room_1", async (host) => {
-        await eventually(() => host.textContent?.includes("@nix") === true || host.textContent?.includes("nix") === true, 2_000, "the room's members");
+        await eventually(() => host.textContent?.includes("2 agents and you") === true, 2_000, "the room's bar");
         seen.bin = byLabel(header(host), "Delete this room") !== null;
-        seen.said = await deleteFromMenu(host, "More for this room", "Delete room", "Delete room");
+        seen.said = await deleteFromMenu(host, "Room settings", "Delete room", "Delete room");
         await eventually(() => recorded.deletes.length > 0, 2_000, "the delete sent");
       });
     } finally {
@@ -92,7 +92,8 @@ describe("deleting the chat or room on screen", () => {
     }
     expect(seen.bin).toBe(false);
     expect(seen.said).toContain("Delete this room?");
-    expect(seen.said).toContain("nouva, nix");
+    // Nix is no agent of this daemon any more, and goes by its id.
+    expect(seen.said).toContain("Nouva, nix");
     expect(recorded.deletes).toEqual(["/rooms/room_1"]);
   });
 
@@ -132,6 +133,44 @@ describe("deleting the chat or room on screen", () => {
     expect(recorded.deletes).toEqual(["/sessions/ses_old"]);
   });
 
+  // One Escape closed the row's menu, or the question, and the History they were opened from with it.
+  test("Escape in the menu of a row, and in the question it asks, leaves History open; the next one closes it", async () => {
+    const at = Date.now() - 60_000;
+    const sessions = [{ id: "ses_1", agentId: "nouva", chatId: "web-1", gatewayId: "web:dashboard", updatedAt: at, title: "on screen" }];
+    answer({ "/sessions?agent=nouva": { status: 200, body: { sessions, total: 1 } } });
+    const escape = () => void dom.document.body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const history = () => dom.document.body.querySelector('[data-drawer="left"]')?.hasAttribute("data-open") === true;
+    const menu = () => dom.document.body.querySelector('[role="menu"]');
+    const question = () => dom.document.body.querySelector("dialog[open]") as unknown as HTMLDialogElement | null;
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => host.querySelector('button[aria-label$="\'s conversations"]') !== null, 3_000, "History");
+      (host.querySelector('button[aria-label$="\'s conversations"]') as HTMLElement).click();
+      const rowMenu = () => dom.document.body.querySelector('[data-drawer] button[aria-label="More for “on screen”"]') as HTMLButtonElement | null;
+      await eventually(() => rowMenu() !== null, 3_000, "the row's menu");
+      rowMenu()!.click();
+      await eventually(() => menu() !== null, 2_000, "the menu open");
+      escape();
+      await eventually(() => menu() === null, 2_000, "the menu closed by its own Escape");
+      expect(history()).toBe(true);
+      rowMenu()!.click();
+      await eventually(() => bodyButton("Delete conversation") !== undefined, 2_000, "the menu open again");
+      bodyButton("Delete conversation")!.click();
+      await eventually(() => question() !== null, 2_000, "the question");
+      escape();
+      // A browser closes its own dialog on that key; this one is told to.
+      question()?.close();
+      await eventually(() => question() === null, 2_000, "the question closed");
+      // The menu opens again from the row, so whatever that key had changed is drawn by now.
+      rowMenu()!.click();
+      await eventually(() => menu() !== null, 2_000, "the menu open a third time");
+      expect(history()).toBe(true);
+      escape();
+      await eventually(() => menu() === null, 2_000, "the menu closed");
+      escape();
+      await eventually(() => !history(), 2_000, "History closed by the next one");
+    });
+  });
+
   // After one conversation was deleted from History, Delete on the next row did nothing: the question is one kept
   // object, asked again unchanged, and the dialog opened only when its question changed.
   test("a second row deleted from History is asked about too, and deleted", async () => {
@@ -169,13 +208,13 @@ describe("deleting the chat or room on screen", () => {
   test("what was waiting in its box goes with it, from the menu, from History and with a room; another chat's stays", async () => {
     const file = { id: "f1", name: "shot.png", mimeType: "image/png", bytes: 4, stored: { path: "/srv/uploads/up_1-shot.png", name: "shot.png", mimeType: "image/png", bytes: 4 } };
     const picked = { ref: "1", channel: "c", page: "artifacts/a/index.html", id: null, tag: "h1", words: "Menu", label: "", within: "", withinId: null, note: "bigger" };
-    const keys = (chat: string) => [`nouride-chat-files:tester:${chat}`, `nouride-chat-words:tester:${chat}`, ...(chat.startsWith("ses_") ? [`nouride-page-asks:${chat}`] : [])];
-    const waiting = () => Object.keys({ ...dom.localStorage }).filter((key) => /^nouride-(chat-(words|files)|page-asks):/.test(key)).sort();
+    const keys = (chat: string) => [`nouride-chat-answers:tester:${chat}`, `nouride-chat-files:tester:${chat}`, `nouride-chat-words:tester:${chat}`, ...(chat.startsWith("ses_") ? [`nouride-page-asks:${chat}`] : [])];
+    const waiting = () => Object.keys({ ...dom.localStorage }).filter((key) => /^nouride-(chat-(words|files|answers)|page-asks):/.test(key)).sort();
     const at = Date.now() - 60_000;
     const sessions = [["ses_1", "on screen"], ["ses_old", "an older one"]].map(([id, title]) => ({ id, agentId: "nouva", chatId: `web-${id}`, gatewayId: "web:dashboard", updatedAt: at, title }));
     answer({ "/rooms/room_1": { status: 200, body: { room } }, "/sessions?agent=nouva": { status: 200, body: { sessions, total: 2 } } });
     const chats = ["ses_1", "ses_old", "room:room_1", "new:nouva"];
-    for (const chat of chats) for (const key of keys(chat)) dom.localStorage.setItem(key, JSON.stringify(key.includes("words") ? "half a thought" : key.includes("files") ? [file] : [picked]));
+    for (const chat of chats) for (const key of keys(chat)) dom.localStorage.setItem(key, JSON.stringify(key.includes("words") ? "half a thought" : key.includes("answers") ? { id: "t1", text: "It is." } : key.includes("files") ? [file] : [picked]));
     const left = (...gone: string[]) => chats.filter((chat) => !gone.includes(chat)).flatMap(keys).sort();
     expect(waiting()).toEqual(left());
     const recorded = recordDeletes({ ok: true, turns: 1, events: 0, messages: 1, stopped: 0 });
@@ -199,7 +238,7 @@ describe("deleting the chat or room on screen", () => {
         await gone("the one on screen", "ses_old", "ses_1");
       });
       await renderPage("/chat/room/room_1", async (host) => {
-        await deleteFromMenu(host, "More for this room", "Delete room", "Delete room");
+        await deleteFromMenu(host, "Room settings", "Delete room", "Delete room");
         await gone("the room", "ses_old", "ses_1", "room:room_1");
       });
     } finally {

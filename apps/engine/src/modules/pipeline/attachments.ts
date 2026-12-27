@@ -10,6 +10,7 @@ import {
   imageMode,
   isOpenAgent,
   nativeVision,
+  type Attachment,
   type AudioRefPart,
   type ImageRefPart,
   type MessageEnvelope,
@@ -24,7 +25,7 @@ import {
   type AttachmentOutcome,
   type StoredAttachment,
 } from "@/modules/attachments/store.ts";
-import { messageAttachmentRefs, ownAttachmentRefs } from "@/modules/attachments/chat-attachments.store.ts";
+import { ownAttachmentRefs } from "@/modules/attachments/chat-attachments.store.ts";
 import { HearingCheck, type Hearing } from "@/modules/attachments/hearing.ts";
 import { canTranscribe, transcribe } from "@/modules/attachments/transcribe.ts";
 import { splitVideo } from "@/modules/attachments/video.ts";
@@ -39,6 +40,7 @@ import {
 import { readImage as askVisionModel } from "@/modules/attachments/vision.ts";
 import { meter } from "@/modules/llm/metered.ts";
 import type { PipelineDeps } from "./deps.ts";
+import { quotedRefs } from "./quoted.ts";
 
 /**
  * Who a voice note in this turn would be sent to — the agent's profile and the model it runs on, which
@@ -135,10 +137,9 @@ export class AttachmentIntake {
    * returns nothing and the turn proceeds exactly as it did before.
    */
   quotedFiles(envelope: MessageEnvelope): CarriedFile[] {
-    const replyTo = envelope.replyTo;
     const index = this.deps.attachmentIndex;
-    if (!replyTo || !index) return [];
-    return messageAttachmentRefs(envelope, replyTo, MAX_CARRIED_IMAGES)
+    if (!index) return [];
+    return quotedRefs(envelope, MAX_CARRIED_IMAGES)
       .map((ref) => index.find(ref, envelope))
       .filter((file) => file !== null);
   }
@@ -177,6 +178,18 @@ export class AttachmentIntake {
       });
     }
     return parts;
+  }
+
+  /**
+   * Pictures whose bytes are in hand, as the turn at work in a conversation is shown one: what came with a person's note
+   * to a mission. Stored as an arriving picture is, so the turn reads the daemon's own copy back and never the file the
+   * note's words name, which lies in a folder the agent writes. None where the agent is shown no pictures.
+   */
+  async inHand(agentId: string, where: { gatewayId: string; chatId: string }, pictures: readonly Attachment[]): Promise<ImageRefPart[]> {
+    const store = this.deps.attachments;
+    if (!store || pictures.length === 0 || !(await this.shown(agentId)).pictures) return [];
+    const outcomes = await Promise.all(pictures.map((picture, index) => store.store({ agentId, ...where }, picture, async (one) => one.buffer ?? null, index)));
+    return imageRefs(outcomes, outcomes.map((outcome) => (isStored(outcome) ? outcome.ref : "")), this.deps.config.media.maxImageBytes, undefined);
   }
 
   /**
@@ -618,8 +631,8 @@ function imageRefs(
   outcomes: readonly AttachmentOutcome[],
   refs: readonly string[],
   maxBytes: number,
-  /** The message's time: these pictures came with it. */
-  sentAt: number,
+  /** The message's time: these pictures came with it. None where they are put in a message not written yet: its time is theirs. */
+  sentAt: number | undefined,
 ): ImageRefPart[] {
   const parts: ImageRefPart[] = [];
   outcomes.forEach((outcome, index) => {
@@ -634,7 +647,7 @@ function imageRefs(
       ...(outcome.openAt ? { openAt: outcome.openAt } : {}),
       mimeType: outcome.mimeType,
       ...(outcome.filename ? { filename: outcome.filename } : {}),
-      sentAt,
+      ...(sentAt === undefined ? {} : { sentAt }),
     });
   });
   return parts;

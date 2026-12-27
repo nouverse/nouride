@@ -12,6 +12,9 @@ import type { TestRefusal } from "@/modules/config/settings/providers.ts";
 /** A part of Nouride this server does not run: a build without it, or a test's daemon. */
 export const NOT_RUNNING = "This part of Nouride is not running on this server.";
 
+/** A connection removed since the page showed it. */
+export const NO_CONNECTION = "That chat connection is not there any more. Reload the page.";
+
 /** No settings the dashboard may read or write: a daemon started without a settings file of its own. */
 export const NO_SETTINGS = "The dashboard cannot read or change the settings on this server.";
 

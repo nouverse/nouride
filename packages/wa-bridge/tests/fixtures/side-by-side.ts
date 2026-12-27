@@ -12,7 +12,7 @@
  */
 
 import { mock } from "bun:test";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as baileys from "@whiskeysockets/baileys";
 import { sleep } from "../wait.ts";
@@ -114,11 +114,15 @@ const shop = number();
 const home = number();
 // A file a fetch left in the media folder two days ago, nobody to read it, and one of today's.
 mkdirSync(join(shopDir, "media"), { recursive: true });
-writeFileSync(join(shopDir, "media", "left.jpg"), "old");
-utimesSync(join(shopDir, "media", "left.jpg"), new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
-writeFileSync(join(shopDir, "media", "today.jpg"), "new");
+const [left, today] = [`${crypto.randomUUID()}.jpg`, `${crypto.randomUUID()}.jpg`];
+writeFileSync(join(shopDir, "media", today), "new");
+// And one as old that no fetch named: somebody's, in a folder they gave the number.
+for (const name of [left, "holiday.jpg"]) {
+  writeFileSync(join(shopDir, "media", name), "old");
+  utimesSync(join(shopDir, "media", name), new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
+}
 await shop.connection.start(shopDir, key);
-seen.leftFilesSwept = { old: existsSync(join(shopDir, "media", "left.jpg")), today: existsSync(join(shopDir, "media", "today.jpg")) };
+seen.leftFilesSwept = { old: existsSync(join(shopDir, "media", left)), today: existsSync(join(shopDir, "media", today)), somebodys: existsSync(join(shopDir, "media", "holiday.jpg")) };
 await home.connection.start(homeDir, key);
 const [shopFirst, homeSocket] = [sockets[0]!, sockets[1]!];
 Object.assign(seen, { ownLogins: shopFirst.auth !== homeSocket.auth, socketsAtStart: sockets.length });
@@ -268,14 +272,27 @@ groupsOfNumber = null;
 const swept = number();
 const sweepDir = `${homeDir}-sweep`;
 mkdirSync(join(sweepDir, "media"), { recursive: true });
-writeFileSync(join(sweepDir, "media", "left.jpg"), "old");
-utimesSync(join(sweepDir, "media", "left.jpg"), new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
+writeFileSync(join(sweepDir, "media", left), "old");
+utimesSync(join(sweepDir, "media", left), new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
 chmodSync(join(sweepDir, "media"), 0o500);
 const socketsBeforeSweep = sockets.length;
 await swept.connection.start(sweepDir, key).catch((err: Error) => void swept.notes.push(err.message));
 chmodSync(join(sweepDir, "media"), 0o700);
 seen.aSweepThatFails = { said: swept.notes.filter((line) => line.startsWith("old files")), socketsOpened: sockets.length - socketsBeforeSweep };
 swept.connection.stop();
+
+// ── a media folder that is a link to somebody's: a file there named as a fetched one is, and as old, stays
+const lentDir = `${homeDir}-lent`;
+const theirs = `${homeDir}-theirs`;
+for (const made of [lentDir, theirs]) mkdirSync(made, { recursive: true });
+writeFileSync(join(theirs, left), "somebody's");
+utimesSync(join(theirs, left), new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
+symlinkSync(theirs, join(lentDir, "media"));
+const lent = number();
+const socketsBeforeLent = sockets.length;
+await lent.connection.start(lentDir, key);
+seen.aLinkInTheMediaFolder = { theirs: existsSync(join(theirs, left)), socketsOpened: sockets.length - socketsBeforeLent };
+lent.connection.stop();
 
 // ── a fetch whose media folder cannot be made fails alone: it keeps no download's place from the fetches after it
 const holder = number();

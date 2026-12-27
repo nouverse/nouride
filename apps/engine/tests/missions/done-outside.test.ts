@@ -12,7 +12,7 @@ import { mission as missionCommand } from "../../../cli/src/commands/mission.ts"
 import { missionHooks } from "@/modules/hooks/builtins/mission.ts";
 import type { HookContext } from "@/modules/hooks/types.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 /** `/mission …` typed in the mission's own DM. */
 async function typed(h: Awaited<ReturnType<typeof missionsHarness>>, text: string): Promise<string | undefined> {
@@ -45,7 +45,7 @@ describe("closing a mission as done outside its checks", () => {
     expect(h.stopped).toContain(mission.id);
     const notice = h.told.at(-1)!.text;
     // Who closed it in the first line, and the note saying where as a paragraph of its own, said once.
-    expect(notice).toBe(`✓ ship it (${mission.id.slice(0, 10)}) done (accepted by Gading, done outside its checks).\n\nmerged by hand in #31`);
+    expect(notice).toBe(`✓ ship it (${mission.id.slice(0, 10)}) done (accepted by Gading, done outside its checks).\n\nmerged by hand in #31\n\nSomething still missing? /mission continue ${mission.id.slice(0, 10)} <what is missing>`);
     expect(notice).not.toContain("checks passed");
   });
 
@@ -93,7 +93,7 @@ describe("from the control API and the CLI", () => {
       await next();
     });
     registerMissionRoutes(control as never, {
-      ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+      ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     const mission = await h.start("ship it", { checks: ["bun test"] });
     const post = (body: unknown) => control.request(`/missions/${mission.id}/accept`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     expect((await post({})).status).toBe(409);

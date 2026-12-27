@@ -332,6 +332,35 @@ describe("reaching this daemon's own CLI", () => {
     // The same door with a shell in front of it.
     [["bash", "-lc", "nouride status"]],
     [["sh", "-c", "cd /tmp && nouride restart --then check"]],
+    // And behind what a shell takes before a program, in quotes, or in a shell of its own.
+    [["sh", "-c", "A=b nouride status"]],
+    [["sh", "-c", "if true; then nouride status; fi"]],
+    [["sh", "-c", 'echo "$(nouride status)"']],
+    [["sh", "-c", "'nouride' status"]],
+    [["sh", "-c", "sh -c 'nouride status'"]],
+    [["bash", "-euo", "pipefail", "-c", "nouride status"]],
+    [["sh", "-c", "command -- nouride status; true"]],
+    // Handed to a shell as its file, or read by the one that is there: it is a script in the container image.
+    [["sh", "/app/nouride", "status"]],
+    [["bash", "-x", "/srv/nouride/nouride", "status"]],
+    [["sh", "nouride", "status"]],
+    [["sh", "-c", "date && . /app/nouride status"]],
+    [["sh", "-c", "sh /app/nouride status"]],
+    // And as the file Bun runs there.
+    [["bun", "--no-install", "/app/nouride.bundle.js", "status"]],
+    [["sh", "-c", "bun run /app/nouride.bundle.js -- status"]],
+    [["bun", "node", "/app/nouride.bundle.js", "status"]],
+    [["bun", "/app/nouride.bundle", "status"]],
+    [["sh", "-c", "bun run nouride status"]],
+    [["bunx", "nouride", "status"]],
+    [["bun", "run", "--cwd", "./nouride", "/app/nouride.bundle.js", "status"]],
+    [["bun", "--title=dist/nouride.bundle", "/app/nouride.bundle.js", "status"]],
+    [["bun", "-r", "/app/nouride.bundle.js", "other.ts", "status"]],
+    [["bun", "run", "-r", "./nouride", "/app/nouride.bundle.js", "status"]],
+    [["bun", "-r", "/app/nouride.bundle.js", "dist/nouride.bundle", "status"]],
+    [["bunx", "-d", "nouride", "status"]],
+    [["bun", "run", "--package", "nouride", "status"]],
+    [["bun", "run", "--title", "--cwd", "nouride", "status"]],
   ])("%j is refused", (argv) => {
     expect(reachesOwnCli(argv, roots)).toBe(true);
   });
@@ -343,11 +372,24 @@ describe("reaching this daemon's own CLI", () => {
      * with the daemon that is running it, and `--version` on it is ordinary work.
      */
     [["/opt/projects/nouride/dist/nouride-linux-x64/nouride", "--version"]],
+    [["sh", "/opt/projects/nouride/scripts/nouride", "--version"]],
+    [["bun", "/opt/projects/nouride/dist/nouride.bundle.js", "--version"]],
+    [["bun", "nouride.bundle.js", "--version"]],
+    // Looked at, and not run.
+    [["cat", "/app/nouride", "/app/nouride.bundle.js"]],
+    [["bun", "scripts/check-bundle.ts", "/srv/other/dist/nouride.bundle.js"]],
+    [["bun", "node", "dist/nouride.bundle", "--version"]],
+    [["bun", "run", "test", "nouride"]],
+    [["bun", "run", "--filter", "nouride", "build"]],
+    [["bun", "run", "--cwd", "/srv/other/nouride", "dev"]],
+    [["sh", "/app/check.sh", "nouride"]],
     // The other sixty audit lines that merely contain the word. A substring rule would have refused
     // every one of them — which is why `findBlocked`'s substring half is not reused here.
     [["gh", "api", "repos/nouverse/nouride/tags"]],
     [["bash", "-lc", "cd /opt/projects/nouride && bun run build"]],
     [["git", "-C", "/opt/projects/nouride", "pull"]],
+    [["bash", "-lc", "command -v nouride"]],
+    [["bash", "-lc", 'git commit -m "$(cat <<\'EOF\'\nfix: `nouride status` says more\nEOF\n)"']],
     // Another machine's daemon is a different question, and not the one this rule answers.
     [["ssh", "root@proxmox", "pct exec 102 -- nouride status"]],
   ])("%j is ordinary work and still runs", (argv) => {
@@ -809,11 +851,14 @@ describe("approval_required, for the tools without a gate of their own", () => {
     }
   });
 
-  test("a write to a config.toml that decides what agents may do is on the fixed list, whatever the list says", () => {
+  test("a write to another agent's config.toml or its connectors is on the fixed list, whatever the list says", () => {
     const pack = join(root, ".nouride", "agents", "nouva");
     ensureDir(pack);
-    const gated = toolsetFor([], POLICY).gate("write", { path: join(pack, "config.toml"), content: "x" }, ctx([pack]));
-    expect(gated).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "config" });
+    const packs = join(root, ".nouride", "agents");
+    for (const path of [join(pack, "config.toml"), join(pack, "Config.toml"), join(pack, "mcp.toml"), join(packs, "mcp.toml")]) {
+      const gated = toolsetFor([], POLICY).gate("write", { path, content: "x" }, ctx([packs]));
+      expect(gated).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "config" });
+    }
     // Any other file under the same roots is the list's to decide.
     expect(toolsetFor([], POLICY).gate("write", { path: join(pack, "notes.md"), content: "x" }, ctx([pack])).action).toBe("run");
   });

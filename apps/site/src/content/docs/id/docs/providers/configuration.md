@@ -292,7 +292,7 @@ tanpa menyentuh yang lain.
 [llm.limits]
 max_tokens_per_turn   = 32000
 max_tool_iterations   = 250
-max_turn_duration_ms  = 3600000
+max_turn_duration_ms  = 3600000  # giliran yang selama ini tanpa satu langkah pun dihentikan
 max_daily_cost_usd    = 0        # 0 = mati
 max_daily_tokens      = 0        # 0 = mati
 cost_alert_threshold_pct = 80
@@ -470,11 +470,14 @@ provider bersamaan, lima puluh kali pengeluaran per detik, dan rate limit provid
 `delegate` milik sebuah agent dan agent yang ditanyainya lewat `ask_agent` juga dihitung: mereka memakai
 slot milik giliran itu sendiri, dan slot lain hanya kalau ada yang kosong. Di daemon yang sibuk mereka
 berjalan bergantian, bukan sekaligus. Helper dan permintaan yang lanjut di latar belakang dibatasi
-`[delegate] max_background`.
+`[delegate] max_background`, dan misi dibatasi `[missions] max_running` (0.8.73): berapa pun yang sedang bekerja,
+mereka gak memakai slot yang dipakai untuk menjawab kamu.
 
-`queue_timeout_ms` disamakan dengan `max_turn_duration_ms`, bukan dipilih sendiri: pesan yang mengantre
-di belakang sebuah giliran harus hidup lebih lama dari giliran itu, atau satu balasan lambat diam-diam
-memakan pesan berikutnya. Loader memperingatkan kalau angka ini yang lebih pendek.
+`queue_timeout_ms` adalah berapa lama sebuah pesan boleh menunggu salah satu slot itu kosong. Lewat dari itu
+pesannya dibuang, dan chat-nya diberi tahu. Menunggu giliran yang sedang bekerja di chat-nya sendiri gak
+dihitung (0.8.73): giliran itu
+[jalan terus selama masih mengambil langkah](/id/docs/manual/chatting/#berapa-lama-sebuah-balasan-boleh-berjalan),
+dan yang menunggu di belakangnya dijawab begitu ia selesai.
 
 ## Kalau provider gagal
 

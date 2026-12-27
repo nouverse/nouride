@@ -80,8 +80,10 @@ versinya ke registry npm, karena dua-duanya gak rilis di sana.
   program-nya di `.nouride/bin`, dan membuatnya bisa dijalankan semua agent; `nouride` di `PATH` jalan sebagai akun
   layanan kalau dijalankan root. Node dan npm diambil dari sistem: cek `node --version`, karena paket bawaan sebuah
   distro bisa lebih tua dari 22.
-- **macOS**: `npm i -g @agentclientprotocol/claude-agent-acp` sebagai dirimu sendiri, dengan Node dari Homebrew. Daemon
-  jalan sebagai kamu, dengan Homebrew paling depan di `PATH`-nya.
+- **macOS**: `npm i -g @agentclientprotocol/claude-agent-acp` sebagai dirimu sendiri, dengan Node dari Homebrew
+  (`brew install node`). Daemon jalan sebagai kamu, dengan Homebrew paling depan di `PATH`-nya. **Install** di dashboard
+  menemukan Node dari Homebrew, proto, Volta, mise, atau asdf. Node dari nvm atau fnm cuma ketemu dari terminal-mu
+  sendiri.
 - **Docker**: Node.js dan npm sudah ada di image (0.8.46; Node 24, dari paket Alpine di image itu). Install
   adapter-nya ke volume, supaya tetap ada setelah container dibuat ulang:
   `docker exec -u bun -e NPM_CONFIG_PREFIX=/app/.nouride nouride npm i -g @agentclientprotocol/claude-agent-acp`.
@@ -347,6 +349,14 @@ seperti menunggu job background. Tiap percakapan punya sesi CLI-nya sendiri, dib
 Kalau tiap agent [punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), CLI jalan sebagai user
 itu, dengan folder agent sebagai HOME-nya.
 
+Sebuah giliran jalan terus selama CLI-nya masih mengambil langkah, sama seperti
+[agent mana pun](/id/docs/manual/chatting/#berapa-lama-sebuah-balasan-boleh-berjalan): berjam-jam, kalau kerjanya memang
+berjam-jam. Yang menghentikannya satu jam diam, atau kamu, saat itu juga, lewat `/stop` atau Stop.
+
+Kalau dihentikan karena diam, atau karena CLI-nya sendiri berhenti di tengah giliran, ia lanjut sendiri, sekali
+(0.8.73): chat diberi tahu, yang sudah ditulisnya dikirim, dan CLI-nya, dinyalakan lagi kalau perlu, diberi tahu apa
+yang terjadi dan tadi sampai mana. Kedua kalinya, barisnya bilang cara melanjutkan, dengan **Continue** di bawahnya.
+
 Sesi yang mulai baru di percakapan yang sudah punya giliran diberi tahu apa yang sudah dibicarakan (0.8.55): sesinya
 tidak bisa dibuka lagi, persona agent berubah, agent pindah ke CLI lain atau dari model ke CLI. Pesan pertamanya diawali
 giliran-giliran terbaru, pesan yang masuk dan jawaban agent, sekitar sepuluh, disebut sebagai obrolan sebelumnya, bukan
@@ -395,7 +405,7 @@ lewat **Use for …**), dan yang ditulis ke `[external]` di `config.toml` agent:
 | Preset | `permissions` | Mode Claude Code | Mode Codex | Mode Antigravity |
 |---|---|---|---|---|
 | Free in its folder | `folder` | `bypassPermissions` | `agent-full-access` | `auto` |
-| Ask when risky | `risky` | `acceptEdits` | `agent` | `accept-edits` |
+| Ask when risky | `risky` | `acceptEdits` | `workspace-write` | `accept-edits` |
 | Ask for everything | `all` | `default` | `read-only` | `default` |
 
 Grok Build belum punya mode yang diatur Nouride: dia mulai di mode-nya sendiri. Di *Free in its
@@ -626,7 +636,8 @@ jalan pakai langganannya sendiri.
 
 Kalau CLI-nya gak bisa menjawab sebuah pesan (belum login, belum ter-install, atau gagal), model agent itu sendiri yang
 menjawab pesan tersebut, diawali satu baris yang bilang begitu, dan CLI menjawab lagi pesan berikutnya begitu bisa. Pesan
-yang sudah mulai dijawab CLI, atau yang kamu hentikan, gak dijawab ulang. Baris itu membedakan CLI yang gak menyala dari
+yang sudah mulai dikerjakan CLI, dengan sepatah kata atau satu langkah, gak diberikan ke model itu, karena kerjanya akan
+dilakukan dua kali (0.8.73), begitu juga yang kamu hentikan. Baris itu membedakan CLI yang gak menyala dari
 CLI yang menyala lalu menolak pesannya (limit akun, misalnya), dan kalau chat itu sedang di model yang dipilih lewat
 `/model`, baris itu bilang begitu dan cara kembalinya.
 
@@ -687,13 +698,22 @@ grup dan room, jadi siapa pun yang kamu izinkan menjangkaunya dijawab dari paket
 ikut memakai limitnya. Boleh dipakai untuk apa sebuah langganan itu urusan pembuatnya: ketentuan mereka layak
 dibaca sebelum kamu memasangkan orang kedua atau memasukkan bot ke grup.
 
-**Codex, kalau disetel untuk bertanya, gak memberi perintahnya jaringan sampai ia memintanya.** Di *Ask when risky* dan
-*Ask for everything* Codex menjalankan tiap perintah di sandbox-nya sendiri, yang gak punya jaringan dan membatasi apa
-yang boleh ditulis sebuah perintah. Perintah yang butuh jaringan, misalnya helper sebuah skill yang membaca halaman atau
-sebuah instalasi, gagal di sana pada percobaan pertama; Codex lalu memintanya untuk satu perintah itu, pertanyaannya
-muncul di chat seperti pertanyaan lain, dan perintahnya jalan setelah kamu bilang ya. Nouride memberi tahu agent di
-Codex soal ini di awal percakapan: kalau dibiarkan, Codex lebih sering bilang halamannya gak bisa dijangkau daripada
-bertanya. Di *Free in its folder* gak ada sandbox, dan gak ada yang ditanyakan.
+**Codex, kalau disetel untuk bertanya, gak memberi perintahnya jaringan dan folder lain sampai ia memintanya.** Di *Ask
+when risky* dan *Ask for everything* Codex menjalankan tiap perintah di sandbox-nya sendiri, yang gak punya jaringan. Di
+*Ask when risky* sebuah perintah cuma bisa menulis di folder tempat ia bekerja dan di `/tmp`: gak di folder bersama atau
+folder sebuah proyek, walaupun itu milik agent-nya sendiri. Di *Ask for everything* ia gak bisa menulis di mana pun, jadi
+edit pun ditanyakan. Perintah yang butuh lebih, misalnya helper sebuah skill yang membaca halaman, sebuah instalasi, atau
+file untuk folder bersama, gagal di sana pada percobaan pertama; Codex lalu memintanya untuk satu perintah itu,
+pertanyaannya muncul di chat seperti pertanyaan lain, dan perintahnya jalan setelah kamu bilang ya. Kalau kamu bilang
+gak, Codex berhenti di situ tanpa bilang apa-apa lagi: tulis apa yang harus ia lakukan sebagai gantinya. Nouride memberi
+tahu agent di Codex untuk meminta di awal percakapan, untuk jaringan dan, sejak 0.8.73, untuk folder lain: kalau
+dibiarkan, Codex lebih sering bilang halamannya gak bisa dijangkau daripada bertanya, dan menyerah di sebuah misi yang
+file-nya harus ada di folder bersama. Di *Free in its folder* gak ada sandbox, dan gak ada yang ditanyakan.
+
+Sebelum 0.8.73, *Ask when risky* di Codex memakai *Auto review* miliknya (`agent`). Di sana sebuah model milik Codex
+sendiri yang menjawab apa yang Codex minta, menggantikan kamu: sebuah perintah yang menghapus folder di luar folder
+agent-nya jalan tanpa bertanya ke siapa pun. Mulai 0.8.73 agent di tingkat itu lebih sering bertanya ke kamu, juga di
+misinya.
 
 **Codex, kalau sandbox-nya sendiri gak bisa start.** Kalau disetel untuk bertanya, Codex menjalankan perintahnya di
 sandbox-nya sendiri. Di satu virtual machine sandbox itu gak start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not

@@ -21,7 +21,7 @@ import { SimilarAllowed } from "@/modules/missions/similar.ts";
 import { titleRefusal } from "@/modules/missions/start.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 const LONG = "Nouride v0.8.39 groups A, C and E: the viewers, what is taken out, and the HTML preview (RFC items 1-8 and the reply table), pushed to releases/v0.8.39. Brief: BRIEF.md in the mission folder.";
 
@@ -134,7 +134,7 @@ describe("a draft's title", () => {
     expect(field.description).toBe('Its name for the person, in English, at most 60 characters: what the work is called ("The viewers for 0.8.39"), not what to do.');
     const without = await start({});
     expect(without.isError).toBe(true);
-    expect(without.content).toStartWith("A mission needs a `title`");
+    expect(without.content).toStartWith("No mission was drafted or started. A mission needs a `title`");
     expect(h.store.recent(5)).toEqual([]);
     const made = await start({ title: "The viewers for 0.8.39" });
     await h.settle();
@@ -177,7 +177,7 @@ describe("every place that names a mission to a person", () => {
     expect(said("steps done")).toEqual([`… ${name}: 1 of 2 steps done (last: the viewer seam)`]);
     h.missions.ask(mission.id, { question: "Mermaid?", meanwhile: true });
     expect(said("works on meanwhile")[0]).toStartWith(`❓ ${name} asks, and works on meanwhile:\n\nMermaid?`);
-    h.missions.answer(mission.id, "ya", "Gading");
+    h.missions.answer(mission.id, "ya", { name: "Gading" });
     h.missions.wait(h.store.get(mission.id)!, "limit", "its time limit (8h of work)");
     expect(said("reached")[0]).toStartWith(`⏸ ${name} reached its time limit (8h of work), and waits.\n\n/mission continue`);
     h.tick(4 * 60 * 60_000 + 60_000);
@@ -215,7 +215,7 @@ describe("every place that names a mission to a person", () => {
     expect((await work.execute({ action: "show", id: mission.id }, ctx)).content).toContain(`Title: The viewers for 0.8.39\nGoal: ${LONG}`);
 
     // The approval prompt of its turn names it by its title too.
-    expect(gateSide(h.store, new SimilarAllowed()).missionOf({ gateway: "web:mission", chatId: mission.id })).toEqual({ id, title: "The viewers for 0.8.39" });
+    expect(gateSide(h.store, new SimilarAllowed(), (one) => one.gatewayId).missionOf({ gateway: "web:mission", chatId: mission.id })).toEqual({ id, title: "The viewers for 0.8.39" });
   });
 
   test("the dashboard's routes: the view carries it, a start may give it, a draft's edit changes it", async () => {
@@ -225,7 +225,7 @@ describe("every place that names a mission to a person", () => {
       c.set("principal", { kind: "user", actor: "operator", role: "operator", user: { id: "usr_operator", username: "operator", displayName: "Gading" } });
       await next();
     });
-    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     const post = (path: string, body: unknown) => control.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const listed = (await (await control.request("/missions")).json()) as { missions: { id: string; title: string }[] };
     expect(listed.missions.find((one) => one.id === mission.id)!.title).toBe("The viewers for 0.8.39");

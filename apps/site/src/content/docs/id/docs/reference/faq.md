@@ -45,8 +45,8 @@ sebanyak apa sebuah model bisa membaca atau menulis, dan, saat badge update di d
 `nouride update` memintanya, daftar rilis publik di GitHub. Dua permintaan terakhir itu gak mengirim apa pun
 tentang instalasimu atau modelmu. Daftar modelnya diambil utuh, dan
 [`NOURIDE_MODEL_CATALOG_URL`](/id/docs/reference/environment/) yang dikosongkan mematikannya. Membuka **System**, lalu
-**License**, menanyakan ke Nouverse apakah ada Pro untuk mesin seperti ini, dan Pro yang punya lisensi menanyakan
-update-nya ke sana: [yang diketahui Nouverse](/id/docs/deployment/pro/#yang-diketahui-nouverse).
+**License**, menanyakan ke Nouverse apa isi dan harga Pro dan apakah ada Pro untuk mesin seperti ini, dan Pro yang punya
+lisensi menanyakan update-nya ke sana: [yang diketahui Nouverse](/id/docs/deployment/pro/#yang-diketahui-nouverse).
 
 **Ada versi berbayarnya?**
 Ada. Nouride Pro menambahkan akun untuk tiap orang yang memakai satu Nouride bersama, masing-masing dengan chat dan
@@ -59,7 +59,7 @@ perubahannya boleh dibagikan. Menawarkan Nouride, atau sesuatu yang fungsinya sa
 layanan komersial butuh lisensi dari Nouverse Technologies. Setiap versi jadi open source, Apache 2.0, dua tahun setelah
 dirilis. Bridge WhatsApp serta skill dan template agent bawaan
 memakai MIT, jadi agent dan skill yang kamu jalankan bebas kamu ubah. Kodenya ada di
-[github.com/nouverse/nouride](https://github.com/nouverse/nouride).
+[github.com/nouverse/nouride](https://github.com/nouverse/nouride). [Seluruh lisensinya →](/id/docs/reference/license/)
 
 ## Menyiapkan
 
@@ -219,9 +219,10 @@ berjalan saat boot. Container di-update dengan menarik image-nya. Dari 0.7.x: li
 **Apa yang terjadi pada balasan yang sedang dikerjakan saat daemon restart?**
 Gak ada yang hilang. Setiap langkah sebuah giliran disimpan saat terjadi, jadi setelah restart agent
 bilang apa yang sudah selesai dan apa yang terpotong, lalu lanjut sendiri kalau daemon kembali dalam
-15 menit; kalau lebih lama, ia lanjut begitu kamu bilang "continue". Pesan yang dikirim saat daemon
-mati dijawab begitu ia kembali, kalau umurnya belum 15 menit; yang lebih tua dapat catatan singkat
-sebagai gantinya.
+15 menit; kalau lebih lama, ia lanjut begitu kamu bilang "continue". Begitu juga kalau yang terpotong
+adalah perintah yang ia tanyakan dulu sebelum dijalankan, misalnya menghapus sesuatu (0.8.73): cek
+dulu hasil perintah itu. Pesan yang dikirim saat daemon mati dijawab begitu ia kembali, kalau umurnya
+belum 15 menit; yang lebih tua dapat catatan singkat sebagai gantinya.
 
 **`nouride status` bilang gak ada daemon, padahal ada.**
 CLI memakai instalasi di direktori kerja kamu kalau ada, dan yang di sebelah binary kalau gak, jadi

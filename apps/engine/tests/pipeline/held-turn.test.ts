@@ -60,7 +60,8 @@ describe("a turn refused for a limit that said when it ends", () => {
     const made = await bench(() => (at = Date.now() + 300));
     made.gateway.receive(envelope({ id: "m1", text: "push the fix", timestamp: Date.now() }));
     await eventually(() => made.gateway.sent.length > 0, 5_000, "the refusal told");
-    expect(made.gateway.lastText()).toBe(`${LIMIT} I'll go on by myself once that limit ends, or say "continue".`);
+    // It had said a word before it was refused, and that is kept.
+    expect(made.gateway.lastText()).toBe(`${LIMIT} What I did so far is kept, and I'll go on by myself once that limit ends, or say "continue".`);
     const record = made.db.prepare<{ retry_promised: number | null; retry_at: number | null }>("SELECT retry_promised, retry_at FROM turn_records WHERE message_id = 'm1'").get()!;
     expect(record).toEqual({ retry_promised: 1, retry_at: at });
     // Not before the end: what it says is the end.

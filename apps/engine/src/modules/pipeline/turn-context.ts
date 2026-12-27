@@ -19,6 +19,7 @@ import { capStoredTurns } from "@/modules/llm/context.ts";
 import { TokenScales } from "@/modules/llm/context-scale.ts";
 import { WindowFits } from "@/modules/llm/window-fit.ts";
 import type { ImageFit } from "@/modules/llm/images.ts";
+import type { TurnResult } from "@/modules/llm/executor/types.ts";
 import { closeTurn, type ClosedTurn, type InterruptCause } from "@/modules/turns/close.ts";
 import type { TurnJournal } from "@/modules/turns/journal.store.ts";
 import { startJobFor } from "@/modules/jobs/jobs.store.ts";
@@ -44,10 +45,11 @@ import type { LoadNow } from "./messages.ts";
 import type { Voice } from "./voice.ts";
 import type { ChatTypes } from "./chat-types.ts";
 import type { ResumableTurn } from "./provider-resume.ts";
+import type { GoesOn } from "./cut-short.ts";
 import { TurnLanes } from "./lanes.ts";
 import { describePeers } from "@/modules/router/agent-mentions.ts";
 import type { HarnessFacts } from "@/modules/llm/prompt/types.ts";
-import { ActiveTurns } from "./active-turns.ts";
+import { ActiveTurns, type ActiveTurn } from "./active-turns.ts";
 import { Waited } from "./waited.ts";
 import { Asleep } from "./asleep.ts";
 import { WaysOn } from "./way-on.ts";
@@ -62,7 +64,7 @@ import { keepSentCopy, wireFiles, type FilesTo, type SendAttachmentResult } from
 import { fileGoesTo } from "@/modules/tools/builtins/attach.ts";
 import { pagePath } from "@/modules/web/links.ts";
 
-export { RESTARTING, STOPPED_BY_PERSON, type ActiveTurn } from "./active-turns.ts";
+export { RESTARTING, SILENT, STOPPED_BY_PERSON, type ActiveTurn } from "./active-turns.ts";
 
 const log = createLogger("pipeline.turn-context");
 
@@ -88,6 +90,8 @@ export class TurnContext extends ActiveTurns {
   paused = false;
   /** Try a turn its provider ended again, a few minutes on — set by the pipeline, see `provider-resume.ts`. */
   resumeLater?: (turn: ResumableTurn) => boolean;
+  /** Take up now a turn its clock or its CLI's end cut off, unless its person said stop — set by the pipeline (`cut-short.ts`). */
+  carryOn?: (turn: ResumableTurn, goes: GoesOn) => void;
   /** The message a turn answered, handled in the turn's own settle — `InboxDesk.settleWithTurn`. Set by the pipeline. */
   settleMessage?: (envelope: MessageEnvelope) => void;
   /** Tell the agent a job of its reports to, in that job's chat, how long it has run — set by the pipeline (`JobWakes.quiet`). */
@@ -190,23 +194,28 @@ export class TurnContext extends ActiveTurns {
    * or the turn died before the question was composed — what is kept is the question and the note,
    * which is what an interrupted turn always kept.
    */
-  closeUnfinished(
+  closeUnfinished<T>(
     input: {
+      active: ActiveTurn;
       key: SessionKey;
       history: ChatMessage[];
       asked: ChatMessage | undefined;
       journal: TurnJournal | undefined;
       cause: InterruptCause;
+      /** What a coding CLI's turn was sent and said: its journal holds its question alone. */
+      said?: readonly ChatMessage[];
+      /** It did something, whatever is read of it here: a coding CLI's own steps are in no journal. */
+      worked?: boolean;
     },
-    finish: (closed: ClosedTurn) => void = () => {},
-  ): ClosedTurn {
-    const entries = input.journal ? input.journal.entries() : input.asked ? [{ message: input.asked }] : [];
-    const closed = closeTurn(entries, input.cause, { complete: input.journal?.complete() ?? true });
-    const kept = entries.length > 0 ? capStoredTurns([...input.history, ...closed.messages], this.deps.config.security.maxConversationTurns) : [];
-    this.atomically(() => {
-      if (kept.length > 0) this.deps.sessions.save(input.key, kept, estimateMessagesTokens(kept));
+    /** What its end is, decided once: its record is closed by it, in the same transaction, and its chat told. */
+    finish: (closed: ClosedTurn) => T,
+  ): T {
+    const entries = input.said?.map((message) => ({ message })) ?? (input.journal ? input.journal.entries() : input.asked ? [{ message: input.asked }] : []);
+    const closed = closeTurn(entries, input.cause, { complete: input.journal?.complete() ?? true, ...(input.said ? { said: true } : {}), ...(input.worked ? { worked: true } : {}) });
+    const ended = this.atomically(() => {
+      if (entries.length > 0) this.keepIn(input, { messages: [...input.history, ...closed.messages], turnMessages: closed.messages });
       if (input.journal) this.deps.journal?.clear(input.journal.turnId);
-      finish(closed);
+      return finish(closed);
     });
     log.info("closed an unfinished turn", {
       cause: input.cause.kind,
@@ -215,7 +224,24 @@ export class TurnContext extends ActiveTurns {
       cut_off: closed.cut.length,
       not_started: closed.notStarted.length,
     });
-    return closed;
+    return ended;
+  }
+
+  /**
+   * What a turn that is over leaves in its conversation: `messages`, what was there as it began with its own after it.
+   * Where the conversation was changed meanwhile (`ActiveTurn.base`), its own go on what is there now. Put back as it had
+   * been, it was whole again after a `/new` that said it was cleared, and there again after it was deleted.
+   */
+  keepIn({ active, key }: { active: ActiveTurn; key: SessionKey }, said: Pick<TurnResult, "messages" | "turnMessages"> & { contextTokens?: number }): ChatMessage[] {
+    const { base } = active;
+    if (base === null) return [];
+    const whole = base ? [...base, ...said.turnMessages] : said.messages;
+    // Capped here, not in the executor: that trims what it *sends* (the context window), and this bounds what is *stored*.
+    // Without it a session grew for the lifetime of its chat, and every turn trimmed a longer one again.
+    const kept = capStoredTurns(whole, this.deps.config.security.maxConversationTurns);
+    if (kept.length < whole.length) log.info("stored history trimmed to the conversation cap", { agent_id: key.agentId, chat_id: key.chatId, dropped: whole.length - kept.length });
+    this.deps.sessions.save(key, kept, (base ? undefined : said.contextTokens) ?? estimateMessagesTokens(kept));
+    return kept;
   }
 
   /**

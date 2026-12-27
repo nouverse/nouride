@@ -117,12 +117,18 @@ describe("the helpers an agent may have in the background", () => {
 
 describe("both limits in one line, as doctor and config check say them", () => {
   test("each number with where it came from, and the machine it was read against", () => {
-    expect(atOnceWords({ machine: "6 cores, 8.0GB of memory", helpers: { limit: 4, auto: true }, missions: { limit: 3, auto: false } })).toBe(
+    expect(atOnceWords({ machine: "6 cores, 8.0GB of memory", helpers: { limit: 4, auto: true }, missions: { limit: 3, auto: false, room: 4 } })).toBe(
       "4 helpers in the background for each agent (from this machine), 3 missions at once (set in the config); this machine: 6 cores, 8.0GB of memory",
     );
-    expect(atOnceWords({ machine: "4 cores, 2.0GB of memory", helpers: { limit: 0, auto: false }, missions: { limit: 1, auto: true } })).toBe(
+    expect(atOnceWords({ machine: "4 cores, 2.0GB of memory", helpers: { limit: 0, auto: false }, missions: { limit: 1, auto: true, room: 1 } })).toBe(
       "no helpers in the background (set in the config), 1 mission at once (from this machine); this machine: 4 cores, 2.0GB of memory",
     );
+  });
+
+  test("more missions than the machine has room for: the room is said beside the number, up to it nothing is", () => {
+    const view = (limit: number) => atOnceWords({ machine: "6 cores, 8.0GB of memory", helpers: { limit: 4, auto: true }, missions: { limit, auto: false, room: 4 } });
+    expect(view(10)).toContain(", 10 missions at once (set in the config, past the 4 it has room for); this machine: ");
+    expect(view(4)).toContain(", 4 missions at once (set in the config); this machine: ");
   });
 });
 

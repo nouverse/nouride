@@ -286,10 +286,10 @@ describe("who may open what", () => {
     noteHelperBehind({ serves: 1, asks: 2 });
     try {
       const page = await admin.get(`${VIEW}?agent=nova&path=${path}`);
-      expect(page.status).toBe(503);
+      expect(page.status).toBe(424);
       expect(await page.text()).toContain("helper on this server is older than Nouride itself");
       const ids = await admin.post("/artifacts/ids", { agent: "nova", path });
-      expect(ids.status).toBe(503);
+      expect(ids.status).toBe(424);
       expect(String(ids.body.plain)).toContain("Whoever runs the server can bring it up to date");
       // A page that is not there is still that.
       expect((await admin.get(`${VIEW}?agent=nova&path=artifacts/shop/gone.html`)).status).toBe(404);

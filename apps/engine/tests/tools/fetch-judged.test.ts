@@ -98,6 +98,8 @@ describe("the skills hub", () => {
   test("downloads from the judged address", async () => {
     const bytes = await hubBytes(at("hub.invalid", "/skill.tar"), { checkUrlImpl: judgedCheck }, { maxBytes: 1024 });
     expect(new TextDecoder().decode(bytes)).toBe("tarball bytes");
+    // Held to its size there too: "tarball bytes" is thirteen.
+    await expect(hubBytes(at("hub.invalid", "/skill.tar"), { checkUrlImpl: judgedCheck }, { maxBytes: 12 })).rejects.toThrow(`hub.invalid:${server.port} sent more than the 12 bytes allowed`);
   });
 });
 

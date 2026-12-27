@@ -132,8 +132,8 @@ export interface JobRunSummary {
   startedAt: number;
   finishedAt?: number;
   /**
-   * `interrupted`: cut off by a daemon restart — not a failure. `running`: not over yet, no `finishedAt`. `waiting`:
-   * not over either, a step of it waits for a mission or a person.
+   * `interrupted`: cut off, by a restart, a person's stop or a change of its job, which `result` names — not a failure.
+   * `running`: not over yet, no `finishedAt`. `waiting`: not over either, a step of it waits for a mission or a person.
    */
   status: "success" | "error" | "skipped" | "interrupted" | "running" | "waiting";
   result?: string;
@@ -220,7 +220,7 @@ export interface CronRunEntry {
   agentId: string;
   startedAt: number;
   finishedAt?: number;
-  /** `interrupted`: cut off by a daemon restart — not a failure. `running` and `waiting`: not over yet, no `finishedAt`. */
+  /** As `JobRunSummary.status`: `interrupted` is no failure, and `running` and `waiting` have no `finishedAt` yet. */
   status: JobRunSummary["status"];
   result?: string;
 }

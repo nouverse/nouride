@@ -75,7 +75,7 @@ describe("what a message carried from outside", () => {
     const dispatched: { job: Job; outside?: string[] }[] = [];
     const executors: CronExecutors = {
       runTurn: async (request) => (turns.push(request), { text: "" }),
-      dispatchTurn: (job, _message, outside) => (dispatched.push({ job, ...(outside ? { outside } : {}) }), true),
+      dispatchTurn: (job, _message, outside) => (dispatched.push({ job, ...(outside ? { outside } : {}) }), "sent"),
       deliver: async () => ({ ok: true }),
       commandSandbox: () => ({ cwd: dir, env: {} }),
     };
@@ -178,7 +178,7 @@ describe("a turn whose prompt is outside content", () => {
 
   test("fired by a webhook into the chat, the write waits for a person there", async () => {
     const d = await daemon();
-    expect(d.pipeline.cronExecutors().dispatchTurn(d.job("chat"), "triage this", ["a webhook payload"])).toBe(true);
+    expect(d.pipeline.cronExecutors().dispatchTurn(d.job("chat"), "triage this", ["a webhook payload"])).toBe("sent");
     await d.pipeline.idle();
 
     expect(d.gate.asked.map((ask) => ask.reason)).toEqual([expect.stringContaining("this turn read outside content first (a webhook payload)")]);
@@ -187,7 +187,7 @@ describe("a turn whose prompt is outside content", () => {
 
   test("fired into the chat of an agent at `trusted`, the write still waits — a scheduled run is never trusted", async () => {
     const d = await daemon("trusted");
-    expect(d.pipeline.cronExecutors().dispatchTurn(d.job("chat"), "triage this", ["a webhook payload"])).toBe(true);
+    expect(d.pipeline.cronExecutors().dispatchTurn(d.job("chat"), "triage this", ["a webhook payload"])).toBe("sent");
     await d.pipeline.idle();
 
     expect(d.gate.asked.map((ask) => ask.tool)).toEqual(["memory_write"]);

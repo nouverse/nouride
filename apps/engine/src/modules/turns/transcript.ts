@@ -17,7 +17,7 @@ import { withoutOpenedPictures } from "@/modules/llm/opened-pictures.ts";
 import { withoutFileNotice } from "@/modules/pipeline/messages.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import type { ChatMessage } from "@nouride/shared";
-import type { AskAnswer, TurnCause } from "@nouride/wire";
+import type { AskAnswer, QuotedMessage, TurnCause } from "@nouride/wire";
 import type { TurnAttachment, TurnStep, TurnView } from "./turns.store.ts";
 
 /** One step, plus how long it took — which is the part a person reads. */
@@ -74,6 +74,8 @@ export interface TurnPayload {
   cause?: TurnCause;
   status: TurnView["status"];
   prompt: string;
+  /** What the question answers (`ChatTurn.quoted`). */
+  quoted?: QuotedMessage[];
   reply: string;
   error?: string;
   model?: string;
@@ -124,6 +126,7 @@ export function toTurnPayload(view: TurnView): TurnPayload {
     ...(view.cause ? { cause: view.cause } : {}),
     status: view.status,
     prompt: view.prompt,
+    ...(view.quoted ? { quoted: view.quoted } : {}),
     reply: view.reply,
     ...(view.error ? { error: view.error } : {}),
     ...(view.model ? { model: view.model } : {}),
@@ -257,10 +260,14 @@ export function messagesToTranscript(
    * That was visible in a dashboard room on the first message: a bubble reading "[1 thing happened in
    * this room since your last message…]" above the same question asked properly. It applies to every
    * group chat with an overheard block, and the dashboard is simply where anybody reads one.
+   *
+   * And without the quotes in it, where several replies became one question: each stands over its own words, so the
+   * record's are whole only once they are out.
    */
   const prompt = boundary?.prompt?.trim();
   const last = out[out.length - 1];
-  if (prompt && last?.role === "user" && last.content.trim().endsWith(prompt)) out.pop();
+  const asked = last?.role === "user" ? [last.content, last.content.replace(/^>.*\n?/gm, "").replace(/\n{3,}/g, "\n\n")] : [];
+  if (prompt && asked.some((text) => text.trim().endsWith(prompt))) out.pop();
 
   return out;
 }

@@ -1,0 +1,82 @@
+---
+/**
+ * The cat comes along: the mascot as the reader's companion on the landing page.
+ *
+ * Its home is the road along the window's foot, where it rides with the scroll (`companion/road.mjs`). A reader with a
+ * mouse can click it: then it rides after their pointer and throws something to where they click
+ * (`companion/drive.mjs`), until they send it back with the one button there is for that (`CatBack.astro`). Under a
+ * finger there is no pointer to follow, and a tap makes it hop.
+ *
+ * Nothing of it is fetched before the reader moves the pointer or the page. While the game is played the cat is in it,
+ * and this one is away.
+ */
+
+import CatBack from '../CatBack.astro';
+import CatSign from '../CatSign.astro';
+import Mate from '../Mate.astro';
+
+interface Props {
+  locale?: string;
+}
+
+const { locale } = Astro.props;
+---
+
+<Mate><CatSign locale={locale} /></Mate>
+<CatBack locale={locale} />
+
+<script>
+  import { createCalls } from '../../companion/calls.mjs';
+  import { onTheRoad } from '../../companion/foot.mjs';
+
+  const root = document.querySelector<HTMLElement>('[data-mate]');
+  const button = document.querySelector<HTMLElement>('[data-cat-back]');
+  if (root && button) {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)');
+    const mouse = matchMedia('(hover: hover) and (pointer: fine)');
+    let moved = false;
+    let playing = false;
+    let hop = () => {};
+    const calls = createCalls({
+      root,
+      button,
+      home: onTheRoad,
+      atHome: async (back) => {
+        const cat = (await import('../../companion/road.mjs')).road(root, { signs: mouse.matches, back });
+        hop = cat.hop;
+        return cat;
+      },
+    });
+
+    /** Out once the reader has moved anything. Not when they want less motion, nor while the game is played: the cat is in it. */
+    const settle = () => calls.allow(moved && !playing && !calm.matches);
+
+    /** Nothing of it is fetched before the reader's first move. */
+    const first = () => {
+      window.removeEventListener('pointermove', first);
+      window.removeEventListener('scroll', first);
+      moved = true;
+      settle();
+    };
+    window.addEventListener('pointermove', first, { passive: true });
+    window.addEventListener('scroll', first, { passive: true });
+    calm.addEventListener('change', settle);
+    document.addEventListener('nouride:play', (event) => {
+      playing = (event as CustomEvent<{ on: boolean }>).detail.on;
+      settle();
+    });
+
+    // Only the cat itself takes a click of all this, and only while it stands.
+    root.addEventListener('pointerover', () => mouse.matches && calls.ready());
+    root.addEventListener('click', (event) => {
+      if (calls.isOut()) return;
+      if (mouse.matches) calls.call(boxOf(root.querySelector('.mate')!), event);
+      else hop();
+    });
+  }
+
+  function boxOf(el: Element) {
+    const { left: x, top: y, width: w, height: h } = el.getBoundingClientRect();
+    return { x, y, w, h };
+  }
+</script>

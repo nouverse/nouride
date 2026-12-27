@@ -4,6 +4,7 @@
  * chat uses. The §-numbers in this module are the design's (MISSIONS); this file is its shape.
  */
 
+import { ownerIdentity } from "@nouride/shared";
 import type { MissionFile, MissionSeen, MissionStatus, MissionWaitKind } from "@nouride/wire";
 
 const FINAL: readonly MissionStatus[] = ["done", "failed", "stopped"];
@@ -19,14 +20,76 @@ export function seenAs(status: MissionStatus): MissionSeen {
   return "working";
 }
 
+/**
+ * A file or a folder that went with a note or an answer (`note-files.ts`). A picture and a file are copies in the
+ * mission's own folder, so they are there after the chat or the page they came from lost them; a folder is named where
+ * it is and never copied.
+ */
+export interface NoteFile {
+  name: string;
+  /** Where the mission's agent opens it. */
+  path: string;
+  kind: "picture" | "file" | "folder";
+  /** Its size as it was copied; none for a folder. */
+  size?: number;
+  /** A folder the mission's agent could not open when it was named: naming one opens nothing. */
+  closed?: true;
+}
+
+/**
+ * Who says something to a mission: their name as the record writes it; the same person as People writes an id
+ * (`web:<account id>`, `telegram:814…`), so a page says "You" by who they are and never by a name that matches; and the
+ * agent that passed their words on from its chat, where one did.
+ */
+export interface SaidBy {
+  name: string;
+  from?: string;
+  via?: string;
+}
+
+/**
+ * Why somebody may not act on a mission: their account may only read, or the mission is another person's. Decided in one
+ * place (`web/control/whose.ts` `mayNotAct`), for its page and for the agent that passes a person's words on.
+ */
+export type MayNot = "reads-only" | "not-theirs";
+
+/** Somebody in a chat, as what they say is kept: by the name that chat has for them, and who they are on its connection. */
+export function inChat(name: string, who: { gatewayId: string; senderId: string }): SaidBy {
+  const from = ownerIdentity(who.gatewayId, who.senderId);
+  return { name, ...(from ? { from } : {}) };
+}
+
+/** What a note or an answer keeps of who said it: `by`, `from` and `via`, each where it is known. */
+export function saidBy(who: SaidBy): Pick<Told, "by" | "from" | "via"> {
+  return { by: who.name, ...(who.from ? { from: who.from } : {}), ...(who.via ? { via: who.via } : {}) };
+}
+
+/** One of its checks and the one its agent proposes in its place; `agreed` once its person has said (`check-change.ts`). */
+export interface CheckChange {
+  old: string;
+  new: string;
+  agreed?: boolean;
+}
+
 /** A question the mission asked, and the answer once there is one. */
 export interface Answered {
-  /** As the person reads it, with its options listed under it (`options.ts` `withOptions`). */
+  /** As the person reads it, with its options listed under it (`options.ts` `withOptions`), or the change it asks for. */
   question: string;
   /** The answers the agent offered to pick from, a button each; none for a free answer. */
   options?: string[];
   answer?: string;
   at: number;
+  /**
+   * Who answered (`SaidBy`), when, and the turn, by its number, the answer was handed to the model in: absent while no
+   * turn has read it, and on an answer given before they were kept.
+   */
+  by?: string;
+  from?: string;
+  via?: string;
+  answeredAt?: number;
+  read?: number;
+  /** What went with the answer. */
+  files?: NoteFile[];
   /**
    * How it was asked, on every question since they leave at the call (`asking.ts`): the mission then waits, or works on
    * meanwhile (`keep_working`). Absent on one a mission of an earlier version asked.
@@ -34,9 +97,17 @@ export interface Answered {
   asked?: "wait" | "meanwhile";
   /**
    * The mission said it was done while this was still open, and waits for the answer instead of going to its checks:
-   * the answer may change the work. That `done` is not kept; the turn the answer starts is told to say it again.
+   * the answer may change the work. That `done` is not kept; the turn the answer starts is told to say it again. On a
+   * change of a check, which changes none of the work, it is kept, and is what the new check judges.
    */
   finished?: true;
+  /** It asks for a yes to one check in place of another: answered with `AGREE` or `REFUSE`, by the person alone. */
+  check?: CheckChange;
+}
+
+/** A question's id, as a button and an agent's `answer` name it: when it was asked, in base 36. */
+export function questionId(asked: Pick<Answered, "at">): string {
+  return asked.at.toString(36);
 }
 
 /**
@@ -45,19 +116,34 @@ export interface Answered {
  */
 export interface Told {
   id: string;
-  /** Who said them, as the other verbs write it — "<person> via <agent>" where an agent passed them on. */
+  /** Who said them: the person, whoever sent it for them (`via`). */
   by: string;
   at: number;
   text: string;
-  /** The agent that relayed them from its chat, when one did (`mission` action tell). */
+  /** Who they are, as People writes an id (`SaidBy`); absent from the command line, and on a note kept before it was. */
+  from?: string;
+  /**
+   * The agent that sent it for them from its chat, when one did (`mission` action tell). For the record and the log: it
+   * is the person's note either way, so neither the page nor what the mission reads names the agent.
+   */
   via?: string;
   /** The turn, by its number, they were handed to the model in; absent while unread. */
   read?: number;
+  /**
+   * The question these words answer, by when it was asked: the answer is on that question, and this only takes it to the
+   * turn at work. Read, it marks the answer read; and a page draws it under its question, never as a note.
+   */
+  answers?: number;
+  /** What went with them. */
+  files?: NoteFile[];
 }
 
-/** Who said it, as a page and a notice name them: "Sam", or "Sam via nouva". */
-export function toldBy(one: Pick<Told, "by" | "via">): string {
-  return one.via ? `${one.by} via ${one.via}` : one.by;
+/** An ended mission a person opened again, until its first turn then is queued: who did, and how it had ended (`again.ts`). */
+export interface OpenedAgain {
+  by: string;
+  was: "done" | "failed" | "stopped";
+  /** Why it had ended so, where that says something of the work: why it failed, or that nobody's check had passed it. */
+  why?: string;
 }
 
 export interface MissionLimits {
@@ -88,11 +174,16 @@ export interface Mission {
    */
   title: string;
   goal: string;
+  /**
+   * What the work is, told to its person in their own language by the agent that drafted it: what its notice says, where
+   * the goal is an instruction and in English. Null where no agent told it, and once the goal it was about has changed.
+   */
+  gist: string | null;
   checks: string[];
   /** The reviewer's criteria in words; null = the goal itself. */
   review: string | null;
+  /** Whether the reviewer judges it once its checks pass: always for one with no checks (`start.ts`). */
   reviewOn: boolean;
-  accept: boolean;
   status: MissionStatus;
   waitKind: MissionWaitKind | null;
   /** What it waits for, or why it ended. */
@@ -101,6 +192,10 @@ export interface Mission {
   pausedBy: string | null;
   /** The agent that paused it through `mission`, which alone may go on with it by that tool; null for a person's pause. */
   pausedByAgent: string | null;
+  /** Opened again after it had ended, and no turn of it queued since; null for every other (`again.ts`). */
+  again: OpenedAgain | null;
+  /** Since when its agent owes its person a word on how it stands now (`word.ts`); null once that turn starts, or none is owed. */
+  wordOwedAt: number | null;
   /** The whole account of the work `done` or `fail` handed back: sent to its chat as `report.md`, never cut (0.8.11). */
   report: string | null;
   /** Its result, two or three sentences from `done`: the chat's text when it ends (0.8.11). Null before then. */

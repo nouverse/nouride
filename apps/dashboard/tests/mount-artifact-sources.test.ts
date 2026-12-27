@@ -274,7 +274,9 @@ test("a phone: the panel is the phone's one sheet, every target a finger's size,
   // What it holds scrolls inside the sheet, which stops short of the window's top.
   expect(seen.body).toContain("overflow-y-auto");
   expect(seen.body).not.toMatch(/(^| )w-\[/);
-  expect(seen.tabs).toContain("min-h-11");
+  // 36 px, pressed over the bar's own 4 px on both sides too: 44.
+  expect(seen.tabs).toContain("by-finger:h-9");
+  expect(seen.tabs).toContain("after:-inset-y-1");
   for (const row of seen.rows) expect(row).toContain("min-h-14");
   // A wide table scrolls in its own box, never the page.
   expect(seen.table).toContain("overflow-x-auto");

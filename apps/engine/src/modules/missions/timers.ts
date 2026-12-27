@@ -16,7 +16,10 @@ import { heldByJobText, limitReached, limitsNear, retryAt, stepsDone } from "./d
 import { MISSION_GATEWAY_ID } from "./gateway.ts";
 import { FOLLOW_UP_MS, KEEP_MS, KEEP_WHEN_DISK_LOW_MS, LIMIT_WAIT_MS, PROGRESS_EVERY_MS, STALL_AFTER_MS } from "./limits.ts";
 import { buttonsFor } from "./actions.ts";
+import { openQuestion } from "./asking.ts";
+import { followUpCard } from "./cards.ts";
 import { followUpNotice, keptUntilNotice, progressNotice } from "./notices.ts";
+import { tellNotice } from "./telling.ts";
 import type { Mission } from "./types.ts";
 
 const log = createLogger("missions.timers");
@@ -156,6 +159,11 @@ export class MissionTimers {
     if (mission?.status === "running") this.stopAtLimit(mission, now);
   }
 
+  /** Whether an ended mission's folder is being removed, or has been, by this process: nothing goes on from it any more. */
+  removing(id: string): boolean {
+    return this.removed.has(id);
+  }
+
   /** A mission that ended: nothing kept for it. */
   forget(id: string): void {
     this.spentChecked.delete(id);
@@ -253,12 +261,7 @@ export class MissionTimers {
     // answered — none parked read as all expired, and a check between a yes and the turn it queues said "refused".
     const answered = (this.deps.settled?.(mission, since) ?? []).some((status) => status === "approved" || status === "denied");
     if (mission.waitKind === "approval" && !answered && this.deps.parked(mission).length === 0) {
-      mission.status = "running";
-      mission.waitedMs += Math.max(0, now - since);
-      mission.waitingSince = null;
-      mission.waitKind = null;
-      mission.reason = null;
-      mission.updatedAt = now;
+      this.missions.resume(mission);
       this.deps.store.save(mission);
       this.deps.changed?.(mission);
       this.missions.queueTurn(mission, "the approvals it parked were not answered in time and are refused. Do what can be done without them, or fail with what is left.");
@@ -268,7 +271,9 @@ export class MissionTimers {
       mission.followedUpAt = now;
       this.deps.store.save(mission);
       // An accept's wait holds no reason of its own since its result left the notice for `report.md` (0.8.11).
-      void this.deps.tell(mission, followUpNotice(mission, mission.reason, mission.waitKind === "accept" ? "you to accept its result" : "your answer"), buttonsFor(mission));
+      const typed = followUpNotice(mission, mission.reason, mission.waitKind === "accept" ? "you to accept its result" : "your answer");
+      const card = followUpCard(mission, mission.waitKind ?? "input", openQuestion(mission), this.deps.parked(mission).map((call) => call.what));
+      void tellNotice(this.deps, mission, { typed, card }, buttonsFor(mission));
     }
   }
 

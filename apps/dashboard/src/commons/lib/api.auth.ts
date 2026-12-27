@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { DeviceTokenView, PersonRecord, Principal, User } from "@nouride/wire";
+import type { DeviceTokenView, PersonRecord, Principal, ProOff, User } from "@nouride/wire";
 
 export const authApi = {
   login: (username: string, password: string) =>
@@ -33,7 +33,7 @@ export const authApi = {
   setPasswordLogin: (enabled: boolean) =>
     post<{ passwordLogin: boolean }>(`${control}/auth/password-login`, { enabled }),
 
-  users: () => request<{ users: User[]; multiUser?: boolean }>(`${control}/users`),
+  users: () => request<{ users: User[]; multiUser?: boolean; proOff?: ProOff }>(`${control}/users`),
 
   /**
    * `password` is optional, and omitting it is not the same as sending `""`.

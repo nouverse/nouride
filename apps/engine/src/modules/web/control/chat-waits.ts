@@ -36,7 +36,14 @@ export function runningJobs(
   // turn yet too, so the page that sent it knows an answer is on its way (`RunningHere.aside`).
   const aside = deps.pipeline?.asideIn(sessionId) ? { aside: true as const } : {};
   if (!session) return { jobs: [], ...aside };
-  return { ...runningFor(deps, principal, session.gatewayId, session.chatId, [session.agentId]), ...aside };
+  const waiting = deps.pipeline?.messagesWaiting(session) ?? [];
+  const foldedInto = deps.pipeline?.messagesFolded(session.gatewayId, session.chatId) ?? {};
+  return {
+    ...runningFor(deps, principal, session.gatewayId, session.chatId, [session.agentId]),
+    ...aside,
+    ...(waiting.length > 0 ? { waiting } : {}),
+    ...(Object.keys(foldedInto).length > 0 ? { foldedInto } : {}),
+  };
 }
 
 /**

@@ -23,9 +23,10 @@ import { EventedTurnStore } from "@/modules/events/turn-events.store.ts";
 import { deliverUndelivered } from "@/boot/delivery.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { parseConfig } from "@/modules/config/global/index.ts";
+import { HookRegistry, type HookDeps } from "@/modules/hooks/registry.ts";
 import { Pipeline } from "@/modules/pipeline/index.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
-import { closeTurn, interruptionReport } from "@/modules/turns/close.ts";
+import { closeTurn, cutByRestart, interruptionReport } from "@/modules/turns/close.ts";
 import { AttachmentStore } from "@/modules/attachments/store.ts";
 import { TurnJournalStore, type JournalEntry } from "@/modules/turns/journal.store.ts";
 import { TurnStore } from "@/modules/turns/turns.store.ts";
@@ -45,6 +46,7 @@ afterEach(() => {
 });
 
 const call = (id: string, name: string, args: Record<string, unknown>) => ({ id, name, arguments: args });
+const commands = new HookRegistry({} as HookDeps);
 const QUESTION: ChatMessage = { role: "user", content: "deploy the site", timestamp: 1 };
 
 /**
@@ -115,6 +117,18 @@ describe("closing a turn, at every boundary", () => {
     expect(String(closed.messages.at(-1)!.content)).toContain("asked to continue, I pick up from there");
   });
 
+  test("the calls it was cut off in are read back from the conversation it was closed into, its last round's alone", () => {
+    for (let k = 1; k <= SCRIPTED.length; k += 1) {
+      const closed = closeTurn(SCRIPTED.slice(0, k), { kind: "restart" });
+      expect(cutByRestart(closed.messages)).toEqual(closed.cutCalls);
+    }
+    // After a turn cut off in both reads, one cut off in the second alone: a provider may number its calls anew each time.
+    const [first, next] = [closeTurn(SCRIPTED.slice(0, 3), { kind: "restart" }), closeTurn(SCRIPTED.slice(0, 4), { kind: "restart" })];
+    expect(cutByRestart([...first.messages, ...next.messages])).toEqual([{ name: "grep", arguments: { pattern: "deploy" } }]);
+    // By a person's stop, not a restart.
+    expect(cutByRestart(closeTurn(SCRIPTED.slice(0, 7), { kind: "stopped" }).messages)).toEqual([]);
+  });
+
   test("a journal that already holds the answer is a turn that finished: nothing to close", () => {
     const closed = closeTurn(SCRIPTED, { kind: "restart" });
     expect(closed.answer).toBe("The build failed on a missing key; I wrote the log to out.txt.");
@@ -123,7 +137,7 @@ describe("closing a turn, at every boundary", () => {
 
   test("the report says what finished and what was cut off, in the person's own words", () => {
     const closed = closeTurn(SCRIPTED.slice(0, 7), { kind: "restart" });
-    const report = interruptionReport(closed, "deploy the site", { kind: "now" });
+    const report = interruptionReport(closed, "deploy the site", { kind: "now" }, false);
     expect(report).toContain('while working on "deploy the site"');
     expect(report).toContain("Done: `read site.toml`, `grep deploy`.");
     expect(report).toContain("Cut off: `exec ./build.sh` (it may have partly run).");
@@ -381,7 +395,7 @@ describe("a crash while the files that came with a message download (P6)", () =>
     expect(asked).toContain("still arriving when this was written: photo.png");
 
     // The next boot, on what was left behind.
-    const recovered = recoverTurns({ journal: r.journal, sessions: r.sessions, turns: r.turns, atomically: (w) => r.db.transaction(w), maxTurns: 200 });
+    const recovered = recoverTurns({ isRoom: () => false, journal: r.journal, sessions: r.sessions, turns: r.turns, atomically: (w) => r.db.transaction(w), maxTurns: 200 });
     expect(recovered[0]?.report).toContain('I was interrupted by a restart before I could answer "what is this?"');
     expect(r.turns.interruptOrphaned().conversations).toEqual([]);
     expect(r.sessions.load({ agentId: "nouva", chatId: "chat-1", gatewayId: r.gateway.id }).messages[0]?.content).toBe(asked);
@@ -423,6 +437,8 @@ describe("a crash while the files that came with a message download (P6)", () =>
 
     expect(resumed).toEqual([recent]);
     expect(told).toEqual(["chat-2"]);
+    // Told to send it again, so no later boot asks whether to carry on with it.
+    expect(r.turns.interruptedBetween(Date.now() - 48 * 3_600_000, Date.now()).map((turn) => turn.id)).toEqual([recent]);
   });
 });
 
@@ -500,7 +516,7 @@ describe("a message is written down before anything acts on it", () => {
 
   test("two people who each left something waiting in one room are each answered, each in one message", () => {
     const pushed: MessageEnvelope[] = [];
-    const desk = new InboxDesk({} as ConstructorParameters<typeof InboxDesk>[0], new Batcher((e) => pushed.push(e)));
+    const desk = new InboxDesk({} as ConstructorParameters<typeof InboxDesk>[0], new Batcher((e) => pushed.push(e), commands));
     const now = Date.now();
     const row = (id: string, senderId: string, text: string, at: number) => ({
       id: `telegram:main:room-1:${id}`,
@@ -520,6 +536,24 @@ describe("a message is written down before anything acts on it", () => {
     ]);
   });
 
+  test("a command typed as the daemon stopped is run after the restart, once, and what was said around it is words still", async () => {
+    // "are you there?" and the "/status" after it reached the agent as two lines of one message.
+    const r = await rig({ turns: [{ text: "here" }, { text: "nothing new" }] });
+    const now = Date.now();
+    for (const [n, text] of ["are you there?", "/status", "/status", "what did I miss?", "today?"].entries()) {
+      const at = now - 90_000 + n * 10_000;
+      r.inbox.receive(envelope({ id: `w${n}`, chatType: "dm", chatId: "chat-1", text, timestamp: at }), at);
+    }
+
+    expect(r.pipeline.inbox.reopen(r.inbox.open(), now)).toEqual({ redelivered: 5, stale: 0, interrupted: 0 });
+    await r.pipeline.idle();
+
+    const asked = r.requests.map((request) => JSON.stringify((request as { messages: unknown[] }).messages.at(-1)));
+    expect(asked.map((said) => ["are you there?", "/status", "what did I miss?", "today?"].filter((words) => said.includes(words)))).toEqual([["are you there?"], ["what did I miss?", "today?"]]);
+    expect(r.gateway.sent.filter((sent) => sent.text.includes("Daemon uptime:"))).toHaveLength(1);
+    for (const id of ["w0", "w1", "w2", "w3", "w4"]) expect(statusOf(r, id)).toEqual({ status: "done", reason: null });
+  });
+
   test("what this process received once the gateways were up is not read as the last one's", async () => {
     // Found on a live box: a question that arrived a second after the restart was taken, then settled as
     // interrupted by the boot's reopen while it was being answered.
@@ -536,7 +570,7 @@ describe("a message is written down before anything acts on it", () => {
     // The batcher holds media for its window; the boot wakes the agents of jobs the restart killed right
     // after the reopen, and a photo still held would be answered behind them.
     const pushed: unknown[] = [];
-    const desk = new InboxDesk({} as ConstructorParameters<typeof InboxDesk>[0], new Batcher((e) => pushed.push(e)));
+    const desk = new InboxDesk({} as ConstructorParameters<typeof InboxDesk>[0], new Batcher((e) => pushed.push(e), commands));
     const now = Date.now();
     const photo = envelope({ id: "p1", attachments: [{ type: "image", mimeType: "image/jpeg", url: "file:///tmp/p1.jpg" }], timestamp: now });
     desk.reopen([{ id: "telegram:main:chat-1:p1", gatewayId: "telegram:main", chatId: "chat-1", receivedAt: now, sentAt: now, status: "queued", envelope: photo }], now);
@@ -559,7 +593,7 @@ describe("a message is written down before anything acts on it", () => {
         notifier: { toChat: async (_target: unknown, text: string) => (told.push(text), true) },
         chatEvents: { record: (event: { kind: string; text: string }) => (events.push(event), null) },
       } as unknown as ConstructorParameters<typeof InboxDesk>[0],
-      new Batcher(() => {}),
+      new Batcher(() => {}, commands),
     );
     const now = Date.now();
     inbox.receive(envelope({ id: "old", chatType: "dm", chatId: "chat-1", text: "yesterday", timestamp: now - 7_200_000 }), now - 7_200_000);
@@ -578,7 +612,7 @@ describe("a message is written down before anything acts on it", () => {
         config: parseConfig({}),
         notifier: { toChat: async (_target: unknown, text: string) => (told.push(text), true) },
       } as unknown as ConstructorParameters<typeof InboxDesk>[0],
-      new Batcher(() => {}),
+      new Batcher(() => {}, commands),
     );
     const remembered = () => [...(desk as unknown as { staleTold: Map<string, number> }).staleTold.keys()];
     const start = Date.now();
@@ -630,6 +664,27 @@ describe("a reply is recorded before it is sent, and marked once it lands", () =
     expect(await deliverUndelivered({ delivery, notifier })).toBe(1);
     expect(await deliverUndelivered({ delivery, notifier })).toBe(0);
     expect(sent).toEqual(["the answer you never got"]);
+  });
+
+  test("how late an answer is counts from when it was written, not from when its turn began", async () => {
+    const dataDir = tempDir("delivery");
+    cleanup.push(() => removePath(dataDir));
+    const db = await openAndMigrate(join(dataDir, "test.db"));
+    cleanup.push(() => db.close());
+    const turns = turnStore(db);
+    const delivery = new DeliveryStore(db);
+    const owed = (reply: string, begunMinutesAgo: number, endedMinutesAgo: number) => {
+      const id = turns.begin({ sessionId: "ses_x", agentId: "nouva", gatewayId: "telegram:main", chatId: "chat-1", prompt: "hi" });
+      turns.finish(id, { status: "done", reply });
+      delivery.awaiting(id);
+      db.prepare("UPDATE turn_records SET started_at = ?, ended_at = ? WHERE id = ?").run(Date.now() - begunMinutesAgo * 60_000, Date.now() - endedMinutesAgo * 60_000, id);
+    };
+    owed("three hours of work, done just now", 180, 2);
+    owed("a quick one, from before lunch", 41, 40);
+    const sent: string[] = [];
+
+    await deliverUndelivered({ delivery, notifier: { toChat: async (_target: unknown, text: string) => (sent.push(text), true) } });
+    expect(sent).toEqual(["three hours of work, done just now"]);
   });
 
   test("only a reply marked on its way is sent again — never one recorded after it was sent", async () => {
@@ -685,7 +740,7 @@ describe("a journal a dead process left behind", () => {
     j.started(["e1"]);
     // …and the power went.
 
-    const recovered = recoverTurns({ journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+    const recovered = recoverTurns({ isRoom: () => false, journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
 
     expect(recovered).toHaveLength(1);
     expect(recovered[0]!.report).toContain("Cut off: `exec ./deploy.sh` (it may have partly run).");
@@ -709,7 +764,7 @@ describe("a journal a dead process left behind", () => {
     expect(j.complete()).toBe(false);
     expect(s.journal.failures()).toMatchObject({ count: 1, lastAt: expect.any(Number) });
 
-    const [turn] = recoverTurns({ journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+    const [turn] = recoverTurns({ isRoom: () => false, journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
 
     // e1's start was never recorded, and it ran: it is cut off, never "nothing happened".
     expect(turn!.report).toContain("Cut off: `exec ./deploy.sh`");
@@ -734,7 +789,7 @@ describe("a journal a dead process left behind", () => {
     j.record({ role: "assistant", content: "", toolCalls: [call("e1", "exec", { command: "./deploy.sh" })] });
     j.started(["e1"]);
     const durable = durableStores(s.db, s.events);
-    const recovered = recoverTurns({ ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
+    const recovered = recoverTurns({ isRoom: () => false, ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
     const sent: string[] = [];
     const notifier = { toChat: async (_target: unknown, text: string) => (sent.push(text), true), ask: async (_target: unknown, text: (buttons: boolean) => string) => (sent.push(text(false)), { ids: [], buttons: false }) };
     const resumed: string[] = [];
@@ -754,14 +809,14 @@ describe("a journal a dead process left behind", () => {
     expect(resumed).toEqual([turnId]);
   });
 
-  test("cut off in a call the gate asks about, it is not taken up by itself — its chat is told to check and say (0.8.0)", async () => {
+  test("cut off in a call the gate asks about, it is not taken up by itself — its report says to check, and how to go on (0.8.0)", async () => {
     const s = await stores();
     const turnId = s.turns.begin({ sessionId: "ses_x", agentId: "nouva", gatewayId: KEY.gatewayId, chatId: KEY.chatId, prompt: "clean the old site" });
     const j = s.journal.open(turnId, { ...KEY, kind: "chat", startedAt: Date.now() }, QUESTION);
     j.record({ role: "assistant", content: "", toolCalls: [call("e1", "exec", { command: "rm -rf /srv/site-old" })] });
     j.started(["e1"]);
     const durable = durableStores(s.db, s.events);
-    const recovered = recoverTurns({ ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
+    const recovered = recoverTurns({ isRoom: () => true, ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
     expect(recovered[0]!.cut).toEqual([{ name: "exec", arguments: { command: "rm -rf /srv/site-old" } }]);
     const sent: string[] = [];
     const notifier = { toChat: async (_target: unknown, text: string) => (sent.push(text), true), ask: async (_target: unknown, text: (buttons: boolean) => string) => (sent.push(text(false)), { ids: [], buttons: false }) };
@@ -769,12 +824,15 @@ describe("a journal a dead process left behind", () => {
     const pipeline = {
       inbox: { reopen: () => ({ redelivered: 0, stale: 0, interrupted: 0 }) },
       resumeTurn: (turn: { id: string }) => (resumed.push(turn.id), true),
+      chatTypeOf: () => "group",
     } as unknown as Parameters<typeof resumeAfterBoot>[0]["pipeline"];
 
     await resumeAfterBoot({ recovered, orphaned: [], stores: durable, startedAt: Date.now(), pipeline, turns: s.turns, notifier, chatEvents: { record: () => null } });
 
     expect(resumed).toEqual([]);
-    expect(sent.join("\n")).toContain("so I have not taken it up by myself. Check, then say continue if it should go on.");
+    expect(sent).toHaveLength(1);
+    // In a room: said there with no tag, it would be another agent's to answer.
+    expect(sent[0]).toEndWith('I ask before `exec rm -rf /srv/site-old`, so I leave it to you: check what it did, then tag me with "continue" if it should go on.');
   });
 
   test("whose answer was already written settles as done — the answer is delivered, not a report", async () => {
@@ -784,7 +842,7 @@ describe("a journal a dead process left behind", () => {
     j.record({ role: "assistant", content: "Deployed." });
 
     const delivery = new DeliveryStore(s.db);
-    const [turn] = recoverTurns({ journal: s.journal, sessions: s.sessions, turns: s.turns, delivery, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+    const [turn] = recoverTurns({ isRoom: () => false, journal: s.journal, sessions: s.sessions, turns: s.turns, delivery, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
 
     expect(turn!.report).toBeNull();
     expect(s.turns.get(turnId)).toMatchObject({ status: "done", reply: "Deployed." });
@@ -795,6 +853,19 @@ describe("a journal a dead process left behind", () => {
     expect(sent).toEqual(["Deployed."]);
   });
 
+  test("an answer written long before the boot that found it is as old as it is: kept, and not sent", async () => {
+    const s = await stores();
+    const at = Date.now() - 40 * 60_000;
+    const turnId = s.turns.begin({ sessionId: "ses_x", agentId: "nouva", gatewayId: KEY.gatewayId, chatId: KEY.chatId, prompt: "hi" });
+    s.db.prepare("UPDATE turn_records SET started_at = ? WHERE id = ?").run(at - 60_000, turnId);
+    s.journal.open(turnId, { ...KEY, kind: "chat", startedAt: at - 60_000 }, { ...QUESTION, timestamp: at - 60_000 }).record({ role: "assistant", content: "Deployed.", timestamp: at });
+    const delivery = new DeliveryStore(s.db);
+    recoverTurns({ isRoom: () => false, journal: s.journal, sessions: s.sessions, turns: s.turns, delivery, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+
+    expect(s.turns.get(turnId)).toMatchObject({ status: "done", reply: "Deployed.", endedAt: at });
+    expect(await deliverUndelivered({ delivery, notifier: { toChat: async () => true } })).toBe(0);
+  });
+
   test("a job turn folds into its conversation and tells no chat", async () => {
     const s = await stores();
     const cron = { agentId: "nouva", chatId: "cron:job-1", gatewayId: "cron" };
@@ -802,7 +873,7 @@ describe("a journal a dead process left behind", () => {
     j.record({ role: "assistant", content: "", toolCalls: [call("e1", "exec", { command: "backup" })] });
     j.started(["e1"]);
 
-    const [turn] = recoverTurns({ journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+    const [turn] = recoverTurns({ isRoom: () => false, journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
 
     expect(turn!.report).toBeNull();
     expect(s.sessions.load(cron).messages.at(-1)?.role).toBe("assistant");

@@ -11,6 +11,7 @@
 import { join } from "@nouride/runtime";
 import { createLogger, type AgentAccess } from "@nouride/shared";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
+import { inToolOrder, toolListRefusal } from "@/modules/config/by-key/rules.ts";
 import { editDaemonConfig, editPackFile } from "@/modules/config/config-file.ts";
 import type { SetupDeps } from "./service.ts";
 
@@ -24,15 +25,11 @@ export async function setAgentTools(
 ): Promise<Result> {
   const agent = deps.registry.get(input.agentId);
   if (!agent) return { ok: false, error: `no agent "${input.agentId}"` };
-  // `"*"` is the page's Every tool: this release's tools and a later one's. Alone, as the file holds it; a list is a list,
-  // every tool of today's included, so a person who unticked Every tool gets what they ticked and no more.
-  const every = input.tools.includes("*");
-  if (every && input.tools.length > 1) return { ok: false, error: '"*" is every tool: send it alone' };
-  const unknown = every ? [] : input.tools.filter((name) => !input.available.includes(name));
-  if (unknown.length) return { ok: false, error: `no such tool on this daemon: ${unknown.join(", ")}` };
-
-  // In the daemon's order whatever order the switches were clicked in, so the file does not churn.
-  const tools = every ? ["*"] : input.available.filter((name) => input.tools.includes(name));
+  // `"*"` is the page's Every tool. A list is a list, every tool of today's included, so a person who unticked Every tool
+  // gets what they ticked and no more.
+  const refused = toolListRefusal(input.tools, input.available);
+  if (refused) return { ok: false, error: refused };
+  const tools = inToolOrder(input.tools, input.available);
   const saved = await editPackFile({
     path: join(agent.dir, "config.toml"),
     reload: () => deps.registry.reload(input.agentId),
@@ -57,6 +54,13 @@ export function openOrchestratorRefusal(agentId: string): string {
   return `${agentId} is the orchestrator, the agent that holds this install, so it is never open to everyone. Make another agent for the public and open that one.`;
 }
 
+/** Why this agent cannot be the orchestrator, or null. */
+export function orchestratorRefusal(registry: Pick<SetupDeps["registry"], "get">, agentId: string): string | null {
+  const agent = registry.get(agentId);
+  if (!agent) return `no agent "${agentId}"`;
+  return agent.config.access === "open" ? orchestratorOpenRefusal(agentId) : null;
+}
+
 function orchestratorOpenRefusal(agentId: string): string {
   return `${agentId} is open to everyone, so it cannot be the orchestrator, the agent that holds this install. Close it first, or make another agent the orchestrator.`;
 }
@@ -77,9 +81,8 @@ export async function setOrchestrator(
   deps: Pick<SetupDeps, "registry" | "audit" | "config" | "configPath">,
   input: { agentId: string; actor: string },
 ): Promise<Result> {
-  const agent = deps.registry.get(input.agentId);
-  if (!agent) return { ok: false, error: `no agent "${input.agentId}"` };
-  if (agent.config.access === "open") return { ok: false, error: orchestratorOpenRefusal(input.agentId) };
+  const refused = orchestratorRefusal(deps.registry, input.agentId);
+  if (refused) return { ok: false, error: refused };
   const saved = await editDaemonConfig(deps.configPath, deps.config, (source) => namingOrchestrator(source, input.agentId));
   if (!saved.ok) return saved;
   log.info("orchestrator changed", { agent: input.agentId, actor: input.actor });

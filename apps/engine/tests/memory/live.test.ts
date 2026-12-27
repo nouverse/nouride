@@ -186,6 +186,53 @@ describe("a day with more talk than the prompt names", () => {
   });
 });
 
+describe("a question asked before midnight and answered after it", () => {
+  const GATE = { ...FAMILY, chatId: "5001@g.us" };
+  let answer = 0;
+  const found = async (request: { query: string; since?: string; until?: string }, where = GADING_DM) => (await h.memory.search(speaker(where), request)).map((hit) => (hit.kind === "episode" ? { id: hit.episode.id, lines: hit.lines?.map((line) => [line.time, line.text]) } : hit.kind));
+
+  beforeEach(() => {
+    h.clock.now = at(9, 0, 26);
+    // Sam was answered there the evening before that: another conversation, by its day.
+    h.group({ ...GATE, senderId: "62877" }, "nouva, who has the spare key?", at(19, 0, 24), { agentId: "nouva", text: "The neighbour." });
+    h.group(GATE, "nouva, is the gate shut?", at(23, 55));
+    // The one who asked said nothing after midnight.
+    answer = h.memory.archive.said({ ...GATE, at: at(0, 5, 26), source: "turn:gate:reply", text: "Yes, the padlock is on.", by: { agent: "nouva" } })!;
+  });
+
+  test("is opened with its answer, by the id it is listed by and by its answer's own", async () => {
+    const [listed] = await found({ query: "", since: "2026-09-26" });
+    const id = typeof listed === "object" ? listed.id : "";
+    for (const one of [id, `live-${answer}`]) {
+      const read = await h.memory.read(speaker(GADING_DM), one);
+      expect("episode" in read && read.episode.id).toBe(id);
+      expect("page" in read && { total: read.page.total, text: read.page.text }).toEqual({ total: 2, text: "23:55 · Gading\nnouva, is the gate shut?\n\n00:05 · nouva\nYes, the padlock is on." });
+    }
+  });
+
+  test("is found once, by words on both sides of midnight, and by a word of the answer alone", async () => {
+    const [listed] = await found({ query: "", since: "2026-09-26" });
+    const id = typeof listed === "object" ? listed.id : "";
+    expect(await found({ query: "gate padlock" })).toEqual([{ id, lines: expect.arrayContaining([["23:55", "nouva, is the gate shut?"], ["2026-09-26 00:05", "Yes, the padlock is on."]]) }]);
+    expect(await found({ query: "padlock" })).toEqual([{ id, lines: [["2026-09-26 00:05", "Yes, the padlock is on."]] }]);
+    expect(await found({ query: "padlock", until: "2026-09-25" })).toEqual([]);
+  });
+
+  test("and by nobody else, who was in that group and not in this", async () => {
+    expect(await found({ query: "padlock" }, SAM_DM)).toEqual([]);
+    expect(await h.memory.read(speaker(SAM_DM), `live-${answer}`)).toEqual({ refused: expect.any(String) });
+    // Their own is theirs still, and ends with its day.
+    expect((await found({ query: "spare" }, SAM_DM)).length).toBe(1);
+    // Nor by somebody who spoke there that day too long before the answer to have opened it: it is not theirs once cut.
+    const SHED = { ...FAMILY, chatId: "5002@g.us" };
+    h.group({ ...SHED, senderId: "62877" }, "who left the light on?", at(8, 0));
+    h.group(SHED, "nouva, is the shed shut?", at(23, 55));
+    h.memory.archive.said({ ...SHED, at: at(8, 30, 26), source: "turn:shed:reply", text: "It is.", by: { agent: "nouva" } });
+    expect((await found({ query: "shed" })).length).toBe(1);
+    expect(await found({ query: "shed" }, SAM_DM)).toEqual([]);
+  });
+});
+
 describe("where it would not be seen once cut", () => {
   test("not from the direct chat of someone who was not there", async () => {
     expect(h.memory.recall(speaker(SAM_DM, "nix")).waiting).toEqual([]);

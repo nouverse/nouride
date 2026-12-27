@@ -3,8 +3,22 @@
  * chats the daemon has met.
  */
 
+/** Who answers a message in a room that tags nobody: said with every room there is, on whichever list or page it stands. */
+export interface UntaggedAnswer {
+  /**
+   * The room's own answer to that, set there with `/mention` or on a page, where it gave one: a tag is needed, or none
+   * is and the agent named answers. No tag needed and nobody named is what `/mention off` left: the orchestrator answers.
+   */
+  mention?: { requireTag: boolean; answerer?: string };
+  /**
+   * Who answers such a message now, as the router routes one (`InboundRouter.untaggedAnswerer`). Absent where nobody
+   * does: a tag is needed, or nobody is named.
+   */
+  untagged?: string;
+}
+
 /** One room, as `GET /groups` answers it (`KnownRoom` in the engine's `pipeline/known-rooms.ts`). */
-export interface GroupRecord {
+export interface GroupRecord extends UntaggedAnswer {
   /** The connection it is reached through. */
   gatewayId: string;
   platform: string;
@@ -20,14 +34,6 @@ export interface GroupRecord {
   /** Who spoke there lately: a People key and name, or the name their platform shows. */
   people: { key?: string; name: string }[];
   lastActive: number;
-  /**
-   * The room's own answer to "a message here that tags nobody, who answers it?", set there with `/mention` or on the
-   * Groups page, where it gave one: a tag is needed, or none is and the agent named answers. No tag needed and nobody
-   * named is what `/mention off` left: the orchestrator answers.
-   */
-  mention?: { requireTag: boolean; answerer?: string };
-  /** Who answers such a message now, as the router routes one. Absent where nobody does: a tag is needed, or nobody is named. */
-  untagged?: string;
   /**
    * Whether its agent is told when a person joins or leaves it, a line that starts a turn. Only where the room's
    * platform says who comes and goes (a WhatsApp group); absent everywhere else, and there is nothing to switch.

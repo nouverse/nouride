@@ -31,6 +31,7 @@ import { AuditLog } from "@/commons/audit.store.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
 import { OIDC_FLOW_COOKIE, resolveOauthSupport } from "@/modules/users/oidc.ts";
 import { mountControlRoutes } from "@/modules/web/control/index.ts";
+import { proHere } from "@/boot/license.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import { cheapPasswords } from "../helpers.ts";
@@ -484,6 +485,34 @@ describe.skipIf(!HAS_PLUGIN)("finishing a login", () => {
  * Only reachable with an identity provider configured — `validate()` refuses the
  * combination that would leave no way in — so these tests always pair the two.
  */
+/** The accounts of a Pro that is off on this machine (`users/pro-off.ts`): the provider lets the one admin in, and says why to the others. */
+describe.skipIf(!HAS_PLUGIN)("while Pro is off here", () => {
+  const through = async (email: string) => {
+    issuerState.userinfo = { sub: "nv_user_1", email, name: "" };
+    const started = await get(app, "/auth/oauth/start");
+    return await get(app, `/auth/oauth/callback?code=abc&state=${stateFrom(started)}`, { cookie: `${flowCookie(started)}; nouride_next=%2Fchats` });
+  };
+  const signedIn = (res: Response) => res.headers.getSetCookie().some((c) => c.startsWith("nouride_session="));
+
+  test("who stays is an admin the provider knows, where passwords are off; the others go back to the login page with why", async () => {
+    // Made by hand before the provider was set up: no e-mail for a name, and no way in once passwords are off.
+    await users.create({ username: "gading", password: "local-password-1", role: "admin", createdBy: "test" });
+    await users.create({ username: ACCOUNT, role: "admin", createdBy: "test" });
+    await users.create({ username: "sam@example.test", role: "operator", createdBy: "test" });
+    for (const [passwordLogin, stays] of [[true, "gading"], [false, ACCOUNT]] as const) {
+      const ctx = { ...context("/live", {}, { passwordLogin }), appliance: { proOff: () => "moved" } } as unknown as DaemonContext;
+      users = new UserStore({ passwords: cheapPasswords, db, pro: proHere(ctx) });
+      app = mount(ctx);
+      expect(users.whoStays()?.username).toBe(stays);
+      expect(signedIn(await through(ACCOUNT))).toBe(stays === ACCOUNT);
+      const refused = await through("sam@example.test");
+      expect(refused.headers.get("location")).toBe("/dashboard/login?error=pro_off&next=%2Fchats");
+      expect(signedIn(refused)).toBe(false);
+    }
+    expect(audit.ofActions(["login_refused"]).map(({ actor }) => actor)).toContain("sam@example.test");
+  });
+});
+
 describe.skipIf(!HAS_PLUGIN)("password sign-in switched off", () => {
   const noPassword = () => mount(context("/live", {}, { passwordLogin: false }));
 

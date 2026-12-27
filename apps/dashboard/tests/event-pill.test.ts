@@ -82,6 +82,9 @@ describe("what happened to a room, in plain words", () => {
 
   test("added, taken out, named and its name cleared", () => {
     expect(say({ actor: "mira", agentId: "nestor" })).toBe("You added Nestor to this room.");
+    // A room that is a topic of another says so: "this room" there is the one it was made in.
+    expect(say({ actor: "mira", details: { members: ["nouva"], topicOf: "room-1" } })).toBe("You started this topic with Nouva.");
+    expect(say({ actor: "cli", details: { members: ["nouva"], topicOf: "room-1" } })).toBe("This topic was started with Nouva.");
     expect(say({ actor: "mira", kind: "left", agentId: "nestor" })).toBe("You took Nestor out of this room.");
     expect(say({ actor: "mira", kind: "topic", details: { title: "Launch crew" } })).toBe('You named this room "Launch crew".');
     expect(say({ actor: "mira", kind: "topic", details: { title: null } })).toBe("You cleared this room's name.");

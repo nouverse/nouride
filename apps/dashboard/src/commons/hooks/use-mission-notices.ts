@@ -1,6 +1,6 @@
 /**
- * A notice when a mission ends or needs the reader, on whatever page of the dashboard is open: a toast with its name,
- * its agent, Open and Dismiss (above the tab bar on a phone, where every toast stands), and the browser's own
+ * A notice when a mission ends or needs the reader, on whatever page of the dashboard is open but its own: a toast with
+ * its name, its agent, Open and Dismiss (above the tab bar on a phone, where every toast stands), and the browser's own
  * notification when the dashboard's tab is not in front, once the reader allowed it from Work's button
  * (`NotifyButton`). Never asked on load: a browser's question on the first visit is a question nobody chose.
  *
@@ -11,8 +11,9 @@
 
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter, type AnyRouter } from "@tanstack/react-router";
 import type { MissionView } from "@nouride/wire";
+import { paneOf } from "@/commons/components/pane/address";
 import { useToast } from "@/commons/components/ui/toast";
 import { api } from "@/commons/lib/api";
 import { missionName } from "@/commons/lib/mission-name";
@@ -50,6 +51,18 @@ function notifyBrowser(title: string, body: string, tag: string, open: () => voi
   };
 }
 
+/**
+ * Whether the reader has this mission's page open, alone or in the pane beside a chat: how it stands is there already.
+ * A toast over it said "Open", which led nowhere, and on a phone it covered the answer to what they had just asked.
+ */
+function onItsPage(router: AnyRouter, mission: MissionView): boolean {
+  const { pathname, search } = router.state.location as { pathname: string; search: { pane?: unknown } };
+  const beside = paneOf(typeof search.pane === "string" ? search.pane : undefined);
+  const open = /^\/missions\/([^/]+)/.exec(pathname)?.[1] ?? (beside?.kind === "mission" ? beside.id : undefined);
+  // An address may hold the short form of an id.
+  return open !== undefined && mission.id.startsWith(open);
+}
+
 export function useMissionNotices(): void {
   // Read on its timer with the tab behind another too, which is when the browser's notification is for: the list is
   // otherwise read only while the tab is in front: a mission that ended behind it was said nothing of until it came back.
@@ -57,6 +70,7 @@ export function useMissionNotices(): void {
   const status = useQuery({ queryKey: ["status"], queryFn: api.status, staleTime: 30_000 });
   const toast = useToast();
   const navigate = useNavigate();
+  const router = useRouter();
   const list = missions.data?.missions;
   const agents = status.data?.agents;
 
@@ -70,9 +84,9 @@ export function useMissionNotices(): void {
     function say(mission: MissionView, as: Announced, agent: string): void {
       const words = noticeWords(mission, as, agent);
       const open = () => void navigate({ to: "/missions/$missionId", params: { missionId: mission.id } });
-      toast.show({ message: missionName(mission), detail: words.line, duration: 0, notice: { pose: words.pose, label: words.label, tone: words.tone }, action: { label: "Open", onPress: open } });
+      if (!onItsPage(router, mission)) toast.show({ message: missionName(mission), detail: words.line, duration: 0, notice: { pose: words.pose, label: words.label, tone: words.tone }, action: { label: "Open", onPress: open } });
       notifyBrowser(`${words.label}: ${missionName(mission)}`, words.line, `${mission.id}:${as}`, open);
     }
     // Read again when the names change, which announces nothing again: what was said is kept before it is said.
-  }, [list, agents, status.isPending, toast, navigate]);
+  }, [list, agents, status.isPending, toast, navigate, router]);
 }

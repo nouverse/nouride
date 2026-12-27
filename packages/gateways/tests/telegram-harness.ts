@@ -18,7 +18,7 @@ export interface ApiCall {
 }
 
 /** Telegram's answer to a call: what it returns, or its refusal — which grammY throws as a `GrammyError`. */
-export type ApiAnswer = { result: unknown } | { refused: { code: number; description: string } };
+export type ApiAnswer = { result: unknown } | { refused: { code: number; description: string; parameters?: { retry_after?: number } } };
 
 let sentId = 100;
 /** What Telegram answers by default: a sent message for a send, `true` for anything else. */
@@ -48,7 +48,7 @@ export async function startedTelegram(answer: (call: ApiCall) => ApiAnswer = tel
     const call = { method, payload: payload as Record<string, unknown> };
     calls.push(call);
     const answered = answer(call);
-    return ("refused" in answered ? { ok: false, error_code: answered.refused.code, description: answered.refused.description } : { ok: true, result: answered.result }) as never;
+    return ("refused" in answered ? { ok: false, error_code: answered.refused.code, description: answered.refused.description, parameters: answered.refused.parameters } : { ok: true, result: answered.result }) as never;
   });
   let updateId = 0;
   return {

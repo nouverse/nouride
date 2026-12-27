@@ -23,8 +23,9 @@ test("a job's wake-up taken from the queue marks the job woken, once", async () 
   } as unknown as Gateway;
 
   const marked: string[] = [];
+  const owed: string[] = [];
   // One attempt: nothing answers the turn the wake-up starts, and the real backoff is half a minute.
-  bench = await pipelineBench({ maxAttempts: 1, gateways: [gateway], deps: { jobWakes: { markWoken: (id) => void marked.push(id) } } });
+  bench = await pipelineBench({ maxAttempts: 1, gateways: [gateway], deps: { jobWakes: { markWoken: (id) => void marked.push(id), stillOwed: (id) => void owed.push(id) } } });
   const { pipeline } = bench;
 
   const job = {
@@ -46,4 +47,6 @@ test("a job's wake-up taken from the queue marks the job woken, once", async () 
   await pipeline.idle();
 
   expect(marked).toEqual(["job_1"]);
+  // Its turn failed, and was given it all the same: told of, not owed again.
+  expect(owed).toEqual([]);
 });

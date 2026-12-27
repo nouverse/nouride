@@ -13,12 +13,14 @@ import { PLATFORMS, platformsToAdd, type Platform } from "@/modules/agents/compo
 import { Plus, Trash2 } from "lucide-react";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { api } from "@/commons/lib/api";
+import { cn } from "@/commons/lib/utils";
 import type { GatewayInstance } from "@nouride/wire";
 import { Card, EmptyState, ErrorNote, Field, StatusDot } from "@/commons/components/ui/ui";
 import { useConfirm } from "@/commons/components/ui/confirm";
+import { BotProfile } from "./BotProfile";
+import { GatewayFacts } from "./GatewayFacts";
 import { WhatsAppPairing } from "./WhatsAppPairing";
 import { RestartNeeded } from "@/commons/components/box/RestartNeeded";
-import { Details } from "@/commons/components/ui/Details";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { WhatsAppRisk } from "@/modules/agents/components/WhatsAppRisk";
@@ -32,6 +34,8 @@ export function GatewayList({ agentId }: { agentId: string }) {
     refetchInterval: (query) => (query.state.data?.gateways.some((gateway) => gateway.enabled && (gateway.status === "connecting" || gateway.status === "reconnecting")) ? 10_000 : false),
   });
   const [adding, setAdding] = useState<Platform | null>(null);
+  // The one connection whose bot's profile is open: its button is the page's main one while it is, so there is one.
+  const [profileOf, setProfileOf] = useState<string | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["gateways"] });
 
@@ -52,7 +56,7 @@ export function GatewayList({ agentId }: { agentId: string }) {
 
         {toAdd.length > 0 && <DropdownMenu
           trigger={<><Plus size={16} /> Add Connection</>}
-          triggerClassName="btn btn-primary btn-sm rounded-xl gap-2 shadow-xs active:scale-95 transition-all"
+          triggerClassName={cn("btn btn-sm rounded-xl gap-2 shadow-xs active:scale-95 transition-all", profileOf === null && "btn-primary")}
           width={208}
           menuClassName="bg-base-100/95 backdrop-blur-xl rounded-2xl border border-base-content/10 p-2 shadow-xl"
         >
@@ -109,6 +113,8 @@ export function GatewayList({ agentId }: { agentId: string }) {
               gateway={gateway}
               agentId={agentId}
               groupContextDefault={groupContextDefault}
+              profileOpen={profileOf === gateway.id}
+              onProfile={() => setProfileOf((open) => (open === gateway.id ? null : gateway.id))}
               onChanged={refresh}
             />
           ))}
@@ -122,14 +128,21 @@ function GatewayCard({
   gateway,
   agentId,
   groupContextDefault,
+  profileOpen,
+  onProfile,
   onChanged,
 }: {
   gateway: GatewayInstance;
   agentId: string;
   groupContextDefault: number;
+  profileOpen: boolean;
+  onProfile: () => void;
   onChanged: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  // Told while the connection is up, and kept once it was: one that drops for a moment does not take what was typed.
+  const [profiled, setProfiled] = useState(false);
+  if (gateway.profile && !profiled) setProfiled(true);
   const saved = useSaved();
   const remove = useMutation({
     mutationFn: () => api.deleteGateway(gateway.id),
@@ -196,51 +209,14 @@ function GatewayCard({
               {waiting}
             </p>
           ) : null}
-          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
-            <div className="p-3 rounded-xl bg-base-200/40 border border-base-content/[0.05]">
-              <dt className="text-[11px] font-bold uppercase tracking-wider text-base-content/65 mb-1 font-mono">
-                Connects When Nouride Starts
-              </dt>
-              <dd className="font-semibold text-base-content">{gateway.enabled ? "Yes" : "No"}</dd>
-            </div>
-            <div className="p-3 rounded-xl bg-base-200/40 border border-base-content/[0.05]">
-              <dt className="text-[11px] font-bold uppercase tracking-wider text-base-content/65 mb-1 font-mono">
-                Group Context
-              </dt>
-              <dd className="font-semibold text-base-content">
-                {(gateway.groupContextMessages ?? groupContextDefault) === 0 ? (
-                  "Off"
-                ) : (
-                  <>
-                    {gateway.groupContextMessages ?? groupContextDefault} messages
-                    {gateway.groupContextMessages === undefined && (
-                      <span className="text-base-content/65 font-normal"> (the default)</span>
-                    )}
-                  </>
-                )}
-              </dd>
-            </div>
-            <div className="p-3 rounded-xl bg-base-200/40 border border-base-content/[0.05]">
-              <dt className="text-[11px] font-bold uppercase tracking-wider text-base-content/65 mb-1 font-mono">
-                Its Key
-              </dt>
-              <dd>
-                {gateway.hasCredential ? (
-                  <>
-                    <span className="font-semibold text-base-content">Saved</span>
-                    <Details>
-                      <p>
-                        As the secret <code className="bg-base-300/80 px-1.5 py-0.5 rounded-md text-[11px]">{gateway.tokenSecret || `${gateway.id}-key`}</code>
-                      </p>
-                    </Details>
-                  </>
-                ) : (
-                  <span className="text-error font-medium">Not saved yet</span>
-                )}
-              </dd>
-            </div>
-          </dl>
+          <GatewayFacts gateway={gateway} groupContextDefault={groupContextDefault} />
         </>
+      )}
+
+      {profiled && gateway.enabled && (
+        <div hidden={editing}>
+          <BotProfile gateway={gateway} agentId={agentId} app={platform?.label ?? gateway.platform} open={profileOpen} onToggle={onProfile} />
+        </div>
       )}
 
       {platform?.pairs && gateway.enabled && !editing && (
@@ -288,6 +264,7 @@ function GatewayForm({
   );
 
   const saved = useSaved();
+  const queryClient = useQueryClient();
   const groupContextValue = Number.parseInt(groupContext, 10);
   const groupContextValid =
     Number.isInteger(groupContextValue) && groupContextValue >= 0 && groupContextValue <= 100;
@@ -304,6 +281,8 @@ function GatewayForm({
       }),
     onSuccess: (answer) => {
       saved(answer, `Connection ${platform}:${name}`);
+      // Another key may be another bot's: nothing of the last one's profile stays on the page.
+      if (token.trim()) void queryClient.resetQueries({ queryKey: ["gateway-profile", `${platform}:${name}`] });
       onSaved();
     },
   });

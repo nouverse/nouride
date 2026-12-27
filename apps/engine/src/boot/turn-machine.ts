@@ -51,6 +51,7 @@ import { SkillRoots } from "@/modules/setup/skill-roots.ts";
 import { buildAgentCopies } from "@/boot/agent-copies.ts";
 import { buildFolders } from "@/boot/agent-folders.ts";
 import { buildMachineGroups } from "@/boot/agent-machine-groups.ts";
+import { buildSettingKeys } from "@/boot/setting-keys.ts";
 import { createFolderTool } from "@/modules/tools/builtins/folder.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import { keptApprovalsFile } from "@/modules/tools/approvals-kept.ts";
@@ -61,10 +62,13 @@ import { McpManager } from "@/modules/tools/mcp.ts";
 import { ApprovalReach } from "@/modules/tools/reachability.ts";
 import { DaemonRestart } from "@/modules/update/restart.ts";
 import { busyWith, workingJobs } from "@/modules/update/self-update.ts";
+import { actorInChat, mayNotAct } from "@/modules/web/control/whose.ts";
 import { holdsDashboardLink, linksFor } from "@/modules/web/links.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
 import { adminChatsOf } from "./admin-chats.ts";
+import { fileChecksFor } from "./file-checks.ts";
+import { questionOn } from "./heard-on.ts";
 import { wireJobs } from "./jobs.ts";
 import { buildMissions } from "./missions.ts";
 import { buildProposals, scriptFacts } from "./proposals.ts";
@@ -78,7 +82,7 @@ import { buildTools } from "./tools.ts";
 const log = createLogger("daemon");
 
 /** What the parts read of the stores. */
-type PartsStores = Pick<Stores, "db" | "state" | "cron" | "notes" | "jobs" | "chatEvents" | "turns" | "usage" | "audit" | "childEnv" | "accounts" | "drafts" | "grants" | "toolGrants" | "providers" | "sessions">;
+type PartsStores = Pick<Stores, "db" | "state" | "cron" | "notes" | "jobs" | "chatEvents" | "turns" | "usage" | "audit" | "accounts" | "drafts" | "grants" | "toolGrants" | "providers" | "sessions" | "secrets" | "childEnv" | "heldSecrets" | "ownSecrets">;
 
 /** The parts the turn machine is built from, and the timers sweep. */
 export type TurnParts = ReturnType<typeof buildTurnParts>;
@@ -111,7 +115,7 @@ export function buildTurnParts(
   });
   // Long work an agent finishes alone (0.8.0): built before the pipeline, which shapes their turns — `boot/missions.ts`.
   const missions = buildMissions({
-    db, config: input.contextConfig, machine: input.machine, registry, notes: stores.notes, jobs: stores.jobs, approvals: () => approvals, notifier: { toChat: (to, text) => notifier.toChat(to, text), ask: (to, text, buttons) => notifier.ask(to, text, buttons), edit: (to, id, text) => notifier.edit(to, id, text), settle: (to, id, text, keep) => notifier.settle(to, id, text, keep), fitsOne: (to, text) => notifier.fitsOne(to, text) }, chatEvents: stores.chatEvents, memory: input.memory,
+    db, config: input.contextConfig, machine: input.machine, registry, notes: stores.notes, jobs: stores.jobs, approvals: () => approvals, notifier: { ask: (...asked) => notifier.ask(...asked), edit: (...edited) => notifier.edit(...edited), settle: (...settled) => notifier.settle(...settled), fitsOne: (to, text) => notifier.fitsOne(to, text) }, chatEvents: stores.chatEvents, memory: input.memory,
     jobAllowed: (jobId) => cron.get(jobId)?.allowed?.flatMap((allowance) => allowance.keys) ?? [],
     roomForCli: () => externalAgents.room().enough,
     forgetCliSession: (agentId, gatewayId, chatId) => externalAgents.forgetSession(agentId, gatewayId, chatId),
@@ -122,7 +126,7 @@ export function buildTurnParts(
     cliOffered: (agentId) => ({ models: externalAgents.models.of(agentId).map((one) => one.value), efforts: externalAgents.efforts.of(agentId).map((one) => one.value) }),
     lastSaid: (gatewayId, chatId, senderId) => turns.lastSaid(gatewayId, chatId, senderId),
     turnStartedAt: (turnId) => turns.get(turnId)?.startedAt ?? null,
-    childEnv: stores.childEnv,
+    fileChecks: () => fileChecksFor(input.contextConfig(), stores),
     linkFor,
     audit,
     // Built below, and read when a mission ends, which is long after: its own conversation's id is how learning tells
@@ -203,7 +207,7 @@ export function buildTurnParts(
     gateways,
     notifier,
     approvals: () => approvals,
-    voice: (agentId, gatewayId, chatId) => input.pipeline().voiceGatewayId(agentId, gatewayId, chatId),
+    voice: (...asked) => questionOn(input.pipeline(), ...asked),
     isAdmin: (who) => input.pipeline().isAdmin(who),
     askedIn: missions.askedIn,
     missionOf: missions.missionOf,
@@ -349,6 +353,8 @@ export async function buildTurnMachine(
 
   // The machine's groups an agent's user is given beside Nouride's own, from `nouride agent machine-group add|rm`.
   const machineGroups = buildMachineGroups({ registry, files: packFiles, finding: stores.agentUsers.finding, externalAgents });
+  // The install's settings and each agent's own, by their key: read, and what a person is asked before one changes.
+  const settingKeys = buildSettingKeys({ config, configPath: input.configPath, registry, secrets, audit, machine: input.machine, tools: () => tools.keys() });
 
   // Somebody waiting to be let in, answered under the alert in the owner's chat. Reads the pipeline only when a press comes.
   const pairAsks = new PairAsks({ access: stores.access, notifier: parts.notifier, isAdmin: (who) => pipeline.isAdmin(who) });
@@ -391,6 +397,7 @@ export async function buildTurnMachine(
     notes: stores.notes,
     shaper: missions.missions,
     missionCommands: missions.missions,
+    missionOpened: missions.missions.opened,
     commandLeft: missions.commandLeft,
     scheduleCommands: proposals.cards,
     liveEdits: parts.liveEdits,
@@ -462,7 +469,7 @@ export async function buildTurnMachine(
   const tools = buildTools({
     config, secrets, registry, providers: stores.providers, pipeline, approvals, grants: stores.grants, toolGrants: stores.toolGrants,
     jobs, memory: input.memory, turns: stores.turns, audit, childEnv: stores.childEnv, heldSecrets: stores.heldSecrets, ownSecrets: stores.ownSecrets,
-    reflection: parts.reflection, mcp, skillsCatalog, notes: stores.notes, linkFor: parts.linkFor, machineGroups,
+    reflection: parts.reflection, mcp, skillsCatalog, notes: stores.notes, linkFor: parts.linkFor, machineGroups, settingKeys,
     configPath: input.configPath,
     isolateHelper: missions.isolateHelper,
     commandLeft: missions.commandLeft,
@@ -474,7 +481,9 @@ export async function buildTurnMachine(
     ...(builtinSkillsDir ? { builtinSkillsDir } : {}),
   });
   pipeline.setTools(tools);
-  missions.connect(pipeline, tools, usage);
+  // Who may have an agent tell a mission something or answer it is asked as the mission's page asks it.
+  const whose = { ctx, users: stores.accounts, rooms: stores.rooms, roomMessages: stores.roomMessages, sessions: stores.sessions, pipeline };
+  missions.connect(pipeline, tools, usage, (who, mission) => mayNotAct(whose, actorInChat(whose, who), mission));
   pipeline.attach();
   // Every connection's presses: an approval's to its prompt, a proposal's to its card, and Continue under the question
   // a boot asks about a turn cut off a while ago.
@@ -483,5 +492,5 @@ export async function buildTurnMachine(
   const waysOn = pipeline.waysOn();
   const carryOn = continuePresses({ turns: stores.turns, resume: (turn, why) => pipeline.resumeTurn(turn, why), isAdmin: (who) => pipeline.isAdmin(who), handedOver: waysOn.handedOver });
   routePresses(input.gateways.values(), [parts.prompts, proposals.cards, stepAsks, ...missions.presses(pipeline), carryOn, waysOn.presses, pipeline.choicePresses(), parts.draftCards, pairAsks]);
-  return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, agentCopies, machineGroups, pipeline, scheduler, tools };
+  return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, agentCopies, machineGroups, settingKeys, pipeline, scheduler, tools };
 }

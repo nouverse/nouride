@@ -163,14 +163,14 @@ describe("the setup with no API key", () => {
   });
 
   test("an install that did not finish says why in plain words, with what the installer printed under a Details opened by itself", async () => {
-    const failed = { cli: "codex", action: "install", phase: "failed", changed: true, output: ["nice: npm: No such file or directory"], lines: 1, startedAt: 1, plain: "This server seems to have no Node.js, which Codex is installed with. Install Node.js on it, then press Install again.", problem: "Codex's installer did not finish (exit 127)" };
+    const failed = { cli: "codex", action: "install", phase: "failed", changed: true, output: ["nice: npm: No such file or directory"], lines: 1, startedAt: 1, plain: "Nouride could not find npm, which Codex is installed with. It comes with Node.js. Install Node.js for the whole server, then press Install again. Node.js from nvm is found by your own terminal only.", problem: "Codex's installer did not finish (exit 127)" };
     answer({ "/setup/state": NEW, "/cli-accounts": ok({ clis: [CODEX] }), "/external-clis/codex/job": ok({ job: failed }), "/external-clis/claude-code/job": NO_JOB });
     await renderPage("/setup", async (host) => {
       await eventually(() => host.querySelector("[data-subscription-offer] button") !== null, 3_000, "the card");
       host.querySelector<HTMLButtonElement>("[data-subscription-offer] button")!.click();
       await eventually(() => host.querySelector("[data-cli-install] details") !== null, 3_000, "the Details");
       const install = host.querySelector<HTMLElement>("[data-cli-install]")!;
-      expect(text(install)).toContain("This server seems to have no Node.js, which Codex is installed with. Install Node.js on it, then press Install again.");
+      expect(text(install)).toContain("Nouride could not find npm, which Codex is installed with. It comes with Node.js. Install Node.js for the whole server, then press Install again. Node.js from nvm is found by your own terminal only.");
       expect(install.querySelector("details")!.hasAttribute("open")).toBe(true);
       expect(text(install.querySelector<HTMLElement>("details")!)).toContain("nice: npm: No such file or directory");
       // Install is still there to press once Node.js is.

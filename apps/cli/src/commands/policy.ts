@@ -1,5 +1,6 @@
 import { BOLD, DIM, GREEN, RESET, YELLOW, emit, say, usageError, afterOptions } from "@nouride/cli-kit";
 import type { Client } from "@nouride/cli-kit";
+import type { HardlineClass } from "@nouride/shared";
 
 /**
  * `nouride policy` — what always asks, at which approval level, and whether a given command would.
@@ -13,9 +14,10 @@ import type { Client } from "@nouride/cli-kit";
  * safe way to ask "what would happen if…" about `rm -rf`.
  */
 export async function policy(_client: Client, args: string[]): Promise<void> {
-  const { BALANCED_ASKS, classifyHardline, classifyOwnState, credentialPath, decideExec, HARDLINE_SUMMARY, HARDLINE_EXEMPTIONS } = await import("@nouride/policy");
-  const asksAt = (cls: string) => ({ careful: true, balanced: BALANCED_ASKS.has(cls as never), trusted: false });
-  const levels = (cls: string) => (BALANCED_ASKS.has(cls as never) ? "careful and balanced" : "careful");
+  const { classifyHardline, classifyOwnState, credentialPath, decideExec, HARDLINE_SUMMARY, HARDLINE_EXEMPTIONS, skipsApproval } = await import("@nouride/policy");
+  // By the function that decides, so what is printed is what is asked: a few classes ask at `trusted` too.
+  const asksAt = (cls: HardlineClass) => ({ careful: !skipsApproval("careful", cls), balanced: !skipsApproval("balanced", cls), trusted: !skipsApproval("trusted", cls) });
+  const levels = (cls: HardlineClass) => (asksAt(cls).trusted ? "every level, trusted too" : asksAt(cls).balanced ? "careful and balanced" : "careful");
 
   if (args[0] === "check") {
     // After `--` when one is given, so the command's own flags are its own: `policy check -- ls --help`.
@@ -30,9 +32,9 @@ export async function policy(_client: Client, args: string[]): Promise<void> {
       // balanced there too. Said, since this command reads no daemon and cannot tell which this install is.
       const shared = verdict.recursive ? "shared-delete" : null;
       emit({ command: argv, class: verdict.class, reason: verdict.reason, asks: asksAt(verdict.class), ...(shared ? { withoutOwnUsers: { class: shared, asks: asksAt(shared) } } : {}) });
-      say(`${YELLOW}●${RESET} ${BOLD}${verdict.class}${RESET}: asks every time under ${levels(verdict.class)}, never grantable`);
+      say(`${YELLOW}●${RESET} ${BOLD}${verdict.class}${RESET}: asks every time at ${levels(verdict.class)}, never grantable`);
       say(`  ${DIM}${verdict.reason}${RESET}`);
-      if (shared) say(`  ${DIM}where agents run as the daemon's user it is ${shared}, asked under ${levels(shared)}${RESET}`);
+      if (shared) say(`  ${DIM}where agents run as the daemon's user it is ${shared}, asked at ${levels(shared)}${RESET}`);
       return;
     }
 
@@ -41,7 +43,7 @@ export async function policy(_client: Client, args: string[]): Promise<void> {
     const own = classifyOwnState(argv);
     if (own) {
       emit({ command: argv, class: own.class, reason: own.reason, asks: asksAt(own.class), onlyWithoutOwnUsers: true });
-      say(`${YELLOW}●${RESET} ${BOLD}${own.class}${RESET}: asks every time under ${levels(own.class)}, where agents run as the daemon's user`);
+      say(`${YELLOW}●${RESET} ${BOLD}${own.class}${RESET}: asks every time at ${levels(own.class)}, where agents run as the daemon's user`);
       say(`  ${DIM}${own.reason}; where each agent runs as its own user, the file's permissions refuse it instead${RESET}`);
       return;
     }
@@ -65,7 +67,7 @@ export async function policy(_client: Client, args: string[]): Promise<void> {
 
   emit({ alwaysAsks: HARDLINE_SUMMARY.map((entry) => ({ ...entry, asks: asksAt(entry.class) })), neverOnTheList: HARDLINE_EXEMPTIONS });
 
-  say(`${BOLD}The fixed list${RESET} ${DIM}(asked every time and never remembered; trusted asks none of it)${RESET}`);
+  say(`${BOLD}The fixed list${RESET} ${DIM}(asked every time and never remembered, at the levels each one says)${RESET}`);
   say();
   for (const entry of HARDLINE_SUMMARY) {
     say(`${YELLOW}●${RESET} ${BOLD}${entry.class}${RESET}  ${DIM}${entry.what} (${levels(entry.class)})${RESET}`);

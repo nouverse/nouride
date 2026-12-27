@@ -1,0 +1,66 @@
+---
+/**
+ * The sign the cat holds up over its head: that it can be clicked. When, and how often, is `companion/signs.mjs`'s; it
+ * is up while something round it is `is-signing`, and for as long as the cat at home is pointed at.
+ */
+
+import { catCopy } from '../i18n/cat.mjs';
+
+interface Props {
+  locale?: string;
+}
+
+const t = catCopy(Astro.props.locale);
+---
+
+<span class="cat-sign" data-pagefind-ignore>{t.sign}</span>
+
+<style>
+  .cat-sign {
+    position: absolute;
+    left: 50%;
+    bottom: 94%;
+    padding: 0.25rem 0.7rem;
+    border: 2px solid var(--nr-on-fill);
+    border-radius: 0.7rem;
+    background: var(--nr-fill-amber);
+    color: var(--nr-on-fill);
+    font-family: var(--nr-font-display);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, 0.9rem) scale(0.7);
+    transform-origin: 50% 100%;
+    transition: opacity 160ms ease, transform 260ms cubic-bezier(0.3, 1.5, 0.5, 1), visibility 0s 260ms;
+  }
+  /* The stick it is on, down to the cat's paw. */
+  .cat-sign::after {
+    content: '';
+    position: absolute;
+    left: calc(50% - 2px);
+    top: 100%;
+    width: 4px;
+    height: 0.7rem;
+    border-radius: 0 0 2px 2px;
+    background: var(--nr-on-fill);
+  }
+  :global(.is-signing) .cat-sign {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, -0.45rem) rotate(-3deg);
+    transition-delay: 0s;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :global(.is-road .mate-hit:hover) ~ .cat-sign,
+    :global(.docs-cat:hover) .cat-sign {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, -0.45rem) rotate(-3deg);
+      transition-delay: 0s;
+    }
+  }
+</style>

@@ -97,6 +97,11 @@ export interface McpLoginView {
 
 export interface McpServerInput {
   name: string;
+  /**
+   * One being added, not the one of that name changed: refused where the name is taken. Saved over it, the new one would
+   * be handed the keys kept for the one that was there.
+   */
+  adding?: boolean;
   transport: string;
   command?: string;
   args?: string[];

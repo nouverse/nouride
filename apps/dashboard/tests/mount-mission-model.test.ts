@@ -48,7 +48,7 @@ test("on a model: a name typed is sent for this mission, and nothing offers a wa
     record.restore();
     seen.sent = record.posts;
   });
-  expect(seen.line).toBe(`Works on strong-model, ${String(shown.mission.agentId)}'s stronger model. A stronger model costs more.`);
+  expect(seen.line).toBe(`Works on strong-model, Nouva's stronger model. A stronger model costs more.`);
   expect(seen.back).toBe(false);
   expect(seen.sent).toEqual([{ path: "/missions/msn_1/model", body: { model: "picked-model" } }]);
 });
@@ -115,7 +115,8 @@ test("an ended mission offers no pick, and a phone opens it as a sheet", async (
   dom.happyDOM.setViewport({ width: 390, height: 844 });
   answer({ "/missions/msn_1": detail({ worksOn: { model: "strong-model", stronger: true } }), "/chat/choices": MODEL_CHOICES, "/chat/models": ok({ models: [] }) });
   let sheet = false;
-  await renderPage("/missions/msn_1", async (host) => {
+  // On a phone its model is in Details: the page's head has room for its name and what can be said to it.
+  await renderPage("/missions/msn_1?tab=details", async (host) => {
     await opened(host);
     sheet = panel()?.hasAttribute("data-sheet") === true;
   });

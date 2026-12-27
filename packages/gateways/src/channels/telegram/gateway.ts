@@ -16,7 +16,9 @@ import {
   type AttachmentStream,
   type GatewayResilienceConfig,
   type MessageButton,
+  type MessageLink,
   type OutboundMessage,
+  type ProfileChange,
 } from "@nouride/shared";
 import { openDownload } from "../../commons/download.ts";
 import { Pacer, type Rate } from "../../commons/pace.ts";
@@ -25,8 +27,9 @@ import { chunkRendered, sendsText, withLinkLines } from "../../commons/text.ts";
 import { parseMarkdown, toPlainText } from "../../commons/markdown.ts";
 import { toTelegramHtml } from "./html.ts";
 import { sendTelegramAlbum, telegramAlbumRun } from "./album.ts";
-import { foldChatId, telegramEdit, telegramEnvelope, telegramRoomTitle, topicNameOf } from "./envelope.ts";
+import { foldChatId, telegramEdit, telegramEnvelope, telegramRoomTitle, topicNameOf, TopicNames } from "./envelope.ts";
 import { inlineKeyboard, NO_BUTTONS, refusedLinkButton, telegramPress } from "./presses.ts";
+import { readTelegramProfile, writeTelegramProfile } from "./profile.ts";
 import { CutPause, sayingWhyItWaits, untilStarted } from "./waits.ts";
 
 /** Telegram rejects anything longer; we split rather than let the send fail. */
@@ -228,7 +231,7 @@ export class TelegramGateway extends BaseGateway {
         await ctx
           .answerCallbackQuery(answer.notice ? { text: answer.notice.slice(0, MAX_PRESS_NOTICE_CHARS) } : undefined)
           .catch((err: unknown) => this.log.debug("could not answer a press", { error: String(err) }));
-        if (press && answer.settled) await this.settleButtons(press.chatId, press.messageId, answer.settled);
+        if (press && answer.settled) await this.settleButtons(press.chatId, press.messageId, answer.settled, [], answer.links);
       }),
     );
 
@@ -390,19 +393,21 @@ export class TelegramGateway extends BaseGateway {
 
   /**
    * A message we sent with buttons, settled: rewritten — rendered as `deliver` renders, plain when Telegram refuses
-   * the formatting — and given an empty keyboard, so its buttons go, or `keep` for a question still open: an edit
-   * without a keyboard takes it away. `false` when Telegram would not have it.
+   * the formatting — and given an empty keyboard, so its buttons go, or `keep` for a question still open and `links` for
+   * what it goes on opening: an edit without a keyboard takes it away. `false` when Telegram would not have it.
    */
-  override async settleButtons(rawChatId: string, messageId: string, text: string, keep: readonly MessageButton[] = []): Promise<boolean> {
+  override async settleButtons(rawChatId: string, messageId: string, text: string, keep: readonly MessageButton[] = [], links: readonly MessageLink[] = []): Promise<boolean> {
     const bot = this.bot;
     if (!bot) return false;
     const { chatId } = splitChatId(rawChatId);
     const nodes = parseMarkdown(text.slice(0, MAX_MESSAGE_CHARS));
-    const options = { reply_markup: keep.length > 0 ? inlineKeyboard(keep) : NO_BUTTONS, link_preview_options: { is_disabled: true } };
+    const options = { reply_markup: keep.length + links.length > 0 ? inlineKeyboard(keep, false, links) : NO_BUTTONS, link_preview_options: { is_disabled: true } };
     try {
       await bot.api.editMessageText(chatId, Number(messageId), toTelegramHtml(nodes), { ...options, parse_mode: "HTML" });
       return true;
     } catch (err) {
+      // A link it will not draw as a button is refused with the whole edit: the links go as lines, as `deliver` sends them.
+      if (links.length > 0 && err instanceof GrammyError && refusedLinkButton(err.description)) return await this.settleButtons(rawChatId, messageId, withLinkLines(text, links), keep);
       this.log.debug("a settled message's formatting was refused; rewriting it plain", { error: String(err) });
     }
     try {
@@ -643,6 +648,10 @@ export class TelegramGateway extends BaseGateway {
     return { synced: commands.length };
   }
 
+  /** The bot's name, short description and picture (`profile.ts`). */
+  readProfile = async () => await readTelegramProfile(this.requireBot());
+  writeProfile = async (change: ProfileChange) => await writeTelegramProfile(this.requireBot(), change);
+
   private requireBot(): Bot {
     if (!this.bot) throw new GatewayError(this.id, "not connected");
     return this.bot;
@@ -665,18 +674,6 @@ export function replyParameters(
   // there is no Telegram message behind it on this bot — and `Number("msg_…")` is not a message.
   if (!/^\d+$/.test(replyTo)) return undefined;
   return { message_id: Number(replyTo), allow_sending_without_reply: true };
-}
-
-/** Forum topics' names, bounded: cleared past the cap, and a topic is named again by its next message. */
-class TopicNames {
-  private readonly names = new Map<string, string>();
-  remember(chatId: string, name: string): void {
-    if (this.names.size >= 1_000) this.names.clear();
-    this.names.set(chatId, name);
-  }
-  get(chatId: string): string | undefined {
-    return this.names.get(chatId);
-  }
 }
 
 /** `-100123:45` → chat -100123, topic 45. */

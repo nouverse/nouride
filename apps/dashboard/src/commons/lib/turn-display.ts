@@ -20,11 +20,29 @@ import type { AskAnswer, ChatTurn, LiveTurn, TurnCause, TurnStep } from "@nourid
 export interface Display {
   /** Drawn as finished exchanges, oldest first. */
   history: ChatTurn[];
-  /** Drawn with the live step feed, or null. */
-  live: LiveTurn | null;
+  /** Drawn with the live step feed: the newest turn where it is, and before it the one it took over from. */
+  live: LiveTurn[];
 }
 
-export function splitForDisplay(recorded: ChatTurn[], live: LiveTurn | null, revealing: string | null = null): Display {
+/** What a conversation with one agent is followed by: its newest turn, and the one followed before that one took over. */
+export interface Followed {
+  now: LiveTurn | null;
+  before?: HeldTurn;
+}
+
+/**
+ * What is followed after one more read. A turn followed already is extended, never replaced: a read carries the steps
+ * since the last. With another turn there, the one followed until now is kept beside it, without the message this one
+ * asks: sent into it and never read, it is off that turn's record, and drawn in both it reads as sent twice.
+ */
+export function follow(was: Followed, turn: LiveTurn | null, at: number): Followed {
+  if (!turn || !was.now) return { now: turn };
+  if (was.now.id === turn.id) return { ...was, now: { ...turn, steps: [...was.now.steps, ...turn.steps] } };
+  const steps = turn.messageId ? was.now.steps.filter((step) => step.messageId !== turn.messageId) : was.now.steps;
+  return { now: turn, before: { turn: { ...was.now, steps }, leftAt: at } };
+}
+
+export function splitForDisplay(recorded: ChatTurn[], { now: live, before }: Followed, revealing: string | null = null, readAt = 0): Display {
   /**
    * Live if it is still working, or if the history has not caught up with it yet, or if its answer is still being
    * shown (`revealing`, the turn `LiveTurnView` says it has not finished writing out).
@@ -39,16 +57,23 @@ export function splitForDisplay(recorded: ChatTurn[], live: LiveTurn | null, rev
       ? live
       : null;
 
+  /**
+   * And the turn before it, until the history has it: a message that waited begins its own turn the moment one ends,
+   * and the exchange just answered was off the page until the history was read again, then moved in anew. As it was
+   * last seen, and no longer than a read made since: one that does not have it is not waited for again.
+   */
+  const left = before && readAt <= before.leftAt && !recorded.some((turn) => turn.id === before.turn.id) ? [before.turn] : [];
+
   return {
     // Everything the daemon has finished, except the one thing being drawn live. `running` is filtered
     // too, defensively: the daemon already withholds those, and a running turn drawn as a finished one
     // is the frozen `… 0 steps` bubble this whole rewrite started with.
     history: recorded.filter((turn) => turn.status !== "running" && turn.id !== shown?.id),
-    live: shown,
+    live: [...left, ...(shown ? [shown] : [])],
   };
 }
 
-/** A room's turn that left the list of turns at work: as it was last seen there, and when it was found gone. */
+/** A turn that is no longer the one followed, or left a room's list of turns at work: as it was last seen, and when it was found gone. */
 export interface HeldTurn {
   turn: LiveTurn;
   leftAt: number;
@@ -99,6 +124,22 @@ export function answerHeading(status: AskAnswer["status"], update = false): { be
   }
 }
 
+/** How a mission stood when its agent said its own word on it (`MISSION_WORD` in the engine). */
+const MISSION_STANDS: Record<NonNullable<TurnCause["outcome"]>, string> = {
+  finished: "a mission finished",
+  failed: "a mission failed",
+  stopped: "a mission was stopped",
+  waiting: "a mission needs you",
+  interrupted: "a mission was interrupted",
+};
+
+/**
+ * Whether a turn takes another up: one a restart, its provider, its plan's limit, its own clock or its coding CLI's end
+ * cut off, by itself or because its person said Continue. What it was told, under the heading, says which. One an
+ * approval answered late takes up has words and a mark of its own, asked for first.
+ */
+export const pickedUp = (cause: TurnCause | undefined): boolean => cause?.via.endsWith(" resumed") === true;
+
 /**
  * The heading of a turn the daemon started, from why it did (`ChatTurn.cause`). It matched the wake-up message's
  * wording before — a rewording in the engine changed what the chat said had happened to a job, with every test green.
@@ -135,6 +176,7 @@ export function systemHeading(cause: TurnCause | undefined): string {
         return `${what} was interrupted`;
     }
   }
+  if (cause?.via === "mission word") return MISSION_STANDS[cause.outcome ?? "finished"];
   if (cause?.via === "job quiet") return "a background job is still running";
   if (cause?.via === "ask update") return cause.asked ? `an update from ${cause.asked}` : "an update from an agent it asked";
   if (cause?.via === "cli own words") return "its coding CLI went on by itself";
@@ -146,6 +188,8 @@ export function systemHeading(cause: TurnCause | undefined): string {
   if (cause?.via === "shown answer") return cause.asked ? `a question from ${cause.asked}` : "a question from another agent";
   // What it sent here with `send` from another chat: nobody asked in this one.
   if (cause?.via === "sent message") return "sent from another chat";
+  if (cause?.via === "approval resumed") return "an approval was answered";
+  if (pickedUp(cause)) return "it picked up work that was cut off";
   return "Nouride started this turn";
 }
 

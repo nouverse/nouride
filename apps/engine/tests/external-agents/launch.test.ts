@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUILT_IN_CLIS, type CliRow } from "@nouride/acp";
+import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { accountLaunch, launchFor, prepareScript, profileDirOf } from "@/modules/external-agents/launch.ts";
 
 const dirs: string[] = [];
@@ -86,6 +87,15 @@ describe("the launch", () => {
     expect(launchFor({ row: row("antigravity"), profile: "default", privateDir: temp(), secrets: {} }).env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("true");
     expect(accountLaunch(row("antigravity"), temp(), ["acp", "--login"]).env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("true");
   });
+});
+
+test("Codex's command tool waits longer than a person is given to answer, so a late yes is never told as still waiting", () => {
+  const handed = launchFor({ row: row("codex"), profile: "default", privateDir: temp(), secrets: {} }).env.CODEX_CONFIG;
+  expect(handed).toBeString();
+  // Its own is thirty seconds. Not by the hour either: a command that never ends is said to be running in the end.
+  const waits = JSON.parse(handed!).features.code_mode.default_exec_yield_time_ms;
+  expect(waits).toBeGreaterThan(DEFAULT_CONFIG.security.approvalTimeoutMs);
+  expect(waits).toBeLessThan(2 * DEFAULT_CONFIG.security.approvalTimeoutMs);
 });
 
 /**

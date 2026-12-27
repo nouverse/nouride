@@ -40,11 +40,21 @@ export function sessionIdFor(key: {
  * answering `ask_agent`, or (0.8.17) a side question answering `/btw`. The marker is what lets anything
  * downstream find the conversation it belongs to — see `rootSessionOf`.
  */
-export type ChildSessionKind = "sub" | "peer" | "btw";
+export type ChildSessionKind = "btw" | "peer" | "sub";
 
 /** The scratch session id for a child turn. Never persisted; see `pipeline/subagent.ts`. */
 export function childSessionId(parent: string, kind: ChildSessionKind): string {
   return `${parent}:${kind}:${newId(kind)}`;
+}
+
+/**
+ * Between which two ids a conversation's child turns are, for a range an index reads: from the first marker to past the
+ * last, and never all of `<id>:…`. A thread's conversation is no child of its chat's, though its id goes on from it (a
+ * Telegram topic, `-100123:45`), and it has child turns of its own.
+ */
+export function childSessionsOf(parent: string): [string, string] {
+  // `;` is the character after `:`.
+  return [`${parent}:btw:`, `${parent}:sub;`];
 }
 
 /**

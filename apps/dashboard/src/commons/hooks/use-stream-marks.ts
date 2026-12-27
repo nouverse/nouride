@@ -12,11 +12,15 @@ import { newBelow, nextReadMark, openingOf, type Opening, type ReadMark } from "
 import { useSeen } from "@/commons/hooks/use-seen";
 
 /**
- * `loaded`: the conversation's entries are in, so what is there now is what was there when it was opened.
+ * `loaded`: the conversation has been read since it was opened, so what is there now is what was there then. What the page
+ * kept of it from the last time is not that: taken for it, everything an agent had said while the reader was in another
+ * chat came in as if they had been there, and no line said that it was new.
  *
- * `readAs`: the row of the Chats list this conversation is, where it is shown somewhere else (a page's chat, the
- * floating chat). Read there to its end, it is read: the row is marked as the list marks one it has open. Without it
- * an answer read in a page's chat stood under "1 new message" once the reader went back to the conversation.
+ * `readAs`: the row of the Chats list this conversation is. Read here to its end, it is read: the row is marked, as the
+ * list marks one it has open. Without it an answer read in a page's chat, or in the floating one, stood under "1 new
+ * message" once the reader went back to the conversation. On the Chats page too, where the list marks its open row only
+ * as often as it is asked again, a few seconds apart: opened again within them, the page drew the line over the message
+ * just sent. There it is given with `lastSeen`, once the list has said that: marked before, there is nothing left to say.
  */
 export function useStreamMarks(entries: readonly Marked[], lastSeen: number | undefined, reader: { away: boolean; scope: string; loaded: boolean; readAs?: string | undefined }) {
   const said = entries.map((entry) => ({ fromAgent: entry.fromAgent, at: entry.saidAt, began: entry.at }));

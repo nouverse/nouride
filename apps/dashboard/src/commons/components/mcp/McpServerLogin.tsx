@@ -11,6 +11,7 @@ import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { KeyRound, LogIn, LogOut } from "lucide-react";
 import { api, ApiError } from "@/commons/lib/api";
+import { openTabAhead, type TabAhead } from "@/commons/lib/open-in-tab";
 import type { McpLoginScope, McpServer } from "@nouride/wire";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useConfirm } from "@/commons/components/ui/confirm";
@@ -63,20 +64,14 @@ export function McpServerLogin({
   const { ask, dialog } = useConfirm();
 
   const connect = useShownMutation({
-    mutationFn: async () => {
-      // Opened in the click, before the request: a tab opened after an await is a popup the browser blocks.
-      const tab = window.open("", "_blank");
+    mutationFn: async (tab: TabAhead) => {
       try {
         const client = clientId.trim() ? { clientId: clientId.trim(), ...(clientSecret.trim() ? { clientSecret: clientSecret.trim() } : {}) } : undefined;
         const { url } = await api.startMcpLogin(scope, server.name, client);
-        if (tab) {
-          // The login page must not reach back into this one.
-          tab.opener = null;
-          tab.location.href = url;
-        }
+        tab.go(url);
         setStarted(url);
       } catch (err) {
-        tab?.close();
+        tab.close();
         throw err;
       }
     },
@@ -101,7 +96,7 @@ export function McpServerLogin({
         <p className={waiting ? "text-warning text-sm font-medium" : "text-base-content/75 text-sm"}>{line}</p>
         <div className="flex items-center gap-2">
           {admin && waiting && (
-            <button type="button" className="btn btn-primary btn-xs rounded-lg gap-1.5" disabled={connect.isPending} onClick={() => connect.mutate()}>
+            <button type="button" className="btn btn-primary btn-xs rounded-lg gap-1.5" disabled={connect.isPending} onClick={() => connect.mutate(openTabAhead())}>
               <LogIn size={14} /> Connect
             </button>
           )}

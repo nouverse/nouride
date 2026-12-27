@@ -44,8 +44,8 @@ much a model can read or write, and, when the dashboard's update badge or `nouri
 public release list on GitHub. Those last two requests send nothing about your install or your models. The
 list of models is fetched whole, and
 [`NOURIDE_MODEL_CATALOG_URL`](/en/docs/reference/environment/) set empty turns it off. Opening **System**, then
-**License**, asks Nouverse whether there is a Pro for this kind of machine, and a Pro with a license asks it for
-updates: [what Nouverse is told](/en/docs/deployment/pro/#what-nouverse-is-told).
+**License**, asks Nouverse what Pro brings and costs and whether there is one for this kind of machine, and a Pro with a
+license asks it for updates: [what Nouverse is told](/en/docs/deployment/pro/#what-nouverse-is-told).
 
 **Is there a paid version?**
 Yes. Nouride Pro adds an account for each person who shares one Nouride, each with chats and automations of
@@ -56,7 +56,8 @@ The source is public under the Functional Source License 1.1 (`FSL-1.1-ALv2`), w
 Nouride for anything but a competing product, at home, at work and for your clients, change it and share your changes.
 Offering Nouride, or something that does what it does, to others as a commercial product or service needs a licence from
 Nouverse Technologies. Each version becomes open source, Apache 2.0, two years after it is released. The WhatsApp bridge
-and the built-in skills and agent templates are MIT, so you can change the agents and skills you run. The source is at [github.com/nouverse/nouride](https://github.com/nouverse/nouride).
+and the built-in skills and agent templates are MIT, so you can change the agents and skills you run. The source is at
+[github.com/nouverse/nouride](https://github.com/nouverse/nouride). [The whole license →](/en/docs/reference/license/)
 
 ## Setting up
 
@@ -207,9 +208,10 @@ at boot. A container is updated by pulling the image. From 0.7.x: see [Upgrading
 **What happens to a reply in progress when the daemon restarts?**
 Nothing is lost. Every step of a turn is saved as it happens, so after the restart the agent says
 what it finished and what was cut off, and carries on by itself if the daemon was back within 15
-minutes; after longer, it carries on when you say "continue". A message sent while the daemon was
-down is answered once it is back, if it is under 15 minutes old; an older one gets a short note
-instead.
+minutes; after longer, it carries on when you say "continue". So it does where it was cut off in a
+command it asks about before running, such as a delete (0.8.73): check first what that did. A message
+sent while the daemon was down is answered once it is back, if it is under 15 minutes old; an older
+one gets a short note instead.
 
 **`nouride status` says there is no daemon, but it is running.**
 The CLI uses the install in your working directory when there is one, and the one beside the binary

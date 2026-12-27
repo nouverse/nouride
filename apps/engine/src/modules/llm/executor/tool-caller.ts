@@ -33,7 +33,7 @@ import { sendsShortenedArgument } from "@/modules/llm/context.ts";
 import { scratchpadFor } from "@nouride/persona";
 import { countFileLines, folderContext } from "./workspace-view.ts";
 import { arrivedEmpty, malformedArguments, withCutNote } from "./cut-off.ts";
-import { STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
+import { notBegun, STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
 import { installStepsFor } from "./install-steps.ts";
 import { OutputLine, PrintedLines } from "@/commons/output-line.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
@@ -60,8 +60,9 @@ const APPROVAL_REPLY_RESERVE_MS = 45_000;
  */
 function approvalWait(req: TurnRequest, parked: boolean, cap: number | undefined): number | undefined {
   if (parked) return 0;
-  const untilDeadline = req.deadlineAt ? req.deadlineAt - Date.now() - APPROVAL_REPLY_RESERVE_MS : undefined;
-  return cap === undefined ? untilDeadline : Math.min(untilDeadline ?? cap, cap);
+  const ends = Math.min(req.clock?.deadlineAt ?? Infinity, req.deadlineAt ?? Infinity);
+  const wait = Math.min(ends - Date.now() - APPROVAL_REPLY_RESERVE_MS, cap ?? Infinity);
+  return wait === Infinity ? undefined : wait;
 }
 
 /** A call a coding CLI made over MCP, as `ToolCaller.run` is handed it. */
@@ -219,6 +220,10 @@ export class ToolCaller {
      */
     from?: LentCall,
   ): Promise<ToolResult> {
+    this.lastApprovalWaitMs = 0;
+    this.lastToolNotApproved = false;
+    this.lastAutoApproved = false;
+    if (req.signal?.aborted) return notBegun();
     const seen: CallRan = {};
     const ran = await this.attempt(req, call, maxResultTokens, cutAt, from, seen);
     // A coding CLI is lent the tools by their own names; a model of ours is sent some of them as one entry.
@@ -237,9 +242,6 @@ export class ToolCaller {
     from?: LentCall,
     seen: CallRan = {},
   ): Promise<ToolResult> {
-    this.lastApprovalWaitMs = 0;
-    this.lastToolNotApproved = false;
-    this.lastAutoApproved = false;
     const { toolset, agent } = req;
     // The entry several tools are sent as (`tools/fold.ts`): its call is the call of the tool it names, and asked
     // with an action alone it answers with what that action takes. Here too, for a caller that did not unfold it.
@@ -278,7 +280,7 @@ export class ToolCaller {
       chatId: req.chatId,
       ...(req.turnId ? { turnId: req.turnId } : {}),
       callId: call.id,
-      ...(req.deadlineAt === undefined ? {} : { deadlineAt: req.deadlineAt }),
+      ...(req.clock ? { clock: req.clock } : {}), ...(req.deadlineAt === undefined ? {} : { deadlineAt: req.deadlineAt }),
       gateway: req.gateway,
       gatewayId: req.gatewayId,
       senderId: req.senderId,
@@ -293,7 +295,7 @@ export class ToolCaller {
       // Derived from the private directory rather than passed alongside it, so the path `exec` sets
       // as `TMPDIR` and the path the prompt names cannot drift apart.
       ...(req.privateDir ? { privateDir: req.privateDir, scratchpadDir: scratchpadFor(req.privateDir) } : {}),
-      installSteps: installStepsFor(this.deps, agent.config.id, req.privateDir),
+      ...byLevel(this.deps, agent.config.id, req.privateDir),
       // Not for an agent open to everyone: nothing of its conversations is written to a file (`keepsNothing`).
       ...(this.deps.spill && !keepsNothing(agent) ? keptFor(this.deps.spill, { agentId: agent.config.id, sessionId: req.sessionId, callId: call.id }) : {}),
       ...(this.deps.spill ? { resultChars: resultCharsFor(maxResultTokens) } : {}),
@@ -582,6 +584,12 @@ function jobGrantFor(req: TurnRequest, decision: GateDecision, out: SendsOut | n
  */
 function keptFor(spill: NonNullable<ExecutorDeps["spill"]>, scope: { agentId: string; sessionId: string; callId: string }): Pick<ToolContext, "spoolPath" | "keepPicture"> {
   return { spoolPath: spill.pathFor(scope), keepPicture: (bytes, extension) => spill.keepPicture(scope, bytes, extension) };
+}
+
+/** What a tool is told of the approval level the turn runs at: how this agent installs a program, and whether a question of a class goes to a person. */
+function byLevel(deps: ExecutorDeps, agentId: string, privateDir: string | undefined): Pick<ToolContext, "installSteps" | "asks"> {
+  const level = () => deps.approvalLevel?.() ?? "careful";
+  return { installSteps: installStepsFor(deps, agentId, privateDir), asks: (hardlineClass) => !skipsApproval(level(), hardlineClass) };
 }
 
 /** The outside content a call is handed (`ToolContext.untrustedRead`): absent while there is none. */

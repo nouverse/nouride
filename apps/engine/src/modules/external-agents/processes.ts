@@ -27,9 +27,9 @@ const log = createLogger("external-agents");
 const IDLE_MS = 5 * 60_000;
 
 /**
- * How long what a CLI said by itself keeps its process for the turn its chat was woken for: longer than the turn that one
- * may wait behind. One that has not come by then may never (its chat's connection was removed, the turn was refused),
- * and the conversation has the words in its next prompt.
+ * How long what a CLI said by itself keeps its process for the turn its chat was woken for. One that has not come by then
+ * may never (its chat's connection was removed, the turn was refused), or waits behind a turn that works on for longer.
+ * Nothing is lost: the words are kept without the process, and the next turn there is told them, the woken one too.
  */
 const WOKEN_TURN_MS = 60 * 60_000;
 

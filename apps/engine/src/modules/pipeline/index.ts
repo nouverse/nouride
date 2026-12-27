@@ -128,8 +128,9 @@ export class Pipeline {
     this.modelOverrides = new ModelOverrides(deps.sessions);
     this.secrets = deps.heldSecrets ? new ChatSecrets(deps.heldSecrets) : undefined;
     this.voice = new Voice(deps);
+    deps.notifier?.postBy?.((gateway, chatId, send) => this.voice.postLine(gateway, chatId, send));
     this.admission = new Admission(deps, (envelope) =>
-      this.voice.replyAuthor(envelope, deps.config.gateways.find((gateway) => gateway.id === envelope.gatewayId)?.agent),
+      this.voice.replyAuthors(envelope, deps.config.gateways.find((gateway) => gateway.id === envelope.gatewayId)?.agent),
     );
     this.rooms = new RoomMemory(deps, this.voice);
     this.attachments = new AttachmentIntake(deps);
@@ -137,7 +138,7 @@ export class Pipeline {
     this.sideQuestions = new SideQuestions(this.turnContext);
     this.control = new TurnControl({ deps, turnContext: this.turnContext, voice: this.voice, modelOverrides: this.modelOverrides });
     const end = (conversation: EndingConversation, mode: EndMode) => this.control.endConversation(conversation, mode);
-    this.lifecycle = new SessionLifecycle(deps, end);
+    this.lifecycle = new SessionLifecycle(deps, end, (key, holds) => this.turnContext.rebase(key, holds));
 
     this.hooks = slashCommands({
       deps,
@@ -152,8 +153,9 @@ export class Pipeline {
       restart: () => this.restart,
       deliver: (back) => this.deliver(back),
       mentionTags: (platform) => this.voice.agentMentionTokens(platform),
-      // The router is made after the commands: asked when `/mention` is typed, not now.
+      // The router is made after the commands: asked when `/mention` is typed, not now. So are the tools' ports.
       untaggedAnswerer: (room) => this.inbound.untaggedAnswerer(room),
+      filesWith: (agentId, envelope) => this.toolPorts.filesWith(agentId, envelope),
     });
 
     this.turns = new TurnRunner(
@@ -178,6 +180,8 @@ export class Pipeline {
       admission: this.admission,
       voice: this.voice,
       inbox: () => this.inbox,
+      outdated: (envelope) => this.wakes.outdated(envelope),
+      asOfNow: (envelope) => this.wakes.asOfNow(envelope),
     });
 
     this.wakes = new WakeUps({
@@ -191,8 +195,9 @@ export class Pipeline {
     this.turnContext.takeAnswers = (at) => this.wakes.takeAnswers(at);
     this.turnContext.askUpdate = (update) => this.wakes.wakeForAskUpdate(update);
     this.turnContext.leftSignIn = (chat) => this.wakes.wakeForSignIn(chat);
-    this.batcher = new Batcher((envelope) => void this.queue.push(envelope));
-    this.turnContext.requeue = (envelope) => void this.queue.push(envelope);
+    this.batcher = new Batcher((envelope) => void this.queue.push(envelope), this.hooks);
+    this.turnContext.requeue = (envelope, after) => void this.queue.push(envelope, after);
+    this.turnContext.queued = (match) => this.queue.find(match);
     // What an asleep agent was sent waits for it to wake, then goes back in, in order (0.8.0).
     this.turnContext.asleep.requeue = (envelope) => void this.queue.push(envelope);
     deps.registry.onWoke?.((agentId) => {
@@ -201,6 +206,7 @@ export class Pipeline {
     });
     this.turnContext.borrowSlot = () => this.queue.borrow();
     this.turnContext.resumeLater = (turn) => this.resumeLater(turn);
+    this.turnContext.carryOn = (turn, goes) => this.wakes.carryOn(turn, goes);
     this.inbox = new InboxDesk(deps, this.batcher, (envelope) => this.turnContext.holds(envelope));
     this.turnContext.settleMessage = (envelope) => this.inbox.settleWithTurn(envelope);
     // A delegate in the background that has run long, said to the agent it reports to — the road a quiet job's notice takes.
@@ -213,6 +219,7 @@ export class Pipeline {
       (envelope) => this.queue.push(envelope),
       (agent, key) => this.lifecycle.rollOverIfStale(agent, key),
       (work) => this.queue.runOutside(work),
+      (match) => this.queue.find(match) !== undefined || this.turnContext.keeps(match),
     );
 
     // An agent's reply that @mentions another agent sharing the same bot will never be delivered by
@@ -450,6 +457,7 @@ export class Pipeline {
   queueTurn(...args: Parameters<WakeUps["queueTurn"]>) { return this.wakes.queueTurn(...args); }
   wakeForOwnWords(...args: Parameters<WakeUps["wakeForOwnWords"]>) { return this.wakes.wakeForOwnWords(...args); }
   wakeForCliStopped(...args: Parameters<WakeUps["wakeForCliStopped"]>) { return this.wakes.wakeForCliStopped(...args); }
+  wakeForMission(...args: Parameters<WakeUps["wakeForMission"]>) { return this.wakes.wakeForMission(...args); }
   resumeAfterApproval(...args: Parameters<WakeUps["resumeAfterApproval"]>) { return this.wakes.resumeAfterApproval(...args); }
   resumeTurn(...args: Parameters<WakeUps["resumeTurn"]>) { return this.wakes.resumeTurn(...args); }
 
@@ -458,6 +466,7 @@ export class Pipeline {
     return scheduleProviderResume(
       turn,
       {
+        goingOn: this.turnContext.goingOn,
         resume: (taken) => this.wakes.resumeTurn(taken, taken.retryAt === undefined ? "provider" : "held"),
         movedOn: (taken, since) =>
           (taken.retryAt !== undefined && taken.senderId
@@ -476,9 +485,12 @@ export class Pipeline {
   cancelTurnsInChat(...args: Parameters<TurnControl["cancelTurnsInChat"]>) { return this.control.cancelTurnsInChat(...args); }
   steerInto(...args: Parameters<TurnControl["steerInto"]>) { return this.control.steerInto(...args); }
   steerReach(...args: Parameters<TurnControl["steerReach"]>) { return this.control.steerReach(...args); }
+  takesWordsFrom(...args: Parameters<TurnControl["takesWordsFrom"]>) { return this.control.takesWordsFrom(...args); }
   onToldRead(...args: Parameters<TurnControl["onToldRead"]>) { return this.control.onToldRead(...args); }
   stopBackgroundFor(...args: Parameters<TurnControl["stopBackgroundFor"]>) { return this.control.stopBackgroundFor(...args); }
   waitedIn(...args: Parameters<TurnControl["waitedIn"]>) { return this.control.waitedIn(...args); }
+  messagesWaiting(...args: Parameters<TurnControl["messagesWaiting"]>) { return this.control.messagesWaiting(...args); }
+  messagesFolded(...args: Parameters<InboxDesk["foldedIn"]>) { return this.inbox.foldedIn(...args); }
   /** A side question is being answered in this conversation now (`SideQuestions.answeringIn`). */
   asideIn(sessionId: string): boolean { return this.sideQuestions.answeringIn(sessionId); }
   findWaited(...args: Parameters<TurnControl["findWaited"]>) { return this.control.findWaited(...args); }
@@ -542,6 +554,7 @@ export class Pipeline {
   messageSender() { return this.toolPorts.messageSender(); }
   chatNotice() { return this.toolPorts.chatNotice(); }
   attachmentReader() { return this.toolPorts.attachmentReader(); }
+  picturesInHand(...args: Parameters<ToolPorts["picturesInHand"]>) { return this.toolPorts.picturesInHand(...args); }
   subagentRunner() { return this.toolPorts.subagentRunner(); }
   backgroundHelpers() { return this.toolPorts.backgroundHelpers(); }
   waitedHelpers() { return this.toolPorts.waitedHelpers(); }

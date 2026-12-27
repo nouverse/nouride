@@ -11,6 +11,12 @@ import type { Attachment, Gateway, GatewayEvent, GatewayName, GatewayStatus, Out
 
 export const MISSION_GATEWAY_ID = "web:mission";
 
+/**
+ * Where a mission made on the dashboard's Missions page, or at the command line, reports: a chat of that name, which
+ * nobody has open and no list shows. Its page is where it is followed.
+ */
+export const MISSIONS_PAGE_CHAT = "missions";
+
 /** Whether this conversation is a mission's — the one test every caller makes. */
 export function isMissionChat(at: { gatewayId: string }): boolean {
   return at.gatewayId === MISSION_GATEWAY_ID;

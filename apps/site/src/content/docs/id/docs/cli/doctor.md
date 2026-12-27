@@ -185,5 +185,6 @@ objek yang jumlahnya paling banyak. Yang disebut hanya jenis (`Function`, `strin
 jumlahnya, gak pernah isi sebuah objek. Perintah ini butuh daemon yang jalan dan token admin.
 
 `--snapshot` juga menulis snapshot heap ke `heap/` di folder data (hanya bisa dibaca user daemon) dan
-menampilkan path serta ukurannya. File itu berisi semua yang ada di memori, termasuk percakapan, jadi
-perlakukan sebagai pribadi. Buka di tab Memory pada developer tools browser Chromium.
+menampilkan path serta ukurannya. File itu berisi semua yang ada di memori, termasuk percakapan dan secret
+yang tersimpan, jadi perlakukan sebagai pribadi. Agent yang mau membuatnya menanyakan admin dulu (0.8.73). Buka
+di tab Memory pada developer tools browser Chromium.

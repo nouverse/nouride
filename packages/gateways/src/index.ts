@@ -31,6 +31,7 @@ export {
   type BridgeContext,
   type WhatsAppGatewayOptions,
 } from "./channels/whatsapp/gateway.ts";
+export { holdsMoreThanLogin, removeWhatsAppLogin } from "./channels/whatsapp/login-folder.ts";
 
 const log = createLogger("gateway.factory");
 

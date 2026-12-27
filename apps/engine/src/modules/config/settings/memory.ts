@@ -30,7 +30,7 @@ const log = createLogger("settings.memory");
  * be diagnosing what it printed them about. A `max` per scope, because the ceiling that makes sense
  * for a decision record does not for a scroll.
  */
-const RETENTION_SCOPES = {
+export const RETENTION_SCOPES = {
   log: {
     table: "retention",
     key: "log_days",

@@ -62,6 +62,7 @@ async function daemon(pack: string, options: { cli?: boolean | Record<string, st
         branchRefusal: async () => null,
         prepare: async () => {},
         check: async () => ({ passed: true, failed: null }),
+        review: async () => ({ pass: true, findings: "", tokens: 0 }),
       });
       if (options.cli) {
         service = new ExternalAgents({

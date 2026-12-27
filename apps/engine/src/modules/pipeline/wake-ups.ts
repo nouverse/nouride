@@ -8,15 +8,16 @@
  * dedup all apply without a second code path.
  */
 
-import { createLogger, newId, type ApprovalDecision, type ApprovalRequest, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, newId, type ApprovalDecision, type ApprovalRequest, type ChatType, type GatewayName, type MessageEnvelope } from "@nouride/shared";
 import { maskSecrets } from "@nouride/secrets";
 import type { JobCompletion, JobRecord } from "@/modules/jobs/jobs.store.ts";
-import type { TurnRecord } from "@/modules/turns/turns.store.ts";
+import type { GoesOn } from "./cut-short.ts";
+import type { ResumableTurn } from "./provider-resume.ts";
 import { JobWakes, type JobWakesDeps } from "./job-wakes.ts";
 import { cliStoppedEnvelope, ownWordsEnvelope } from "./own-words-wake.ts";
 import { groupPeopleEnvelope, type GroupPeopleChange } from "./group-people.ts";
 import { approvalResumeEnvelope } from "./approval-resume.ts";
-import { restartResumeEnvelope, type Cut, type ResumeWhy } from "./restart-resume.ts";
+import { restartResumeEnvelope, workOf, type Cut, type ResumeWhy } from "./restart-resume.ts";
 import { ASK_UPDATE, askUpdateMessage, type AskUpdate } from "./ask-update.ts";
 import { signInEnvelope } from "./sign-in-wake.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
@@ -26,10 +27,15 @@ const log = createLogger("pipeline");
 /** A chat an external agent's CLI spoke in, or had a command running in. */
 type CliChat = { agentId: string; gatewayId: string; chatId: string };
 
+/** What an agent is woken in a chat with, made once it is free there; null where there is nothing to say by then. */
+type Made = (chat: CliChat, gateway: GatewayName, chatType: ChatType) => MessageEnvelope | null;
+
 export class WakeUps {
   /** Wake-ups waiting for a turn to finish before they are pushed — the pipeline's `idle()` and `drain()` wait for them. */
   readonly pending = new Set<Promise<void>>();
   private readonly jobs: JobWakes;
+  /** What a turn taken up is told, made again from how the approvals it was cut off waiting on stand by then. */
+  private readonly told = new WeakMap<MessageEnvelope, () => string>();
 
   constructor(private readonly o: Omit<JobWakesDeps, "pending">) {
     this.jobs = new JobWakes({ ...o, pending: this.pending });
@@ -60,16 +66,34 @@ export class WakeUps {
     this.jobs.quiet(job, text);
   }
 
+  /** Whether what the daemon said is no longer so when its turn comes: nothing to say, and no turn for it. */
+  outdated(envelope: MessageEnvelope): boolean {
+    return this.jobs.outdated(envelope);
+  }
+
+  /**
+   * A turn taken up says how its approvals stand as it begins, not as it was queued. Messages that waited are answered
+   * first, and their turn may take the answer: told that the question was still open, the agent asked its person again
+   * for the call they had just refused.
+   */
+  asOfNow(envelope: MessageEnvelope): void {
+    const text = this.told.get(envelope);
+    if (text) envelope.text = text();
+  }
+
   /** A turn of a conversation that is not a chat's — a mission's (`modules/missions/`), into the same queue. */
   queueTurn(envelope: MessageEnvelope): boolean {
     return this.o.queue.push(envelope);
   }
 
   /** An external agent's CLI said something by itself, between turns: a turn in its chat reads it (`own-words-wake.ts`). */
-  wakeForOwnWords(chat: CliChat, made = ownWordsEnvelope): void {
+  wakeForOwnWords(chat: CliChat, made: Made = ownWordsEnvelope): void {
     const gateway = this.o.deps.gateways.get(chat.gatewayId);
     if (!gateway) return;
-    const push = () => void this.o.queue.push(made(chat, gateway.platform, this.o.chatTypes.of(chat.gatewayId, chat.chatId) ?? "dm"));
+    const push = () => {
+      const envelope = made(chat, gateway.platform, this.o.chatTypes.of(chat.gatewayId, chat.chatId) ?? "dm");
+      if (envelope) this.o.queue.push(envelope);
+    };
     const wake = this.o.turnContext.waitUntilFree(chat.agentId, chat.chatId, chat.gatewayId).then(push);
     this.pending.add(wake);
     void wake.then(() => this.pending.delete(wake));
@@ -103,6 +127,19 @@ export class WakeUps {
     const wake = this.o.turnContext.waitUntilFree(update.to, update.chatId, update.gatewayId).then(push);
     this.pending.add(wake);
     void wake.then(() => this.pending.delete(wake));
+  }
+
+  /**
+   * A mission ended, or waits on its person: the agent they talk with is woken in that chat to say so (`missions/word.ts`).
+   * Masked of `by`'s credentials as well, the agent whose work it tells of. Not counted as a wake-up of the chain
+   * (`noteJobWake`): a mission starts on a person's word, so nothing a turn it starts does leads back here.
+   */
+  wakeForMission(chat: CliChat, by: string, made: () => Pick<MessageEnvelope, "text" | "raw" | "outsideContent"> | null): void {
+    const env = { ...this.o.deps.childEnv?.(chat.agentId), ...this.o.deps.childEnv?.(by), ...this.o.deps.ownSecrets?.() };
+    this.wakeForOwnWords(chat, (to, gateway, chatType) => {
+      const word = made();
+      return word && { id: newId("msg"), timestamp: Date.now(), gateway, gatewayId: to.gatewayId, chatId: to.chatId, chatType, senderId: SYSTEM_SENDER, senderName: "Nouride", mentions: [to.agentId], ...word, text: maskSecrets(word.text, env) };
+    });
   }
 
   /** People came to a group that asked to be told, or went from it: a line there, for its agent (`group-people.ts`). */
@@ -156,17 +193,34 @@ export class WakeUps {
       log.warn("a late approval could not be handed back to the agent", { approval: request.id });
       return false;
     }
-    log.info("resuming after a late approval", { approval: request.id, decision, actor: by });
+    log.info("resuming after a late approval", { approval: request.id, decision });
     return true;
   }
 
   /**
-   * A turn a restart or its provider cut off, taken up again — `restart-resume.ts`, `provider-resume.ts`. `waiting`: the
-   * approvals it was cut off waiting on, which the restart kept.
+   * A turn that was cut off, taken up again — `restart-resume.ts` says by what. `waiting`: the approvals it was cut off
+   * waiting on, which the restart kept. In the words and the name of the person whose work it is, where the turn was
+   * itself taking theirs up. It is on `GoingOn` before it goes into the queue, which may take it at once.
    */
-  resumeTurn(turn: Pick<TurnRecord, "id" | "agentId" | "gatewayId" | "chatId" | "prompt">, why: ResumeWhy = "restart", waiting: readonly ApprovalRequest[] = [], cut?: Cut): boolean {
+  resumeTurn(turn: ResumableTurn, why: ResumeWhy = "restart", waiting: readonly ApprovalRequest[] = [], cut?: Cut): boolean {
+    const { goingOn } = this.o.turnContext;
     const gateway = this.o.deps.gateways.get(turn.gatewayId);
-    if (!gateway) return false;
-    return this.o.queue.push(restartResumeEnvelope(turn, gateway.platform, this.o.chatTypes.of(turn.gatewayId, turn.chatId) ?? "dm", why, waiting, cut));
+    const { prompt, senderId } = workOf(turn, (id) => this.o.deps.turns?.get(id));
+    goingOn.add(turn);
+    const made = (platform: GatewayName, open: readonly ApprovalRequest[]) =>
+      restartResumeEnvelope({ ...turn, prompt, senderId }, platform, this.o.chatTypes.of(turn.gatewayId, turn.chatId) ?? "dm", why, open, cut);
+    const envelope = gateway && made(gateway.platform, waiting);
+    if (envelope && waiting.length > 0) this.told.set(envelope, () => made(envelope.gateway, waiting.map((asked) => this.o.deps.approvals.get?.(asked.id) ?? asked)).text);
+    const taken = envelope !== undefined && this.o.queue.push(envelope);
+    if (!taken) goingOn.over(turn.id);
+    return taken;
+  }
+
+  /** A turn its clock or its CLI's end has just cut off, its chat told that it goes on (`cut-short.ts`): now, unless its person said stop as it was told. */
+  carryOn(turn: ResumableTurn, goes: GoesOn): void {
+    if (!this.o.turnContext.goingOn.has(turn.id)) return;
+    const said = { turn_id: turn.id, agent_id: turn.agentId, chat_id: turn.chatId, why: goes.why };
+    if (this.resumeTurn(turn, goes.why, [], goes.cut)) log.info("taking up a turn that was cut short", said);
+    else log.warn("a turn that was cut short could not be taken up", said);
   }
 }

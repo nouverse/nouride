@@ -60,7 +60,7 @@ function hands(overrides: Partial<CronExecutors> = {}, maxSleepMs = 5) {
       turns.push(request);
       return { text: `${request.job.agentId} answered` };
     },
-    dispatchTurn: () => true,
+    dispatchTurn: () => "sent",
     deliver: async (target, text) => {
       delivered.push({ target, text });
       return { ok: true };

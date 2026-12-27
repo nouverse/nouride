@@ -983,6 +983,8 @@ stop (`stop_grace_period`) rather than Docker's 10, so a running turn stops at a
 │   ├── secrets.enc            # 0600, encrypted (0.8.19), write-only from outside
 │   ├── .control-token         # 0640, the CLI's credential — the service group reads it
 │   ├── backups/               # db/ (daily, and before a migration), agents/, memory/ (§14.2 SPEC)
+│   ├── editions/              # the Vault's last word on Community and Pro, with their pictures, for the License page
+│   │                           #   while Nouverse is out of reach (0.8.73)
 │   └── whatsapp/              # Baileys session, AES-256-GCM at rest
 ├── attachments/<agent>/<conversation>/<date>/ # inbound media, GC'd on [retention] session_days
 ├── jobs/<agent>/              # background jobs' logs
@@ -1157,13 +1159,24 @@ In that arrangement a message has to be addressed:
 | **Platform tag of somebody else**, in a room | **nobody** — `addressed_elsewhere` | the guard that stops the storm. Never in a one-to-one chat, where nobody else is there to be addressed: a handle in a message to an agent's own bot is something the person said |
 | Nothing | nobody | `no_match` |
 
-**Who wrote the quoted message** comes from two places (`Voice.replyAuthor`). The outbound record — which agent sent
+**Who wrote the quoted message** comes from two places (`Voice.replyAuthors`). The outbound record — which agent sent
 which message id — first, because it is the only answer when several agents share one bot; it is in memory, sixty
 messages a chat. Then the platform's word: the adapter sets `repliesToSelf` when the quoted message is its own bot's
 (Telegram's `reply_to_message.from`, Discord's `mentions.repliedUser`, WhatsApp's quoted participant against both of
 its addresses), and the reply goes to that connection's agent — so a reply still lands after a restart. Ending a
 conversation (`/new`, `/reset`, the rollover) resets the hop count and keeps the record: a reply to an answer from
-before the reset is addressed to its author, and brings the quoted words with it.
+before the reset is addressed to its author, and brings the quoted words with it. A reply written on the dashboard needs
+neither: the message it answers is one the daemon keeps, which says whose it is (`quotedAgent`).
+
+A message can be for several agents at once: the one routed, every other one it names where they share its connection,
+and each whose words it answers (`pipeline/addressees.ts`). In a chat with one agent's own bot a reply is that agent's,
+whoever left the line it answers, and in a room with a member list only a member is reached by one. Several messages
+folded into one (`mergeEnvelopes`: a burst with a photo in it, what a turn never read, what waited at a restart) keep
+each reply they held in `MessageEnvelope.alsoReplied`, and its quote stands over its own words (`pipeline/quoted.ts`).
+
+The quote joins the words in the request alone (`turn-request.ts`), never in what is kept: the turn's record, a room's
+line and a steer's row hold the person's words, with what they answer beside them (`commons/quoted-messages.ts`).
+Whoever hands a question on away from its conversation puts the two together again (`askedWith`).
 
 A DM keeps both fallbacks: a private message to Nero's bot is unambiguously Nero's, however many
 other bots exist.

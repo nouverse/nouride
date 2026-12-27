@@ -11,6 +11,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
+import { usePressAway } from "@/commons/hooks/use-press-away";
 import { outOfSight, placeMenu } from "@/commons/lib/menu-place";
 import { cn } from "@/commons/lib/utils";
 
@@ -166,7 +167,7 @@ export function SearchSelect<V extends string>({
   maxHeight?: number;
   /** Which edge of the button the list lines up with. */
   align?: "start" | "end";
-  /** As tall as a small field from a tablet's width up, for a filter beside a list's search box; a finger's height on a phone. */
+  /** As tall as a small field from a tablet's width up, in a form of small fields; a finger's height on a phone. Beside a list's search it is left out. */
   small?: boolean;
   disabled?: boolean;
   className?: string;
@@ -192,16 +193,7 @@ export function SearchSelect<V extends string>({
     (field.current ?? list.current)?.focus();
   }, [open, placed]);
 
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && (trigger.current?.contains(target) || panel.current?.contains(target))) return;
-      setOpen(false);
-    };
-    document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
-  }, [open]);
+  usePressAway(open, [trigger, panel], () => setOpen(false));
 
   const pick = (option: SearchSelectOption<V>) => {
     onChange(option.value);
@@ -216,6 +208,8 @@ export function SearchSelect<V extends string>({
   const keys = (event: KeyboardEvent, short: boolean) => {
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
     if (event.key === "Escape" || (short && event.key === "Tab")) {
+      // The list's alone: a dialog or a sheet it is in closes on Escape too, and took what was typed in it along.
+      if (event.key === "Escape") event.stopPropagation();
       setOpen(false);
       trigger.current?.focus();
     } else if (event.key === "Enter" || (short && event.key === " ")) {
@@ -236,7 +230,11 @@ export function SearchSelect<V extends string>({
         aria-expanded={open}
         aria-label={`${label}: ${chosen?.label ?? placeholder}`}
         disabled={disabled}
-        className={cn("btn btn-ghost h-11 min-h-11 shrink-0 justify-between gap-1 rounded-xl border border-base-content/10 px-3 text-sm font-normal sm:h-10 sm:min-h-10", small && "sm:h-8 sm:min-h-8 sm:text-xs", className)}
+        className={cn(
+          "btn btn-ghost shrink-0 justify-between gap-1 border border-base-content/10 px-3 text-sm font-normal",
+          small ? "h-11 min-h-11 rounded-xl sm:h-8 sm:min-h-8 sm:text-xs" : "h-10 min-h-10 rounded-[14px] by-finger:h-11.5 by-finger:min-h-11.5",
+          className,
+        )}
         onClick={() => {
           setTyped("");
           setActive(Math.max(0, options.findIndex((option) => option.value === value)));

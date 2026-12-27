@@ -4,7 +4,7 @@
  * the same headers from each.
  */
 
-import { readFileBody, readFileRange } from "@nouride/runtime";
+import { closeBeneath, readBeneath, readFileBody, readFileRange, streamBeneath, type Beneath } from "@nouride/runtime";
 
 /**
  * A filename safe to put in a header.
@@ -66,6 +66,33 @@ export function parseRange(
   return { start, end };
 }
 
+/** What is read into memory to be sent, and so carries its length, which a browser shows a download's progress by; past it, a stream. */
+const HELD_BYTES = 32 * 1024 * 1024;
+
+/**
+ * A file already opened (`openBeneath`), answered as `fileResponse` answers a path, and closed once it is sent. For one
+ * that lies where an agent writes: read again by its path, a link put there meanwhile was followed with the daemon's own
+ * rights, out of the folder it was asked from.
+ */
+export function openedResponse(opened: Beneath, request: Pick<Request, "method" | "headers">, headers: Record<string, string>): Response {
+  const all = { ...headers, "accept-ranges": "bytes" };
+  const range = parseRange(request.headers.get("range") ?? undefined, opened.size);
+  if (range === "unsatisfiable") {
+    closeBeneath(opened);
+    return new Response(null, { status: 416, headers: { ...all, "content-range": `bytes */${opened.size}` } });
+  }
+  const { start, end } = range ?? { start: 0, end: opened.size - 1 };
+  const length = end - start + 1;
+  const said = { status: range ? 206 : 200, headers: { ...all, "content-length": String(length), ...(range ? { "content-range": `bytes ${start}-${end}/${opened.size}` } : {}) } };
+  // Asked for its headers alone, nobody reads a body: nothing would ever close what a stream holds open.
+  if (length > HELD_BYTES && request.method !== "HEAD") return new Response(streamBeneath(opened, start, end + 1), said);
+  try {
+    return new Response(request.method === "HEAD" ? null : new Uint8Array(readBeneath(opened, start, length)), said);
+  } finally {
+    closeBeneath(opened);
+  }
+}
+
 /**
  * `path`'s bytes: all of them, or the range `asked` names (206), or a 416 that carries the true size where the range
  * starts past the file's end, since a client has no other way to correct its request.
@@ -85,4 +112,71 @@ export function fileResponse(path: string, size: number, asked: string | undefin
     });
   }
   return new Response(readFileBody(path), { headers: { ...all, "content-length": String(size) } });
+}
+
+/**
+ * Types a browser renders without running anything in them.
+ *
+ * SVG is deliberately absent: it is an image to a person and a script host to a browser. PDF is in,
+ * because every current browser renders it in an isolated viewer, and a report the agent produced is
+ * the main thing an operator wants to *look* at rather than download.
+ */
+const INLINE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "image/bmp",
+  "image/x-icon",
+  "application/pdf",
+  "text/plain",
+  /**
+   * Audio, so the chat can play it where it stands.
+   *
+   * A voice note served as a download is a voice note nobody listens to — `<audio>` needs the bytes
+   * inline. Safe for the same reason images are: a browser decodes these with a codec, not a script
+   * engine, and unlike SVG there is no scripting surface in the format to abuse.
+   */
+  "audio/ogg",
+  "audio/opus",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/aac",
+  "audio/wav",
+  "audio/webm",
+  /**
+   * Video, for the same reason and with the same safety argument as audio.
+   *
+   * A clip served as a download is a clip nobody watches: `<video>` needs the bytes inline, and an
+   * agent that just recorded a screen capture has produced the one thing an operator most wants to
+   * *look* at. These are container formats decoded by a codec — there is no scripting surface in them
+   * to abuse, unlike SVG, which is why that one is still absent.
+   */
+  "video/mp4",
+  "video/webm",
+  "video/ogg",
+  "video/quicktime",
+  "video/mpeg",
+]);
+
+export function rendersInline(mimeType: string): boolean {
+  return INLINE_TYPES.has(mimeType.split(";")[0]?.trim().toLowerCase() ?? "");
+}
+
+/**
+ * A file of a chat, sent by a person or by an agent.
+ *
+ * Serving somebody's uploaded file from the dashboard's own origin is how a stored-XSS gets in. An HTML file, or an
+ * SVG, which can carry script, rendered inline would run with the dashboard's cookies. So `inline` is an allowlist of
+ * types that browsers render without executing anything, and everything else downloads. `nosniff` is already set
+ * globally, which stops a browser deciding for itself that a `.txt` is HTML.
+ */
+export function chatFileResponse(path: string, size: number, asked: string | undefined, file: { name: string; mimeType: string }): Response {
+  return fileResponse(path, size, asked, {
+    "content-type": file.mimeType || "application/octet-stream",
+    "content-disposition": `${rendersInline(file.mimeType) ? "inline" : "attachment"}; filename="${asciiName(file.name)}"`,
+    // Private, because this is somebody's file, and short because a retention sweep can remove it.
+    "cache-control": "private, max-age=300",
+  });
 }

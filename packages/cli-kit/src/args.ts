@@ -33,9 +33,14 @@ export function normalizeArgv(argv: readonly string[]): string[] {
  * decides on the words the CLI will run: read at fixed positions, `["--json", "tools", "run", …]` had `--json` for
  * its verb and passed the tool's refusals, while the CLI ran `tools run`. `@nouride/policy` keeps a copy
  * (`own-cli.ts`), held to this one by `own-cli-verbs.test.ts`.
+ *
+ * A `--` before the command says nothing: no option stands before it. Bun takes one for its own where it runs the CLI
+ * from a file (a checkout, the container image), so `nouride -- cron add` was `cron add` there, and a command named `--`
+ * to whoever decided on it.
  */
 export function dispatchedArgv(raw: readonly string[]): { argv: string[]; json: boolean } {
-  const argv = normalizeArgv(raw);
+  const command = raw.findIndex((word) => word !== "--");
+  const argv = normalizeArgv(command < 0 ? [] : raw.slice(command));
   const json = takeFlag(argv, "--json");
   return { argv, json };
 }

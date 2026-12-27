@@ -13,7 +13,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ComponentType } from "react";
 import { shownCount, useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
-import { SEGMENTED_BAR, useSelectedInView } from "@/commons/components/ui/SegmentedTabs";
+import { SEGMENTED_BAR, segmentClass, useSelectedInView } from "@/commons/components/ui/SegmentedTabs";
 import { cn } from "@/commons/lib/utils";
 
 interface Tab {
@@ -61,13 +61,6 @@ const SECTIONS: Tab[][] = [
   ],
 ];
 
-/** A section's tab, in the menu's face rather than the mono of a page's own tabs: it is the menu, one level down. */
-const tabClass = (current: boolean) =>
-  cn(
-    "flex shrink-0 items-center whitespace-nowrap rounded-xl px-3.5 py-2 text-sm transition-colors active:scale-95 sm:py-1.5",
-    current ? "bg-secondary/10 font-semibold text-secondary" : "font-medium text-base-content/65 hover:bg-base-200/50 hover:text-base-content",
-  );
-
 /** The tabs over `pathname` for this reader, when it is one of a section's list pages and the section has more than it. */
 export function sectionTabs(pathname: string, admin = true): Tab[] | null {
   const path = pathname.replace(/\/+$/, "") || "/";
@@ -88,7 +81,7 @@ export function SectionTabs({ pathname, admin, className }: { pathname: string; 
   return (
     <div ref={bar} className={cn(SEGMENTED_BAR, "shrink-0 self-start", WITH_LIST, className)}>
       {tabs.map((tab) => (
-        <Link key={tab.to} to={tab.to} aria-current={tab.to === path ? "page" : undefined} className={tabClass(tab.to === path)}>
+        <Link key={tab.to} to={tab.to} aria-current={tab.to === path ? "page" : undefined} className={segmentClass(tab.to === path)}>
           <span>{tab.label}</span>
           {tab.badge ? <tab.badge /> : null}
         </Link>

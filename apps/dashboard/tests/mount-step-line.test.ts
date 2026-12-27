@@ -10,9 +10,14 @@ import { eventually } from "./wait.ts";
 
 useMountHarness();
 
+/** Somebody is asked for a yes in this chat. */
+const asking = (chatId: string) =>
+  answer({ "/approvals": { status: 200, body: { pending: [{ id: "ap_1", agentId: "nouva", chatId, tool: "exec", params: { command: "rm -rf build/cache" }, grantable: false, requestedAt: Date.now(), timeoutMs: 60_000 }] } } });
+
 describe("an agent at work", () => {
   test("its steps fold to one line, the newest, the count and the time; a press opens them, another folds them", async () => {
     const seen: Record<string, unknown> = {};
+    asking("web-1");
     await renderPage("/chat/ses_1", async (host) => {
       const line = () => host.querySelector<HTMLButtonElement>("button[aria-controls][aria-expanded]");
       const list = () => host.ownerDocument.getElementById(line()!.getAttribute("aria-controls")!);
@@ -34,6 +39,19 @@ describe("an agent at work", () => {
     expect(seen.line).toMatch(/· 3 steps · /);
     expect(seen.open).toContain("delegate 1 task");
     expect(seen.refolded).toBe(true);
+  });
+
+  // The record of its turn says nothing of the yes: the line said it waited for as long as what was allowed then ran.
+  test("once nobody is asked in this chat any more, the line says what runs, whoever else is asked elsewhere", async () => {
+    let text: string | null = null;
+    asking("web-2");
+    await renderPage("/chat/ses_1", async (host) => {
+      const line = () => host.querySelector<HTMLButtonElement>("button[aria-controls][aria-expanded]");
+      await eventually(() => line()?.textContent?.includes("du -sh cache") === true, 3_000, "what runs");
+      text = line()!.textContent;
+    });
+    expect(text).not.toContain("waiting for approval");
+    expect(text).toMatch(/· 3 steps · /);
   });
 
   // Each poll after the first asks for the steps after its cursor: read as the whole list again, the line counted the

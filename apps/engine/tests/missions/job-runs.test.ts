@@ -108,6 +108,16 @@ describe("a job's run", () => {
     expect(h.reports.at(-1)?.report).toBe("The seven threads, one by one.");
   });
 
+  test("of a job saved with neither a check nor the reviewer has the reviewer, and starts: nothing else would judge it", async () => {
+    const { h, run } = await runOf({ ...JOB, payload: { kind: "mission", goal: "Sum up this week's customer mail for the team.", review: false } });
+    if (!("started" in run)) throw new Error(JSON.stringify(run));
+    expect(h.store.get(run.started)).toMatchObject({ checks: [], reviewOn: true });
+    // With a check of its own it goes without the reviewer, as its job says.
+    const checked = await runOf({ ...JOB, payload: { kind: "mission", goal: "Sum up this week's customer mail for the team.", checks: ["test -s mail.md"], review: false } });
+    if (!("started" in checked.run)) throw new Error(JSON.stringify(checked.run));
+    expect(checked.h.store.get(checked.run.started)).toMatchObject({ checks: ["test -s mail.md"], reviewOn: false });
+  });
+
   test("a reviewer that could not run leaves it to a person, and the done notice after does not say reviewed", async () => {
     const { h, run } = await runOf();
     if (!("started" in run)) throw new Error(JSON.stringify(run));

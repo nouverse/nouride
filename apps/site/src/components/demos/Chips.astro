@@ -1,0 +1,22 @@
+---
+/** One of a few, as chips. They are radio buttons, so the arrow keys and a screen reader know what to do with them. */
+interface Props {
+  /** The group's name, and with `demo-` before it the field's. */
+  name: string;
+  legend: string;
+  /** Whether the legend is only heard, where the demo's title asks the same thing. */
+  quiet?: boolean;
+  options: Readonly<Record<string, string>>;
+  checked: string;
+}
+
+const { name, legend, quiet, options, checked } = Astro.props;
+---
+
+<fieldset class="demo-set">
+  <legend class={quiet ? 'sr-only' : 'demo-name'}>{legend}</legend>
+  <div class="demo-chips">
+    {Object.entries(options).map(([value, label]) => <label class="demo-chip"><input autocomplete="off" type="radio" name={`demo-${name}`} value={value} checked={value === checked} /><span>{label}</span></label>)}
+  </div>
+  <slot />
+</fieldset>

@@ -18,11 +18,12 @@
  *   once, instead of being refused in silence.
  */
 
-import { type ChatMessage, clipTrimmed, type MessageEnvelope, oneLine } from "@nouride/shared";
+import { type ChatMessage, clipTrimmed, type ImageRefPart, type MessageEnvelope, oneLine } from "@nouride/shared";
 import { formatDuration } from "@/modules/hooks/format.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { isEdit, steerEditHeader } from "./edit-rules.ts";
-import { inert, pageNote, secretsNote, withQuotedContext, type HandleTools } from "./messages.ts";
+import { inert, pageNote, secretsNote, type HandleTools } from "./messages.ts";
+import { withQuotedContext } from "./quoted.ts";
 import type { ActiveTurn } from "./turn-context.ts";
 
 /** Messages one turn reads before the next ones wait for it to finish: a turn rewritten more is a conversation. */
@@ -71,6 +72,11 @@ export function isTell(envelope: Pick<MessageEnvelope, "raw">): boolean {
   return (envelope.raw as { via?: unknown } | null | undefined)?.via === "tell";
 }
 
+/** The pictures a `tell` brought, kept already and ready to be shown (`boot/mission-words.ts` `wordsIntoTurn`). */
+function toldPictures(envelope: Pick<MessageEnvelope, "raw">): readonly ImageRefPart[] {
+  return isTell(envelope) ? ((envelope.raw as { pictures?: readonly ImageRefPart[] }).pictures ?? []) : [];
+}
+
 /** Words only: a file or a picture is a message of its own, and is answered as one. */
 const wordsOnly = (envelope: MessageEnvelope): boolean =>
   envelope.text.trim().length > 0 && (envelope.attachments?.length ?? 0) === 0;
@@ -87,6 +93,22 @@ function workingFor(turns: Iterable<ActiveTurn>, envelope: MessageEnvelope, isCo
 /** Read all it will: `STEER_CAP` messages read or waiting. */
 const full = (turn: ActiveTurn): boolean => (turn.steered ?? 0) + turn.steers!.length >= STEER_CAP;
 
+/** Who a turn is for: who sent what it answers, or, for work the daemon took up, who had asked for it (`restart-resume.ts`). */
+function startedBy(trigger: MessageEnvelope): unknown {
+  return isSystemEvent(trigger) ? (trigger.raw as { for?: unknown } | null | undefined)?.for : trigger.senderId;
+}
+
+/** Whether a turn is this person's: the one who sent what it answers. */
+const startedIt = (turn: ActiveTurn, senderId: string): boolean => Boolean(senderId) && turn.trigger !== undefined && startedBy(turn.trigger) === senderId;
+
+/**
+ * Whether a turn at work reads words from this person: the one who started it, while it reads any more. What the page
+ * of a room asks too, to say who can be tagged now (`TurnControl.takesWordsFrom`).
+ */
+export function readsFrom(turn: ActiveTurn, senderId: string, steer: boolean): boolean {
+  return steer && turn.steers !== undefined && !full(turn) && startedIt(turn, senderId);
+}
+
 /** The turn this message steers — the one at work in its one-to-one chat — or null for the ordinary way. */
 export function steerTarget(turns: Iterable<ActiveTurn>, envelope: MessageEnvelope, isCommand: (text: string) => boolean): ActiveTurn | null {
   const turn = workingFor(turns, envelope, isCommand);
@@ -95,7 +117,7 @@ export function steerTarget(turns: Iterable<ActiveTurn>, envelope: MessageEnvelo
 
 /**
  * That turn once it has read all it will (`STEER_CAP`). The message waits for it to end, as it always did — and its
- * sender is told so once, rather than left in silence for up to `queue_timeout_ms` (`steer-accept.ts`).
+ * sender is told so once, rather than left in silence for as long as that turn works (`steer-accept.ts`).
  */
 export function cappedTarget(turns: Iterable<ActiveTurn>, envelope: MessageEnvelope, isCommand: (text: string) => boolean): ActiveTurn | null {
   const turn = workingFor(turns, envelope, isCommand);
@@ -111,10 +133,11 @@ export function cappedTarget(turns: Iterable<ActiveTurn>, envelope: MessageEnvel
  *   busy agent does not become a noisy one.
  * - `wait`: kept for when the turn ends. One of our agents handing work over: a person's message that waits behind a
  *   long turn is answered against a conversation that has moved on, and is refused; an agent's hand-over is work
- *   somebody asked for, and refusing it left that work with nobody, the agent that handed it over never woken.
+ *   somebody asked for, and refusing it left that work with nobody, the agent that handed it over never woken. And what
+ *   the daemon itself sends — a job that ended, an approval answered late, work to go on with, a schedule's message: a
+ *   one-to-one chat's queue holds it back until the turn ends, a room's does not, and nobody else would ever hear of it.
  * - `quiet`: refused without a word, as before. A message that did not address the agent — a room with one bot
- *   hands it everything said there, most of it people talking to each other — one whose sender was already
- *   told, and the daemon's own events.
+ *   hands it everything said there, most of it people talking to each other — and one whose sender was already told.
  */
 export function whileBusy(
   turn: ActiveTurn | undefined,
@@ -135,17 +158,14 @@ export function whileBusy(
     handedOver?: boolean;
   },
 ): "steer" | "tell" | "wait" | "quiet" {
-  if (!turn || isSystemEvent(envelope)) return "quiet";
-  const started = turn.trigger;
-  const starter = Boolean(envelope.senderId) && started !== undefined && !isSystemEvent(started) && started.senderId === envelope.senderId;
+  if (!turn) return "quiet";
+  if (isSystemEvent(envelope)) return "wait";
   // The person who started the turn reaches it as they would were it free: in a room whose front desk it is, their
   // follow-up that names nobody was its to answer, and was dropped in silence while it worked, to be sent again once it
   // answered. Anybody else, only by addressing it: theirs is another question, which waits.
-  if (!o.addressed && !(o.routed === true && starter)) return "quiet";
+  if (!o.addressed && !(o.routed === true && startedIt(turn, envelope.senderId))) return "quiet";
   if (o.handedOver && !o.fromPerson) return "wait";
-  if (o.steer && o.fromPerson && starter && turn.steers && wordsOnly(envelope) && (turn.steered ?? 0) + turn.steers.length < STEER_CAP) {
-    return "steer";
-  }
+  if (o.fromPerson && wordsOnly(envelope) && readsFrom(turn, envelope.senderId, o.steer)) return "steer";
   return turn.told?.has(envelope.senderId) ? "quiet" : "tell";
 }
 
@@ -183,14 +203,6 @@ export function busyNotice(
   return `⏳ ${inert(agent.displayName || agent.id)} is still working${about ? ` on "${about}"` : ""}${since}${waiting}: ${then}.`;
 }
 
-/**
- * What the room is told of a hand-over that waited longer than a message may wait in the queue: said by the agent it
- * was for, so a reply reaches it, and with no tag in it, so it wakes nobody.
- */
-export function lapsedHandoverNotice(from: string, waitedMs: number): string {
-  return `(${inert(from)} handed me work that waited ${formatDuration(Math.round(waitedMs / 1000))} for me to be free, too long to still be what is wanted, so I am leaving it. Hand it over again if it is.)`;
-}
-
 /** At most this much of the request, on one line. */
 const QUOTE_MAX = 80;
 
@@ -214,6 +226,9 @@ export function unaddressed(text: string, ...names: string[]): string {
   const name = `(?:${alternatives.join("|")})`;
   return text.replace(new RegExp(`^\\s*(?:@${name}(?![\\p{L}\\p{N}_-])\\s*[:,]?|${name}\\s*[:,])\\s*`, "iu"), "");
 }
+
+/** What a person wrote to one agent, without its name in front, unless that was all there was. */
+export const wordsTo = (text: string, ...names: string[]): string => unaddressed(text, ...names).trim() || text.trim();
 
 /**
  * What the model reads: that it came while it worked, from whom, and the words — one user message for them all.
@@ -269,5 +284,8 @@ export function steerMessage(
       .filter(isEdit)
       .map((edit, index) => `[${steerEditHeader(who, edit, own(edit.edit!.of))}${plain.length === 0 && index === 0 ? answered : ""}]\n${words(edit)}`),
   ];
-  return { role: "user", content: blocks.join("\n\n"), timestamp: Date.now() };
+  const text = blocks.join("\n\n");
+  // After the words, which name each by its path: a model is shown it, and a coding CLI is handed it or its path.
+  const pictures = envelopes.flatMap(toldPictures);
+  return { role: "user", content: pictures.length > 0 ? [{ type: "text", text }, ...pictures] : text, timestamp: Date.now() };
 }

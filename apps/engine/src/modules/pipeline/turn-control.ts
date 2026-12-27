@@ -5,6 +5,7 @@
  */
 
 import type { MessageEnvelope } from "@nouride/shared";
+import type { WaitingMessage } from "@nouride/wire";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { StoppedInBackground } from "@/modules/hooks/types.ts";
 import type { PipelineDeps } from "./deps.ts";
@@ -12,7 +13,8 @@ import type { TurnContext, ActiveTurn } from "./turn-context.ts";
 import type { Voice } from "./voice.ts";
 import { statusOf, type AgentStatus } from "./agent-status.ts";
 import { endConversation, type Ended, type EndingConversation, type EndMode } from "./conversation-end.ts";
-import { steerReach } from "./steering.ts";
+import { quotedOf } from "./quoted.ts";
+import { readsFrom, steerReach, wordsTo } from "./steering.ts";
 import { runningIn, type RunningIn } from "./running-here.ts";
 import type { WaitedWork } from "./waited.ts";
 
@@ -21,8 +23,8 @@ export class TurnControl {
     private readonly o: {
       deps: Pick<
         PipelineDeps,
-        | "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals" | "sessions" | "turns"
-        | "chatEvents" | "spill" | "projects" | "notes" | "memory" | "gateways" | "workDone"
+        | "config" | "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals" | "sessions" | "turns"
+        | "chatEvents" | "spill" | "projects" | "notes" | "memory" | "gateways" | "workDone" | "inbox"
       >;
       turnContext: TurnContext;
       voice: Pick<Voice, "outbound">;
@@ -54,6 +56,12 @@ export class TurnControl {
     return steerReach(this.o.deps, agentId);
   }
 
+  /** Whether an agent at work in a room reads what this person sends it now: the turn is theirs (`readsFrom`). */
+  takesWordsFrom(agentId: string, chatId: string, gatewayId: string, senderId: string): boolean {
+    const turn = this.o.turnContext.turnIn(agentId, chatId, gatewayId);
+    return turn !== undefined && readsFrom(turn, senderId, this.o.deps.config.queue.steer);
+  }
+
   /** Where a mission's `tell` its turn was handed is marked read (`ActiveTurns.toldRead`). */
   onToldRead(read: (missionId: string, tellIds: string[]) => void): void {
     this.o.turnContext.toldRead = read;
@@ -70,6 +78,17 @@ export class TurnControl {
   /** What a chat's turns wait on now, the asks and helpers not yet in the background: the chat's strip (`waited.ts`). */
   waitedIn(gatewayId: string, chatId: string): WaitedWork[] {
     return this.o.turnContext.waited.in(gatewayId, chatId);
+  }
+
+  /** What was sent to a conversation with one agent and no turn has taken yet, as its page draws it (`RunningHere.waiting`). */
+  messagesWaiting({ agentId, gatewayId, chatId }: { agentId: string; gatewayId: string; chatId: string }): WaitingMessage[] {
+    const { inbox, registry } = this.o.deps;
+    const sent = (inbox?.queuedIn(gatewayId, chatId) ?? []).filter((envelope) => envelope.chatType === "dm");
+    return sent.map((envelope) => {
+      const quoted = quotedOf(envelope);
+      const files = envelope.attachments?.length ?? 0;
+      return { id: envelope.id, text: wordsTo(envelope.text, agentId, registry.get(agentId)?.config.displayName ?? ""), ...(files > 0 ? { files } : {}), ...(quoted.length > 0 ? { quoted } : {}) };
+    });
   }
 
   findWaited(id: string): WaitedWork | undefined {
@@ -111,6 +130,7 @@ export class TurnControl {
         authorship: this.o.voice.outbound,
         modelOverrides: this.o.modelOverrides,
         stopTurns: (agentId, chatId) => this.o.turnContext.cancelTurnsForAgent(agentId, chatId),
+        rebase: (key, holds) => this.o.turnContext.rebase(key, holds),
         forgetCliSession: (agentId, gatewayId, chatId) => deps.externalAgents?.forgetSession?.(agentId, gatewayId, chatId),
         ...(deps.workDone ? { workDone: deps.workDone } : {}),
         // The connection's own word for its platform; a gateway id is `<platform>:<name>` for one no longer connected.

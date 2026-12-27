@@ -17,7 +17,7 @@ import type { DeliveryPort } from "@/modules/turns/delivery.store.ts";
 
 const log = createLogger("daemon");
 
-/** How far back a turn may have started for its undelivered reply to still be sent. */
+/** How far back a turn may have ended for its undelivered reply to still be sent. */
 const UNDELIVERED_WINDOW_MS = 30 * 60_000;
 
 export async function deliverUndelivered(input: {
@@ -30,7 +30,7 @@ export async function deliverUndelivered(input: {
   for (const turn of pending) {
     // A job's own session is not an address anybody reads.
     if (turn.chatId.startsWith("cron:")) continue;
-    if (await input.notifier.toChat({ gatewayId: turn.gatewayId, chatId: turn.chatId }, turn.reply)) {
+    if (await input.notifier.toChat({ gatewayId: turn.gatewayId, chatId: turn.chatId, answer: turn.answered }, turn.reply)) {
       input.delivery.markDelivered(turn.id);
       sent += 1;
     }

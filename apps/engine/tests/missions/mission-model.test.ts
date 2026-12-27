@@ -29,7 +29,7 @@ import { stderrSaid } from "../external-agents/fixtures/stderr.ts";
 import { envelope, FakeGateway, stateRows } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 import { eventually } from "../wait.ts";
-import { STARTERS_CTX } from "./harness.ts";
+import { NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 const FAKE_CLI = join(import.meta.dir, "../external-agents/fixtures/fake-cli.ts");
 const ACCOUNTS = {
@@ -85,6 +85,7 @@ async function daemon(pack: string, options: { cli?: boolean | Record<string, st
         branchRefusal: async () => null,
         prepare: async () => {},
         check: async () => ({ passed: true, failed: null }),
+        review: async () => ({ pass: true, findings: "", tokens: 0 }),
         // What the daemon says each mission works on, as boot wires it: the pick read from the mission's conversation.
         worksOn: worksOnPort({
           agent: (agentId) => bench.registry.get(agentId),
@@ -110,7 +111,7 @@ async function daemon(pack: string, options: { cli?: boolean | Record<string, st
     c.set("principal", ACCOUNTS[as]);
     await next();
   });
-  registerMissionRoutes(app as never, { ctx: STARTERS_CTX, missions, registry: bench.registry, pipeline: bench.pipeline, notes: undefined, approvals: { pending: () => [] }, audit: { record: (row: Record<string, unknown>) => void audits.push(row) }, ...(service ? { externalAgents: service } : {}) } as never);
+  registerMissionRoutes(app as never, { ctx: STARTERS_CTX, missions, registry: bench.registry, pipeline: bench.pipeline, notes: undefined, approvals: NO_APPROVALS, audit: { record: (row: Record<string, unknown>) => void audits.push(row) }, ...(service ? { externalAgents: service } : {}) } as never);
   /** A pick from the mission's page, as `who`. */
   const send = async (path: string, body: unknown) => {
     const res = await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -187,12 +188,12 @@ describe("a model picked for a mission, on a model", () => {
     await d.stuck(id);
     const picked = await d.pick(id, "picked-model");
     expect(picked.body.plain).toBe("Saved. It works on this model from its next turn.");
-    d.missions.continueMission(id, "op");
+    d.missions.continueMission(id, { name: "op" });
     await d.stuck(id);
     expect(d.ranOn(id)).toEqual(["strong-model", "strong-model", "strong-model", "picked-model", "picked-model", "picked-model"]);
 
     expect((await d.pick(id, null)).body.worksOn).toEqual({ model: "strong-model", stronger: true });
-    d.missions.continueMission(id, "op");
+    d.missions.continueMission(id, { name: "op" });
     await d.stuck(id);
     expect(d.ranOn(id).slice(6)).toEqual(["strong-model", "strong-model", "strong-model"]);
     expect(d.audits.map((row) => (row.details as { model: unknown }).model)).toEqual(["picked-model", null]);
@@ -245,7 +246,7 @@ describe("an effort picked for a mission, on a model", () => {
 
     // Null is the effort it takes by itself again: the next turns ask for its stronger model's.
     expect((await d.choose(id, { effort: null })).body).toMatchObject({ worksOn: { model: "strong-model", stronger: true, effort: "high" }, note: "Back on the effort it takes by itself, from its next turn." });
-    d.missions.continueMission(id, "op");
+    d.missions.continueMission(id, { name: "op" });
     await d.stuck(id);
     expect(d.efforts().slice(4)).toEqual(["high", "high", "high"]);
   });
@@ -294,9 +295,9 @@ describe("an effort picked for a mission, on a model", () => {
     expect(d.works(id)).toMatchObject({ model: "strong-model", stronger: true, effort: "medium" });
 
     const refused = await d.tool({ action: "edit", id, effort: "ultra" });
-    expect(refused).toMatchObject({ isError: true, content: "`ultra` is not a level: low, medium, high, xhigh, max" });
+    expect(refused).toMatchObject({ isError: true, content: "Nothing was changed. `ultra` is not a level: low, medium, high, xhigh, max" });
     const none = d.missions.stillOpen().length;
-    expect(await d.tool({ action: "start", title: "Another", goal: "look again", effort: "ultra" })).toMatchObject({ isError: true, content: "`ultra` is not a level: low, medium, high, xhigh, max" });
+    expect(await d.tool({ action: "start", title: "Another", goal: "look again", effort: "ultra" })).toMatchObject({ isError: true, content: "No mission was drafted or started. `ultra` is not a level: low, medium, high, xhigh, max" });
     expect(d.missions.stillOpen().length).toBe(none);
   });
 

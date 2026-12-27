@@ -16,9 +16,9 @@ import makeWASocket, {
   type WASocket,
 } from "@whiskeysockets/baileys";
 import { proto } from "@whiskeysockets/baileys";
-import { ensureDir, join, listDir, openFileWriter, proxyAgentFor, readTextFileSync, removePath, statFile, writeBytesSync, type FileWriter } from "@nouride/runtime";
+import { ensureDir, join, linkTarget, listDir, openFileWriter, proxyAgentFor, readTextFileSync, removePath, statFile, writeBytesSync, type FileWriter } from "@nouride/runtime";
 import { parseKey, useEncryptedAuthState, type EncryptedAuthState } from "./auth.ts";
-import { HeldFiles, type Held } from "./held.ts";
+import { heldRef, HeldFiles, type Held } from "./held.ts";
 import { idToSend, sentBefore, sentHere } from "./sent-here.ts";
 import { editEvent, extensionFor, incoming, incomingEdit, mediaSize, messageEvent, selfIdsOf } from "./message.ts";
 import { BRIDGE_PROTOCOL_VERSION } from "./protocol.ts";
@@ -87,6 +87,8 @@ const DOWNLOADS_AT_ONCE = 2;
 const SENT_LOG_LINES = 5_000;
 /** A file in the number's media folder older than this was fetched for a turn that has long read it, or never will. */
 const MEDIA_LEFT_FOR_MS = 24 * 60 * 60 * 1000;
+/** A file `fetchMedia` saved, by the name it gives one: whatever else is in that folder is somebody's, and stays. */
+const FETCHED = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.\w+$/;
 
 /** After this many failures in a row, it stops being transient and the engine should know. */
 const GIVE_UP_AFTER = 8;
@@ -205,15 +207,17 @@ export class Connection {
 
   /**
    * Where downloaded media lands, so the engine gets a path rather than bytes on the pipe. What a day-old fetch left there
-   * goes: one answered after the daemon stopped waiting for it, with nobody to read and remove it.
+   * goes: one answered after the daemon stopped waiting for it, with nobody to read and remove it. Not through a link in
+   * the folder's place, as with held files: a name such as these have is in many folders.
    */
   private ensureMediaDir(): string {
     const dir = join(this.sessionDir, "media");
     ensureDir(dir, 0o700);
+    if (linkTarget(dir) !== null) return dir;
     // A sweep that cannot remove a file is said and left: it must not stop the number connecting.
     try {
       for (const { name, isFile } of listDir(dir)) {
-        const at = isFile ? statFile(join(dir, name))?.mtimeMs : undefined;
+        const at = isFile && FETCHED.test(name) ? statFile(join(dir, name))?.mtimeMs : undefined;
         if (at !== undefined && Date.now() - at > MEDIA_LEFT_FOR_MS) removePath(join(dir, name));
       }
     } catch (err) {
@@ -630,7 +634,7 @@ export class Connection {
     // Its file is named and held, not downloaded: the daemon asks for it once it has let the sender in.
     let media: { path: string; mimeType: string; kind: string; caption?: string; fileName?: string; held: string; size?: number } | undefined;
     if (found.media) {
-      const ref = `${message.key.id ?? crypto.randomUUID()}-${crypto.randomUUID().slice(0, 8)}`;
+      const ref = heldRef(message.key.id);
       this.hold(ref, { message, at: Date.now(), mimeType: found.media.mimeType, ...(found.media.fileName ? { fileName: found.media.fileName } : {}) });
       const size = mediaSize(message);
       media = {

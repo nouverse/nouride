@@ -10,7 +10,7 @@
 import { CheckCircle2, CircleAlert, KeyRound } from "lucide-react";
 import type { SecretEntry } from "@nouride/wire";
 import { Combobox } from "@/commons/components/ui/Combobox";
-import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
+import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { Field } from "@/commons/components/ui/ui";
 
 export type KeySource = "paste" | "secret";
@@ -54,7 +54,7 @@ export function ApiKeyField({
         <SegmentedTabs
           tabs={[
             { value: "paste", label: "Paste a key" },
-            { value: "secret", label: "Use a saved secret", after: stored.length ? <span className="text-base-content/65">{stored.length}</span> : undefined },
+            { value: "secret", label: "Use a saved secret", after: stored.length ? <Count n={stored.length} /> : undefined },
           ]}
           value={source}
           onChange={onSource}

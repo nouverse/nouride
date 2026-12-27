@@ -14,7 +14,6 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
-import { cn } from "@/commons/lib/utils";
 import { SearchSelect, type SearchSelectOption } from "@/commons/components/ui/SearchSelect";
 import type { Whose } from "@/commons/hooks/use-whose";
 
@@ -39,8 +38,6 @@ export function PeopleFilter({
   onChange,
   label = "Whose chats",
   nobody,
-  small,
-  className,
 }: {
   value: Whose;
   onChange: (next: Whose) => void;
@@ -48,9 +45,6 @@ export function PeopleFilter({
   label?: string;
   /** What the last choice is called on this page; "Not known" unless said. */
   nobody?: string;
-  /** As tall as a small field, beside a list's other small filters. */
-  small?: boolean;
-  className?: string;
 }) {
   const people = useQuery({ queryKey: ["people"], queryFn: api.people, staleTime: 60_000 });
   const me = useQuery({ queryKey: ["people-me"], queryFn: api.peopleMe, staleTime: 60_000 });
@@ -68,8 +62,7 @@ export function PeopleFilter({
       searchLabel="Find a person"
       noMatch={(typed) => `Nobody called “${typed}”`}
       placeholder="Mine"
-      small={small}
-      className={cn("max-w-[9.5rem]", className)}
+      className="max-w-[9.5rem]"
     />
   );
 }

@@ -187,6 +187,20 @@ describe("a sheet", () => {
     }
   });
 
+  // A browser gives no focus to what is hidden. While its visibility was part of its slide a sheet was still hidden as it
+  // opened, so the focus stayed on what had opened it, under the shade, for as long as it was open.
+  test("is visible the moment it opens, so it is given the focus it asks for, and hidden only once it has gone", async () => {
+    const sheet = await drawSheet();
+    const slides = () => [...sheet.panel.classList].filter((one) => /^(in)?visible$|^transition/.test(one));
+    try {
+      expect(slides()).toEqual(["visible", "transition-[translate]"]);
+      sheet.draw(false);
+      expect(slides()).toEqual(["invisible", "transition-[translate,visibility]"]);
+    } finally {
+      sheet.gone();
+    }
+  });
+
   test("gives the focus back to what opened it as it closes", async () => {
     const sheet = await drawSheet();
     try {
@@ -211,6 +225,122 @@ describe("a sheet", () => {
     } finally {
       sheet.gone();
     }
+  });
+});
+
+/** An agent's card in the chat over a page, which is a sheet itself on a phone. */
+describe("a sheet inside another", () => {
+  async function both() {
+    const React = await import("react");
+    const { Sheet } = await import("@/commons/components/ui/Sheet");
+    let inner = 0;
+    const outer = await drawSheet({ children: React.createElement(Sheet, { open: true, onClose: () => void (inner += 1), label: "About Nouva", children: React.createElement("p", null, "who it is") }) });
+    const panel = dom.document.querySelector('[data-sheet][aria-label="About Nouva"]') as unknown as HTMLElement;
+    return { outer, panel, inner: () => inner };
+  }
+  const level = (element: Element | null) => Number((element as HTMLElement).style.zIndex);
+
+  test("stands over it with its shade, though the body holds it first", async () => {
+    const { outer, panel } = await both();
+    try {
+      const inBody = [...dom.document.querySelectorAll("[data-sheet]")].map((one) => one.getAttribute("aria-label"));
+      expect(inBody).toEqual(["About Nouva", "Add a step"]);
+      expect(outer.panel.style.zIndex).toBe("");
+      const shade = level(panel.previousElementSibling);
+      expect([shade > 50, level(panel) > shade]).toEqual([true, true]);
+    } finally {
+      outer.gone();
+    }
+  });
+
+  test("a swipe down its head puts it away, and the one under it stays where it is", async () => {
+    const { outer, panel, inner } = await both();
+    try {
+      const head = panel.querySelector("[data-sheet-grab]")!;
+      pointer(head, "pointerdown", 100);
+      pointer(dom.window, "pointermove", 250);
+      expect([panel.style.translate, outer.panel.style.translate]).toEqual(["0 150px", ""]);
+      letGo(head, 250);
+      expect([inner(), outer.closed()]).toEqual([1, 0]);
+    } finally {
+      outer.gone();
+    }
+  });
+});
+
+/**
+ * What a phone's browser says while its keyboard is up: the page is as high as before, and less of it is seen. The
+ * numbers are a real one's (Chrome on a 393 px wide phone).
+ */
+describe("a sheet and a phone's keyboard", () => {
+  const PAGE = 735;
+  async function typing(run: (it: { panel: HTMLElement; draw: (open: boolean) => void; shown: string[]; say: (type: "resize" | "scroll", now: { height?: number; offsetTop?: number; scale?: number }) => void }) => void, focused = true) {
+    const React = await import("react");
+    const seen = Object.assign(new dom.EventTarget(), { height: 735.6, offsetTop: 0, scale: 1 });
+    const page = dom.window.innerHeight;
+    dom.happyDOM.setViewport({ width: 393, height: PAGE });
+    Object.defineProperty(dom.window, "visualViewport", { configurable: true, value: seen });
+    const sheet = await drawSheet({ children: React.createElement("input", { "aria-label": "Topic name" }) });
+    const field = sheet.panel.querySelector("input")!;
+    const shown: string[] = [];
+    field.scrollIntoView = ((how: { block: string }) => shown.push(how.block)) as never;
+    if (focused) field.focus();
+    try {
+      run({ panel: sheet.panel, draw: sheet.draw, shown, say: (type, now) => void Object.assign(seen, now).dispatchEvent(new dom.Event(type) as never) });
+    } finally {
+      sheet.gone();
+      Reflect.deleteProperty(dom.window, "visualViewport");
+      dom.happyDOM.setViewport({ width: 1024, height: page });
+    }
+  }
+  const stands = (panel: HTMLElement) => [panel.style.bottom, panel.style.maxHeight];
+
+  test("stands on it, no taller than what is seen, so a finger reaches the button at its end; and goes back as it goes", async () => {
+    await typing(({ panel, say }) => {
+      expect(stands(panel)).toEqual(["", ""]);
+      say("resize", { height: 416.7 });
+      expect(stands(panel)).toEqual(["318px", "416.7px"]);
+      // The browser, or a finger, moves what is seen down the page: the sheet stays on the keyboard.
+      say("scroll", { offsetTop: 236 });
+      expect(stands(panel)).toEqual(["82px", "416.7px"]);
+      say("resize", { height: 735.6, offsetTop: 0 });
+      expect(stands(panel)).toEqual(["", ""]);
+    });
+  });
+
+  test("keeps the field that is typed in where it is seen, and lets a finger look elsewhere", async () => {
+    await typing(({ shown, say }) => {
+      say("resize", { height: 416.7 });
+      expect(shown).toEqual(["nearest"]);
+      say("scroll", { offsetTop: 40 });
+      expect(shown).toEqual(["nearest"]);
+    });
+  });
+
+  test("a page pinched larger is seen in part too, and has no keyboard", async () => {
+    await typing(({ panel, shown, say }) => {
+      say("resize", { height: 367, scale: 2 });
+      expect([stands(panel), shown]).toEqual([["", ""], []]);
+    });
+  });
+
+  test("put away with the keyboard up, it goes from where it stood, and opens at the foot of the page again", async () => {
+    await typing(({ panel, draw, say }) => {
+      say("resize", { height: 416.7 });
+      draw(false);
+      expect(stands(panel)).toEqual(["318px", "416.7px"]);
+      say("resize", { height: 735.6 });
+      draw(true);
+      expect(stands(panel)).toEqual(["", ""]);
+    });
+  });
+
+  test("a sheet under the one that is typed in stays where it is", async () => {
+    await typing(({ panel, say }) => {
+      (dom.document.activeElement as unknown as HTMLElement).blur();
+      say("resize", { height: 416.7 });
+      expect(stands(panel)).toEqual(["", ""]);
+    }, false);
   });
 });
 

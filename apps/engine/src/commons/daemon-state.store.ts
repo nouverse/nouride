@@ -28,7 +28,7 @@ export const STATE_FILES = [
  * what an import brought with whether it has gone live (`modules/transfer/held.ts`), and since when a mission's own
  * folder is a workbench here (`boot/mission-folders.ts`).
  */
-export type StateName = (typeof STATE_FILES)[number] | "install-root" | "files-moved" | "cli-newest" | "model-windows" | "public-models" | "cli-account-limits" | "cli-sign-ins" | "tag-tidy" | "imported" | "mission-folders" | "archive-filled" | "tools-by-name" | "tools-shown" | "cli-restart-cuts" | "groups-told-people" | "first-sign-in-copies";
+export type StateName = (typeof STATE_FILES)[number] | "install-root" | "files-moved" | "cli-newest" | "model-windows" | "public-models" | "cli-account-limits" | "cli-sign-ins" | "tag-tidy" | "imported" | "mission-folders" | "archive-filled" | "tools-by-name" | "tools-shown" | "cli-restart-cuts" | "groups-told-people" | "first-sign-in-copies" | "bot-profiles";
 
 /** What reads and writes the rows: the store, or a stand-in a test holds. */
 export interface StateRows {

@@ -109,6 +109,7 @@ async function install(over: { account?: ControlDeps["agentAccounts"]; folders?:
     branchRefusal: async () => null,
     prepare: async () => {},
     check: async () => ({ passed: true, failed: null }),
+    review: async () => ({ pass: true, findings: "", tokens: 0 }),
     now: () => NOW,
   });
   const cron = new CronStore({ db, config: config.cron, timezone: "Asia/Jakarta", now: () => NOW });

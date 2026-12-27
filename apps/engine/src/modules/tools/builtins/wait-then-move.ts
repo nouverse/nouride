@@ -25,8 +25,8 @@ import type { HelperView } from "./delegate.ts";
  * How long a call waits for work it handed over before that work moves to the background.
  *
  * Long enough for an answer given from what the worker knows, or from a command or two, to come back inside the turn as
- * it always did. Short enough that long work does not hold the turn, its time budget and the person with it: past this,
- * the person hears that the work is under way, and can talk to the agent meanwhile.
+ * it always did. Short enough that long work does not hold the turn, and the person with it: past this, the person hears
+ * that the work is under way, and can talk to the agent meanwhile.
  *
  * And well under a minute, because an external agent's CLI reaches these tools over MCP, whose clients give one call
  * 60 seconds by default: at exactly a minute the CLI gave up first, and the agent read "The operation timed out."

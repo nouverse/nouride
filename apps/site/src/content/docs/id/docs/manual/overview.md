@@ -30,6 +30,7 @@ gak pernah membaca control token itu sendiri.
 | Menjawab "boleh saya jalankan ini?" | chat tempat ia bertanya, atau dashboard | [Approval](/id/docs/manual/approvals/) |
 | Mengubah perilaku agent | dashboard → Agents → Files | [Persona pack](/id/docs/architecture/agents/) |
 | Ganti model | dashboard → Agents → Model | [Profil provider](/id/docs/providers/configuration/) |
+| Mengubah setelan | halaman tempat setelan itu ada, `nouride config set`, atau minta orchestrator (0.8.73) | [Saat agent minta mengubah setelan](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan) |
 | Menentukan apa yang boleh dipelajari | dashboard → Skills | [Skill & pembelajaran](/id/docs/manual/skills/) |
 | Melihat apa yang diingatnya | dashboard → Memory | [Memori](/id/docs/architecture/memory/) |
 | Mengizinkan atau menolak orang | dashboard → Settings → Access | [Siapa yang boleh bicara](/id/docs/manual/access/) |

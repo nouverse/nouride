@@ -3,18 +3,21 @@
  *
  * 1. **The commands**, run by the daemon in the mission's folder (`checks.ts`). One failing is the next turn, with its
  *    output on the page.
- * 2. **The reviewer**, on every mission unless turned off: a helper with a fresh context and no part in the work, on the
- *    agent's high tier, holding only the tools that read. The commands are written by the agent doing the work and can
- *    be as lenient as its word; a separate reader is easier to make sceptical. It never overrides a failed command —
- *    it runs only once they pass — and its fail is a failed check like any other. A review that runs out of its clock
- *    has not judged the work, and is no fail: the next pass goes on from its notes, `REVIEW_PASSES` in all, and then a
- *    person decides.
- * 3. **A person**, where nothing could check: no commands, or a mission that asked for an accept.
+ * 2. **The reviewer**, on every mission unless turned off, and on one with no commands always: a helper with a fresh
+ *    context and no part in the work, on the agent's high tier, holding only the tools that read. The commands are
+ *    written by the agent doing the work and can be as lenient as its word; a separate reader is easier to make
+ *    sceptical. It never overrides a failed command, since it runs only once they pass, and its fail is a failed check
+ *    like any other. A review that runs out of its clock has not judged the work, and is no fail: the next pass goes on
+ *    from its notes, `REVIEW_PASSES` in all, and then a person decides.
+ * 3. **A person**, where the reviewer could not judge it: it could not run, or no pass of it finished. Passed by both, it
+ *    is done, and waits for nobody's accept: the person reads what came of it, and sends it back with what is missing.
  *
  * The same failure three times in a row — a command failing the same way, or the reviewer's same finding — is a loop the
  * turns would only pay for: the mission waits as stuck, and a person decides. So is the reviewer failing it three times in
- * a row, whatever each finding says: done, rejected, done is the loop, and a new finding each time never repeats one. So
- * does a check that would ask a person: the agent could only call `done` into it again.
+ * a row, whatever each finding says: done, rejected, done is the loop, and a new finding each time never repeats one.
+ *
+ * A check that can never pass, however well the work is done, is not the agent's to change: it proposes another, and its
+ * person agrees or refuses (`check-change.ts`).
  */
 
 import { createLogger } from "@nouride/shared";
@@ -23,9 +26,8 @@ import { limitReached } from "./decide.ts";
 import { REVIEW_PASSES, REVIEW_REJECTIONS, SAME_CHECK } from "./limits.ts";
 import type { Missions } from "./missions.ts";
 import type { MissionsDeps } from "./deps.ts";
-import { shortId } from "./page.ts";
-import { unreadTold, waitsForAccept } from "./tell.ts";
-import { toldBy, type Mission } from "./types.ts";
+import { unreadTold } from "./tell.ts";
+import type { Mission } from "./types.ts";
 
 const log = createLogger("missions");
 
@@ -45,9 +47,23 @@ export interface Reviewing {
   since: number;
 }
 
+/** How a failed command is said on the mission's page, up to what it printed: also how it is told apart from another's. */
+export const failedAs = (command: string): string => `$ ${command}\n`;
+
+/**
+ * What its agent is told the next turn is for, by what refused the result it handed back. The mission's page shows a
+ * person how it starts (the dashboard's `missions/lib/reasons.ts`), so each says first which of them it was.
+ */
+const SENT_BACK = {
+  check: 'a check failed. What it said is on this page. Fix it, then call `mission` done again. Only where the check itself is wrong, and no work could ever pass it, propose another with action "replace_check".',
+  // A check that never ran: no work can pass it.
+  unrun: 'a check could not run, since it would have asked a person. Why is on this page. No work can pass it: propose one that only reads, with `mission` action "replace_check".',
+  reviewer: "the reviewer sent it back. What it found is on this page. Do what is missing, then call `mission` done again.",
+} as const;
+
 export class Checking {
-  /** The same failure in a row, by mission. */
-  private readonly same = new Map<string, { count: number; last: string }>();
+  /** The same failure in a row, by mission; and the turns it had run when it failed last. */
+  private readonly same = new Map<string, { count: number; last: string; turn: number }>();
   /** The reviewer's fails in a row, by mission, whatever each said. */
   private readonly rejected = new Map<string, number>();
   /**
@@ -77,6 +93,15 @@ export class Checking {
     return this.same.size + this.rejected.size;
   }
 
+  /**
+   * Whether this check is what failed the result the mission has just handed back, and its agent is in the turn right
+   * after: nothing else is left then, and once the check is replaced the same result is judged again.
+   */
+  justFailed(mission: Mission, check: string): boolean {
+    const last = this.same.get(mission.id);
+    return last !== undefined && last.turn === mission.turnsUsed && last.last.startsWith(failedAs(check)) && mission.summary !== null;
+  }
+
   async run(id: string): Promise<void> {
     const mission = this.deps.store.get(id);
     if (!mission || mission.status !== "checking") return;
@@ -88,17 +113,13 @@ export class Checking {
     }
     const checked = this.current(id);
     if (!checked) return;
-    if (!result.passed && result.failed?.refused) {
-      // Not a failure the agent can fix: it cannot change its checks, and handed back it went round "done", refused,
-      // ask the person, until it gave up (live box, 0.8.6). Started before checks were judged at the start (`start.ts`),
-      // or judged differently since: a person decides — accept it as it is, or stop it.
-      log.info("a mission's check would ask a person, so it was not run; it waits for one", { mission: id, command: result.failed.command });
-      checked.lastCheck = `$ ${result.failed.command}\n${result.failed.output}`;
-      return this.missions.wait(checked, "stuck", `its check \`${result.failed.command}\` cannot run with nobody to ask, and a mission cannot change its own checks`);
-    }
     if (!result.passed && result.failed) {
-      log.info("a mission's check failed", { mission: id, command: result.failed.command });
-      return this.failed(checked, `$ ${result.failed.command}\n${result.failed.output}`, `the check \`${result.failed.command}\``);
+      const { command, output, refused } = result.failed;
+      log.info(refused ? "a mission's check would ask a person, so it was not run" : "a mission's check failed", { mission: id, command });
+      // One that would ask a person was started before checks were judged at the start (`start.ts`), or is judged
+      // differently since. No work passes it, so its agent is told to propose another. Handed back with nothing it could
+      // do, it went round "done", refused, ask the person, until it gave up (live box, 0.8.6).
+      return this.failed(checked, `${failedAs(command)}${output}`, `the check \`${command}\``, refused ? "unrun" : "check");
     }
     log.info("a mission's checks passed", { mission: id, checks: checked.checks.length });
     // An earlier round's failure is not this one's: shown through a review that then could not run, it read as the
@@ -107,7 +128,7 @@ export class Checking {
       checked.lastCheck = null;
       this.deps.store.save(checked);
     }
-    if (checked.reviewOn && this.deps.review) return await this.review(id, checked);
+    if (checked.reviewOn) return await this.review(id, checked);
     this.passed(checked);
   }
 
@@ -167,7 +188,7 @@ export class Checking {
           reviewedNow.lastCheck = `Reviewer: ${review.findings}`;
           return this.missions.wait(reviewedNow, "stuck", `the reviewer failed it ${REVIEW_REJECTIONS} times in a row, each time for what it found then. Its last finding is on the page`);
         }
-        return this.failed(reviewedNow, `Reviewer: ${review.findings}`, "the reviewer's same finding");
+        return this.failed(reviewedNow, `Reviewer: ${review.findings}`, "the reviewer's same finding", "reviewer");
       }
       reviewedNow.reviewed = true;
       return this.passed(reviewedNow);
@@ -182,7 +203,7 @@ export class Checking {
 
   private async reviewed(mission: Mission, earlier?: string): Promise<Review | null> {
     try {
-      return await this.deps.review!(mission, earlier);
+      return await this.deps.review(mission, earlier);
     } catch (err) {
       log.warn("a mission's reviewer could not run, so a person accepts it instead", { mission: mission.id, error: String(err) });
       return null;
@@ -193,41 +214,33 @@ export class Checking {
     mission.lastCheck = null;
     this.same.delete(mission.id);
     this.rejected.delete(mission.id);
-    // Where no command could tell, or it asked for one, a person has the last word — but not on a job's run, whose
-    // person accepted the work when they turned the job on: a run every Monday must not wait for a tap.
-    const accept = waitsForAccept(mission);
-    // Told something while it was being checked, and not read (0.8.10): never closed over a person's words. Where a
-    // person decides anyway, they are shown them beside the result and decide; where it would end by itself, it goes one
+    // Told something while it was being checked, and not read (0.8.10): never closed over a person's words. It goes one
     // more turn to read them, and its next `done` is checked again.
     const unread = unreadTold(mission);
     if (unread.length > 0) {
       log.info("a mission's checks passed with words told to it unread", { mission: mission.id, unread: unread.length });
-      if (accept) {
-        const said = unread.map((one) => `${toldBy(one)}: "${one.text}"`).join("\n");
-        return this.missions.wait(mission, "accept", `Told while it was being checked, and not read yet. /mission continue ${shortId(mission.id)} has it work on this:\n${said}`);
-      }
       mission.status = "running";
       mission.updatedAt = (this.deps.now ?? Date.now)();
       this.deps.store.save(mission);
       this.deps.changed?.(mission);
       return this.missions.queueTurn(mission, "your checks passed, but while they ran a person told you something you have not read. It is on this page. If it changes the work, do it; if not, call `mission` done again.");
     }
-    if (accept) return this.missions.wait(mission, "accept", "");
     this.missions.end(mission, "done");
   }
 
-  private failed(mission: Mission, text: string, what: string): void {
+  /** Back to its agent, with what failed on its page and what refused it as the reason of its next turn. */
+  private failed(mission: Mission, text: string, what: string, by: keyof typeof SENT_BACK): void {
     mission.status = "running";
     mission.lastCheck = text;
     mission.updatedAt = (this.deps.now ?? Date.now)();
     const before = this.same.get(mission.id);
     const count = before?.last === text ? before.count + 1 : 1;
-    this.same.set(mission.id, { count, last: text });
-    if (count >= SAME_CHECK) return this.missions.wait(mission, "stuck", `${what} failed the same way ${SAME_CHECK} times in a row`);
+    this.same.set(mission.id, { count, last: text, turn: mission.turnsUsed });
+    if (count >= SAME_CHECK) return this.missions.wait(mission, "stuck", by === "unrun" ? `${what} cannot run with nobody to ask, and nothing was put in its place` : `${what} failed the same way ${SAME_CHECK} times in a row`);
     this.deps.store.save(mission);
     this.deps.changed?.(mission);
     const reached = limitReached(mission, (this.deps.now ?? Date.now)(), this.missions.inForce(mission));
     if (reached) return this.missions.limitHit(mission, reached);
-    this.missions.queueTurn(mission, "a check failed. What it said is on this page. Fix it, then call `mission` done again.");
+    this.missions.queueTurn(mission, SENT_BACK[by]);
   }
 }

@@ -70,8 +70,8 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
       shops: { before: "", where: "the shop's folder", again: "fetched twice, to a file of its own", afterRestart: "fetched", onDisk: 1 },
       homes: { before: "", where: "the home's folder", again: "fetched twice, to a file of its own", afterRestart: "fetched", onDisk: 1 },
     },
-    // What a fetch left in the media folder a day ago goes at start; today's stays.
-    leftFilesSwept: { old: false, today: true },
+    // What a fetch left in the media folder a day ago goes at start; today's stays, and so does a file no fetch named.
+    leftFilesSwept: { old: false, today: true, somebodys: true },
     // Five photos fetched together: two downloads at a time, each file written whole as its bytes arrived.
     aBurst: { fetched: 5, atOnce: 2, whole: true },
     // Both told to restart in the same moment: each reconnects, on a timer and a count of tries of its own.
@@ -94,6 +94,8 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
     },
     // A day-old file it cannot remove from its media folder: said, and it connects all the same.
     aSweepThatFails: { said: ["old files in the media folder could not be removed"], socketsOpened: 1 },
+    // Its media folder a link to somebody's: a file there with a name and an age such as a fetched one has is not swept.
+    aLinkInTheMediaFolder: { theirs: true, socketsOpened: 1 },
     // Two fetches whose media folder cannot be made fail, and leave no download's place taken: the next is fetched.
     aFolderThatCannotBeMade: { failedFetches: ["failed", "failed"], fetchedAfter: "fetched" },
     // What it sent is written down after a stop and a start, and the record is kept to its day while it runs.

@@ -13,6 +13,8 @@ import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
 import { agentChatLink } from "@/commons/hooks/use-agent-chat";
 import { workingWords } from "@/commons/lib/agents";
 import { platformName } from "@/commons/lib/platform";
+import { roomName } from "@/commons/lib/room-name";
+import { canWrite, useMe } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { lastLine, type ChatRow } from "../lib/chat-list";
@@ -23,11 +25,14 @@ const saidBy = (data: ChatListData) => (last: ChatListLine) => (last.from === "a
 /** A group's name, or what it is where its app never said. */
 export const groupName = (group: Pick<ChatListGroup, "name" | "platform">) => group.name || `A group on ${platformName(group.platform)}`;
 
+const NOTHING_SAID = "Nothing said here yet";
+
 function AgentRow({ row, data, current, unread }: { row: Extract<ChatRow, { kind: "agent" }>; data: ChatListData; current: boolean; unread: boolean }) {
   const { agent, entry } = row;
   const name = agent.displayName || agent.id;
   const look = data.looks.get(agent.id);
   const working = workingWords(Boolean(entry?.working), entry?.helpers ?? 0);
+  const unsaid = canWrite(useMe().data ?? null) ? `Say hi to ${name}` : NOTHING_SAID;
   return (
     <ConversationRow
       link={agentChatLink(agent.id, entry?.sessionId)}
@@ -35,7 +40,7 @@ function AgentRow({ row, data, current, unread }: { row: Extract<ChatRow, { kind
       name={name}
       tag={agentTag(agent, data.orchestrator)}
       {...(entry?.at ? { time: shortWhen(entry.at) } : {})}
-      line={working ?? (entry?.sessionId ? (entry.last?.text ?? "") : `Say hi to ${name}`)}
+      line={working ?? (entry?.sessionId ? (entry.last?.text ?? "") : unsaid)}
       tone={working ? "working" : entry?.sessionId ? "said" : "quiet"}
       unread={unread}
       current={current}
@@ -44,14 +49,15 @@ function AgentRow({ row, data, current, unread }: { row: Extract<ChatRow, { kind
 }
 
 function RoomRow({ room, data, current, unread }: { room: ChatListRoom; data: ChatListData; current: boolean; unread: boolean }) {
-  const name = room.title || room.members.map(data.nameOf).join(", ");
+  const name = roomName(room, data.nameOf);
   return (
     <ConversationRow
       link={{ to: "/chat/room/$chatId", params: { chatId: room.chatId } }}
       avatar={<StackedAvatars faces={data.faces(room.members)} />}
       name={name}
+      {...(room.topic ? { tag: <RowTag>Topic</RowTag> } : {})}
       time={shortWhen(room.at)}
-      line={room.working ? "Working" : (lastLine(room.last, saidBy(data)) ?? "Nothing said here yet")}
+      line={room.working ? "Working" : (lastLine(room.last, saidBy(data)) ?? NOTHING_SAID)}
       tone={room.working ? "working" : room.last ? "said" : "quiet"}
       unread={unread}
       current={current}

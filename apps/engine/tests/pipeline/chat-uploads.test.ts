@@ -19,7 +19,7 @@ let uploads: UploadStore;
 
 beforeEach(() => {
   dir = tempDir("uploads");
-  uploads = new UploadStore(join(dir, "uploads"));
+  uploads = new UploadStore(join(dir, "uploads"), { onlyCopies: () => new Set() });
 });
 
 afterEach(() => removePath(dir));

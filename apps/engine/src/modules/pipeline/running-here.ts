@@ -16,6 +16,7 @@
 import { oneLine } from "@nouride/shared";
 import type { MissionRowState, RunningJob, WaitState } from "@nouride/wire";
 import type { JobRecord, JobsPort } from "@/modules/jobs/jobs.store.ts";
+import { openQuestion } from "@/modules/missions/asking.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
@@ -39,7 +40,7 @@ export interface RunningSources {
 export interface RunningIn {
   /** What the turns wait on first, then the jobs, then the missions: each the oldest first. */
   rows: RunningJob[];
-  /** What `agents` have running from other conversations: their jobs, and their missions that have started. */
+  /** What `agents` have running from other conversations: their jobs, and their missions at work. */
   elsewhere: number;
 }
 
@@ -70,8 +71,7 @@ export function runningIn(from: RunningSources, at: { gatewayId: string; chatId:
   const missions = (kept?.forChat(at.gatewayId, at.chatId) ?? []).filter(shown);
   // A job started in a mission's own conversation is that mission's work: the mission is what is listed and counted.
   const jobsElsewhere = jobs.filter((job) => !here(job) && job.gatewayId !== MISSION_GATEWAY_ID).length;
-  // A draft waits in the backlog for a start: nothing of it runs, so it is no part of what runs elsewhere.
-  const missionsElsewhere = at.agents.flatMap((agentId) => from.missions?.openFor(agentId) ?? []).filter((mission) => !here(mission) && !isDraft(mission)).length;
+  const missionsElsewhere = at.agents.flatMap((agentId) => from.missions?.openFor(agentId) ?? []).filter((mission) => !here(mission) && runs(mission)).length;
   return {
     rows: [
       ...waited,
@@ -132,8 +132,18 @@ function missionRow(mission: Mission, missions: Pick<Missions, "retryAttempt" | 
       ...(mission.startedAt !== null ? { workedMs: workedMs(mission, now) } : {}),
       ...(triesAt !== null ? { retryInMs: Math.max(0, triesAt - now) } : {}),
       ...(queuedFor ? { queuedFor } : {}),
+      ...(openQuestion(mission) ? { asks: true } : {}),
     },
   };
+}
+
+/**
+ * Whether it goes on by itself, as the count's "running" says: at work, or trying its model again. The rest wait for
+ * somebody, or for their turn: in the chat beside a mission's own page, the one that asked its reader was counted.
+ */
+function runs(mission: Mission): boolean {
+  const stands = standingOf(mission);
+  return stands === "working" || stands === "held up";
 }
 
 /** Which of the strip's marks a mission takes. Checking its work is at work; a wait to follow another, a person's. */

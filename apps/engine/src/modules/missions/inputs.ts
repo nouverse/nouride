@@ -36,10 +36,13 @@ export interface KeptInput {
   size: number;
 }
 
-/** What a picture is, by its ending: given to the first turn as a picture. */
+/** A picture past this goes by its path alone: 20 MB, what the pages draw, and well past what a model is sent. */
+export const PICTURE_BYTES = 20 * 1024 * 1024;
+
+/** What a picture is, by its ending: handed to a turn as a picture. */
 const PICTURES: Readonly<Record<string, string>> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 
-function pictureType(name: string): string | null {
+export function pictureType(name: string): string | null {
   return PICTURES[extname(name).toLowerCase()] ?? null;
 }
 
@@ -57,10 +60,10 @@ export function keptName(name: string): string | null {
  * does, so a model that sees pictures is shown them, one that does not has them read, and a coding CLI has their paths
  * (the intake's, `pipeline/attachments.ts`). Its later turns have them by path in `BRIEF.md`.
  */
-export function givenPictures(deps: Pick<MissionsDeps, "inputsOf" | "inputBytes">, mission: Parameters<NonNullable<MissionsDeps["inputsOf"]>>[0]): Attachment[] {
+export function givenPictures(deps: Pick<MissionsDeps, "inputsOf" | "ownBytes">, mission: Parameters<NonNullable<MissionsDeps["inputsOf"]>>[0]): Attachment[] {
   return (deps.inputsOf?.(mission) ?? []).flatMap((input) => {
     const type = pictureType(input.name);
-    const bytes = type ? deps.inputBytes?.(input.path) : null;
+    const bytes = type ? deps.ownBytes?.(mission, input.path, PICTURE_BYTES) : null;
     return type && bytes ? [{ type: "image" as const, buffer: bytes, mimeType: type, filename: input.name, size: bytes.byteLength }] : [];
   });
 }
@@ -98,6 +101,6 @@ export async function changeInputs(missions: Missions, deps: MissionsDeps, id: s
   const inputs = deps.inputsOf(mission);
   const brief = missions.brief(mission);
   const said = [...(add.length > 0 ? [`given ${names.join(", ")}`] : []), ...(change.drop !== undefined ? [`${change.drop} taken away`] : [])];
-  await announceDraft(deps, mission, briefWithInputs(brief?.text ?? "", inputs), said, change.quiet !== true);
+  await announceDraft(deps, mission, { brief: briefWithInputs(brief?.text ?? "", inputs), changed: said, rewritten: change.quiet !== true });
   return { inputs };
 }

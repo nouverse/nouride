@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AGENT_STATES, agentState, AgentStatusBadge, STATE_WORDS, StatusDot, StatusPill } from "@/commons/components/agents/agent-status-badge";
+import { AGENT_STATES, agentState, AgentStatusBadge, needsWords, statesOf, STATE_WORDS, StatusDot, StatusPill } from "@/commons/components/agents/agent-status-badge";
 
 const activity = (over: Partial<NonNullable<Parameters<typeof agentState>[0]["activity"]>>) => ({
   activity: "idle" as const,
@@ -40,6 +40,25 @@ describe("an agent's state", () => {
     expect(agentState({ state: "running", activity: activity({ activity: "working", jobs: 1 }) })).toMatchObject({ title: "1 background job" });
     expect(agentState({ state: "running", activity: activity({ activity: "waiting", missionsWaiting: 1 }) })).toMatchObject({ state: "waiting", title: "1 mission waiting on a person" });
     expect(agentState({ state: "running", activity: activity({ activity: "waiting", waiting: 2, missionsWaiting: 1 }) })).toMatchObject({ title: "2 approvals, 1 mission waiting on a person" });
+  });
+
+  test("what waits for you is said beside the work, the sleep and the fault, and by the pill alone where it is all there is", () => {
+    const waits = { waiting: 1, missionsWaiting: 1 };
+    const needs = { count: 2, said: "1 approval, 1 mission" };
+    expect(agentState({ state: "running", activity: activity({ activity: "working", jobs: 1, ...waits }) })).toEqual({ state: "working", title: "1 background job", detail: "1 background job", needs });
+    expect(agentState({ state: "paused", activity: activity({ activity: "asleep", ...waits }) })).toMatchObject({ state: "asleep", needs });
+    expect(agentState({ state: "running", activity: activity({ activity: "waiting", unavailable: "No key set", ...waits }) })).toMatchObject({ state: "unavailable", needs });
+    expect(agentState({ state: "running", activity: activity({ activity: "waiting", ...waits }) }).needs).toBeUndefined();
+    expect([needsWords({ count: 1, said: "" }), needsWords(needs)]).toEqual(["1 needs you", "2 need you"]);
+    // Under the pill's tab and under Waiting for you: once each, and once only where the pill says it.
+    expect(statesOf({ state: "running", activity: activity({ activity: "working", jobs: 1, ...waits }) })).toEqual(["working", "waiting"]);
+    expect(statesOf({ state: "running", activity: activity({ activity: "waiting", ...waits }) })).toEqual(["waiting"]);
+    expect(statesOf({ state: "running", activity: activity({}) })).toEqual(["idle"]);
+  });
+
+  test("a paused mission is a quiet word after what the agent does, and neither a state nor something that waits", () => {
+    expect(agentState({ state: "running", activity: activity({ missionsPaused: 2 }) })).toEqual({ state: "idle", title: "Awake, nothing running · 2 missions paused", detail: "2 missions paused" });
+    expect(agentState({ state: "running", activity: activity({ activity: "working", jobs: 1, missionsPaused: 1 }) })).toEqual({ state: "working", title: "1 background job · 1 mission paused", detail: "1 background job · 1 mission paused" });
   });
 
   test("a row whose activity is not read yet says its pack's state alone", () => {
@@ -83,9 +102,13 @@ describe("the pill", () => {
   });
 
   test("its dot alone, where a chip has no room for the word, still says the word", () => {
+    // A second dot beside it, and its words read aloud, where something waits for you too.
+    const both = drawn(createElement(StatusDot, { agent: { state: "running", activity: activity({ activity: "working", jobs: 1, waiting: 1 }) } }));
+    expect([both.includes("data-needs-dot"), both.includes(">Working, 1 needs you</span>")]).toEqual([true, true]);
     const html = drawn(createElement(StatusDot, { agent: { state: "running", activity: activity({ unavailable: "No key set" }) } }));
     expect(html).toContain('data-agent-state="unavailable"');
     expect(html).toContain('<span class="sr-only">Unavailable</span>');
+    expect(html).not.toContain("data-needs-dot");
     expect(html).toContain('title="Unavailable: Could not work if asked: No key set"');
   });
 });

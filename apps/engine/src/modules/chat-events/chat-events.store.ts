@@ -26,9 +26,9 @@
  * This file is the only thing that writes the table, and the guard below is why that matters.
  */
 
-import { createLogger, newId, type Port} from "@nouride/shared";
+import { createLogger, newId, type Port, type SessionKey } from "@nouride/shared";
 import type { SqliteDb } from "@nouride/runtime";
-import type { ChatEventKind } from "@nouride/wire";
+import type { ChatEventKind, MissionCard } from "@nouride/wire";
 
 const log = createLogger("chat-events");
 
@@ -87,12 +87,12 @@ interface Row {
 }
 
 /**
- * A mission's notice as it is kept: for the dashboard's transcript, and for its agent to read back
- * (`ChatEventStore.toldByMissions`). Written here, beside the query that asks for this shape, so the two cannot drift:
- * the `note` kind, the mission's agent, and the mission in `details`. A progress line says it is one, since only a
- * mission's newest is read back.
+ * A mission's notice as it is kept: for the dashboard's transcript, which draws its `card` where it has one, and for its
+ * agent to read back in words (`ChatEventStore.toldByMissions`). Written here, beside the query that asks for this
+ * shape, so the two cannot drift: the `note` kind, the mission's agent, and the mission in `details`. A progress line
+ * says it is one, since only a mission's newest is read back.
  */
-export function missionNotice(mission: { id: string; agentId: string; gatewayId: string; chatId: string }, text: string, progress = false): RecordEvent {
+export function missionNotice(mission: { id: string; agentId: string; gatewayId: string; chatId: string }, text: string, more: { progress?: boolean; card?: MissionCard | undefined } = {}): RecordEvent {
   return {
     gatewayId: mission.gatewayId,
     chatId: mission.chatId,
@@ -100,7 +100,7 @@ export function missionNotice(mission: { id: string; agentId: string; gatewayId:
     kind: "note",
     text,
     agentId: mission.agentId,
-    details: { mission: mission.id, ...(progress ? { progress: true } : {}) },
+    details: { mission: mission.id, ...(more.progress ? { progress: true } : {}), ...(more.card ? { card: more.card } : {}) },
   };
 }
 
@@ -266,12 +266,14 @@ export class ChatEventStore {
    * An event annotates a conversation, so outliving the conversation it annotates would leave a
    * transcript of nothing but system notices. Sharing `[retention] session_days` also means one
    * fewer knob for an operator to discover, which matters more than the precision a separate one
-   * would buy.
+   * would buy. The chat of a conversation in `keep` keeps its own.
    */
-  sweep(retentionDays: number, now: number = Date.now()): number {
+  sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now()): number {
     if (retentionDays <= 0) return 0;
     const cutoff = now - retentionDays * 24 * 60 * 60_000;
-    const result = this.db.prepare("DELETE FROM chat_events WHERE at < ?").run(cutoff);
+    const result = this.db
+      .prepare("DELETE FROM chat_events WHERE at < ? AND (gateway_id, chat_id) NOT IN (SELECT json_extract(value, '$.gatewayId'), json_extract(value, '$.chatId') FROM json_each(?))")
+      .run(cutoff, JSON.stringify(keep));
     return Number(result.changes ?? 0);
   }
 

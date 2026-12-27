@@ -6,14 +6,14 @@
 
 import { describe, expect, test } from "bun:test";
 import type { ButtonPress, ToolContext } from "@nouride/shared";
-import { asksMeanwhileNotice, doneNotice, finishedWaitsNotice, followUpNotice, needsYouNotice, nowWaitsNotice, outsideReason, paged, QUESTION_CHARS, startedNotice } from "@/modules/missions/notices.ts";
+import { asksMeanwhileNotice, doneNotice, finishedWaitsNotice, followUpNotice, needsYouNotice, nowWaitsNotice, outsideReason, QUESTION_CHARS, startedNotice } from "@/modules/missions/notices.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { OptionPresses, optionButtons, optionsOf, withOptions } from "@/modules/missions/options.ts";
 import { ProgressLines } from "@/modules/missions/progress-line.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { missionsHarness } from "./harness.ts";
 
-const BASE = { id: "msn_0123456789abcdef0123", title: "The login bug", goal: "Fix the login bug\nThe brief goes on for pages: …", checks: ["bun test", "bun run lint"], reviewOn: true, accept: false, jobId: null };
+const BASE = { id: "msn_0123456789abcdef0123", title: "The login bug", goal: "Fix the login bug\nThe brief goes on for pages: …", checks: ["bun test", "bun run lint"], reviewOn: true };
 
 describe("started", () => {
   test("the goal whole, then the checks counted, the reviewer, how to stop it — the checks themselves are in /mission show", () => {
@@ -21,9 +21,9 @@ describe("started", () => {
     expect(startedNotice(BASE)).not.toContain("bun test");
   });
 
-  test("no checks and no reviewer: the person accepts; one check is one", () => {
-    expect(startedNotice({ ...BASE, checks: [], reviewOn: false })).toEndWith("\n\nyou accept · stop: /mission stop msn_012345");
-    expect(startedNotice({ ...BASE, checks: ["x"], reviewOn: false, accept: true })).toContain("\n\n1 check + you accept ·");
+  test("no checks: the reviewer alone; no reviewer: its checks alone, and one check is one", () => {
+    expect(startedNotice({ ...BASE, checks: [] })).toEndWith("\n\nreviewer · stop: /mission stop msn_012345");
+    expect(startedNotice({ ...BASE, checks: ["x"], reviewOn: false })).toEndWith("\n\n1 check · stop: /mission stop msn_012345");
   });
 
   test("a goal of 1,900 characters is carried whole (0.8.11): cut to its first line, a person read half of what was asked", () => {
@@ -39,10 +39,9 @@ describe("each part of a notice is its own paragraph (0.8.11)", () => {
   // In WhatsApp, Nouva's done notice to a person read as one block: "Mission … done", the result and "Branch: …" ran
   // together, each on the next line. An empty line between them keeps them apart.
   const worked = { id: BASE.id, title: "The audit", summary: "Lima dokumen sudah diaudit.", reviewed: true, checks: ["x"], workdir: `/srv/w/missions/${BASE.id}/worktree`, branch: null, reason: null };
-  const page = `https://box/dashboard/missions/${BASE.id}`;
 
-  test("done: how it ended, then its result, its branch, its page", () => {
-    expect(paged(doneNotice(worked, false), page)).toBe(`✓ The audit (msn_012345) done (checks passed, reviewed).\n\nLima dokumen sudah diaudit.\n\nBranch: mission/${BASE.id}\n\nPage: ${page}`);
+  test("done: how it ended, then its result, its branch, and how it is opened again", () => {
+    expect(doneNotice(worked, false)).toBe(`✓ The audit (msn_012345) done (checks passed, reviewed).\n\nLima dokumen sudah diaudit.\n\nBranch: mission/${BASE.id}\n\nSomething still missing? /mission continue msn_012345 <what is missing>`);
   });
 
   test("waiting for the person's yes: what passed, its result, the reviewer's words, its branch, how to accept it", () => {
@@ -53,7 +52,7 @@ describe("each part of a notice is its own paragraph (0.8.11)", () => {
 
   test("a question, then how to answer it; started, its goal, then how it is judged and stopped", () => {
     expect(needsYouNotice(worked, "input", "Which sheet?")).toBe("❓ The audit (msn_012345) asks:\n\nWhich sheet?\n\nAnswer: reply to this in your own words, or /mission answer msn_012345 <your answer> · or accept it as it is: /mission accept msn_012345");
-    expect(paged(startedNotice({ ...BASE, goal: "Audit KK 1.3a" }), page)).toBe(`▶ The login bug (msn_012345)\n\nAudit KK 1.3a\n\n2 checks + reviewer · stop: /mission stop msn_012345\n\nPage: ${page}`);
+    expect(startedNotice({ ...BASE, goal: "Audit KK 1.3a" })).toBe("▶ The login bug (msn_012345)\n\nAudit KK 1.3a\n\n2 checks + reviewer · stop: /mission stop msn_012345");
   });
 });
 
@@ -66,8 +65,8 @@ describe("what the daemon says and what somebody wrote are paragraphs of their o
 
   test("a question, in each of the notices that carry one", () => {
     expect(asksMeanwhileNotice(one, "Mermaid?")).toBe(`❓ The audit (msn_012345) asks, and works on meanwhile:\n\nMermaid?${how}`);
-    expect(nowWaitsNotice(one, "Mermaid?")).toBe(`⏸ The audit (msn_012345) has done what it could without your answer, and waits for it now:\n\nMermaid?${how} · or accept it as it is: /mission accept msn_012345`);
-    expect(finishedWaitsNotice(one, "Mermaid?")).toBe(`⏸ The audit (msn_012345) has finished everything else, and waits for your answer before it says it is done:\n\nMermaid?${how} · or accept it as it is: /mission accept msn_012345`);
+    expect(nowWaitsNotice(one, { question: "Mermaid?" })).toBe(`⏸ The audit (msn_012345) has done what it could without your answer, and waits for it now:\n\nMermaid?${how} · or accept it as it is: /mission accept msn_012345`);
+    expect(finishedWaitsNotice(one, { question: "Mermaid?" })).toBe(`⏸ The audit (msn_012345) has finished everything else, and waits for your answer before it says it is done:\n\nMermaid?${how} · or accept it as it is: /mission accept msn_012345`);
     expect(followUpNotice(one, "Mermaid?", "your answer")).toBe("⏰ The audit (msn_012345) is still waiting for you:\n\nMermaid?");
     // With nothing of anybody's to quote, one sentence.
     expect(followUpNotice(one, null, "you to accept its result")).toBe("⏰ The audit (msn_012345) is still waiting for you to accept its result.");
@@ -84,10 +83,10 @@ describe("what the daemon says and what somebody wrote are paragraphs of their o
   test("done outside its checks: who closed it in the first line, the note of where under it, then its result", () => {
     const reason = outsideReason("agent nix", "Work landed: core 0d02136b, CI green. Five of six checks pass.");
     expect(reason).toBe("accepted by agent nix, done outside its checks: Work landed: core 0d02136b, CI green. Five of six checks pass.");
-    expect(doneNotice({ ...one, reason }, true)).toBe("✓ The audit (msn_012345) done (accepted by agent nix, done outside its checks).\n\nWork landed: core 0d02136b, CI green. Five of six checks pass.\n\nLima dokumen sudah diaudit.");
+    expect(doneNotice({ ...one, reason }, true)).toStartWith("✓ The audit (msn_012345) done (accepted by agent nix, done outside its checks).\n\nWork landed: core 0d02136b, CI green. Five of six checks pass.\n\nLima dokumen sudah diaudit.\n\n");
     // Any other reason stays whole in its brackets.
     expect(doneNotice({ ...one, reason: "accepted by Sam, who wrote: fine as it is" }, true)).toStartWith("✓ The audit (msn_012345) done (accepted by Sam, who wrote: fine as it is).");
-    expect(doneNotice({ ...one, reason: "accepted by Gading as it stood, without its checks passing" }, true)).toBe("✓ The audit (msn_012345) done (accepted by Gading as it stood, without its checks passing).\n\nLima dokumen sudah diaudit.");
+    expect(doneNotice({ ...one, reason: "accepted by Gading as it stood, without its checks passing" }, true)).toStartWith("✓ The audit (msn_012345) done (accepted by Gading as it stood, without its checks passing).\n\nLima dokumen sudah diaudit.\n\n");
   });
 });
 
@@ -133,7 +132,7 @@ describe("options the agent names", () => {
     expect(h.told.at(-1)!.text).toContain("1. Buka kunci HP, biarin layarnya nyala.");
     expect(h.told.at(-1)!.buttons).toBeUndefined();
     // Lettered lines in the words are no different: what the agent offers to pick from, it names.
-    h.missions.answer(mission.id, "nggak", "Gading");
+    h.missions.answer(mission.id, "nggak", { name: "Gading" });
     h.tick(60_000);
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Which way?\nA) merge now\nB) wait for Nox" }));
     expect(h.told.at(-1)!.buttons).toBeUndefined();
@@ -141,7 +140,7 @@ describe("options the agent names", () => {
 
   test("buttons carry the mission, the question and the letter, within Telegram's 64 bytes", () => {
     const askedAt = Date.UTC(2099, 11, 31);
-    const buttons = optionButtons(BASE.id, optionsOf({ options: ["merge now", "a very long option text that goes on and on past the label"] }), askedAt);
+    const buttons = optionButtons(BASE.id, optionsOf({ options: ["merge now", "a very long option text that goes on and on past the label"] }), { at: askedAt });
     const stamp = askedAt.toString(36);
     expect(buttons.map((button) => button.data)).toEqual([`mission:answer:${BASE.id}:${stamp}:A`, `mission:answer:${BASE.id}:${stamp}:B`]);
     for (const button of buttons) expect(new TextEncoder().encode(button.data).length).toBeLessThanOrEqual(64);
@@ -229,7 +228,7 @@ describe("answering by a button", () => {
     const mission = await h.start();
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "First?", options: ["red", "blue"] }));
     const first = h.told.at(-1)!.buttons!.map((button) => button.data);
-    h.missions.answer(mission.id, "blue, typed", "Gading");
+    h.missions.answer(mission.id, "blue, typed", { name: "Gading" });
     h.tick(60_000);
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Second?", options: ["delete it", "keep it"] }));
     const pressed = await presses.press(press({ data: first[0]! }));

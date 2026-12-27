@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { registerMissionSettingsRoutes } from "@/modules/web/control/routes/mission-settings.ts";
 
-const VIEW = { ...DEFAULT_CONFIG.missions, bounds: { perAgent: { min: 1, max: 4, integer: true } } };
+const VIEW = { ...DEFAULT_CONFIG.missions, bounds: { perAgent: { min: 1, integer: true } } };
 
 function app(role: "admin" | "operator" | "viewer", options: { refuse?: string; settings?: false } = {}) {
   const calls: Record<string, unknown>[] = [];
@@ -54,7 +54,7 @@ describe("the mission settings", () => {
   test("a daemon that cannot change them still shows them whole: the slots its machine gives it, the defaults and the bounds", async () => {
     const response = await app("viewer", { settings: false }).control.request("/policy/missions");
     // As high as every agent at its own per_agent at once: four at the daemon's one, nix at its three.
-    expect(await response.json()).toMatchObject({ maxRunning: 2, auto: true, defaults: { maxRunning: 2 }, bounds: { maxRunning: { min: 1, max: 7 } }, editable: false });
+    expect(await response.json()).toMatchObject({ maxRunning: 2, auto: true, room: 2, defaults: { maxRunning: 2 }, bounds: { maxRunning: { min: 1, max: 7 } }, editable: false });
   });
 
   test("changed by an operator or an admin, as the person who saves them, and answered with what is now in force", async () => {
@@ -80,9 +80,9 @@ describe("the mission settings", () => {
     expect((await operator.post([1])).status).toBe(400);
     expect((await operator.post(null)).status).toBe(400);
     expect(operator.calls).toEqual([]);
-    const refused = await app("operator", { refuse: "[missions] per_agent must be a whole number from 1 to 4, got 9" }).post({ perAgent: 9 });
+    const refused = await app("operator", { refuse: "[missions] per_agent must be a whole number from 1 up, got 0" }).post({ perAgent: 0 });
     expect(refused.status).toBe(400);
-    expect(await refused.json()).toEqual({ error: "[missions] per_agent must be a whole number from 1 to 4, got 9", plain: "Nothing was saved. Check what you entered, and try again." });
+    expect(await refused.json()).toEqual({ error: "[missions] per_agent must be a whole number from 1 up, got 0", plain: "Nothing was saved. Check what you entered, and try again." });
   });
 });
 
@@ -101,7 +101,7 @@ describe("one agent's missions at once (0.8.11)", () => {
       settings: {
         saveAgentMissionsPerAgent: async (args: Record<string, unknown>) => {
           calls.push(args);
-          return args.value === 9 ? { ok: false, error: "[missions] per_agent must be a whole number from 1 to 4, got 9" } : { ok: true, restartRequired: false };
+          return args.value === 0 ? { ok: false, error: "[missions] per_agent must be a whole number from 1 up, got 0" } : { ok: true, restartRequired: false };
         },
       },
     } as never);
@@ -120,10 +120,10 @@ describe("one agent's missions at once (0.8.11)", () => {
   test("a viewer is refused; a value the service refuses is a 400 with why; no number never reaches it; no such agent is a 404", async () => {
     expect((await agentApp("viewer").post("nix", { perAgent: 3 })).status).toBe(403);
     const operator = agentApp("operator");
-    const refused = await operator.post("nix", { perAgent: 9 });
+    const refused = await operator.post("nix", { perAgent: 0 });
     expect(refused.status).toBe(400);
     // Its one field, named as the agent's Settings page names it (0.8.23).
-    expect(await refused.json()).toEqual({ error: "[missions] per_agent must be a whole number from 1 to 4, got 9", plain: "Nothing was saved. Check the number of missions at once, and try again." });
+    expect(await refused.json()).toEqual({ error: "[missions] per_agent must be a whole number from 1 up, got 0", plain: "Nothing was saved. Check the number of missions at once, and try again." });
     expect((await operator.post("nix", { perAgent: "3" })).status).toBe(400);
     expect((await operator.post("ghost", { perAgent: 3 })).status).toBe(404);
     expect(operator.calls).toHaveLength(1);

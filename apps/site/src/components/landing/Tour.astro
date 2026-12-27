@@ -46,7 +46,7 @@ interface Props {
 const { t, more } = Astro.props;
 ---
 
-<section class="tour" id="tour" data-reveal data-tour>
+<section class="tour" id="tour" data-role="tour" data-reveal data-tour>
   <div class="tour-head">
     <h2 style="--i:0">{t.title}</h2>
     <p style="--i:1">{t.lead} <a href={more}>{t.link}</a></p>
