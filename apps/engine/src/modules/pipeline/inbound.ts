@@ -38,10 +38,11 @@ import type { SessionLifecycle } from "./session-lifecycle.ts";
 import { addressees, repliedAgents } from "./addressees.ts";
 import { atWork } from "./at-work.ts";
 import { isEdit } from "./edit-rules.ts";
+import { isResumption } from "./restart-resume.ts";
 import { TurnContext } from "./turn-context.ts";
-import type { TurnRunner } from "./turn.ts";import { keepAgentWords } from "./archive-said.ts";
+import type { TurnRunner } from "./turn.ts";
+import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
-
 
 const log = createLogger("pipeline.inbound");
 
@@ -760,7 +761,7 @@ export class InboundRouter {
 
     // After the command check, so `/new` does not capture twice, and before the turn, so the incoming
     // message joins the fresh conversation rather than the one being closed.
-    await this.lifecycle.rollOverIfStale(agent, key);
+    await this.lifecycle.rollOverIfStale(agent, key, isResumption(envelope.id));
 
     // Asked again, with nothing awaited between this answer and the turn that takes the agent's place in the chat
     // (`beginTurn`): two messages that came together both found it free above, and each began a turn, so two of them

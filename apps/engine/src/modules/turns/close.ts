@@ -69,6 +69,9 @@ function phrase(cause: InterruptCause): string {
   }
 }
 
+/** How the note on work that may be gone on with ends, by whether any of it was done: what `leftToGoOn` knows it by. */
+const GO_ON_FROM = { worked: "What I did so far is above; asked to continue, I pick up from there.", asked: "The request above still stands; asked to continue, I start on it." } as const;
+
 /** The assistant's last word on a turn that did not finish — written into the conversation. */
 function closingNote(cause: InterruptCause, worked: boolean): string {
   // The words `/stop` has always left, kept: they are what the next turn reads, and they are right.
@@ -78,9 +81,14 @@ function closingNote(cause: InterruptCause, worked: boolean): string {
   const why = cause.kind === "error" ? `I could not finish this: ${cause.message}` : `I was interrupted here by ${phrase(cause)}, before I finished`;
   // A cause that ends its own sentence gets no second full stop: "…to continue.. The request above" was written.
   const said = /[.!?]$/.test(why) ? why : `${why}.`;
-  return worked
-    ? `[harness] ${said} What I did so far is above; asked to continue, I pick up from there.`
-    : `[harness] ${said} The request above still stands; asked to continue, I start on it.`;
+  return `[harness] ${said} ${worked ? GO_ON_FROM.worked : GO_ON_FROM.asked}`;
+}
+
+/** Whether a conversation ends on work that was cut off and may be gone on with. Not on work its person stopped. */
+export function leftToGoOn(messages: readonly ChatMessage[]): boolean {
+  const last = messages.at(-1);
+  const said = last?.role === "assistant" ? messageText(last.content).trimEnd() : "";
+  return Object.values(GO_ON_FROM).some((words) => said.endsWith(words));
 }
 
 function cutOff(cause: InterruptCause): string {

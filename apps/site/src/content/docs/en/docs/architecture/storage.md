@@ -218,6 +218,9 @@ mode = "none"        # none | daily | idle
 touched for a while. That is the whole difference between them: a chat kept up all day is still stale
 at the next boundary, and one started an hour ago is not idle however old the chat is.
 
+A conversation that ends on work that was cut off is not cleared, however old it is (0.8.73): you were told that
+work is kept, and "continue" the next morning goes on with it. The first message after it is done clears as usual.
+
 ## Health
 
 The daemon checks its own free disk every minute and *alerts* below 1 GB rather than only logging;

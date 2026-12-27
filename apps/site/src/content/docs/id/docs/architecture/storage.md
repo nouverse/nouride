@@ -226,6 +226,10 @@ mode = "none"        # none | daily | idle
 disentuh selama sekian lama. Itu seluruh bedanya: chat yang dipakai sepanjang hari tetap basi di batas
 berikutnya, dan chat yang dimulai sejam lalu gak idle seberapa pun tuanya chat itu.
 
+Percakapan yang berakhir di kerjaan yang terputus gak dikosongkan, seberapa pun tuanya (0.8.73): kamu sudah diberi
+tahu kerjaan itu disimpan, dan "continue" besok paginya melanjutkannya. Pesan pertama setelah itu selesai
+mengosongkannya seperti biasa.
+
 ## Kesehatan
 
 Daemon memeriksa sisa disk-nya sendiri tiap menit dan *memicu alert* di bawah 1 GB alih-alih cuma
