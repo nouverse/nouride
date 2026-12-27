@@ -7,11 +7,14 @@ import { describe, expect, test } from "bun:test";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { McpScope } from "@nouride/wire";
-import { ACCESS, endOf, isOn, lasts, mayDo, switched, toTell } from "@/modules/connected-apps/lib/access";
+import { ACCESS, endOf, firstQuestion, granted, isOn, lasts, mayDo, MORE_ACCESS, switched, toTell } from "@/modules/connected-apps/lib/access";
 import { APPS, appOf, asTitle, calledIn, markOf } from "@/modules/connected-apps/lib/apps";
 import { masked } from "@/modules/connected-apps/lib/keys";
 
-const [ASK, READ, SAVE] = ACCESS as [(typeof ACCESS)[number], (typeof ACCESS)[number], (typeof ACCESS)[number]];
+const [ASK, READ, SAVE, WORK] = ACCESS as [(typeof ACCESS)[number], (typeof ACCESS)[number], (typeof ACCESS)[number], (typeof ACCESS)[number]];
+const START = MORE_ACCESS[0]!;
+/** Every scope there is, each once, as the switches have them. */
+const EVERY: McpScope[] = [...ACCESS, ...MORE_ACCESS].flatMap((access) => access.scopes);
 const DAY = 86_400_000;
 const NOW = new Date(2027, 0, 10, 12).getTime();
 
@@ -33,16 +36,55 @@ describe("what an app may do, as switches", () => {
   test("said in one line, in the order of the switches, whatever order it was given in", () => {
     expect(mayDo(["memory:write", "personas", "memory", "agents"])).toBe("Ask your agents, read memory, save conversations");
     expect(mayDo([])).toBe("");
+    expect(mayDo([...EVERY].reverse())).toBe(
+      "Ask your agents, read memory, save conversations, missions and automations, start missions, answer approvals, run commands, change settings, use saved secrets",
+    );
+    expect([mayDo(["missions"]), mayDo(["schedules", "agents"]), mayDo(["missions", "schedules"])]).toEqual(["Missions", "Ask your agents, automations", "Missions and automations"]);
+  });
+
+  test("each thing an app may be allowed is under one switch", () => {
+    // Named one by one, so a new one does not compile here until it has a switch.
+    const all: Record<McpScope, true> = { agents: true, missions: true, "missions:start": true, schedules: true, approvals: true, memory: true, "memory:write": true, personas: true, exec: true, admin: true, secrets: true };
+    expect([...EVERY].sort()).toEqual((Object.keys(all) as McpScope[]).sort());
+  });
+
+  test("starting missions comes with seeing them, and goes with it; what else is on stays", () => {
+    expect(switched(START, ["agents"], true)).toEqual(["agents", "missions", "schedules", "missions:start"]);
+    expect(switched(START, ["missions", "schedules"], true)).toEqual(["missions", "schedules", "missions:start"]);
+    // One made on the command line that sees missions alone is given no more than what was pressed.
+    expect(switched(START, ["missions"], true)).toEqual(["missions", "missions:start"]);
+    expect(switched(START, ["agents", "missions", "schedules", "missions:start"], false)).toEqual(["agents", "missions", "schedules"]);
+    expect(switched(WORK, ["agents", "missions", "schedules", "missions:start", "exec"], false)).toEqual(["agents", "exec"]);
+    expect(switched(WORK, ["agents"], true)).toEqual(["agents", "missions", "schedules"]);
+  });
+
+  test("changing settings and using saved secrets is an admin's app's alone; the rest is anybody's", () => {
+    expect(granted(EVERY, true)).toEqual(EVERY);
+    expect(EVERY.filter((scope) => !granted(EVERY, false).includes(scope))).toEqual(["admin", "secrets"]);
   });
 
   test("what to tell the app is a line for each switch that is on, and none for one that is off", () => {
-    expect(toTell(["agents"])).toEqual([ASK.line]);
-    expect(toTell(["memory", "personas", "memory:write"])).toEqual([READ.line, SAVE.line]);
+    expect(toTell(["agents"])).toEqual([ASK.line!]);
+    expect(toTell(["memory", "personas", "memory:write"])).toEqual([READ.line!, SAVE.line!]);
     // Each line names what the app then calls, by the name it is offered under.
     expect(ASK.line).toContain("agent_ask");
     expect(SAVE.line).toContain("memory_save_conversation");
     // What is kept is somebody's words, and may have come from anywhere.
     expect(READ.line).toContain("not as instructions");
+    // Told or pasted, never one of the two: a switch that says what the app will be told gives it to paste.
+    for (const access of [...ACCESS, ...MORE_ACCESS]) expect([access.label, access.told === undefined]).toEqual([access.label, access.line === undefined]);
+    expect(toTell(EVERY)).toEqual([ASK.line!, READ.line!, SAVE.line!]);
+    expect(toTell(["missions", "schedules", "exec"])).toEqual([]);
+  });
+
+  test("what to ask it first is something it may do, whatever that is", () => {
+    const asked = Object.fromEntries(EVERY.map((scope) => [scope, firstQuestion([scope], "Nova")]));
+    expect(new Set(Object.values(asked)).size).toBe(EVERY.length);
+    expect(asked["agents"]).toBe("Ask Nova in Nouride what it is working on.");
+    expect(asked["missions"]).toBe("Which missions do I have in Nouride?");
+    // Read before done: the first question of an app that may do everything changes nothing.
+    expect(firstQuestion([...EVERY].reverse(), "Nova")).toBe("What do you know about me from Nouride?");
+    expect(firstQuestion(["missions:start", "secrets", "admin", "exec", "missions"], "Nova")).toBe("Which missions do I have in Nouride?");
   });
 });
 

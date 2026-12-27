@@ -41,7 +41,7 @@ interface Asked {
 
 /** The daemon's side: what it holds, what was asked of it, and a refusal for the next change where a test wants one. */
 function daemon(tokens: McpTokenView[] = [], enabled = true) {
-  const now = { tokens, enabled, refuse: null as string | null, asked: [] as Asked[], reads: 0, keys: 0 };
+  const now = { tokens, enabled, admins: ["mira"], refuse: null as string | null, asked: [] as Asked[], reads: 0, keys: 0 };
   const other = globalThis.fetch;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const made = (token: McpTokenView) => json({ token, value: `nmcp_EXAMPLE-${(now.keys += 1)}-not-a-real-key`, enabled: now.enabled }, 201);
@@ -57,7 +57,7 @@ function daemon(tokens: McpTokenView[] = [], enabled = true) {
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
       if (method === "GET") {
         now.reads += 1;
-        return json({ enabled: now.enabled, tokens: now.tokens });
+        return json({ enabled: now.enabled, tokens: now.tokens, admins: now.admins });
       }
       now.asked.push({ method, path, ...(body ? { body } : {}) });
       if (now.refuse) return json({ error: "refused", plain: now.refuse }, 400);
@@ -113,6 +113,17 @@ const choose = (host: HTMLElement, label: string, value: string) => {
   const field = [...select].find((one) => [...one.options].some((option) => option.value === value))!;
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
   field.dispatchEvent(new (dom as unknown as { Event: typeof Event }).Event("change", { bubbles: true }));
+};
+/** The card of what only a trusted app is given, by its own title. */
+const more = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("section")].find((one) => said(one).startsWith("More access"))!;
+const unfold = async (host: HTMLElement) => {
+  more(host).querySelector("button")!.click();
+  await eventually(() => more(host).querySelectorAll("input").length > 0, 2_000, "More access opened");
+};
+const flip = async (host: HTMLElement, label: string) => {
+  const was = box(host, label).checked;
+  box(host, label).click();
+  await eventually(() => box(host, label).checked !== was, 2_000, `${label} switched`);
 };
 /** The page's main buttons: one at most, in whatever state it is. */
 const main = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>(".btn-primary")].map((one) => one.textContent?.trim());
@@ -272,11 +283,7 @@ describe("connecting one", () => {
     const it = daemon([connection("a")]);
     await at("/connected-apps/new?app=other", async (host) => {
       await says(host, "What the app may do");
-      for (const label of ["Read memory", "Save conversations", "Ask your agents"]) {
-        const was = box(host, label).checked;
-        box(host, label).click();
-        await eventually(() => box(host, label).checked !== was, 2_000, `${label} switched`);
-      }
+      for (const label of ["Read memory", "Save conversations", "Ask your agents"]) await flip(host, label);
       choose(host, "Acts for", "dimas");
       await eventually(() => host.querySelectorAll("select")[0]!.value === "dimas", 2_000, "for Dimas");
       choose(host, "Access lasts", "0");
@@ -291,6 +298,51 @@ describe("connecting one", () => {
       expect(said(step(host, 2))).toContain("search my Nouride memory");
       expect(said(step(host, 2))).not.toContain("When I ask for one of my agents");
       expect(said(step(host, 3))).toContain("“What do you know about me from Nouride?”");
+    });
+  });
+
+  test("what only a trusted app is given is folded, all off; how much is on is read without opening it, and whose key it is", async () => {
+    const it = daemon([connection("a")]);
+    await at("/connected-apps/new?app=zed", async (host) => {
+      await says(host, "What Zed may do");
+      expect(box(host, "Missions and automations").checked).toBe(false);
+      expect(said(more(host))).toBe("More accessAll off. For an app you trust with your whole Nouride.");
+      await unfold(host);
+      const labels = ["Start missions", "Answer approvals", "Run commands", "Change settings", "Use saved secrets"];
+      expect(labels.map((label) => [box(host, label).checked, box(host, label).disabled])).toEqual(labels.map(() => [false, false]));
+      expect(said(host)).not.toContain("Whoever gets hold of this app's key");
+      // Starting them is no use to an app that cannot see them.
+      await flip(host, "Start missions");
+      await eventually(() => box(host, "Missions and automations").checked, 2_000, "missions seen with it");
+      expect(said(more(host))).toContain("1 on. For an app you trust with your whole Nouride.");
+      expect(said(more(host))).toEndWith("Whoever gets hold of this app's key can do this too.");
+      await flip(host, "Run commands");
+      await flip(host, "Use saved secrets");
+      more(host).querySelector("button")!.click();
+      await eventually(() => said(more(host)) === "More access3 on. For an app you trust with your whole Nouride.", 2_000, "folded, with how many are on");
+      // The app is told of nothing new: these are done when somebody asks it to.
+      expect(host.querySelectorAll("[data-told]").length).toBe(1);
+      press(host, "Next: set it up");
+      await says(host, "Set up Zed");
+      expect((it.now.asked[0]!.body as { scopes: string[] }).scopes).toEqual(["agents", "missions", "schedules", "missions:start", "exec", "secrets"]);
+    });
+  });
+
+  test("changing settings and using saved secrets is off, and says why, for an app of somebody who is no admin", async () => {
+    const it = daemon([connection("a")]);
+    await at("/connected-apps/new?app=zed", async (host) => {
+      await says(host, "What Zed may do");
+      await unfold(host);
+      for (const label of ["Run commands", "Change settings", "Use saved secrets"]) await flip(host, label);
+      choose(host, "Acts for", "dimas");
+      await eventually(() => box(host, "Change settings").disabled, 2_000, "not for Dimas");
+      expect(["Run commands", "Change settings", "Use saved secrets"].map((label) => [box(host, label).checked, box(host, label).disabled])).toEqual([[true, false], [false, true], [false, true]]);
+      expect(said(more(host)).split("Only for an app that acts for an admin.").length - 1).toBe(2);
+      expect(said(more(host))).toContain("1 on.");
+      press(host, "Next: set it up");
+      await says(host, "Set up Zed");
+      // What the page does not show as on is not asked for: the daemon would refuse all of it.
+      expect(it.now.asked[0]!.body).toMatchObject({ person: "dimas", scopes: ["agents", "exec"] });
     });
   });
 
@@ -452,6 +504,34 @@ describe("one that is connected", () => {
       await eventually(() => app.location() === "/connected-apps", 3_000, "the list again");
       expect(it.now.asked).toEqual([{ method: "PATCH", path: "/mcp-server/tokens/a", body: { agents: ["nova"], scopes: ["personas", "memory"], ttl_days: 365 } }]);
       expect(dom.document.body.textContent).toContain("Access changed");
+    });
+  });
+
+  test("one that acts for an admin who is none any more may do less, and is read and saved as that", async () => {
+    const it = daemon([connection("a", { person: "dimas", scopes: ["agents", "exec", "admin", "secrets"] })]);
+    await at("/connected-apps", async (host, app) => {
+      await open(host, "Zed");
+      expect(said(row(host, "Zed"))).toContain("May doAsk your agents, run commandsAccess lasts");
+      follow(host, "Change access");
+      await says(host, "What Zed may do");
+      expect(said(more(host))).toContain("1 on.");
+      press(host, "Save");
+      await eventually(() => app.location() === "/connected-apps", 3_000, "the list");
+      expect(it.now.asked).toEqual([{ method: "PATCH", path: "/mcp-server/tokens/a", body: { scopes: ["agents", "exec"] } }]);
+    });
+    // The same for somebody who is one: all of it, and nothing to save.
+    it.now.asked.length = 0;
+    it.now.admins.push("dimas");
+    it.now.tokens = [connection("a", { person: "dimas", scopes: ["agents", "exec", "admin", "secrets"] })];
+    await at("/connected-apps", async (host, app) => {
+      await open(host, "Zed");
+      expect(said(row(host, "Zed"))).toContain("May doAsk your agents, run commands, change settings, use saved secretsAccess lasts");
+      follow(host, "Change access");
+      await says(host, "What Zed may do");
+      expect(said(more(host))).toContain("3 on.");
+      press(host, "Save");
+      await eventually(() => app.location() === "/connected-apps", 3_000, "the list");
+      expect(it.now.asked).toEqual([]);
     });
   });
 

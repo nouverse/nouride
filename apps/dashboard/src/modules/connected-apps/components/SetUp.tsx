@@ -14,19 +14,12 @@ import { useSaved } from "@/commons/hooks/use-saved";
 import { api } from "@/commons/lib/api";
 import { cn } from "@/commons/lib/utils";
 import { CONNECTED_APPS } from "../hooks/use-connected-apps";
-import { hasEnded, toTell } from "../lib/access";
+import { firstQuestion, hasEnded, toTell } from "../lib/access";
 import { asTitle, calledIn, type ConnectedApp, type Piece } from "../lib/apps";
 import { keepKey, keyOf, masked } from "../lib/keys";
 
 /** Nothing has called with the key it was given last. */
 export const isWaiting = (token: McpTokenView): boolean => token.lastUsedAt === null || token.renewing;
-
-/** A question whose answer shows that it works, for what the app may do. */
-function question(token: McpTokenView, agent: string): string {
-  if (token.scopes.includes("memory")) return "What do you know about me from Nouride?";
-  if (token.scopes.includes("agents")) return `Ask ${agent} in Nouride what it is working on.`;
-  return token.scopes.includes("personas") ? "Who are my agents in Nouride?" : "Save this conversation to Nouride.";
-}
 
 /** Its number beside its title, and what is to be done under the title; under both on a phone. */
 function Step({ number, done, title, children }: { number: number; done: boolean; title: ReactNode; children: ReactNode }) {
@@ -184,7 +177,7 @@ function FirstCall({ number, token, on }: { number: number; token: McpTokenView;
   return (
     <Step number={number} done={!waiting} title={stands}>
       <p className="text-sm text-base-content/75">
-        Ask it: <b>“{question(token, pickOf(token.agents[0] ?? "").name)}”</b>
+        Ask it: <b>“{firstQuestion(token.scopes, pickOf(token.agents[0] ?? "").name)}”</b>
       </p>
     </Step>
   );

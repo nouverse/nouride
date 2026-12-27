@@ -1,8 +1,10 @@
 /**
  * What an app may do, for whom, with which agents and for how long: the same form for a new connection and for one that
- * is there. Each switch that is on says what the app will be told, which is what its set-up then gives to paste.
+ * is there. Each switch that is on says what the app will be told, which is what its set-up then gives to paste. What
+ * only an app trusted with everything is given is folded, and says how much of it is on.
  */
 
+import { useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { McpScope, PersonRecord } from "@nouride/wire";
@@ -10,7 +12,7 @@ import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
 import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { Card, Field } from "@/commons/components/ui/ui";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
-import { ACCESS, isOn, LASTS, switched } from "../lib/access";
+import { ACCESS, granted, isOn, LASTS, MORE_ACCESS, switched, type Access } from "../lib/access";
 
 export interface AccessChoice {
   person: string;
@@ -23,51 +25,93 @@ export interface AccessChoice {
 /** Whether a connection could be made of it: an app acts for somebody, with an agent, and may do something. */
 export const isWhole = (choice: AccessChoice): boolean => choice.person !== "" && choice.agents.length > 0 && choice.scopes.length > 0;
 
+/** `choice` as it can be had: what only an admin's app may do is off where it acts for somebody else. */
+export const fitting = (choice: AccessChoice, admins: readonly string[]): AccessChoice => ({ ...choice, scopes: granted(choice.scopes, admins.includes(choice.person)) });
+
+interface Switching {
+  scopes: McpScope[];
+  /** The app acts for an admin. */
+  admin: boolean;
+  onSwitch: (scopes: McpScope[]) => void;
+}
+
+function Switches({ of, scopes, admin, onSwitch }: Switching & { of: readonly Access[] }) {
+  return (
+    <ul className="divide-y divide-base-content/[0.08]">
+      {of.map((access) => {
+        const on = isOn(access, scopes);
+        const closed = access.admins === true && !admin;
+        return (
+          <li key={access.label} className="space-y-2.5 py-4">
+            <ToggleRow
+              end
+              label={access.label}
+              hint={closed ? "Only for an app that acts for an admin." : access.hint}
+              checked={on}
+              disabled={closed}
+              onChange={(next) => onSwitch(switched(access, scopes, next))}
+            />
+            {on && access.told ? (
+              <p className="flex items-start gap-2.5 rounded-xl bg-secondary/10 px-3.5 py-2.5 text-sm leading-relaxed" data-told>
+                <MessageSquare size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-secondary" />
+                <span>
+                  <b className="text-secondary">It will be told:</b> {access.told}
+                </span>
+              </p>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function MoreAccess(switching: Switching) {
+  const [open, setOpen] = useState(false);
+  const on = MORE_ACCESS.filter((access) => isOn(access, switching.scopes)).length;
+  return (
+    <Card
+      title="More access"
+      description={`${on === 0 ? "All off" : `${on} on`}. For an app you trust with your whole Nouride.`}
+      folded={{ open, toggle: () => setOpen((was) => !was) }}
+      bodyClassName="py-1.5 sm:py-2"
+    >
+      <Switches of={MORE_ACCESS} {...switching} />
+      {on > 0 ? <p className="mb-2.5 rounded-xl bg-warning/15 px-3.5 py-2.5 text-sm leading-relaxed">Whoever gets hold of this app's key can do this too.</p> : null}
+    </Card>
+  );
+}
+
 export function AccessForm({
   choice,
   people,
+  admins,
   ends,
   onChange,
 }: {
   choice: AccessChoice;
   people: readonly PersonRecord[];
+  /** Who of them is an admin here, by key. */
+  admins: readonly string[];
   /** When the access it has ends, in words, for a connection that is there. */
   ends?: string;
   onChange: (next: AccessChoice) => void;
 }) {
   const { picks } = useAgentPicks();
   const never = LASTS.find(({ days }) => days === 0)!.label;
+  const switching: Switching = { scopes: choice.scopes, admin: admins.includes(choice.person), onSwitch: (scopes) => onChange({ ...choice, scopes }) };
   return (
     <>
       <Card bodyClassName="py-1.5 sm:py-2">
-        <ul className="divide-y divide-base-content/[0.08]">
-          {ACCESS.map((access) => (
-            <li key={access.label} className="space-y-2.5 py-4">
-              <ToggleRow
-                end
-                label={access.label}
-                hint={access.hint}
-                checked={isOn(access, choice.scopes)}
-                onChange={(on) => onChange({ ...choice, scopes: switched(access, choice.scopes, on) })}
-              />
-              {isOn(access, choice.scopes) ? (
-                <p className="flex items-start gap-2.5 rounded-xl bg-secondary/10 px-3.5 py-2.5 text-sm leading-relaxed" data-told>
-                  <MessageSquare size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-secondary" />
-                  <span>
-                    <b className="text-secondary">It will be told:</b> {access.told}
-                  </span>
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <Switches of={ACCESS} {...switching} />
       </Card>
+      <MoreAccess {...switching} />
       <Card>
         <div className="space-y-5">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             {people.length > 0 ? (
               <Field label="Acts for">
-                <select className="select w-full rounded-xl text-sm" value={choice.person} onChange={(event) => onChange({ ...choice, person: event.target.value })}>
+                <select className="select w-full rounded-xl text-sm" value={choice.person} onChange={(event) => onChange(fitting({ ...choice, person: event.target.value }, admins))}>
                   {people.map((person) => (
                     <option key={person.key} value={person.key}>
                       {person.name}
