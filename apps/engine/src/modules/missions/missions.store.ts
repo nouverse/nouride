@@ -339,6 +339,14 @@ export class MissionStore {
     return row?.n ?? 0;
   }
 
+  /** Missions an app drafted itself for this person since `since`: not those an agent drafted as it worked for that app. */
+  draftedByAppSince(app: string, owner: string, since: number): number {
+    const row = this.db
+      .prepare<{ n: number }>("SELECT COUNT(*) AS n FROM missions WHERE by_app = ? AND owner = ? AND by_agent IS NULL AND created_at >= ?")
+      .get(app, owner, since);
+    return row?.n ?? 0;
+  }
+
   /** One mission's record, removed — its conversation was deleted (`Missions.forget`). */
   remove(id: string): void {
     this.db.prepare("DELETE FROM missions WHERE id = ?").run(id);

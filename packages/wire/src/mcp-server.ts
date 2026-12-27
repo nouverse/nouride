@@ -2,8 +2,11 @@
  * Nouride as an MCP server (`routes/mcp-server.ts`): switched on and off, and its tokens.
  */
 
-/** What a token may do: ask agents, read memory, save conversations to it, read personas. */
-export type McpScope = "agents" | "memory" | "memory:write" | "personas";
+/**
+ * What a token may do: ask agents, see missions and draft one, start one, see automations, answer approvals, read
+ * memory, save conversations to it, read personas.
+ */
+export type McpScope = "agents" | "missions" | "missions:start" | "schedules" | "approvals" | "memory" | "memory:write" | "personas";
 
 export interface McpTokenView {
   id: string;

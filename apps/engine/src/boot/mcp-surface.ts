@@ -3,7 +3,7 @@
  * daemon: the pipeline does an app's work for it, as it does a person's.
  */
 
-import { APP_GATEWAY_ID, type GlobalConfig, type LoadedAgent, LOCAL_GATEWAY_ID, type Tool } from "@nouride/shared";
+import { APP_GATEWAY_ID, type LoadedAgent, LOCAL_GATEWAY_ID, type Tool } from "@nouride/shared";
 import { egressValues, maskAll, type Values } from "@/commons/egress.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
@@ -17,12 +17,11 @@ import { inboxId, type InboxPort } from "@/modules/pipeline/inbox.store.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
 import { TurnContext } from "@/modules/pipeline/turn-context.ts";
 import { describePeers } from "@/modules/router/agent-mentions.ts";
-import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
-import type { ApprovalGate } from "@/modules/tools/approval.ts";
-import type { ApprovalReach } from "@/modules/tools/reachability.ts";
+import type { AppPlace } from "@/modules/tools/app-place.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
 import { actorInChat } from "@/modules/web/control/whose.ts";
+import { appWork, type AppWorkDeps } from "./app-work.ts";
 
 /** Where an app's messages go in, and what the inbox says became of them: the turn machine's (`boot/turn-machine.ts`). */
 export interface AppDoor {
@@ -30,24 +29,24 @@ export interface AppDoor {
   inbox: InboxPort;
   /** Every credential the daemon knows, for what an app reads to be masked of as what a chat is sent is. */
   knownSecrets: () => Values;
+  /** Where what is made for a person's app is told, and whose it is (`person-chat.ts`). */
+  placeFor: (owner: string, app: string) => AppPlace;
 }
 
-export function mcpSurface(deps: {
-  config: GlobalConfig;
+export interface McpSurfaceDeps extends Omit<AppWorkDeps, "placeFor" | "notTaken" | "pipeline" | "users"> {
   registry: { get(id: string): LoadedAgent | undefined };
   memory: Memory;
   builtinTools: ReadonlyMap<string, Tool>;
   apps: AppDoor;
-  pipeline: Pick<Pipeline, "agentStatus" | "takesFrom" | "cancelTurn" | "stopBackgroundFor" | "runningHere">;
-  sessions: SessionsPort;
+  pipeline: Pick<Pipeline, "agentStatus" | "takesFrom" | "cancelTurn" | "stopBackgroundFor" | "runningHere" | "chatTypeOf">;
   turns: TurnsPort;
   events: EventsPort;
   chatEvents: ChatEventsPort;
-  approvals: Pick<ApprovalGate, "pending">;
-  reach: Pick<ApprovalReach, "notePoll">;
   /** The dashboard's accounts, for what an app's person may do. */
   users: Pick<UsersPort, "byId" | "comesIn"> | undefined;
-}): McpSurface {
+}
+
+export function mcpSurface(deps: McpSurfaceDeps): McpSurface {
   const { config, registry, pipeline, apps, chatEvents } = deps;
   const work: AgentWork = {
     status: (agentId) => pipeline.agentStatus(agentId),
@@ -74,14 +73,19 @@ export function mcpSurface(deps: {
     if (!account?.startsWith("web:")) return true;
     return actorInChat({ users: deps.users, ctx: { config } }, { gatewayId: LOCAL_GATEWAY_ID, senderId: account.slice("web:".length) }).acts;
   };
+  const people = () => config.people;
+  const notTaken: AppWorkDeps["notTaken"] = ({ person }, agentId) =>
+    work.takesFrom(agentId, person.id) ? null : `${registry.get(agentId)?.config.displayName || agentId} does not take messages from ${person.name}.`;
   return createSurface({
     acts,
+    people,
+    ...appWork({ ...deps, placeFor: apps.placeFor, notTaken }),
     memory: deps.memory,
     tools: deps.builtinTools,
     agents: registry,
     mask: (value) => maskAll(value, egressValues(apps.knownSecrets())),
     conversations: new AppConversations({
-      people: () => config.people,
+      people,
       agents: registry,
       work,
       sessions: deps.sessions,

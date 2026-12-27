@@ -21,6 +21,7 @@
 
 import { ownerIdentity, type Job, type Person } from "@nouride/shared";
 import { chatPlace } from "@/modules/chat-events/room-messages.store.ts";
+import type { CronPort } from "@/modules/cron/cron.store.ts";
 import { deliveryTarget } from "@/modules/cron/addressing.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
 import { LOCAL_GATEWAY_ID, TERMINAL_SENDER } from "@/modules/gateways/local.ts";
@@ -61,7 +62,7 @@ export type ConversationKind = "private" | "group" | "room" | "job" | "mission";
  * And, for an automation's own conversation and a mission's, the automation and the mission: who sees those reads it.
  */
 export type KindSources = Pick<ControlDeps, "rooms" | "roomMessages"> &
-  Partial<Pick<ControlDeps, "cron" | "missions" | "sessions">> & { pipeline?: Partial<Pick<ControlDeps["pipeline"], "chatTypeOf">> };
+  Partial<Pick<ControlDeps, "missions" | "sessions">> & { cron?: { store: Pick<CronPort, "get"> }; pipeline?: Partial<Pick<ControlDeps["pipeline"], "chatTypeOf">> };
 
 export function kindOf(deps: KindSources, gatewayId: string, chatId: string): ConversationKind {
   if (gatewayId === MISSION_GATEWAY_ID) return "mission";
@@ -127,6 +128,19 @@ export function mayOpen(deps: KindSources, reader: Reader, where: Where, spoke: 
     return thing !== null && isMineThing(deps, reader, thing, spoke);
   }
   return isMine(deps, reader, where, spoke);
+}
+
+/**
+ * Whether a question waiting for a yes is this reader's to see and to answer: it was asked in a chat they may open. An
+ * admin and the control token see every one. Another person's is not there for an operator: not in the list, not by its
+ * id, and not to answer.
+ */
+export function mayAnswerHere(deps: KindSources, reader: Reader, { gateway: gatewayId, chatId }: { gateway: string; chatId: string }): boolean {
+  if (reader.everyone) return true;
+  // The chat says who opened it, whichever agent asks there: one that the chat's own agent asked for help has no word of
+  // that person's in its own conversation. An automation's chat and a mission's are read by their id alone, so one with
+  // no row yet is still its owner's.
+  return mayOpen(deps, reader, { gatewayId, chatId, openedBy: deps.sessions?.openerOfChat(gatewayId, chatId) });
 }
 
 /** An automation or a mission, as far as who sees it and who changes it goes. */

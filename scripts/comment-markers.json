@@ -705,7 +705,7 @@
   "apps/engine/src/modules/web/control/routes/memory-documents.ts": { "version": 1 },
   "apps/engine/src/modules/web/control/routes/memory-tags.ts": { "version": 1 },
   "apps/engine/src/modules/web/control/routes/mission-settings.ts": { "version": 2 },
-  "apps/engine/src/modules/web/control/routes/missions.ts": { "version": 13 },
+  "apps/engine/src/modules/web/control/routes/missions.ts": { "version": 12 },
   "apps/engine/src/modules/web/control/routes/notes.ts": { "version": 2 },
   "apps/engine/src/modules/web/control/routes/people.ts": { "version": 1 },
   "apps/engine/src/modules/web/control/routes/policy.ts": { "version": 1 },

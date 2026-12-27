@@ -26,17 +26,19 @@ export const summaryAgain = (mission: Pick<Mission, "gist">): string =>
   "A changed goal or brief needs its `summary` with it: the brief told to the person, two to four sentences in their language. " +
   (mission.gist ? `Its notice says now: "${mission.gist}" Give that again if it still holds.` : "Give one.");
 
-/**
- * Where a draft made in this chat is told, and whose it is: here, with the chat's own task going into it
- * (`missions/carry.ts`); or, made in an app's conversation, in its person's own chat, else on the Missions page alone.
- */
+/** Where a draft made for a connected app is told, and whose it is: its person's own chat, else the Missions page alone. */
+export function toldForApp(app: AppPlace): Pick<StartRequest, "startedBy" | "gatewayId" | "chatId" | "owner" | "byApp"> {
+  const { senderId, ...chat } = app.chat ?? { gatewayId: LOCAL_GATEWAY_ID, chatId: MISSIONS_PAGE_CHAT, senderId: app.owner.replace(/^web:/, "") };
+  return { ...chat, startedBy: senderId, owner: app.owner, byApp: app.app };
+}
+
+/** Where a draft made in this chat is told, and whose it is: here, with the chat's own task going into it (`missions/carry.ts`), unless it is an app's. */
 export function toldAt(ctx: ToolContext, app: AppPlace | null): Pick<StartRequest, "startedBy" | "gatewayId" | "chatId" | "from" | "owner" | "byApp"> {
   if (!app) {
     const here = { gatewayId: ctx.gatewayId, chatId: ctx.chatId };
     return { ...here, startedBy: ctx.senderId, from: { agentId: ctx.agentId, ...here, ...(ctx.turnId ? { turnId: ctx.turnId } : {}) } };
   }
-  const { senderId, ...chat } = app.chat ?? { gatewayId: LOCAL_GATEWAY_ID, chatId: MISSIONS_PAGE_CHAT, senderId: app.owner.replace(/^web:/, "") };
-  return { ...chat, startedBy: senderId, owner: app.owner, byApp: app.app };
+  return toldForApp(app);
 }
 
 /** What a changed draft's notice says now, and where that is: an agent changes its draft from any chat of its own. */

@@ -7,11 +7,16 @@
  */
 
 import type { AppConversations } from "./conversations.ts";
-import { type AgentSource, can, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
+import { type AgentSource, can, namingAgents, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
 
 /** How long a message waits for its answer where the call does not say: within what any client gives one call. */
 const ASK_WAIT_SECONDS = 30;
 const LISTED = 20;
+
+/** What a question in its way means for the app: its owner answers it, and an app that may answer for them does as they say. */
+const ASKED = "`waiting_for_approval`: Nouride has asked its owner, who answers there";
+const NOT_ITS_OWN = `${ASKED}; you cannot, so tell them and read again later.`;
+const AS_THEY_SAY = `${ASKED}, or tells you to: approval_answer.`;
 
 const conversation = { type: "string", description: "The conversation's id, as agent_ask or conversations_list gave it." };
 const wait = (unless: number) => ({ type: "number", description: `Seconds to wait for the answer before returning what there is; the work goes on either way. Default ${unless}.` });
@@ -28,11 +33,11 @@ const TOOLS: OfferedTool[] = [
     description:
       "Ask one of Nouride's agents something, or give it work, in a new conversation. It has its own tools, files and memory, and has seen nothing of this chat: " +
       "put all it needs in `message`. Returns the conversation's id, its `state`, and the `reply` once there is one. Still `working`: conversation_read with `wait` follows it. " +
-      "`waiting_for_approval`: Nouride has asked its owner, who answers there; you cannot, so tell them and read again later.",
+      NOT_ITS_OWN,
     parameters: {
       type: "object",
       properties: {
-        agent: { type: "string", description: "Which agent: its id from agents_list." },
+        agent: { type: "string", description: "Which agent." },
         message: { type: "string", description: "What you want of it, whole." },
         wait: wait(ASK_WAIT_SECONDS),
       },
@@ -84,8 +89,8 @@ export function agentTools(conversations: AppConversations, from: AgentSource): 
 
     tools: (token, agents) => {
       if (!can(token, "agents")) return [];
-      const named = agents.map((id) => `${id} (${from.get(id)?.config.displayName || id})`).join(", ");
-      return TOOLS.map((tool) => (tool.name === "agent_ask" ? asking(tool, agents, named) : tool));
+      const ask = (tool: OfferedTool) => namingAgents(can(token, "approvals") ? { ...tool, description: tool.description.replace(NOT_ITS_OWN, AS_THEY_SAY) } : tool, agents, from);
+      return TOOLS.map((tool) => (tool.name === "agent_ask" ? ask(tool) : tool));
     },
 
     async call(token, name, args, { signal }) {
@@ -114,10 +119,4 @@ export function agentTools(conversations: AppConversations, from: AgentSource): 
       }
     },
   };
-}
-
-/** `agent_ask` with this connection's agents named in it, so a model that never lists them can still choose one. */
-function asking(tool: OfferedTool, agents: string[], named: string): OfferedTool {
-  const parameters = tool.parameters as { properties: Record<string, unknown> };
-  return { ...tool, parameters: { ...parameters, properties: { ...parameters.properties, agent: { type: "string", enum: agents, description: `Which agent: ${named || "none"}.` } } } };
 }

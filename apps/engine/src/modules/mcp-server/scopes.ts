@@ -3,6 +3,10 @@
  * say what of those it reaches, so an app that only needs a persona does not also read everything that was said.
  *
  * - `agents`: give the agents work and read what they answer, in conversations of its own (`agent-tools.ts`).
+ * - `missions`: see the missions of those agents that are its person's, and draft one (`mission-tools.ts`).
+ * - `missions:start`: start a draft in that person's place.
+ * - `schedules`: see the automations of those agents that are its person's (`schedule-tools.ts`).
+ * - `approvals`: see what waits for that person's yes, and answer it in their place (`approval-tools.ts`).
  * - `memory`: search, read and count conversations and facts, as the connection's person would see them.
  * - `memory:write`: save a conversation, condensed, as a transcript filed tonight like one of theirs.
  * - `personas`: who each agent is: its persona files, as prompts and resources.
@@ -10,7 +14,7 @@
  * Kept as a space-separated list, as OAuth writes scopes, so a future one is a word, not a column.
  */
 
-export const SCOPES = ["agents", "memory", "memory:write", "personas"] as const;
+export const SCOPES = ["agents", "missions", "missions:start", "schedules", "approvals", "memory", "memory:write", "personas"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 /** What a connection made without saying gets: asking its agents, and nothing else. */

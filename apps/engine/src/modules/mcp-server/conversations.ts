@@ -18,10 +18,10 @@ import { appChats, type AppMessage, connectionOf, newAppChat } from "@/modules/g
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnRecord, TurnsPort } from "@/modules/turns/turns.store.ts";
 import { appNameOf } from "./app-name.ts";
-import { type AppPerson, appPerson } from "./app-person.ts";
+import { type AppPerson, appPerson, NO_PERSON } from "./app-person.ts";
 import { type AppApproval, approvalAsked } from "./approval-asked.ts";
 import { LINE_ROWS, linesOf, PROGRAM_ROWS, type ProgramRow, rowsOf, type StepLine } from "./conversation-steps.ts";
-import { agentsOf, type AgentSource, type CallResult, refused } from "./tool-group.ts";
+import { agentNamed, agentsOf, type AgentSource, answered, type CallResult, refused } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 
 const log = createLogger("mcp-server.conversations");
@@ -101,7 +101,6 @@ const STOP_MS = 3_000;
 const LINES_A_READ = 50;
 const ROWS_A_READ = 200;
 
-const answered = (data: Record<string, unknown>): CallResult => ({ text: JSON.stringify(data), isError: false, structured: data });
 const sessionOf = ({ agentId, chatId }: At): string => sessionIdFor({ agentId, gatewayId: APP_GATEWAY_ID, chatId });
 
 export class AppConversations {
@@ -125,8 +124,9 @@ export class AppConversations {
 
   /** A new conversation with one agent, begun with this message. */
   async ask(token: McpToken, agent: unknown, message: unknown, how: { waitSeconds: number; signal: AbortSignal }): Promise<CallResult> {
-    const agentId = this.agentNamed(token, agent);
-    if (!agentId) return refused(`This app may ask ${agentsOf(token, this.from.agents).join(", ") || "no agent"}.`);
+    const agents = agentsOf(token, this.from.agents);
+    const agentId = agentNamed(agents, agent, this.from.agents);
+    if (!agentId) return refused(`This app may ask ${agents.join(", ") || "no agent"}.`);
     return await this.write(token, { agentId, chatId: newAppChat(token.id) }, message, how);
   }
 
@@ -184,13 +184,6 @@ export class AppConversations {
     return appPerson(this.from.people(), token);
   }
 
-  /** One of the connection's agents, by its id or the name people call it by. */
-  private agentNamed(token: McpToken, asked: unknown): string | undefined {
-    const wanted = typeof asked === "string" ? asked.trim().toLowerCase() : "";
-    const mine = agentsOf(token, this.from.agents);
-    return mine.find((id) => id.toLowerCase() === wanted) ?? mine.find((id) => this.from.agents.get(id)?.config.displayName?.toLowerCase() === wanted);
-  }
-
   /** The conversation an id names, where it is this app's, its person's, and with an agent it still has. */
   private find(token: McpToken, conversation: unknown): At | null {
     const chatId = typeof conversation === "string" ? conversation.trim() : "";
@@ -217,7 +210,7 @@ export class AppConversations {
     if (!text) return refused("`message` is what to say to the agent.");
     if (text.length > LONGEST_MESSAGE) return refused(`That message is too long: at most ${LONGEST_MESSAGE} characters.`);
     const person = this.personOf(token);
-    if (!person) return refused("The person this app asks for has no account in Nouride any more. Connect the app again.");
+    if (!person) return refused(NO_PERSON);
     const no = this.refusal(token, person, at.agentId);
     if (no) return refused(no);
 

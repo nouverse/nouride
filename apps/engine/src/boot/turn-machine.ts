@@ -69,7 +69,7 @@ import { holdsDashboardLink, linksFor } from "@/modules/web/links.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
 import { adminChatsOf } from "./admin-chats.ts";
-import { askedForApps, placesForApps } from "./person-chat.ts";
+import { askedForApps, placeFor, placesForApps } from "./person-chat.ts";
 import { fileChecksFor } from "./file-checks.ts";
 import { questionOn } from "./heard-on.ts";
 import { wireJobs } from "./jobs.ts";
@@ -286,7 +286,7 @@ export function buildTurnParts(
       input.pipeline().resumeAfterApproval(request, decision, by);
     },
   });
-  return { linkFor, missions, apps, notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
+  return { linkFor, missions, apps, placeForApp: (owner: string, app: string) => placeFor(appPeople, owner, app), notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
 }
 
 /** What a room keeps of its own: who answers what tags nobody there, whether its agent is told who comes and goes, its name. */

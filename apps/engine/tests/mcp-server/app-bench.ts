@@ -9,8 +9,8 @@ import { Hono } from "hono";
 import { type HttpServer, serveHttp } from "@nouride/runtime";
 import { APP_GATEWAY_ID, type Tool } from "@nouride/shared";
 import type { UserRole } from "@nouride/wire";
-import { mcpSurface } from "@/boot/mcp-surface.ts";
-import { askedForApps } from "@/boot/person-chat.ts";
+import { mcpSurface, type McpSurfaceDeps } from "@/boot/mcp-surface.ts";
+import { type AppPersonSources, askedForApps, placeFor } from "@/boot/person-chat.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { Notifier } from "@/commons/notify.ts";
 import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
@@ -63,6 +63,8 @@ export interface Sent {
   steps: { kind: string; text: string; failed?: true; seq: number; data: Record<string, unknown> }[];
   conversations: { conversation: string; agent: string; state: string; about?: string }[];
   agents: { agent: string; about: string; state: string; unavailable?: string }[];
+  missions: Record<string, unknown>[];
+  schedules: Record<string, unknown>[];
 }
 
 export interface Answer {
@@ -98,13 +100,18 @@ export interface AppBench {
   close: () => Promise<void>;
 }
 
-export async function appBench(options: BenchOptions & { knownSecrets?: Record<string, string>; settings?: { enabled: boolean; maxWaitSeconds: number } } = {}): Promise<AppBench> {
+/** What a bench is made of beside the pipeline's own: the missions, the automations and the notes a test brings. */
+type AppBenchOptions = BenchOptions &
+  Pick<McpSurfaceDeps, "missions" | "cron" | "notes"> & { knownSecrets?: Record<string, string>; settings?: { enabled: boolean; maxWaitSeconds: number } };
+
+export async function appBench(options: AppBenchOptions = {}): Promise<AppBench> {
   const apps = new AppGateway();
   const chat = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
   let gate!: SqliteApprovalGate;
   let audit!: AuditLog;
   let chatEvents!: ChatEventStore;
   let tokens!: McpTokenStore;
+  let appPeople!: AppPersonSources;
   const bench = await pipelineBench({
     agents: ["nova", "kelana"],
     agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["probe", "look"]\n',
@@ -127,7 +134,8 @@ export async function appBench(options: BenchOptions & { knownSecrets?: Record<s
       audit = new AuditLog(db);
       chatEvents = new ChatEventStore(db);
       tokens = new McpTokenStore(db);
-      const askedIn = askedForApps({ gateways, turns, people: () => config.people, openerOfChat: (gatewayId, chatId) => sessions.openerOfChat(gatewayId, chatId), ownChat: (gatewayId, account) => ownChatOf({ sessions }, gatewayId, account) });
+      appPeople = { gateways, turns, people: () => config.people, openerOfChat: (gatewayId, chatId) => sessions.openerOfChat(gatewayId, chatId), ownChat: (gatewayId, account) => ownChatOf({ sessions }, gatewayId, account) };
+      const askedIn = askedForApps(appPeople);
       const prompts = new ApprovalPrompts({
         gateways,
         notifier: new Notifier({ gateways }),
@@ -153,7 +161,11 @@ export async function appBench(options: BenchOptions & { knownSecrets?: Record<s
     registry: bench.registry,
     memory: {} as Memory,
     builtinTools: new Map(),
-    apps: { gateway: apps, inbox: bench.inbox, knownSecrets: () => options.knownSecrets ?? {} },
+    apps: { gateway: apps, inbox: bench.inbox, knownSecrets: () => options.knownSecrets ?? {}, placeFor: (...of) => placeFor(appPeople, ...of) },
+    audit,
+    missions: options.missions,
+    cron: options.cron,
+    notes: options.notes,
     pipeline: bench.pipeline,
     sessions: bench.sessions,
     turns: bench.turns,

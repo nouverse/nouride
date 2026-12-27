@@ -1368,6 +1368,10 @@ A connection is a key (`Authorization: Bearer nmcp_…`), made on the dashboard'
 | Scope | What it lets the app do |
 |---|---|
 | `agents` | Ask the connection's agents, follow the work, write again, stop it: `agents_list`, `agent_ask`, `conversation_send`, `conversation_read`, `conversation_stop`, `conversations_list` |
+| `missions` | See the person's missions with those agents, and draft one: `missions_list`, `mission_read`, `mission_draft` |
+| `missions:start` | Start a draft in the person's place: `mission_start` |
+| `schedules` | See the person's automations with those agents, and how their last runs went: `schedules_list`, `schedule_read` |
+| `approvals` | See what those agents wait for the person's yes for, and answer it in their place: `approvals_list`, `approval_answer` |
 | `memory` | Search, read and count what the person would see talking to those agents (§12.3) |
 | `memory:write` | Save a condensed conversation as a transcript filed that night |
 | `personas` | Read who each agent is: its persona files, as prompts and resources |
@@ -1383,9 +1387,15 @@ A key made without naming scopes has `agents` alone.
 - **The conversation is the app's.** Its chat id carries the connection (`mcp-<connection>-<random>`) and its opener is the person. The app reaches the conversations it began, while they are its person's and with an agent it still has; every other id, somebody else's or made up, is refused in the same words. The person reads them on the dashboard, in the agent's History, each under the app's name; nothing is written in them there.
 - **It is with one agent**, the one asked. No name in the words brings in another, and where that agent is gone or switched off no other answers for it.
 - **The words are the app's.** They are never a command (`/approve` is text), never an admin's, never the person's own word where one is wanted (§17.4), and count as outside content: what an agent would keep from them for later waits for the person's yes. The agent is told which app speaks and for whom. Memory files the talk as the person's, each line of the app's marked as written through one.
-- **What needs a yes is asked of the person**, in their own chat (the one their morning line goes to) and on the Approvals page, by the app's name. The app is told that a question waits and what it is, and has no way to answer it.
+- **What needs a yes is asked of the person**, in their own chat (the one their morning line goes to) and on the Approvals page, by the app's name. The app is told that a question waits and what it is; without the scope `approvals` it has no way to answer it.
 
 A call waits for the answer as long as it asked to, at most `[mcp_server] max_wait_seconds` (90; `0` never waits), and the work goes on without it. `conversation_read` gives how the conversation stands (`working`, `waiting_for_approval`, `done`, `failed`, `stopped`, `interrupted`), the answer, and the steps since a `cursor`: as short lines for a model, or with `events` as the event stream's own rows (docs/contracts) for a program. A question ends a connection's wait once. Messages are counted per connection against `messages_per_minute`.
+
+**What of its person's it sees.** Their missions, their automations and what waits for their yes, as their own pages list them (`web/control/whose.ts`), and of those only the ones of the connection's agents. It is asked as the one person, an admin too: an app an admin connected reaches what is the admin's, never everybody's. Anything else is answered as if it were not there.
+
+- **A mission an app drafts is its person's.** It waits in their Backlog, is told in their own chat with the app named, and runs nothing until it is started: by them, or by an app with `missions:start`, which may start any draft of theirs with its agents. What the app wrote in it counts as outside content for the whole mission, its checks are held to what every draft's are, and one app drafts at most 20 a day for one person. Of a mission in the queue it is told that it waits its turn and no more, since what it waits behind may be somebody else's.
+- **An automation is only read.** The address that calls one is never given.
+- **A yes is for one call.** `approval_answer` allows it once or denies it, never "always". What only an admin answers, and what every approval level asks (§17.4), is listed and marked so, and refused to the app: a person answers it.
 
 Everything an app is sent is masked of every credential the daemon knows. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it.
 

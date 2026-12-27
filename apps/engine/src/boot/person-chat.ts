@@ -74,12 +74,17 @@ export function askedForApps(sources: AppPersonSources): (request: { gateway: st
   };
 }
 
-/** Where a mission drafted or an automation proposed in an app's conversation is told, and whose it is (`AppPlace`). */
+/** Where what is made for a person's app is told, and whose it is: `app` by the name they gave it. */
+export function placeFor(sources: AppPersonSources, owner: string, app: string | null): AppPlace {
+  return { owner, app: app ?? "A connected app", chat: chatOf(sources, owner) };
+}
+
+/** The same of a mission drafted or an automation proposed in an app's conversation, by who that was opened for. */
 export function placesForApps(sources: AppPersonSources & { nameOf: (chatId: string) => string | null }): PlaceForApp {
   return (at) => {
     if (!isAppChat(at)) return null;
     const owner = sources.openerOfChat(at.gatewayId, at.chatId);
     if (owner === undefined) throw new Error("this conversation was deleted, so nobody is left to tell of it");
-    return { owner, app: sources.nameOf(at.chatId) ?? "A connected app", chat: chatOf(sources, owner) };
+    return placeFor(sources, owner, sources.nameOf(at.chatId));
   };
 }

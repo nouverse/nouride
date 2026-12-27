@@ -235,7 +235,7 @@ export function changedDraft(
   // The day's count is the start's, and this draft is in it already.
   const refused = startRefusal(request, {
     exists: deps.exists,
-    store: { get: (id) => deps.store.get(id), startedByAgentSince: () => 0 },
+    store: { get: (id) => deps.store.get(id), startedByAgentSince: () => 0, draftedByAppSince: () => 0 },
     now: deps.now,
     judges: deps.judges,
   });

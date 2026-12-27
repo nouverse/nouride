@@ -6,7 +6,7 @@
 import { basename } from "@nouride/runtime";
 import { cutAtWord, MISSION_TITLE_MAX, missionLimitRefusal, ownerIdentity, titleFromGoal, type MissionLimitKey, type MissionsSection } from "@nouride/shared";
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
-import { AGENT_MISSIONS_PER_DAY, CHECK_MAX, CHECKS_MAX, GIST_MAX, GOAL_MAX, REVIEW_MAX } from "./limits.ts";
+import { AGENT_MISSIONS_PER_DAY, APP_DRAFTS_PER_DAY, CHECK_MAX, CHECKS_MAX, GIST_MAX, GOAL_MAX, REVIEW_MAX } from "./limits.ts";
 import type { MissionsPort } from "./missions.store.ts";
 import { afterRefusal } from "./decide.ts";
 import type { MissionsDeps } from "./deps.ts";
@@ -188,7 +188,7 @@ export function startRefusal(
     exists: (agentId: string) => boolean;
     /** The agent's name where its `mission` tool is off — `MissionsDeps.agents.missionOff`. */
     missionOff?: (agentId: string) => string | null;
-    store: Pick<MissionsPort, "get" | "startedByAgentSince">;
+    store: Pick<MissionsPort, "get" | "startedByAgentSince" | "draftedByAppSince">;
     now: number;
     judges: CheckJudges;
     /** A brief file's text, or null where it cannot be read — `MissionsDeps.readBrief`. */
@@ -232,6 +232,9 @@ export function startRefusal(
   // An agent starting work is counted; a person starting it is not.
   if (request.byAgent && deps.store.startedByAgentSince(request.byAgent, deps.now - DAY_MS) >= AGENT_MISSIONS_PER_DAY) {
     return `${request.byAgent} has started ${AGENT_MISSIONS_PER_DAY} missions in the last day, the most an agent may. A person can still start one with /mission.`;
+  }
+  if (request.byApp && !request.byAgent && deps.store.draftedByAppSince(request.byApp, request.owner ?? "", deps.now - DAY_MS) >= APP_DRAFTS_PER_DAY) {
+    return `${request.byApp} has drafted ${APP_DRAFTS_PER_DAY} missions in the last day, the most an app may.`;
   }
   // The brief a goal points at is read as the goal is, turn after turn and by the reviewer: judged the same way — after
   // the day's count, so a file is read for no start that would be refused anyway. One the daemon cannot read is left to

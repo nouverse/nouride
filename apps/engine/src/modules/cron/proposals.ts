@@ -38,7 +38,7 @@ export function proposalPressed(data: string): { id: string; on: boolean } | nul
  * of several steps says each on a line of its own, numbered, in the order they run, with where the run goes from it
  * when that is not simply the next step: every one is read before a yes.
  */
-function doesLine(agentId: string, payload: JobPayload | JobStep | TogetherStep): string {
+export function doesLine(agentId: string, payload: JobPayload | JobStep | TogetherStep): string {
   switch (payload.kind) {
     case "systemEvent":
       return `sends the text "${payload.text}"`;

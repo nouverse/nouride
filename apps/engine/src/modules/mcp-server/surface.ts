@@ -12,13 +12,21 @@
 
 import type { AppConversations } from "./conversations.ts";
 import { agentTools } from "./agent-tools.ts";
+import { type AppApprovals, approvalTools } from "./approval-tools.ts";
 import { type MemoryToolsSources, memoryTools } from "./memory-tools.ts";
+import { type AppMissions, missionTools } from "./mission-tools.ts";
 import { type PersonaPages, personaTools } from "./persona-tools.ts";
+import type { PersonToolSources } from "./person-tools.ts";
+import { type AppSchedules, scheduleTools } from "./schedule-tools.ts";
 import { agentsOf, type CallHow, type CallResult, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 
-export interface SurfaceDeps extends MemoryToolsSources {
+export interface SurfaceDeps extends MemoryToolsSources, PersonToolSources {
   conversations: AppConversations;
+  /** What a connection's person has beside those: null where none of it is run here, and then nothing of it is offered. */
+  missions: AppMissions | null;
+  schedules: AppSchedules | null;
+  approvals: AppApprovals;
   /** Whether the person a connection acts for may change anything here: not with an account that may only read. */
   acts: (token: McpToken) => boolean;
   /** What an app is handed, masked of every credential the daemon knows, as what a chat is sent is (`commons/egress.ts`). */
@@ -35,7 +43,14 @@ const READS_ONLY = "The account of the person this app acts for may only read he
 
 export function createSurface(deps: SurfaceDeps) {
   const personas = personaTools(deps.agents);
-  const groups: ToolGroup[] = [agentTools(deps.conversations, deps.agents), memoryTools(deps), personas];
+  const groups: ToolGroup[] = [
+    agentTools(deps.conversations, deps.agents),
+    ...(deps.missions ? [missionTools(deps.missions, deps)] : []),
+    ...(deps.schedules ? [scheduleTools(deps.schedules, deps)] : []),
+    approvalTools(deps.approvals, deps),
+    memoryTools(deps),
+    personas,
+  ];
   /** Every tool the token's scopes bring. */
   const toolsOf = (token: McpToken): OfferedTool[] => {
     const agents = agentsOf(token, deps.agents);

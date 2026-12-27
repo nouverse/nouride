@@ -15,6 +15,9 @@ export interface AppPerson {
   ids: string[];
 }
 
+/** What an app is told whose person is gone: said by every tool that acts for them. */
+export const NO_PERSON = "The person this app asks for has no account in Nouride any more. Connect the app again.";
+
 /** That person, or null where People has them no more, or has no account of theirs. */
 export function appPerson(people: readonly Person[], token: Pick<McpToken, "person">): AppPerson | null {
   const person = people.find((one) => one.key === token.person);

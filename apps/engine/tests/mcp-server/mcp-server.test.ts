@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import { serveHttp, type HttpServer } from "@nouride/runtime";
 import { McpClient, streamableHttpTransport } from "@nouride/mcp";
 import type { LoadedAgent, Tool } from "@nouride/shared";
+import type { AppApprovals } from "@/modules/mcp-server/approval-tools.ts";
 import type { AppConversations } from "@/modules/mcp-server/conversations.ts";
 import type { Scope } from "@/modules/mcp-server/scopes.ts";
 import { createSurface } from "@/modules/mcp-server/surface.ts";
@@ -65,7 +66,7 @@ beforeEach(async () => {
   const app = (door = new Hono());
   // Asking an agent is `conversations.test.ts`'s, on a pipeline; here no token may.
   const conversations = {} as AppConversations;
-  mountMcp(app, { config: serverConfig, tokens, audit, version: "0.6.0", surface: createSurface({ memory: h.memory, tools, agents: { get: (id) => agents.get(id) }, conversations, acts: () => true, mask: (value) => maskAll(value, { ROUTER_KEY: SECRET }) }) });
+  mountMcp(app, { config: serverConfig, tokens, audit, version: "0.6.0", surface: createSurface({ memory: h.memory, tools, agents: { get: (id) => agents.get(id) }, conversations, people: () => [], missions: null, schedules: null, approvals: {} as AppApprovals, acts: () => true, mask: (value) => maskAll(value, { ROUTER_KEY: SECRET }) }) });
   server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request) });
   url = `http://127.0.0.1:${server.port}/mcp`;
 });

@@ -28,6 +28,8 @@ export const KEEP_WHEN_DISK_LOW_MS = HOUR;
 export const CHECK_TIMEOUT_MS = 15 * MINUTE;
 /** Missions one agent may start in a day; a person starting one is not counted. */
 export const AGENT_MISSIONS_PER_DAY = 20;
+/** Missions one connected app may draft in a day for one person: each is put in front of them, whoever told the app to. */
+export const APP_DRAFTS_PER_DAY = 20;
 /** Restarts that cut one of its turns, with no step finished in between, before the mission fails: one that kills the daemon must not loop. */
 export const MAX_RESUMES = 3;
 /** Turns in a row that call no tool and change no step, before the mission waits as stuck. */
