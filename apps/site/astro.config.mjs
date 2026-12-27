@@ -7,16 +7,20 @@ import starlightLlmsTxt from 'starlight-llms-txt';
 import { unified } from '@astrojs/markdown-remark';
 import { remarkConsts } from './src/plugins/remark-consts.mjs';
 import { languagelessDocs } from './src/plugins/languageless-docs.mjs';
+import { lostPages } from './src/plugins/lost-pages.mjs';
 import { llmsOptions } from './src/llms.mjs';
+import { markDemos } from './src/demos/places.mjs';
+import * as demoWords from './src/i18n/demos/frame.mjs';
 import { GITHUB_REPO, SITE_URL, UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from './src/consts.mjs';
 
 /**
- * The social preview's address, with the picture's own hash in it.
+ * A social preview's address, with the picture's own hash in it: the site's own, and the game's for its page.
  *
  * X, WhatsApp, Telegram and Facebook keep a link's preview by the image's address. A new og.png served at the same
  * `/og.png` went on showing the old picture wherever the link had been shared, so a changed picture is a new address.
  */
-const OG_IMAGE = `${SITE_URL}/og.png?v=${createHash('sha256').update(readFileSync(new URL('./public/og.png', import.meta.url))).digest('hex').slice(0, 12)}`;
+const previewAt = (file) => `${SITE_URL}/${file}?v=${createHash('sha256').update(readFileSync(new URL(`./public/${file}`, import.meta.url))).digest('hex').slice(0, 12)}`;
+const OG_IMAGE = previewAt('og.png');
 
 /**
  * The brand assets, which live once in `packages/shared/assets` and are used by every surface.
@@ -145,13 +149,15 @@ const sidebar = [
 ];
 
 /**
- * `/docs/manual/dashboard` shows `/en/docs/manual/dashboard`, one entry per page, and `/docs` the first page.
+ * `/docs/manual/dashboard` shows `/en/docs/manual/dashboard`, one entry per page, `/docs` the first page and `/play`
+ * the game's.
  *
  * Derived from the sidebar so the two cannot disagree: a page added there gets its languageless address for free,
  * and one removed loses it.
  */
 const languageless = {
   '/docs': '/en/docs/start/what-is-nouride',
+  '/play': '/en/play',
   ...Object.fromEntries(
     sidebar
       .flatMap((group) => group.items)
@@ -180,7 +186,10 @@ function describePage(slug) {
 export default defineConfig({
   site: SITE_URL,
   vite: {
-    define: { 'import.meta.env.OG_IMAGE': JSON.stringify(OG_IMAGE) },
+    define: {
+      'import.meta.env.OG_IMAGE': JSON.stringify(OG_IMAGE),
+      'import.meta.env.OG_PLAY_IMAGE': JSON.stringify(previewAt('og-play.png')),
+    },
     resolve: {
       alias: { '@brand': brand, '@fonts': fonts },
     },
@@ -294,13 +303,17 @@ export default defineConfig({
       components: {
         Footer: './src/components/DocsFooter.astro',
         Head: './src/components/DocsHead.astro',
+        MarkdownContent: './src/components/DocsContent.astro',
         PageTitle: './src/components/DocsPageTitle.astro',
       },
       // Every page in both languages, so a reader who switches locale mid-way lands on the same
       // page rather than back at the index.
-      sidebar,
+      sidebar: markDemos(sidebar, demoWords),
       plugins: [starlightLlmsTxt(llmsOptions(sidebar, describePage))],
+      // The site has a page of its own for an address that leads nowhere (`src/pages/404.astro`), in both languages.
+      disable404Route: true,
     }),
     languagelessDocs(languageless),
+    lostPages(['id']),
   ],
 });

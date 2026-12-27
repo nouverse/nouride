@@ -391,6 +391,19 @@ site-search {
   color: var(--nr-lavender);
   background-color: var(--nr-tint-lavender);
 }
+/* A page with something to try says so, in the word and the look of the tag on the demo itself. */
+.sidebar-pane .has-demo {
+  padding: 0.1875rem 0.5rem;
+  border: 0;
+  border-radius: 99px;
+  font-family: inherit;
+  font-weight: 700;
+  color: var(--nr-lavender);
+  background-color: var(--nr-tint-lavender);
+}
+.sidebar-pane a[aria-current='page'] > .has-demo {
+  background-color: var(--nr-page);
+}
 .sidebar-pane .large {
   font-family: var(--nr-font-display);
   font-weight: 500;

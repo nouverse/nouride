@@ -1,6 +1,9 @@
 ---
 import Default from '@astrojs/starlight/components/Footer.astro';
 import DocsCat from './DocsCat.astro';
+
+/** On the page for a lost reader the cat is in the picture and in the game: none in the corner. */
+const lost = /(^|\/)404$/.test(Astro.locals.starlightRoute.id);
 ---
 
 <Default {...Astro.props}><slot /></Default>
@@ -10,7 +13,7 @@ import DocsCat from './DocsCat.astro';
   <span>Powered by <a href="https://nouverse.com" target="_blank" rel="noopener noreferrer">Nouverse Technologies</a></span>
 </div>
 
-<DocsCat />
+{!lost && <DocsCat />}
 
 <style>
   .docs-footer-bar {

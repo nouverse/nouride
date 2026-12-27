@@ -83,7 +83,7 @@ export const en = {
       'Stuck? It asks you one clear question.',
       'Done means every check passed.',
     ],
-    link: 'How missions work',
+    link: 'See one through a night',
     mascotAlt: 'The Nouride cat at its laptop, working',
   },
   approvals: {
@@ -97,7 +97,7 @@ export const en = {
       timeout: ['Silence is a no', 'A question left for five minutes expires, and expiring is a no.'],
       restart: ['A restart is not a yes', 'A question still open is asked again once Nouride is back.'],
     },
-    link: 'Approvals and permissions',
+    link: 'Answer one yourself',
     mascotAlt: 'The Nouride cat, pointing at what needs you',
   },
   office: {
@@ -234,7 +234,7 @@ export const id = {
       'Mentok? Dia tanya satu hal yang jelas.',
       'Selesai berarti semua cek lolos.',
     ],
-    link: 'Cara kerja misi',
+    link: 'Ikuti satu misi semalam',
     mascotAlt: 'Kucing Nouride di depan laptop, sedang bekerja',
   },
   approvals: {
@@ -248,7 +248,7 @@ export const id = {
       timeout: ['Diam berarti tidak', 'Pertanyaan yang dibiarkan lima menit akan kedaluwarsa, dan kedaluwarsa berarti tidak.'],
       restart: ['Restart bukan berarti ya', 'Pertanyaan yang masih terbuka ditanyakan lagi begitu Nouride menyala.'],
     },
-    link: 'Approval dan izin',
+    link: 'Coba jawab sendiri',
     mascotAlt: 'Kucing Nouride menunjuk yang butuh kamu',
   },
   office: {

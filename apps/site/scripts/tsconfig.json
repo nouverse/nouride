@@ -1,7 +1,10 @@
 {
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["bun"]
+    "types": ["bun"],
+    // A script may draw with a page's own modules (`src/play`), which are JavaScript with their types beside them.
+    "lib": ["ESNext", "DOM"],
+    "allowJs": true
   },
   "include": ["."]
 }
