@@ -171,6 +171,16 @@ describe("the look of the stage", () => {
     expect(/\n {2}\.link \{([^}]*)\}/.exec(read("src/components/games/ShareSheet.astro"))![1]).toContain(both("all"));
   });
 
+  test("a round button in the corner stays round, and the best score gives way to it where a stage is narrow", () => {
+    expect(/\n:where\(\.game\) \.knob \{([^}]*)\}/.exec(read("src/components/games/parts.css"))![1]).toContain("  flex: none;\n");
+    const corner = read("src/components/games/Hud.astro");
+    const [, narrow] = /\n {2}@container \(max-width: 36rem\) \{\n([\s\S]*?)\n {2}\}\n/.exec(corner)!;
+    for (const during of ["riding", "paused"]) expect(narrow).toContain(`[data-state='${during}']`);
+    expect(narrow).toMatch(/\.top \{\s*display: none;/);
+    // After a run it is on the card, on every stage, and the card may lie over the corner.
+    expect(corner.replace(narrow!, "")).toMatch(/:global\(\.game\[data-state='over'\]\) :is\(\.tally, \.counted, \.top, \[data-pause\]\),/);
+  });
+
   test("its buttons have a line where the system sets the colours and their fill is gone", () => {
     expect(read("src/components/games/parts.css")).toMatch(/@media \(forced-colors: active\) \{\s*:where\(\.game\) \.go \{\s*border: 1px solid ButtonBorder;/);
   });
@@ -262,8 +272,10 @@ describe("a game on its page", () => {
       at.wait(0.4);
       expect([road, at.state(), at.part("total").textContent]).toEqual([road, "over", String(score)]);
       expect(at.part("said").textContent!.length).toBeGreaterThan(5);
-      expect([road, at.part("record").hidden]).toEqual([road, score <= best]);
+      // Beside the score stands the best: that this is a new one, or how much it is.
+      const record = score > best;
       best = Math.max(best, score);
+      expect([road, at.part("record").textContent, at.part("record").hasAttribute("data-new")]).toEqual([road, record ? "New best!" : `Best ${best}`, record]);
       expect(at.part("live").textContent).toContain(at.part("total").textContent!);
       at.dice.next = (road + 1) / 8;
       at.tap();
@@ -282,7 +294,7 @@ describe("a game on its page", () => {
       at.game.start();
       at.wait(30);
       const score = at.part("total").textContent!;
-      expect([at.state(), at.part("record").hidden, at.part("best-score").textContent]).toEqual(["over", again, score]);
+      expect([at.state(), at.part("record").textContent, at.part("best-score").textContent]).toEqual(["over", again ? `Best ${score}` : "New best!", score]);
       expect(at.part("live").textContent!.includes(`Best ${score}.`)).toBe(again);
     }
   });

@@ -15,7 +15,7 @@ const { t, next } = Astro.props;
 <div class="sheet at-end">
   <div class="outcome">
     <p class="said" data-said></p>
-    <p class="total"><b data-total>0</b> <span class="record" data-record hidden>{t.record}</span></p>
+    <p class="total"><b data-total>0</b> <span class="record" data-record></span></p>
     <p class="result" data-result></p>
     <p class="result" data-against></p>
     <div class="acts">
@@ -58,12 +58,16 @@ const { t, next } = Astro.props;
   .record {
     padding: 0.25rem 0.75rem;
     border-radius: 999px;
-    background: var(--nr-fill-mint);
-    color: var(--nr-on-fill);
+    background: var(--nr-sunk);
+    color: var(--nr-body);
     font-weight: 700;
     font-size: 0.9375rem;
   }
-  .record[hidden],
+  .record[data-new] {
+    background: var(--nr-fill-mint);
+    color: var(--nr-on-fill);
+  }
+  .record:empty,
   .result:empty {
     display: none;
   }

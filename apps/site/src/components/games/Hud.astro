@@ -16,18 +16,22 @@ const { t, counts, names } = Astro.props;
 ---
 
 <div class="hud">
-  <p class="chip tally"><span class="only-read">{t.score}</span> <b data-count="score">0</b></p>
-  {counts.map(({ name, icon }) => (
-    <p class="chip counted">
-      <Icon name={icon} />
-      <span class="only-read">{names[name]}</span> <b data-count={name}>0</b>
-    </p>
-  ))}
-  <p class="chip top" data-top hidden>{t.best} <b data-best-score>0</b></p>
-  <button type="button" class="knob" data-sound aria-pressed="false" aria-label={t.sound} title={t.sound}>
-    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path class="waves" d="M15 9a4.2 4.2 0 0 1 0 6M17.5 6.5a7.8 7.8 0 0 1 0 11" /><path class="mute" d="m15.5 9.5 5 5m0-5-5 5" /></svg>
-  </button>
-  <button type="button" class="knob" data-pause aria-label={t.pause} title={t.pause}><Icon name="pause" /></button>
+  <div>
+    <p class="chip tally"><span class="only-read">{t.score}</span> <b data-count="score">0</b></p>
+    {counts.map(({ name, icon }) => (
+      <p class="chip counted">
+        <Icon name={icon} />
+        <span class="only-read">{names[name]}</span> <b data-count={name}>0</b>
+      </p>
+    ))}
+  </div>
+  <div>
+    <p class="chip top" data-top hidden>{t.best} <b data-best-score>0</b></p>
+    <button type="button" class="knob" data-sound aria-pressed="false" aria-label={t.sound} title={t.sound}>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path class="waves" d="M15 9a4.2 4.2 0 0 1 0 6M17.5 6.5a7.8 7.8 0 0 1 0 11" /><path class="mute" d="m15.5 9.5 5 5m0-5-5 5" /></svg>
+    </button>
+    <button type="button" class="knob" data-pause aria-label={t.pause} title={t.pause}><Icon name="pause" /></button>
+  </div>
 </div>
 
 <style>
@@ -35,17 +39,18 @@ const { t, counts, names } = Astro.props;
     position: absolute;
     inset: 0.85rem 0.85rem auto;
     display: flex;
-    align-items: center;
+    justify-content: space-between;
     gap: 0.5rem;
     pointer-events: none;
+  }
+  .hud > div {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
   }
   .hud :global(.icon) {
     width: 1.35rem;
     height: 1.35rem;
-  }
-  .hud .top,
-  .top[hidden] + .knob {
-    margin-left: auto;
   }
   .hud .tally b {
     font-size: 1.5rem;
@@ -54,7 +59,7 @@ const { t, counts, names } = Astro.props;
   }
   :global(.game[data-state='idle']) :is(.tally, .counted, .knob),
   :global(.game[data-state='loading']) :is(.tally, .counted, .knob),
-  :global(.game[data-state='over']) :is(.tally, .counted, [data-pause]),
+  :global(.game[data-state='over']) :is(.tally, .counted, .top, [data-pause]),
   :global(.game[data-state='paused']) [data-pause] {
     display: none;
   }
@@ -62,9 +67,26 @@ const { t, counts, names } = Astro.props;
   .knob[aria-pressed='true'] .mute {
     display: none;
   }
-  /* A narrow stage has no room for it beside a dare, and that is the score to beat now. */
-  @container (max-width: 30rem) {
+  /* A narrow stage has no room for the best beside what counts in a run, nor beside a dare: that is the score to beat then. */
+  @container (max-width: 36rem) {
+    :global(.game:is([data-state='riding'], [data-state='paused'])) .top,
     :global(.game:is([data-state='idle'], [data-state='loading']):has([data-dared]:not([hidden]))) .top {
+      display: none;
+    }
+  }
+  /* The narrowest there are: a phone that is folded, or a very small one. */
+  @container (max-width: 21rem) {
+    .hud {
+      inset-inline: 0.5rem;
+    }
+    .hud,
+    .hud > div {
+      gap: 0.25rem;
+    }
+    .chip {
+      padding-inline: 0.6rem;
+    }
+    .top {
       display: none;
     }
   }

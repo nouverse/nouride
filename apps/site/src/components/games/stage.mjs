@@ -167,17 +167,20 @@ export async function openStage(root, createGame) {
     const { why, line, numbers, won } = game.ending();
     const score = game.tally().score ?? 0;
     const record = best.keep(score);
+    // Beside the score stands the best: that this is one, or how much it is where there is any.
+    const beside = record ? words.record : best.now() ? `${words.best} ${best.now()}` : '';
     const result = say(words.lines[line] ?? '', numbers);
     const against = dare ? say(score > dare ? words.beaten : words.stands, { n: dare }) : '';
     write(part('said'), words.why[why] ?? '');
     write(part('total'), score);
     write(part('result'), result);
     write(part('against'), against);
-    part('record').hidden = !record;
+    write(part('record'), beside);
+    part('record').toggleAttribute('data-new', record);
     last = { score, record, feat: won ? (words.why[why] ?? '') : '', link: dareLink(new URL(root.dataset.page ?? '/', location.href).href, score) };
     write(part('best-score'), best.now());
     part('top').hidden = false;
-    write(part('live'), [`${words.score} ${score}.`, record ? words.record : `${words.best} ${best.now()}.`, result, against].join(' ').trim());
+    write(part('live'), [`${words.score} ${score}.`, record ? beside : beside && `${beside}.`, result, against].filter(Boolean).join(' '));
     become('over');
     if (root.contains(document.activeElement)) part('again').focus({ preventScroll: true });
   };
