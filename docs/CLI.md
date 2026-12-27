@@ -1361,7 +1361,10 @@ would see talking to those agents. Its scopes say what of those agents it reache
 the answers; what needs a yes is asked of the person), `missions` (see the person's missions, and draft one, which
 they start), `missions:start` (start a draft in their place), `schedules` (see their automations), `approvals` (see
 what waits for their yes, and answer it in their place), `memory` (search, read, count), `memory:write` (save a
-conversation, condensed, as a transcript filed tonight), `personas` (who each agent is).
+conversation, condensed, as a transcript filed tonight), `personas` (who each agent is), `exec` (run commands on this
+machine as one of those agents, under its approval level), `admin` (run this command line, to change agents,
+connections, people, access, skills and settings), `secrets` (use saved secrets by their names, and save more; it never
+reads one). `admin` and `secrets` are given only to a token of somebody who is an admin here.
 Without `--scopes` a token asks its agents and does nothing else. Its value is printed once. All of it is an
 admin's. Run by an agent, `on`, `off` and `token create` ask an admin at every approval level, `trusted` too (0.8.73),
 and `token revoke` asks at `careful` and `balanced`.

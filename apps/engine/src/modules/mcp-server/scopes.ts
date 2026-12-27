@@ -11,11 +11,22 @@
  * - `memory:write`: save a conversation, condensed, as a transcript filed tonight like one of theirs.
  * - `personas`: who each agent is: its persona files, as prompts and resources.
  *
+ * And three for an app trusted with the whole install, each off until somebody turns it on (`direct-tools.ts`):
+ *
+ * - `exec`: run commands on this machine as those agents.
+ * - `admin`: change what Nouride is: its agents, connections, people, access, skills and settings.
+ * - `secrets`: use the saved secrets those agents are handed, by name, and save one.
+ *
+ * The last two are an admin's to do here, so they are nothing to an app of anybody else's (`ADMIN_SCOPES`).
+ *
  * Kept as a space-separated list, as OAuth writes scopes, so a future one is a word, not a column.
  */
 
-export const SCOPES = ["agents", "missions", "missions:start", "schedules", "approvals", "memory", "memory:write", "personas"] as const;
+export const SCOPES = ["agents", "missions", "missions:start", "schedules", "approvals", "memory", "memory:write", "personas", "exec", "admin", "secrets"] as const;
 export type Scope = (typeof SCOPES)[number];
+
+/** What only an app of an admin's may be given, and may do for as long as its person is one. */
+export const ADMIN_SCOPES: readonly Scope[] = ["admin", "secrets"];
 
 /** What a connection made without saying gets: asking its agents, and nothing else. */
 export const DEFAULT_SCOPES: readonly Scope[] = ["agents"];

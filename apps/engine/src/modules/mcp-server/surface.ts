@@ -13,6 +13,7 @@
 import type { AppConversations } from "./conversations.ts";
 import { agentTools } from "./agent-tools.ts";
 import { type AppApprovals, approvalTools } from "./approval-tools.ts";
+import { type AppCalls, directTools } from "./direct-tools.ts";
 import { type MemoryToolsSources, memoryTools } from "./memory-tools.ts";
 import { type AppMissions, missionTools } from "./mission-tools.ts";
 import { type PersonaPages, personaTools } from "./persona-tools.ts";
@@ -27,6 +28,8 @@ export interface SurfaceDeps extends MemoryToolsSources, PersonToolSources {
   missions: AppMissions | null;
   schedules: AppSchedules | null;
   approvals: AppApprovals;
+  /** What it does by itself, as one of its agents. */
+  calls: AppCalls;
   /** Whether the person a connection acts for may change anything here: not with an account that may only read. */
   acts: (token: McpToken) => boolean;
   /** What an app is handed, masked of every credential the daemon knows, as what a chat is sent is (`commons/egress.ts`). */
@@ -50,6 +53,7 @@ export function createSurface(deps: SurfaceDeps) {
     approvalTools(deps.approvals, deps),
     memoryTools(deps),
     personas,
+    directTools(deps.calls, deps),
   ];
   /** Every tool the token's scopes bring. */
   const toolsOf = (token: McpToken): OfferedTool[] => {

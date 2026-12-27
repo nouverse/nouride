@@ -52,7 +52,8 @@ export function agentNamed(agents: readonly string[], asked: unknown, from: Agen
 export function namingAgents(tool: OfferedTool, agents: string[], from: AgentSource): OfferedTool {
   const parameters = tool.parameters as { properties: Record<string, unknown> };
   const named = agents.map((id) => `${id} (${from.get(id)?.config.displayName || id})`).join(", ");
-  return { ...tool, parameters: { ...parameters, properties: { ...parameters.properties, agent: { type: "string", enum: agents, description: `Which agent: ${named || "none"}.` } } } };
+  // No empty list of choices: a client that reads the schema strictly refuses the tool, and with it every other one.
+  return { ...tool, parameters: { ...parameters, properties: { ...parameters.properties, agent: { type: "string", ...(agents.length ? { enum: agents } : {}), description: `Which agent: ${named || "none"}.` } } } };
 }
 
 /** `definition` with `agent`: which agent a call is made as, whose memory, persona or notes it reads or keeps. */

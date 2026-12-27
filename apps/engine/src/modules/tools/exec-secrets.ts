@@ -9,7 +9,7 @@
  */
 
 import { autoApprovable, type PolicyAsk, type PolicyOutcome } from "@nouride/policy";
-import { clip } from "@nouride/shared";
+import { clip, type ToolContext } from "@nouride/shared";
 
 /** What one command is handed: its environment's secrets, and their names. */
 export interface CommandSecrets {
@@ -37,7 +37,7 @@ export type ChildEnv = ((agentId: string) => Record<string, string>) & {
  * What a command is handed, less the secrets bound to its program — a mission's check (`ToolContext.checkOnly`): it reads,
  * and handed one it asks a person nobody is there to be. Those bound to every command it keeps, as every command does.
  */
-export function withoutBound(handed: CommandSecrets): CommandSecrets {
+function withoutBound(handed: CommandSecrets): CommandSecrets {
   if (handed.bound.length === 0) return handed;
   const withheld = new Set(handed.bound.map(variableOf));
   return {
@@ -45,6 +45,17 @@ export function withoutBound(handed: CommandSecrets): CommandSecrets {
     secrets: handed.secrets.filter((name) => !handed.bound.includes(name)),
     bound: [],
   };
+}
+
+/**
+ * What this call hands its command of what the agent could be handed (`offered`): nothing where an app runs it whose
+ * person did not let it use what is saved (`ToolContext.app`), less what is bound to its program in a mission's check,
+ * and all of it everywhere else. The gate asks about what this leaves, so a command is never asked about a secret it
+ * will not get.
+ */
+export function handedIn(ctx: Pick<ToolContext, "app" | "checkOnly">, offered: CommandSecrets): CommandSecrets {
+  if (ctx.app?.noSecrets) return { env: {}, secrets: [], bound: [] };
+  return ctx.checkOnly ? withoutBound(offered) : offered;
 }
 
 /** The variable a secret arrives as — `twit_auth_token` is `$TWIT_AUTH_TOKEN`. */

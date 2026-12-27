@@ -21,6 +21,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import type { AppApprovals } from "@/modules/mcp-server/approval-tools.ts";
 import type { AppConversations } from "@/modules/mcp-server/conversations.ts";
+import type { AppCalls } from "@/modules/mcp-server/direct-tools.ts";
 import type { AppMissions } from "@/modules/mcp-server/mission-tools.ts";
 import type { AppSchedules } from "@/modules/mcp-server/schedule-tools.ts";
 import { SCOPES, type Scope } from "@/modules/mcp-server/scopes.ts";
@@ -48,7 +49,9 @@ function surfaceAsServed() {
     missions: {} as AppMissions,
     schedules: {} as AppSchedules,
     approvals: {} as AppApprovals,
+    calls: { has: () => true, maxWaitSeconds: structuredClone(DEFAULT_CONFIG).mcpServer.maxWaitSeconds } as unknown as AppCalls,
     acts: () => true,
+    isAdmin: () => true,
     mask: (value) => value,
   });
 }

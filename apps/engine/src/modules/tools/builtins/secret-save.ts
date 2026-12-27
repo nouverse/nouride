@@ -17,6 +17,9 @@
  * always asks a person, whatever the level — it is the credential a provider, a bot or another agent's commands use
  * now, and a turn talked into swapping it for one somebody else sent would leave nothing to see until it was used.
  *
+ * A connected app that keeps one (`ToolContext.app`) sent the value itself, and is no chat: its question says so, and is
+ * asked as a secret is, a new name too, since every command of the agent is handed it from then on.
+ *
  * What is said about it, its fields (0.8.19: `site`, `username`, `used for`, any name), is given with the value, so a
  * token a person sent is kept with what it is for. Given alone, without `from`, the fields change and the value stays:
  * nothing is revealed, so nothing asks, except after the turn read outside content, since every later prompt reads
@@ -42,7 +45,10 @@ export function createSecretSaveTool(options: { held: TransientSecrets; keeping:
     if (fields === "bad") return "`fields` is an object of names and texts, e.g. {\"domain\": \"github.com\"}.";
     if (!from) return fields ? null : "Give `from` to keep a credential, or `fields` to change what is said about one.";
     // Named only where it is a handle: a value sent in its place is not said again, here or in the record of the refusal.
-    if (!options.held.get(from, secretScope(ctx))) return `${HANDLE.test(from) ? from : "What `from` says"} is not held in this conversation: it lasts an hour, in the chat it was sent in. Ask for it again.`;
+    if (!options.held.get(from, secretScope(ctx))) {
+      if (ctx.app) return "That value is not held any more. Send it again.";
+      return `${HANDLE.test(from) ? from : "What `from` says"} is not held in this conversation: it lasts an hour, in the chat it was sent in. Ask for it again.`;
+    }
     if (options.keeping.has(name) && args.replace !== true) return `\`${name}\` is already set. Pick another name, or say \`replace: true\`, which asks the person first.`;
     return null;
   };
@@ -92,14 +98,15 @@ export function createSecretSaveTool(options: { held: TransientSecrets; keeping:
         }
         return { action: "run", via: "ceiling" };
       }
-      const keeps = `it keeps ${from} sent in this chat as the secret \`${name}\``;
-      if (args.replace === true) {
+      const sent = ctx.app ? `a value ${ctx.app.name} sent` : `${from} sent in this chat`;
+      const keeps = `it keeps ${sent} as the secret \`${name}\`${ctx.app ? `, which every command of ${ctx.agentId} gets from then on` : ""}`;
+      if (args.replace === true || ctx.app) {
         return {
           action: "ask",
           grantable: false,
           hardline: true,
           hardlineClass: "secret",
-          reason: options.keeping.has(name) ? `it replaces the stored secret \`${name}\` with ${from} sent in this chat` : keeps,
+          reason: options.keeping.has(name) ? `it replaces the stored secret \`${name}\` with ${sent}` : keeps,
         };
       }
       return { action: "ask", grantable: true, reason: keeps };
@@ -121,12 +128,16 @@ export function createSecretSaveTool(options: { held: TransientSecrets; keeping:
       const exists = options.keeping.has(name);
       const saved = await options.keeping.keep({ name, value: options.held.get(from, secretScope(ctx))!.value, actor: `agent:${ctx.agentId}`, ...(fields ? { fields: { set: fields } } : {}) });
       if (!saved.ok) return { content: `Not kept: ${saved.error}`, isError: true };
-      const kept = `${exists ? "Replaced" : "Kept"} ${from} as \`${name}\`.`;
+      const kept = exists ? `Replaced ${ctx.app ? `\`${name}\`` : `${from} as \`${name}\``}.` : `Kept ${ctx.app ? "it" : from} as \`${name}\`.`;
       const bound = await options.keeping.bind(ctx.agentId, name);
+      const variable = `$${envNamesFor(name)[0]}`;
+      if (ctx.app) {
+        const handed = !bound.ok ? `No command of ${ctx.agentId} is handed it: ${bound.error}` : bound.changed ? `Every command of ${ctx.agentId} gets it as ${variable}` : `${ctx.agentId}'s settings say which of its commands get it, as ${variable}`;
+        return { content: `${kept} ${handed}.`, isError: false };
+      }
       if (!bound.ok) {
         return { content: `${kept} Not handed to your commands: ${bound.error}; ${from} still works until its hour is up.`, isError: false };
       }
-      const variable = `$${envNamesFor(name)[0]}`;
       // A coding CLI's shell has what its process started with (0.8.11): it is started again with the secret at the
       // agent's next turn (`ExternalAgents.connection`), not this one.
       const when = ctx.lent ? " from your next turn, when your CLI starts again with it" : "";

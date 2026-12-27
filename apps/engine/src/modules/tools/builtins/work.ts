@@ -2,7 +2,8 @@
  * `work` — what an agent can see and do about what it has running: its background jobs, its approvals, and the session
  * it is answering in. Answered by the daemon from its own tables, scoped to the calling agent: a job whose row is its
  * own (its `ask_agent` asks included), an approval it raised. Nothing here reads a config file, and nothing reaches
- * another agent's items: an id that is not the caller's reads as one that does not exist.
+ * another agent's items: an id that is not the caller's reads as one that does not exist. Neither does what a connected
+ * app asked to do by itself as the agent, which raised none of it.
  *
  * Before it, an agent that wanted to know how its job stood read `config.toml` for the control token and called the
  * API with it, or asked a person to look.
@@ -13,6 +14,7 @@
  */
 
 import { type ApprovalRequest, clip, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
+import { isDirectChat } from "@/modules/gateways/app.ts";
 import type { JobRecord, JobsPort } from "@/modules/jobs/jobs.store.ts";
 import { describeApprovalParams } from "@/modules/pipeline/messages.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
@@ -61,6 +63,9 @@ const NOW_MISSIONS: Readonly<Record<string, string>> = {
 };
 
 const LISTED = 20;
+/** How far back its answered approvals are looked for: a connected app's own stand between them. */
+const LOOKED_AT = 200;
+const raisedByIt = (request: Pick<ApprovalRequest, "chatId">): boolean => !isDirectChat(request.chatId);
 const LOG_BYTES = 4_000;
 
 function ok(content: string): ToolResult {
@@ -159,8 +164,8 @@ export function createWorkTool(deps: WorkToolDeps): Tool {
         return deps.jobs.kill(job.id, by) ? ok(`Job ${job.id} stopped.`) : refused(`Job ${job.id} is not running (${job.status}).`);
       }
       case "approvals": {
-        const pending = deps.approvals.pending(ctx.agentId);
-        const settled = deps.approvals.settled({ agentId: ctx.agentId, limit: LISTED });
+        const pending = deps.approvals.pending(ctx.agentId).filter(raisedByIt);
+        const settled = deps.approvals.settled({ agentId: ctx.agentId, limit: LOOKED_AT }).filter(raisedByIt).slice(0, LISTED);
         const lines = [
           pending.length > 0 ? "Pending:" : "Pending: none.",
           ...pending.map((request) => approvalLine(request, now())),
@@ -171,7 +176,7 @@ export function createWorkTool(deps: WorkToolDeps): Tool {
       }
       case "approval": {
         const request = id ? deps.approvals.get(id) : null;
-        if (!request || request.agentId !== ctx.agentId) return refused(id ? `No approval ${id} of yours.` : "Name the approval: `id`.");
+        if (!request || request.agentId !== ctx.agentId || !raisedByIt(request)) return refused(id ? `No approval ${id} of yours.` : "Name the approval: `id`.");
         // A call a mission parked is answered on its page; any other, on Overview.
         const askedOn: string = request.gateway;
         const answerAt = deps.linkFor?.(ctx, askedOn === MISSION_GATEWAY_ID ? { kind: "mission", id: request.chatId } : { kind: "overview" }) ?? null;

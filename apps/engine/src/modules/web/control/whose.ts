@@ -29,7 +29,7 @@ import { LOCAL_GATEWAY_ID, TERMINAL_SENDER } from "@/modules/gateways/local.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { MayNot, Mission } from "@/modules/missions/types.ts";
-import { idsOf, personIdMatches, senderIsAdmin } from "@/modules/people/match.ts";
+import { adminKeys, idsOf, personIdMatches, senderIsAdmin } from "@/modules/people/match.ts";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
 import type { ControlDeps } from "./types.ts";
@@ -329,6 +329,14 @@ export function actorInChat(deps: { users?: Pick<UsersPort, "byId" | "comesIn"> 
   const alone = ownerIdentity(who.gatewayId, who.senderId);
   const everyone = senderIsAdmin(people, who, (id) => deps.users?.byId(id)?.role);
   return { reader: { everyone, ids: person ? idsOf(person) : alone ? [alone] : [] }, acts: true };
+}
+
+/**
+ * The people who are an admin here, by their key: whose app may be given what only an admin does. By an account that is
+ * let in now, so not one that Pro keeps out.
+ */
+export function adminsHere(users: Pick<UsersPort, "byId" | "comesIn"> | undefined, people: readonly Person[]): string[] {
+  return adminKeys(people, (id) => ((user) => (user && users?.comesIn(user) ? user.role : undefined))(users?.byId(id)));
 }
 
 /**

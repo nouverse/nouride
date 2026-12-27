@@ -33,6 +33,8 @@ export function ApprovalCard({
 }) {
   const agent = useAgentName(request.agentId);
   const { question, more, whole } = askedAs({ ...request, kind: request.preview?.kind });
+  const { app } = request;
+  const tool = <span className="font-mono text-base">{request.tool}</span>;
   return (
     <div className="flex w-full flex-col gap-3 rounded-[22px] border border-base-content/[0.08] bg-base-100 p-4 shadow-soft sm:p-5">
       <div className="flex items-start gap-3">
@@ -43,13 +45,15 @@ export function ApprovalCard({
           </div>
           {/* Both wrap inside a path: a phone's width holds less than one, and its end ran out of the card. */}
           <p className="font-display text-lg leading-snug font-medium text-base-content [overflow-wrap:anywhere]">
-            {question ?? (
-              <>
-                {agent} asks to use <span className="font-mono text-base">{request.tool}</span>
-              </>
-            )}
+            {question ?? (app?.itself ? <>{app.name}, a connected app, asks to use {tool} as {agent}</> : <>{agent} asks to use {tool}</>)}
           </p>
           {more && <p className="text-sm text-base-content/70 [overflow-wrap:anywhere]"><Words text={more} /></p>}
+          {/* The app is named once: by the question itself where it says who asks, and here where it does not. */}
+          {app && (question || !app.itself) && (
+            <p className="text-sm text-base-content/70 [overflow-wrap:anywhere]">
+              Asked {app.itself ? "by" : "for"} {app.name}, a connected app.
+            </p>
+          )}
           {/* A chat is asked one question at a time, and every pending one is listed here: without this, the ones
               still waiting their turn there read as prompts lost on the way. */}
           {request.queued && (

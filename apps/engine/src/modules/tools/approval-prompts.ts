@@ -12,7 +12,7 @@
  * says how and by whom, and its buttons go; a press on one already settled, or one a restart left behind, says so.
  */
 
-import { actsIn, createLogger, type ApprovalDecision, type ApprovalRequest, type ButtonPress, type Gateway, type MessageButton, type PressAnswer } from "@nouride/shared";
+import { actsIn, createLogger, type ApprovalDecision, type ApprovalRequest, type AskedForApp, type ButtonPress, type Gateway, type MessageButton, type PressAnswer } from "@nouride/shared";
 import { approvalPrompt, approvalSettledLine, type ApprovalNoticeLike, type Notifier } from "@/commons/notify.ts";
 import { TERMINAL_SENDER } from "@/modules/gateways/local.ts";
 import { adminOnly, adminOnlyNotice, mayAnswer } from "./approval-answerers.ts";
@@ -65,8 +65,8 @@ export interface ApprovalPromptsDeps {
   askedIn?: (request: ApprovalRequest) => { gatewayId: string; chatId: string; voice?: string } | null;
   /** The mission whose turn asked, named on its prompt (0.8.7). Null for any other request. */
   missionOf?: (request: ApprovalRequest) => { id: string; title: string } | null;
-  /** The app whose conversation it was asked in, named on its prompt. Null for any other request. */
-  appOf?: (request: ApprovalRequest) => string | null;
+  /** The app it is asked for, named on its prompt. Null for any other request. */
+  appOf?: (request: ApprovalRequest) => AskedForApp | null;
   /**
    * *Approve similar from this mission* (0.8.7, `missions/similar.ts`): the kind of command a request is — null where
    * the button is not offered — and the yes that allows that kind for its mission.
@@ -212,7 +212,8 @@ export class ApprovalPrompts {
     // Its copies in admins' chats too, or their buttons would stay on a question already answered.
     const copies = this.copies.get(request.id) ?? [];
     this.copies.delete(request.id);
-    const line = approvalSettledLine(request, this.names.get(request.id), this.forJob.get(request.id) === true);
+    const app = this.deps.appOf?.(request);
+    const line = approvalSettledLine(app ? { ...request, app } : request, this.names.get(request.id), this.forJob.get(request.id) === true);
     for (const one of [...(posted ? [posted] : []), ...copies]) void this.rewrite(request.id, () => this.deps.notifier.settle(one, one.messageId, line));
   }
 

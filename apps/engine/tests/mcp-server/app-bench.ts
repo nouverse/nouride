@@ -8,21 +8,25 @@
 import { Hono } from "hono";
 import { type HttpServer, serveHttp } from "@nouride/runtime";
 import { APP_GATEWAY_ID, type Tool } from "@nouride/shared";
+import { TransientSecrets } from "@nouride/secrets";
 import type { UserRole } from "@nouride/wire";
 import { mcpSurface, type McpSurfaceDeps } from "@/boot/mcp-surface.ts";
 import { type AppPersonSources, askedForApps, placeFor } from "@/boot/person-chat.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { Notifier } from "@/commons/notify.ts";
 import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
-import { AppGateway, connectionOf } from "@/modules/gateways/app.ts";
+import type { SecretEntry } from "@/modules/config/settings/secrets.ts";
+import { AppGateway, askedForApp } from "@/modules/gateways/app.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { McpTokenStore, type NewToken } from "@/modules/mcp-server/tokens.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { ownChatOf } from "@/modules/pipeline/known-rooms.ts";
+import type { ApprovalAsk } from "@/modules/tools/approval.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
+import { GrantStore } from "@/modules/tools/grants.store.ts";
 import { ApprovalReach } from "@/modules/tools/reachability.ts";
-import type { UserRecord } from "@/modules/users/users.store.ts";
+import type { UserRecord, UsersPort } from "@/modules/users/users.store.ts";
 import { mountMcp } from "@/modules/web/mcp/index.ts";
 import { FakeGateway } from "../helpers.ts";
 import { type Bench, type BenchOptions, pipelineBench } from "../pipeline-bench.ts";
@@ -65,6 +69,11 @@ export interface Sent {
   agents: { agent: string; about: string; state: string; unavailable?: string }[];
   missions: Record<string, unknown>[];
   schedules: Record<string, unknown>[];
+  /** A call of the app's own. */
+  exit_code?: number;
+  output: string;
+  approval: { id: string; agent: string; tool: string; what?: string; why?: string };
+  secrets: Record<string, unknown>[];
 }
 
 export interface Answer {
@@ -84,15 +93,23 @@ export interface AppBench {
   url: string;
   tokens: McpTokenStore;
   gate: SqliteApprovalGate;
+  /** The commands an agent was allowed for good. */
+  grants: GrantStore;
   audit: AuditLog;
   chatEvents: ChatEventStore;
   /** The household's bot: what an app's agent asks goes out here, to its person. */
   chat: FakeGateway;
   apps: AppGateway;
+  /** What is held of the values people and apps sent. */
+  held: TransientSecrets;
+  /** How long each question's call was to wait for its answer. */
+  waits: (number | undefined)[];
   /** Whether somebody reads what is asked here (`ApprovalReach`). */
   reach: ApprovalReach;
   /** The dashboard's accounts by id, Mira's among them: what their person may do there. */
   accounts: Map<string, Account>;
+  /** The same accounts, as the daemon reads them. */
+  users: Pick<UsersPort, "byId" | "comesIn">;
   /** A connection of Mira's to nova, that may ask agents, unless said otherwise. */
   connect: (given?: Partial<NewToken>) => { id: string; value: string };
   rpc: (value: string, method: string, params?: unknown, init?: RequestInit) => Promise<{ status: number; result?: Record<string, unknown>; error?: { message: string } }>;
@@ -102,12 +119,24 @@ export interface AppBench {
 
 /** What a bench is made of beside the pipeline's own: the missions, the automations and the notes a test brings. */
 type AppBenchOptions = BenchOptions &
-  Pick<McpSurfaceDeps, "missions" | "cron" | "notes"> & { knownSecrets?: Record<string, string>; settings?: { enabled: boolean; maxWaitSeconds: number } };
+  Pick<McpSurfaceDeps, "missions" | "cron" | "notes"> & {
+    knownSecrets?: Record<string, string>;
+    settings?: { enabled: boolean; maxWaitSeconds: number };
+    /** What is saved, as the Secrets page lists it. */
+    saved?: SecretEntry[];
+    /** How long a call waits for its yes, where a test is not to wait as long as a person is given. */
+    yesWithinMs?: number;
+    /** The tools the agents' packs may name beside `probe` and `look`. */
+    tools?: (made: { bench: Bench; held: TransientSecrets; audit: AuditLog; gate: SqliteApprovalGate; grants: GrantStore }) => Iterable<readonly [string, Tool]>;
+  };
 
 export async function appBench(options: AppBenchOptions = {}): Promise<AppBench> {
   const apps = new AppGateway();
   const chat = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
+  const held = new TransientSecrets();
+  const waits: AppBench["waits"] = [];
   let gate!: SqliteApprovalGate;
+  let grants!: GrantStore;
   let audit!: AuditLog;
   let chatEvents!: ChatEventStore;
   let tokens!: McpTokenStore;
@@ -143,25 +172,32 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
         voice: (_agentId, gatewayId) => gatewayId,
         isAdmin: () => false,
         askedIn,
-        appOf: (request) => tokens.nameOf(connectionOf(request.chatId) ?? ""),
+        appOf: (request) => askedForApp(request, (connection) => tokens.nameOf(connection)),
       });
-      gate = new SqliteApprovalGate({ db, audit, timeoutMs: 60_000, askedIn, onRequest: (notice) => void prompts.post(notice), onSettled: (request, settlement) => prompts.settled(request, settlement) });
+      grants = new GrantStore(db);
+      gate = new SqliteApprovalGate({ db, audit, grants, timeoutMs: 60_000, askedIn, onRequest: (notice) => void prompts.post(notice), onSettled: (request, settlement) => prompts.settled(request, settlement) });
       routePresses(gateways.values(), [prompts]);
       const given = typeof options.deps === "function" ? await options.deps(made) : options.deps;
-      return { approvals: gate, audit, chatEvents, ...given };
+      const request = (ask: ApprovalAsk) => (waits.push(ask.waitMs), gate.request(options.yesWithinMs === undefined ? ask : { ...ask, waitMs: options.yesWithinMs }));
+      return { approvals: Object.assign(Object.create(gate) as SqliteApprovalGate, { request }), grants, audit, chatEvents, heldSecrets: held, ...given };
     },
   });
-  bench.pipeline.setTools(new Map([["probe", probe], ["look", look]]));
+  bench.pipeline.setTools(new Map([["probe", probe], ["look", look], ...(options.tools?.({ bench, held, audit, gate, grants }) ?? [])]));
   bench.pipeline.attach();
 
   const reach = new ApprovalReach();
   const accounts = new Map<string, Account>([[MIRA.slice("web:".length), { role: "operator" }]]);
+  const users: AppBench["users"] = {
+    byId: (id) => (accounts.has(id) ? ({ id, username: id.replace("usr_", ""), role: accounts.get(id)!.role } as UserRecord) : null),
+    comesIn: ({ id }) => accounts.get(id)?.out !== true,
+  };
   const surface = mcpSurface({
     config: bench.config,
     registry: bench.registry,
     memory: {} as Memory,
     builtinTools: new Map(),
-    apps: { gateway: apps, inbox: bench.inbox, knownSecrets: () => options.knownSecrets ?? {}, placeFor: (...of) => placeFor(appPeople, ...of) },
+    apps: { gateway: apps, inbox: bench.inbox, knownSecrets: () => ({ ...options.knownSecrets, ...held.values() }), held, placeFor: (...of) => placeFor(appPeople, ...of) },
+    settings: { secretInventory: () => options.saved ?? [] },
     audit,
     missions: options.missions,
     cron: options.cron,
@@ -173,10 +209,7 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     chatEvents,
     approvals: gate,
     reach,
-    users: {
-      byId: (id) => (accounts.has(id) ? ({ id, username: id.replace("usr_", ""), role: accounts.get(id)!.role } as UserRecord) : null),
-      comesIn: ({ id }) => accounts.get(id)?.out !== true,
-    },
+    users,
   });
   const app = new Hono();
   mountMcp(app, { config: bench.config, tokens, surface, audit, version: "test" });
@@ -197,12 +230,16 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     url,
     tokens,
     gate,
+    grants,
     audit,
     chatEvents,
     chat,
     apps,
+    held,
+    waits,
     reach,
     accounts,
+    users,
     connect: (given = {}) => {
       const { token, value } = tokens.create({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "zed", name: "Zed", now: Date.now(), lastsDays: null, ...given });
       return { id: token.id, value };

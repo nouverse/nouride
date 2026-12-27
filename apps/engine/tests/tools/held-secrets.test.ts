@@ -305,6 +305,19 @@ describe("secret_save", () => {
     expect(await save.execute({ name: "has spaces", from: handle }, ctx())).toMatchObject({ isError: true });
     expect(kept.has("other")).toBe(false);
   });
+
+  test("one a connected app sent is said in words that name no handle, which it was never told of", async () => {
+    const zed = ctx({ app: { name: "Zed" }, untrustedRead: ["a call from Zed"] });
+    // The gate puts the full stop.
+    expect(save.gate!({ name: "a_key", from: elsewhere }, zed)).toEqual({ action: "refuse", reason: "That value is not held any more. Send it again" });
+    expect(await save.execute({ name: "a_key", from: elsewhere }, zed)).toEqual({ content: "That value is not held any more. Send it again.", isError: true });
+    // Asked as a secret is, whatever the level, though nothing is replaced: every command of the agent is handed it.
+    expect(save.gate!({ name: "a_key", from: handle }, zed)).toEqual({ action: "ask", grantable: false, hardline: true, hardlineClass: "secret", reason: "it keeps a value Zed sent as the secret `a_key`, which every command of nouva gets from then on" });
+    expect(await save.execute({ name: "a_key", from: handle }, zed)).toEqual({ content: "Kept it as `a_key`. Every command of nouva gets it as $A_KEY.", isError: false });
+    expect(await save.execute({ name: "a_key", from: handle, replace: true }, zed)).toMatchObject({ content: expect.stringMatching(/^Replaced `a_key`\. /), isError: false });
+    // What its settings say of a name is left as it is.
+    expect((await save.execute({ name: "narrowed_token", from: handle, replace: true }, zed)).content).toBe("Replaced `narrowed_token`. nouva's settings say which of its commands get it, as $NARROWED_TOKEN.");
+  });
 });
 
 describe("in a toolset", () => {

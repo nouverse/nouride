@@ -374,7 +374,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride mcp-server on|off
   nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes <scope,scope>] [--ttl <days>]
                                    Scopes: agents, missions, missions:start, schedules, approvals, memory,
-                                   memory:write, personas. With none named it has agents alone
+                                   memory:write, personas, exec, admin, secrets. With none named it has agents alone
   nouride mcp-server token list|revoke <id>
   nouride auth device --name "<label>"   A sign-in for a Home app on this machine that does not expire:
                                    printed once, traded for a session, revoked on the Users page. Refused to an agent

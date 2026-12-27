@@ -16,6 +16,7 @@
  *   turn-control.ts      the control API's, the hooks' and a mission's: stop, steer, status, end a conversation
  *   chat-directory.ts    the dashboard's: what a chat is, the rooms, the chats a job can reach, a line said in one
  *   tool-ports.ts        the tools': `send`, `attachment_read`, `delegate`, `ask_agent`
+ *   direct-call.ts       a connected app's: one tool call it makes by itself, as one of its person's agents
  *   job-turns.ts         the scheduler's turns, and where their output goes
  *
  * And what they are built from:
@@ -58,6 +59,7 @@ import { choicePresses } from "./choices.ts";
 import { Admission } from "./admission.ts";
 import { RoomMemory } from "./room-memory.ts";
 import { Batcher } from "./batcher.ts";
+import { agentHas, directCall, type DirectAnswer, type DirectCall } from "./direct-call.ts";
 import { AttachmentIntake } from "./attachments.ts";
 import { SessionLifecycle } from "./session-lifecycle.ts";
 import type { EndingConversation, EndMode } from "./conversation-end.ts";
@@ -505,6 +507,8 @@ export class Pipeline {
   runningTurns() { return this.control.runningTurns(); }
   agentStatus(...args: Parameters<TurnControl["agentStatus"]>) { return this.control.agentStatus(...args); }
   runningHere(...args: Parameters<TurnControl["runningHere"]>) { return this.control.runningHere(...args); }
+  directCall(call: DirectCall): Promise<DirectAnswer | null> { return directCall(this.turnContext, call); }
+  agentHas(agentId: string, tool: DirectCall["tool"]): boolean { return agentHas(this.turnContext, agentId, tool); }
   /** An agent's prompt against its model's window, as its last turn measured it: absent before its first turn. */
   windowFit(agentId: string) { return this.turnContext.windowFits.of(agentId); }
 

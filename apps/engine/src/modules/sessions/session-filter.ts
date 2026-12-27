@@ -3,6 +3,8 @@
  * for them.
  */
 
+import { APP_GATEWAY_ID } from "@nouride/shared";
+
 /** How to page and narrow the conversation list. Every field is optional; none of them is a default. */
 export interface SessionListOptions {
   /** At most this many, newest first. Capped at 500 — this is a list somebody scrolls. */
@@ -48,6 +50,12 @@ export interface SessionListOptions {
 const ownPart = (expr: string) => `(CASE WHEN instr(${expr}, '@') > 1 THEN substr(${expr}, 1, instr(${expr}, '@') - 1) ELSE ${expr} END)`;
 
 /**
+ * Never where a connected app makes its own calls (`gateways/app.ts` `directChat`): it is kept for whose it is, and
+ * nothing is said in it. Each `_` is one character of the connection's id, the only form such a chat's own has.
+ */
+const NO_CONVERSATION = `NOT (s.gateway = '${APP_GATEWAY_ID}' AND s.chat_id LIKE 'mcp-____________-own-%')`;
+
+/**
  * The shared WHERE clause, and why the search reaches into `turn_records`.
  *
  * What the dashboard shows as a conversation's name is the first thing that was asked in it, which
@@ -57,7 +65,7 @@ const ownPart = (expr: string) => `(CASE WHEN instr(${expr}, '@') > 1 THEN subst
  * the fact. Same database, one statement.
  */
 export function listFilter(options: SessionListOptions): { where: string; params: unknown[] } {
-  const clauses: string[] = [];
+  const clauses: string[] = [NO_CONVERSATION];
   const params: unknown[] = [];
 
   if (options.agentId) {
@@ -136,5 +144,5 @@ export function listFilter(options: SessionListOptions): { where: string; params
     params.push(like, like, like, like, ...(openers ? [like, ...openers] : []));
   }
 
-  return { where: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", params };
+  return { where: `WHERE ${clauses.join(" AND ")}`, params };
 }

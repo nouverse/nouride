@@ -46,6 +46,33 @@ test("a setting an agent asks to change is its question and what it sets, with n
   expect(text(drawn({ ...asked, tool: "exec", params: { command }, preview: { kind: "command", command, clipped: false }, hardlineClass: "admin-setting" }))).toContain(command);
 });
 
+describe("asked for a connected app", () => {
+  const heading = (asked: ApprovalRequest) => text(/<p class="font-display[^"]*">(.*?)<\/p>/.exec(drawn(asked))?.[1] ?? "");
+  const command = "rm -rf build";
+  const asked: ApprovalRequest = { ...request, tool: "exec", params: { command }, preview: { kind: "command", command, clipped: false }, reason: "it deletes a folder" };
+
+  test("by its agent at work: the agent asks, and the app is named under it", () => {
+    expect(heading({ ...asked, app: { name: "Zed" } })).toBe("nouva asks to use exec");
+    expect(text(drawn({ ...asked, app: { name: "Zed" } }))).toContain("Asked for Zed, a connected app.");
+    expect(text(drawn(asked))).not.toContain("a connected app");
+  });
+
+  test("by itself: the app asks, as that agent, and is named once", () => {
+    const card = text(drawn({ ...asked, app: { name: "Zed", itself: true } }));
+    expect(heading({ ...asked, app: { name: "Zed", itself: true } })).toBe("Zed, a connected app, asks to use exec as nouva");
+    expect(card.split("a connected app")).toHaveLength(2);
+    expect(card).toContain("it deletes a folder");
+    expect(card).toContain(command);
+  });
+
+  test("a question that names the agent as the one asking is followed by whose call it was", () => {
+    const why = "nouva asks to change a setting of this install: missions.max_running, from 3 to 2. What it sets: How many missions work at once.";
+    const setting: ApprovalRequest = { ...asked, tool: "nouride", params: {}, preview: { kind: "params", json: "{}", clipped: false }, hardlineClass: "admin-setting", reason: why, app: { name: "Zed", itself: true } };
+    expect(heading(setting)).toBe("nouva asks to change a setting of this install: missions.max_running, from 3 to 2.");
+    expect(text(drawn(setting))).toContain("Asked by Zed, a connected app.");
+  });
+});
+
 describe("another command of the nouride tool, asked under a setting's class", () => {
   const command = "nouride mcp add --name crm --command python3 --arg /srv/crm/serve.py --env-secret KEY=crm_key --agent nova";
   const asked: ApprovalRequest = { ...request, agentId: "nova", tool: "nouride", params: { args: command.split(" ").slice(1) }, preview: { kind: "command", command, clipped: false }, hardlineClass: "admin-setting", reason: "nova asks to add the connector `crm` for itself. It runs the program `python3` on this machine. The saved secret `crm_key` is handed to it" };

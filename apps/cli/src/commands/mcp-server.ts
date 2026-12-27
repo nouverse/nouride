@@ -26,7 +26,7 @@ const USAGE =
   `${DIM}nouride mcp-server                  on or off, and its tokens\n` +
   `nouride mcp-server on | off\n` +
   `nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes <scope,scope>] [--ttl <days>]\n` +
-  `  scopes: agents, missions, missions:start, schedules, approvals, memory, memory:write, personas\n` +
+  `  scopes: agents, missions, missions:start, schedules, approvals, memory, memory:write, personas, exec, admin, secrets\n` +
   `nouride mcp-server token list\n` +
   `nouride mcp-server token revoke <id>${RESET}`;
 

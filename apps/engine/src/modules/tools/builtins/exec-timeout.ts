@@ -9,7 +9,7 @@
  * group just before the kill (`activity`), and this turns the measurement into the sentence.
  */
 
-import type { SandboxResult } from "@nouride/shared";
+import type { SandboxResult, ToolContext } from "@nouride/shared";
 
 /** Programs and flags that stream until killed: more time never finishes them. */
 const STREAMS = new Set(["watch", "top", "htop", "btop", "less", "more", "vi", "vim", "nano"]);
@@ -74,10 +74,11 @@ export function lentLeft(since: number | undefined, most: number, now: number = 
 }
 
 /**
- * `reportsTo`: in a turn another agent asked for (`ToolContext.askedBy`), the agent a job's end goes to — not this one,
- * which is never woken for it (0.8.8).
+ * `askedBy`: in a turn another agent asked for, the agent a job's end goes to — not this one, which is never woken for
+ * it (0.8.8). `app`: a call an app made by itself, which has no background to put it in and nobody to wake.
  */
-export function timeoutAdvice(timeoutMs: number, argv: string[], activity?: Activity, reportsTo?: string): string {
+export function timeoutAdvice(timeoutMs: number, argv: string[], activity?: Activity, { askedBy: reportsTo, app }: Pick<ToolContext, "askedBy" | "app"> = {}): string {
+  if (app) return `[killed after ${timeoutMs}ms: its work is lost and the output above is only what it printed first. Give longer work to the agent itself (\`agent_ask\`): it can run a command in the background.]`;
   const back = reportsTo
     ? `you get a job id at once, and its end is reported to ${reportsTo}, which asked you, not to you. Say so in your answer, with its id`
     : "you get a job id at once and are woken when it finishes";

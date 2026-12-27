@@ -12,6 +12,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { newMission } from "@/modules/missions/start.ts";
+import { directChat } from "@/modules/gateways/app.ts";
 import { MorningLines, morningText, type MorningFacts } from "@/modules/people/morning-line.ts";
 import { whoseOneToOne } from "@/modules/pipeline/known-rooms.ts";
 import { lineOn, morningFacts, morningRoute } from "@/boot/morning-lines.ts";
@@ -188,6 +189,7 @@ describe("whose news it is", () => {
       approvals: () => ({ pending: () => approvals }),
       usage: { since: () => ({ usd: 2.5, inputTokens: 100, outputTokens: 50, unpricedRequests: 0 }) as never, spenders: () => [{ agentId: "nouva", model: "big-1", usd: 2.5, tokens: 150 }] },
       whose: (_gatewayId, chatId) => ({ "app-1": "web:usr_mira", "app-2": "web:usr_rio" })[chatId],
+      nameOfApp: () => null,
     });
   }
 
@@ -230,10 +232,26 @@ describe("whose news it is", () => {
       approvals: () => ({ pending: () => approvals }),
       usage: { since: () => ({}) as never, spenders: () => [] },
       whose: (gatewayId, chatId) => opened[`${gatewayId} ${chatId}`],
+      nameOfApp: () => null,
     })({ ...MIRA, ids: [...MIRA.ids!, "discord:214"] }, 0, false);
     expect(facts.approvals.map((one) => one.what)).toEqual(["discord", "dashboard", "mission", "automation"]);
     expect(facts.failed.map((one) => one.job).sort()).toEqual(["In her Discord chat", "Owned by her"]);
     expect(facts.needsYou).toEqual([{ goal: "Started on the Missions page", what: "Which disk?" }]);
+  });
+
+  test("what a connected app asks to do by itself is asked by the app; what it set an agent to is asked by the agent", () => {
+    const connection = "0123456789ab";
+    const asked = (chatId: string) => ({ id: chatId, agentId: "nox", gateway: "web:app", chatId, tool: "exec", status: "pending" }) as unknown as ApprovalRequest;
+    const facts = morningFacts({
+      cron: { recentRuns: () => [], get: () => null, waitingRuns: () => [] },
+      missions: undefined,
+      approvals: () => ({ pending: () => [asked(directChat(connection, "web:usr_mira")), asked(`mcp-${connection}-00112233aabb`)] }),
+      usage: { since: () => ({}) as never, spenders: () => [] },
+      whose: () => "web:usr_mira",
+      nameOfApp: (id) => (id === connection ? "Zed" : null),
+    })(MIRA, 0, false);
+    expect(facts.approvals).toEqual([{ agent: "Zed", what: "exec as nox" }, { agent: "nox", what: "exec" }]);
+    expect(morningText(facts)).toContain("• Zed asks to run exec as nox\n");
   });
 
   test("whose a one-to-one is: whoever opened it; a group is nobody's, whoever wrote there first", () => {
@@ -276,6 +294,7 @@ describe("whose news it is", () => {
         ],
       },
       whose: () => undefined,
+      nameOfApp: () => null,
     })(MIRA, 0, true);
     expect(facts.spent?.usd).toBeNull();
     expect(facts.spent?.top.map((one) => one.agent)).toEqual(["nouva", "nestor", "nix"]);

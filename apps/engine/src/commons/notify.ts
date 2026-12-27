@@ -18,6 +18,7 @@
 import {
   type ApprovalPreview,
   type ApprovalRequest,
+  type AskedForApp,
   clip,
   COMMAND_READ_WHOLE,
   commandAsked,
@@ -304,11 +305,8 @@ export interface ApprovalNoticeLike {
    * person may be talking to the agent about something else. Its short id and goal.
    */
   mission?: { id: string; title: string };
-  /**
-   * The app that set the agent to work, by its name: its question lands in the person's own chat, where nothing was
-   * asked of the agent.
-   */
-  app?: string;
+  /** The app it is asked for (`AskedForApp`): its question lands in the person's own chat, where nothing was asked of the agent. */
+  app?: AskedForApp;
   /** The kind of command *Approve similar* would allow for that mission — offered only with one (`missions/similar.ts`). */
   similar?: string;
   /**
@@ -346,7 +344,7 @@ function saysItself(request: Pick<ApprovalRequest, "tool" | "hardlineClass" | "p
 function itselfLines(notice: ApprovalNoticeLike): string[] {
   const lines = [`⏸ ${escapeMarkdown(notice.reason)}`];
   if (notice.mission) lines.push(`Asked from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)}).`);
-  if (notice.app) lines.push(`Asked for ${escapeMarkdown(notice.app)}, a connected app.`);
+  if (notice.app) lines.push(`Asked ${notice.app.itself ? "by" : "for"} ${escapeMarkdown(notice.app.name)}, a connected app.`);
   if (notice.elsewhere) lines.push("It was asked in another chat, where only an admin can answer it; you are one.");
   else if (notice.kept) lines.push("It was asked before the daemon restarted, and is still open.");
   return lines;
@@ -355,13 +353,16 @@ function itselfLines(notice: ApprovalNoticeLike): string[] {
 /** Any other: which tool of whose waits, what it would run or change, and why it is asked. */
 function toolLines(notice: ApprovalNoticeLike): string[] {
   const { request } = notice;
-  const from = notice.mission ? `, from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)})` : notice.app ? `, for ${escapeMarkdown(notice.app)}, a connected app` : "";
+  // An app's own call: the app waits, and the agent is whom it would run as.
+  const itself = notice.app?.itself ? escapeMarkdown(notice.app.name) : null;
+  const from = itself ? ` as **${request.agentId}**` : notice.mission ? `, from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)})` : notice.app ? `, for ${escapeMarkdown(notice.app.name)}, a connected app` : "";
+  const who = itself ? `**${itself}**, a connected app,` : `**${request.agentId}**`;
   const lines = [
     notice.elsewhere
-      ? `⏸ **${request.agentId}** is waiting on an admin before running **${request.tool}**${from}. It was asked in another chat, where only an admin can answer it; you are one.`
+      ? `⏸ ${who} is waiting on an admin before running **${request.tool}**${from}. It was asked in another chat, where only an admin can answer it; you are one.`
       : notice.kept
-        ? `⏸ **${request.agentId}** is still waiting on you before running **${request.tool}**${from}. It was asked before the daemon restarted, and is still open.`
-        : `⏸ **${request.agentId}** is waiting on you before running **${request.tool}**${from}.`,
+        ? `⏸ ${who} is still waiting on you before running **${request.tool}**${from}. It was asked before the daemon restarted, and is still open.`
+        : `⏸ ${who} is waiting on you before running **${request.tool}**${from}.`,
   ];
 
   // A file's change by its summary — a write's size, an edit's or a persona's diff — and anything else by its
@@ -455,7 +456,7 @@ export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: bo
  * `who` is a name a person reads; nobody is named for a request that expired.
  */
 export function approvalSettledLine(
-  request: Pick<ApprovalRequest, "agentId" | "tool" | "params" | "preview" | "status" | "decision" | "grantable" | "resolvedBy" | "hardlineClass" | "reason">,
+  request: Pick<ApprovalRequest, "agentId" | "tool" | "params" | "preview" | "status" | "decision" | "grantable" | "resolvedBy" | "hardlineClass" | "reason" | "app">,
   who?: string,
   /** Its *always* allowed it for a job's runs (0.8.0), not for the agent. */
   forJob = false,
@@ -466,8 +467,9 @@ export function approvalSettledLine(
     // What was asked, by its first sentence: the rest said what a yes would allow. A value in quotes is read past whole.
     return `${how}\n${escapeMarkdown(/^(?:"[^"]*"|[^"])*?[.!?](?=\s+\p{Lu}|$)/su.exec(request.reason)?.[0] ?? request.reason)}`;
   }
-  const agent = `**${request.agentId}**`;
-  const tool = `**${request.tool}**`;
+  const app = request.app?.itself ? escapeMarkdown(request.app.name) : null;
+  const agent = `**${app ?? request.agentId}**`;
+  const tool = `**${request.tool}**${app ? ` as **${request.agentId}**` : ""}`;
   const head =
     request.status === "approved"
       ? request.decision === "allow-always" && request.grantable

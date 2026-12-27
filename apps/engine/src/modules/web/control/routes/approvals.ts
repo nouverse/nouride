@@ -4,6 +4,7 @@
 
 import type { ApprovalDecision, ApprovalRequest } from "@nouride/wire";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
+import { askedForApp } from "@/modules/gateways/app.ts";
 import { adminOnly, adminOnlyNotice } from "@/modules/tools/approval-answerers.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { mayAnswerHere, readerOf, type Reader } from "../whose.ts";
@@ -21,7 +22,9 @@ export function registerApprovalRoutes(control: ControlApp, deps: ControlDeps): 
     deps.reach?.notePoll();
     const agent = c.req.query("agent");
     const reader = readerIn(c);
-    const theirs = <R extends { gateway: string; chatId: string }>(requests: R[]): R[] => requests.filter((request) => mayAnswerHere(deps, reader, request));
+    // Each with the app it is asked for, where it is: the agent works for one, or the call is the app's own.
+    const named = <R extends { gateway: string; chatId: string }>(request: R): R => ((app) => (app ? { ...request, app } : request))(askedForApp(request, (connection) => deps.mcpTokens?.nameOf(connection) ?? null));
+    const theirs = <R extends { gateway: string; chatId: string }>(requests: R[]): R[] => requests.filter((request) => mayAnswerHere(deps, reader, request)).map(named);
     const pending = theirs(deps.approvals.pending(agent));
     // `all=1`: what was answered too, from the rows the gate keeps until its sweep — `nouride approvals --all`.
     if (c.req.query("all") !== "1") return c.json({ pending } satisfies { pending: ApprovalRequest[]; settled?: ApprovalRequest[] });

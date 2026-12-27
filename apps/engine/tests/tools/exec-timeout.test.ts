@@ -91,11 +91,11 @@ describe("said to an agent another one asked (0.8.8)", () => {
   test("a job's end goes to the agent that asked, not to it — every road to `background: true` says so", () => {
     // An asked agent is never woken for a job it starts (`job-wakes.ts` `reportsTo`): "you are woken" was a promise it
     // passed on as "I'll follow up", and the result reached the agent that asked it instead.
-    const working = timeoutAdvice(30_000, ["make"], { quietForMs: 500, bytesMoved: 2048, cpuSeconds: 28 }, "nix");
+    const working = timeoutAdvice(30_000, ["make"], { quietForMs: 500, bytesMoved: 2048, cpuSeconds: 28 }, { askedBy: "nix" });
     // A measured wait — what a Linux box reports for a `sleep` killed at its timeout; the CI runner found this one.
-    const waiting = timeoutAdvice(30_000, ["bash", "-lc", "sleep 45"], { quietForMs: 30_000, bytesMoved: 9000, cpuSeconds: 0 }, "nix");
-    const network = timeoutAdvice(30_000, ["curl", "https://x"], undefined, "nix");
-    const other = timeoutAdvice(30_000, ["make"], undefined, "nix");
+    const waiting = timeoutAdvice(30_000, ["bash", "-lc", "sleep 45"], { quietForMs: 30_000, bytesMoved: 9000, cpuSeconds: 0 }, { askedBy: "nix" });
+    const network = timeoutAdvice(30_000, ["curl", "https://x"], undefined, { askedBy: "nix" });
+    const other = timeoutAdvice(30_000, ["make"], undefined, { askedBy: "nix" });
     for (const text of [working, waiting, network, other]) {
       expect(text).toContain("its end is reported to nix, which asked you, not to you. Say so in your answer, with its id");
       expect(text).not.toContain("woken when it finishes");

@@ -6,16 +6,35 @@
  * the inbox, the queue, a steer into the turn at work, the approvals, the journal, the jobs that wake an agent. Nothing
  * runs beside the pipeline for it. Nothing is sent out of it either: the app reads an answer from the turn's record, as
  * the dashboard does (`mcp-server/conversations.ts`).
+ *
+ * And one chat that holds no conversation: where an app's own calls are made (`directChat`).
  */
 
-import { randomBytes } from "@nouride/runtime";
-import { APP_GATEWAY_ID, newId, type Gateway, type GatewayEvent, type GatewayName, type GatewayStatus, type MessageEnvelope, type OutboundMessage } from "@nouride/shared";
+import { randomBytes, sha256Text } from "@nouride/runtime";
+import { APP_GATEWAY_ID, type AskedForApp, isAppChat, newId, type Gateway, type GatewayEvent, type GatewayName, type GatewayStatus, type MessageEnvelope, type OutboundMessage } from "@nouride/shared";
 
 /** What the id of every conversation one connection started begins with (`mcp_tokens.id`): it says whose it is. */
 export const appChats = (connection: string): string => `mcp-${connection}-`;
 export const newAppChat = (connection: string): string => `${appChats(connection)}${randomBytes(6).toString("hex")}`;
-/** The connection a conversation was started through, or null for an id that is no app's conversation. */
-export const connectionOf = (chatId: string): string | null => /^mcp-([0-9a-f]{12})-[0-9a-f]{12}$/.exec(chatId)?.[1] ?? null;
+const APP_CHAT = /^mcp-([0-9a-f]{12})-(own-)?[0-9a-f]{12}$/;
+/** The connection a chat belongs to, or null for an id that is no app's. */
+export const connectionOf = (chatId: string): string | null => APP_CHAT.exec(chatId)?.[1] ?? null;
+
+/**
+ * Where a connection makes its own calls for one person (`pipeline/direct-call.ts`). Nothing is said there, so it is no
+ * conversation and is listed nowhere. It is what a question of such a call is asked from: always the same, so the same
+ * call made again finds that question, or the answer it got meanwhile. Of that one person: a connection made somebody
+ * else's finds nothing of theirs.
+ */
+export const directChat = (connection: string, person: string): string => `${appChats(connection)}own-${sha256Text(person).slice(0, 12)}`;
+export const isDirectChat = (chatId: string): boolean => APP_CHAT.exec(chatId)?.[2] !== undefined;
+
+/** The app a question is asked for, for whoever reads it to be told: an agent works for it, or the call is its own. Null for any other. */
+export function askedForApp(request: { gateway: string; chatId: string }, nameOf: (connection: string) => string | null): AskedForApp | null {
+  const connection = isAppChat({ gatewayId: request.gateway }) ? connectionOf(request.chatId) : null;
+  const name = connection && nameOf(connection);
+  return name ? { name, ...(isDirectChat(request.chatId) ? { itself: true as const } : {}) } : null;
+}
 
 /** One message from an app, once what the app may reach has been asked (`mcp-server/conversations.ts`). */
 export interface AppMessage {

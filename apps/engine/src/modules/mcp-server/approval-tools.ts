@@ -4,12 +4,13 @@
  * The one permission that says yes for somebody, so it is granted on its own and stays narrow. An app sees the
  * questions its person would see on their Approvals page, of the agents it has. It allows one call or denies it, and
  * never "always". What only an admin answers, or is asked of a person at every level of approvals, it may show and not
- * answer: those are the questions no setting answers for anybody either.
+ * answer: those are the questions no setting answers for anybody either. Nor what an app asked for by itself, which
+ * would be the app's own yes.
  */
 
 import { askedAtEveryLevel } from "@nouride/policy";
 import { adminOnly, type ApprovalRequest, isAppChat } from "@nouride/shared";
-import { connectionOf } from "@/modules/gateways/app.ts";
+import { connectionOf, isDirectChat } from "@/modules/gateways/app.ts";
 import { approvalAsked } from "./approval-asked.ts";
 import { type AppCaller, asText, firstOf, personTools, type PersonToolSources } from "./person-tools.ts";
 import { answered, refused, type ToolGroup } from "./tool-group.ts";
@@ -24,7 +25,7 @@ export interface AppApprovals {
   watched(): void;
 }
 
-const theirsAlone = (request: ApprovalRequest): boolean => adminOnly(request) || askedAtEveryLevel(request.hardlineClass);
+const theirsAlone = (request: ApprovalRequest): boolean => adminOnly(request) || askedAtEveryLevel(request.hardlineClass) || isDirectChat(request.chatId);
 
 export function approvalTools(approvals: AppApprovals, from: PersonToolSources): ToolGroup {
   return personTools(
@@ -42,7 +43,7 @@ export function approvalTools(approvals: AppApprovals, from: PersonToolSources):
           approvals.watched();
           const { rows, more } = firstOf(approvals.pending(caller), (request) => ({
             ...approvalAsked(request),
-            ...(isAppChat({ gatewayId: request.gateway }) && connectionOf(request.chatId) === caller.connection ? { conversation: request.chatId } : {}),
+            ...(isAppChat({ gatewayId: request.gateway }) && !isDirectChat(request.chatId) && connectionOf(request.chatId) === caller.connection ? { conversation: request.chatId } : {}),
             ...(theirsAlone(request) ? { only_they_answer: true } : {}),
           }));
           return answered({ approvals: rows, ...(more ? { more } : {}) });

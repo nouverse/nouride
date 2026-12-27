@@ -74,7 +74,9 @@ export function audited(name: string, tool: Tool, audit: Pick<AuditPort, "record
       const startedAt = Date.now();
       const recorded = tool.auditArgs ? tool.auditArgs(args, ctx) : auditableArgs(args);
       const entry = { action: "tool_exec", agentId: ctx.agentId, actor: ctx.senderId, gatewayId: ctx.gatewayId, chatId: ctx.chatId, ...(ctx.turnId ? { turnId: ctx.turnId } : {}) };
-      const said = (details: Record<string, unknown>): Record<string, unknown> => {
+      const said = (row: Record<string, unknown>): Record<string, unknown> => {
+        // An app's own call says so: the agent did not decide it (`ToolContext.app`).
+        const details = { ...row, ...(ctx.app ? { app: ctx.app.name } : {}) };
         audit.record({ ...entry, details });
         return { ...(ctx.callId ? { callId: ctx.callId } : {}), ...details };
       };

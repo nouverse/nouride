@@ -79,6 +79,9 @@ describe("an agent asked by an app", () => {
       ["conversations_list", { readOnlyHint: true }],
     ]);
     expect(tools.map((tool) => tool.name)).toContain("conversation_stop");
+    // With none left there is no list of choices, and never an empty one: a strict client refuses the tool for it.
+    const left = (await b.rpc(b.connect({ agents: ["gone"] }).value, "tools/list")).result!.tools as typeof tools;
+    expect(left.find((tool) => tool.name === "agent_ask")!.inputSchema.properties.agent).toEqual({ type: "string", description: "Which agent: none." });
   });
 
   test("still at work when the wait is over: the app is told so, and reads the answer later", async () => {

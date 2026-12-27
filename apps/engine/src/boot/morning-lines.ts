@@ -11,6 +11,7 @@ import { morningLinesState } from "@/commons/daemon-state.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
+import { askedForApp } from "@/modules/gateways/app.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { MissionsPort } from "@/modules/missions/missions.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
@@ -50,6 +51,8 @@ export interface MorningSources {
   usage: Pick<UsagePort, "since" | "spenders">;
   /** Whose a one-to-one is (`whoseOneToOne`): in the dashboard, in an app and on Discord its id is no account of theirs. */
   whose: (gatewayId: string, chatId: string) => string | undefined;
+  /** What a connected app is called, by its connection: a call it makes by itself is asked by it, as the agent it names. */
+  nameOfApp: (connection: string) => string | null;
   now?: () => number;
 }
 
@@ -90,7 +93,10 @@ export function morningFacts(params: MorningSources): (person: Person, from: num
       .approvals()
       .pending()
       .filter((request) => admin || askedOfThem(request))
-      .map((request) => ({ agent: request.agentId, what: request.tool }));
+      .map((request) => {
+        const app = askedForApp(request, params.nameOfApp);
+        return app?.itself ? { agent: app.name, what: `${request.tool} as ${request.agentId}` } : { agent: request.agentId, what: request.tool };
+      });
     const missionIsMine = (mission: Mission) => admin || mine.mission(mission);
     // A step of a job that waits for a person's yes is theirs as its failed run would be.
     const steps = params.cron.waitingRuns().flatMap(({ run, state }) => {

@@ -8,9 +8,9 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { removePath } from "@nouride/runtime";
 import { APP_GATEWAY_ID, sessionIdFor } from "@nouride/shared";
-import type { ChatListPayload, SessionSummary, Transcript } from "@nouride/wire";
+import type { ApprovalRequest, ChatListPayload, SessionSummary, Transcript } from "@nouride/wire";
 import { openAndMigrate } from "@/db/index.ts";
-import { newAppChat } from "@/modules/gateways/app.ts";
+import { directChat, newAppChat } from "@/modules/gateways/app.ts";
 import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { registerApprovalRoutes } from "@/modules/web/control/routes/approvals.ts";
@@ -78,7 +78,7 @@ async function house() {
   };
   const listed = async (search = "") => (await ask<{ sessions: SessionSummary[] }>(`/sessions${search}`)).body.sessions;
   const transcript = (session: string) => ask<Transcript>(`/sessions/${encodeURIComponent(session)}/turns`);
-  return { db, ask, asked, listed, transcript, id, requests };
+  return { db, sessions, ask, asked, listed, transcript, id, requests };
 }
 
 describe("in the list of conversations", () => {
@@ -122,6 +122,19 @@ describe("a question raised there", () => {
     expect((await h.ask("/approvals/ap_1/allow-once", { method: "POST" })).status).toBe(409);
     as = "rina";
     expect((await h.ask("/approvals/ap_1/allow-once", { method: "POST" })).status).toBe(200);
+  });
+
+  test("names the app, and says when the call is the app's own and not its agent's", async () => {
+    const h = await house();
+    const theirs = { agentId: "nouva", gatewayId: APP_GATEWAY_ID, chatId: newAppChat(h.id) };
+    const own = { ...theirs, chatId: directChat(h.id, "web:u2") };
+    const telegram = { agentId: "nouva", gatewayId: "telegram:main", chatId: "555" };
+    for (const [n, { gatewayId, ...place }] of [theirs, own, telegram].entries()) {
+      h.sessions.keepOpened({ gatewayId, ...place }, "telegram:555");
+      h.requests.push({ id: `ap_${n}`, gateway: gatewayId, tool: "exec", ...place });
+    }
+    const apps = async () => (await h.ask<{ pending: ApprovalRequest[] }>("/approvals")).body.pending.map(({ app }) => app);
+    expect(await apps()).toEqual([{ name: "Zed" }, { name: "Zed", itself: true }, undefined]);
   });
 });
 

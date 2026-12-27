@@ -48,7 +48,7 @@ import {
   createAgentCreateTool,
   type HarnessToolOptions,
 } from "@/modules/tools/builtins/harness.ts";
-import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
+import { createNourideCliTool, type NourideCliOptions } from "@/modules/tools/builtins/nouride-cli.ts";
 import { createPersonTool } from "@/modules/tools/builtins/people.ts";
 import type { PeopleWriteDeps } from "@/modules/config/settings/people.ts";
 import {
@@ -158,7 +158,7 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    * This install's own CLI: where to run it, and which binary. Absent means the tool is not offered
    * rather than offered and failing to find a daemon.
    */
-  nourideCli?: { installDir: string; command: string; changesSharedTools?: (agentId: string) => boolean; ownCli?: (agentId: string) => string | undefined };
+  nourideCli?: Omit<NourideCliOptions, "exec">;
   /**
    * Where `person` writes a name and a line of notes. Absent means it is not offered.
    *

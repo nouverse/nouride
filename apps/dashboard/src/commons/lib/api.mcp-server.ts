@@ -15,7 +15,7 @@ interface McpAccess {
 }
 
 export const mcpServerApi = {
-  mcpServer: () => request<{ enabled: boolean; tokens: McpTokenView[] }>(`${control}/mcp-server`),
+  mcpServer: () => request<{ enabled: boolean; tokens: McpTokenView[]; admins: string[] }>(`${control}/mcp-server`),
   setMcpServerEnabled: (enabled: boolean) =>
     request<{ enabled: boolean }>(`${control}/mcp-server`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled }) }),
   /** Without a `name`, it takes the one its app gives at its first call. */

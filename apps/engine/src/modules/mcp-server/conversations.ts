@@ -12,7 +12,6 @@
  */
 
 import { type AgentStatus, APP_GATEWAY_ID, type ApprovalRequest, contained, createLogger, isAppChat, isDelegated, type Person, sessionIdFor } from "@nouride/shared";
-import { rateLimiter, retryAfterSeconds, type RateLimiter } from "@nouride/rate-limit";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import { appChats, type AppMessage, connectionOf, newAppChat } from "@/modules/gateways/app.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
@@ -23,6 +22,7 @@ import { type AppApproval, approvalAsked } from "./approval-asked.ts";
 import { LINE_ROWS, linesOf, PROGRAM_ROWS, type ProgramRow, rowsOf, type StepLine } from "./conversation-steps.ts";
 import { agentNamed, agentsOf, type AgentSource, answered, type CallResult, refused } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
+import type { WorkDoor } from "./work-door.ts";
 
 const log = createLogger("mcp-server.conversations");
 
@@ -32,8 +32,6 @@ export interface AgentWork {
   status(agentId: string): AgentStatus;
   /** Its name and what it is for, in one line. */
   about(agentId: string): string;
-  /** Whether its list of who may write to it has this person. */
-  takesFrom(agentId: string, senderId: string): boolean;
   /** Hand a message in; false where it was not kept, and so will not be answered. */
   dispatch(message: AppMessage): boolean;
   /** Whether a message of a conversation waits for a turn or is in one, and when the newest of them came. */
@@ -53,11 +51,14 @@ export interface ConversationSources {
   people: () => readonly Person[];
   agents: AgentSource;
   work: AgentWork;
+  /** Whether an agent takes a message now, and the count of them. */
+  door: Pick<WorkDoor, "refusal">;
   sessions: Pick<SessionsPort, "list" | "keepOpened">;
   turns: Pick<TurnsPort, "get" | "latestForSession" | "titles">;
   events: Pick<EventsPort, "list" | "latest" | "subscribe">;
   approvals: () => readonly ApprovalRequest[];
-  limits: () => { messagesPerMinute: number; maxWaitSeconds: number };
+  /** The longest one call waits for an answer (`[mcp_server] max_wait_seconds`). */
+  maxWaitSeconds: () => number;
 }
 
 export type ConversationState = "working" | "waiting_for_approval" | "done" | "failed" | "stopped" | "interrupted";
@@ -104,7 +105,6 @@ const ROWS_A_READ = 200;
 const sessionOf = ({ agentId, chatId }: At): string => sessionIdFor({ agentId, gatewayId: APP_GATEWAY_ID, chatId });
 
 export class AppConversations {
-  private perMinute: RateLimiter<"token"> | undefined;
   /** How many calls of each connection wait now. */
   private readonly waits = new Map<string, number>();
   /** The questions each connection was told of, while they are asked: each ends a wait once. */
@@ -193,25 +193,14 @@ export class AppConversations {
     return row && agentsOf(token, this.from.agents).includes(row.agentId) ? { agentId: row.agentId, chatId } : null;
   }
 
-  /** Why an agent would not take a message now, where it would not: said before it is sent, for nobody would answer it. */
-  private refusal(token: McpToken, person: AppPerson, agentId: string): string | null {
-    const name = this.from.agents.get(agentId)?.config.displayName || agentId;
-    const { activity, unavailable } = this.from.work.status(agentId);
-    if (unavailable) return `${name} cannot work now: ${unavailable}.`;
-    if (activity === "asleep") return `${name} is asleep, and takes no work until a person wakes it.`;
-    if (!this.from.work.takesFrom(agentId, person.id)) return `${name} does not take messages from ${person.name}.`;
-    this.perMinute ??= rateLimiter([{ by: "token", limit: this.from.limits().messagesPerMinute, window: "1m" }]);
-    const verdict = this.perMinute.check({ token: token.id });
-    return verdict.ok ? null : `Too many messages in a minute from this app. Try again in ${retryAfterSeconds(verdict)} seconds.`;
-  }
-
   private async write(token: McpToken, at: At, message: unknown, how: { waitSeconds: number; signal: AbortSignal }): Promise<CallResult> {
     const text = typeof message === "string" ? message.trim() : "";
     if (!text) return refused("`message` is what to say to the agent.");
     if (text.length > LONGEST_MESSAGE) return refused(`That message is too long: at most ${LONGEST_MESSAGE} characters.`);
     const person = this.personOf(token);
     if (!person) return refused(NO_PERSON);
-    const no = this.refusal(token, person, at.agentId);
+    // Said before it is sent, for nobody would answer it.
+    const no = this.from.door.refusal(token.id, person, at.agentId, { answers: true });
     if (no) return refused(no);
 
     // Its opener before its first message: what is asked in it goes to that person's own chat from the first call on.
@@ -293,7 +282,7 @@ export class AppConversations {
     // Told of a question by this call, waiting for it or not.
     this.from.work.watched();
     const waiting = this.waits.get(token.id) ?? 0;
-    const ms = Math.min(how.waitSeconds, this.from.limits().maxWaitSeconds) * 1_000;
+    const ms = Math.min(how.waitSeconds, this.from.maxWaitSeconds()) * 1_000;
     if (ms <= 0 || waiting >= MOST_WAITS) return;
     const untold = () => this.asked(at).some((request) => !this.told.get(token.id)?.has(request.id));
     this.waits.set(token.id, waiting + 1);

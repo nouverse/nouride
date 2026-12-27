@@ -10,11 +10,12 @@
 import type { McpKeyMade, McpTokenView } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { cleanAppName, labelOf } from "@/modules/mcp-server/app-name.ts";
-import { DEFAULT_SCOPES, parseScopes } from "@/modules/mcp-server/scopes.ts";
+import { ADMIN_SCOPES, DEFAULT_SCOPES, parseScopes } from "@/modules/mcp-server/scopes.ts";
 import type { Access, McpToken } from "@/modules/mcp-server/tokens.store.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { INCOMPLETE, NOT_RUNNING, NOT_SAVED, NO_SETTINGS } from "../plain.ts";
+import { adminsHere } from "../whose.ts";
 
 /** What a client is called in its notes' source — `mcp:zed` — and a card of the dashboard's: a path segment, so a slug. */
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -61,6 +62,17 @@ function accessAsked(deps: ControlDeps, { person, agents, scopes, ttl_days: days
   return asked;
 }
 
+/**
+ * Why a connection may not be given these scopes for this person, or null: what changes this install, or uses what is
+ * saved in it, is an admin's to do, so it is given to an app of an admin's alone. Asked again at each call, since who
+ * is an admin changes (`person-tools.ts`).
+ */
+function adminsAlone(deps: ControlDeps, { person, scopes }: Pick<Access, "person" | "scopes">): Refused | null {
+  const theirs = ADMIN_SCOPES.filter((scope) => scopes.includes(scope));
+  if (theirs.length === 0 || adminsHere(deps.users, deps.ctx.config.people).includes(person)) return null;
+  return { error: `${theirs.join(" and ")}: only for an app that acts for an admin, and ${person} has no admin's account here`, plain: "Only an admin's app may change settings or use saved secrets. Turn those off, or pick an admin." };
+}
+
 const notThere = (id: string): Refused => ({ error: `no live token ${id}`, plain: "This app is not connected any more. Reload the page." });
 
 /** A token's access as the audit log keeps it: whole, so one row says what it could do from then on. */
@@ -77,7 +89,7 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
   control.get("/mcp-server", (c) => {
     const no = refusal(c.get("principal"));
     if (no) return c.json({ error: no[0], plain: no[2] }, no[1]);
-    return c.json({ enabled: deps.ctx.config.mcpServer.enabled, tokens: deps.mcpTokens!.list() } satisfies { enabled: boolean; tokens: McpTokenView[] });
+    return c.json({ enabled: deps.ctx.config.mcpServer.enabled, tokens: deps.mcpTokens!.list(), admins: adminsHere(deps.users, deps.ctx.config.people) } satisfies { enabled: boolean; tokens: McpTokenView[]; admins: string[] });
   });
 
   control.put("/mcp-server", async (c) => {
@@ -109,7 +121,10 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     if (!SLUG.test(label)) return c.json({ error: "label is the client's name as a slug: zed, codex, claude_code", plain: "The app's name takes small letters, digits and underscores, like zed or codex." }, 400);
 
     // Every part of it was said: by the request, or for it (`UNSAID`).
-    const made = deps.mcpTokens!.create({ ...(access as Access), label, app, name, now: Date.now() });
+    const whole = access as Access;
+    const not = adminsAlone(deps, whole);
+    if (not) return c.json(not, 400);
+    const made = deps.mcpTokens!.create({ ...whole, label, app, name, now: Date.now() });
     deps.audit?.record({ action: "mcp_token_created", actor: principal.actor, details: accessOf(made.token) });
     return c.json({ ...made, enabled: deps.ctx.config.mcpServer.enabled } satisfies McpKeyMade, 201);
   });
@@ -122,8 +137,13 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     const access = accessAsked(deps, (await jsonBody(c)) ?? {});
     if ("error" in access) return c.json(access, 400);
     if (Object.keys(access).length === 0) return c.json({ error: "nothing to change: person, agents, scopes or ttl_days", plain: INCOMPLETE }, 400);
-    const token = deps.mcpTokens!.change(c.req.param("id"), access, Date.now());
-    if (!token) return c.json(notThere(c.req.param("id")), 404);
+    const id = c.req.param("id");
+    const was = deps.mcpTokens!.list().find((one) => one.id === id);
+    if (!was) return c.json(notThere(id), 404);
+    // Whom it acts for and what it may do are held to each other, whichever of the two is changed.
+    const not = access.person || access.scopes ? adminsAlone(deps, { ...was, ...access }) : null;
+    if (not) return c.json(not, 400);
+    const token = deps.mcpTokens!.change(id, access, Date.now())!;
     deps.audit?.record({ action: "mcp_token_changed", actor: principal.actor, details: accessOf(token) });
     return c.json({ token } satisfies { token: McpTokenView });
   });

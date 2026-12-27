@@ -18,9 +18,9 @@ import { execHint, oomKillNote } from "./exec-hints.ts";
 import { foregroundWait, lentLeft, lentWait, timeoutAdvice } from "./exec-timeout.ts";
 import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
 import { followerIn, followerRefusal } from "./exec-follow.ts";
-import { OWN_INSTALL_REFUSAL, writesOwnInstall } from "./exec-own-install.ts";
+import { OWN_INSTALL_REFUSAL, ownCliRefusal, writesOwnInstall } from "./exec-own-install.ts";
 import { ownUserEnv, TOOLCHAIN_ENV_NAMES } from "@/modules/toolchain/env.ts";
-import { secretGate, withoutBound, type ChildEnv } from "@/modules/tools/exec-secrets.ts";
+import { handedIn, secretGate, type ChildEnv } from "@/modules/tools/exec-secrets.ts";
 import { grantBinding } from "@/modules/tools/exec-binding.ts";
 import { HANDLE_IN_ARGV, heldForCommand, heldValues, notHeld, SecretGuard, withHeldValues } from "@/modules/tools/held-secrets.ts";
 import { ownSecretCommandRefusal, ownSecretNamed, valuesForCommand } from "@/modules/tools/credential-files.ts";
@@ -231,7 +231,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // who is asked, and an approval prompt for it would teach the operator to wave through the
       // door this closes.
       if (!ctx.ownCliTool && reachesOwnCli(command.argv, ctx.workspaceRoots)) {
-        return { action: "refuse", reason: OWN_CLI_REFUSAL };
+        return { action: "refuse", reason: ownCliRefusal(ctx) };
       }
       // The same kind of refusal, for the files beside that CLI. See `exec-own-install.ts`.
       const installWrite = ctx.ownCliTool ? null : writesOwnInstall(command.argv);
@@ -258,7 +258,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
 
       // Handed a credential it is bound to, it asks whatever else lets it run, and its grant names the credentials.
       // Every grant is bound to the files the command runs.
-      const secrets = ctx.checkOnly ? [] : (options.childEnv?.forCommand(ctx.agentId, command.argv).bound ?? []);
+      const secrets = handedTo(options, ctx, command.argv).bound;
       const binding = grantBinding(command.argv, cwd.path, ctx.workspaceRoots, ctx.agentId, secrets);
       const policy = decideExec({
           policy: toExecPolicy(options),
@@ -336,7 +336,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // must not depend on being called through the right path. The same argument applies to the
       // line below it, for the same reason.
       if (!ctx.ownCliTool && reachesOwnCli(command.argv, ctx.workspaceRoots)) {
-        return { content: OWN_CLI_REFUSAL, isError: true };
+        return { content: ownCliRefusal(ctx), isError: true };
       }
       const installWrite = ctx.ownCliTool ? null : writesOwnInstall(command.argv);
       if (installWrite) return { content: OWN_INSTALL_REFUSAL.replace("%s", installWrite), isError: true };
@@ -375,8 +375,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
         : null;
 
       // Only the secrets bound to this command; its output is masked with every one the agent has.
-      const offered = options.childEnv?.forCommand(ctx.agentId, command.argv) ?? { env: {}, secrets: [], bound: [] };
-      const handed = ctx.checkOnly ? withoutBound(offered) : offered;
+      const handed = handedTo(options, ctx, command.argv);
       const planned = foregroundWait(args.timeout_ms, foregroundTimeoutFor(command.argv, options.timeoutMs), ctx.commandMaxMs);
       // A coding CLI's call is waited on no longer than the CLI waits for it, and one given longer is a job (`lentWait`).
       const lentMost = options.lentWaitMs ?? FOREGROUND_WAIT_MS;
@@ -517,7 +516,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
        */
       // …but only when longer would help. A follow or a monitor never ends, and a hung connection
       // stays hung: pushed into the background, both run until somebody kills them.
-      if (result.timedOut) parts.push(timeoutAdvice(timeoutMs, command.argv, result.activity, ctx.askedBy));
+      if (result.timedOut) parts.push(timeoutAdvice(timeoutMs, command.argv, result.activity, ctx));
       if (result.aborted) parts.push("[killed when the turn ended]");
       if (parts.length === 0) parts.push(`[no output, exit code ${result.exitCode ?? "killed"}]`);
       if (result.oomKills) parts.push(oomKillNote(result.oomKills));
@@ -548,6 +547,9 @@ export function createExecTool(options: ExecToolOptions): Tool {
     },
   };
 }
+
+/** The secrets this call hands its command (`handedIn`): asked about at the gate, handed when it runs, the same both times. */
+const handedTo = (options: Pick<ExecToolOptions, "childEnv">, ctx: ToolContext, argv: readonly string[]) => handedIn(ctx, options.childEnv?.forCommand(ctx.agentId, argv) ?? { env: {}, secrets: [], bound: [] });
 
 /** A result that says which secrets its command was handed — `tool_exec` keeps the names. */
 function withSecrets<R extends { metadata?: Record<string, unknown> }>(secrets: readonly string[], result: R): R {
@@ -618,14 +620,6 @@ function isOwnCli(word: string, roots: readonly string[]): boolean {
     }
   });
 }
-
-/** Said the same way from `gate` and `execute`, because they are the same refusal. */
-const OWN_CLI_REFUSAL =
-  "That is this daemon's own CLI, and `exec` is not the way to it: use the `nouride` tool, which" +
-  ' takes the arguments after the name, as in `{"args": ["status"]}`. It runs the binary belonging to' +
-  " this install, tells the daemon which agent and chat is asking, and has a `stdin` field for a" +
-  " credential, which `exec` arguments can never be because they are recorded permanently. If you" +
-  " do not have the `nouride` tool, you have no access to this daemon's CLI: say so rather than working around it.";
 
 /** Two of the guard's questions as one prompt, both reasons in it — or whichever there is. */
 function bothAsks(first: GateAsk | null, second: GateAsk | null): GateAsk | null {

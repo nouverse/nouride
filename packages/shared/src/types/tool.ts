@@ -114,6 +114,13 @@ export interface ToolContext {
    */
   checkOnly?: true;
   /**
+   * Set only by the daemon for a call a connected app made by itself (`pipeline/direct-call.ts`), with no turn of the
+   * agent around it: the app, by the name its person gave it, for the words the person is asked in and for the audit row.
+   * `noSecrets`: its person did not let it use what is saved here, so its command is handed no secret at all, the ones
+   * every command gets included. On the context, not in the arguments, for the reason `ownCliTool` is.
+   */
+  app?: { name: string; noSecrets?: true };
+  /**
    * Set only by the daemon in a turn another agent asked for (`ask_agent`, 0.8.8): that agent's id. A background job
    * started here reports its end to it, never to this agent (`job-wakes.ts` `reportsTo`) — so `exec` moves no command to
    * the background by itself, and says so of one it was asked to. On 0.8.7 an asked agent's `du` went to the background
@@ -664,6 +671,17 @@ export interface ApprovalRequest {
    * seen — they looked like prompts lost on their way to the chat.
    */
   queued?: boolean;
+  /** The connected app it is asked for, where there is one: said by whoever shows it, from the chat it was asked in. */
+  app?: AskedForApp;
+}
+
+/**
+ * The connected app a question is about, by the name its person gave it: one in the work it gave an agent, or, `itself`,
+ * one of its own calls, which no agent decided on.
+ */
+export interface AskedForApp {
+  name: string;
+  itself?: true;
 }
 
 /** A process as it is told apart from a later one of the same number: its start time, as its system writes it. */

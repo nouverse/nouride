@@ -4,9 +4,10 @@
 
 /**
  * What a token may do: ask agents, see missions and draft one, start one, see automations, answer approvals, read
- * memory, save conversations to it, read personas.
+ * memory, save conversations to it, read personas; run commands as its agents, change this install's settings, use saved
+ * secrets by name. The last two only where it acts for an admin.
  */
-export type McpScope = "agents" | "missions" | "missions:start" | "schedules" | "approvals" | "memory" | "memory:write" | "personas";
+export type McpScope = "agents" | "missions" | "missions:start" | "schedules" | "approvals" | "memory" | "memory:write" | "personas" | "exec" | "admin" | "secrets";
 
 export interface McpTokenView {
   id: string;

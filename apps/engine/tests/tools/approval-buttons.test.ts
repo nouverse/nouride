@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { removePath, type SqliteDb } from "@nouride/runtime";
 import { addLogSink, type ChatType, type Tool } from "@nouride/shared";
 import { questionOn } from "@/boot/heard-on.ts";
-import { approvalPrompt, Notifier } from "@/commons/notify.ts";
+import { approvalPrompt, approvalSettledLine, Notifier } from "@/commons/notify.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { approvalButtons, approvalPressed, ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
@@ -495,10 +495,26 @@ describe("the parts, on their own", () => {
 
   test("names the app the agent works for: its question is read in a chat where nothing was asked of the agent", () => {
     const request = { id: "apr_1", agentId: "nouva", tool: "exec", params: { command: "ls" } };
-    expect(approvalPrompt({ request, grantable: true, reason: "", app: "My _app_" })).toContain("**nouva** is waiting on you before running **exec**, for My \\_app\\_, a connected app.");
+    expect(approvalPrompt({ request, grantable: true, reason: "", app: { name: "My _app_" } })).toContain("**nouva** is waiting on you before running **exec**, for My \\_app\\_, a connected app.");
     // One whose reason says all of it, with no tool to name.
     const copy = { ...request, tool: "agent_copy", hardlineClass: "agent-copy" as const, params: {} };
-    expect(approvalPrompt({ request: copy, grantable: false, reason: "nouva wants a copy of nix's sign-in to x.com.", app: "Zed" }).split("\n")).toContain("Asked for Zed, a connected app.");
+    expect(approvalPrompt({ request: copy, grantable: false, reason: "nouva wants a copy of nix's sign-in to x.com.", app: { name: "Zed" } }).split("\n")).toContain("Asked for Zed, a connected app.");
     expect(approvalPrompt({ request, grantable: true, reason: "" })).not.toContain("a connected app");
+  });
+
+  test("names the app itself where the call is its own, and the agent as whom it would run", () => {
+    const app = { name: "My _app_", itself: true as const };
+    const request = { id: "apr_1", agentId: "nouva", tool: "exec", params: { command: "ls" } };
+    const first = (notice: Partial<Parameters<typeof approvalPrompt>[0]>) => approvalPrompt({ request, grantable: true, reason: "", app, ...notice }).split("\n")[0];
+    expect(first({})).toBe("⏸ **My \\_app\\_**, a connected app, is waiting on you before running **exec** as **nouva**.");
+    expect(first({ kept: true })).toBe("⏸ **My \\_app\\_**, a connected app, is still waiting on you before running **exec** as **nouva**. It was asked before the daemon restarted, and is still open.");
+    expect(first({ elsewhere: true })).toStartWith("⏸ **My \\_app\\_**, a connected app, is waiting on an admin before running **exec** as **nouva**.");
+    const copy = { ...request, tool: "agent_copy", hardlineClass: "agent-copy" as const, params: {} };
+    expect(approvalPrompt({ request: copy, grantable: false, reason: "A copy.", app }).split("\n")).toContain("Asked by My \\_app\\_, a connected app.");
+
+    const settled = { ...request, grantable: true, reason: "", status: "approved" as const, decision: "allow-once" as const };
+    expect(approvalSettledLine({ ...settled, app }, "Mira")).toContain("**My \\_app\\_** may run **exec** as **nouva**");
+    expect(approvalSettledLine({ ...settled, app: { name: "Zed" } }, "Mira")).toContain("**nouva** may run **exec**");
+    expect(approvalSettledLine({ ...settled, app: { name: "Zed" } }, "Mira")).not.toContain("Zed");
   });
 });

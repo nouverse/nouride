@@ -12,7 +12,7 @@
 
 import { pageMadeSince, stepAtArtifact } from "@/modules/pipeline/active-artifact.ts";
 import { privateWorkspace, type AgentRegistry, type ProjectSkills } from "@nouride/persona";
-import { createLogger, type Gateway, type GlobalConfig, isAppChat, isOpenAgent } from "@nouride/shared";
+import { createLogger, type Gateway, type GlobalConfig, isOpenAgent } from "@nouride/shared";
 import { VERSION } from "@/commons/version.ts";
 import { onBox, type DaemonContext } from "@/commons/context.ts";
 import { alertCooldownsState, groupsToldPeopleState, spendAlertsState } from "@/commons/daemon-state.ts";
@@ -24,7 +24,7 @@ import type { Machine } from "@/commons/machine.ts";
 import { buildScheduler } from "./scheduler.ts";
 import { heldBack } from "@/modules/transfer/held.ts";
 import type { ExternalAgents } from "@/modules/external-agents/index.ts";
-import { AppGateway, connectionOf } from "@/modules/gateways/app.ts";
+import { AppGateway, askedForApp, connectionOf } from "@/modules/gateways/app.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { continuePresses } from "@/modules/pipeline/resume-ask.ts";
@@ -230,8 +230,8 @@ export function buildTurnParts(
     voice: (...asked) => questionOn(input.pipeline(), ...asked),
     isAdmin: (who) => input.pipeline().isAdmin(who),
     askedIn,
-    // The app an agent works for, said with the question: its person reads it in a chat where they asked for nothing.
-    appOf: (request) => (isAppChat({ gatewayId: request.gateway }) ? appNamed(request.chatId) : null),
+    // The app it is asked for, said with the question: its person reads it in a chat where they asked for nothing.
+    appOf: (request) => askedForApp(request, (connection) => stores.mcpTokens.nameOf(connection)),
     missionOf: missions.missionOf,
     similar: missions.similar,
     // A question only an admin answers, in each admin's own chat too (0.8.10).

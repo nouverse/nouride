@@ -80,6 +80,7 @@ type UpkeepStores = Pick<
   Stores,
   | "db" | "attachments" | "attachmentIndex" | "usage" | "sessions" | "turns" | "chatEvents" | "roomMessages" | "jobs"
   | "spill" | "uploads" | "audit" | "logStore" | "cron" | "drafts" | "durable" | "notes" | "providers" | "state" | "keptFolders"
+  | "mcpTokens"
 >;
 
 /**
@@ -146,6 +147,7 @@ export function startUpkeep(
     cron,
     missions: input.missions,
     approvals: () => approvals,
+    nameOfApp: (connection) => stores.mcpTokens.nameOf(connection),
     usage,
     whose: (gatewayId, chatId) => whoseOneToOne(stores, gatewayId, chatId),
     pipeline: input.pipeline,

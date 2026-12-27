@@ -10,6 +10,7 @@
 
 import { createLogger, newId, type ApprovalDecision, type ApprovalRequest, type ChatType, type GatewayName, type MessageEnvelope } from "@nouride/shared";
 import { maskSecrets } from "@nouride/secrets";
+import { isDirectChat } from "@/modules/gateways/app.ts";
 import type { JobCompletion, JobRecord } from "@/modules/jobs/jobs.store.ts";
 import type { GoesOn } from "./cut-short.ts";
 import type { ResumableTurn } from "./provider-resume.ts";
@@ -183,6 +184,8 @@ export class WakeUps {
    * honest move is to hand the agent back the facts and let it decide.
    */
   resumeAfterApproval(request: ApprovalRequest, decision: ApprovalDecision, by: string): boolean {
+    // A call an app made by itself: no agent asked, so none is put back to work. The same call made again takes the answer.
+    if (isDirectChat(request.chatId)) return false;
     const gateway = this.o.deps.gateways.get(request.gateway);
     if (!gateway) {
       log.warn("cannot resume after a late approval: the gateway is gone", { approval: request.id, gateway_id: request.gateway });

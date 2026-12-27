@@ -31,10 +31,11 @@ async function start(given: Partial<NewToken> = {}, turns: BenchOptions["turns"]
       c.set("principal", { kind: "user", actor: role === "admin" ? "mira" : "rio", role } as Principal);
       await next();
     });
-    registerMcpServerRoutes(control, { mcpTokens: bench.tokens, audit: bench.audit, registry: bench.bench.registry, ctx: { config: bench.bench.config } } as unknown as ControlDeps);
+    registerMcpServerRoutes(control, { mcpTokens: bench.tokens, audit: bench.audit, registry: bench.bench.registry, users: bench.users, ctx: { config: bench.bench.config } } as unknown as ControlDeps);
+    /** A connection by its id, or with none all of them. */
     return async (method: string, path: string, body?: unknown) => {
-      const response = await control.request(`/mcp-server/tokens/${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }), headers: { "content-type": "application/json" } });
-      return { status: response.status, ...((await response.json()) as { token?: McpTokenView; value?: string; error?: string; plain?: string }) };
+      const response = await control.request(`/mcp-server${method === "GET" ? "" : "/tokens"}${path && `/${path}`}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }), headers: { "content-type": "application/json" } });
+      return { status: response.status, ...((await response.json()) as { token?: McpTokenView; value?: string; admins?: string[]; error?: string; plain?: string }) };
     };
   };
   /** What the connection offers a key now, or the status it is turned away with. */
@@ -48,6 +49,40 @@ async function start(given: Partial<NewToken> = {}, turns: BenchOptions["turns"]
   };
   return { ...bench, key, admin: routes("admin"), operator: routes("operator"), offered, rows, shown: () => bench.tokens.list()[0]! };
 }
+
+describe("what only an admin does", () => {
+  const no = { status: 400, plain: "Only an admin's app may change settings or use saved secrets. Turn those off, or pick an admin." };
+
+  test("is given to an app of an admin's alone, when it is connected and when whose it is or what it may do is changed", async () => {
+    const a = await start();
+    const codex = { person: "mira", agents: ["nova"], label: "codex" };
+    expect((await a.admin("GET", "")).admins).toEqual([]);
+    for (const scopes of [["admin"], ["agents", "secrets"], ["exec", "admin", "secrets"]]) expect(await a.admin("POST", "", { ...codex, scopes })).toMatchObject(no);
+    expect(await a.admin("PATCH", a.key.id, { scopes: ["agents", "admin"] })).toMatchObject(no);
+    expect(a.tokens.list().map((one) => [one.label, one.scopes])).toEqual([["zed", ["agents"]]]);
+    // A command is its agent's to run, as it is when that person asks the agent for it.
+    expect(await a.admin("POST", "", { ...codex, scopes: ["exec"] })).toMatchObject({ status: 201 });
+
+    a.accounts.set("usr_mira", { role: "admin" });
+    expect((await a.admin("GET", "")).admins).toEqual(["mira"]);
+    expect(await a.admin("POST", "", { ...codex, scopes: ["admin", "secrets"] })).toMatchObject({ status: 201, token: { scopes: ["admin", "secrets"] } });
+    expect(await a.admin("PATCH", a.key.id, { scopes: ["agents", "admin"] })).toMatchObject({ status: 200, token: { scopes: ["agents", "admin"] } });
+    // Rio has no account: it is made his only without what he may not do himself.
+    expect(await a.admin("PATCH", a.key.id, { person: "rio" })).toMatchObject(no);
+    expect(a.tokens.list().find((one) => one.id === a.key.id)).toMatchObject({ person: "mira", scopes: ["agents", "admin"] });
+    expect(await a.admin("PATCH", a.key.id, { person: "rio", scopes: ["agents"] })).toMatchObject({ status: 200, token: { person: "rio", scopes: ["agents"] } });
+  });
+
+  test("an account that is let in no more is no admin's, and what else a connection has can still be changed", async () => {
+    const a = await start({ scopes: ["agents", "secrets"] });
+    a.accounts.set("usr_mira", { role: "admin", out: true });
+    expect((await a.admin("GET", "")).admins).toEqual([]);
+    expect(await a.admin("PATCH", a.key.id, { scopes: ["secrets"] })).toMatchObject(no);
+    expect(await a.admin("PATCH", a.key.id, { agents: ["kelana"], ttl_days: 90 })).toMatchObject({ status: 200, token: { agents: ["kelana"] } });
+    expect(await a.offered(a.key.value)).not.toContain("secrets_list");
+    expect((await a.operator("GET", "")).status).toBe(403);
+  });
+});
 
 describe("what a connection may do, changed", () => {
   test("its app keeps its key, and its next call is held to what is said now", async () => {

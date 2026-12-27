@@ -338,6 +338,12 @@ export interface TurnRequest {
   notes?: () => string | undefined;
 }
 
+/**
+ * What one tool call reads of the turn it is made in: everything but the model's side of it. A call an app makes by
+ * itself (`pipeline/direct-call.ts`) has no model, no history and no question, and is made the same way.
+ */
+export type CallRequest = Omit<TurnRequest, "provider" | "history" | "userMessage">;
+
 /** One call of a turn, as `TurnResult.toolSteps` keeps it. */
 export interface ToolStep {
   name: string;

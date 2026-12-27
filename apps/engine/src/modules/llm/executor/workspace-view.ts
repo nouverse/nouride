@@ -8,7 +8,7 @@
 
 import { readTextFileSync } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
-import type { TurnRequest } from "./types.ts";
+import type { CallRequest } from "./types.ts";
 
 /**
  * Lines in a file, without reading a large one into memory to count them.
@@ -45,7 +45,7 @@ export function countFileLines(path: string, size: number): number {
  *
  * Two derivations of the same fact is what allowed that, so there is now one.
  */
-export function workspaceView(req: TurnRequest): {
+export function workspaceView(req: CallRequest): {
   dir: string;
   privateDir?: string;
   roots: string[];
@@ -84,14 +84,14 @@ export function workspaceView(req: TurnRequest): {
 }
 
 /**
- * The folders a tool call's context carries: the turn's view, or for a call a coding CLI made over MCP
- * (`ToolContext.lent`) the folder it works in first — a mission's, else the agent's own — so a relative path is read
- * there, as its own file tools read it. Read from the shared folder a model of ours is told of, `send` with
- * `scratch/ktp.jpg` looked for a file that was never there.
+ * The folders a tool call's context carries: the turn's view, or for an agent on a coding CLI (`atItsCli`: a call the
+ * CLI made over MCP, or one an app makes as that agent) the folder it works in first — a mission's, else the agent's own
+ * — so a relative path is read there, as its own file tools read it. Read from the shared folder a model of ours is told
+ * of, `send` with `scratch/ktp.jpg` looked for a file that was never there.
  */
-export function folderContext(req: TurnRequest, lent: boolean): Pick<ToolContext, "workspaceDir" | "workspaceRoots" | "ownFolders"> {
+export function folderContext(req: CallRequest, atItsCli: boolean): Pick<ToolContext, "workspaceDir" | "workspaceRoots" | "ownFolders"> {
   const view = workspaceView(req);
-  const folder = lent ? (req.workdir ?? req.privateDir) : undefined;
+  const folder = atItsCli ? (req.workdir ?? req.privateDir) : undefined;
   if (!folder) return { workspaceDir: view.dir, workspaceRoots: view.roots, ownFolders: view.own };
   return { workspaceDir: folder, workspaceRoots: [folder, ...view.roots.filter((root) => root !== folder)], ownFolders: view.own };
 }

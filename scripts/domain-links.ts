@@ -50,6 +50,7 @@ export const LINKS_ADDED: Readonly<Record<string, string>> = {
   "transfer → missions": "an import pauses the missions that were at work, through the missions' own store",
   "transfer → people": "an export holds the people's files, and asks people where they are kept",
   "web → transfer": "the control routes of the Export and import page are the transfer service's",
+  "pipeline → gateways": "a call a connected app makes by itself is asked from a place of its own, which wakes no agent and keeps none waiting",
   "pipeline → live-edit": "a turn is told what its message's page holds open to be changed, in the words of the tool that changes it",
   "web → live-edit": "a message's page says what it holds open, and the page fetches the change an agent wrote to it",
   "license → update": "a license taken on Community goes on to the Pro build it brings, which goes in as an update does",

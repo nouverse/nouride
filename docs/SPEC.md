@@ -1375,6 +1375,9 @@ A connection is a key (`Authorization: Bearer nmcp_…`), made on the dashboard'
 | `memory` | Search, read and count what the person would see talking to those agents (§12.3) |
 | `memory:write` | Save a condensed conversation as a transcript filed that night |
 | `personas` | Read who each agent is: its persona files, as prompts and resources |
+| `exec` | Run commands on this machine as one of those agents: `command_run` |
+| `admin` | Change this install with Nouride's own command line: `nouride_run`. For an admin's app alone |
+| `secrets` | Use what is saved by its name, and save more: `secrets_list`, `secret_set`. For an admin's app alone |
 
 A key made without naming scopes has `agents` alone.
 
@@ -1395,9 +1398,19 @@ A call waits for the answer as long as it asked to, at most `[mcp_server] max_wa
 
 - **A mission an app drafts is its person's.** It waits in their Backlog, is told in their own chat with the app named, and runs nothing until it is started: by them, or by an app with `missions:start`, which may start any draft of theirs with its agents. What the app wrote in it counts as outside content for the whole mission, its checks are held to what every draft's are, and one app drafts at most 20 a day for one person. Of a mission in the queue it is told that it waits its turn and no more, since what it waits behind may be somebody else's.
 - **An automation is only read.** The address that calls one is never given.
-- **A yes is for one call.** `approval_answer` allows it once or denies it, never "always". What only an admin answers, and what every approval level asks (§17.4), is listed and marked so, and refused to the app: a person answers it.
+- **A yes is for one call.** `approval_answer` allows it once or denies it, never "always". What only an admin answers, what every approval level asks (§17.4), and what an app's own call asks (below) is listed and marked so, and refused to the app: a person answers it.
 
-Everything an app is sent is masked of every credential the daemon knows. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it.
+**What it does by itself.** `exec`, `admin` and `secrets` put no agent to work. A call is made as the agent it names, by that agent's own `exec`, `nouride` or `secret_save` (`pipeline/direct-call.ts`): the agent has to hold the tool, and its gate, its approval level and what it was allowed for good decide on the call.
+
+- **What needs a yes is asked of the person**, as the app's and not the agent's. The call answers `waiting_for_approval` once its time is up, and the same call made again takes the answer: that call's, for that connection and that person. No app answers it, whatever its scopes.
+- **A command** runs in that agent's folder and never in the background: for 60 seconds unless asked for longer, and at most as long as a call is held (`max_wait_seconds`) less the ten seconds kept for a yes. An app that lets go of the call stops it. A long output is cut to its two ends. The agent's saved secrets are handed to it only where the connection has `secrets` too.
+- **Of the command line** an app runs what changes agents, connections, models, people, access, skills, connectors and settings (`mcp-server/app-commands.ts` is the list). It makes no key, answers no question, reads no conversation, and installs, updates or stops nothing.
+- **What is saved is never read.** `secrets_list` gives the secrets the connection's agents are handed: each name, its variable and what is said about it. A value the app sends, to be saved or fed to a command, is held in memory under a handle, as one sent in a chat is (§7.2), and is in no question, record or answer. Saving one is asked as a change of a secret is.
+- **An admin's app alone** has `admin` and `secrets`. That is asked when they are given and again at each call, so they end with that person's admin account.
+
+Of one connection's calls four run or wait at a time, and sixty a minute are taken.
+
+Everything an app is sent is masked of every credential the daemon knows. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it. One an app makes by itself is also the agent's own row, `tool_exec`, with the app named in it.
 
 ## 8. Cron System
 
