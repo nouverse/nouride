@@ -467,3 +467,4 @@ The [Functional Source License 1.1, ALv2 Future License](../LICENSE), Nouverse T
 and shared for any purpose but a competing product, and each version becomes Apache 2.0 two years after its release. The
 WhatsApp bridge, `packages/wa-bridge`, and the built-in skills and agent templates, `content/`, are MIT. A pull request
 is merged once its author has agreed to the [Contributor Licence Agreement](./CLA.md), as [above](#before-your-first-pull-request).
+
