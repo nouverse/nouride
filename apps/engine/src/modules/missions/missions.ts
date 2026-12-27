@@ -24,6 +24,7 @@ import { Checking, type Reviewing } from "./checking.ts";
 import { choiceAtStart, choiceRefusal, keepChoice } from "./choice.ts";
 import type { MissionJob, MissionsDeps } from "./deps.ts";
 import { afterTurn, answersWait, askEach, blockedBy, continueGives, heldByFirst, failuresAfter, limitReached, limitsNear, openInSameRepository, planSignature, stepsDone, type LimitsInForce, type MissionLimit, type Unsettled } from "./decide.ts";
+import { forStatus, type ForStatus } from "./for-status.ts";
 import { isMissionChat, MISSION_GATEWAY_ID } from "./gateway.ts";
 import { APPROVAL_ANSWERABLE_MS, MAX_RESUMES, STALL_AFTER_MS } from "./limits.ts";
 import { newMission, startRefusal, type StartRequest } from "./start.ts";
@@ -34,14 +35,14 @@ import { MissionStore } from "./missions.store.ts";
 import { missionOpen, type MissionOpen, type OpenedBy } from "./open-note.ts";
 import { pageOpens } from "./telling.ts";
 import { announceDraft, behindNow, editDraft, type DraftEdited } from "./draft-edit.ts";
-import { briefPath, isDraft, ownLimits, type DraftChange, type DraftEditor } from "./drafts.ts";
+import { briefPath, ownLimits, type DraftChange, type DraftEditor } from "./drafts.ts";
 import { tellEnded, tellGoesOn, tellQueued, tellWait } from "./results.ts";
 import { limitsLine, missionPage, type LimitsShown } from "./page.ts";
 import { MissionCounts } from "./counts.ts";
 import { afterEnd } from "./after-end.ts";
 import { carryTask, carryWait } from "./carry.ts";
 import { MissionTimers } from "./timers.ts";
-import { isFinal, seenAs, type Answered, type Mission, type SaidBy } from "./types.ts";
+import { isFinal, type Answered, type Mission, type SaidBy } from "./types.ts";
 import { Words } from "./word.ts";
 import { MISSION_TIER } from "./works-on.ts";
 import { worktreeBranch } from "./worktree.ts";
@@ -189,21 +190,9 @@ export class Missions implements TurnShaper {
   /** Why a choice sent with a new mission is none, before anything is made; null where it is one. */
   choiceRefusal = (agentId: string, raw: { model?: unknown; effort?: unknown }) => choiceRefusal(this.deps, agentId, raw);
 
-  /**
-   * An agent's missions, for its status: at work (queued, running, checking, or waiting to try its model again by
-   * itself) and waiting for a person (a question, stuck, a limit, its result to accept). One waiting on an approval is
-   * left out of both: the approval counts it.
-   */
-  forStatus(agentId: string): { atWork: number; waiting: number } {
-    let atWork = 0;
-    let waiting = 0;
-    for (const mission of this.deps.store.open()) {
-      // A draft waits for someone to start it, not on anyone: it is neither at work nor something a person owes.
-      if (mission.agentId !== agentId || mission.waitKind === "approval" || isDraft(mission)) continue;
-      if (seenAs(mission.status) === "working" || mission.waitKind === "retry") atWork += 1;
-      else waiting += 1;
-    }
-    return { atWork, waiting };
+  /** An agent's missions, for its status (`for-status.ts`). */
+  forStatus(agentId: string): ForStatus {
+    return forStatus(this.deps.store.open().filter((mission) => mission.agentId === agentId));
   }
 
   /** The missions holding a slot on the box now, of how many may: what a chat's turn is told while any does. */

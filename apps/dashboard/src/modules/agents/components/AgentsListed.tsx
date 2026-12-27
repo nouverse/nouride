@@ -10,7 +10,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { AgentSummary, StatusPayload } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
-import { AGENT_STATES, agentState, STATE_WORDS, type AgentState } from "@/commons/components/agents/agent-status-badge";
+import { AGENT_STATES, statesOf, STATE_WORDS, type AgentState } from "@/commons/components/agents/agent-status-badge";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
@@ -26,15 +26,16 @@ import { AgentList } from "./AgentList";
 type AgentFilter = "all" | AgentState;
 /**
  * All, then the pill's five states in its own words and its order. Waiting for you has a tab of its own, where it was
- * counted under Working: a legend has every state's word beside its picture, and a row under a tab says that tab's word.
+ * counted under Working: a legend has every state's word beside its picture, and a row under a tab says that tab's word,
+ * or has the mark of what waits beside another.
  */
 const AGENT_FILTERS: { id: AgentFilter; label: string }[] = [{ id: "all", label: "All" }, ...AGENT_STATES.map((state) => ({ id: state, label: STATE_WORDS[state] }))];
 /** The states whose count is coloured while anyone is in them: each waits on a person. */
 const NEEDS_SOMEONE: readonly AgentFilter[] = ["waiting", "unavailable"];
 
-/** Which tab an agent is under: the one its pill says (`agentState`), so the counts add up to All. */
+/** Which tabs an agent is under: the one its pill says, and Waiting for you too while something of its waits (`statesOf`). */
 function inFilter(agent: AgentSummary, filter: AgentFilter): boolean {
-  return filter === "all" || agentState(agent).state === filter;
+  return filter === "all" || statesOf(agent).includes(filter);
 }
 
 /**

@@ -19,6 +19,8 @@ export interface SceneAgent {
   id: string;
   status: Status;
   unavailable: boolean;
+  /** Something of its waits for a person, whatever its status is. */
+  needs?: boolean;
   look: Look;
 }
 
@@ -43,12 +45,13 @@ interface Walk {
 
 /**
  * What is drawn over a cat. One that cannot work has the alert over it wherever it is, in bed too: with a `z` there it
- * was drawn as one put to sleep, and nothing in the room said which of the cats in bed needed a person.
+ * was drawn as one put to sleep, and nothing in the room said which of the cats in bed needed a person. One at work or
+ * asleep with something waiting for you has the question over it where it is; its hand is up only when that is all.
  */
-export function bubbleFor(agent: Pick<SceneAgent, "status" | "unavailable">, walking: boolean): "alert" | "question" | "typing" | "zed" | null {
+export function bubbleFor(agent: Pick<SceneAgent, "status" | "unavailable" | "needs">, walking: boolean): "alert" | "question" | "typing" | "zed" | null {
   if (agent.unavailable) return "alert";
   if (walking) return null;
-  if (agent.status === "waiting") return "question";
+  if (agent.status === "waiting" || agent.needs) return "question";
   if (agent.status === "working") return "typing";
   return agent.status === "asleep" ? "zed" : null;
 }

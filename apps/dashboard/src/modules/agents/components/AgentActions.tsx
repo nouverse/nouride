@@ -6,7 +6,9 @@
 
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen, Layers, MessageSquare, Moon, Palette, SquareArrowOutUpRight, Sun, Target } from "lucide-react";
+import { FolderOpen, Layers, MessageSquare, Moon, Palette, Pause, SquareArrowOutUpRight, Sun, Target } from "lucide-react";
+import { needsOf, pausedSaid } from "@/commons/components/agents/agent-status-badge";
+import { NeedsMark } from "@/commons/components/agents/NeedsMark";
 import { api } from "@/commons/lib/api";
 import { plural } from "@/commons/lib/format";
 import type { AgentSummary } from "@nouride/wire";
@@ -30,12 +32,14 @@ export function AgentActions({ agent, status }: { agent: AgentSummary; status: S
   const working = agent.activity?.working ?? [];
   const jobs = agent.activity?.jobs ?? 0;
   const asleep = status === "asleep";
+  const needs = needsOf(agent);
+  const paused = pausedSaid(agent);
 
   return (
     <div className="space-y-3" data-agent-actions>
       {agent.activity?.unavailable ? <p className="text-error text-xs">Cannot work: {agent.activity.unavailable}</p> : null}
 
-      {working.length > 0 || jobs > 0 || (agent.activity?.waiting ?? 0) > 0 ? (
+      {working.length > 0 || jobs > 0 || needs || paused ? (
         <ul className="space-y-1 text-sm">
           {working.map((place) =>
             place.gatewayId === MISSION_GATEWAY ? (
@@ -60,7 +64,18 @@ export function AgentActions({ agent, status }: { agent: AgentSummary; status: S
               </Link>
             </li>
           ) : null}
-          {(agent.activity?.waiting ?? 0) > 0 ? <li className="text-warning">{agent.activity!.waiting} waiting for a person</li> : null}
+          {needs ? (
+            <li>
+              <NeedsMark agent={agent} needs={needs} whole className="gap-1.5 text-sm font-medium" />
+            </li>
+          ) : null}
+          {paused ? (
+            <li>
+              <Link to="/missions" search={{ agent: agent.id }} className="link link-hover inline-flex items-center gap-1.5 text-base-content/65" data-agent-paused>
+                <Pause size={14} aria-hidden="true" /> {paused}
+              </Link>
+            </li>
+          ) : null}
         </ul>
       ) : (
         <p className="text-base-content/70 text-sm">{asleep ? "Asleep: it takes no work until someone wakes it." : "Nothing running."}</p>

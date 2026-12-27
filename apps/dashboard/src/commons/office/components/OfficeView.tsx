@@ -19,7 +19,7 @@ import { looksOf } from "@/commons/cat/look";
 import { layoutOffice, scaleFor, STACK_BELOW, type Status } from "@/commons/office/lib/layout";
 import { OfficeScene } from "@/commons/office/lib/scene";
 import { roster } from "@/commons/office/lib/roster";
-import { cannotWork, statusOf } from "@/commons/office/lib/status";
+import { besidesSaid, cannotWork, statusOf, waitsForYou } from "@/commons/office/lib/status";
 import { useOfficeTheme, useReducedMotion, useVisible } from "@/commons/office/lib/hooks";
 
 /** How often the page reads the statuses while it is seen: a few hundred bytes. */
@@ -84,7 +84,7 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
     const now = performance.now();
     scene.current.update(
       layout,
-      agents.map((agent) => ({ id: agent.id, status: statusOf(agent), unavailable: cannotWork(agent), look: looks.get(agent.id)! })),
+      agents.map((agent) => ({ id: agent.id, status: statusOf(agent), unavailable: cannotWork(agent), needs: waitsForYou(agent), look: looks.get(agent.id)! })),
       now,
       still,
     );
@@ -112,7 +112,7 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
   }, [still, visible, theme]);
 
   // Who in the other office is waiting for you: a status nobody can see there must still be said.
-  const awayWaiting = away.filter((agent) => statusOf(agent) === "waiting").length;
+  const awayWaiting = away.filter(waitsForYou).length;
 
   return (
     <div className="space-y-3" data-office>
@@ -144,7 +144,7 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
             if (!spot) return null;
             // One that cannot work is said as its pill says it, wherever its cat is: "asleep" was another state's word.
             const why = agent.activity?.unavailable;
-            const label = `${agent.displayName}, ${cannotWork(agent) ? `unavailable${why ? `: ${why}` : ""}` : WORDS[statusOf(agent)]}`;
+            const label = `${agent.displayName}, ${cannotWork(agent) ? `unavailable${why ? `: ${why}` : ""}` : WORDS[statusOf(agent)]}${besidesSaid(agent)}`;
             return (
               <button
                 key={agent.id}

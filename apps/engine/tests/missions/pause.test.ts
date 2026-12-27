@@ -65,7 +65,7 @@ describe("a mission paused in the middle of a turn", () => {
       `⏸ write the report (${short(mission)}) is paused by Gading. Its work so far and its folder are kept, and the time it is paused is not counted.\n\n/mission continue ${short(mission)} goes on from its checklist, whenever you like · /mission stop ${short(mission)} ends it.`,
     );
     expect(notices[0]!.buttons!.map((button) => button.label)).toEqual(["Resume", "Stop"]);
-    expect(h.missions.forStatus("nova")).toEqual({ atWork: 0, waiting: 1 });
+    expect(h.missions.forStatus("nova")).toEqual({ atWork: 0, waiting: 0, paused: 1 });
   });
 
   test("its agent's slot is free: the next mission of that agent starts at once", async () => {

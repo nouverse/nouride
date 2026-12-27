@@ -23,6 +23,7 @@ import { DEADLINE } from "@/modules/jobs/deadline.ts";
 import type { JobSnapshot } from "@/modules/jobs/jobs.store.ts";
 import { logLines } from "@/modules/jobs/wake-text.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
+import { asksForJob } from "@/modules/pipeline/agent-status.ts";
 import { logLine } from "@/modules/pipeline/background-turn.ts";
 import { cliLeftId, type CliCommandLeft } from "@/modules/pipeline/brain.ts";
 import { blockedBy, isBlocked } from "@/modules/tools/handoff.ts";
@@ -147,8 +148,7 @@ async function said(deps: JobDeps, reader: Reader, jobs: readonly JobSnapshot[],
       const running = job.status === "running";
       const left = job.answeredAt !== undefined || written.has(job.id) ? null : leaves(job);
       const next = again.get(job.id);
-      // A question put to a person for work in the background says which job's it is (`background-turn.ts`).
-      const asks = running && asking.some((request) => request.chatId === job.chatId && request.reason?.includes(job.id) === true);
+      const asks = running && asking.some((request) => asksForJob(request, job));
       const answer = told?.get(job.id);
       const now = running ? await soFar(job) : "";
       return {

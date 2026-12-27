@@ -155,7 +155,7 @@ nouride chat [agent]              # chat interaktif, tanpa bot token
 ## Agent
 
 ```bash
-nouride agents                    # daftar: waiting for you, working, asleep, atau idle
+nouride agents                    # daftar: working, asleep, waiting for you, atau idle, dan apa yang nunggu di sebelah kerjaannya
 nouride agents scan               # CLI coding untuk agent eksternal di box ini, dan apa saja yang dipakainya
 nouride agents login <id>         # login CLI agent eksternal: jalan di box, dijawab dari sini
 nouride agents install <cli>      # CLI coding bawaan, lewat npm atau installer pembuatnya, untuk semua agent

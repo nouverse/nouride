@@ -25,7 +25,8 @@ import type { AgentSummary } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { OpenBadge, OrchestratorChip } from "@/commons/components/agents/AgentName";
-import { AgentStatusBadge } from "@/commons/components/agents/agent-status-badge";
+import { AgentStatusBadge, agentState } from "@/commons/components/agents/agent-status-badge";
+import { NeedsMark, NeedsSaid } from "@/commons/components/agents/NeedsMark";
 import { agentModel } from "@/commons/lib/agents";
 import { statusOf } from "@/commons/office/lib/status";
 import { AgentActions } from "./AgentActions";
@@ -39,9 +40,13 @@ export interface AgentRow {
 /**
  * An agent in one line: its cat, its name, its tag, what it is for, what answers it and where it is reached, why it
  * cannot answer, and its state. On a phone the state sits under the name, where the row has no width for it beside.
+ *
+ * `pressed`: the line is a button itself (a row of the list), which holds no link. The mark of what waits for you is then
+ * only said on a phone, whose sheet has the link, and elsewhere keeps its place empty: the list draws the link over it.
  */
-export function AgentLine({ agent, platforms, look, orchestrator }: AgentRow & { look: Look | undefined; orchestrator: string | null }) {
+export function AgentLine({ agent, platforms, look, orchestrator, pressed = false }: AgentRow & { look: Look | undefined; orchestrator: string | null; pressed?: boolean }) {
   const name = agent.displayName || agent.id;
+  const { needs } = agentState(agent);
   return (
     <>
       {look ? <AgentAvatar look={look} name={name} size="sm" className="shrink-0 rounded-full" /> : null}
@@ -52,7 +57,10 @@ export function AgentLine({ agent, platforms, look, orchestrator }: AgentRow & {
           {agent.access === "open" ? <OpenBadge /> : null}
           <span className="shrink-0 font-mono text-xs text-base-content/65">@{agent.id}</span>
         </span>
-        <AgentStatusBadge agent={agent} className="mt-1 sm:hidden" />
+        <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:hidden">
+          <AgentStatusBadge agent={agent} />
+          {needs ? pressed ? <NeedsSaid needs={needs} /> : <NeedsMark agent={agent} needs={needs} /> : null}
+        </span>
         {agent.headline ? <span className="mt-0.5 block truncate text-xs text-base-content/70">{agent.headline}</span> : null}
         {/* What answers it, then where it is reached: an external agent's model is its CLI's, on its account. */}
         <span className="mt-0.5 hidden min-w-0 items-center gap-x-3 font-mono text-[11px] text-base-content/65 sm:flex">
@@ -70,6 +78,13 @@ export function AgentLine({ agent, platforms, look, orchestrator }: AgentRow & {
           </span>
         ) : null}
       </span>
+      {!needs ? null : pressed ? (
+        <span className="invisible shrink-0 max-sm:hidden" aria-hidden="true">
+          <NeedsSaid needs={needs} />
+        </span>
+      ) : (
+        <NeedsMark agent={agent} needs={needs} className="max-sm:hidden" />
+      )}
       <AgentStatusBadge agent={agent} className="max-sm:hidden" />
     </>
   );

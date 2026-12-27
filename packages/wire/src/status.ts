@@ -199,6 +199,8 @@ export interface AgentSummary {
     /** Missions at work, and missions waiting for a person (0.8.15); absent from an older daemon. */
     missions?: number;
     missionsWaiting?: number;
+    /** Missions somebody paused, which wait on nobody; absent from an older daemon. */
+    missionsPaused?: number;
     waiting: number;
     unavailable: string | null;
     /** When the oldest of its running turns began and when its last turn ended, in milliseconds; absent from an older daemon. */

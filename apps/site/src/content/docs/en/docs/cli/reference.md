@@ -151,7 +151,7 @@ nouride chat [agent]              # interactive chat, no bot token needed
 ## Agents
 
 ```bash
-nouride agents                    # list: waiting for you, working, asleep or idle
+nouride agents                    # list: working, asleep, waiting for you or idle, and what waits beside the work
 nouride agents scan               # the coding CLIs this box has for external agents, and what each runs on
 nouride agents login <id>         # sign an external agent's CLI in: run on the box, answered here
 nouride agents install <cli>      # a built-in coding CLI, by npm or its maker's own installer, for every agent

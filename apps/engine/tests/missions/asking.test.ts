@@ -91,6 +91,8 @@ describe("a question asked with keep_working", () => {
       const asking = h.store.get(mission.id)!;
       expect(asking).toMatchObject({ status: "running", waitKind: null });
       expect(asking.answers.at(-1)).toMatchObject({ asked: "meanwhile" });
+      // At work, and with something for its person: its agent's status says both.
+      expect(h.missions.forStatus("nova")).toEqual({ atWork: 1, waiting: 1, paused: 0 });
       expect(openQuestion(asking)?.question).toStartWith(QUESTION);
     });
     const notice = h.told.find((one) => one.text.includes(QUESTION))!;
@@ -251,7 +253,7 @@ describe("a question and what else a turn's end finds", () => {
     expect(finished[0]!.buttons!.map((button) => button.label)).toEqual(["A: take it", "B: leave it out"]);
     // Not also the line for a mission that only ran out of other work.
     expect(h.told.filter((one) => one.text.includes("waits for it now"))).toEqual([]);
-    expect(h.missions.forStatus("nova")).toEqual({ atWork: 0, waiting: 1 });
+    expect(h.missions.forStatus("nova")).toEqual({ atWork: 0, waiting: 1, paused: 0 });
   });
 
   test("answered, it runs a turn told to say done again, and that done is checked", async () => {

@@ -3,12 +3,23 @@
  */
 
 import type { AgentSummary } from "@nouride/wire";
-import { agentState } from "@/commons/components/agents/agent-status-badge";
+import { agentState, needsWords, statesOf } from "@/commons/components/agents/agent-status-badge";
 import type { Status } from "./layout";
 
 /** Whether an agent could not work if asked, read as its pill reads it: the cat the room draws the alert over. */
 export function cannotWork(agent: Pick<AgentSummary, "activity" | "state">): boolean {
   return agentState(agent).state === "unavailable";
+}
+
+/** Whether something of its waits for a person, whatever else it does: the room draws the question over its cat then. */
+export function waitsForYou(agent: Pick<AgentSummary, "activity" | "state">): boolean {
+  return statesOf(agent).includes("waiting");
+}
+
+/** "1 needs you", for a cat whose status says something else; empty where it says so already, or nothing waits. */
+export function besidesSaid(agent: Pick<AgentSummary, "activity" | "state">): string {
+  const { needs } = agentState(agent);
+  return needs ? `, ${needsWords(needs)}` : "";
 }
 
 export function statusOf(agent: Pick<AgentSummary, "activity" | "state">): Status {

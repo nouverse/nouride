@@ -1346,6 +1346,7 @@
           "jobs": 0,
           "missions": 0,
           "missionsWaiting": 0,
+          "missionsPaused": 0,
           "waiting": 0,
           "unavailable": null,
           "workingSince": null,

@@ -15,9 +15,9 @@
 
 import { useRef, type ComponentProps, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LiveTurn, OpenPage, OpenRoom, UntaggedAnswer } from "@nouride/wire";
+import type { AgentSummary, LiveTurn, OpenPage, OpenRoom, UntaggedAnswer } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
-import { agentState, type AgentState } from "@/commons/components/agents/agent-status-badge";
+import { agentState, needsOf, type AgentState, type Needs } from "@/commons/components/agents/agent-status-badge";
 import { NothingWritten } from "@/commons/components/chat/ReadOnlyNote";
 import { DropOverlay, useFileDrop } from "@/commons/components/ui/FileDrop";
 import { useAnswerApproval } from "@/commons/hooks/use-answer-approval";
@@ -63,9 +63,10 @@ export interface ConversationNow {
   look: Look | undefined;
   /**
    * What that agent is doing, for the one pill (`ChatStatus`): its state, none for an agent that was deleted; the
-   * words beside the pill, and a longer tail of them for where there is room ("in the background").
+   * words beside the pill, and a longer tail of them for where there is room ("in the background"). `needs`: what of
+   * the agent's waits for a person beside that.
    */
-  status: { state?: AgentState; title?: string; words?: string; more?: string };
+  status: { state?: AgentState; title?: string; words?: string; more?: string; needs?: { of: AgentSummary; what: Needs } };
   /** The room, when it is one: nobody may have spoken in it yet. */
   room: OpenRoom | null;
   /** The chat app a private chat lives on: read here, answered there. */
@@ -139,12 +140,17 @@ function nowOf(whose: ReturnType<typeof whoseChat>, conversation: Pick<Conversat
   // In the background: one a turn still waits on is that turn's work, and its status says so already.
   const helpers = conversation.jobs.filter((job) => job.kind === "helper" && !job.waited).length;
   const helping = helpers > 0 ? { words: helpers === 1 ? "1 helper" : `${helpers} helpers`, more: " in the background" } : {};
-  // At work in this conversation, the pill says so whatever the agent does elsewhere; else what `/status` says of it.
+  // At work in this conversation, the pill says so whatever the agent does elsewhere; else what `/status` says of it. A
+  // turn stopped at an approval is not at work: with nothing else going on, the agent waits.
   const doing = currentAgent ? agentState(currentAgent) : undefined;
+  const held = doing?.state === "waiting" && (currentAgent?.activity?.waiting ?? 0) > 0;
+  const atWork = helpers > 0 || (conversation.busy && !held);
+  const what = currentAgent && (atWork || doing?.state !== "waiting") ? needsOf(currentAgent) : undefined;
+  const needs = currentAgent && what ? { needs: { of: currentAgent, what } } : {};
   return {
     agentId: selectedAgent,
     agentName: unknown ? "" : currentAgent?.displayName || selectedAgent || "Agent",
-    status: gone ? { words: "Deleted" } : conversation.busy || helpers > 0 ? { state: "working", ...helping } : doing ? { state: doing.state, title: doing.title, ...(doing.detail ? { words: doing.detail } : {}) } : {},
+    status: gone ? { words: "Deleted" } : atWork ? { state: "working", ...helping, ...needs } : doing ? { state: doing.state, title: doing.title, ...(doing.detail ? { words: doing.detail } : {}), ...needs } : {},
     gone,
     ...at,
     ...(conversation.session?.title !== undefined ? { title: conversation.session.title } : {}),

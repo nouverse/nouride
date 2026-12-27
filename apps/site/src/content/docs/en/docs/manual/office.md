@@ -12,14 +12,22 @@ Home shows the same office, small and still, under **Your agents**, with each ag
 
 ## Where a cat is
 
-Each cat is where its agent's status puts it. When more than one is true, the first in this table wins.
+Each cat is where its agent's status puts it. When more than one is true, the first in this table wins (0.8.73; Waiting
+for you came first before, and hid the work beside it).
 
 | Status | Where | Over it | When |
 |---|---|---|---|
-| Waiting for you | At its desk, a hand up | `?` | An approval, or a question from its turn, waits on a person; or one of its missions needs you: a question to answer, stuck, or at a limit. |
-| Working | At its desk, behind its laptop | `…` | It has something running: a turn in a chat, a background job, a command its coding CLI (Claude Code, Codex) left running in the background, or a mission at work, between that mission's turns too, and while it tries its model again by itself. |
+| Working | At its desk, behind its laptop | `…` | It has something running: a turn in a chat, a background job, a command its coding CLI (Claude Code, Codex) left running in the background, or a mission at work, between that mission's turns too, and while it tries its model again by itself. Work that is stopped until you answer an approval is not running. |
 | Asleep | In its bed | `z` | You put it to sleep. An agent that cannot work lies there too, with a red `!` over it in place of the `z` (below). |
+| Waiting for you | At its desk, a hand up | `?` | Nothing else goes on, and an approval, or a question from its turn, waits on a person; or one of its missions needs you: a question to answer, a result to accept, stuck, or at a limit. |
 | Idle | On its seat, in the lobby | nothing | Awake, nothing running. |
+
+**An agent at work that also has something for you** shows both (0.8.73). Its pill stays **Working**, and beside it stands
+**1 needs you**, in amber: press it to go to what waits. Its cat stays at its desk, with the `?` over it. An agent that is
+asleep or cannot work has the same mark. On Home it is a second dot on the agent's chip.
+
+**A mission you paused** changes nothing here: the agent is at work or idle as it would be without it. *2 missions paused*
+is said under its row, on its card and over its chat.
 
 **An agent that cannot work** has a red **`!`** over it, wherever it is (0.8.71): a pack that does not load or is
 switched off, a model with no credential, a coding CLI that is not installed or not signed in. With nothing running it
@@ -40,8 +48,8 @@ The tabs over the list are the office's legend. After **All** come the five stat
 state's word is a small picture of how the office draws it: **Working** is a cat at its desk with three dots over it,
 **Waiting for you** one with a hand up and a question mark, **Idle** one on the sofa, **Asleep** one in bed with a
 `z`, and **Unavailable** one in bed with a red exclamation mark, which is an agent that could not work if you asked
-it, whatever else it is doing. Each tab counts its agents and narrows the list to them, and the counts add up to
-**All**. The same pill says an agent's state everywhere: on its row, on its page and over a chat with it.
+it, whatever else it is doing. Each tab counts its agents and narrows the list to them. An agent with something for you
+beside its work is in both tabs. The same pill says an agent's state everywhere: on its row, on its page and over a chat with it.
 
 Under that, every agent is a row: its cat, its name, what answers it, where it is reached and what it is doing.
 

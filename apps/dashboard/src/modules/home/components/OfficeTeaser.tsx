@@ -11,18 +11,19 @@ import { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import type { AgentSummary } from "@nouride/wire";
 import { Card, EmptyState } from "@/commons/components/ui/ui";
 import { looksOf } from "@/commons/cat/look";
-import { AGENT_STATES, agentState, STATE_WORDS, type AgentState } from "@/commons/components/agents/agent-status-badge";
+import { AGENT_STATES, statesOf, STATE_WORDS, type AgentState } from "@/commons/components/agents/agent-status-badge";
 import { layoutOffice, scaleFor } from "@/commons/office/lib/layout";
 import { OfficeScene } from "@/commons/office/lib/scene";
 import { roster } from "@/commons/office/lib/roster";
-import { cannotWork, statusOf } from "@/commons/office/lib/status";
+import { cannotWork, statusOf, waitsForYou } from "@/commons/office/lib/status";
 import { useOfficeTheme } from "@/commons/office/lib/hooks";
 import { orchestratorFirst } from "@/commons/lib/agents";
 import { AgentChips } from "./YourAgents";
 
 /**
  * "2 working · 1 waiting for you · 3 idle": each of the pill's states that someone is in, in the pill's order and its
- * words. One that cannot work is counted as that, not among the asleep its cat lies beside.
+ * words. One that cannot work is counted as that, not among the asleep its cat lies beside. One at work with something
+ * waiting for you is in both counts, as it is under both tabs on the Agents page (`statesOf`).
  */
 export function officeCounts(states: readonly AgentState[]): string {
   return AGENT_STATES.map((state) => [states.filter((s) => s === state).length, STATE_WORDS[state].toLowerCase()] as const)
@@ -65,7 +66,7 @@ export function OfficeTeaser({ agents: everyone, orchestrator }: { agents: Agent
     // Still: a cat is simply in its new place, as with reduced motion.
     scene.current.update(
       layout,
-      agents.map((agent) => ({ id: agent.id, status: statusOf(agent), unavailable: cannotWork(agent), look: looks.get(agent.id)! })),
+      agents.map((agent) => ({ id: agent.id, status: statusOf(agent), unavailable: cannotWork(agent), needs: waitsForYou(agent), look: looks.get(agent.id)! })),
       now,
       true,
     );
@@ -73,7 +74,7 @@ export function OfficeTeaser({ agents: everyone, orchestrator }: { agents: Agent
     scene.current.draw(now, theme, false);
   }, [layout, agents, looks, theme]);
 
-  const counts = officeCounts(everyone.map((agent) => agentState(agent).state));
+  const counts = officeCounts(everyone.flatMap(statesOf));
   return (
     <Card
       title="Your agents"
