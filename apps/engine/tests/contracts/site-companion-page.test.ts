@@ -191,6 +191,29 @@ describe("along a phone's foot", () => {
     expect(at.is("is-down")).toBe(false);
   });
 
+  test("a chapter whose parts go on arriving does not keep it standing on words", async () => {
+    const at = await visit(PHONE, chapter(`<p ${boxed({ x: 0, y: LINE + 300, w: 390, h: 24 })}>words</p>`), HALF);
+    at.cat.start();
+    at.pass(1000);
+    expect(at.is("is-down")).toBe(false);
+    // Scrolled on to a line that is full, with one part after the other ending its way in.
+    at.scroll(HALF + 300);
+    const arrives = () => {
+      at.pass(60);
+      at.says(at.find("p"), "transitionend");
+    };
+    for (let part = 0; part < 5; part++) arrives();
+    expect([at.is("is-riding"), at.is("is-down")]).toEqual([false, true]);
+    // The line is free once the last is there: that is seen too, and then nobody looks any more.
+    at.put("p", { x: 0, y: LINE + 900, w: 390, h: 24 });
+    arrives();
+    at.pass(150);
+    expect(at.is("is-down")).toBe(false);
+    const looked = at.looked();
+    at.pass(5000);
+    expect(at.looked()).toBe(looked);
+  });
+
   test("what arrives elsewhere on the page does not wake it", async () => {
     const at = await visit(PHONE, chapter(`<p ${boxed({ x: 0, y: 100, w: 300, h: 24 })}>far up</p>`), HALF);
     at.cat.start();

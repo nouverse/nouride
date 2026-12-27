@@ -62,6 +62,7 @@ export function road(root) {
 
   /** The page stands, or what was still sliding in on it has arrived: is there room for it where it is? */
   const settle = () => {
+    at.settling = 0;
     const from = ground.corner();
     const view = ground.view(from);
     const rode = root.classList.contains('is-riding');
@@ -114,10 +115,12 @@ export function road(root) {
     scrolled = y;
     along();
   };
-  /** A chapter's parts slide in for longer than the page takes to stand. */
+  /**
+   * A chapter's parts slide in one after the other, for longer than the page takes to stand. None of them puts off a
+   * look that is due, or it would stand on words until the last one is there.
+   */
   const onArrived = () => {
-    clearTimeout(at.settling);
-    at.settling = window.setTimeout(settle, ARRIVED);
+    at.settling ||= window.setTimeout(settle, ARRIVED);
   };
 
   return {
