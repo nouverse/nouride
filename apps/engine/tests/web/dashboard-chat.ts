@@ -41,6 +41,8 @@ interface ChatOptions {
   answers?: NonNullable<BenchOptions["turns"]>;
   /** Connections beside the dashboard's own. */
   gateways?: Gateway[];
+  /** `[queue]`, as an operator writes it. */
+  queue?: Record<string, unknown>;
 }
 
 /** Makes one per call and puts each away after its test. Called once, at the top of the file. */
@@ -52,7 +54,7 @@ export function dashboardChats() {
   return (options?: ChatOptions) => dashboardChat(benches, options);
 }
 
-async function dashboardChat(benches: Bench[], { answers = [{ text: "Tuesday or Friday." }, { text: "Friday it is." }, { text: "Noted." }], gateways = [] }: ChatOptions = {}) {
+async function dashboardChat(benches: Bench[], { answers = [{ text: "Tuesday or Friday." }, { text: "Friday it is." }, { text: "Noted." }], gateways = [], queue }: ChatOptions = {}) {
   const local = new LocalGateway();
   let stores!: { rooms: RoomStore; roomMessages: RoomMessageStore; chatEvents: ChatEventStore; attachmentIndex: ChatAttachmentIndex };
   let uploads!: UploadStore;
@@ -60,7 +62,7 @@ async function dashboardChat(benches: Bench[], { answers = [{ text: "Tuesday or 
     agents: [{ id: "nouva", identity: "# IDENTITY\n- **Name:** Nouva\n" }, { id: "nero", identity: "# IDENTITY\n- **Name:** Nero\n" }],
     gateways: [local, ...gateways],
     turns: answers,
-    config: { agents: { mentions_enabled: true, groups_require_mention: true }, daemon: { orchestrator: "nouva" } },
+    config: { agents: { mentions_enabled: true, groups_require_mention: true }, daemon: { orchestrator: "nouva" }, ...(queue ? { queue } : {}) },
     deps: ({ db, dataDir }) => {
       const attachmentIndex = new ChatAttachmentIndex(db);
       stores = { rooms: new RoomStore(db), roomMessages: new RoomMessageStore(db), chatEvents: new ChatEventStore(db), attachmentIndex };
@@ -108,6 +110,7 @@ async function dashboardChat(benches: Bench[], { answers = [{ text: "Tuesday or 
     },
     as: (username: string) => void (who = ACCOUNTS.find((account) => account.username === username)!),
     get: (path: string) => app.request(path),
+    remove: (path: string) => app.request(path, { method: "DELETE" }),
     transcript: async (path: string) => (await (await app.request(path)).json()) as Transcript,
     room: (chatId: string, agentIds: string[], topic?: { of: string }) => void stores.rooms.create({ gatewayId: LOCAL, chatId, agentIds, title: chatId, createdBy: "mira", ...(topic ? { topic } : {}) }),
     /** The turns of a chat, oldest first, each with whose it is, what was asked and what that answers. */

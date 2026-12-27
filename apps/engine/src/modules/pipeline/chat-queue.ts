@@ -5,7 +5,7 @@
  */
 
 import { KeyedQueue } from "@nouride/queue";
-import { createLogger, sessionIdFor, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, LOCAL_GATEWAY_ID, sessionIdFor, type MessageEnvelope } from "@nouride/shared";
 import { parseCommand, type HookRegistry } from "@/modules/hooks/registry.ts";
 import type { PipelineDeps } from "./deps.ts";
 import type { Admission } from "./admission.ts";
@@ -65,6 +65,9 @@ export function chatQueue(parts: {
           return tag ? [[instance.id, tag] as const] : [];
         }),
     );
+  /** For a room made in the dashboard that was deleted while this waited: answered, it began the room's conversation again, where nobody reads it. */
+  const roomGone = ({ gatewayId, chatId, chatType }: MessageEnvelope): boolean =>
+    deps.rooms !== undefined && gatewayId === LOCAL_GATEWAY_ID && chatType !== "dm" && !deps.rooms.get(gatewayId, chatId);
   return new KeyedQueue<MessageEnvelope>({
     // Sequential per (agent-bearing chat), parallel across chats. The key deliberately
     // excludes the agent: two agents in one chat still take turns, because they are
@@ -129,6 +132,7 @@ export function chatQueue(parts: {
       for (const job of jobs) deps.jobWakes?.markWoken(job, Date.now());
       // A command about the group (`/mention`) before routing: untagged in a shared room, routing would answer nobody.
       await parts.inbox().track(envelope, async () => {
+        if (roomGone(envelope)) return log.info("not answered: its room was deleted while it waited", { chat_id: envelope.chatId });
         // A command for another of our bots, by the tag in front of it: that bot's own copy answers it.
         if (commandForAnotherBot({ hooks, tags: botTags }, envelope)) return;
         // Not a stranger's on an open agent's connection: a command of theirs is held to their three (`open-door.ts`).

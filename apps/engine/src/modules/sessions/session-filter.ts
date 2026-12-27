@@ -24,6 +24,8 @@ export interface SessionListOptions {
   notGateway?: string;
   /** Only one connection's conversations: an agent's newest in the dashboard, past a busy bot's chats elsewhere. */
   gateway?: string;
+  /** Only the conversations in one chat: every agent's that has one there. */
+  chatId?: string;
   /** Only these connections' conversations: an open agent's with the public, on the connections it owns. None given is none. */
   gateways?: readonly string[];
   /**
@@ -71,6 +73,10 @@ export function listFilter(options: SessionListOptions): { where: string; params
   if (options.gateway) {
     clauses.push("s.gateway = ?");
     params.push(options.gateway);
+  }
+  if (options.chatId) {
+    clauses.push("s.chat_id = ?");
+    params.push(options.chatId);
   }
   if (options.gateways) {
     if (options.gateways.length === 0) clauses.push("0");

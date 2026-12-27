@@ -324,8 +324,8 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
     let stopped = deps.pipeline.cancelTurnsInChat(local!, chatId);
     let turns = 0;
     let events = 0;
-    for (const member of room.members) {
-      const ended = await deps.pipeline.endConversation({ agentId: member.agentId, gatewayId: local!, chatId }, "delete");
+    for (const agentId of whoSpokeIn(deps, room)) {
+      const ended = await deps.pipeline.endConversation({ agentId, gatewayId: local!, chatId }, "delete");
       stopped += ended.stopped;
       turns += ended.turns;
       events += ended.notices;
@@ -394,6 +394,15 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
     return c.json({ room } satisfies { room: Room });
   });
 
+}
+
+/**
+ * Every agent with a conversation in a room, not its members alone: one taken out of it had kept its own, which stayed
+ * behind with no room to it. One at work there for the first time has none on record yet.
+ */
+function whoSpokeIn(deps: ControlDeps, { gatewayId, chatId, members }: Room): Set<string> {
+  const working = deps.turns?.runningForChat(gatewayId, chatId) ?? [];
+  return new Set([...members, ...working].map((one) => one.agentId).concat(deps.sessions?.agents({ gateway: gatewayId, chatId }) ?? []));
 }
 
 function isString(value: unknown): value is string {
