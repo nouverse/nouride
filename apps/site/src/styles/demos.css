@@ -934,6 +934,12 @@
     grid-column: 1 / -1;
   }
 }
+/* A folded phone, or large type: no room for a name beside the cat. */
+@media (max-width: 18rem) {
+  .demo-who {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* Where the system sets the colours every fill of ours is gone, and with it what only a fill said. */
 @media (forced-colors: active) {
   /* `none`: or the browser lays the page's own colour behind the words, and nobody can read them. */

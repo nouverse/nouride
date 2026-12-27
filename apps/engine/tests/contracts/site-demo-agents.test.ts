@@ -219,6 +219,10 @@ describe("on its page", () => {
     expect(["still" in page.find("[data-chat]").dataset, chat(page).length]).toEqual([false, 3]);
   });
 
+  test("where there is no room for its name beside the cat, the name stands under it", () => {
+    expect(readFileSync(join(SITE, "src/styles/demos.css"), "utf8")).toMatch(/\n@media \(max-width: 18rem\) \{\n {2}\.demo-who \{\n {4}grid-template-columns: minmax\(0, 1fr\);/);
+  });
+
   test("its cat waves once it has answered, and stands where a reader asked for less motion", async () => {
     let later = () => {};
     const timer = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void) => ((later = run), 7)) as unknown as typeof setTimeout);
