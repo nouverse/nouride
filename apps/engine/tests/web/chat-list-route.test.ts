@@ -191,6 +191,65 @@ describe("GET /chat-list", () => {
     expect("mention" in one || "mention" in two).toBe(false);
   });
 
+  // Two agents tagged in one message begin within a moment of each other, and the first to begin may be the last to answer.
+  test("a room's last line is the answer that came last, of whichever turn: two agents asked at once, the slower one spoke after the quick one", async () => {
+    const h = await mount();
+    h.rooms.create({ gatewayId: LOCAL, chatId: "room-1", agentIds: ["nouva", "nestor"] });
+    const begin = (agentId: string) => {
+      const where = { agentId, gatewayId: LOCAL, chatId: "room-1" };
+      return h.turns.begin({ sessionId: sessionIdFor(where), ...where, prompt: "@nestor @nouva status?" });
+    };
+    h.roomMessages.record({ id: "m1", gatewayId: LOCAL, chatId: "room-1", senderId: "u1", senderName: "Gading", text: "@nestor @nouva status?", at: Date.now() });
+    const slow = begin("nestor");
+    const quick = begin("nouva");
+    tick();
+    h.turns.finish(quick, { status: "done", reply: "All good here." });
+    const row = async () => (await h.list()).body.rooms.find((room) => room.chatId === "room-1")!;
+    // The quick one has answered and the other is still at work: its answer is the last word so far.
+    expect(await row()).toMatchObject({ last: { from: "agent", name: "nouva", text: "All good here." }, at: now, working: true });
+    tick();
+    h.turns.finish(slow, { status: "done", reply: "Three repos compared." });
+    // Dated by when it was said, which is what marks the row unread for who looked in between.
+    expect(await row()).toMatchObject({ last: { from: "agent", name: "nestor", text: "Three repos compared." }, at: now, working: false });
+  });
+
+  test("a delegate's own turn is no line of the room, however late it ended, and neither is a turn that said nothing", async () => {
+    const h = await mount();
+    h.rooms.create({ gatewayId: LOCAL, chatId: "room-1", agentIds: ["nouva", "nestor"] });
+    h.talk("nouva", LOCAL, "room-1", "@nouva status?", "All good here.");
+    for (const via of ["delegate", "ask_agent"] as const) {
+      tick();
+      h.turns.finish(h.turns.begin({ sessionId: `ses_${via}`, agentId: "nestor", gatewayId: LOCAL, chatId: "room-1", prompt: "look it up", cause: { via } }), { status: "done", reply: `what the ${via} found` });
+    }
+    tick();
+    h.turns.finish(h.turns.begin({ sessionId: "ses_check", agentId: "nestor", gatewayId: LOCAL, chatId: "room-1", prompt: "anything to report?", cause: { via: "schedule" } }), { status: "done", reply: "" });
+    expect((await h.list()).body.rooms.find((room) => room.chatId === "room-1")?.last).toEqual({ from: "agent", name: "nouva", text: "All good here." });
+  });
+
+  // `/status` typed while the agent works is answered at once, in a turn that began after the one at work and ended before it.
+  test("an agent's last line is the answer that came last, past a command answered while it worked and a wake-up that said nothing", async () => {
+    const h = await mount();
+    const where = { agentId: "nouva", gatewayId: LOCAL, chatId: "web-1" };
+    const sessionId = sessionIdFor(where);
+    const working = h.turns.begin({ sessionId, ...where, prompt: "compare the caching of three repos" });
+    tick();
+    h.turns.finish(h.turns.begin({ sessionId, ...where, prompt: "/status" }), { status: "done", reply: "3 agents up" });
+    tick();
+    h.turns.finish(working, { status: "done", reply: "Nakama's is the smallest." });
+    h.sessions.save(where, [{ role: "user", content: "compare the caching of three repos" }, { role: "assistant", content: "Nakama's is the smallest." }], 10);
+    const answeredAt = now;
+    const row = async () => (await h.list()).body.agents.find((agent) => agent.agentId === "nouva")!;
+    expect(await row()).toMatchObject({ last: { from: "agent", name: "nouva", text: "Nakama's is the smallest." }, at: answeredAt });
+    // A scheduled check that found nothing to say: its row had no last line at all.
+    tick();
+    h.turns.finish(h.turns.begin({ sessionId, ...where, prompt: "anything to report?", cause: { via: "job" } }), { status: "done", reply: "" });
+    expect((await row()).last).toEqual({ from: "agent", name: "nouva", text: "Nakama's is the smallest." });
+    // And a question asked since is the newest line, answered or not.
+    tick();
+    h.turns.begin({ sessionId, ...where, prompt: "and the largest?" });
+    expect(await row()).toMatchObject({ last: { from: "person", text: "and the largest?" }, at: now, working: true });
+  });
+
   test("a room's own choice of who answers is said with it, as `/mention` there or its header wrote it", async () => {
     const h = await mount({ untagged: (chatId) => (chatId === "room-1" ? "nestor" : null), own: { "room-1": { requireMention: false, answerer: "nestor" }, "room-2": { requireMention: true } } });
     h.rooms.create({ gatewayId: LOCAL, chatId: "room-1", agentIds: ["nouva", "nestor"] });
