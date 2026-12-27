@@ -193,6 +193,13 @@ describe("the height of a page", () => {
     expect(layout.match(/className=\{SCROLLS\}/g)?.length).toBe(2);
   });
 
+  test("a choice longer than its select ends before the arrow, where the browser would let it run on under it", () => {
+    // daisyUI cuts the words with `text-overflow`, which a select drawn by the page (`base-select`) does not heed: they
+    // ran to the box's own edge. Cut at the edge of their own room instead, which stops short of the arrow.
+    const css = readFileSync(join(SRC, "styles", "main.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/@layer utilities \{\s*@layer held \{\s*@supports \(appearance: base-select\) \{\s*\.select \{\s*overflow: clip;\s*overflow-clip-margin: content-box;\s*\}\s*\}\s*\}\s*\}/);
+  });
+
   test("a dialog's box is held to what is seen, under a class that says a height of its own", () => {
     // daisyUI holds `modal-box` to `100vh - 5em`. The rule here sits in a layer inside the utilities', which daisyUI's
     // is too: later than daisyUI's, so it wins there, and under the utilities themselves, so `max-h-[90dvh]` still does.

@@ -419,6 +419,20 @@
   }
 }
 
+/* A choice longer than its select ends before the arrow. Where the browser lets a page draw a select (`base-select`,
+   which daisyUI turns on), its words are not cut where their room ends: a long name ran on under the arrow. Any other
+   browser cuts them itself. In the same layer, for the same reason. */
+@layer utilities {
+  @layer held {
+    @supports (appearance: base-select) {
+      .select {
+        overflow: clip;
+        overflow-clip-margin: content-box;
+      }
+    }
+  }
+}
+
 /* ── Less motion, for whoever asked their system for it ───────────────────────────────────────────
    Nothing pulses, nothing fades or slides in, and a press or a hover no longer shrinks, nudges or tilts what it
    touches. Animations are cut to 0.01ms rather than removed, so whatever waits on their end event still gets it.
