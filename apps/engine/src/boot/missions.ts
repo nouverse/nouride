@@ -16,7 +16,7 @@ import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts"
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
 import { checkRefusal, proseCheck, runChecks } from "@/modules/missions/checks.ts";
 import { ownUserEnv } from "@/modules/toolchain/env.ts";
-import { MISSION_GATEWAY_ID, MissionGateway } from "@/modules/missions/gateway.ts";
+import { isMissionChat, MISSION_GATEWAY_ID, MissionGateway } from "@/modules/missions/gateway.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import { jobMissionEnd, startJobRun } from "@/modules/missions/job-runs.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
@@ -448,13 +448,13 @@ export function buildMissions(params: {
       pipeline.onToldRead((id, tellIds) => missions.toldRead(id, tellIds));
     },
     /**
-     * After the gateways are up and the restart's own debts are paid: running missions go on — each reading the call it
-     * was cut off in, from the turns the restart closed — and the timer starts.
+     * After the gateways are up and the restart's own debts are paid: running missions go on, each told the call its last
+     * turn was cut off in (`cutIn`, `durable.ts`), and the timer starts. `recovered`: the turns lost with their process.
      */
-    begin(recovered: readonly { chatId: string; gatewayId: string; cut: readonly CutCall[] }[]): ReturnType<typeof setInterval> {
+    begin(recovered: readonly { chatId: string; gatewayId: string }[], cutIn: (key: SessionKey) => readonly CutCall[]): ReturnType<typeof setInterval> {
       // What the last process still owed, before anything of this one is.
       missions.words.sendOwed(missions.now());
-      missions.afterRestart(new Map(recovered.filter((turn) => turn.gatewayId === MISSION_GATEWAY_ID).map((turn) => [turn.chatId, turn.cut])));
+      missions.afterRestart(new Set(recovered.filter(isMissionChat).map((turn) => turn.chatId)), (mission) => cutIn({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }));
       log.info("missions resumed", { open: store.open().length });
       return setInterval(contained(log, "a mission timer tick failed", () => missions.tick()), TICK_MS);
     },

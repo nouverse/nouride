@@ -217,7 +217,7 @@ const MOMENTS: Moment[] = [
     name: "cut off by a restart in the middle of a call",
     bring: async (h) => {
       const mission = await start(h);
-      h.missions.afterRestart(new Map([[mission.id, [{ name: "exec", arguments: { command: "rm -rf /srv/old" } }]]]) as never);
+      h.missions.afterRestart(new Set([mission.id]), () => [{ name: "exec", arguments: { command: "rm -rf /srv/old" } }]);
       return mission;
     },
     mark: "needs_you",

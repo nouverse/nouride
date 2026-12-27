@@ -122,8 +122,9 @@ export async function endEarly(
       const cut = cutShort(ctx, turn, cause, closed);
       // The daemon going down in the middle of a call the gate asks about: its person checks it, and no boot takes it up.
       const check = cause.kind === "restart" && !again && !turn.shape ? toCheck(closed.cutCalls) : null;
-      // Otherwise the daemon cannot know for how long it goes: what it says holds either way (`restart-resume.ts`).
-      const onward: Onward = again ? { kind: "once" } : check !== null ? { kind: "check", call: check } : { kind: "if-soon", withinMs: INBOX_FRESH_MS };
+      // Otherwise the daemon cannot know for how long it goes: what it says holds either way (`restart-resume.ts`). A
+      // mission goes on from its page, however long that was.
+      const onward: Onward = again ? { kind: "once" } : turn.shape ? { kind: "kept" } : check !== null ? { kind: "check", call: check } : { kind: "if-soon", withinMs: INBOX_FRESH_MS };
       // Nobody takes it up but whoever says so: nothing to press under one that goes on by itself.
       const left = !retrying && (!cut || cut.asks === true);
       // Work another agent handed over, ended so: the room is offered a way on (`way-on.ts`).

@@ -34,10 +34,10 @@ import { TurnJournalStore } from "@/modules/turns/journal.store.ts";
 import { deliverUndelivered } from "./delivery.ts";
 import { announceInterrupted } from "./interrupted.ts";
 import { estimateMessagesTokens } from "@nouride/llm";
-import { createLogger, messageText, type ApprovalRequest, type ChatMessage } from "@nouride/shared";
+import { createLogger, messageText, sessionIdFor, type ApprovalRequest, type ChatMessage, type SessionKey } from "@nouride/shared";
 import type { Notifier } from "@/commons/notify.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
-import { closeTurn, interruptionReport, type Onward } from "@/modules/turns/close.ts";
+import { closeTurn, cutByRestart, interruptionReport, type Onward } from "@/modules/turns/close.ts";
 import type { TurnJournalPort } from "@/modules/turns/journal.store.ts";
 import { SCHEDULED, type TurnRecord, type TurnsPort } from "@/modules/turns/turns.store.ts";
 
@@ -159,6 +159,19 @@ export function recoverTurns(input: {
     recovered.push({ turnId: turn.turnId, gatewayId: head.gatewayId, chatId: head.chatId, kind: head.kind, cutAt, cut: closed.cutCalls, report: head.kind === "chat" ? report : null, asked });
   }
   return recovered;
+}
+
+/**
+ * The calls a mission's last turn was cut off in, by a planned stop as by a crash: its next turn starts from its page and
+ * reads no history, so what the restart cut off is read back from its conversation here. One its person is asked about
+ * is given once: a boot that comes after they said to go on does not ask again.
+ */
+export function cutInMission(input: { turns: Pick<TurnsPort, "latestForSession" | "interruptedSince" | "markResumeAsked">; sessions: Pick<SessionsPort, "load"> }, key: SessionKey): CutCall[] {
+  const last = input.turns.latestForSession(sessionIdFor(key));
+  if (!last?.endedAt || !input.turns.interruptedSince(last.endedAt).some((turn) => turn.id === last.id)) return [];
+  const cut = cutByRestart(input.sessions.load(key).messages);
+  if (toCheck(cut) !== null) input.turns.markResumeAsked(last.id, Date.now());
+  return cut;
 }
 
 /**

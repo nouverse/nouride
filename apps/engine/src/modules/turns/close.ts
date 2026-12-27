@@ -100,6 +100,14 @@ function neverStarted(cause: InterruptCause): string {
   return `[interrupted] Not started: the turn was cut off by ${phrase(cause)} before this ran. Nothing happened.`;
 }
 
+/** The calls a conversation's last round was cut off in by a restart, read back from the results `closeTurn` gave them. */
+export function cutByRestart(messages: readonly ChatMessage[]): CutCall[] {
+  const round = messages.findLastIndex((message) => message.role === "assistant" && (message.toolCalls?.length ?? 0) > 0);
+  const words = cutOff({ kind: "restart" });
+  const cut = new Set(messages.slice(round + 1).flatMap((message) => (message.role === "tool" && message.content === words ? [message.toolCallId] : [])));
+  return (messages[round]?.toolCalls ?? []).filter((call) => cut.has(call.id)).map((call) => ({ name: call.name, arguments: call.arguments }));
+}
+
 /**
  * Close a turn from its journal entries.
  *
@@ -197,7 +205,7 @@ export type Onward =
    * on. Said here and not in a message of its own: the dashboard reads a chat from its turns, and that one had no reader.
    */
   | { kind: "check"; call: string }
-  /** Said at boot of a turn that is neither: a mission's, a schedule's, or one too old to ask about. */
+  /** Of a turn that is neither: a mission's, which goes on from its page, and at boot a schedule's or one too old to ask about. */
   | { kind: "kept"; agoMs?: number };
 
 /** A stretch of time as a person says it: "20 minutes", "1 hour", "2 days". */

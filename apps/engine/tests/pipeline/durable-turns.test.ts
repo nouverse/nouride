@@ -26,7 +26,7 @@ import { parseConfig } from "@/modules/config/global/index.ts";
 import { HookRegistry, type HookDeps } from "@/modules/hooks/registry.ts";
 import { Pipeline } from "@/modules/pipeline/index.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
-import { closeTurn, interruptionReport } from "@/modules/turns/close.ts";
+import { closeTurn, cutByRestart, interruptionReport } from "@/modules/turns/close.ts";
 import { AttachmentStore } from "@/modules/attachments/store.ts";
 import { TurnJournalStore, type JournalEntry } from "@/modules/turns/journal.store.ts";
 import { TurnStore } from "@/modules/turns/turns.store.ts";
@@ -115,6 +115,18 @@ describe("closing a turn, at every boundary", () => {
     expect(results.at(-2)).toContain("may have partly run");
     expect(results.at(-1)).toContain("Nothing happened");
     expect(String(closed.messages.at(-1)!.content)).toContain("asked to continue, I pick up from there");
+  });
+
+  test("the calls it was cut off in are read back from the conversation it was closed into, its last round's alone", () => {
+    for (let k = 1; k <= SCRIPTED.length; k += 1) {
+      const closed = closeTurn(SCRIPTED.slice(0, k), { kind: "restart" });
+      expect(cutByRestart(closed.messages)).toEqual(closed.cutCalls);
+    }
+    // After a turn cut off in both reads, one cut off in the second alone: a provider may number its calls anew each time.
+    const [first, next] = [closeTurn(SCRIPTED.slice(0, 3), { kind: "restart" }), closeTurn(SCRIPTED.slice(0, 4), { kind: "restart" })];
+    expect(cutByRestart([...first.messages, ...next.messages])).toEqual([{ name: "grep", arguments: { pattern: "deploy" } }]);
+    // By a person's stop, not a restart.
+    expect(cutByRestart(closeTurn(SCRIPTED.slice(0, 7), { kind: "stopped" }).messages)).toEqual([]);
   });
 
   test("a journal that already holds the answer is a turn that finished: nothing to close", () => {

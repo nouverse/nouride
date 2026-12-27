@@ -773,7 +773,7 @@ describe("after a restart", () => {
     const fresh = await missionsHarness();
     const looping = await fresh.start();
     fresh.store.save({ ...fresh.store.get(looping.id)!, resumes: 2 });
-    fresh.missions.afterRestart(new Map([[looping.id, []]]));
+    fresh.missions.afterRestart(new Set([looping.id]));
     expect(fresh.store.get(looping.id)!.status).toBe("failed");
   });
 
@@ -787,18 +787,23 @@ describe("after a restart", () => {
     expect(h.store.get(mission.id)!).toMatchObject({ status: "running", resumes: 0 });
   });
 
-  test("cut off in a call the gate asks about, it waits for a person; cut off in one that changed things, it goes on told to check", async () => {
-    const h = await missionsHarness();
-    const asking = await h.start("clean up");
-    h.missions.afterRestart(new Map([[asking.id, [{ name: "exec", arguments: { command: "rm -rf /srv/old" } }]]]));
-    expect(h.store.get(asking.id)!.waitKind).toBe("unknown_outcome");
-    expect(h.told.at(-1)!.text).toContain("cut off by a restart in the middle of exec rm -rf /srv/old");
-    const other = await missionsHarness();
-    const changing = await other.start("deploy");
-    other.queued.length = 0;
-    other.missions.afterRestart(new Map([[changing.id, [{ name: "exec", arguments: { command: "./deploy.sh" } }]]]));
-    expect(other.queued[0]!.text).toContain("It was cut off in `exec ./deploy.sh`, which may have changed something");
-  });
+  // A planned stop's turns are none of the boot's recovered ones: after one, a mission was told of no call at all, went
+  // on from its page, and could do a delete or a deploy a second time.
+  for (const [how, crashed] of [["a crash", true], ["a planned restart", false]] as const) {
+    test(`cut off by ${how} in a call the gate asks about, it waits for a person; in one that changed things, it goes on told to check`, async () => {
+      const h = await missionsHarness();
+      const asking = await h.start("clean up");
+      h.missions.afterRestart(new Set(crashed ? [asking.id] : []), () => [{ name: "exec", arguments: { command: "rm -rf /srv/old" } }]);
+      expect(h.store.get(asking.id)!).toMatchObject({ status: "waiting", waitKind: "unknown_outcome", resumes: crashed ? 1 : 0 });
+      expect(h.told.at(-1)!.text).toContain("cut off by a restart in the middle of exec rm -rf /srv/old");
+      const other = await missionsHarness();
+      const changing = await other.start("deploy");
+      other.queued.length = 0;
+      other.missions.afterRestart(new Set(crashed ? [changing.id] : []), (mission) => (mission.id === changing.id ? [{ name: "exec", arguments: { command: "./deploy.sh" } }] : []));
+      expect(other.queued[0]!.text).toContain("It was cut off in `exec ./deploy.sh`, which may have changed something");
+      expect(other.store.get(changing.id)!.resumes).toBe(crashed ? 1 : 0);
+    });
+  }
 });
 
 describe("a chat's task", () => {

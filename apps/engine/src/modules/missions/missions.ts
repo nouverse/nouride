@@ -861,10 +861,11 @@ export class Missions implements TurnShaper {
   /**
    * After a restart: every running mission gets *continue*, and a check that was running runs again. A mission whose
    * turns keep being cut off by restarts with no step finished in between fails — one that kills the daemon must not
-   * loop. Only a restart that cut one of its turns (`cuts`, the turns the last process left unfinished) counts: every
-   * restart was, and a healthy mission on one long step — a job running — failed at the third deploy.
+   * loop. Only a turn lost with its process counts (`crashed`, by mission): every restart was, and a healthy mission on
+   * one long step — a job running — failed at the third deploy. `cutIn`: the calls its last turn was cut off in, by a
+   * planned stop as by a crash.
    */
-  afterRestart(cuts: ReadonlyMap<string, readonly CutCall[]> = new Map()): void {
+  afterRestart(crashed: ReadonlySet<string> = new Set(), cutIn: (mission: Mission) => readonly CutCall[] = () => []): void {
     // Nothing of the last process's turns is in flight now.
     this.state.clear();
     for (const mission of this.deps.store.open()) {
@@ -873,13 +874,13 @@ export class Missions implements TurnShaper {
         continue;
       }
       if (mission.status !== "running") continue;
-      if (cuts.has(mission.id)) mission.resumes += 1;
+      if (crashed.has(mission.id)) mission.resumes += 1;
       if (mission.resumes >= MAX_RESUMES) {
         this.end(mission, "failed", `it was cut off by ${MAX_RESUMES} restarts in a row with no step finished in between`);
         continue;
       }
       // The call it was cut off in decides: one the gate asks about waits for a person; any other is named.
-      const cut = worstCut(cuts.get(mission.id) ?? []);
+      const cut = worstCut(cutIn(mission));
       if (cut?.kind === "asks") {
         this.wait(mission, "unknown_outcome", describeToolCall(cut.call.name, cut.call.arguments));
         continue;
