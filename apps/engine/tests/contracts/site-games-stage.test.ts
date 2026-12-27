@@ -157,6 +157,13 @@ describe("the look of the stage", () => {
     expect(sheet).toContain("  overflow: auto;\n  align-content: safe center;\n");
   });
 
+  // Older Safaris know it by their own name only. A run is one long hold, and there it would pick out the score.
+  test("a finger held on it picks out no words, and the link to copy by hand is picked out whole", () => {
+    const both = (how: string) => `    -webkit-user-select: ${how};\n    user-select: ${how};\n`;
+    expect(/\n {2}\.game\[data-state='riding'\] \{([^}]*)\}/.exec(read(STAGE))![1]).toContain(both("none"));
+    expect(/\n {2}\.link \{([^}]*)\}/.exec(read("src/components/games/ShareSheet.astro"))![1]).toContain(both("all"));
+  });
+
   test("its buttons have a line where the system sets the colours and their fill is gone", () => {
     expect(read("src/components/games/parts.css")).toMatch(/@media \(forced-colors: active\) \{\s*:where\(\.game\) \.go \{\s*border: 1px solid ButtonBorder;/);
   });

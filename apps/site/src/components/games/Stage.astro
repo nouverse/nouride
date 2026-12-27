@@ -184,6 +184,7 @@ const { picture, at } = front.waits;
   /* A finger on the stage is the game's while it is played, and the page's again after. */
   .game[data-state='riding'] {
     touch-action: none;
+    -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
