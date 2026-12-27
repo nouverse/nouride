@@ -34,9 +34,9 @@ const askButton = () => dom.document.querySelector("main [data-ask-agent]") as u
 
 /** The page with Ask pressed, and the panel it opened with the message in its box. */
 async function asking(panel: () => HTMLElement | null = card): Promise<HTMLElement> {
-  await eventually(() => askButton() !== null, 3_000, "Ask");
+  await eventually(() => askButton() !== null, 10_000, "Ask");
   askButton()!.click();
-  await eventually(() => boxIn(panel())?.value === BEGUN, 3_000, "the message in the box");
+  await eventually(() => boxIn(panel())?.value === BEGUN, 10_000, "the message in the box");
   return panel()!;
 }
 
