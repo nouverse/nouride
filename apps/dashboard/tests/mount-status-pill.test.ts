@@ -43,6 +43,30 @@ describe("the status pill, wherever an agent's state is said", () => {
     ]);
   });
 
+  test("the bar over a chat follows work that is over somewhere else, with nothing pressed", async () => {
+    // Work in another chat, or in one that was deleted under it: this chat's own events say nothing of either.
+    const elsewhere = { gatewayId: "telegram:nouva", chatId: "7" };
+    const now = (activity: Record<string, unknown>) => answer({ "/sessions/ses_1/live": ok({ turn: null, jobs: [] }), "/status": as(activity) });
+    now({ activity: "working", working: [elsewhere] });
+    // A read on a timer, its seconds as hundredths: the page is not waited for as long as a person would.
+    const real = globalThis.setInterval;
+    globalThis.setInterval = ((run: () => void, ms: number, ...more: unknown[]) => real(run, ms / 100, ...(more as []))) as typeof setInterval;
+    const seen: unknown[] = [];
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        const bar = () => pills(host.querySelector("header [data-chat-status]"));
+        await eventually(() => bar().length === 1, 4_000, "the bar");
+        seen.push(bar());
+        now({});
+        await eventually(() => bar()[0]?.[0] === "idle", 2_000, "the bar at rest").catch(() => null);
+        seen.push(bar());
+      });
+    } finally {
+      globalThis.setInterval = real;
+    }
+    expect(seen).toEqual([[["working", "Working"]], [["idle", "Idle"]]]);
+  });
+
   test("an agent's own page, beside its name", async () => {
     answer({ "/status": as({ activity: "asleep" }) });
     await renderPage("/agents/nouva", async (host) => {

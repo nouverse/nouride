@@ -151,6 +151,16 @@ function nowOf(whose: ReturnType<typeof whoseChat>, conversation: Pick<Conversat
   };
 }
 
+/** How often the agents' state is read again while a conversation is drawn, as an agent's card does. */
+const STATE_MS = 5_000;
+
+/**
+ * The bar says what its agent does in other chats too, and this chat's events tell of this one alone. Read once, it said
+ * Working for as long as the page stood open after that work was over, and after a chat was deleted under its turn. Whoever
+ * drew the conversation holds the answer (`useChatAgents`): this only asks for it again.
+ */
+const useStateReadAgain = () => void useQuery({ queryKey: ["status"], queryFn: api.status, refetchInterval: STATE_MS, notifyOnChangeProps: [] });
+
 /**
  * Approvals for *this* conversation.
  *
@@ -181,6 +191,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const queryClient = useQueryClient();
   const me = useMe();
   const { room } = useRoom(roomChatId);
+  useStateReadAgain();
 
   /** The orchestrator first, as every list of agents has it: the one a new chat opens with when none is named. */
   const agents = orchestratorFirst(chat.agents, chat.orchestrator);
