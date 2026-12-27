@@ -219,9 +219,10 @@ berjalan saat boot. Container di-update dengan menarik image-nya. Dari 0.7.x: li
 **Apa yang terjadi pada balasan yang sedang dikerjakan saat daemon restart?**
 Gak ada yang hilang. Setiap langkah sebuah giliran disimpan saat terjadi, jadi setelah restart agent
 bilang apa yang sudah selesai dan apa yang terpotong, lalu lanjut sendiri kalau daemon kembali dalam
-15 menit; kalau lebih lama, ia lanjut begitu kamu bilang "continue". Pesan yang dikirim saat daemon
-mati dijawab begitu ia kembali, kalau umurnya belum 15 menit; yang lebih tua dapat catatan singkat
-sebagai gantinya.
+15 menit; kalau lebih lama, ia lanjut begitu kamu bilang "continue". Begitu juga kalau yang terpotong
+adalah perintah yang ia tanyakan dulu sebelum dijalankan, misalnya menghapus sesuatu (0.8.73): cek
+dulu hasil perintah itu. Pesan yang dikirim saat daemon mati dijawab begitu ia kembali, kalau umurnya
+belum 15 menit; yang lebih tua dapat catatan singkat sebagai gantinya.
 
 **`nouride status` bilang gak ada daemon, padahal ada.**
 CLI memakai instalasi di direktori kerja kamu kalau ada, dan yang di sebelah binary kalau gak, jadi

@@ -196,8 +196,10 @@ everything it did, and says so in its chat before the daemon goes:
 > I'm back within 15 minutes I'll carry on by myself; after that I'll ask you first.
 
 It cannot tell an upgrade from a shutdown, or how long it will be down, so the message says what
-each case brings. If the daemon is back within 15 minutes, the agent carries on by itself, once.
-After longer than that it does not: the next start asks the chat whether to carry on, once, with a
+each case brings. If the daemon is back within 15 minutes, the agent carries on by itself, once. Cut
+off in the middle of a command it asks about before running, such as a delete, it does not (0.8.73):
+its message names the command, for the person to check before they say "continue".
+After longer than 15 minutes it does not either: the next start asks the chat whether to carry on, once, with a
 Continue button where the platform has buttons, and the person says "continue" or presses it. A
 turn cut off more than two days ago is not asked about, nor one in a chat the person has written in
 since. To stop the work for good, use `/stop`, not a restart.

@@ -192,7 +192,12 @@ export type Onward =
   | { kind: "asked"; agoMs: number }
   /** Of a turn that was itself taking another up: work is taken up by itself once, and then left to its person. */
   | { kind: "once" }
-  /** Said at boot of a turn that is neither: a mission's, a schedule's, one left for a person to check, or one too old to ask about. */
+  /**
+   * Of one cut off in a call the gate asks about, named: its person checks what it did, and says whether the rest goes
+   * on. Said here and not in a message of its own: the dashboard reads a chat from its turns, and that one had no reader.
+   */
+  | { kind: "check"; call: string }
+  /** Said at boot of a turn that is neither: a mission's, a schedule's, or one too old to ask about. */
   | { kind: "kept"; agoMs?: number };
 
 /** A stretch of time as a person says it: "20 minutes", "1 hour", "2 days". */
@@ -254,7 +259,9 @@ export function interruptionReport(closed: ClosedTurn, about: string, onward: On
         ? `Everything I did is kept, and I'm carrying on now. If I don't, ${goOn}.`
         : onward.kind === "asked"
           ? `Everything I did is kept. ${askToCarryOn(room)}`
-          : "Everything I did is kept.",
+          : onward.kind === "check"
+            ? `Everything I did is kept. I ask before \`${onward.call}\`, so I leave it to you: check what it did, then ${goOn} if it should go on.`
+            : "Everything I did is kept.",
   );
   return parts.join(" ");
 }

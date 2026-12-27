@@ -797,14 +797,14 @@ describe("a journal a dead process left behind", () => {
     expect(resumed).toEqual([turnId]);
   });
 
-  test("cut off in a call the gate asks about, it is not taken up by itself — its chat is told to check and say (0.8.0)", async () => {
+  test("cut off in a call the gate asks about, it is not taken up by itself — its report says to check, and how to go on (0.8.0)", async () => {
     const s = await stores();
     const turnId = s.turns.begin({ sessionId: "ses_x", agentId: "nouva", gatewayId: KEY.gatewayId, chatId: KEY.chatId, prompt: "clean the old site" });
     const j = s.journal.open(turnId, { ...KEY, kind: "chat", startedAt: Date.now() }, QUESTION);
     j.record({ role: "assistant", content: "", toolCalls: [call("e1", "exec", { command: "rm -rf /srv/site-old" })] });
     j.started(["e1"]);
     const durable = durableStores(s.db, s.events);
-    const recovered = recoverTurns({ isRoom: () => false, ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
+    const recovered = recoverTurns({ isRoom: () => true, ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
     expect(recovered[0]!.cut).toEqual([{ name: "exec", arguments: { command: "rm -rf /srv/site-old" } }]);
     const sent: string[] = [];
     const notifier = { toChat: async (_target: unknown, text: string) => (sent.push(text), true), ask: async (_target: unknown, text: (buttons: boolean) => string) => (sent.push(text(false)), { ids: [], buttons: false }) };
@@ -818,8 +818,9 @@ describe("a journal a dead process left behind", () => {
     await resumeAfterBoot({ recovered, orphaned: [], stores: durable, startedAt: Date.now(), pipeline, turns: s.turns, notifier, chatEvents: { record: () => null } });
 
     expect(resumed).toEqual([]);
+    expect(sent).toHaveLength(1);
     // In a room: said there with no tag, it would be another agent's to answer.
-    expect(sent.join("\n")).toContain('so I have not taken it up by myself. Check, then tag nouva with "continue" if it should go on.');
+    expect(sent[0]).toEndWith('I ask before `exec rm -rf /srv/site-old`, so I leave it to you: check what it did, then tag me with "continue" if it should go on.');
   });
 
   test("whose answer was already written settles as done — the answer is delivered, not a report", async () => {

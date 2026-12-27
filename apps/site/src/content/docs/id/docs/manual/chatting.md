@@ -362,6 +362,11 @@ Tool yang terpotong ditandai begitu, jadi agent mengecek dulu apa yang sudah dik
 sebelum mengulang apa pun yang mengubah sesuatu. Kalau giliran itu terpotong sebelum mengerjakan apa
 pun, agent bilang begitu dan menjawab pesan kamu setelah daemon kembali.
 
+Kalau yang terpotong adalah perintah yang ia tanyakan dulu sebelum dijalankan, misalnya menghapus atau
+mengirim sesuatu, ia gak melanjutkan sendiri (0.8.73), secepat apa pun daemon kembali: dikerjakan dua
+kali lebih buruk daripada menunggu. Barisnya menyebut perintah itu dan menyerahkan kerjanya ke kamu.
+Cek dulu hasilnya, lalu bilang "continue" kalau sisanya boleh dilanjutkan.
+
 Ia melanjutkan sekali saja. Giliran yang justru sedang melanjutkan kerja yang terpotong gak
 dilanjutkan lagi, jadi giliran yang bikin daemon crash gak bisa berputar terus: ia bilang kerjanya
 disimpan, dengan tombol **Continue**. Run terjadwal gak dilanjutkan sama sekali.

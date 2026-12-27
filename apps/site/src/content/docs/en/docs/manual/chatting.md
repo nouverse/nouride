@@ -347,6 +347,11 @@ tool that was cut off is marked as such, so the agent checks what it did before 
 that changes something. If the turn was cut off before it did anything, the agent says so and
 answers your message once the daemon is back.
 
+Cut off in the middle of a command it asks about before running, such as a delete or a send, it does
+not carry on by itself (0.8.73), however soon the daemon is back: that done twice is worse than
+waiting. The line names the command and leaves the work to you. Check what it did, then say
+"continue" if the rest should go on.
+
 It carries on once. A turn that was itself carrying on is not taken up again, so a turn that crashes
 the daemon cannot loop: it says the work is kept, with a **Continue** button. A scheduled run is not
 taken up at all.

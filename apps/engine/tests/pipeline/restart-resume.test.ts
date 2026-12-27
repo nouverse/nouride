@@ -83,9 +83,12 @@ describe("which turns are taken up", () => {
     const turns = await store();
     const recent = cut(turns);
     const stale = cut(turns, "815");
+    // Its report leaves it to its person: cut off as recently, in a call they are to check.
+    const left = cut(turns, "816");
     const recovered = [
-      { turnId: recent, kind: "chat" as const, report: "⚠️ …", cutAt: Date.now() - 2 * MINUTE },
-      { turnId: stale, kind: "chat" as const, report: "⚠️ …", cutAt: Date.now() - 3 * 60 * MINUTE },
+      { turnId: recent, kind: "chat" as const, report: "⚠️ …", asked: false, cutAt: Date.now() - 2 * MINUTE },
+      { turnId: stale, kind: "chat" as const, report: "⚠️ …", asked: false, cutAt: Date.now() - 3 * 60 * MINUTE },
+      { turnId: left, kind: "chat" as const, report: "⚠️ …", asked: true, cutAt: Date.now() - 2 * MINUTE },
     ];
     expect(turnsToResume({ recovered, turns, now: Date.now() }).map((turn) => turn.id)).toEqual([recent]);
   });

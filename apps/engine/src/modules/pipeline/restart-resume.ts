@@ -12,6 +12,8 @@
  * - **Once.** The turn that takes it up is marked — `resume:<turn>` as its message id — and a turn so marked
  *   is not taken up again: one that crashes the daemon would otherwise restart it for ever.
  * - **A conversation's.** A cron run has a schedule and a record of its own.
+ * - **Not in the middle of a call the gate asks about.** A delete or a send done twice is worse than waiting, so its
+ *   person checks first and says whether it goes on (`turns/cut-calls.ts`), whether the daemon was stopped or died.
  */
 
 import { type ApprovalRequest, clip, type MessageEnvelope, oneLine } from "@nouride/shared";
@@ -30,6 +32,8 @@ interface Recovered {
   turnId: string;
   kind: "chat" | "job";
   report: string | null;
+  /** Its report leaves it to its person. */
+  asked: boolean;
   cutAt: number;
 }
 
@@ -45,7 +49,7 @@ export function turnsToResume(input: {
   const stopped = input.turns.interruptedSince(since).filter((turn) => !found.has(turn.id));
   // …or lost in a crash, which this boot closed just now — so the cut is the journal's last moment, not now.
   const lost = input.recovered
-    .filter((turn) => turn.kind === "chat" && turn.report !== null && turn.cutAt >= since)
+    .filter((turn) => turn.kind === "chat" && turn.report !== null && !turn.asked && turn.cutAt >= since)
     .flatMap((turn) => input.turns.get(turn.turnId) ?? []);
   return [...stopped, ...lost].filter(
     (turn) =>
