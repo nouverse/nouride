@@ -13,6 +13,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createElement } from "react";
 import type { ArtifactShareLink, ArtifactShares } from "@nouride/wire";
+import { onClass } from "./borrowed-globals.ts";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -237,11 +238,11 @@ test("the link made is shown with Copy giving the whole address, its end date, a
   const seen = { plainLink: "", withPassword: "", shown: "", copyLabel: "" };
   /** What was scrolled into view: the form is at the panel's end, and the link made is drawn above what it shows there. */
   const broughtUp: (string | null)[] = [];
-  const proto = dom.window.HTMLElement.prototype as unknown as { scrollIntoView: (this: HTMLElement) => void };
-  const before = proto.scrollIntoView;
-  proto.scrollIntoView = function (this: HTMLElement) {
-    broughtUp.push(this.getAttribute("data-share-part"));
-  };
+  const restore = onClass(dom.window.HTMLElement.prototype, {
+    scrollIntoView() {
+      broughtUp.push(this.getAttribute("data-share-part"));
+    },
+  });
   await panel(d, async () => {
     copiedTo(copied);
     create().click();
@@ -257,7 +258,7 @@ test("the link made is shown with Copy giving the whole address, its end date, a
     seen.withPassword = words(one('[data-share-part="made"]'));
     await eventually(() => broughtUp.length === 2, 2_000, "the second link brought into view");
   });
-  proto.scrollIntoView = before;
+  restore();
   // Each link made comes into view once: not again when the list under it is read anew.
   expect(broughtUp).toEqual(["made", "made"]);
   expect(copied).toEqual(["https://agents.example.com/s/artifacts/made1"]);

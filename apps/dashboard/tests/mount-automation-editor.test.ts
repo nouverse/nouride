@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { AutomationStep } from "@nouride/wire";
+import { onClass } from "./borrowed-globals.ts";
 import { answer, dropdown, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { addStep, AS_VIEWER, automation, barButton, closeStep, detail, drawn, editStep, field, flowDrawn, labelled, ok, saveBar, stepCard, stepMenu, STEPS, TWO_AGENTS } from "./automation-fixtures.ts";
 import { eventually } from "./wait.ts";
@@ -195,20 +196,20 @@ describe("each kind, written in its card", () => {
 });
 
 describe("another order", () => {
-  let real: () => DOMRect;
+  let restore: () => void;
   // Cards a hundred pixels tall, one under the other, as a browser lays them out: the DOM here has no layout.
   beforeEach(() => {
     const proto = (window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype;
-    real = proto.getBoundingClientRect;
-    proto.getBoundingClientRect = function (this: HTMLElement) {
-      if (this.dataset?.reorderKey === undefined || !this.parentElement) return real.call(this);
-      const at = [...this.parentElement.children].indexOf(this);
-      return { top: at * 100, bottom: at * 100 + 100, height: 100, left: 0, right: 300, width: 300, x: 0, y: at * 100 } as DOMRect;
-    };
+    const real = proto.getBoundingClientRect;
+    restore = onClass(proto, {
+      getBoundingClientRect() {
+        if (this.dataset?.reorderKey === undefined || !this.parentElement) return real.call(this);
+        const at = [...this.parentElement.children].indexOf(this);
+        return { top: at * 100, bottom: at * 100 + 100, height: 100, left: 0, right: 300, width: 300, x: 0, y: at * 100 } as DOMRect;
+      },
+    });
   });
-  afterEach(() => {
-    (window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype.getBoundingClientRect = real;
-  });
+  afterEach(() => restore());
 
   test("by a step's menu, by the arrow keys on its handle, and by dragging the handle: what Save sends is the order on the page", async () => {
     shown();

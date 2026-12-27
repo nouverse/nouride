@@ -286,6 +286,10 @@ whatever it had set took them from every file after it. In the dashboard's tests
 (`useBorrowedGlobals()` at a file's top, then `borrow(dom, GLOBALS)`). What a library keeps on `globalThis` for
 itself is let through, by the two underscores its name starts with or by name in that file.
 
+The classes of the dashboard's DOM are held the same way (`apps/dashboard/tests/dom-classes-kept.ts`): happy-dom has
+one `Element` for every window of a process, so where a test says an element stands is said of every page after it.
+`onClass(prototype, stubs)` puts it there for one test, and what it answers takes it off again.
+
 ## Where CI runs: one switch
 
 Every job of every workflow — CI, the images, the site, the release and its signing — runs on GitHub's runners

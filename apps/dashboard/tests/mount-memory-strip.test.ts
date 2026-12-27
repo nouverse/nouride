@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { onClass } from "./borrowed-globals.ts";
 import { answer, dom, renderPage, RESPONSES, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -76,11 +77,11 @@ describe("the line above Memory's tabs", () => {
   test("pressed, it opens Settings and stands the page at that card", async () => {
     answer({ "/memory/settings": settings(false) });
     const stoodAt: string[] = [];
-    const proto = (dom as unknown as { HTMLElement: { prototype: { scrollIntoView?: (this: HTMLElement) => void } } }).HTMLElement.prototype;
-    const real = proto.scrollIntoView;
-    proto.scrollIntoView = function (this: HTMLElement) {
-      stoodAt.push(this.id);
-    };
+    const restore = onClass(dom.window.HTMLElement.prototype, {
+      scrollIntoView() {
+        stoodAt.push(this.id);
+      },
+    });
     try {
       await renderPage("/memories", async (host, app) => {
         await eventually(() => strip(host)?.textContent?.includes("semantic search off") === true, 3_000, "the strip");
@@ -104,8 +105,7 @@ describe("the line above Memory's tabs", () => {
         }
       });
     } finally {
-      if (real) proto.scrollIntoView = real;
-      else delete proto.scrollIntoView;
+      restore();
     }
   });
 });

@@ -4,8 +4,9 @@
  * The library decides once, when it is first loaded, whether it is on a server, and on one it sets no interval. Every
  * test file runs in one process, so a file with no DOM that loaded it first left every page mounted after it unable
  * to ask again: the automation page's "asks again every two seconds" failed on Linux runners, where the files come in
- * another order, and never on a Mac. The mount harness now has the library ask each time (`asABrowser`). Here the
- * library is first told what such a file leaves behind, and the harness has to put it right.
+ * another order, and never on a Mac. The mount harness has the library ask each time (`asABrowser`), and so does
+ * `useBorrowedGlobals`, for a file that brings a DOM of its own: an agent's Brain tab, tested in one, never asked again
+ * for its accounts. Here the library is first told what such a file leaves behind, and each has to put it right.
  */
 
 import { beforeAll, expect, test } from "bun:test";

@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { crumbsUnder, heldTo, within } from "@/commons/lib/files/paths";
 import { agentFolder, WORKSPACE_FOLDERS } from "@/commons/lib/files/workspace";
+import { onClass } from "./borrowed-globals.ts";
 import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -197,21 +198,22 @@ describe("an agent's Workspace tab", () => {
   test("arrived at a folder in it, the files are brought into view, once; arrived at its top, the page is left where it is", async () => {
     answer(FILES);
     const seen: string[][] = [];
-    const proto = (dom.window as unknown as { HTMLElement: { prototype: { scrollIntoView: unknown } } }).HTMLElement.prototype;
-    const was = proto.scrollIntoView;
+    let scrolled: string[] = [];
+    const restore = onClass(dom.window.HTMLElement.prototype, {
+      scrollIntoView() {
+        scrolled.push(this.getAttribute("data-workspace") ?? this.tagName);
+      },
+    });
     try {
       for (const address of ["/agents/nouva/workspace?path=workspace/private/nouva/drafts", "/agents/nouva/workspace"]) {
-        const scrolled: string[] = [];
-        proto.scrollIntoView = function (this: HTMLElement) {
-          scrolled.push(this.getAttribute("data-workspace") ?? this.tagName);
-        };
+        scrolled = [];
         await renderPage(address, async (host) => {
           await drawn(host, address.endsWith("drafts") ? "one.md" : "plan.md");
         });
         seen.push(scrolled.filter((one) => one === "agent"));
       }
     } finally {
-      proto.scrollIntoView = was;
+      restore();
     }
     expect(seen).toEqual([["agent"], []]);
   });

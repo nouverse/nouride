@@ -6,9 +6,14 @@
  * form that do nothing.
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { editScript, previewScript } from "../../engine/src/modules/web/control/artifact-script.ts";
+import { borrowedGlobals } from "./borrowed-globals.ts";
+
+/** What a page here says of its own layout and layers is said on the DOM's classes, which every later page shares. */
+const lent = borrowedGlobals();
+afterEach(() => lent.giveBack());
 
 const CHANNEL = "abc123".repeat(4);
 const PAGE = [
@@ -42,13 +47,17 @@ interface Loaded {
 function layerOf(win: Window) {
   const kept: { root: ShadowRoot | null; mode: string | undefined; shown: number } = { root: null, mode: undefined, shown: 0 };
   const attach = win.Element.prototype.attachShadow;
-  (win.Element.prototype as unknown as { attachShadow: unknown }).attachShadow = function (this: Element, init: { mode: string }) {
-    kept.mode = init.mode;
-    return (kept.root = attach.call(this as never, init as never) as unknown as ShadowRoot);
-  };
-  (win.HTMLElement.prototype as unknown as { showPopover: unknown }).showPopover = function (this: Element) {
-    if (this.hasAttribute("data-nr-layer")) kept.shown++;
-  };
+  lent.stub(win.Element.prototype, {
+    attachShadow(init: { mode: string }) {
+      kept.mode = init.mode;
+      return (kept.root = attach.call(this as never, init as never) as unknown as ShadowRoot);
+    },
+  });
+  lent.stub(win.HTMLElement.prototype, {
+    showPopover() {
+      if (this.hasAttribute("data-nr-layer")) kept.shown++;
+    },
+  });
   return kept;
 }
 
@@ -65,9 +74,11 @@ function load(coarse = false, html = PAGE, root: Record<string, string> = {}, be
   for (const [name, value] of Object.entries(root)) win.document.documentElement.setAttribute(name, value);
   // happy-dom draws nothing, so it scrolls nothing into view: the call is counted, with the element it was made on.
   (win as unknown as { into: unknown[] }).into = [];
-  win.Element.prototype.scrollIntoView = function (this: unknown) {
-    (win as unknown as { into: unknown[] }).into.push(this);
-  };
+  lent.stub(win.Element.prototype, {
+    scrollIntoView() {
+      (win as unknown as { into: unknown[] }).into.push(this);
+    },
+  });
   const layer = layerOf(win);
   win.eval(editScript(CHANNEL));
   const el = (selector: string) => win.document.querySelector(selector) as unknown as HTMLElement;
@@ -435,10 +446,12 @@ describe("pins", () => {
     // The script takes the browser's functions when it starts: where an element is, is given before.
     const at: Record<string, [number, number]> = {};
     const page = load(false, PAGE, {}, (win) => {
-      (win.Element.prototype as unknown as { getBoundingClientRect: (this: Element) => unknown }).getBoundingClientRect = function (this: Element) {
-        const [top, bottom] = at[this.id || this.localName] ?? [10, 40];
-        return { left: 0, right: 100, width: 100, top, bottom, height: bottom - top, x: 0, y: top, toJSON: () => ({}) };
-      };
+      lent.stub(win.Element.prototype, {
+        getBoundingClientRect() {
+          const [top, bottom] = at[this.id || this.localName] ?? [10, 40];
+          return { left: 0, right: 100, width: 100, top, bottom, height: bottom - top, x: 0, y: top, toJSON: () => ({}) };
+        },
+      });
     });
     const [h1, plain, pic] = asked(page);
     page.say({ nrArtifact: CHANNEL, kind: "pins", refs: [h1, plain, pic] });
@@ -523,7 +536,7 @@ describe("the bar keeps out from under the dashboard's chat", () => {
       const [top, height] = (this.getAttribute("data-at") ?? (this.hasAttribute("data-nr-bar") ? "0,50" : "0,0")).split(",").map(Number) as [number, number];
       return { left: 20, right: 220, width: 200, top, bottom: top + height, height, x: 20, y: top, toJSON: () => ({}) };
     };
-    (win.Element.prototype as unknown as { getBoundingClientRect: unknown }).getBoundingClientRect = boxed;
+    lent.stub(win.Element.prototype, { getBoundingClientRect: boxed });
     win.document.body.innerHTML = FRAME;
     const layer = layerOf(win);
     win.eval(editScript(CHANNEL));
@@ -628,8 +641,9 @@ describe("what Sources asks to see", () => {
     Object.defineProperty(win, "parent", { value: parent });
     for (const name of ["head", "documentElement"]) Object.defineProperty(win.Document.prototype, name, { get(this: Document) { return this.querySelector(name === "head" ? "head" : "html"); } });
     // As for `body` and `head`: a browser has a message's sender and data on the prototype, happy-dom on the message.
-    for (const name of ["source", "data"]) Object.defineProperty(win.MessageEvent.prototype, name, { get(this: object) { return Object.getOwnPropertyDescriptor(this, name)?.value as unknown; } });
-    win.Element.prototype.scrollIntoView = () => {};
+    const itsOwn = (message: object, name: string) => Object.getOwnPropertyDescriptor(message, name)?.value as unknown;
+    lent.stub(win.MessageEvent.prototype, { get source() { return itsOwn(this, "source"); }, get data() { return itsOwn(this, "data"); } });
+    lent.stub(win.Element.prototype, { scrollIntoView: () => {} });
     win.document.body.innerHTML = FIGURES;
     win.eval(previewScript(CHANNEL, "index.html", 1_000_000));
     // Nothing of the script's is in the page until Sources asks: a page that is only read is left as it was written.
@@ -664,7 +678,7 @@ describe("a page made from what Preview drew", () => {
       const win = new Window();
       Object.defineProperty(win, "parent", { value: { postMessage: () => {} } });
       for (const name of ["body", "head"]) Object.defineProperty(win.Document.prototype, name, { get(this: Document) { return this.querySelector(name); } });
-      win.Element.prototype.scrollIntoView = () => {};
+      lent.stub(win.Element.prototype, { scrollIntoView: () => {} });
       (win as unknown as { Image: unknown }).Image = class {
         set src(value: string) {
           loaded.push(value);

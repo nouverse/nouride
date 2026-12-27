@@ -6,6 +6,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { onClass } from "./borrowed-globals.ts";
 import { answer, buttons, dom, recordPosts, renderPage, RESPONSES, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -345,12 +346,14 @@ describe("Files", () => {
   const recordSaves = () => {
     const saves: { href: string | null; name: string | null }[] = [];
     const proto = (dom as unknown as { HTMLAnchorElement: { prototype: { click: () => void } } }).HTMLAnchorElement.prototype;
-    const click = proto.click;
-    proto.click = function (this: HTMLAnchorElement) {
-      if (this.hasAttribute("download")) saves.push({ href: this.getAttribute("href"), name: this.getAttribute("download") });
-      else click.call(this);
-    };
-    return { saves, restore: () => void (proto.click = click) };
+    const real = proto.click;
+    const restore = onClass(proto, {
+      click() {
+        if (this.hasAttribute("download")) saves.push({ href: this.getAttribute("href"), name: this.getAttribute("download") });
+        else real.call(this);
+      },
+    });
+    return { saves, restore };
   };
   /** Every request of the files routes, in the order asked. */
   const recordAsks = () => {

@@ -5,8 +5,8 @@
  * off, as a JPEG's are.
  */
 
-import { beforeAll, beforeEach } from "bun:test";
-import { useBorrowedGlobals } from "./borrowed-globals.ts";
+import { afterAll, beforeAll, beforeEach } from "bun:test";
+import { borrowedGlobals } from "./borrowed-globals.ts";
 import { dom } from "./mount-harness.ts";
 
 /**
@@ -85,15 +85,16 @@ export async function opened(file: Blob): Promise<Pixels> {
 
 /** For a test file's top, after `useMountHarness()`, whose page it draws on. */
 export function usePixelCanvas(): void {
-  const borrow = useBorrowedGlobals();
+  const lent = borrowedGlobals();
   beforeAll(() => {
     const contexts = new WeakMap<object, ReturnType<typeof context>>();
     const getContext = function (this: HTMLCanvasElement) {
       if (!contexts.has(this)) contexts.set(this, context(this));
       return contexts.get(this);
     };
-    Object.assign((dom as unknown as { HTMLCanvasElement: { prototype: object } }).HTMLCanvasElement.prototype, { getContext, toBlob });
-    borrow({ createImageBitmap: opened });
+    lent.stub((dom as unknown as { HTMLCanvasElement: { prototype: object } }).HTMLCanvasElement.prototype, { getContext, toBlob });
+    lent.borrow({ createImageBitmap: opened });
   });
+  afterAll(() => lent.giveBack());
   beforeEach(() => guarded("none"));
 }

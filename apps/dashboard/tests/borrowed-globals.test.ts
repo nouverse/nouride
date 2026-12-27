@@ -63,4 +63,29 @@ describe("globals borrowed for a test file's run", () => {
     expect(g["lent-again"]).toBe("another's, set in between");
     delete g["lent-again"];
   });
+
+  // The mount harness registers its hooks before a file's own helper, so it gives back first: the helper then put back
+  // what it had found, which was the harness's.
+  test("a name two of them lent is as it was once both gave it back, whichever did first", () => {
+    for (const order of [[0, 1], [1, 0]] as const) {
+      const both = [borrowedGlobals(), borrowedGlobals()] as const;
+      both[0].borrow({ "lent-twice": "the harness's" });
+      both[1].borrow({ "lent-twice": "the file's" });
+      expect(g["lent-twice"]).toBe("the file's");
+      both[order[0]].giveBack();
+      // The one still lending has its own there.
+      expect(g["lent-twice"]).toBe(order[0] === 0 ? "the file's" : "the harness's");
+      both[order[1]].giveBack();
+      expect("lent-twice" in g).toBe(false);
+    }
+  });
+
+  test("with a window comes the scrollTo a router calls, which goes with it", () => {
+    const own = "scrollTo" in g;
+    const globals = borrowedGlobals();
+    globals.borrow({ window: {} });
+    expect(typeof g.scrollTo).toBe("function");
+    globals.giveBack();
+    expect("scrollTo" in g).toBe(own);
+  });
 });

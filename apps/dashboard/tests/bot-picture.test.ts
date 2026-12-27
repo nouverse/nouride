@@ -10,6 +10,7 @@ import { lookOf, type Look } from "@/commons/cat/look";
 import { drawnFrom, drawPicture, pictureJpeg } from "@/commons/cat/picture";
 import { faceSprite } from "@/commons/cat/sprite";
 import { LOOK_PARTS } from "@/commons/lib/api.look";
+import { onClass } from "./borrowed-globals.ts";
 import { dom, useMountHarness } from "./mount-harness.ts";
 import { guarded, opened, pixelAt, pixelsOf, usePixelCanvas } from "./pixel-canvas.ts";
 import { eventually } from "./wait.ts";
@@ -104,9 +105,11 @@ test("on a card it is drawn for the very pixels it stands on, once more for anot
   document.body.appendChild(host);
   const root = createRoot(host);
   // Nothing is laid out here, so each says its width by its name.
-  dom.HTMLCanvasElement.prototype.getBoundingClientRect = function (this: { className: string }) {
-    return { width: this.className.includes("large") ? 144 : 40 } as never;
-  };
+  const restore = onClass(dom.HTMLCanvasElement.prototype, {
+    getBoundingClientRect() {
+      return { width: this.className.includes("large") ? 144 : 40 };
+    },
+  });
   try {
     for (const [name, width] of [["small", 80], ["large", 288]] as const) {
       root.render(React.createElement(BotPicture, { key: name, look: NEXA, className: name }));
@@ -119,7 +122,7 @@ test("on a card it is drawn for the very pixels it stands on, once more for anot
   } finally {
     root.unmount();
     host.remove();
-    Reflect.deleteProperty(dom.HTMLCanvasElement.prototype, "getBoundingClientRect");
+    restore();
     if (real) Object.defineProperty(window, "devicePixelRatio", real);
     else Reflect.deleteProperty(window, "devicePixelRatio");
   }

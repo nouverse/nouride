@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AutomationStep, AutomationSummary } from "@nouride/wire";
+import { onClass } from "./borrowed-globals.ts";
 import { answer, dom, dropdown, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { STEPS, TWO_AGENTS, addStep, automation, barButton, closeStep, detail, drawn, editStep, field, flowDrawn, labelled, ok, openWhose, saveBar, stepCard } from "./automation-fixtures.ts";
 import { eventually } from "./wait.ts";
@@ -50,15 +51,17 @@ async function atWidth(px: number, during: () => Promise<void>): Promise<void> {
 async function atPageWidth(px: number, during: () => Promise<void>): Promise<void> {
   const proto = (dom.window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype;
   const was = proto.getBoundingClientRect;
-  proto.getBoundingClientRect = function measured(this: HTMLElement) {
-    // The page itself: what `<main>` holds.
-    if (this.parentElement?.tagName !== "MAIN") return was.call(this);
-    return { x: 0, y: 0, top: 0, left: 0, bottom: 0, right: px, width: px, height: 0, toJSON: () => ({}) };
-  };
+  const restore = onClass(proto, {
+    getBoundingClientRect() {
+      // The page itself: what `<main>` holds.
+      if (this.parentElement?.tagName !== "MAIN") return was.call(this);
+      return { x: 0, y: 0, top: 0, left: 0, bottom: 0, right: px, width: px, height: 0, toJSON: () => ({}) };
+    },
+  });
   try {
     await during();
   } finally {
-    proto.getBoundingClientRect = was;
+    restore();
   }
 }
 

@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { Window } from "happy-dom";
 import { eventually } from "./wait.ts";
 import { dropdown } from "./mount-harness.ts";
-import { useBorrowedGlobals } from "./borrowed-globals.ts";
+import { onClass, useBorrowedGlobals } from "./borrowed-globals.ts";
 
 const GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement", "Element", "Node", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame", "scrollTo"] as const;
 let dom: Window;
@@ -20,27 +20,22 @@ let realFetch: typeof fetch;
  * pixels, and the Office failed on CI only, where that file ran first.
  */
 const drawn: { method: string; args: unknown[]; on: unknown }[] = [];
-type Canvas = { prototype: { getContext: (this: unknown, kind: string) => unknown } };
-let realGetContext: Canvas["prototype"]["getContext"];
-
-function paintable(canvas: Canvas): void {
-  realGetContext = canvas.prototype.getContext;
-  canvas.prototype.getContext = function (this: unknown, kind: string) {
-    if (kind !== "2d") return null;
-    const state: Record<string, unknown> = { canvas: this };
-    return new Proxy(state, {
-      get: (target, key) =>
-        typeof key !== "string" ? undefined
-        : key in target ? target[key]
-        : (...args: unknown[]) => {
-            drawn.push({ method: key, args, on: target.canvas });
-            const [width, height] = args.map(Number);
-            return key === "createImageData" ? { width, height, data: new Uint8ClampedArray(width! * height! * 4) } : undefined;
-          },
-      set: (target, key, value) => ((target[String(key)] = value), true),
-    });
-  };
+function getContext(this: unknown, kind: string) {
+  if (kind !== "2d") return null;
+  const state: Record<string, unknown> = { canvas: this };
+  return new Proxy(state, {
+    get: (target, key) =>
+      typeof key !== "string" ? undefined
+      : key in target ? target[key]
+      : (...args: unknown[]) => {
+          drawn.push({ method: key, args, on: target.canvas });
+          const [width, height] = args.map(Number);
+          return key === "createImageData" ? { width, height, data: new Uint8ClampedArray(width! * height! * 4) } : undefined;
+        },
+    set: (target, key, value) => ((target[String(key)] = value), true),
+  });
 }
+let asItWas = () => {};
 
 const borrow = useBorrowedGlobals();
 
@@ -48,15 +43,13 @@ beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
   borrow(dom, GLOBALS);
   realFetch = globalThis.fetch;
-  paintable((dom as unknown as { HTMLCanvasElement: Canvas }).HTMLCanvasElement);
+  asItWas = onClass(dom.HTMLCanvasElement.prototype, { getContext });
 });
 
 // The filter's pictures are made once and kept: one made by a test file before this one was drawn on its canvas.
 beforeAll(async () => (await import("@/commons/office/lib/state-picture")).forgetStatePictures());
 
-afterAll(() => {
-  (dom as unknown as { HTMLCanvasElement: Canvas }).HTMLCanvasElement.prototype.getContext = realGetContext;
-});
+afterAll(() => asItWas());
 
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -323,14 +316,15 @@ describe("the Office", () => {
   test("nothing moves the page: not a cat picked, wherever its row is, and not a row pressed", async () => {
     serve();
     const { host, unmount } = await mount("office");
-    const proto = dom.window.HTMLElement.prototype as unknown as { scrollIntoView?: (this: HTMLElement) => void; getBoundingClientRect: () => unknown };
-    const [realScroll, realRect] = [proto.scrollIntoView, proto.getBoundingClientRect];
     const moved: string[] = [];
+    let restore = () => {};
     try {
       await eventually(() => host.querySelectorAll("[data-office] button[aria-pressed]").length === 4, 3_000, "a button per cat");
-      proto.scrollIntoView = function (this: HTMLElement) { moved.push(this.tagName); };
-      // Every row far below the screen: where the page used to be moved.
-      proto.getBoundingClientRect = () => ({ top: 2000, bottom: 2060, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) });
+      restore = onClass(dom.window.HTMLElement.prototype, {
+        scrollIntoView() { moved.push(this.tagName); },
+        // Every row far below the screen: where the page used to be moved.
+        getBoundingClientRect: () => ({ top: 2000, bottom: 2060, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }),
+      });
       (host.querySelector('button[aria-label="Wren, waiting for you"]') as HTMLButtonElement).click();
       await eventually(() => host.querySelector("[data-agent-picked]") !== null, 2_000, "Wren's card");
       (host.querySelector('[data-agent-row="codey"] button[data-agent-line]') as HTMLButtonElement).click();
@@ -339,8 +333,7 @@ describe("the Office", () => {
       await eventually(() => host.querySelector<HTMLElement>("[data-agent-picked]")?.dataset.agentPicked === "nouva", 2_000, "Nouva's card");
       expect(moved).toEqual([]);
     } finally {
-      proto.scrollIntoView = realScroll;
-      proto.getBoundingClientRect = realRect as never;
+      restore();
       unmount();
     }
   });

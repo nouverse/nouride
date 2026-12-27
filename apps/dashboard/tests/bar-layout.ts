@@ -4,6 +4,7 @@
  * width each. The forms are the header's; this says only what a browser would have answered.
  */
 
+import { onClass } from "./borrowed-globals.ts";
 import { dom } from "./mount-harness.ts";
 
 /** No whole number, as no browser's is. */
@@ -15,18 +16,22 @@ export function barLayout(room: Record<"words" | "icons" | "packed", number>) {
   const words = window.Range.prototype.getBoundingClientRect;
   const wide = (width: number) => ({ width }) as DOMRect;
   const isMeasured = (at: Node): at is HTMLElement => (at as HTMLElement).dataset?.fitWhole !== undefined;
-  window.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-    return isMeasured(this) ? wide(room[(this.closest("header")?.dataset.fit ?? "words") as keyof typeof room]) : box.call(this);
-  };
-  window.Range.prototype.getBoundingClientRect = function (this: Range) {
-    return isMeasured(this.startContainer) ? wide((this.startContainer.textContent ?? "").length * LETTER) : words.call(this);
-  };
+  const boxes = onClass(window.HTMLElement.prototype, {
+    getBoundingClientRect() {
+      return isMeasured(this) ? wide(room[(this.closest("header")?.dataset.fit ?? "words") as keyof typeof room]) : box.call(this);
+    },
+  });
+  const ranges = onClass(window.Range.prototype, {
+    getBoundingClientRect(this: Range) {
+      return isMeasured(this.startContainer) ? wide((this.startContainer.textContent ?? "").length * LETTER) : words.call(this);
+    },
+  });
   return {
     /** The buttons take more or less from here on: told as a browser would tell it, by what is in the bar changing. */
     room,
     restore: () => {
-      window.HTMLElement.prototype.getBoundingClientRect = box;
-      window.Range.prototype.getBoundingClientRect = words;
+      boxes();
+      ranges();
     },
   };
 }

@@ -9,7 +9,7 @@ import { Window } from "happy-dom";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateRouteTree } from "../scripts/routes.ts";
-import { borrowedGlobals, rendersSettled } from "./borrowed-globals.ts";
+import { asABrowser, borrowedGlobals, rendersSettled } from "./borrowed-globals.ts";
 import { eventually, sleep } from "./wait.ts";
 
 /** Routes' answers the engine wrote (`fixtures/wire.json`), by path. */
@@ -365,13 +365,13 @@ function install(): void {
   lent.borrow(dom, DOM_GLOBALS);
 
   /**
-   * `scrollTo`, which happy-dom does not implement and the router calls on every navigation.
+   * `scrollTo`, which happy-dom does not implement and the router calls on every navigation: on the window itself as it
+   * is on `globalThis`, which has it with the window.
    *
    * A no-op rather than a fixture: the assertion here is that a page runs, and a router restoring
    * scroll position has nothing to do with that. Left unstubbed it fails every single page with
    * `ReferenceError: scrollTo is not defined`, which is a loud way of testing happy-dom.
    */
-  lent.borrow({ scrollTo: () => {} });
   source.scrollTo = () => {};
 
   /**
@@ -388,10 +388,11 @@ function install(): void {
    * measures text at six pixels a character, which is all the label layout asks of it. `createImageData` hands back
    * real pixels, which the Office's cats are painted into.
    */
-  const Canvas = source.HTMLCanvasElement as { prototype: { getContext: (kind: string) => unknown } };
-  Canvas.prototype.getContext = function (this: unknown, kind: string) {
-    return kind === "2d" ? context2d(this) : null;
-  };
+  lent.stub((source.HTMLCanvasElement as { prototype: object }).prototype, {
+    getContext(kind: string) {
+      return kind === "2d" ? context2d(this) : null;
+    },
+  });
 
   /**
    * Only the control API is answered. Everything else goes to the real `fetch`.
@@ -487,21 +488,6 @@ const realError = console.error;
  * The harness's hooks, registered by each file that mounts pages: the DOM and the stubbed `fetch` installed before its
  * first test and taken back off after its last, and each test's answers, errors and drawings cleared after it.
  */
-/**
- * The query library is told to ask, each time, whether there is a window, where it decided once.
- *
- * It reads `typeof window` when it is first loaded and keeps the answer: on a server it sets no interval, no stale
- * timer, and keeps what it fetched for good. Bun runs every test file in one process, so a file with no DOM that
- * loaded the library first made every page mounted after it a server's, for the rest of the run: a page that asks
- * again every two seconds never asked again, however long it was waited for. Which file loads first follows the
- * directory's own order, which differs from one machine to the next, so the automation page's test failed on Linux
- * runners (a release's own run, twice, and a pull request's) and never on a Mac, and read as a slow timer.
- */
-async function asABrowser(): Promise<void> {
-  const { environmentManager } = await import("@tanstack/react-query");
-  environmentManager.setIsServer(() => typeof (globalThis as { window?: unknown }).window === "undefined");
-}
-
 export function useMountHarness(): void {
   beforeAll(async () => {
     // The route tree is generated and gitignored: written here from `src/routes`, so a fresh clone has one and a route
@@ -529,6 +515,9 @@ export function useMountHarness(): void {
     (await import("@/commons/lib/draft-file")).dropDrafts();
     // Nor a new build's bar (`shell-worker.ts`): up once, it stood over every page after it, in every file.
     (await import("@/commons/lib/shell-worker")).forgetNewBuild();
+    // Nor a cat, which is drawn once and kept: the next file may draw on a canvas of its own (`pixel-canvas.ts`), and
+    // was handed the picture this one's had never put a pixel in.
+    (await import("@/commons/cat/sprite")).forgetSprites();
   });
 
   afterAll(async () => {

@@ -6,6 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { onClass } from "./borrowed-globals.ts";
 import { answer, dom, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -238,21 +239,21 @@ describe("the Agents page's pins", () => {
 });
 
 describe("a drag among the pinned", () => {
-  let real: () => DOMRect;
+  let restore: () => void;
 
   // Rows a hundred pixels tall, one under the other, as a browser lays them out: the DOM here has no layout.
   beforeEach(() => {
     const proto = (dom.window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype;
-    real = proto.getBoundingClientRect;
-    proto.getBoundingClientRect = function (this: HTMLElement) {
-      if (this.dataset?.reorderKey === undefined || !this.parentElement) return real.call(this);
-      const at = [...this.parentElement.children].indexOf(this);
-      return { top: at * 100, bottom: at * 100 + 100, height: 100, left: 0, right: 300, width: 300, x: 0, y: at * 100 } as DOMRect;
-    };
+    const real = proto.getBoundingClientRect;
+    restore = onClass(proto, {
+      getBoundingClientRect() {
+        if (this.dataset?.reorderKey === undefined || !this.parentElement) return real.call(this);
+        const at = [...this.parentElement.children].indexOf(this);
+        return { top: at * 100, bottom: at * 100 + 100, height: 100, left: 0, right: 300, width: 300, x: 0, y: at * 100 } as DOMRect;
+      },
+    });
   });
-  afterEach(() => {
-    (dom.window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype.getBoundingClientRect = real;
-  });
+  afterEach(() => restore());
 
   test("by the grip's arrow keys and by the pointer, each sends the pinned in their new order; nothing goes above the orchestrator", async () => {
     answer({ "/status": ok(box(["zed", "milo", "kuro"])) });

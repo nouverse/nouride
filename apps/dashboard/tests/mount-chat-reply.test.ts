@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { QuotedMessage, TurnStep } from "@nouride/wire";
 import { boxIn, card, floatButton } from "./floating-chat-harness.ts";
 import { body, framed, heldPosts, hold, phone, pressAct, pressIn, sheet, shows } from "./message-harness.ts";
+import { onClass } from "./borrowed-globals.ts";
 import { answer, dom, renderPage, type, useMountHarness, type MountedApp } from "./mount-harness.ts";
 import { answered, atWork, chatPages, exchange, groupPages, line, NOW, ok, roomPages } from "./room-pages.ts";
 import { eventually } from "./wait.ts";
@@ -298,12 +299,13 @@ describe("the line over a message's words", () => {
     const quoted: QuotedMessage[] = [TO_NIX, { id: "m0", name: "Mira", text: "long ago" }];
     answer(roomPages({ ...ROOM, messages: [ASKED, line("m2", "Good.", { quoted, at: NOW })] }));
     const shown: unknown[] = [];
-    const proto = (dom as unknown as { HTMLElement: { prototype: { scrollIntoView?: unknown } } }).HTMLElement.prototype;
-    const was = proto.scrollIntoView;
-    proto.scrollIntoView = function (this: HTMLElement, how: unknown) {
-      shown.push([this.dataset.message, how]);
-    };
-    restores.push(() => void (proto.scrollIntoView = was));
+    restores.push(
+      onClass(dom.window.HTMLElement.prototype, {
+        scrollIntoView(how: unknown) {
+          shown.push([this.dataset.message, how]);
+        },
+      }),
+    );
     await renderPage("/chat/room/room_1", async (host) => {
       await shows(host, "m2", "t1");
       const [toNix, gone] = [...framed(host, "m2")!.querySelectorAll<HTMLElement>("button[data-quoted]")] as [HTMLElement, HTMLElement];
