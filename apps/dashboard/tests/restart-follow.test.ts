@@ -10,6 +10,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import type { HealthPayload } from "@nouride/wire";
 import { afterSlowAnswer, entryScript, follow, following, forgetRestart, markRestartPending, restartPending, restartState, type RestartIo } from "@/commons/lib/restart";
 import { POLL_MS } from "@/commons/lib/restart-watch";
+import { eventually } from "./wait.ts";
 
 const health = (uptime: number, status: HealthPayload["status"] = "ok", version = "0.7.11"): HealthPayload => ({ status, uptime, version, agents: 1, gateways: {} });
 
@@ -187,6 +188,61 @@ describe("what counts as following", () => {
     io.now = () => (looked++ === 0 ? started : started + 13 * 60 * 60_000);
     await follow(io, { kind: "restart", before: 50 });
     expect({ phase: restartState().phase, following: following() }).toEqual({ phase: "stuck", following: false });
+  });
+});
+
+/**
+ * A test that ended while a restart was followed left the follow polling: it found no daemon in the answers of the files
+ * after it and held their queries, so a page there never drew what it had asked for.
+ */
+describe("a follow the tab has forgotten", () => {
+  /** A follow stopped at the `nth` time it waits for `at`, until `go`. */
+  async function stoppedAt(at: "sleep" | "health" | "answersForSession" | "servedBuild", nth: number, start: Parameters<typeof follow>[1]) {
+    const { io, log } = scripted({ looks: [null, health(2, "ok", "0.7.11")], served: "/dashboard/assets/index-bbbb.js", meAfter: 1 });
+    let go: () => void = () => {};
+    let times = 0;
+    const real = io[at] as (ms: number) => Promise<unknown>;
+    Object.assign(io, {
+      [at]: async (ms: number) => {
+        times += 1;
+        if (times === nth) await new Promise<void>((resolve) => (go = resolve));
+        return await real(ms);
+      },
+    });
+    const over = follow(io, start);
+    await eventually(() => times === nth, 2_000, `${at}, the ${nth}. time`);
+    return { log, go: () => go(), over };
+  }
+
+  test("lets its queries run at once, and holds, refetches, reloads and says nothing more, whatever it waited for", async () => {
+    const restart = { kind: "restart", before: 50, held: true } as const;
+    const install = { kind: "install", before: 50, expected: "v0.7.11", held: true } as const;
+    // Back on the version before: a rollback, which would be said on the update page's card.
+    const undone = { ...install, expected: "v0.7.12" } as const;
+    for (const [at, nth, start] of [["sleep", 1, restart], ["health", 1, restart], ["answersForSession", 1, restart], ["answersForSession", 2, restart], ["answersForSession", 2, undone], ["servedBuild", 1, restart], ["sleep", 4, install]] as const) {
+      const { log, go, over } = await stoppedAt(at, nth, start);
+      expect([at, following()]).toEqual([at, true]);
+      forgetRestart();
+      expect([at, log.at(-1)]).toEqual([at, "queries run"]);
+      const then = log.length;
+      go();
+      await over;
+      // At most the one answer it was waiting for, or the look after its pause.
+      expect([at, nth, log.slice(then).slice(1), log.slice(then).filter((entry) => /queries|refetch|reload/.test(entry))]).toEqual([at, nth, [], []]);
+      expect([at, restartState().phase, following()]).toEqual([at, "idle", false]);
+    }
+  });
+
+  test("does not end the one followed after it", async () => {
+    const first = await stoppedAt("health", 1, { kind: "restart", before: 50 });
+    forgetRestart();
+    const second = await stoppedAt("health", 1, { kind: "restart", before: 60 });
+    first.go();
+    await first.over;
+    expect([following(), restartState().phase]).toEqual([true, "waiting"]);
+    second.go();
+    await second.over;
+    expect([following(), second.log.at(-1)]).toEqual([false, "reload"]);
   });
 });
 

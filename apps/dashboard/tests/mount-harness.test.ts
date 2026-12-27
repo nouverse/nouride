@@ -2,6 +2,7 @@
  * The mount harness itself: a page whose step throws is taken down all the same. Left mounted, its queries went on
  * through the next tests' fetch, and one failed knowledge test in CI failed ten restart tests in another file after it.
  * And a cat one test drew is not handed to the next: a file that draws on a canvas of its own found an empty picture.
+ * And a restart one test asked for is followed no further: it held every query of the tests after it.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -18,6 +19,18 @@ test("a page whose step throws is unmounted and taken off the page all the same"
     }),
   ).rejects.toThrow("a step failed");
   expect(dom.document.body.children.length).toBe(before);
+});
+
+describe("a restart followed in a test is over with it, and the queries it held run again", () => {
+  for (const nth of ["one test", "another"]) {
+    test(nth, async () => {
+      const { onlineManager } = await import("@tanstack/react-query");
+      const { following, restartDaemon } = await import("@/commons/lib/restart");
+      expect([following(), onlineManager.isOnline()]).toEqual([false, true]);
+      await restartDaemon();
+      expect([following(), onlineManager.isOnline()]).toEqual([true, false]);
+    });
+  }
 });
 
 describe("a cat is drawn once in a test, and anew in the one after it", () => {
