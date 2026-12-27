@@ -1,4 +1,8 @@
-/** What a person sees a mission as — working, needs you and with what, done, ended — as a capsule, the same on both pages. */
+/**
+ * What a person sees a mission as — working, needs you and with what, done, ended — as a capsule. Its words wrap where
+ * the page is narrower than they are: held to one line, "Working · asked a question" ran past the page's edge in the
+ * narrowest pane beside a chat.
+ */
 
 import type { MissionView } from "@nouride/wire";
 import { cn } from "@/commons/lib/utils";
@@ -11,7 +15,7 @@ export function SeenBadge({ mission, yeses = 0, className }: { mission: Pick<Mis
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-[14px] border px-2.5 py-0.5 font-mono text-[11px] font-semibold",
         seenTone(mission, yeses),
         className,
       )}

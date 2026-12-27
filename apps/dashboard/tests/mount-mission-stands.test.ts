@@ -79,6 +79,18 @@ describe("the one box of how it stands", () => {
   });
 });
 
+test("what it is seen as wraps on a page narrower than its words, rather than run past its edge", async () => {
+  answer(record({ status: "running", seen: "working", answers: [{ question: "Which?", at: T, asked: "meanwhile" }] }));
+  let badge = "";
+  await renderPage(PAGE, async (host) => {
+    const at = () => [...host.querySelectorAll<HTMLElement>("header span")].find((one) => one.textContent === "Working · asked a question" && one.className.includes("border"));
+    await eventually(() => at() !== undefined, 3_000, "its badge");
+    badge = at()!.className;
+  });
+  expect(badge.split(" ")).not.toContain("whitespace-nowrap");
+  expect(badge.split(" ")).not.toContain("shrink-0");
+});
+
 describe("a draft", () => {
   const me = WIRE["/auth/me"] as { user: Record<string, unknown> };
   const READER = { "/auth/me": { status: 200, body: { ...me, role: "viewer", user: { ...me.user, role: "viewer" } } } };
