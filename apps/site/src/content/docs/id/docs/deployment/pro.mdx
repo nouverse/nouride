@@ -3,9 +3,14 @@ title: Nouride Pro
 description: Apa yang ditambahkan Pro ke Community, cara install Community jadi Pro, dan cara memindahkan lisensinya ke mesin lain.
 ---
 
+import { LinkButton } from '@astrojs/starlight/components';
+import { PRO_URL } from '../../../../../consts.mjs';
+
 Nouride Pro dibuat untuk keluarga atau tim yang memakai satu Nouride bersama. Pro datang dengan lisensi yang dijual di
-Nouverse Vault, dan install Community jadi Pro dari dashboard-nya sendiri, di **System**, lalu **License**. Semua yang
-ada di dalamnya tetap.
+[Nouverse Vault](@@PRO_URL@@), dan install Community jadi Pro dari dashboard-nya sendiri, di **System**, lalu
+**License**. Semua yang ada di dalamnya tetap.
+
+<LinkButton href={PRO_URL} target="_blank" rel="noopener noreferrer">Beli Pro di Vault</LinkButton>
 
 ## Yang ditambahkan Pro
 
@@ -30,6 +35,8 @@ dengan isi dan harganya masing-masing.
    kode, dan halaman License menampilkan kode yang sama. Cocokkan keduanya, lalu tekan yes.
 
 Gak ada yang perlu diketik atau disalin. Halaman License lanjut sendiri.
+
+Sudah beli di [Vault](@@PRO_URL@@) duluan? [Sambungkan lisensi yang sudah kamu punya](#memakai-lisensi-yang-sudah-kamu-punya).
 
 Setelah itu Community berganti jadi Pro. Ia mengunduh Pro, memeriksa bahwa Nouverse yang menandatanganinya, memasangnya,
 dan restart sekali, saat gak ada yang sedang jalan. Agent, chat, file, dan pengaturanmu tetap, dan kamu masuk seperti
@@ -74,7 +81,7 @@ hari.
 Pro yang belum punya lisensi memasangnya dengan cara yang sama. Gak ada yang berganti dan gak ada yang restart: lisensi
 itulah yang membawa update Pro kepadanya.
 
-**Di mesin yang belum punya Nouride**, beli di [Nouverse Vault](https://app.nouverse.tech/vault), lalu pakai perintah
+**Di mesin yang belum punya Nouride**, beli di [Nouverse Vault](@@PRO_URL@@), lalu pakai perintah
 yang ditampilkan Library-mu di samping kodenya. Jalankan di mesin itu, Linux atau Mac, dan ia memasang Pro berikut
 lisensinya.
 

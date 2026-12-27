@@ -248,6 +248,14 @@ Nouride on your phone or your Mac, no terminal needed. **[Nouride Home](https://
 it, keeps it running and updates itself, or opens a Nouride that already runs on another computer. Get it from its
 [Releases](https://github.com/nouverse/nouride-home/releases) page; how to use it is in the [Nouride Home guide](https://nouride.com/en/docs/deployment/nouride-home/).
 
+<br>
+
+## Nouride Pro
+
+For a family or a team that shares one Nouride: an account for each person, with chats of their own. You pay once, for
+one machine. [Get it in the Nouverse Vault](https://app.nouverse.tech/vault/products/nouride-pro), or read
+[how it works](https://nouride.com/en/docs/deployment/pro/).
+
 ## The source
 
 This repository holds Nouride's source: the daemon (`apps/engine`), the dashboard (`apps/dashboard`), the documentation

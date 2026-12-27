@@ -26,7 +26,8 @@ update-nya, dengan Nougate tetap menyala.
 
 Pro menambahkan akun untuk tiap orang, dengan peran dan chat-nya sendiri, dan masuk dengan Nouverse. Gateway LLM-nya
 sama, mati sampai `[nougate] in_process = true`. Pro gak punya unduhan atau image publik: install Community jadi Pro
-dari dashboard-nya sendiri, begitu punya lisensi. [Nouride Pro →](/id/docs/deployment/pro/)
+dari dashboard-nya sendiri, begitu punya lisensi dari [Nouverse Vault](@@PRO_URL@@).
+[Nouride Pro →](/id/docs/deployment/pro/)
 
 ---
 
