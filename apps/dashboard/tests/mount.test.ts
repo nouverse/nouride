@@ -1615,10 +1615,6 @@ describe("the chat's work notes", () => {
 
   test("a plan rewritten mid-turn is read again then, not when the turn ends", async () => {
     const live = WIRE["/sessions/ses_1/live"] as { turn: { steps: Record<string, unknown>[] } };
-    overrides["/sessions/ses_1/live"] = {
-      status: 200,
-      body: { ...live, turn: { ...live.turn, steps: [...live.turn.steps, { seq: 5, at: 0, kind: "tool_done", text: "plan step 3 of 4", callId: "c5", name: "notes", ms: 0 }], cursor: 5 } },
-    };
     let reads = 0;
     const spy = globalThis.fetch;
     globalThis.fetch = ((input: unknown, init?: RequestInit) => {
@@ -1627,12 +1623,17 @@ describe("the chat's work notes", () => {
     }) as typeof fetch;
     try {
       await renderPage("/chat/ses_1", async () => {
-        await eventually(() => reads >= 2, 3_000, "the notes read again");
+        await eventually(() => reads === 1, 3_000, "the notes read with the page");
+        // A later poll brings the step that rewrote them, and the turn goes on.
+        const wrote = { seq: 5, at: 0, kind: "tool_done", text: "plan step 3 of 4", callId: "c5", name: "notes", ms: 0 };
+        overrides["/sessions/ses_1/live"] = { status: 200, body: { ...live, turn: { ...live.turn, steps: [...live.turn.steps, wrote], cursor: 5 } } };
+        await eventually(() => reads === 2, 3_000, "the notes read again");
       });
     } finally {
       globalThis.fetch = spy;
     }
-    expect(reads).toBeGreaterThanOrEqual(2);
+    // Once for that step: the polls after it bring nothing new of the notes.
+    expect(reads).toBe(2);
   });
 });
 
