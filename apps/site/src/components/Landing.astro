@@ -313,7 +313,7 @@ const game = playCopy(locale);
         <p class="cap"><strong>{t.approvals.tiles.prompt[0]}</strong>{t.approvals.tiles.prompt[1]}</p>
       </div>
       <div class="tile t-cat" style="--i:4">
-        <img src={pointing.src} alt={t.approvals.mascotAlt} width="512" height="512" loading="lazy" />
+        <img class="a-cat" data-place data-cat="0.12 0.05 0.71 0.89" src={pointing.src} alt={t.approvals.mascotAlt} width="512" height="512" loading="lazy" />
         <p class="cap"><strong>{t.approvals.tiles.anywhere[0]}</strong>{t.approvals.tiles.anywhere[1]}</p>
       </div>
       <div class="tile t-fixed on-dark" style="--i:5">
@@ -1372,7 +1372,7 @@ const game = playCopy(locale);
   .t-prompt .cap {
     margin-top: auto;
   }
-  .t-cat img {
+  .a-cat {
     position: absolute;
     top: 0.5rem;
     left: 50%;
@@ -1762,7 +1762,7 @@ const game = playCopy(locale);
 
     /* The chapters' cats breathe: a slow sway from the feet, on `rotate` so an entrance's `transform` is left alone. */
     .m-cat,
-    .t-cat img {
+    .a-cat {
       transform-origin: 50% 95%;
       animation: sway 5.5s ease-in-out infinite;
     }
@@ -2028,7 +2028,7 @@ const game = playCopy(locale);
       left: 1rem;
       top: 1rem;
     }
-    .t-cat img {
+    .a-cat {
       width: 62%;
       top: 0.25rem;
     }

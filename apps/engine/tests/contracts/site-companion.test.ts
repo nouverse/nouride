@@ -295,6 +295,17 @@ describe("the companion's pictures", () => {
     expect(roleOf("nowhere")).toBe(ROLES.hero!);
   });
 
+  test("a large picture of the cat is a place it leaves for its scooter, or there would be two of it", () => {
+    const mascots = new Set([...landing.matchAll(/^import (\w+) from '@brand\/mascot\//gm)].map((found) => found[1]));
+    const pictures = [...landing.matchAll(/<img ([^>]*)src=\{(\w+)\.src\}([^>]*)>/g)].filter(([, , name]) => mascots.has(name));
+    // The one in the page's bar is a sign, and the hero's stands in its place with the scooter's dust around it.
+    expect(pictures.map(([, before, name, after]) => [name, before!.includes("data-place") || (/height="40"/.test(after!) ? "a sign" : "")])).toEqual([
+      ["head", "a sign"], ["heroCat", ""], ["delivery", true], ["laptop", true], ["pointing", true], ["sleeping", true],
+    ]);
+    expect(landing).toMatch(/<div class="hero-ride" data-hero-ride data-place="dozes">(?:(?!<\/div>)[\s\S])*<img class="hero-cat"/);
+    expect(tour.match(/<img [^>]*src=\{tab\.pose\.src\}/g)!.map((tag) => tag.includes('data-place="works"'))).toEqual([true]);
+  });
+
   test("where the cat is in a chapter's picture is where `data-cat` says: it leaves and comes back without a jump", () => {
     /** Each picture's import, the element that shows it, and the part of it that is the cat. */
     const shown = [landing, read("src/components/play/Game.astro")].flatMap((page) =>
@@ -303,7 +314,7 @@ describe("the companion's pictures", () => {
         says: match[2]!.split(" ").map(Number),
       })),
     );
-    expect(shown.map(({ file }) => file).sort()).toEqual(["mascot/companion/hello.webp", "mascot/riding/08-delivery.webp", "mascot/standing/05-laptop.webp", "mascot/standing/06-sleeping.webp"]);
+    expect(shown.map(({ file }) => file).sort()).toEqual(["mascot/companion/hello.webp", "mascot/riding/08-delivery.webp", "mascot/standing/05-laptop.webp", "mascot/standing/06-sleeping.webp", "mascot/standing/10-pointing.webp"]);
     // The cat is the largest thing drawn: the sparks and the letters of its sleep beside it are not it.
     const measure = `
       const sharp = (await import("sharp")).default;
