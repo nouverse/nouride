@@ -75,6 +75,7 @@ export function tellMission(missions: Missions, deps: MissionsDeps, id: string, 
   if ("refused" in kept) return kept;
   const { words, masked } = kept;
   if (words.length > TELL_MAX) return tooLong(words.length);
+  if (came.outside) mission.untrusted = true;
   const { where, said } = handOver(deps, mission, words, who, filesOf(came), came.pictures);
   log.info("a person told a mission", { mission: mission.id, by: who.name, ...(who.via ? { via: who.via } : {}), status: mission.status, chars: words.length, files: came.files?.length ?? 0, ...(masked ? { masked } : {}) });
   const also = alsoSaid(came.files, masked);

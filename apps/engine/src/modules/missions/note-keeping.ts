@@ -32,6 +32,8 @@ export interface CameWith {
   files?: readonly NoteFile[];
   /** Its pictures, as a turn at work is handed one. A turn that starts reads them from the note (`notePictures`). */
   pictures?: readonly ImageRefPart[];
+  /** Written by an agent in a turn that had read outside content: the words may be what that said, so the mission counts as having read it. */
+  outside?: true;
 }
 
 /** What a note was given and could not take: `about` for a page's own words, `name` where it is one file's. */

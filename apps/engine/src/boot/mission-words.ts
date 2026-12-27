@@ -6,6 +6,7 @@
 import { newId, type MessageEnvelope } from "@nouride/shared";
 import type { MissionsDeps } from "@/modules/missions/deps.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
+import { OUTSIDE_EARLIER } from "@/modules/missions/missions.ts";
 import { noteWords } from "@/modules/missions/note-files.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import type { MissionsLate } from "./missions.ts";
@@ -33,6 +34,8 @@ export function wordsIntoTurn(late: () => Pick<MissionsLate, "steerInto" | "stee
         senderName: told.by,
         mentions: [mission.agentId],
         text: noteWords(told.text, told.files),
+        // An agent's words may be what a page it had just read told it: the turn at work is marked as a new one would be.
+        ...(mission.untrusted ? { outsideContent: [OUTSIDE_EARLIER] } : {}),
         raw: { via: "tell", mission: mission.id, tell: told.id, ...(pictures?.length ? { pictures } : {}) },
       };
       const outcome = pipeline.steerInto(mission.agentId, mission.id, MISSION_GATEWAY_ID, envelope);

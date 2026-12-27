@@ -29,6 +29,7 @@ import { askToReplace, keepsWorking } from "./mission-check.ts";
 import { noticeNow, NO_SUMMARY, started, summaryAgain, toldAt } from "./mission-drafted.ts";
 import { givenToDraft, givenWith, type GivenFiles } from "./mission-given.ts";
 import { ANSWER_WHOSE, FROM_A_CHAT, OWN_ACTIONS, OWN_SAID, OWN_TEXT, ownMissions, QUESTION_ID, type OwnMissionsDeps } from "./mission-own.ts";
+import { readOutside } from "./mission-passed.ts";
 
 /**
  * How joint work is shaped (0.8.7), in the start's description: one owner. Two missions on one piece of work each merged
@@ -191,7 +192,7 @@ function startFields(args: Record<string, unknown>, ctx: ToolContext): Omit<Star
     ...(text(args.model) ? { model: text(args.model) } : {}),
     ...(text(args.effort) ? { effort: text(args.effort) } : {}),
     byAgent: ctx.agentId,
-    ...(ctx.untrustedRead && ctx.untrustedRead.length > 0 ? { untrusted: true } : {}),
+    ...(readOutside(ctx).outside ? { untrusted: true } : {}),
   };
 }
 
@@ -231,7 +232,7 @@ async function editOwn(missions: Missions, args: Record<string, unknown>, ctx: T
     if (typeof first === "object") return first;
     change.after = first;
   }
-  const edited = await missions.edit(mission.id, change, { byAgent: ctx.agentId });
+  const edited = await missions.edit(mission.id, change, { byAgent: ctx.agentId, ...readOutside(ctx) });
   if ("refused" in edited) return refused(edited.refused);
   const brief = edited.briefFailed ? ` Its brief could not be written: ${edited.briefFailed}.` : "";
   return ok(`Draft ${shortId(mission.id)} changed: ${edited.changed.join(", ")}. ${noticeNow(mission, ctx)}${brief}${picked ? ` ${picked}` : ""}`);

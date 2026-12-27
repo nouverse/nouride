@@ -50,7 +50,7 @@ import { worktreeBranch } from "./worktree.ts";
 const log = createLogger("missions");
 
 /** How a mission's later turns name the outside content an earlier one read — the record a memory write carries. */
-const OUTSIDE_EARLIER = "outside content this mission read earlier";
+export const OUTSIDE_EARLIER = "outside content this mission read earlier";
 
 /**
  * What the agent said in a turn about the mission itself — acted on when the turn ends. `ask`: it asked and stopped to

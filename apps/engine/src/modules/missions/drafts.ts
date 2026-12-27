@@ -127,6 +127,8 @@ export interface DraftChange {
 /** Who changes it: an agent's words are working text, held to English as its start is; a person's are theirs. */
 export interface DraftEditor {
   byAgent?: string;
+  /** That agent had read outside content in the turn it changes the draft in: the draft counts as having read it. */
+  outside?: true;
 }
 
 /**
@@ -215,6 +217,7 @@ export function changedDraft(
     changed.push("the brief");
   }
   if (changed.length === 0) return { refused: "Nothing in the draft changes." };
+  if (editor.outside) next.untrusted = true;
   if (!next.title) next.title = titleFromGoal(next.goal);
   const request: StartRequest = {
     agentId: next.agentId,

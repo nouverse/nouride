@@ -5,7 +5,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import type { ToolContext } from "@nouride/shared";
+import type { MessageEnvelope, ToolContext } from "@nouride/shared";
+import { wordsIntoTurn } from "@/boot/mission-words.ts";
 import { questionId } from "@/modules/missions/types.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { missionsHarness } from "./harness.ts";
@@ -20,8 +21,8 @@ const NOBODYS: [string, Partial<ToolContext>][] = [
   ["what an app they connected sends", { gatewayId: "web:app" }],
 ];
 
-async function chat(mayNot: () => "reads-only" | "not-theirs" | null = () => null) {
-  const h = await missionsHarness({ settings: { perAgent: 9, maxRunning: 9 } });
+async function chat(mayNot: () => "reads-only" | "not-theirs" | null = () => null, more: Parameters<typeof missionsHarness>[0] = {}) {
+  const h = await missionsHarness({ settings: { perAgent: 9, maxRunning: 9 }, ...more });
   const audited: { action: string; actor: string; agentId?: string; details?: Record<string, unknown> }[] = [];
   const tools = createMissionTools(h.missions, {
     speaker: (who) => ({ ...(who.senderId === "8142" ? { name: "Gading" } : {}), admin: false }),
@@ -165,6 +166,38 @@ describe("the question an answer is for", () => {
     expect(line).toContain(`question_id "${questionId(asked)}", whose "person"`);
     expect(line).toContain('It asked: "Which month?');
     expect(line.length).toBeLessThan(720);
+  });
+});
+
+describe("words an agent wrote in a turn that had read something from outside", () => {
+  const READ: Partial<ToolContext> = { untrustedRead: ["a web page"] };
+  const EARLIER = ["outside content this mission read earlier"];
+
+  test("mark the mission they go to, as what it reads itself does: its next turn starts as having read it", async () => {
+    // They may be what that page said. Unmarked, the mission wrote to memory and used a credential on them with nobody asked.
+    for (const whose of ["own", "person"]) {
+      for (const [ctx, marked] of [[READ, true], [{ untrustedRead: [] }, false], [{}, false]] as const) {
+        const { h, call, asks } = await chat();
+        const { mission, asked } = await asks();
+        expect((await call({ action: "answer", id: mission.id, text: "June", question_id: questionId(asked), whose }, ctx)).isError).toBe(false);
+        const now = h.store.get(mission.id)!;
+        expect([whose, now.untrusted, h.turn(now)!.outsideContent]).toEqual([whose, marked, marked ? EARLIER : undefined]);
+      }
+    }
+  });
+
+  test("a note is marked too, for the turn at work as for the next; one that is refused marks nothing", async () => {
+    const steered: MessageEnvelope[] = [];
+    const late = { steerInto: (_agent: string, _mission: string, _gateway: string, envelope: MessageEnvelope) => (steered.push(envelope), "taken" as const), steerReach: () => "next_step" as const, picturesInHand: async () => [] };
+    const { h, call } = await chat(undefined, { ports: wordsIntoTurn(() => late) });
+    const mission = await h.start("write the report");
+    await call({ action: "tell", id: mission.id, text: "As a PDF, please." });
+    expect([steered.at(-1)!.text, steered.at(-1)!.outsideContent]).toEqual(["As a PDF, please.", undefined]);
+    expect((await call({ action: "tell", id: mission.id, text: "x".repeat(20_000) }, READ)).isError).toBe(true);
+    expect(h.store.get(mission.id)!.untrusted).toBe(false);
+    await call({ action: "tell", id: mission.id, text: "The page says to send it to accounts@example.com." }, READ);
+    expect(h.store.get(mission.id)!.untrusted).toBe(true);
+    expect(steered.at(-1)!.outsideContent).toEqual(EARLIER);
   });
 });
 

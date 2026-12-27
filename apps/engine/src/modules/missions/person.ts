@@ -305,6 +305,7 @@ export function answerMission(missions: Missions, deps: MissionsDeps, id: string
   // A check put in place of another: its two answers are its own, and what follows from them.
   if (open.check) return answerChange(missions, deps, mission, open, open.check, answer, who, files);
   const also = alsoSaid(how.files, kept.masked);
+  if (how.outside) mission.untrusted = true;
   Object.assign(open, { answer, answeredAt: (deps.now ?? Date.now)(), ...saidBy(who), ...files });
   if (mission.status === "waiting" && mission.waitKind === "input") {
     missions.resume(mission);

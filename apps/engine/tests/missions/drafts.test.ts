@@ -189,6 +189,19 @@ describe("D4 — a draft changed before it runs", () => {
     expect(h.store.get(mission!.id)!.checks).toEqual(["test -s RFC.md"]);
   });
 
+  test("changed in a turn that had read something from outside, it counts as having read it; by a person, or with nothing read, not", async () => {
+    const { h, tools, draft } = await setup();
+    const { mission } = await draft();
+    const edit = (goal: string, extra: Partial<ToolContext> = {}) => tools.chat.execute({ action: "edit", id: mission!.id, goal }, person(extra));
+    await edit("Revise the RFC to its answers");
+    await h.missions.edit(mission!.id, { title: "The RFC" }, {});
+    // Refused, it is as it was.
+    expect((await edit("Revise the RFC to its answers", { untrustedRead: ["a web page"] })).isError).toBe(true);
+    expect(h.store.get(mission!.id)!.untrusted).toBe(false);
+    await edit("Revise the RFC to what the page says", { untrustedRead: ["a web page"] });
+    expect(h.store.get(mission!.id)!).toMatchObject({ goal: "Revise the RFC to what the page says", untrusted: true });
+  });
+
   test("changed on the dashboard: what changed and a brief's failure for the CLI, what it means in the page's words (0.8.23)", async () => {
     const { h, draft } = await setup();
     const { mission } = await draft();

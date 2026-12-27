@@ -69,6 +69,9 @@ export function speaking(deps: OwnMissionsDeps, mission: Mission, ctx: ToolConte
 
 const isRefusal = (said: SaidBy | ToolResult): said is ToolResult => "isError" in said;
 
+/** Marked where this turn had read outside content by the time it wrote: what it writes may be what that said. */
+export const readOutside = (ctx: ToolContext): { outside?: true } => (ctx.untrustedRead?.length ? { outside: true } : {});
+
 /** How many files and folders went with somebody's words, for the audit; nothing where none did. */
 const withFiles = (given: readonly unknown[]) => (given.length > 0 ? { files: given.length } : {});
 
@@ -79,7 +82,7 @@ export async function passNote(deps: OwnMissionsDeps, mission: Mission, args: Re
   const words = text(args.text);
   const given = await deps.given(args.attachments, ctx);
   if (!Array.isArray(given)) return given;
-  const told = await deps.missions.bringing(mission.id, given, (came) => deps.missions.tell(mission.id, words, who, came));
+  const told = await deps.missions.bringing(mission.id, given, (came) => deps.missions.tell(mission.id, words, who, { ...came, ...readOutside(ctx) }));
   if ("refused" in told) return refused(told.refused);
   deps.audit?.record({ action: "mission_tell", actor: who.name, agentId: mission.agentId, details: { mission: mission.id, via: `agent ${ctx.agentId}`, chars: words.length, ...withFiles(given) } });
   return { content: `${told.said} It is on the mission as ${who.name}'s note. Say in the chat what you sent.`, isError: false };
@@ -106,7 +109,7 @@ export async function passAnswer(deps: OwnMissionsDeps, mission: Mission, args: 
   const words = text(args.text);
   const given = await deps.given(args.attachments, ctx);
   if (!Array.isArray(given)) return given;
-  const answer = (came: CameWith) => deps.missions.answer(mission.id, words, who, { question: askedAt(named), ...came });
+  const answer = (came: CameWith) => deps.missions.answer(mission.id, words, who, { question: askedAt(named), ...came, ...readOutside(ctx) });
   const acted = await deps.missions.bringing(mission.id, given, answer);
   if ("refused" in acted) {
     // Another one waits now: named with its id, since these words were for the one before it.
