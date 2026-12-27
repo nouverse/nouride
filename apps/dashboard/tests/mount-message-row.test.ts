@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { RoomPin } from "@nouride/wire";
-import { body, called, framed, hold, isUp, MORE, mouseDown, offered, phone, pressIn, rowOf, sheet, shows, tap } from "./message-harness.ts";
+import { body, called, framed, hold, isUp, MORE, mouseDown, offered, phone, pressAct, pressIn, rowOf, sheet, shows, tap } from "./message-harness.ts";
 import { answer, dom, press, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { answered, as, atWork, chatPages, exchange, groupPages, line, NOW, recordWrites, roomPages } from "./room-pages.ts";
 import { eventually } from "./wait.ts";
@@ -45,6 +45,11 @@ describe("the row under a message", () => {
         more(host, id).click();
         await eventually(() => menu().length === 0, 2_000, "the menu put away");
       }
+      // Icons alone: no word is drawn, and Reply and Copy say their names under a pointer too.
+      for (const id of ["m1", "t1"]) {
+        const buttons = [...rowOf(host, id)!.querySelectorAll("button")];
+        expect(buttons.map((button) => [button.textContent, button.querySelectorAll("svg").length, button.getAttribute("title")])).toEqual([["", 1, "Reply"], ["", 1, "Copy"], ["", 1, null]]);
+      }
       // The row is all a person's own message has to press: the button at its far corner is gone.
       expect([...framed(host, "m1")!.querySelectorAll("button")].map(called)).toEqual(["Reply", "Copy", MORE]);
     });
@@ -72,8 +77,11 @@ describe("the row under a message", () => {
     try {
       await renderPage("/chat/room/room_1", async (host) => {
         await shows(host, "m1", "t1");
-        for (const id of ["m1", "t1"]) press(rowOf(host, id)!, "Copy");
+        for (const id of ["m1", "t1"]) pressAct(host, id, "Copy");
         await eventually(() => copies.copied.length === 2, 2_000, "both copied");
+        // With no word to change, its name and its tick are what say so.
+        await eventually(() => row(host, "t1").includes("Copied"), 2_000, "it says it copied");
+        expect(rowOf(host, "t1")!.querySelector('[aria-label="Copied"] svg')!.getAttribute("class")).toContain("text-success");
       });
       expect(copies.copied).toEqual(["Which day for the launch?", "**Thursday**, if the build is green."]);
     } finally {

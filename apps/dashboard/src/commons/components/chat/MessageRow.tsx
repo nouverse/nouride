@@ -1,6 +1,6 @@
 /**
  * One message of a conversation, and under it what can be done with it: Reply, Copy and, in a room, … with Start topic
- * and Pin.
+ * and Pin. Each is an icon alone, its name in its label and under a pointer.
  *
  * With a pointer that hovers the row shows as the message is pointed at or has the keyboard's focus, and always under the
  * newest one. With a finger it stands under an agent's message, and a person's own bubble has none. It is small on every
@@ -26,13 +26,13 @@ const MENU = "rounded-[18px] border border-base-content/[0.08] bg-base-100 p-1.5
 const ITEM = "min-h-11 content-center gap-3 rounded-xl text-sm font-medium";
 /** Between one message and the next. The row under a message takes most of its room from it. */
 export const BETWEEN_MESSAGES = "space-y-5 by-finger:space-y-3.5";
-/** Drawn back by its buttons' own padding, so their icons and words line up with the message's. */
+/** Drawn back by its buttons' own padding, so the first icon lines up with the message's words. */
 const ROW = "flex items-center gap-0.5 -mt-0.5 -mb-2.5 opacity-(--acts) has-[[aria-expanded=true]]:opacity-100 transition-opacity duration-150";
 const ACT =
-  "inline-flex h-6 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium text-base-content/65 transition-colors hover:bg-base-content/[0.06] hover:text-base-content aria-expanded:bg-base-content/[0.06] aria-expanded:text-base-content [&_svg]:size-3";
+  "inline-flex h-6 items-center rounded-lg px-1.5 text-base-content/65 transition-colors hover:bg-base-content/[0.06] hover:text-base-content aria-expanded:bg-base-content/[0.06] aria-expanded:text-base-content [&_svg]:size-3.5";
 /** Under an agent's message it is a finger's as well, each button pressed 44 px high; under a person's it is a mouse's alone. */
 const FINGERS = {
-  row: "by-finger:mt-0 by-finger:-mb-1 by-finger:gap-1 by-finger:opacity-100",
+  row: "by-finger:mt-0 by-finger:-mb-1 by-finger:-ml-[9px] by-finger:gap-1 by-finger:opacity-100",
   act: "by-finger:relative by-finger:min-w-8 by-finger:justify-center by-finger:before:absolute by-finger:before:-inset-x-0.5 by-finger:before:-inset-y-2.5 by-finger:before:content-['']",
 };
 const MOUSES = { row: "[@media(hover:none)]:hidden", act: "" };
@@ -89,11 +89,11 @@ export function MessageRow({ end = false }: { end?: boolean }) {
   return (
     <div data-message-row="" className={cn(ROW, end ? "-mr-1.5" : "-ml-1.5", row)}>
       {answer ? (
-        <button type="button" className={cn(ACT, act)} onClick={answer}>
-          <Reply aria-hidden="true" /> Reply
+        <button type="button" className={cn(ACT, act)} aria-label="Reply" title="Reply" onClick={answer}>
+          <Reply aria-hidden="true" />
         </button>
       ) : null}
-      {said.text ? <CopyButton text={said.text} className={cn(ACT, act)} /> : null}
+      {said.text ? <CopyButton iconOnly text={said.text} className={cn(ACT, act)} /> : null}
       {more.length === 0 ? null : wide || !show ? (
         <DropdownMenu trigger={<Ellipsis aria-hidden="true" />} triggerClassName={cn(ACT, act)} ariaLabel="More for this message" width={208} align={end ? "end" : "start"} menuClassName={MENU}>
           {(close) =>

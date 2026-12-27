@@ -1076,7 +1076,7 @@ A topic has the same under **Topic settings**, with **Mark as done** as well. Af
 room it was made in. An account that only looks can read all of it and change nothing.
 
 **What you can do with a message** is under it (0.8.73): **Reply**, **Copy** and, in a room, **…** with **Start topic**
-and **Pin**. On a computer the buttons show when you point at the message, and always under the newest one. On a phone
+and **Pin**. The buttons are icons, and pointing at one says its name. On a computer they show when you point at the message, and always under the newest one. On a phone
 they stand under an agent's message, and holding a finger on any message, your own too, brings up all of them. A right
 click is your browser's own menu.
 

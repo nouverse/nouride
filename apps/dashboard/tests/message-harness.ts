@@ -15,6 +15,8 @@ export const framed = (host: HTMLElement, id: string) => host.querySelector<HTML
 export const called = (button: Element) => button.textContent?.trim() || button.getAttribute("aria-label") || "";
 /** A message's own row, not that of a message drawn inside it. */
 export const rowOf = (host: HTMLElement, id: string) => [...(framed(host, id)?.querySelectorAll<HTMLElement>("[data-message-row]") ?? [])].find((row) => row.closest("[data-message]") === framed(host, id));
+/** A button of a message's own row, which is an icon alone, by the name it is given. */
+export const pressAct = (host: HTMLElement, id: string, name: string) => [...rowOf(host, id)!.querySelectorAll<HTMLElement>("button")].find((button) => called(button) === name)!.click();
 export const shows = (host: HTMLElement, ...ids: string[]) => eventually(() => ids.every((id) => framed(host, id) !== null), 4_000, `the messages ${ids.join(", ")}`);
 
 export const sheet = () => body().querySelector<HTMLElement>('[data-sheet][data-open][aria-label="This message"]');

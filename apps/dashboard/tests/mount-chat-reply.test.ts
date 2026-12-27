@@ -6,8 +6,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { QuotedMessage, TurnStep } from "@nouride/wire";
 import { boxIn, card, floatButton } from "./floating-chat-harness.ts";
-import { body, framed, heldPosts, hold, phone, pressIn, rowOf, sheet, shows } from "./message-harness.ts";
-import { answer, dom, press, renderPage, type, useMountHarness, type MountedApp } from "./mount-harness.ts";
+import { body, framed, heldPosts, hold, phone, pressAct, pressIn, sheet, shows } from "./message-harness.ts";
+import { answer, dom, renderPage, type, useMountHarness, type MountedApp } from "./mount-harness.ts";
 import { answered, atWork, chatPages, exchange, groupPages, line, NOW, ok, roomPages } from "./room-pages.ts";
 import { eventually } from "./wait.ts";
 
@@ -37,7 +37,7 @@ const isOver = (words: string | null) => eventually(() => over() === words, 2_00
 const lines = (host: HTMLElement, id: string) => [...(framed(host, id)?.querySelectorAll("[data-quoted]") ?? [])].map(read);
 /** The words that have such a line over them, each time they are drawn. */
 const quotedOver = (host: HTMLElement) => [...host.querySelectorAll("[data-quoted]")].map((line) => line.nextElementSibling?.textContent);
-const reply = (host: HTMLElement, id: string) => press(rowOf(host, id)!, "Reply");
+const reply = (host: HTMLElement, id: string) => pressAct(host, id, "Reply");
 const drop = () => one('[aria-label="Do not reply to it"]')!.click();
 const inBox = () => dom.document.activeElement === (box() as unknown);
 async function send(words: string) {

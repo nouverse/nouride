@@ -1132,8 +1132,8 @@ Topic punya semuanya juga, di **Topic settings**, ditambah **Mark as done**. Set
 room tempat topic itu dibuat. Akun yang hanya boleh melihat bisa membaca semuanya dan gak bisa mengubah apa pun.
 
 **Yang bisa kamu lakukan dengan sebuah pesan** ada di bawah pesannya (0.8.73): **Reply**, **Copy** dan, di room, **…**
-yang isinya **Start topic** dan **Pin**. Di komputer tombolnya muncul waktu pesannya kamu tunjuk, dan selalu ada di bawah
-pesan terbaru. Di HP tombolnya selalu ada di bawah pesan agent, dan menahan jari di pesan mana pun, pesanmu sendiri juga,
+yang isinya **Start topic** dan **Pin**. Tombolnya ikon saja, dan namanya muncul waktu ikonnya kamu tunjuk. Di komputer
+tombolnya muncul waktu pesannya kamu tunjuk, dan selalu ada di bawah pesan terbaru. Di HP tombolnya selalu ada di bawah pesan agent, dan menahan jari di pesan mana pun, pesanmu sendiri juga,
 membuka semuanya. Klik kanan tetap membuka menu browser-mu.
 
 **Reply** menjawab satu pesan di antara yang banyak (0.8.73). Pesan itu muncul di atas kotak ketik, dengan nama yang
