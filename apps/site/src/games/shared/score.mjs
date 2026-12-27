@@ -16,15 +16,24 @@ export function bestScore(key) {
   }
 }
 
-/** Says whether it is a new best, and keeps it if so. @param {string} key @param {number} score */
-export function keepScore(key, score) {
-  if (score <= bestScore(key)) return false;
-  try {
-    localStorage.setItem(key, String(Math.min(MOST, score)));
-  } catch {
-    // Kept nowhere: it was still a best.
-  }
-  return true;
+/** The best while a page is open. It is known here too: a browser that keeps nothing would call every run a new best. @param {string} key */
+export function createBest(key) {
+  let here = 0;
+  const now = () => Math.max(here, bestScore(key));
+  return {
+    now,
+    /** Says whether it is a new best, and keeps it if so. @param {number} score */
+    keep(score) {
+      if (score <= now()) return false;
+      here = Math.min(MOST, score);
+      try {
+        localStorage.setItem(key, String(here));
+      } catch {
+        // For this visit only.
+      }
+      return true;
+    },
+  };
 }
 
 /** The score a page's address dares its reader to beat. @param {string} hash @returns {number | null} */

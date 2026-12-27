@@ -21,16 +21,21 @@ const STAGE = "src/components/games/Stage.astro";
 const games = readdirSync(join(SITE, "src/games"), { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name !== "shared").map(({ name }) => name);
 
 describe("the score", () => {
-  type Score = { bestScore: (key: string) => number; keepScore: (key: string, score: number) => boolean; daredBy: (hash: string) => number | null; dareLink: (page: string, score: number) => string };
+  type Best = { now: () => number; keep: (score: number) => boolean };
+  type Score = { bestScore: (key: string) => number; createBest: (key: string) => Best; daredBy: (hash: string) => number | null; dareLink: (page: string, score: number) => string };
   const load = () => import(join(SITE, "src/games/shared/score.mjs")) as Promise<Score>;
 
   test("the best is kept in the browser, each game's by itself, and only a better one replaces it", async () => {
     const kept = new Map<string, string>();
     globals.borrow({ localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) } });
-    const { bestScore, keepScore } = await load();
+    const { bestScore, createBest } = await load();
     expect(bestScore("one")).toBe(0);
-    expect([keepScore("one", 120), bestScore("one"), bestScore("other")]).toEqual([true, 120, 0]);
-    expect([keepScore("one", 119), keepScore("one", 120), bestScore("one")]).toEqual([false, false, 120]);
+    expect([createBest("one").keep(120), bestScore("one"), bestScore("other")]).toEqual([true, 120, 0]);
+    const best = createBest("one");
+    expect([best.now(), best.keep(119), best.keep(120), bestScore("one")]).toEqual([120, false, false, 120]);
+    // Beaten in another window meanwhile.
+    kept.set("one", "300");
+    expect([best.keep(250), best.now()]).toEqual([false, 300]);
     // Whatever somebody writes there by hand is no score.
     for (const odd of ["-5", "lots", "1e99", "12.5", ""]) {
       kept.set("one", odd);
@@ -38,13 +43,15 @@ describe("the score", () => {
     }
   });
 
-  test("a browser that keeps nothing still plays", async () => {
+  test("a browser that keeps nothing still plays, and no worse run is called a new best on that visit", async () => {
     const refuse = () => {
       throw new Error("denied");
     };
     globals.borrow({ localStorage: { getItem: refuse, setItem: refuse } });
-    const { bestScore, keepScore } = await load();
-    expect([bestScore("one"), keepScore("one", 10)]).toEqual([0, true]);
+    const { bestScore, createBest } = await load();
+    const best = createBest("one");
+    expect([bestScore("one"), best.now()]).toEqual([0, 0]);
+    expect([best.keep(10), best.keep(8), best.keep(10), best.now(), best.keep(11), best.now()]).toEqual([true, false, false, 10, true, 11]);
   });
 
   test("a link carries the score to beat, and nothing else is taken for one", async () => {
@@ -261,6 +268,22 @@ describe("a game on its page", () => {
       at.dice.next = (road + 1) / 8;
       at.tap();
       expect([at.state(), at.score()]).toEqual(["riding", 0]);
+    }
+  });
+
+  test("where the browser keeps nothing, a run no better than the one before is no new best, and the best of the visit is said", async () => {
+    const at = await page();
+    const denied = () => {
+      throw new Error("denied");
+    };
+    globals.borrow({ localStorage: { getItem: denied, setItem: denied } });
+    // Nobody jumps, on the same road: the second run is the first once more.
+    for (const again of [false, true]) {
+      at.game.start();
+      at.wait(30);
+      const score = at.part("total").textContent!;
+      expect([at.state(), at.part("record").hidden, at.part("best-score").textContent]).toEqual(["over", again, score]);
+      expect(at.part("live").textContent!.includes(`Best ${score}.`)).toBe(again);
     }
   });
 

@@ -16,7 +16,7 @@
 import { listen } from '../../games/shared/input.mjs';
 import { createLoop } from '../../games/shared/loop.mjs';
 import { IN_VIEW, restWhenLeft } from '../../games/shared/rest.mjs';
-import { bestScore, dareLink, daredBy, keepScore } from '../../games/shared/score.mjs';
+import { createBest, dareLink, daredBy } from '../../games/shared/score.mjs';
 import { createSpeaker } from '../../games/shared/speaker.mjs';
 
 /** After a run a press is a press for the last moment of it, not for the next run, for this long. */
@@ -46,7 +46,7 @@ async function pictureAt(src) {
 export async function openStage(root, createGame) {
   /** @type {Words} */
   const words = JSON.parse(root.dataset.words ?? '{}');
-  const key = root.dataset.best ?? '';
+  const best = createBest(root.dataset.best ?? '');
   /** @type {Array<[string, string]>} */
   const files = Object.entries(JSON.parse(root.dataset.files ?? '{}'));
   const pictures = Object.fromEntries(await Promise.all(files.map(async ([name, src]) => /** @type {const} */ ([name, await pictureAt(src)]))));
@@ -166,8 +166,7 @@ export async function openStage(root, createGame) {
   const finish = () => {
     const { why, line, numbers, won } = game.ending();
     const score = game.tally().score ?? 0;
-    const record = keepScore(key, score);
-    const best = bestScore(key);
+    const record = best.keep(score);
     const result = say(words.lines[line] ?? '', numbers);
     const against = dare ? say(score > dare ? words.beaten : words.stands, { n: dare }) : '';
     write(part('said'), words.why[why] ?? '');
@@ -176,9 +175,9 @@ export async function openStage(root, createGame) {
     write(part('against'), against);
     part('record').hidden = !record;
     last = { score, record, feat: won ? (words.why[why] ?? '') : '', link: dareLink(new URL(root.dataset.page ?? '/', location.href).href, score) };
-    write(part('best-score'), best);
+    write(part('best-score'), best.now());
     part('top').hidden = false;
-    write(part('live'), [`${words.score} ${score}.`, record ? words.record : `${words.best} ${best}.`, result, against].join(' ').trim());
+    write(part('live'), [`${words.score} ${score}.`, record ? words.record : `${words.best} ${best.now()}.`, result, against].join(' ').trim());
     become('over');
     if (root.contains(document.activeElement)) part('again').focus({ preventScroll: true });
   };
