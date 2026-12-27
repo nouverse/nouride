@@ -193,7 +193,7 @@ export class TurnRunner {
             ...(this.ctx.deps.progressQuietMs ? { quietTickMs: this.ctx.deps.progressQuietMs } : {}),
             // Once its question went out (`choices.ts`), no line is begun under it.
             holdNew: () => this.ctx.choices.hasAsked(turn.record?.id),
-            onPosted: (messageId) => this.ctx.voice.outbound.record({ platform: envelope.gateway, chatId: envelope.chatId, messageId, agentId: agent.config.id }),
+            post: (send) => this.ctx.voice.postLine(voiceGateway, envelope.chatId, send, agent.config.id),
           })
         : undefined);
 

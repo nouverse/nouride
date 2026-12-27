@@ -421,6 +421,25 @@ describe("in a room", () => {
     await made.pipeline.idle();
   });
 
+  // One connection for both, where the daemon itself hands a tag on: under the message's id, or, where each bot numbers
+  // a chat's messages itself, under one of its own that no record of what was sent holds.
+  test.each([false, true])("cut off in a command that holds another agent's name after an @: the room is told which, and that agent is not asked (ids per connection: %p)", async (idsPerConnection) => {
+    const removal = "rm -rf /srv/site/node_modules/@nox";
+    const { made, clock, call, say } = await ownAgent({
+      steps: 1,
+      minutes: 1,
+      hangs: 1,
+      name: "exec",
+      last: "",
+      bench: { agents: ["nouva", "nox"], agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["exec", "ask_agent"]\n', turns: [{ toolCalls: [{ id: "c0", name: "exec", args: { command: removal } }] }, { text: "Removed." }] },
+    });
+    say("m1", "nouva: clear that package", { ...inRoom, ...(idsPerConnection ? { idsPerConnection } : {}) });
+    await call(1);
+    clock.advance(HOUR);
+    await made.pipeline.idle();
+    expect(sent(made)).toEqual([expect.stringContaining(`I was in the middle of \`exec ${removal}\``)]);
+  });
+
   test("work another agent handed over goes on once as well, and then the room is offered Continue and Hand to", async () => {
     const second = new FakeGateway("telegram:second", "telegram");
     second.buttons = true;

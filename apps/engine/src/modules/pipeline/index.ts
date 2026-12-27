@@ -128,6 +128,7 @@ export class Pipeline {
     this.modelOverrides = new ModelOverrides(deps.sessions);
     this.secrets = deps.heldSecrets ? new ChatSecrets(deps.heldSecrets) : undefined;
     this.voice = new Voice(deps);
+    deps.notifier?.postBy?.((gateway, chatId, send) => this.voice.postLine(gateway, chatId, send));
     this.admission = new Admission(deps, (envelope) =>
       this.voice.replyAuthors(envelope, deps.config.gateways.find((gateway) => gateway.id === envelope.gatewayId)?.agent),
     );

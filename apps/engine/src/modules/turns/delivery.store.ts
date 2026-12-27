@@ -38,7 +38,7 @@ export class DeliveryStore {
    * as one that took a minute. The dashboard's own connection is left out: a reply there is read from the record.
    * Of a turn that ended early it is the line that says so: what its coding CLI had said above it went out as it was said.
    */
-  undelivered(since: number): { id: string; gatewayId: string; chatId: string; reply: string }[] {
+  undelivered(since: number): { id: string; gatewayId: string; chatId: string; reply: string; answered: boolean }[] {
     return this.db
       .prepare<{ id: string; gateway_id: string; chat_id: string; reply: string; status: string }>(
         `SELECT id, gateway_id, chat_id, reply, status FROM turn_records
@@ -46,7 +46,7 @@ export class DeliveryStore {
          ORDER BY started_at`,
       )
       .all(since - LONGEST_TURN_MS, since)
-      .map((row) => ({ id: row.id, gatewayId: row.gateway_id, chatId: row.chat_id, reply: row.status === "done" ? row.reply : lineOf(row) }));
+      .map((row) => ({ id: row.id, gatewayId: row.gateway_id, chatId: row.chat_id, reply: row.status === "done" ? row.reply : lineOf(row), answered: row.status === "done" }));
   }
 }
 

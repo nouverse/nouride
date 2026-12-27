@@ -162,7 +162,7 @@ export async function endEarly(
   const delivered = (): void => ctx.markDelivered(record?.id);
   const own = cause.kind !== "error" || cause.cliEnded === true;
   if (ended.wayOn && record) ctx.waysOn.offer(record.id);
-  if (ended.said && (await ctx.voice.reply(envelope, ended.said, own ? agent.config.id : undefined, { onDelivered: delivered, ...(ended.buttons ? { buttons: ended.buttons } : {}) }))) delivered();
+  if (ended.said && (await ctx.voice.reply(envelope, ended.said, own ? agent.config.id : undefined, { onDelivered: delivered, quotes: true, ...(ended.buttons ? { buttons: ended.buttons } : {}) }))) delivered();
 }
 
 /** Whether a failure or its own clock ended it: what its person, or its room, may be asked to go on with. */

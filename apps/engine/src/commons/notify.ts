@@ -38,7 +38,12 @@ export interface ChatTarget {
   chatId: string;
   /** A message to quote — in a room, what keeps a notice attached to what it answers. */
   replyTo?: string;
+  /** An agent's own answer, sent late (`boot/delivery.ts`), and no notice: a tag in it is one. */
+  answer?: boolean;
 }
+
+/** How a notice is put on a platform: `send` as it is, or the way the pipeline has for a line of the daemon's own. */
+type Post = (gateway: Gateway, chatId: string, send: () => Promise<string[]>) => Promise<string[]>;
 
 /** Where daemon-level alerts go when no particular conversation is involved. */
 export interface OwnerTarget extends ChatTarget {}
@@ -72,6 +77,7 @@ export interface NotifierOptions {
 
 export class Notifier {
   private lastAlertAt = new Map<string, number>();
+  private post: Post = (_gateway, _chatId, send) => send();
 
   constructor(private readonly options: NotifierOptions) {
     for (const [key, at] of Object.entries(options.cooldowns?.load() ?? {})) {
@@ -79,6 +85,14 @@ export class Notifier {
       if (at <= this.now && this.now - at < this.cooldownMs) this.lastAlertAt.set(key, at);
     }
     if (this.lastAlertAt.size > 0) log.info("alerts still in their cooldown from before the restart", { keys: [...this.lastAlertAt.keys()] });
+  }
+
+  /**
+   * Post notices this way from here on: the pipeline's, once there is one (`Voice.postLine`). A platform hands an
+   * agent's bot what another's posts, and the command an approval asks about can hold a tag that is nobody's to answer.
+   */
+  postBy(post: Post): void {
+    this.post = post;
   }
 
   private get now(): number {
@@ -103,8 +117,9 @@ export class Notifier {
       return false;
     }
 
+    const send = () => gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text, ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...this.opening(text, links) });
     try {
-      await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text, ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...this.opening(text, links) });
+      await (target.answer ? send() : this.post(gateway, target.chatId, send));
       return true;
     } catch (err) {
       log.warn("notification failed", { gateway_id: target.gatewayId, error: String(err) });
@@ -135,7 +150,7 @@ export class Notifier {
     const carried = gateway.buttons === true && buttons.length > 0;
     try {
       const said = text(carried);
-      const ids = await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text: said, ...(carried ? { buttons } : {}), ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...this.opening(said, more.links ?? []), ...(more.preview === false ? { suppressPreview: true } : {}) });
+      const ids = await this.post(gateway, target.chatId, () => gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text: said, ...(carried ? { buttons } : {}), ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...this.opening(said, more.links ?? []), ...(more.preview === false ? { suppressPreview: true } : {}) }));
       return { ids, buttons: carried };
     } catch (err) {
       log.warn("notification failed", { gateway_id: target.gatewayId, error: String(err) });

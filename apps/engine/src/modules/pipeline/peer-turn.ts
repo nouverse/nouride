@@ -436,7 +436,6 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
  * the steps are counted and the line is written only if the answer was not said after all.
  */
 function peerBubble(ctx: TurnContext, request: PeerTurnRequest, peer: string): ChatProgress | undefined {
-  const answersItself = shownIn(ctx, request, peer) !== null;
   const gateway = ctx.deps.gateways.get(request.ctx.gatewayId);
   if (!ctx.deps.config.llm.streaming.progressInChat || !gateway || !ChatProgress.supported(gateway)) return undefined;
   return new ChatProgress({
@@ -453,7 +452,8 @@ function peerBubble(ctx: TurnContext, request: PeerTurnRequest, peer: string): C
      * read as one.
      */
     announceEmpty: true,
-    ...(answersItself ? { summary: true } : {}),
+    post: (send) => ctx.voice.postLine(gateway, request.ctx.chatId, send),
+    ...(shownIn(ctx, request, peer) === null ? {} : { summary: true }),
     ...(ctx.deps.progressIntervalMs ? { minIntervalMs: ctx.deps.progressIntervalMs } : {}),
   });
 }

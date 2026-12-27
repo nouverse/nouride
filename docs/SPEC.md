@@ -175,6 +175,7 @@ There is no separate message bus: agents reach each other two ways.
 
 - **In a room, by mention.** When Agent A mentions Agent B in a chat they are both in, the message is routed to B like any other, in front of the people in it.
   `[agents] mention_max_hops` (default 5) bounds a chain of agents answering each other, and a human speaking resets it (`ARCHITECTURE.md` §12); the notice that says a chain stopped carries Continue (§ the room's busy check, `way-on.ts`).
+  Only an agent's own words hand work on. Discord gives each bot what the others post, the daemon's own lines included: a step of a turn, an approval's question, a notice, a command's answer, the account of a turn that was cut off. Those go out by `Voice.postLine` (0.8.73) and are known as only said from before they leave (`OutboundRegistry.sending`), so a tag in a command they quote wakes nobody. A copy known as that when it arrives is not kept for after a restart.
 - **Behind the chat, with `ask_agent`.** In a one-to-one chat a mention reaches nobody, so the agent asks the peer directly.
   The peer runs a turn as itself — its own tools, memory and permissions — and its answer comes back as a tool result.
   Of its tools it is not given `ask_agent`, nor `ask_choice`: a pick is the person's next message to the agent that put the question, so it would leave the one that asked with nothing. What it needs from the person it says in its answer.

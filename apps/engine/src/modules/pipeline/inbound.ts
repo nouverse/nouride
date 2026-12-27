@@ -205,7 +205,8 @@ export class InboundRouter {
 
     // Which of ours wrote it, if one did (`Voice.wroteInbound`). One whose words were only said, an asked agent's
     // answer shown in the room (`peer-shown.ts`), is nobody's to answer whatever it tags: the room has heard it, and
-    // its asker is already at work on what it says.
+    // its asker is already at work on what it says. Asked as it arrived too (`arrival.ts`), which could not tell yet for
+    // one that came beside an answer of that agent's own.
     const wrote = this.ctx.voice.wroteInbound(envelope);
     if (wrote?.said) return void log.debug("an agent's words that were only said: routed to nobody", { chat_id: envelope.chatId, from: wrote.agentId });
     // An agent open to everyone, or with `ask_agent` off, asks and tags nobody (`tagsNobody`): its words are no other
