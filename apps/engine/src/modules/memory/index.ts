@@ -315,7 +315,7 @@ export function createMemory(deps: MemoryDeps) {
       // the index's: what other chats said since their last cut, which the index does not hold yet.
       if (!asked.query.trim()) return [...liveListed(live(speaker), asked, timeZone()), ...hits].slice(0, Math.min(SEARCH_MOST, Math.max(1, Math.floor(asked.limit ?? SEARCH_MOST))));
       // Every word said, in the archive, with the lines it is in (`archive-search.ts`).
-      const archived = searchArchive({ ...liveDeps(), now: now() }, { audience: situate(speaker).audience, ...asked });
+      const archived = searchArchive({ ...liveDeps(), now: now() }, { audience: situate(speaker).audience, live: live(speaker), ...asked });
       return withArchive(hits, archived, asked.limit ?? SEARCH_LIMIT);
     },
 
