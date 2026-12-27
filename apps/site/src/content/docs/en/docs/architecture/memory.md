@@ -461,6 +461,6 @@ is replaced as its conversation or fact is embedded again, so a model that can't
 switch back from, leaves search by meaning as it was.
 
 Nouride can also serve memory to other tools as an MCP server: search and read as a person, and save
-a conversation from elsewhere to be filed tonight. See **Integrations** in the dashboard.
+a conversation from elsewhere to be filed tonight. See **Connected apps** in the dashboard, under Settings.
 
-![Integrations: Nouride's MCP server, and one key per app](/media/dashboard-integrations.png)
+![Connected apps: the apps that are let in, and what one of them may do](/media/dashboard-connected-apps.png)

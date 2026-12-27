@@ -25,7 +25,6 @@ export const PAGE_ASKS = {
   people: { task: "to add someone", message: "Add someone to People, or update them: their name is …, and they reach us on …" },
   groups: { task: "about a group", message: "In the group …, I'd like my agents to …" },
   models: { task: "to add a model", message: "Add a model for my agents from … Ask me for the key when you need it." },
-  integrations: { task: "to connect a chat app", message: "Connect my agents to … (Telegram, Discord or WhatsApp). Walk me through what you need." },
   webSearch: { task: "to set up web search", message: "Set up web search for my agents. Tell me which one you suggest and what you need from me." },
   secrets: { task: "to save a key", message: "I want to save a key for … Ask me for it when you are ready." },
   access: { task: "about who may talk to my agents", message: "Let … talk to my agents on … Or tell me who is waiting to." },

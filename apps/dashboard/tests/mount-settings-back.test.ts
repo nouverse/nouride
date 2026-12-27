@@ -10,7 +10,8 @@ import { fromSettings } from "@/commons/components/layout/SettingsBack";
 
 useMountHarness();
 
-const back = (host: HTMLElement) => [...host.querySelectorAll('main a[href="/dashboard/settings"]')].filter((a) => a.textContent?.trim() === "Settings").length;
+const backs = (host: HTMLElement) => [...host.querySelectorAll('main a[href="/dashboard/settings"]')].filter((a) => a.textContent?.trim() === "Settings");
+const back = (host: HTMLElement) => backs(host).length;
 
 test("over Settings' pages, and only those", async () => {
   const seen: Record<string, number> = {};
@@ -23,6 +24,21 @@ test("over Settings' pages, and only those", async () => {
   // Signed in as an admin, as the harness is: Logs and Update are tabs of System for them, in the menu, so no way back
   // over either.
   expect(seen).toEqual({ "/models": 1, "/logs": 0, "/account": 1, "/update": 0, "/agents": 0, "/work": 0, "/settings": 0 });
+});
+
+test("is as tall as a finger needs, there and on a page opened from one of them", async () => {
+  const classes: string[][] = [];
+  await renderPage("/connected-apps", async (host) => {
+    await eventually(() => back(host) > 0, 3_000, "the way back to Settings");
+    classes.push([...backs(host)[0]!.classList]);
+  });
+  await renderPage("/connected-apps/new", async (host) => {
+    const up = () => host.querySelector('main a[href="/dashboard/connected-apps"]');
+    await eventually(() => up() !== null, 3_000, "the way back to the list");
+    classes.push([...up()!.classList]);
+  });
+  // `btn-sm` is 32px at any width.
+  expect(classes.map((one) => one.includes("by-finger:min-h-11"))).toEqual([true, true]);
 });
 
 test("over Logs for someone who is not an admin, the page that holds the window: it is one of Settings' pages for them", async () => {

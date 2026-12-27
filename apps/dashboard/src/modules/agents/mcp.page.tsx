@@ -39,7 +39,7 @@ export default function AgentMcpPage({ agentId }: { agentId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-base-content/65 max-w-xl text-sm leading-relaxed">
           The connectors this agent uses: tools from other services, like GitHub or Notion. Switch one on here. They are
-          added, with their shared key and login, in Configure → Connectors. For other apps using Nouride, see Integrations.
+          added, with their shared key and login, in Configure → Connectors. For other apps using Nouride, see Connected apps.
         </p>
         <Link to="/mcp" className="btn btn-ghost btn-sm rounded-xl gap-1.5 border border-base-content/15">
           Manage connectors <ArrowUpRight size={14} aria-hidden="true" />

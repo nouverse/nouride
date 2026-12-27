@@ -131,7 +131,7 @@ export const SETTINGS: { group: string; items: NavItem[] }[] = [
   {
     group: "Reaching out",
     items: [
-      { to: "/integrations", label: "Integrations", icon: Blocks, adminOnly: true, about: "Other apps that use this box's agents." },
+      { to: "/connected-apps", label: "Connected apps", icon: Blocks, adminOnly: true, about: "Other AI apps that may use your agents and what they remember." },
       { to: "/web-search", label: "Web Search", icon: Search, adminOnly: true, about: "Which search service the agents look things up with." },
     ],
   },

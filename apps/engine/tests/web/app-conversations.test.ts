@@ -65,7 +65,7 @@ async function house() {
     const answer = await app.request(path, init);
     return { status: answer.status, body: (await answer.json()) as T };
   };
-  const { id } = mcpTokens.create({ person: "rina", agents: ["nouva"], scopes: ["agents"], label: "zed", name: "Zed", now: 1, expiresAt: null }).token;
+  const { id } = mcpTokens.create({ person: "rina", agents: ["nouva"], scopes: ["agents"], label: "zed", name: "Zed", now: 1, lastsDays: null }).token;
   /** What the app asked for whoever is written so, its turn finished or still running. */
   const asked = (senderId: string, prompt: string, over = true) => {
     const where = { agentId: "nouva", gatewayId: APP_GATEWAY_ID, chatId: newAppChat(id) };

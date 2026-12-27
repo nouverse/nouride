@@ -71,7 +71,7 @@ Settings
     Secrets         the credentials, what each is for, the backup password,   (admin)
                     and the sites your agents are signed in to
   Reaching out
-    Integrations    other AI apps reaching memory, one key per app            (admin)
+    Connected apps  other AI apps that use your agents, a key for each        (admin)
     Web Search      where agents search: free sources, Brave, Exa, SearXNG, own (admin)
   People and sign-in
     Access          who may talk to the agents: Pending · Approved · Denied · Blocked · History

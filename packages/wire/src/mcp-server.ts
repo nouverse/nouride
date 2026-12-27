@@ -19,6 +19,9 @@ export interface McpTokenView {
   name: string | null;
   createdAt: number;
   lastUsedAt: number | null;
-  /** When it stops working — null never does, absent from a daemon before 0.7.9. */
-  expiresAt?: number | null;
+  /** When it stops working, and how many days it was given: both null for one that never does. */
+  expiresAt: number | null;
+  lastsDays: number | null;
+  /** It was given a new key that no call has carried yet. The key before it works until one does. */
+  renewing: boolean;
 }

@@ -22,8 +22,11 @@ export interface McpToken {
   name: string | null;
   createdAt: number;
   lastUsedAt: number | null;
-  /** When it stops working; null for one that never does — every token made before 0.7.9 among them. */
+  /** When it stops working, and how many days it was given; both null for one that never does. */
   expiresAt: number | null;
+  lastsDays: number | null;
+  /** It was given a new key that no call has carried yet: until one does, the key before it still works. */
+  renewing: boolean;
 }
 
 interface Row {
@@ -37,6 +40,8 @@ interface Row {
   created_at: number;
   last_used_at: number | null;
   expires_at: number | null;
+  lasts_days: number | null;
+  next_hash: string | null;
 }
 
 const toToken = (row: Row): McpToken => ({
@@ -50,32 +55,39 @@ const toToken = (row: Row): McpToken => ({
   createdAt: row.created_at,
   lastUsedAt: row.last_used_at,
   expiresAt: row.expires_at,
+  lastsDays: row.lasts_days,
+  renewing: row.next_hash !== null,
 });
 
-const COLUMNS = "id, person, agents, scopes, label, app, name, created_at, last_used_at, expires_at";
+const COLUMNS = "id, person, agents, scopes, label, app, name, created_at, last_used_at, expires_at, lasts_days, next_hash";
 
-/** A connection as it is made. With no `name`, it takes the one its app gives at its first call. */
-export interface NewToken {
+const DAY_MS = 24 * 60 * 60 * 1000;
+const endOf = (from: number, days: number | null): number | null => (days === null ? null : from + days * DAY_MS);
+const newValue = (): string => `nmcp_${randomBytes(32).toString("base64url")}`;
+
+/** Who a connection acts for and what it may do. `lastsDays` null is one that never ends, which somebody has to ask for. */
+export interface Access {
   person: string;
   agents: readonly string[];
   scopes: readonly Scope[];
+  lastsDays: number | null;
+}
+
+/** A connection as it is made. With no `name`, it takes the one its app gives at its first call. */
+export interface NewToken extends Access {
   label: string;
   app?: string | null;
   name?: string | null;
   now: number;
-  expiresAt: number | null;
 }
 
 export class McpTokenStore {
   constructor(private readonly db: SqliteDb) {}
 
-  /**
-   * A new token; `value` is the only time it exists outside the client that holds it. `expiresAt` null is one that
-   * never expires, which is the caller's to choose deliberately (`--ttl 0`).
-   */
+  /** A new token; `value` is the only time it exists outside the client that holds it. */
   create(input: NewToken): { token: McpToken; value: string } {
     const id = randomBytes(6).toString("hex");
-    const value = `nmcp_${randomBytes(32).toString("base64url")}`;
+    const value = newValue();
     const row: Row = {
       id,
       person: input.person,
@@ -86,12 +98,45 @@ export class McpTokenStore {
       name: input.name ?? null,
       created_at: input.now,
       last_used_at: null,
-      expires_at: input.expiresAt,
+      expires_at: endOf(input.now, input.lastsDays),
+      lasts_days: input.lastsDays,
+      next_hash: null,
     };
     this.db
-      .prepare("INSERT INTO mcp_tokens (id, token_hash, person, agents, scopes, label, app, name, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, sha256Text(value), row.person, row.agents, row.scopes, row.label, row.app, row.name, row.created_at, row.expires_at);
+      .prepare("INSERT INTO mcp_tokens (id, token_hash, person, agents, scopes, label, app, name, created_at, expires_at, lasts_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, sha256Text(value), row.person, row.agents, row.scopes, row.label, row.app, row.name, row.created_at, row.expires_at, row.lasts_days);
     return { token: toToken(row), value };
+  }
+
+  /**
+   * Whose a connection is, what it may do and how long it lasts from now, changed where it stands: its app keeps its key,
+   * and its next call is held to what is said here. Null for one that is not there.
+   */
+  change(id: string, to: Partial<Access>, now: number): McpToken | null {
+    const was = this.live(id);
+    if (!was) return null;
+    const next = { ...was, ...to, ...(to.lastsDays === undefined ? {} : { expiresAt: endOf(now, to.lastsDays) }) };
+    this.db
+      .prepare("UPDATE mcp_tokens SET person = ?, agents = ?, scopes = ?, lasts_days = ?, expires_at = ? WHERE id = ?")
+      .run(next.person, next.agents.join(","), scopesToColumn(next.scopes), next.lastsDays, next.expiresAt, id);
+    return this.live(id);
+  }
+
+  /**
+   * A new key for a connection that is there, which then lasts as long again as it was given. The key its app holds goes
+   * on until the new one is first used, so to look at how an app is set up breaks nothing; one past its time is not
+   * brought back by it. Null for one that is not there.
+   */
+  renew(id: string, now: number): { token: McpToken; value: string } | null {
+    const was = this.live(id);
+    if (!was) return null;
+    const value = newValue();
+    const hash = sha256Text(value);
+    const ended = was.expiresAt !== null && was.expiresAt <= now;
+    this.db
+      .prepare("UPDATE mcp_tokens SET next_hash = ?, token_hash = COALESCE(?, token_hash), expires_at = ? WHERE id = ?")
+      .run(hash, ended ? hash : null, endOf(now, was.lastsDays), id);
+    return { token: this.live(id)!, value };
   }
 
   /** The name an app gave itself, for a connection that has none yet; one a person gave it is kept. */
@@ -106,18 +151,27 @@ export class McpTokenStore {
   }
 
   /**
-   * The live token this value is, marking it used; null for anything else — a revoked one, and since 0.7.9 one past
-   * its time. A token that never expired was a credential copied into an editor's settings that stayed good
-   * for as long as nobody remembered to revoke it.
+   * The live token this value is, marking it used; null for anything else — a revoked one, and one past its time. A token
+   * that never expired was a credential copied into an editor's settings that stayed good for as long as nobody
+   * remembered to revoke it.
    */
   use(value: string, now: number): McpToken | null {
     if (!value.startsWith("nmcp_")) return null;
+    const hash = sha256Text(value);
     const row = this.db
-      .prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE token_hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`)
-      .get(sha256Text(value), now);
+      .prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE (token_hash = ? OR next_hash = ?) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`)
+      .get(hash, hash, now);
     if (!row) return null;
-    this.db.prepare("UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?").run(now, row.id);
-    return toToken({ ...row, last_used_at: now });
+    // A key made again, at its first use: the one before it opens nothing from here on.
+    const waiting = row.next_hash === hash ? null : row.next_hash;
+    this.db.prepare("UPDATE mcp_tokens SET last_used_at = ?, token_hash = ?, next_hash = ? WHERE id = ?").run(now, hash, waiting, row.id);
+    return toToken({ ...row, last_used_at: now, next_hash: waiting });
+  }
+
+  /** One that was not taken back, past its time or not. */
+  private live(id: string): McpToken | null {
+    const row = this.db.prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE id = ? AND revoked_at IS NULL`).get(id);
+    return row ? toToken(row) : null;
   }
 
   list(): McpToken[] {

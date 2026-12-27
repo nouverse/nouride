@@ -1353,8 +1353,8 @@ nouride mcp-server token list                    # or: revoke <id>
 ```
 
 A token stops working after `--ttl` days, 90 when not given (since 0.7.10); `--ttl 0` is one that never
-expires, asked for by name. A token made before 0.7.10 has no end and keeps working — revoke it and make
-another to give it one. The list says when each expires, or that it has.
+expires, asked for by name. A token made before 0.7.10 has no end and keeps working. An end is given to it, or changed,
+on the dashboard: Connected apps, the app, Change access. The list says when each expires, or that it has.
 
 A token belongs to a person (their `[[people]] key`): it asks the agents it names for them, and memory is what they
 would see talking to those agents. Its scopes say what of those agents it reaches: `agents` (give them work and read

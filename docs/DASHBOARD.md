@@ -56,7 +56,7 @@ Models            Model providers: endpoint, wire format, credential · Coding C
 LLM Gateway       the in-process Nougate's console — only on an edition that carries it
 Secrets           the secret store — names and where each resolves from, never values
 
-Integrations      other tools using this install's memory and personas, over MCP
+Connected apps    other AI apps let in over MCP: whom each acts for, its agents, what it may do and for how long
 Web Search        which search service the agents reach
 
 My account        username, name, password
@@ -68,7 +68,7 @@ Documentation     a link out to the docs site
 
 The sidebar heads the blocks above Interact, Monitor, Configure (Agents to Secrets), Connect, Account and Learn. The
 Office has no page of its own since 0.8.38: it is the top of **Agents**, and its old address lands there.
-Models, LLM Gateway, Secrets, Integrations, Web Search, Users, My Box and License are an admin's, and absent
+Models, LLM Gateway, Secrets, Connected apps, Web Search, Users, My Box and License are an admin's, and absent
 from the sidebar for anyone else (§3). `/update` — which version this is, and taking a newer one — hangs off the
 version shown in the sidebar.
 

@@ -1,7 +1,8 @@
 /**
  * Migration 120 (`app` and `name` on `mcp_tokens`) on a database as the release before it left it (schema 119): every
  * key comes through as it was, still opens the door with the scopes it had, and is listed under the name it was made
- * with. A key made from then on without a name takes the one its app gives.
+ * with. A key made from then on without a name takes the one its app gives. And migration 121 (`next_hash` and
+ * `lasts_days`), on keys as 120 left them.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -52,10 +53,46 @@ describe("upgrading a database from before a key named the app it is for", () =>
       tokens.named("aaaaaaaaaaaa", "Something else", "something_else");
       expect(tokens.nameOf("aaaaaaaaaaaa")).toBe("claude_code");
 
-      const { token } = tokens.create({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "app", app: "other", now: 10_000, expiresAt: null });
+      const { token } = tokens.create({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "app", app: "other", now: 10_000, lastsDays: null });
       expect([token.app, token.name, tokens.nameOf(token.id)]).toEqual(["other", null, "New app"]);
       tokens.named(token.id, "Zed", "zed");
       expect(tokens.nameOf(token.id)).toBe("Zed");
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("upgrading a database from before a connection could be given a new key", () => {
+  test("knows how long each was given, and waits for no new key of any", async () => {
+    const dir = tempDir("app-key-again-upgrade");
+    dirs.push(dir);
+    const path = join(dir, "nouride.db");
+    const DAY = 86_400_000;
+
+    const old = await openAndMigrate(path, MIGRATIONS.filter((one) => one.version <= 120));
+    expect(old.userVersion()).toBe(120);
+    const insert = old.prepare("INSERT INTO mcp_tokens (id, token_hash, person, agents, scopes, label, name, created_at, expires_at) VALUES (?, ?, 'mira', 'nova', 'agents', 'zed', 'Zed', ?, ?)");
+    const made = 1_700_000_000_000;
+    insert.run("aaaaaaaaaaaa", sha256Text("nmcp_quarter"), made, made + 90 * DAY);
+    insert.run("bbbbbbbbbbbb", sha256Text("nmcp_always"), made + 1, null);
+    insert.run("cccccccccccc", sha256Text("nmcp_moment"), made + 2, made + 3);
+    old.close();
+
+    const db = await openAndMigrate(path);
+    try {
+      expect(MIGRATIONS.find((one) => one.version === 121)?.name).toBe("121_app_key_again.sql");
+      const tokens = new McpTokenStore(db);
+      expect(tokens.list().map((one) => [one.id, one.expiresAt, one.lastsDays, one.renewing])).toEqual([
+        ["aaaaaaaaaaaa", made + 90 * DAY, 90, false],
+        ["bbbbbbbbbbbb", null, null, false],
+        ["cccccccccccc", made + 3, 1, false],
+      ]);
+      const again = tokens.renew("aaaaaaaaaaaa", made + 89 * DAY)!;
+      expect(again.token).toMatchObject({ expiresAt: made + 179 * DAY, renewing: true });
+      expect(tokens.use("nmcp_quarter", made + 100 * DAY)?.id).toBe("aaaaaaaaaaaa");
+      expect(tokens.use(again.value, made + 100 * DAY)).toMatchObject({ id: "aaaaaaaaaaaa", renewing: false });
+      expect(tokens.use("nmcp_quarter", made + 100 * DAY)).toBeNull();
     } finally {
       db.close();
     }

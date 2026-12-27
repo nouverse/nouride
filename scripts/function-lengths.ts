@@ -24,7 +24,6 @@ export const LONG_FUNCTIONS: Record<string, Record<string, Budget>> = {
   "apps/dashboard/src/commons/hooks/use-conversation.ts": { useConversation: { lines: 290, why: "one conversation as the daemon sees it: the live feed's loops, its turns, whether they were read since it was opened, its sends (page, pick, chat, outcome), an ended turn held, stops, shared refs" } },
   "apps/dashboard/src/modules/access/pending.tab.tsx": { PendingTab: { lines: 158, why: COMPONENT("who is waiting to be let in, and the answers to one") } },
   "apps/dashboard/src/modules/agents/components/NewAgentForm.tsx": { NewAgentForm: { lines: 196, why: COMPONENT("the form that creates an agent, its project folder among its fields") } },
-  "apps/dashboard/src/modules/integrations/index.page.tsx": { Tokens: { lines: 176, why: COMPONENT("the tokens other tools reach Nouride's MCP server with") } },
   "apps/dashboard/src/modules/memories/document-editor.tsx": { DocumentEditor: { lines: 185, why: COMPONENT("one knowledge document, read and edited") } },
   "apps/dashboard/src/modules/memories/graph/graph.page.tsx": { MemoryGraphPage: { lines: 168, why: COMPONENT("the memory graph page") } },
   "apps/dashboard/src/modules/memories/knowledge/collection-form.tsx": { CollectionForm: { lines: 162, why: COMPONENT("the form for a knowledge collection") } },

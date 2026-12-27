@@ -327,7 +327,7 @@ describe("what an app is refused before its message goes anywhere", () => {
     for (const tool of ["conversation_read", "agent_ask"]) {
       expect((await b.rpc(zed.value, "tools/call", { name: tool, arguments: { conversation: data.conversation, agent: "nova", message: "Hi" } })).status).toBe(401);
     }
-    const old = b.connect({ expiresAt: Date.now() - 1 });
+    const old = b.connect({ now: Date.now() - 2 * 86_400_000, lastsDays: 1 });
     expect((await b.rpc(old.value, "tools/list")).status).toBe(401);
   });
 

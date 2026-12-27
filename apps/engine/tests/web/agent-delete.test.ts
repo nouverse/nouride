@@ -417,11 +417,11 @@ describe("deleting an agent", () => {
   test("a token another tool reaches Nouride with keeps its other agents and loses this one", async () => {
     const i = await install();
     const tokens = new McpTokenStore(i.bench.db);
-    const both = tokens.create({ person: "gading", agents: ["nouva", "rex", "milo"], scopes: ["memory"], label: "zed", now: NOW, expiresAt: null }).token;
-    const alone = tokens.create({ person: "gading", agents: ["rex"], scopes: ["memory"], label: "cursor", now: NOW, expiresAt: null }).token;
+    const both = tokens.create({ person: "gading", agents: ["nouva", "rex", "milo"], scopes: ["memory"], label: "zed", now: NOW, lastsDays: null }).token;
+    const alone = tokens.create({ person: "gading", agents: ["rex"], scopes: ["memory"], label: "cursor", now: NOW, lastsDays: null }).token;
     // An agent whose id starts the same is not this one.
-    const near = tokens.create({ person: "gading", agents: ["rex2", "trex"], scopes: ["memory"], label: "other", now: NOW, expiresAt: null }).token;
-    const mixed = tokens.create({ person: "gading", agents: ["rex2", "rex"], scopes: ["memory"], label: "both rexes", now: NOW, expiresAt: null }).token;
+    const near = tokens.create({ person: "gading", agents: ["rex2", "trex"], scopes: ["memory"], label: "other", now: NOW, lastsDays: null }).token;
+    const mixed = tokens.create({ person: "gading", agents: ["rex2", "rex"], scopes: ["memory"], label: "both rexes", now: NOW, lastsDays: null }).token;
     expect((await i.call("/agents/rex/delete", { body: { confirm: "rex" } })).status).toBe(200);
     const agentsOf = (id: string) => i.bench.db.prepare<{ agents: string }>("SELECT agents FROM mcp_tokens WHERE id = ?").get(id)!.agents;
     expect(agentsOf(both.id)).toBe("nouva,milo");

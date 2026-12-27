@@ -175,7 +175,7 @@ export async function appBench(options: BenchOptions & { knownSecrets?: Record<s
     apps,
     reach,
     connect: (given = {}) => {
-      const { token, value } = tokens.create({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "zed", name: "Zed", now: Date.now(), expiresAt: null, ...given });
+      const { token, value } = tokens.create({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "zed", name: "Zed", now: Date.now(), lastsDays: null, ...given });
       return { id: token.id, value };
     },
     rpc,

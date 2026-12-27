@@ -311,30 +311,8 @@ describe("Web Search", () => {
   });
 });
 
-/**
- * Integrations: Nouride used from other tools. Its own page, so what the MCP server offers is not
- * read as part of memory, and a name that says the direction, so it is not read as an agent's own
- * MCP servers either.
- */
-describe("Integrations", () => {
-  test("the server's switch and address, tokens with their scopes, a token form with scopes, and the client snippets", async () => {
-    const html = await renderPage("/integrations");
-    expect(errors.filter((line) => /Error|error boundary|Cannot read/.test(line))).toEqual([]);
-    expect(html).toContain("Let other apps connect");
-    expect(html).toContain("/mcp");
-    expect(html).toContain("zed");
-    expect(html).toContain(">memory<");
-    expect(html).toContain(">personas<");
-    expect(html).toContain("Read who the agents are");
-    expect(html).toContain("Save conversations");
-    expect(html).toContain("memory_save_conversation");
-    // The first client's snippet, with this origin's endpoint and a placeholder until a token is made.
-    expect(html).toContain("claude mcp add --transport http nouride");
-    expect(html).toContain("Bearer &lt;token&gt;");
-    expect(html).toContain("search my Nouride memory (the memory tool)");
-    expect(html).toContain("Add to AGENTS.md");
-  });
-
+/** An outside service an agent here uses, and an outside app that uses the agents here, are two pages that name each other's way. */
+describe("an agent's connectors and connected apps", () => {
   test("an agent's own connectors are its Connectors tab, and point the other way", async () => {
     answer({
       "/status": {
@@ -347,7 +325,7 @@ describe("Integrations", () => {
     });
     const html = await renderPage("/agents/nouva/mcp");
     expect(html).toContain("Manage connectors");
-    expect(html).toContain("For other apps using Nouride, see Integrations.");
+    expect(html).toContain("For other apps using Nouride, see Connected apps.");
   });
 });
 

@@ -72,7 +72,7 @@ Settings
     Secrets         kredensial, untuk apa masing-masing, password backup,     (admin)
                     dan situs tempat agent kamu sudah sign in
   Reaching out
-    Integrations    aplikasi AI lain yang menjangkau memori, satu key per aplikasi (admin)
+    Connected apps  aplikasi AI lain yang memakai agent kamu, satu key per aplikasi (admin)
     Web Search      tempat agent mencari: sumber gratis, Brave, Exa, SearXNG, sendiri (admin)
   People and sign-in
     Access          siapa yang boleh bicara dengan agent: Pending · Approved · Denied · Blocked · History

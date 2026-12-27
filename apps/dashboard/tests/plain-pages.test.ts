@@ -44,9 +44,10 @@ const DATA: Record<string, string> = {
   "Write report.md": "a step of a mission's plan, as its agent wrote it",
   "test -s report.md": "a check the person who started the mission wrote",
   "plan.md": "a file an agent made in its own folder, by the name the agent gave it",
+  "anything with MCP": "the word to look for in an app of the person's own, which says that it can be connected",
 };
 
-/** An address a person copies, like Integrations' `http://localhost/mcp`: a value, not wording. */
+/** An address a person copies, like a connected app's `http://localhost/mcp`: a value, not wording. */
 const ADDRESS = /^https?:\/\/\S+$/;
 
 const offending = (text: string) =>
@@ -82,7 +83,11 @@ const PAGES: [name: string, path: string][] = [
   ["automations", "/automations"],
   ["an automation, its run", "/automations/cron_1"],
   ["a new automation", "/automations/new"],
-  ["integrations", "/integrations"],
+  ["connected apps", "/connected-apps"],
+  ["connected apps, which one", "/connected-apps/new"],
+  ["connected apps, what a new one may do", "/connected-apps/new?app=zed"],
+  ["a connected app", "/connected-apps/tok_1"],
+  ["a connected app, its set-up", "/connected-apps/tok_1?step=setup"],
   ["connectors", "/mcp"],
   ["web search", "/web-search"],
   ["access", "/access"],

@@ -482,6 +482,6 @@ makna seperti semula.
 
 Nouride juga bisa menyajikan memori ke tool lain sebagai server MCP: mencari dan membaca sebagai
 seseorang, dan menyimpan percakapan dari tempat lain untuk diarsipkan malam ini. Lihat
-**Integrations** di dashboard.
+**Connected apps** di dashboard, di bawah Settings.
 
-![Integrations: server MCP Nouride, dan satu key per aplikasi](/media/dashboard-integrations.png)
+![Connected apps: aplikasi yang diizinkan masuk, dan apa yang boleh dilakukan salah satunya](/media/dashboard-connected-apps.png)

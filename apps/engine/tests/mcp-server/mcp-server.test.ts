@@ -77,7 +77,7 @@ afterEach(async () => {
 
 /** What reads, and changes nothing. */
 const READS: readonly Scope[] = ["memory", "personas"];
-const make = (person: string, scopes: readonly Scope[] = READS, agents = ["nouva"]) => tokens.create({ person, agents, scopes, label: "zed", now: 1, expiresAt: null }).value;
+const make = (person: string, scopes: readonly Scope[] = READS, agents = ["nouva"]) => tokens.create({ person, agents, scopes, label: "zed", now: 1, lastsDays: null }).value;
 
 async function rpc(token: string, method: string, params: unknown = {}) {
   const response = await fetch(url, {
@@ -430,7 +430,7 @@ describe("making tokens", () => {
     expect(tokens.use(week.value, week.token.expiresAt! - 1)?.id).toBeDefined();
     expect(tokens.use(week.value, week.token.expiresAt!)).toBeNull();
     // Through the door itself: the server is reached with `now`, and an expired token is told it needs one.
-    const expired = tokens.create({ person: "gading", agents: ["nouva"], scopes: READS, label: "zed", now: 1, expiresAt: 2 }).value;
+    const expired = tokens.create({ person: "gading", agents: ["nouva"], scopes: READS, label: "zed", now: 1, lastsDays: 1 }).value;
     expect((await fetch(url, { method: "POST", headers: { authorization: `Bearer ${expired}` }, body: "{}" })).status).toBe(401);
   });
 

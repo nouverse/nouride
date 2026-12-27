@@ -38,7 +38,7 @@ function surfaceAsServed() {
   return createSurface({ memory, tools, agents: { get: (id) => agents.get(id) }, conversations: {} as AppConversations, mask: (value) => value });
 }
 
-const token = (scopes: Scope[]): McpToken => ({ id: "tok", person: "gading", agents: ["nouva", "nix"], scopes, label: "zed", app: null, name: "Zed", createdAt: 1, lastUsedAt: null, expiresAt: null });
+const token = (scopes: Scope[]): McpToken => ({ id: "tok", person: "gading", agents: ["nouva", "nix"], scopes, label: "zed", app: null, name: "Zed", createdAt: 1, lastUsedAt: null, expiresAt: null, lastsDays: null, renewing: false });
 
 /** What each set of scopes is offered: every scope alone, then all of them. */
 function served(): Record<string, unknown> {

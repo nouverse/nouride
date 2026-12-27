@@ -1,0 +1,184 @@
+/**
+ * A connection changed where it stands: what it may do, whose it is, how long it lasts, and a new key for it. Said on the
+ * real control routes, and held to on the app's next call to `/mcp` over real HTTP.
+ */
+
+import { afterEach, describe, expect, test } from "bun:test";
+import { Hono } from "hono";
+import type { McpTokenView } from "@nouride/wire";
+import type { NewToken } from "@/modules/mcp-server/tokens.store.ts";
+import type { Principal } from "@/modules/users/auth.ts";
+import { registerMcpServerRoutes } from "@/modules/web/control/routes/mcp-server.ts";
+import type { ControlApp, ControlDeps } from "@/modules/web/control/types.ts";
+import type { BenchOptions } from "../pipeline-bench.ts";
+import { type AppBench, appBench } from "./app-bench.ts";
+
+const DAY = 86_400_000;
+
+let b: AppBench | undefined;
+afterEach(async () => {
+  await b?.close();
+  b = undefined;
+});
+
+/** A daemon with one connection of Mira's to nova, and the routes the page of connected apps works through. */
+async function start(given: Partial<NewToken> = {}, turns: BenchOptions["turns"] = []) {
+  const bench = (b = await appBench({ turns }));
+  const key = bench.connect(given);
+  const routes = (role: "admin" | "operator") => {
+    const control: ControlApp = new Hono();
+    control.use("*", async (c, next) => {
+      c.set("principal", { kind: "user", actor: role === "admin" ? "mira" : "rio", role } as Principal);
+      await next();
+    });
+    registerMcpServerRoutes(control, { mcpTokens: bench.tokens, audit: bench.audit, registry: bench.bench.registry, ctx: { config: bench.bench.config } } as unknown as ControlDeps);
+    return async (method: string, path: string, body?: unknown) => {
+      const response = await control.request(`/mcp-server/tokens/${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }), headers: { "content-type": "application/json" } });
+      return { status: response.status, ...((await response.json()) as { token?: McpTokenView; value?: string; error?: string; plain?: string }) };
+    };
+  };
+  /** What the connection offers a key now, or the status it is turned away with. */
+  const offered = async (value: string) => {
+    const { status, result } = await bench.rpc(value, "tools/list");
+    return status === 200 ? (result!.tools as { name: string }[]).map((tool) => tool.name) : status;
+  };
+  const rows = (action: string) => {
+    bench.audit.flush();
+    return bench.bench.db.prepare<{ actor: string; details: string }>("SELECT actor, details FROM audit_log WHERE action = ? ORDER BY rowid").all(action);
+  };
+  return { ...bench, key, admin: routes("admin"), operator: routes("operator"), offered, rows, shown: () => bench.tokens.list()[0]! };
+}
+
+describe("what a connection may do, changed", () => {
+  test("its app keeps its key, and its next call is held to what is said now", async () => {
+    const a = await start({}, [{ text: "Hello." }]);
+    expect(await a.offered(a.key.value)).toContain("agent_ask");
+    const begun = (await a.call(a.key.value, "agent_ask", { agent: "nova", message: "Hi", wait_seconds: 20 })).data;
+    expect(begun).toMatchObject({ state: "done", reply: "Hello." });
+
+    // Another agent alone: the conversation with the one before is not there any more.
+    expect(await a.admin("PATCH", a.key.id, { agents: ["kelana", "kelana"] })).toMatchObject({ status: 200, token: { agents: ["kelana"], scopes: ["agents"], person: "mira" } });
+    expect((await a.call(a.key.value, "agents_list")).data.agents.map((one) => one.agent)).toEqual(["kelana"]);
+    expect(await a.call(a.key.value, "conversation_read", { conversation: begun.conversation })).toMatchObject({ isError: true });
+    // Memory alone: nothing it asks agents with is offered, and calling one by its name is refused.
+    expect(await a.admin("PATCH", a.key.id, { scopes: ["memory"] })).toMatchObject({ status: 200, token: { agents: ["kelana"], scopes: ["memory"] } });
+    expect(await a.offered(a.key.value)).not.toContain("agent_ask");
+    expect(await a.call(a.key.value, "agent_ask", { agent: "kelana", message: "Hi" })).toMatchObject({ isError: true });
+    expect(a.bench.requests).toHaveLength(1);
+
+    expect(a.rows("mcp_token_changed").map((row) => [row.actor, JSON.parse(row.details)])).toEqual([
+      ["mira", { id: a.key.id, person: "mira", agents: ["kelana"], scopes: ["agents"], label: "zed", expires_at: null }],
+      ["mira", { id: a.key.id, person: "mira", agents: ["kelana"], scopes: ["memory"], label: "zed", expires_at: null }],
+    ]);
+  });
+
+  test("made somebody else's, it reaches nothing that was said for the person before", async () => {
+    const a = await start({}, [{ text: "Hello, Mira." }]);
+    const { conversation } = (await a.call(a.key.value, "agent_ask", { agent: "nova", message: "Hi", wait_seconds: 20 })).data;
+    expect((await a.call(a.key.value, "conversations_list")).data.conversations).toHaveLength(1);
+    expect(await a.admin("PATCH", a.key.id, { person: "rio" })).toMatchObject({ status: 200, token: { person: "rio", agents: ["nova"] } });
+    expect((await a.call(a.key.value, "conversations_list")).data.conversations).toEqual([]);
+    for (const [tool, args] of [["conversation_read", {}], ["conversation_send", { message: "And then?" }], ["conversation_stop", {}]] as const) {
+      expect(await a.call(a.key.value, tool, { conversation, ...args })).toMatchObject({ isError: true, text: expect.stringContaining("There is no such conversation.") });
+    }
+  });
+
+  test("how long it lasts is counted from the change, and only where the change says it", async () => {
+    const a = await start({ now: Date.now() - 80 * DAY, lastsDays: 90 });
+    const ends = a.shown().expiresAt!;
+    expect((await a.admin("PATCH", a.key.id, { scopes: ["agents", "memory"] })).token).toMatchObject({ expiresAt: ends, lastsDays: 90 });
+    const year = (await a.admin("PATCH", a.key.id, { ttl_days: 365 })).token!;
+    expect(year.lastsDays).toBe(365);
+    expect(Math.abs(year.expiresAt! - (Date.now() + 365 * DAY))).toBeLessThan(60_000);
+    expect((await a.admin("PATCH", a.key.id, { ttl_days: 0 })).token).toMatchObject({ expiresAt: null, lastsDays: null, scopes: ["agents", "memory"] });
+  });
+
+  test("an admin's to say; a part that makes no sense changes nothing of the rest", async () => {
+    const a = await start();
+    const refused = async (body: unknown, as = a.admin) => {
+      const { status, error, plain } = await as("PATCH", a.key.id, body);
+      expect([typeof error, typeof plain]).toEqual(["string", "string"]);
+      return status;
+    };
+    expect(await refused({ scopes: ["memory"] }, a.operator)).toBe(403);
+    for (const body of [
+      {},
+      { person: "nobody", scopes: ["memory"] },
+      { agents: [], scopes: ["memory"] },
+      { agents: ["nova", "nobody"], scopes: ["memory"] },
+      { scopes: [] },
+      { scopes: ["everything"] },
+      { ttl_days: -1, scopes: ["memory"] },
+      { ttl_days: 3651, scopes: ["memory"] },
+      { ttl_days: null, scopes: ["memory"] },
+    ]) {
+      expect(await refused(body)).toBe(400);
+    }
+    expect(a.shown()).toMatchObject({ person: "mira", agents: ["nova"], scopes: ["agents"], lastsDays: null });
+    expect((await a.admin("PATCH", "ffffffffffff", { scopes: ["memory"] })).status).toBe(404);
+    a.tokens.revoke(a.key.id, Date.now());
+    expect((await a.admin("PATCH", a.key.id, { scopes: ["memory"] })).status).toBe(404);
+    expect(a.rows("mcp_token_changed")).toEqual([]);
+  });
+});
+
+describe("a new key for a connection", () => {
+  test("takes the old one's place at its first use, and not before", async () => {
+    const a = await start({ now: Date.now() - 80 * DAY, lastsDays: 90 });
+    const again = await a.admin("POST", `${a.key.id}/key`);
+    expect(again).toMatchObject({ status: 201, value: expect.stringMatching(/^nmcp_/), token: { id: a.key.id, agents: ["nova"], scopes: ["agents"], renewing: true, lastsDays: 90 } });
+    expect(again.value).not.toBe(a.key.value);
+    // As long again as it was given.
+    expect(Math.abs(again.token!.expiresAt! - (Date.now() + 90 * DAY))).toBeLessThan(60_000);
+
+    // An app that still holds the one before goes on, and the page still waits for the new one.
+    expect(await a.offered(a.key.value)).toContain("agent_ask");
+    expect(a.shown().renewing).toBe(true);
+    expect(await a.offered(again.value!)).toContain("agent_ask");
+    expect(a.shown()).toMatchObject({ id: a.key.id, renewing: false });
+    // The key it replaced opens nothing, now or later.
+    expect(await a.offered(a.key.value)).toBe(401);
+    expect(await a.offered(again.value!)).toContain("agent_ask");
+    expect(await a.offered(a.key.value)).toBe(401);
+
+    expect(a.rows("mcp_token_renewed").map((row) => row.actor)).toEqual(["mira"]);
+    // Neither key is written down anywhere: not in what the page is answered later, not in the log, not in the row.
+    const kept = JSON.stringify([a.tokens.list(), a.rows("mcp_token_renewed"), a.bench.db.prepare("SELECT * FROM mcp_tokens").all()]);
+    for (const value of [a.key.value, again.value!]) expect(kept).not.toContain(value.slice(5));
+  });
+
+  test("only the last one made counts", async () => {
+    const a = await start();
+    const first = (await a.admin("POST", `${a.key.id}/key`)).value!;
+    const second = (await a.admin("POST", `${a.key.id}/key`)).value!;
+    expect(await a.offered(first)).toBe(401);
+    expect(await a.offered(a.key.value)).toContain("agent_ask");
+    expect(await a.offered(second)).toContain("agent_ask");
+    expect([await a.offered(first), await a.offered(a.key.value)]).toEqual([401, 401]);
+    // One that never ends stays one.
+    expect(a.shown()).toMatchObject({ expiresAt: null, lastsDays: null });
+  });
+
+  test("a connection past its time works again with the new key alone: the one that ran out stays out", async () => {
+    const a = await start({ now: Date.now() - 10 * DAY, lastsDays: 7 });
+    expect(await a.offered(a.key.value)).toBe(401);
+    const again = await a.admin("POST", `${a.key.id}/key`);
+    expect(again.token!.expiresAt!).toBeGreaterThan(Date.now() + 6 * DAY);
+    expect(await a.offered(a.key.value)).toBe(401);
+    // Not called yet, whatever the key before did.
+    expect(a.shown().renewing).toBe(true);
+    expect(await a.offered(again.value!)).toContain("agent_ask");
+    expect(a.shown().renewing).toBe(false);
+    expect(await a.offered(a.key.value)).toBe(401);
+  });
+
+  test("a waiting one ends with its connection, and there is none for one that was taken back", async () => {
+    const a = await start();
+    const waiting = (await a.admin("POST", `${a.key.id}/key`)).value!;
+    expect((await a.admin("DELETE", a.key.id)).status).toBe(200);
+    expect([await a.offered(waiting), await a.offered(a.key.value)]).toEqual([401, 401]);
+    expect((await a.admin("POST", `${a.key.id}/key`)).status).toBe(404);
+    expect((await a.operator("POST", `${a.key.id}/key`)).status).toBe(403);
+    expect(await a.offered(waiting)).toBe(401);
+  });
+});
