@@ -29,6 +29,7 @@ import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { MayNot, Mission } from "@/modules/missions/types.ts";
 import { idsOf, personIdMatches, senderIsAdmin } from "@/modules/people/match.ts";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
+import type { UsersPort } from "@/modules/users/users.store.ts";
 import type { ControlDeps } from "./types.ts";
 
 /** Who is asking, as far as reading conversations goes. */
@@ -298,7 +299,7 @@ export function actorOf(principal: Principal, people: readonly Person[]): Actor 
  * host's operator, as its token is there. A name a caller of the API gives is no account, and acts on nothing. On a chat
  * app it is whoever People says writes from that id, or the id alone; an admin is one by the account People links to it.
  */
-export function actorInChat(deps: Pick<ControlDeps, "users" | "ctx">, who: { gatewayId: string; senderId: string }): Actor {
+export function actorInChat(deps: { users?: Pick<UsersPort, "byId" | "comesIn"> | undefined; ctx: { config: { people: Person[] } } }, who: { gatewayId: string; senderId: string }): Actor {
   const people = deps.ctx.config.people;
   if (who.gatewayId === LOCAL_GATEWAY_ID) {
     if (who.senderId === TERMINAL_SENDER) return { reader: { everyone: true, ids: [] }, acts: true };

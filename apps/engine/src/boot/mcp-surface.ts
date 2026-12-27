@@ -3,13 +3,15 @@
  * daemon: the pipeline does an app's work for it, as it does a person's.
  */
 
-import { APP_GATEWAY_ID, type GlobalConfig, type LoadedAgent, type Tool } from "@nouride/shared";
+import { APP_GATEWAY_ID, type GlobalConfig, type LoadedAgent, LOCAL_GATEWAY_ID, type Tool } from "@nouride/shared";
 import { egressValues, maskAll, type Values } from "@/commons/egress.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import type { AppGateway } from "@/modules/gateways/app.ts";
+import { appPerson } from "@/modules/mcp-server/app-person.ts";
 import { type AgentWork, AppConversations } from "@/modules/mcp-server/conversations.ts";
 import { createSurface, type McpSurface } from "@/modules/mcp-server/surface.ts";
+import type { McpToken } from "@/modules/mcp-server/tokens.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { inboxId, type InboxPort } from "@/modules/pipeline/inbox.store.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
@@ -19,6 +21,8 @@ import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { ApprovalReach } from "@/modules/tools/reachability.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
+import type { UsersPort } from "@/modules/users/users.store.ts";
+import { actorInChat } from "@/modules/web/control/whose.ts";
 
 /** Where an app's messages go in, and what the inbox says became of them: the turn machine's (`boot/turn-machine.ts`). */
 export interface AppDoor {
@@ -41,6 +45,8 @@ export function mcpSurface(deps: {
   chatEvents: ChatEventsPort;
   approvals: Pick<ApprovalGate, "pending">;
   reach: Pick<ApprovalReach, "notePoll">;
+  /** The dashboard's accounts, for what an app's person may do. */
+  users: Pick<UsersPort, "byId" | "comesIn"> | undefined;
 }): McpSurface {
   const { config, registry, pipeline, apps, chatEvents } = deps;
   const work: AgentWork = {
@@ -62,7 +68,14 @@ export function mcpSurface(deps: {
     background: (agentId, chatId) => pipeline.runningHere(agentId, APP_GATEWAY_ID, chatId).rows.length,
     watched: () => deps.reach.notePoll(),
   };
+  /** As they may on the dashboard, where they have an account there; somebody known by a chat alone acts in it as they are. */
+  const acts = (token: McpToken): boolean => {
+    const account = appPerson(config.people, token)?.id;
+    if (!account?.startsWith("web:")) return true;
+    return actorInChat({ users: deps.users, ctx: { config } }, { gatewayId: LOCAL_GATEWAY_ID, senderId: account.slice("web:".length) }).acts;
+  };
   return createSurface({
+    acts,
     memory: deps.memory,
     tools: deps.builtinTools,
     agents: registry,

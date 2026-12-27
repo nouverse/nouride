@@ -35,7 +35,7 @@ function surfaceAsServed() {
     earlierTurns: { between: () => [], timezone: "UTC" },
   });
   const agents = new Map(["nouva", "nix"].map((id) => [id, { config: { id }, dir: `/tmp/${id}`, persona: {} } as unknown as LoadedAgent]));
-  return createSurface({ memory, tools, agents: { get: (id) => agents.get(id) }, conversations: {} as AppConversations, mask: (value) => value });
+  return createSurface({ memory, tools, agents: { get: (id) => agents.get(id) }, conversations: {} as AppConversations, acts: () => true, mask: (value) => value });
 }
 
 const token = (scopes: Scope[]): McpToken => ({ id: "tok", person: "gading", agents: ["nouva", "nix"], scopes, label: "zed", app: null, name: "Zed", createdAt: 1, lastUsedAt: null, expiresAt: null, lastsDays: null, renewing: false });

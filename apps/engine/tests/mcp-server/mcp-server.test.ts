@@ -65,7 +65,7 @@ beforeEach(async () => {
   const app = (door = new Hono());
   // Asking an agent is `conversations.test.ts`'s, on a pipeline; here no token may.
   const conversations = {} as AppConversations;
-  mountMcp(app, { config: serverConfig, tokens, audit, version: "0.6.0", surface: createSurface({ memory: h.memory, tools, agents: { get: (id) => agents.get(id) }, conversations, mask: (value) => maskAll(value, { ROUTER_KEY: SECRET }) }) });
+  mountMcp(app, { config: serverConfig, tokens, audit, version: "0.6.0", surface: createSurface({ memory: h.memory, tools, agents: { get: (id) => agents.get(id) }, conversations, acts: () => true, mask: (value) => maskAll(value, { ROUTER_KEY: SECRET }) }) });
   server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request) });
   url = `http://127.0.0.1:${server.port}/mcp`;
 });

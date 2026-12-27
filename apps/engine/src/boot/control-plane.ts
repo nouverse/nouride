@@ -459,7 +459,7 @@ export async function startControlPlane(deps: {
         audit,
         tokens: mcpTokens,
         version: VERSION,
-        surface: mcpSurface({ ...deps, memory: deps.memory }),
+        surface: mcpSurface({ ...deps, memory: deps.memory, users }),
       });
       // An external agent's CLI, during its turn: the agent's own tools, not a client's (`web/mcp/agent.ts`).
       if (deps.externalAgents) mountAgentMcp(app, { lent: deps.externalAgents.lent, version: VERSION });

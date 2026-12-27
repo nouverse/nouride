@@ -1374,6 +1374,8 @@ A connection is a key (`Authorization: Bearer nmcp_…`), made on the dashboard'
 
 A key made without naming scopes has `agents` alone.
 
+**Never more than its person may.** An app acts by its person's dashboard account where they have one. While that account may only read, or is let in no more, only the tools that read are offered, and the rest are refused, whatever the scopes say.
+
 **Changed where it stands.** An admin changes whom a connection acts for, its agents, its scopes and its end (`PATCH /mcp-server/tokens/:id`, only what is named); the app keeps its key, and its next call is held to the change. A new key for the same connection (`POST /mcp-server/tokens/:id/key`) lasts as long again as the connection was given. The one before works until the new one is first used, so an app is never cut off by being set up again; where the connection's time is over, the ended key stays out from the start. Revoking ends both at once.
 
 **Asking an agent.** A message goes into the pipeline on a connection of its own, `web:app`, as any person's does: queued, steered, gated, journaled and metered like every turn. What is different is held there, not in the tools:

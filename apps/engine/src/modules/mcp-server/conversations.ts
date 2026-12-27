@@ -15,10 +15,10 @@ import { type AgentStatus, APP_GATEWAY_ID, type ApprovalRequest, contained, crea
 import { rateLimiter, retryAfterSeconds, type RateLimiter } from "@nouride/rate-limit";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import { appChats, type AppMessage, connectionOf, newAppChat } from "@/modules/gateways/app.ts";
-import { idsOf } from "@/modules/people/match.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnRecord, TurnsPort } from "@/modules/turns/turns.store.ts";
 import { appNameOf } from "./app-name.ts";
+import { type AppPerson, appPerson } from "./app-person.ts";
 import { type AppApproval, approvalAsked } from "./approval-asked.ts";
 import { LINE_ROWS, linesOf, PROGRAM_ROWS, type ProgramRow, rowsOf, type StepLine } from "./conversation-steps.ts";
 import { agentsOf, type AgentSource, type CallResult, refused } from "./tool-group.ts";
@@ -87,7 +87,6 @@ export interface ReadHow {
 }
 
 type At = { agentId: string; chatId: string };
-type Asker = { id: string; name: string; ids: string[] };
 
 const NOT_HERE = "There is no such conversation. conversations_list has the ones this app started.";
 const NOT_TAKEN = "The message did not reach the agent. Send it again.";
@@ -181,12 +180,8 @@ export class AppConversations {
     });
   }
 
-  /** The person the connection asks for, by an account of theirs: the dashboard's where they have one. */
-  private personOf(token: McpToken): Asker | null {
-    const person = this.from.people().find((one) => one.key === token.person);
-    const ids = person ? idsOf(person) : [];
-    const id = ids.find((one) => one.startsWith("web:")) ?? ids[0];
-    return person && id ? { id, name: person.name, ids } : null;
+  private personOf(token: McpToken): AppPerson | null {
+    return appPerson(this.from.people(), token);
   }
 
   /** One of the connection's agents, by its id or the name people call it by. */
@@ -206,7 +201,7 @@ export class AppConversations {
   }
 
   /** Why an agent would not take a message now, where it would not: said before it is sent, for nobody would answer it. */
-  private refusal(token: McpToken, person: Asker, agentId: string): string | null {
+  private refusal(token: McpToken, person: AppPerson, agentId: string): string | null {
     const name = this.from.agents.get(agentId)?.config.displayName || agentId;
     const { activity, unavailable } = this.from.work.status(agentId);
     if (unavailable) return `${name} cannot work now: ${unavailable}.`;

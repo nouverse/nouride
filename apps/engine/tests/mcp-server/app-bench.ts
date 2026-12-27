@@ -2,12 +2,13 @@
  * A connected app's side of a daemon: `/mcp` over real HTTP, on a pipeline wired as boot wires it (`pipelineBench`), with
  * the real approval gate, whose questions go to the person's own chat as `boot/turn-machine.ts` sends them there.
  *
- * Mira holds an account on the dashboard and a Telegram chat; Rio, a Telegram chat alone.
+ * Mira holds an operator's account on the dashboard and a Telegram chat; Rio, a Telegram chat alone.
  */
 
 import { Hono } from "hono";
 import { type HttpServer, serveHttp } from "@nouride/runtime";
 import { APP_GATEWAY_ID, type Tool } from "@nouride/shared";
+import type { UserRole } from "@nouride/wire";
 import { mcpSurface } from "@/boot/mcp-surface.ts";
 import { askedForApps } from "@/boot/person-chat.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
@@ -21,6 +22,7 @@ import { ownChatOf } from "@/modules/pipeline/known-rooms.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { ApprovalReach } from "@/modules/tools/reachability.ts";
+import type { UserRecord } from "@/modules/users/users.store.ts";
 import { mountMcp } from "@/modules/web/mcp/index.ts";
 import { FakeGateway } from "../helpers.ts";
 import { type Bench, type BenchOptions, pipelineBench } from "../pipeline-bench.ts";
@@ -69,6 +71,12 @@ export interface Answer {
   data: Sent;
 }
 
+/** An account of the dashboard: `out` is one it does not let in any more. */
+export interface Account {
+  role: UserRole;
+  out?: true;
+}
+
 export interface AppBench {
   bench: Bench;
   url: string;
@@ -81,6 +89,8 @@ export interface AppBench {
   apps: AppGateway;
   /** Whether somebody reads what is asked here (`ApprovalReach`). */
   reach: ApprovalReach;
+  /** The dashboard's accounts by id, Mira's among them: what their person may do there. */
+  accounts: Map<string, Account>;
   /** A connection of Mira's to nova, that may ask agents, unless said otherwise. */
   connect: (given?: Partial<NewToken>) => { id: string; value: string };
   rpc: (value: string, method: string, params?: unknown, init?: RequestInit) => Promise<{ status: number; result?: Record<string, unknown>; error?: { message: string } }>;
@@ -137,6 +147,7 @@ export async function appBench(options: BenchOptions & { knownSecrets?: Record<s
   bench.pipeline.attach();
 
   const reach = new ApprovalReach();
+  const accounts = new Map<string, Account>([[MIRA.slice("web:".length), { role: "operator" }]]);
   const surface = mcpSurface({
     config: bench.config,
     registry: bench.registry,
@@ -150,6 +161,10 @@ export async function appBench(options: BenchOptions & { knownSecrets?: Record<s
     chatEvents,
     approvals: gate,
     reach,
+    users: {
+      byId: (id) => (accounts.has(id) ? ({ id, username: id.replace("usr_", ""), role: accounts.get(id)!.role } as UserRecord) : null),
+      comesIn: ({ id }) => accounts.get(id)?.out !== true,
+    },
   });
   const app = new Hono();
   mountMcp(app, { config: bench.config, tokens, surface, audit, version: "test" });
@@ -175,6 +190,7 @@ export async function appBench(options: BenchOptions & { knownSecrets?: Record<s
     chat,
     apps,
     reach,
+    accounts,
     connect: (given = {}) => {
       const { token, value } = tokens.create({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "zed", name: "Zed", now: Date.now(), lastsDays: null, ...given });
       return { id: token.id, value };

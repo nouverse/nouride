@@ -368,6 +368,41 @@ describe("what an app is refused before its message goes anywhere", () => {
   });
 });
 
+describe("for a person whose own account may only read, or is let in no more", () => {
+  const WRITES = ["agent_ask", "conversation_send", "conversation_stop", "memory_save_conversation"];
+
+  test("an app does no more than they may there: what sends or changes is not offered, and is refused", async () => {
+    const b = await start({ turns: [{ text: "It is noon." }, { text: "Never said." }] });
+    const { value } = b.connect({ scopes: ["agents", "memory:write"] });
+    const offered = async () => ((await b.rpc(value, "tools/list")).result!.tools as { name: string }[]).map((tool) => tool.name);
+    const told = async () => (await b.rpc(value, "initialize", { protocolVersion: "2025-06-18" })).result!.instructions as string;
+    expect(await offered()).toEqual(expect.arrayContaining(WRITES));
+    const { data } = await b.call(value, "agent_ask", { agent: "nova", message: "What time is it?" });
+
+    for (const account of [{ role: "viewer" }, { role: "admin", out: true }, null] as const) {
+      if (account) b.accounts.set("usr_mira", account);
+      else b.accounts.clear();
+      expect(await offered()).toEqual(["agents_list", "conversation_read", "conversations_list"]);
+      expect(await told()).toContain("may only read here");
+      for (const tool of WRITES) {
+        expect(await b.call(value, tool, { agent: "nova", message: "Hi", conversation: data.conversation, turns: [] })).toMatchObject({ isError: true, text: expect.stringContaining("may only read here, so nothing is sent or changed for them") });
+      }
+      // What it had started is still theirs to read.
+      expect((await b.call(value, "conversation_read", { conversation: data.conversation })).data.reply).toBe("It is noon.");
+    }
+    expect(b.bench.requests).toHaveLength(1);
+    b.accounts.set("usr_mira", { role: "operator" });
+    expect(await offered()).toEqual(expect.arrayContaining(WRITES));
+    expect(await told()).not.toContain("may only read here");
+  });
+
+  test("somebody known by a chat alone has no such account, and their app asks as they do", async () => {
+    const b = await start({ turns: [{ text: "Hello, Rio." }] });
+    b.accounts.clear();
+    expect((await b.call(b.connect({ person: "rio" }).value, "agent_ask", { agent: "nova", message: "Hi" })).data).toMatchObject({ state: "done", reply: "Hello, Rio." });
+  });
+});
+
 describe("what is kept of it", () => {
   test("every call under the connection that made it, a refused one too, and never what was in it", async () => {
     const b = await start({ turns: [{ text: "Hello." }] });
