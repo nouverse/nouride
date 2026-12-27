@@ -50,9 +50,10 @@ const fromAgent = (row: ChatRow) =>
 
 /**
  * `onOpened`: what this browser had last seen of the conversation just opened, said once as it opens and before it is
- * marked read, so the conversation can draw where its unread part begins (`unread-line.ts`).
+ * marked read, so the conversation can draw where its unread part begins (`unread-line.ts`); and which row that is, for
+ * it to mark what is read there (`use-stream-marks.ts`).
  */
-export function ChatList({ data, open: opened, className, onOpened }: { data: ChatListData; open: OpenNow; className?: string; onOpened?: (lastSeen: number) => void }) {
+export function ChatList({ data, open: opened, className, onOpened }: { data: ChatListData; open: OpenNow; className?: string; onOpened?: (lastSeen: number, row: string) => void }) {
   const [tab, setTab] = useState<"chats" | "groups">(opened.group ? "groups" : "chats");
   // An admin reads their own by default; everyone's, one person's or nobody known's when they pick it beside the search.
   const { whose, setWhose, canPick } = useWhose("chat");
@@ -81,20 +82,22 @@ export function ChatList({ data, open: opened, className, onOpened }: { data: Ch
   const { markSeen, lastSeen } = seen;
   const openKey = openRow?.key ?? (openGroup ? `group:${groupKey(openGroup)}` : undefined);
   const openAt = openRow?.at ?? openGroup?.at;
+  const openId = opened.sessionId ?? opened.roomChatId ?? opened.group;
   const told = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (openTopic) markSeen(`room:${openTopic.chatId}`, openTopic.at);
   }, [openTopic?.chatId, openTopic?.at, markSeen]);
   useEffect(() => {
-    // Said before it is marked, once for each conversation opened: a reply that comes while it is open is read there.
-    const before = openKey && told.current !== openKey ? lastSeen(openKey) : undefined;
+    // Said before it is marked, once for each conversation opened: a reply that comes while it is open is read there. A
+    // new chat with the same agent is another conversation in the same row.
+    const before = openKey && told.current !== `${openKey} ${openId}` ? lastSeen(openKey) : undefined;
     if (openKey && before !== undefined) {
-      told.current = openKey;
+      told.current = `${openKey} ${openId}`;
       // The row is the room's, and what was last seen of it says nothing of its topic.
-      if (!openTopic) onOpened?.(before);
+      if (!openTopic) onOpened?.(before, openKey);
     }
     if (openKey && openAt) markSeen(openKey, openAt);
-  }, [openKey, openAt, openTopic, markSeen, lastSeen, onOpened]);
+  }, [openKey, openId, openAt, openTopic, markSeen, lastSeen, onOpened]);
 
   const latestGroup = groups.reduce((latest, group) => Math.max(latest, group.at), 0);
   const { lookedAtGroups } = seen;

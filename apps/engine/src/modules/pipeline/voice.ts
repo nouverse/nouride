@@ -19,6 +19,16 @@ const log = createLogger("pipeline.voice");
 /** The pattern the router uses (`router/index.ts`) — duplicated here to keep the module self-contained. */
 const AT_MENTION = /@([\p{L}\p{N}_-]+)/gu;
 
+/** What a reply carries beside its words, and what is told of where it went (`Voice.reply`). */
+interface Delivery {
+  onDelivered?: () => void;
+  onSent?: (gatewayId: string, ids: readonly string[]) => void;
+  buttons?: MessageButton[];
+  links?: MessageLink[];
+  said?: boolean;
+  quotes?: boolean;
+}
+
 export class Voice {
   /**
    * Which agent wrote which message.
@@ -235,6 +245,27 @@ export class Voice {
   }
 
   /**
+   * Post a line of the daemon's own through a bot: a step of an agent's work, a question about an approval, a notice.
+   * The platform hands our other bots a copy as it does that agent's words, and a tag in a command it quoted woke the
+   * agent it names. Known as only said from before it leaves (`OutboundRegistry.sending`), and on record as that.
+   * `agentId`: whose line it is, so a person's reply to it is that agent's.
+   */
+  async postLine(gateway: Gateway, chatId: string, send: () => Promise<string[]>, agentId?: string): Promise<string[]> {
+    const { platform } = gateway;
+    // As its copy will be read: by the account that sent it. Where that is no agent's own bot, our others ignore it.
+    const bot = gateway.selfId === undefined ? undefined : this.agentForSender(platform, gateway.selfId);
+    if (bot === undefined && agentId === undefined) return await send();
+    const sent = bot === undefined ? undefined : this.outbound.sending(platform, chatId, bot, true, Date.now());
+    try {
+      const ids = await send();
+      for (const messageId of ids) this.outbound.record({ platform, chatId, messageId, agentId, said: true });
+      return ids;
+    } finally {
+      sent?.();
+    }
+  }
+
+  /**
    * Send a reply, and say whether it landed — `true` when the platform took it now. A reply buffered for a
    * connection that is down lands later, and `onDelivered` is called then (`turn_records.delivered_at`). `onSent` is
    * told the connection it went out on and the platform's ids, for a caller that rewrites it later (`steer-accept.ts`).
@@ -242,13 +273,23 @@ export class Voice {
    * `said`: the agent's words put in the room and nothing more (an asked agent's answer, `peer-shown.ts`). It goes out
    * in that agent's own voice or not at all, never under another agent's bot; a tag in it hands nothing on; and the
    * copies the platform gives our other bots are known for what they are (`OutboundRegistry.isSaid`).
+   *
+   * `quotes`: the daemon's account of the agent's work, in the agent's voice (`turn-endings.ts`). A tag in what it
+   * quotes hands nothing on either.
    */
-  async reply(
-    envelope: MessageEnvelope,
-    text: string,
-    fromAgent?: string,
-    delivery?: { onDelivered?: () => void; onSent?: (gatewayId: string, ids: readonly string[]) => void; buttons?: MessageButton[]; links?: MessageLink[]; said?: boolean },
-  ): Promise<boolean> {
+  async reply(envelope: MessageEnvelope, text: string, fromAgent?: string, delivery?: Delivery): Promise<boolean> {
+    // Marked before it leaves: a platform can hand the others their copy before it has told us the message's id. The
+    // daemon's own lines are by `postLine`.
+    const words = fromAgent !== undefined && delivery?.quotes !== true;
+    const sent = words ? this.outbound.sending(envelope.gateway, envelope.chatId, fromAgent, delivery?.said === true, Date.now()) : undefined;
+    try {
+      return await this.sendReply(envelope, text, fromAgent, delivery);
+    } finally {
+      sent?.();
+    }
+  }
+
+  private async sendReply(envelope: MessageEnvelope, text: string, fromAgent: string | undefined, delivery: Delivery | undefined): Promise<boolean> {
     const cronJob = cronJobOfChat(envelope.chatId);
     if (cronJob !== null) return await this.replyFromCronSession(cronJob, envelope, text, fromAgent, delivery);
     if (!this.deps.gateways.get(envelope.gatewayId)) {
@@ -263,7 +304,7 @@ export class Voice {
       gateway: this.deps.gateways.get(envelope.gatewayId)!,
     };
 
-    const send = (via: { id: string; gateway: Gateway }) =>
+    const post = (via: { id: string; gateway: Gateway }) =>
       via.gateway.send({
         gatewayId: via.id,
         chatId: envelope.chatId,
@@ -287,18 +328,18 @@ export class Voice {
         // An edit quotes the message it changes, which is what the person sees (`quotedId`).
         ...(envelope.chatType === "dm" || isSystemEvent(envelope) ? {} : { replyTo: quotedId(envelope) }),
       });
+    // The daemon's own: a notice, nobody's words whoever's bot carries it, or its account of an agent's work.
+    const line = fromAgent === undefined || delivery?.quotes === true;
+    const send = (via: { id: string; gateway: Gateway }) => (line ? this.postLine(via.gateway, envelope.chatId, () => post(via), fromAgent) : post(via));
 
     const said = fromAgent !== undefined && delivery?.said === true;
     let ids: string[];
     let via = voice;
-    // Marked before it leaves: a platform can hand the others their copy before it has told us the message's id.
-    if (said) this.outbound.beginSaying(envelope.gateway, envelope.chatId, fromAgent, Date.now());
     try {
       ids = await send(voice);
     } catch (err) {
       if (said) {
         // In its own voice or not at all: under the bot of the agent that asked, it would be that agent's words.
-        this.outbound.endSaying(envelope.gateway, envelope.chatId, fromAgent);
         log.info("an agent's words could not be said in the room through its own connection", { agent_id: fromAgent, gateway: voice.id, error: String(err) });
         return false;
       }
@@ -343,7 +384,7 @@ export class Voice {
     // has its own connection.
     const outboundGatewayId = this.voiceGatewayId(fromAgent, envelope.gatewayId, envelope.chatId);
 
-    for (const id of ids) {
+    for (const id of line ? [] : ids) {
       // Keyed by the connection it actually went out on, not the one that triggered it: a human
       // hitting reply on this message arrives on *that* connection, and looking it up under the other
       // one would find nothing.
@@ -357,7 +398,6 @@ export class Voice {
         ...(said ? { said: true } : {}),
       });
     }
-    if (said) this.outbound.endSaying(envelope.gateway, envelope.chatId, fromAgent);
 
     /**
      * Tell room memory what was just said, when the transport will not.
@@ -400,8 +440,9 @@ export class Voice {
     // Internal handover: if the reply mentions another agent that shares this bot, the platform
     // will never deliver it (the bot filters its own echo). Re-inject it as a synthetic envelope
     // so the inbound pipeline can route it to the mentioned agent.
-    // Not for words that are only said: a tag in them is part of what was said, and wakes nobody.
-    if (this.handoverCb && !said) {
+    // Not for words that are only said, nor for a line of the daemon's: a tag in them is part of what was said, and
+    // wakes nobody.
+    if (this.handoverCb && !said && !line) {
       this.emitHandovers(text, fromAgent, outboundGatewayId, envelope, { ids, ownId, echoes });
     }
     return delivered;

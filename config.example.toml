@@ -712,6 +712,9 @@ scratchpad_days = 3     # .nouride/workspace/private/<agent>/.scratchpad/ — th
 # `daily` reads when the conversation began and `idle` when it was last touched: a chat kept up all
 # day is still stale at the next boundary, and one started an hour ago is not idle however old the chat
 # itself is. Boundaries are in `[daemon] timezone`.
+#
+# A conversation that ends on work that was cut off is not cleared, however old: its person was told the
+# work is kept, and "continue" goes on with it. Once that is over it is cleared as any other.
 [rollover]
 mode = "none"
 # 4am rather than midnight: a conversation running at 1am belongs to the evening it started in.

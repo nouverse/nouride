@@ -15,12 +15,13 @@
  */
 
 import { type ApprovalRequest, clip, type MessageEnvelope, oneLine } from "@nouride/shared";
+import { scheduledWords } from "@/modules/cron/prompts.ts";
 import { cutLine, type CutCall, type CutKind } from "@/modules/turns/cut-calls.ts";
 import { SCHEDULED, type TurnRecord, type TurnsPort } from "@/modules/turns/turns.store.ts";
 import { firstId } from "./asleep.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
 import { INBOX_FRESH_MS } from "./inbox.store.ts";
-import { describeApprovalParams } from "./messages.ts";
+import { describeApprovalParams, inert } from "./messages.ts";
 
 const RESUME_PREFIX = "resume:";
 
@@ -86,6 +87,26 @@ export function workOf<T extends Pick<TurnRecord, "messageId" | "prompt" | "send
     work = found;
   }
   return work;
+}
+
+/** At most this much of what was asked, in a line about it. */
+const ASKED_MAX = 80;
+
+/**
+ * What a line about a turn calls its work by: the words its person asked it in, which are in the chat already. Nothing
+ * where the daemon began it, on a job's end or an approval answered late: those words are the agent's to read, and a
+ * person was shown "[system] …". A scheduled turn has its job's own. In a room without the tags: the line is a message
+ * of its own there, and whoever was tagged was called on again.
+ */
+export function askedWords(work: Pick<TurnRecord, "prompt" | "senderId" | "cause">, room: boolean): string {
+  const words = work.senderId === SYSTEM_SENDER && work.cause?.via !== SCHEDULED ? wordsOfItsJob(work.prompt) : work.prompt;
+  return clip(oneLine(room ? inert(words) : words), ASKED_MAX);
+}
+
+/** A turn the daemon began, by its schedule's own words where a schedule began it in this chat, and else by none. */
+function wordsOfItsJob(prompt: string): string {
+  const words = scheduledWords(prompt);
+  return words === prompt ? "" : words;
 }
 
 /**

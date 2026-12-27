@@ -163,13 +163,14 @@ export interface ChatProgressOptions {
    */
   holdNew?: () => boolean;
   /**
-   * The bubble is on the platform, under this id.
+   * Put the bubble on the platform (`Voice.postLine`).
    *
-   * So it can be recorded as the agent's. While a turn works, its bubble is the newest thing the agent has
+   * So it is on record as the agent's. While a turn works, its bubble is the newest thing the agent has
    * said, and the message a person replies to — "use staging instead" under "⏳ 💻 exec deploy" — and a
-   * reply to a message nobody recorded reaches nobody.
+   * reply to a message nobody recorded reaches nobody. And as a line that is only said: a tag in the command it
+   * shows is no hand-over, to the bots the platform gives a copy.
    */
-  onPosted?: (messageId: string) => void;
+  post?: (send: () => Promise<string[]>) => Promise<string[]>;
 }
 
 export class ChatProgress {
@@ -568,19 +569,20 @@ export class ChatProgress {
         if (this.messageId) {
           await this.options.gateway.editMessage?.(this.options.chatId, this.messageId, text);
         } else {
-          const ids = await this.options.gateway.send({
-            gatewayId: this.options.gateway.id,
-            chatId: this.options.chatId,
-            text,
-            // A URL inside a command is incidental to the status line. Left alone, Telegram renders a
-            // preview card for a page nobody asked about, on the message that exists to say one thing.
-            suppressPreview: true,
-            ...(this.options.replyTo ? { replyTo: this.options.replyTo } : {}),
-          });
+          const send = () =>
+            this.options.gateway.send({
+              gatewayId: this.options.gateway.id,
+              chatId: this.options.chatId,
+              text,
+              // A URL inside a command is incidental to the status line. Left alone, Telegram renders a
+              // preview card for a page nobody asked about, on the message that exists to say one thing.
+              suppressPreview: true,
+              ...(this.options.replyTo ? { replyTo: this.options.replyTo } : {}),
+            });
+          const ids = await (this.options.post ? this.options.post(send) : send());
           // No id means the gateway buffered it while disconnected. Leaving `messageId` unset makes
           // the next flush try to send again, which is the right behaviour: there is nothing to edit.
           this.messageId = ids[0];
-          if (this.messageId) this.options.onPosted?.(this.messageId);
         }
         this.shown = text;
       })

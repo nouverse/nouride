@@ -15,7 +15,7 @@
  * Pure, so the crash at every boundary can be tested by closing every prefix of a journal.
  */
 
-import { clip, messageText, type ChatMessage, oneLine } from "@nouride/shared";
+import { messageText, type ChatMessage } from "@nouride/shared";
 import type { CutCall } from "./cut-calls.ts";
 import { describeToolCall } from "@/commons/activity.ts";
 import { goOnSentence, goOnWords } from "./go-on-words.ts";
@@ -24,7 +24,8 @@ import type { JournalEntry } from "./journal.store.ts";
 /** Why a turn ended before it finished. */
 export type InterruptCause =
   | { kind: "restart" }
-  | { kind: "stopped" }
+  /** By a person; `asleep`: by its agent being put to sleep. */
+  | { kind: "stopped"; asleep?: true }
   /** Its clock: it took no step for as long as one may (`pipeline/turn-clock.ts`). `after`: how long, "1 hour". */
   | { kind: "silent"; after: string }
   /** `cliEnded`: its agent's coding CLI stopped, and the turn with it. `message` says so. */
@@ -69,6 +70,9 @@ function phrase(cause: InterruptCause): string {
   }
 }
 
+/** How the note on work that may be gone on with ends, by whether any of it was done: what `leftToGoOn` knows it by. */
+const GO_ON_FROM = { worked: "What I did so far is above; asked to continue, I pick up from there.", asked: "The request above still stands; asked to continue, I start on it." } as const;
+
 /** The assistant's last word on a turn that did not finish — written into the conversation. */
 function closingNote(cause: InterruptCause, worked: boolean): string {
   // The words `/stop` has always left, kept: they are what the next turn reads, and they are right.
@@ -78,9 +82,14 @@ function closingNote(cause: InterruptCause, worked: boolean): string {
   const why = cause.kind === "error" ? `I could not finish this: ${cause.message}` : `I was interrupted here by ${phrase(cause)}, before I finished`;
   // A cause that ends its own sentence gets no second full stop: "…to continue.. The request above" was written.
   const said = /[.!?]$/.test(why) ? why : `${why}.`;
-  return worked
-    ? `[harness] ${said} What I did so far is above; asked to continue, I pick up from there.`
-    : `[harness] ${said} The request above still stands; asked to continue, I start on it.`;
+  return `[harness] ${said} ${worked ? GO_ON_FROM.worked : GO_ON_FROM.asked}`;
+}
+
+/** Whether a conversation ends on work that was cut off and may be gone on with. Not on work its person stopped. */
+export function leftToGoOn(messages: readonly ChatMessage[]): boolean {
+  const last = messages.at(-1);
+  const said = last?.role === "assistant" ? messageText(last.content).trimEnd() : "";
+  return Object.values(GO_ON_FROM).some((words) => said.endsWith(words));
 }
 
 function cutOff(cause: InterruptCause): string {
@@ -202,30 +211,36 @@ function opening(agoMs: number | undefined): string {
 
 const askToCarryOn = (room: boolean): string => `I have not carried on by myself, since it was a while ago. ${goOnSentence(room)} and I will pick it up.`;
 
+/** What it was at work on, by the words it was asked in. Nothing to quote is work the daemon began (`askedWords`). */
+const workingOn = (about: string): string => (about ? `while working on "${about}"` : "while working");
+
 /**
  * What the person is told about a turn a restart cut off — built from the journal, never asked of the
  * model, so it cannot claim work that did not happen. It ends on what happens next (`Onward`), and promises
- * nothing that may not.
+ * nothing that may not. `about`: what was asked, as `askedWords` has it.
  */
-export function interruptionReport(closed: ClosedTurn, prompt: string, onward: Onward, room: boolean): string {
-  const quoted = clip(oneLine(prompt), 80);
+export function interruptionReport(closed: ClosedTurn, about: string, onward: Onward, room: boolean): string {
   const goOn = goOnWords(room);
   const unrecorded = closed.incomplete ? ` Part of what I did could not be recorded, so this may not be all of it. Check before running anything again.` : "";
   const ago = onward.kind === "asked" || onward.kind === "kept" ? onward.agoMs : undefined;
   if (!closed.worked) {
+    // Work the daemon began is nobody's message, and there is no answer to it that anybody waits for.
+    const said = about
+      ? { before: `answer "${about}"`, kept: "Your message is kept", will: "answer it", am: "answering it", have: "answered it" }
+      : { before: "begin", kept: "What I was to do is kept", will: "do it", am: "doing it", have: "done it" };
     const next =
       onward.kind === "once"
-        ? `Your message is kept: ${goOn} and I will answer it.`
+        ? `${said.kept}: ${goOn} and I will ${said.will}.`
         : onward.kind === "if-soon"
-        ? `Your message is kept. If I'm back within ${span(onward.withinMs)} I'll answer it by myself; after that I'll ask you first.`
+        ? `${said.kept}. If I'm back within ${span(onward.withinMs)} I'll ${said.will} by myself; after that I'll ask you first.`
         : onward.kind === "now"
-          ? `Your message is kept, and I'm answering it now. If I don't, ${goOn}.`
+          ? `${said.kept}, and I'm ${said.am} now. If I don't, ${goOn}.`
           : onward.kind === "asked"
-            ? `Your message is kept. I have not answered it by myself, since it was a while ago. ${goOnSentence(room)} and I will.`
-            : "Your message is kept.";
-    return `⚠️ ${opening(ago)} before I could answer "${quoted}".${unrecorded} ${next}`;
+            ? `${said.kept}. I have not ${said.have} by myself, since it was a while ago. ${goOnSentence(room)} and I will.`
+            : `${said.kept}.`;
+    return `⚠️ ${opening(ago)} before I could ${said.before}.${unrecorded} ${next}`;
   }
-  const parts = [`⚠️ ${opening(ago)} while working on "${quoted}".`];
+  const parts = [`⚠️ ${opening(ago)} ${workingOn(about)}.`];
   if (closed.done.length) parts.push(`Done: ${list(closed.done)}.`);
   if (closed.cut.length) parts.push(`Cut off: ${list(closed.cut)} (${closed.cut.length === 1 ? "it" : "they"} may have partly run).`);
   if (closed.notStarted.length) parts.push(`Not started: ${list(closed.notStarted)}.`);
@@ -248,14 +263,13 @@ export function interruptionReport(closed: ClosedTurn, prompt: string, onward: O
  * What a chat is asked at boot about a turn the last process's shutdown stopped longer ago than a turn is taken up
  * unasked. Its person was told what it had done as it stopped, so this says only what, how long ago, and how to go on.
  */
-export function resumeQuestion(prompt: string, agoMs: number, room: boolean): string {
-  return `${opening(agoMs)} while working on "${clip(oneLine(prompt), 80)}". ${askToCarryOn(room)}`;
+export function resumeQuestion(about: string, agoMs: number, room: boolean): string {
+  return `${opening(agoMs)} ${workingOn(about)}. ${askToCarryOn(room)}`;
 }
 
 /** What that question's message reads once its Continue was pressed: taken up now, or already taken up before. */
-export function resumeSettled(prompt: string, now: boolean): string {
-  const quoted = clip(oneLine(prompt), 80);
-  return now ? `I was cut off while working on "${quoted}". Carrying on now, as asked.` : `I was cut off while working on "${quoted}". I have carried on with it already.`;
+export function resumeSettled(about: string, now: boolean): string {
+  return `I was cut off ${workingOn(about)}. ${now ? "Carrying on now, as asked." : "I have carried on with it already."}`;
 }
 
 /**

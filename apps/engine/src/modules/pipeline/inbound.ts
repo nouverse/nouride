@@ -38,10 +38,11 @@ import type { SessionLifecycle } from "./session-lifecycle.ts";
 import { addressees, repliedAgents } from "./addressees.ts";
 import { atWork } from "./at-work.ts";
 import { isEdit } from "./edit-rules.ts";
+import { isResumption } from "./restart-resume.ts";
 import { TurnContext } from "./turn-context.ts";
-import type { TurnRunner } from "./turn.ts";import { keepAgentWords } from "./archive-said.ts";
+import type { TurnRunner } from "./turn.ts";
+import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
-
 
 const log = createLogger("pipeline.inbound");
 
@@ -204,7 +205,8 @@ export class InboundRouter {
 
     // Which of ours wrote it, if one did (`Voice.wroteInbound`). One whose words were only said, an asked agent's
     // answer shown in the room (`peer-shown.ts`), is nobody's to answer whatever it tags: the room has heard it, and
-    // its asker is already at work on what it says.
+    // its asker is already at work on what it says. Asked as it arrived too (`arrival.ts`), which could not tell yet for
+    // one that came beside an answer of that agent's own.
     const wrote = this.ctx.voice.wroteInbound(envelope);
     if (wrote?.said) return void log.debug("an agent's words that were only said: routed to nobody", { chat_id: envelope.chatId, from: wrote.agentId });
     // An agent open to everyone, or with `ask_agent` off, asks and tags nobody (`tagsNobody`): its words are no other
@@ -760,7 +762,7 @@ export class InboundRouter {
 
     // After the command check, so `/new` does not capture twice, and before the turn, so the incoming
     // message joins the fresh conversation rather than the one being closed.
-    await this.lifecycle.rollOverIfStale(agent, key);
+    await this.lifecycle.rollOverIfStale(agent, key, isResumption(envelope.id));
 
     // Asked again, with nothing awaited between this answer and the turn that takes the agent's place in the chat
     // (`beginTurn`): two messages that came together both found it free above, and each began a turn, so two of them

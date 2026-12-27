@@ -39,6 +39,7 @@ import type { Outgoing } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { interleave } from "@/commons/lib/interleave";
 import { roomName } from "@/commons/lib/room-name";
+import { lineMarked, turnMarked } from "@/commons/lib/stream-marks";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { newChatWith, startWith } from "@/commons/lib/start-with";
 import { cn } from "@/commons/lib/utils";
@@ -100,7 +101,7 @@ export interface ConversationProps {
   answers?: UntaggedAnswer | undefined;
   /** What this browser last saw of it, on the Chats page: where its unread part begins is drawn (`unread-line.ts`). */
   lastSeen?: number | undefined;
-  /** The Chats list's row it is, where it is shown elsewhere: read here, the row is marked read (`use-stream-marks.ts`). */
+  /** The Chats list's row it is: what is read here marks the row read (`use-stream-marks.ts`). */
   readAs?: string | undefined;
   /** The page each message is written from, read as it is sent: the floating chat's, so the agent is told (`OpenPage`). */
   page?: () => OpenPage;
@@ -275,7 +276,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
 
   // Where each day begins, in the reader's own time zone, where what came since they last saw it begins, and what came
   // below the reader since they were last at the end: what an agent said, by when it came.
-  const { days, unread, below } = useStreamMarks(stream.map(({ item }) => ({ at: item.at, fromAgent: item.kind === "turn" || item.kind === "live", saidAt: item.kind === "turn" ? (item.turn.endedAt ?? item.at) : item.at })), lastSeen, { away: scroll.left, scope: roomChatId ?? sessionId ?? "", loaded: !conversation.loading, readAs });
+  const entries = stream.map(({ item }) => (item.kind === "turn" || item.kind === "live" ? turnMarked(item.turn, item.at, item.kind === "live") : lineMarked(item.at)));
+  const { days, unread, below } = useStreamMarks(entries, lastSeen, { away: scroll.left, scope: roomChatId ?? sessionId ?? "", loaded: !conversation.loading, readAs });
 
   const empty =
     conversation.turns.length === 0 &&

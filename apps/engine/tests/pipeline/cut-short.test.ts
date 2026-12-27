@@ -292,6 +292,21 @@ describe("a person's stop", () => {
     }
   });
 
+  test("in the middle of asking the model, before anything was done and after: its record has no word of the model's", async () => {
+    const call = { toolCalls: [{ id: "c0", name: "slow", args: { part: 0 } }] };
+    for (const turns of [[{ hang: true }], [call, { hang: true }]]) {
+      const { made, say } = await ownAgent({ steps: 0, minutes: 1, last: "", bench: { turns } });
+      say("m1", "do it");
+      await eventually(() => made.requests.length === turns.length, 4_000, "its model asked");
+      expect(stop(made)).toBe(true);
+      await made.pipeline.idle();
+      expect(sent(made)).toEqual([]);
+      // The dashboard had "The model is not responding right now." under it, as its answer: the words of the call the stop cut off.
+      expect(recorded(made, "m1")).toMatchObject({ status: "cancelled", reply: "", error: null });
+      left(made);
+    }
+  });
+
   test("as its chat is being told that it goes on: it does not, now or after a restart", async () => {
     const { made, clock, turns, ask } = await cliChat();
     const send = made.gateway.send.bind(made.gateway);
@@ -421,6 +436,25 @@ describe("in a room", () => {
     await made.pipeline.idle();
   });
 
+  // One connection for both, where the daemon itself hands a tag on: under the message's id, or, where each bot numbers
+  // a chat's messages itself, under one of its own that no record of what was sent holds.
+  test.each([false, true])("cut off in a command that holds another agent's name after an @: the room is told which, and that agent is not asked (ids per connection: %p)", async (idsPerConnection) => {
+    const removal = "rm -rf /srv/site/node_modules/@nox";
+    const { made, clock, call, say } = await ownAgent({
+      steps: 1,
+      minutes: 1,
+      hangs: 1,
+      name: "exec",
+      last: "",
+      bench: { agents: ["nouva", "nox"], agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["exec", "ask_agent"]\n', turns: [{ toolCalls: [{ id: "c0", name: "exec", args: { command: removal } }] }, { text: "Removed." }] },
+    });
+    say("m1", "nouva: clear that package", { ...inRoom, ...(idsPerConnection ? { idsPerConnection } : {}) });
+    await call(1);
+    clock.advance(HOUR);
+    await made.pipeline.idle();
+    expect(sent(made)).toEqual([expect.stringContaining(`I was in the middle of \`exec ${removal}\``)]);
+  });
+
   test("work another agent handed over goes on once as well, and then the room is offered Continue and Hand to", async () => {
     const second = new FakeGateway("telegram:second", "telegram");
     second.buttons = true;
@@ -495,6 +529,15 @@ describe("a mission's turn", () => {
     expect(sent(own.made)).toEqual([STOPPED]);
     expect(sent(cli.made)).toEqual(["⚠️ Claude Code stopped while it was answering."]);
     expect([...takenUp(own.made), ...takenUp(cli.made)]).toEqual([]);
+
+    // Stopped by a person as its model was asked: that, and no failure of the model's.
+    const stopped = await ownAgent({ steps: 0, minutes: 0, last: "", bench: { turns: [{ hang: true }], deps } });
+    stopped.say("m1", "go");
+    await eventually(() => stopped.made.requests.length === 1, 4_000, "its model asked");
+    stopped.made.pipeline.cancelTurnFor("nouva", "chat-1");
+    await stopped.made.pipeline.idle();
+    expect(outcomes.at(-1)).toMatchObject({ interrupted: true });
+    expect(outcomes.at(-1)!.error).toBeUndefined();
   });
 });
 
@@ -537,7 +580,8 @@ describe("a scheduled run", () => {
     await turn.step();
     stop(cli.made);
     expect(await third).toEqual(stopped);
-    for (const { made } of [inCall, asking, cli]) expect(ran(made)).toMatchObject({ status: "cancelled" });
+    // Nor was its agent put to sleep, as the record had it.
+    for (const { made } of [inCall, asking, cli]) expect(ran(made)).toEqual({ status: "cancelled", error: null });
     // What its CLI had said is in its conversation, for the next run to read.
     expect(conversation(cli.made)).toContain("Reading the numbers.");
   });

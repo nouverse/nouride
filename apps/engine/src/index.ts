@@ -356,7 +356,7 @@ export async function runDaemon(): Promise<void> {
   // The approvals it kept, first, so a turn taken up below finds its question already back in front of the person.
   askKeptApprovals({ approvals, ...keptApprovals, notifier, chatEvents, voice: (...asked) => questionOn(pipeline, ...asked) });
   // Then what else the restart owes: reports, undelivered replies, the inbox — `boot/durable.ts`.
-  void resumeAfterBoot({ recovered: recoveredTurns, orphaned: orphanedTurns.conversations, stores: durable, startedAt, pipeline, turns, notifier, chatEvents, keptFor: (turn) => approvals.keptFor(turn) });
+  void resumeAfterBoot({ recovered: recoveredTurns, orphaned: orphanedTurns.conversations, stores: durable, startedAt, pipeline, turns, notifier, chatEvents, keptFor: (turn) => approvals.keptFor(turn), unclaimed: () => approvals.leftUnclaimed() });
   // After the inbox it reopened, so a message from before the restart is ahead of these.
   reportInterruptedJobs({ jobs, orphanedJobs, pipeline, wakes: jobWakes, audit });
   // And the commands external agents' CLIs had left running, which the last process was stopped with.

@@ -28,7 +28,7 @@ import { lineOf, resumeQuestion, resumeSettled } from "@/modules/turns/close.ts"
 import { goOnWords } from "@/modules/turns/go-on-words.ts";
 import { SCHEDULED, type TurnRecord, type TurnsPort } from "@/modules/turns/turns.store.ts";
 import { INBOX_FRESH_MS, INBOX_KEEP_MS } from "./inbox.store.ts";
-import { isResumption, resumptionId, workOf } from "./restart-resume.ts";
+import { askedWords, isResumption, resumptionId, workOf } from "./restart-resume.ts";
 import { settledLine } from "./way-on.ts";
 
 const log = createLogger("pipeline");
@@ -101,7 +101,8 @@ export async function askToCarryOn(input: {
 }): Promise<number> {
   let asked = 0;
   for (const turn of input.toAsk) {
-    const question = resumeQuestion(turn.prompt, input.now - (turn.endedAt ?? turn.startedAt), input.inRoom(turn));
+    const room = input.inRoom(turn);
+    const question = resumeQuestion(askedWords(turn, room), input.now - (turn.endedAt ?? turn.startedAt), room);
     if (!(await postWithContinue(input.notifier, turn, question))) continue;
     input.turns.markResumeAsked(turn.id, input.now);
     input.onAsked(turn, question);
@@ -136,6 +137,7 @@ export function continuePresses(deps: {
   const here = (turn: TurnRecord, press: ButtonPress) => turn.gatewayId === press.gatewayId && turn.chatId === press.chatId;
   /** The turn whose work it is: one that took another up has the daemon for its sender, and the daemon's words. */
   const work = (turn: TurnRecord) => workOf(turn, deps.turns.get.bind(deps.turns));
+  const settled = (turn: TurnRecord, press: ButtonPress, now: boolean) => resumeSettled(askedWords(work(turn), press.chatType !== "dm"), now);
   const theirs = (turn: TurnRecord, press: ButtonPress) =>
     mayAnswer({ chatType: press.chatType, senderId: press.senderId, isAdmin: () => deps.isAdmin(press) }, { requestedBy: work(turn).senderId ?? "" });
   /** The line as it was, and who chose: what an ended turn's line reads once pressed. */
@@ -170,10 +172,10 @@ export function continuePresses(deps: {
       }
       if (!theirs(turn, press)) return notTheirs;
       // Taken up already: by an earlier press, or by the daemon inside its window.
-      if (deps.turns.startedFor(resumptionId(turn.id), turn.startedAt)) return { notice: "I have carried on with that already.", settled: resumeSettled(work(turn).prompt, false) };
+      if (deps.turns.startedFor(resumptionId(turn.id), turn.startedAt)) return { notice: "I have carried on with that already.", settled: settled(turn, press, false) };
       if (!deps.resume(turn, "asked")) return couldNot(press);
       log.info("taking up a turn its person asked to carry on", { turn_id: turn.id, agent_id: turn.agentId });
-      return { notice: "Carrying on.", settled: resumeSettled(work(turn).prompt, true) };
+      return { notice: "Carrying on.", settled: settled(turn, press, true) };
     },
   };
 }

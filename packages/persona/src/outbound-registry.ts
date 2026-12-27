@@ -50,9 +50,16 @@ const MAX_CHATS = 200;
 
 interface Entry {
   messageId: string;
-  agentId: string;
-  /** Only said, never handed on: an asked agent's answer shown in a room. */
+  /** The agent whose message it is. None for a notice of the daemon's own: a person's reply to it is asked of the platform. */
+  agentId?: string;
+  /** Only said, never handed on: an asked agent's answer shown in a room, or a line of the daemon's own. */
   said?: true;
+}
+
+/** A message on its way out: until when it counts as that, and whether its words are only said. */
+interface Sending {
+  until: number;
+  said: boolean;
 }
 
 interface Conversation {
@@ -69,15 +76,15 @@ interface Conversation {
 }
 
 /**
- * How long an agent is taken to be saying something that is only said, from the moment it starts sending it: a send
- * that never comes back must not leave every later message of that agent's in the chat unrouted.
+ * How long a message is taken to be on its way, from the moment its send began: one that never comes back must not
+ * leave every later message of that agent's in the chat unrouted.
  */
-const SAYING_MS = 30_000;
+const SENDING_MS = 30_000;
 
 export class OutboundRegistry {
   private byChat = new Map<string, Conversation>();
-  /** Who is sending a message that is only said, by chat and agent, and until when. Its entries end with the send. */
-  private saying = new Map<string, number>();
+  /** What is on its way out, by chat and by the agent whose bot sends it. Its entries end with the send. */
+  private onTheWay = new Map<string, Sending[]>();
 
   private key(platform: string, chatId: string): string {
     return `${platform} ${chatId}`;
@@ -89,15 +96,16 @@ export class OutboundRegistry {
     platform: string;
     chatId: string;
     messageId: string | undefined;
-    agentId: string;
-    /** Only said: an answer shown in a room that hands nothing on (`isSaid`). */
+    /** Absent for a notice of the daemon's own, which is nobody's words. */
+    agentId?: string | undefined;
+    /** Only said: an answer shown in a room, or a line of the daemon's own, that hands nothing on (`isSaid`). */
     said?: boolean;
   }): void {
     if (!input.messageId) return;
 
     const key = this.key(input.platform, input.chatId);
     const chat = this.byChat.get(key) ?? { entries: [], hops: 0 };
-    chat.entries.push({ messageId: input.messageId, agentId: input.agentId, ...(input.said ? { said: true as const } : {}) });
+    chat.entries.push({ messageId: input.messageId, ...(input.agentId ? { agentId: input.agentId } : {}), ...(input.said ? { said: true as const } : {}) });
     if (chat.entries.length > MAX_PER_CHAT) {
       chat.entries.splice(0, chat.entries.length - MAX_PER_CHAT);
     }
@@ -130,29 +138,34 @@ export class OutboundRegistry {
   }
 
   /**
-   * `agentId` starts sending a message here that is only said. Its id is not known until the platform has taken it,
-   * and the copy the platform hands our other bots can arrive first: until `endSaying`, a message of that agent's
-   * in this chat is that one.
+   * A message starts on its way here by `agentId`'s bot: words of that agent's, or `said`, ones that hand nothing on.
+   * Its id is not known until the platform has taken it, and the copy the platform hands our other bots can arrive
+   * first: until then, what is on its way says what that copy is. The function it returns ends that, called once the
+   * ids are on record or the send has failed.
    */
-  beginSaying(platform: string, chatId: string, agentId: string, now: number): void {
-    this.saying.set(`${this.key(platform, chatId)} ${agentId}`, now + SAYING_MS);
-  }
-
-  /** The send is over, its ids recorded or not: from here only the ids say what was said. */
-  endSaying(platform: string, chatId: string, agentId: string): void {
-    this.saying.delete(`${this.key(platform, chatId)} ${agentId}`);
+  sending(platform: string, chatId: string, agentId: string, said: boolean, now: number): () => void {
+    const key = `${this.key(platform, chatId)} ${agentId}`;
+    const message: Sending = { until: now + SENDING_MS, said };
+    this.onTheWay.set(key, [...(this.onTheWay.get(key) ?? []).filter((one) => now < one.until), message]);
+    return () => {
+      const left = (this.onTheWay.get(key) ?? []).filter((one) => one !== message);
+      if (left.length > 0) this.onTheWay.set(key, left);
+      else this.onTheWay.delete(key);
+    };
   }
 
   /**
-   * Whether a message of `agentId`'s was only said: recorded so, or arriving while that agent is sending one. Such a
-   * message is part of what the room heard and is routed to nobody, whatever it tags.
+   * Whether a message of `agentId`'s was only said: recorded so, or arriving while all that agent's bot has on its way
+   * here is only said. Beside an answer of the agent's own on its way it may be that one, and a hand-over is not lost
+   * for a line sent in the same moment. Such a message is part of what the room heard and is routed to nobody,
+   * whatever it tags.
    */
   isSaid(platform: string, chatId: string, messageId: string | undefined, agentId: string, now: number): boolean {
     const key = this.key(platform, chatId);
     const entry = messageId ? this.byChat.get(key)?.entries.find((one) => one.messageId === messageId) : undefined;
     if (entry) return entry.said === true;
-    const until = this.saying.get(`${key} ${agentId}`);
-    return until !== undefined && now < until;
+    const onTheWay = (this.onTheWay.get(`${key} ${agentId}`) ?? []).filter((one) => now < one.until);
+    return onTheWay.length > 0 && onTheWay.every((one) => one.said);
   }
 
   /** Handovers so far in this conversation. */

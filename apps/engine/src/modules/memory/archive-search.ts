@@ -12,6 +12,7 @@
 import { localTime } from "@/commons/clock.ts";
 import { canSeeEpisode, scopeOf, type Audience } from "./access.ts";
 import { entriesOf } from "./cut.ts";
+import type { Episode } from "./episode.ts";
 import { LIVE_ID, liveConversation, liveHit, type LiveDeps } from "./live.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryMessagesPort, MessageRow } from "./memory-messages.store.ts";
@@ -32,6 +33,8 @@ export interface ArchiveSearchDeps extends LiveDeps {
 
 export interface ArchiveRequest {
   audience: Audience;
+  /** The talk of other chats not cut yet, as this audience is listed it (`liveEpisodes`). */
+  live: readonly Episode[];
   query: string;
   since?: string;
   until?: string;
@@ -41,9 +44,13 @@ export interface ArchiveRequest {
 
 type EpisodeHit = Extract<SearchHit, { kind: "episode" }>;
 
-/** The talk in no episode a person spoke in, by chat and day: what their direct chat may read of it. */
-function spokenIn(deps: Pick<ArchiveSearchDeps, "messages" | "people">, person: string): { chat: string; day: string }[] {
-  return deps.messages.speakersOutsideEpisodes().filter((said) => identityOf(deps.people, { gatewayId: said.gateway, senderId: said.sender }) === person);
+/**
+ * The talk in no episode a person spoke in, by chat and day: what their direct chat may read of it. Also the day a
+ * conversation of theirs ended on: asked before midnight and answered after it, they may have said nothing that day.
+ */
+function spokenIn(deps: Pick<ArchiveSearchDeps, "messages" | "people" | "timeZone">, person: string, live: readonly Episode[]): { chat: string; day: string }[] {
+  const spoke = deps.messages.speakersOutsideEpisodes().filter((said) => identityOf(deps.people, { gatewayId: said.gateway, senderId: said.sender }) === person);
+  return [...spoke, ...live.map(({ chat, ended }) => ({ chat, day: localTime(Date.parse(ended), deps.timeZone).day }))];
 }
 
 /** The matched lines of a conversation's rows, best row first, with when and who: at most `LINES`. */
@@ -63,7 +70,7 @@ export function searchArchive(deps: ArchiveSearchDeps, request: ArchiveRequest):
   const match = ftsQuery(request.query);
   if (!match) return [];
   const { audience } = request;
-  const scope = audience.kind === "dm" ? { chat: audience.chat, participant: audience.person, spans: spokenIn(deps, audience.person) } : { chat: audience.chat };
+  const scope = audience.kind === "dm" ? { chat: audience.chat, participant: audience.person, spans: spokenIn(deps, audience.person, request.live) } : { chat: audience.chat };
   const ranked = deps.messages.rank(match, scope, { ...(request.since ? { since: request.since } : {}), ...(request.until ? { until: request.until } : {}) }, CANDIDATES);
   if (ranked.length === 0) return [];
   const best = Math.max(...ranked.map((hit) => hit.score)) || 1;
@@ -94,11 +101,17 @@ export function searchArchive(deps: ArchiveSearchDeps, request: ArchiveRequest):
     return { kind: "episode", episode, score: episodeScore(relevance(rows), episode, deps.now), lines: linesOf(rows, request.query, deps, episode.day) };
   });
 
+  // Talk in no episode, by the conversation it is listed in: one that runs past midnight is found on both its days.
+  const unfiled = new Map<string, { episode: Episode; rows: MessageRow[] }>();
   for (const [key, rows] of groups) {
     if (!key.includes(" ")) continue;
     const found = liveConversation(deps, `${LIVE_ID}${rows[0]!.id}`);
     if (!found || "filed" in found) continue;
-    const { episode } = found;
+    const same = unfiled.get(found.episode.id);
+    if (same) same.rows.push(...rows);
+    else unfiled.set(found.episode.id, { episode: found.episode, rows });
+  }
+  for (const { episode, rows } of unfiled.values()) {
     if (!canSeeEpisode(episode, audience)) continue;
     if (request.people?.length && !request.people.some((person) => episode.people.includes(person))) continue;
     if (request.agents?.length && !request.agents.some((agent) => episode.agents.includes(agent))) continue;

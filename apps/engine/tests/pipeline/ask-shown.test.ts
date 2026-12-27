@@ -574,7 +574,7 @@ describe("what is worth saying, and what the registry knows was only said", () =
     sent.record({ platform: "discord", chatId: "c", messageId: "2", agentId: "nox", said: true });
     expect(sent.isSaid("discord", "c", "2", "nox", 0)).toBe(true);
     expect(sent.isSaid("discord", "c", "1", "nox", 0)).toBe(false);
-    sent.beginSaying("discord", "c", "nox", 1_000);
+    sent.sending("discord", "c", "nox", true, 1_000);
     expect(sent.isSaid("discord", "c", "1", "nox", 1_001)).toBe(false);
     // Its author is still the agent that wrote it: a person's reply to it goes to that agent.
     expect(sent.authorOf("discord", "c", "2")).toBe("nox");
@@ -583,17 +583,39 @@ describe("what is worth saying, and what the registry knows was only said", () =
   test("while a said message is on its way its copy can arrive before its id is known: that agent's, in that chat, until the send ends", () => {
     const sent = new OutboundRegistry();
     expect(sent.isSaid("discord", "c", "9", "nox", 1_000)).toBe(false);
-    sent.beginSaying("discord", "c", "nox", 1_000);
+    const landed = sent.sending("discord", "c", "nox", true, 1_000);
     expect(sent.isSaid("discord", "c", "9", "nox", 1_500)).toBe(true);
     // Another agent's, another chat's and another platform's are not it.
     expect(sent.isSaid("discord", "c", "9", "nera", 1_500)).toBe(false);
     expect(sent.isSaid("discord", "d", "9", "nox", 1_500)).toBe(false);
     expect(sent.isSaid("telegram", "c", "9", "nox", 1_500)).toBe(false);
-    sent.endSaying("discord", "c", "nox");
+    landed();
     expect(sent.isSaid("discord", "c", "9", "nox", 1_600)).toBe(false);
     // A send that never came back does not hold the agent's later messages: thirty seconds, then it is over.
-    sent.beginSaying("discord", "c", "nox", 2_000);
+    sent.sending("discord", "c", "nox", true, 2_000);
     expect(sent.isSaid("discord", "c", "9", "nox", 31_999)).toBe(true);
     expect(sent.isSaid("discord", "c", "9", "nox", 32_000)).toBe(false);
+  });
+
+  test("two on their way are told apart: the first to land ends itself alone, and beside an answer a copy may be the answer", () => {
+    const sent = new OutboundRegistry();
+    const step = sent.sending("discord", "c", "nox", true, 1_000);
+    const question = sent.sending("discord", "c", "nox", true, 1_000);
+    step();
+    expect(sent.isSaid("discord", "c", "9", "nox", 1_100)).toBe(true);
+    // Its own words leave as well: a tag in them hands work on, and is not lost for a line sent in the same moment.
+    const answer = sent.sending("discord", "c", "nox", false, 1_100);
+    expect(sent.isSaid("discord", "c", "9", "nox", 1_200)).toBe(false);
+    answer();
+    expect(sent.isSaid("discord", "c", "9", "nox", 1_300)).toBe(true);
+    question();
+    expect(sent.isSaid("discord", "c", "9", "nox", 1_400)).toBe(false);
+  });
+
+  test("a notice on record is only said, and nobody's words: whose a reply to it is stays the platform's to say", () => {
+    const sent = new OutboundRegistry();
+    sent.record({ platform: "discord", chatId: "c", messageId: "5", said: true });
+    expect(sent.isSaid("discord", "c", "5", "nox", 0)).toBe(true);
+    expect(sent.authorOf("discord", "c", "5")).toBeNull();
   });
 });

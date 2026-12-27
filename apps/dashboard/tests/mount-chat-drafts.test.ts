@@ -694,6 +694,8 @@ describe("the chat over a page", () => {
       expect(one("[data-page-chat-line]")?.textContent).toBe("Sending to Nouva…");
       sends[0]!.answer({ status: 409, body: { error: "nouva is asleep" } });
       await eventually(() => field()!.value === "a warmer red", 2_000, "back in the field");
+      // The words and why they are back are two states, drawn a moment apart on a busy machine.
+      await eventually(() => one("[data-page-chat-line]") !== null, 2_000, "a line over it");
       seen.line = [one("[data-page-chat-line]")?.getAttribute("data-page-chat-line"), one("[data-page-chat-line]")?.textContent, notice()];
     });
     expect(seen).toEqual({ line: ["refused", "nouva is asleep", ""] });

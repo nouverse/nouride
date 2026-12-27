@@ -593,7 +593,7 @@ describe("a turn its own clock or its CLI's end cut off, in a process that ended
  * and the front desk, which had cut nothing off, had nothing to say to it.
  */
 describe("in a room, it says to tag the agent", () => {
-  const ROOM: Partial<MessageEnvelope> = { chatType: "group", text: "nouva: deploy the site" };
+  const ROOM: Partial<MessageEnvelope> = { chatType: "group", text: "nouva: deploy the site @budi asked for" };
 
   test("lost in a crash minutes ago, its report", async () => {
     const bench = await install();
@@ -607,11 +607,16 @@ describe("in a room, it says to tag the agent", () => {
   test("stopped by a shutdown an hour ago, the question about it", async () => {
     const { bench, turnId } = await stoppedMidWork(ROOM);
     aged(bench, turnId, HOUR);
-    const question = `I was cut off 1 hour ago while working on "deploy the site". I have not carried on by myself, since it was a while ago. Tag me with "continue" and I will pick it up.`;
+    // Its words with nobody tagged in them: the question calls on nobody, and nor does what it reads once answered.
+    const work = 'while working on "deploy the site budi asked for"';
+    const question = `I was cut off 1 hour ago ${work}. I have not carried on by myself, since it was a while ago. Tag me with "continue" and I will pick it up.`;
     const next = await restart(bench);
     expect(said(next)).toEqual([question]);
     // And on the chat's timeline, which is where the dashboard reads it.
     expect(timeline).toContainEqual({ chatId: CHAT, text: question });
+    const pressed = await next.gateway.press({ chatId: CHAT, chatType: "group", messageId: `${BOT}#1`, data: `carry-on:${turnId}`, senderId: CHAT, senderName: "Gading" });
+    expect(pressed.settled).toBe(`I was cut off ${work}. Carrying on now, as asked.`);
+    await next.pipeline.idle();
   });
 
   test("cut off in a call the gate asks about: by its name, where it is the daemon that says so", () => {

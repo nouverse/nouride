@@ -11,6 +11,7 @@ import { compactHistory } from "@/modules/llm/summarize.ts";
 import { todaysVerdict } from "@/modules/llm/budget.ts";
 import { summarizerFor, summarizerWindowFor } from "@/modules/llm/summarizer.ts";
 import { providersOf } from "@/modules/llm/providers.ts";
+import { leftToGoOn } from "@/modules/turns/close.ts";
 import { compactionEnded, compactionStarted, type SayCompaction } from "@/modules/llm/compaction-steps.ts";
 import type { PipelineDeps } from "./deps.ts";
 import type { CompactionPlan } from "@/modules/llm/executor/types.ts";
@@ -29,12 +30,15 @@ export class SessionLifecycle {
    * Clear a conversation's context that has gone stale, before the incoming message joins it —
    * `[rollover]`. Takes a key rather than an envelope: a scheduled turn has no inbound message, and
    * this is the one thing it needs from here.
+   *
+   * Not where work was cut off, however old it is by now. Its chat was told that what was done is kept, and whoever
+   * goes on with it, the daemon by itself (`takesUp`) or its person the next morning, goes on from what is in there.
    */
-  async rollOverIfStale(agent: LoadedAgent, key: SessionKey): Promise<void> {
+  async rollOverIfStale(agent: LoadedAgent, key: SessionKey, takesUp = false): Promise<void> {
     if (this.deps.config.rollover.mode === "none") return;
 
     const session = this.deps.sessions.load(key);
-    if (session.messages.length === 0) return;
+    if (session.messages.length === 0 || takesUp || leftToGoOn(session.messages)) return;
 
     const decision = evaluateRollover({
       startedAt: session.startedAt,

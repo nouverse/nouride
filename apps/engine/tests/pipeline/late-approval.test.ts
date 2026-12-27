@@ -47,10 +47,25 @@ describe("a late answer to an approval", () => {
     expect(h.gateway.sent.map((message) => [message.chatId, message.text])).toContainEqual(["5550001111", "Ran it."]);
   });
 
+  // Told only to run it now, an agent added `&& echo "exit=$?"` to the command, which is another call: the person who had
+  // just pressed Approve was asked for it again.
+  test("a yes to that call alone is said to be one, so it is made again as it was; a standing yes is not", async () => {
+    const h = await daemon();
+    for (const decision of ["allow-once", "allow-always", "deny"] as const) {
+      h.pipeline.resumeAfterApproval({ ...asked(h.gateway.id), id: `apr_${decision}` }, decision, "Gading");
+      await h.pipeline.idle();
+    }
+    // The newest of them in each request, which holds the earlier ones as well.
+    const told = h.requests.map((request) => JSON.stringify(request).split("[system] Gading has just").at(-1)!);
+    expect(told.map((words) => words.includes("run it now, exactly as you asked for it, every argument the same"))).toEqual([true, false, false]);
+    expect(told.map((words) => words.includes("with anything added or changed, they are asked again"))).toEqual([true, false, false]);
+    expect(told[1]).toContain("run it now, then say what came of it");
+  });
+
   test("a coding CLI's call is named to it as one of Nouride's is: its command or its file, under that CLI's own names", async () => {
     const h = await daemon();
     for (const [tool, params] of [["antigravity:run_command", { CommandLine: "systemctl restart caddy", WaitMsBeforeAsync: 500 }], ["claude-code:Write", { file_path: "/srv/hours.txt", content: "08.00" }]] as const) {
-      expect(h.pipeline.resumeAfterApproval({ ...asked(h.gateway.id), tool, params }, "allow-once", "Mira")).toBe(true);
+      expect(h.pipeline.resumeAfterApproval({ ...asked(h.gateway.id), id: `apr_${tool}`, tool, params }, "allow-once", "Mira")).toBe(true);
       await h.pipeline.idle();
     }
     expect(JSON.stringify(h.requests[0])).toContain("the `antigravity:run_command` call you asked about and stopped waiting for: `systemctl restart caddy`");

@@ -138,6 +138,8 @@ describe("what was said while it worked", () => {
   const ACK = "↪ Got it, I'll read that before my next step.";
   /** The person's own bubble: square at the top right, where it points at them (`UserBubble`). */
   const PERSON_BUBBLE = "rounded-tr-xs";
+  /** The box the agent's own words stand in. */
+  const ITS_WORDS = "text-base-content/90";
   const steered: TurnStep[] = [
     { seq: 1, at: 1_000, kind: "tool", text: "web_search deepseek flash v4 vs gpt luna 5.6", ms: 900 },
     { seq: 2, at: 2_100, kind: "steer", text: "cari juga haiku 5.5 deh", ms: 1_100 },
@@ -204,5 +206,20 @@ describe("what was said while it worked", () => {
     const feed = html(createElement(StepFeed, { steps: midCall, elapsedMs: 2_000, running: true }));
     expect(feed).not.toContain("Thinking");
     expect(feed).not.toContain("sama sonnet juga");
+  });
+
+  test("one stopped before it answered is said to be stopped once, by its pill, and holds no room for words", () => {
+    const ended = (over: Partial<LiveTurn>) => html(createElement(TurnView, { turn: turn(over) as ChatTurn, sessionId: "s1", showPrompt: true }));
+    const stopped = ended({ status: "cancelled" });
+    expect(stopped.split("stopped")).toHaveLength(2);
+    expect(stopped).not.toContain(ITS_WORDS);
+    // With words, they stand under the pill that says it.
+    const partly = ended({ status: "cancelled", reply: "Two of the three are done." });
+    expect(partly.split("stopped")).toHaveLength(2);
+    expect(partly).toContain(ITS_WORDS);
+    inOrder(partly, "stopped", "Two of the three are done.");
+    // A pill says "interrupted" and "failed" too, and not by what: that is said under it.
+    expect(ended({ status: "interrupted" })).toContain("Nouride restarted while this answer was being written");
+    expect(ended({ status: "failed", error: "the provider was busy" })).toContain("the provider was busy");
   });
 });

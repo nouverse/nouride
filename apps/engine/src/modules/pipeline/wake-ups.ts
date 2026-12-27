@@ -181,7 +181,7 @@ export class WakeUps {
       log.warn("a late approval could not be handed back to the agent", { approval: request.id });
       return false;
     }
-    log.info("resuming after a late approval", { approval: request.id, decision, actor: by });
+    log.info("resuming after a late approval", { approval: request.id, decision });
     return true;
   }
 

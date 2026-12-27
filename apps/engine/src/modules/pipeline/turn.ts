@@ -193,7 +193,7 @@ export class TurnRunner {
             ...(this.ctx.deps.progressQuietMs ? { quietTickMs: this.ctx.deps.progressQuietMs } : {}),
             // Once its question went out (`choices.ts`), no line is begun under it.
             holdNew: () => this.ctx.choices.hasAsked(turn.record?.id),
-            onPosted: (messageId) => this.ctx.voice.outbound.record({ platform: envelope.gateway, chatId: envelope.chatId, messageId, agentId: agent.config.id }),
+            post: (send) => this.ctx.voice.postLine(voiceGateway, envelope.chatId, send, agent.config.id),
           })
         : undefined);
 
@@ -561,7 +561,7 @@ export class TurnRunner {
     await endEarly(this.ctx, turn, { cause, message, error: String(err), ...retryOf(err) });
     // What it had done before it threw is said: a coding CLI's turn of two hours that ends at its plan's limit is not
     // a model that never answered, and its mission counts the two apart (`missions.ts`).
-    tell(turn, { toolCalls: 0, worked: turn.record?.worked ?? 0, tokens: 0, failed: true, error: cause.kind === "silent" ? whyEnded(cause) : message, interrupted: turn.active.stopped === true || this.ctx.paused, readOutside: false });
+    tell(turn, { toolCalls: 0, worked: turn.record?.worked ?? 0, tokens: 0, failed: true, error: whyEnded(cause, message), interrupted: turn.active.stopped === true || this.ctx.paused, readOutside: false });
   }
 
   /** However the turn ended: its clock and nudges stopped, its place let go, and nothing left open. */

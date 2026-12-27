@@ -98,6 +98,6 @@ describe("an asleep agent, through the pipeline", () => {
     expect(naps).toBe(1);
     expect(d.bench.requests).toHaveLength(1);
     const [turn] = d.bench.turns.forChat("telegram:main", "chat-1");
-    expect({ status: turn?.status, error: turn?.error }).toEqual({ status: "cancelled", error: "the agent was put to sleep while this turn was running" });
+    expect({ status: turn?.status, error: turn?.error, reply: turn?.reply }).toEqual({ status: "cancelled", error: "the agent was put to sleep while this turn was running", reply: `What I did so far is kept: say "continue" and I will pick up from there.` });
   });
 });

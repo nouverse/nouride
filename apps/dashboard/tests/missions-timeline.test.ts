@@ -28,6 +28,9 @@ describe("why a turn started", () => {
     // Not by the call's own name: "claude-code:mcp__nouride__mission approved" was on a mission's page (live).
     expect(reasonOf({ prompt: page("[system] 5550001111 has just approved the `claude-code:mcp__nouride__mission` call you asked about") })).toEqual({ kind: "approval", text: "what it asked for was approved" });
     expect(reasonOf({ prompt: page("[system] 5550001111 has just refused the `nouride` call you asked about") })).toEqual({ kind: "approval", text: "what it asked for was refused" });
+    // By the name of who answered, as the daemon says it since: a full one, or where they answered.
+    expect(reasonOf({ prompt: page("[system] Mira Santoso has just approved the `exec` call you asked about") })).toEqual({ kind: "approval", text: "what it asked for was approved" });
+    expect(reasonOf({ prompt: page("[system] mira, on the dashboard has just refused the `exec` call you asked about") })).toEqual({ kind: "approval", text: "what it asked for was refused" });
   });
 
   test("the mission's own reasons: its start, the next step, a person, a retry, a restart", () => {

@@ -35,7 +35,7 @@ export function reasonOf(turn: Pick<ChatTurn, "prompt" | "cause" | "system">): R
   const working = /^\[still working(?: \u2014|,) not finished\] (\S+) has been working on .* for ([^(]+?) \(/.exec(why);
   if (working) return { kind: "working", text: `${working[1]} still working, ${working[2]} in` };
   // Not by the name the call has: "claude-code:mcp__nouride__mission approved" is no word a person reads.
-  const approval = /^\[system\] \S+ has just (approved|refused) the `[^`]+` call/.exec(why);
+  const approval = /^\[system\] .+? has just (approved|refused) the `[^`]+` call/.exec(why);
   if (approval) return { kind: "approval", text: `what it asked for was ${approval[1]}` };
   const said = whyStarted(turn);
   return ownReason(said) ?? { kind: "other", text: said.startsWith("[") ? "a system event" : firstSentence(said) };

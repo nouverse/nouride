@@ -147,6 +147,9 @@ export function withDeliveredBody(text: string, trigger?: TriggerContext): strin
   return text.trim() ? `${text}\n\n${shown}` : shown;
 }
 
+/** What a scheduled turn's text opens with. */
+const SCHEDULED_JOB = "[Scheduled job ";
+
 /**
  * What a scheduled turn is told before its own instructions.
  *
@@ -162,12 +165,18 @@ export function withDeliveredBody(text: string, trigger?: TriggerContext): strin
  */
 export function unattendedPreamble(job: Job, message: string): string {
   return [
-    `[Scheduled job "${job.name}". Nobody is watching this run: your reply is the whole output, and it`,
+    `${SCHEDULED_JOB}"${job.name}". Nobody is watching this run: your reply is the whole output, and it`,
     "is delivered as-is and recorded. `send` with no `to` sends a file to the chat this job reports to. Do not",
     "acknowledge, plan out loud, or ask questions. If there is nothing worth reporting, say nothing.]",
     "",
     message,
   ].join("\n");
+}
+
+/** A scheduled turn's own instructions, with what it was told before them taken off: what a person is shown of it. */
+export function scheduledWords(told: string): string {
+  const end = told.startsWith(SCHEDULED_JOB) ? told.indexOf("]\n\n") : -1;
+  return end < 0 ? told : told.slice(end + 3);
 }
 
 /** What a scheduled run is for, as the second look weighs an action against it (0.8.0): the job and what it asks. */

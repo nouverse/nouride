@@ -480,8 +480,10 @@ describe("the turn's deadline", () => {
     const [waiting] = g.pending();
     expect(waiting).toBeDefined();
 
-    expect(g.resolve(waiting!.id, "allow-once", "gading")).toBe(true);
-    expect(late).toEqual([{ id: waiting!.id, decision: "allow-once", by: "gading" }]);
+    // By the name the press came with: its agent was told "5550001111 has just approved…", and may say it in a room.
+    expect(g.resolve(waiting!.id, "allow-once", { id: "5550001111", name: "Mira Santoso" })).toBe(true);
+    expect(late).toEqual([{ id: waiting!.id, decision: "allow-once", by: "Mira Santoso" }]);
+    expect(g.get(waiting!.id)?.resolvedBy).toBe("5550001111");
   });
 
   test("a denial arriving late wakes it too", async () => {
@@ -492,14 +494,14 @@ describe("the turn's deadline", () => {
       new SqliteApprovalGate({
         db,
         timeoutMs: 60_000,
-        onLateAnswer: (_request, decision) => late.push(decision),
+        onLateAnswer: (_request, decision, by) => late.push(`${decision} ${by}`),
       }),
     );
 
     await g.request(ask({ waitMs: 20 }));
     const [waiting] = g.pending();
     g.resolve(waiting!.id, "deny", "gading");
-    expect(late).toEqual(["deny"]);
+    expect(late).toEqual(["deny gading"]);
   });
 
   test("an answer with somebody still waiting does not also wake a second turn", async () => {

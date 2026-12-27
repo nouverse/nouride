@@ -14,7 +14,7 @@
 import { createLogger, type Person } from "@nouride/shared";
 import { localTime, startOfLocalDay } from "@/commons/clock.ts";
 import { canSeeEpisode, type Audience } from "./access.ts";
-import { entriesOf, episodesOf, groupSlugFor, withoutStaleOpening } from "./cut.ts";
+import { type Cut, entriesOf, episodesOf, groupSlugFor, withoutStaleOpening } from "./cut.ts";
 import type { Episode } from "./episode.ts";
 import { indexedEpisode } from "./index-sync.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
@@ -31,7 +31,7 @@ export const LIVE_NAMED = 4;
 const log = createLogger("memory.live");
 
 export interface LiveDeps {
-  messages: Pick<MemoryMessagesPort, "uncutSince" | "get" | "span">;
+  messages: Pick<MemoryMessagesPort, "uncutSince" | "uncut" | "get" | "span">;
   index: Pick<MemoryIndexPort, "groups">;
   people: readonly Person[];
   timeZone: string;
@@ -41,16 +41,15 @@ export interface LiveDeps {
 const chatOf = (row: Pick<MessageRow, "chat" | "gateway">) => ({ gatewayId: row.gateway, chatId: row.chat.slice(row.gateway.length + 1) });
 
 /** One chat's rows as a conversation: its pieces by day, each under the id of its first row. Agents and people both in it. */
-function asConversations(deps: Pick<LiveDeps, "index" | "people" | "timeZone">, rows: readonly MessageRow[]): Episode[] {
+function asConversations(deps: Pick<LiveDeps, "index" | "people" | "timeZone">, rows: readonly MessageRow[]): Cut[] {
   const first = rows[0];
   if (!first) return [];
   const chat = chatOf(first);
   const kind = rows.some((row) => row.kind === "group") ? "group" : "dm";
   const group = kind === "group" ? (deps.index.groups().get(first.chat) ?? groupSlugFor(chat.gatewayId, chat.chatId)) : undefined;
   return episodesOf({ chat, kind, entries: withoutStaleOpening(entriesOf(rows, deps.people)), timeZone: deps.timeZone, ...(group ? { group } : {}), taken: () => false }).map(({ episode, rows: ids }) => ({
-    ...episode,
-    id: `${LIVE_ID}${ids[0] ?? first.id}`,
-    related: [],
+    episode: { ...episode, id: `${LIVE_ID}${ids[0] ?? first.id}`, related: [] },
+    rows: ids,
   }));
 }
 
@@ -72,7 +71,7 @@ export function liveEpisodes(deps: LiveDeps, audience: Audience, now: number, ex
   const found: Episode[] = [];
   for (const [chat, rows] of byChat) {
     try {
-      for (const episode of asConversations(deps, rows)) if (canSeeEpisode(episode, audience)) found.push(episode);
+      for (const { episode } of asConversations(deps, rows)) if (canSeeEpisode(episode, audience)) found.push(episode);
     } catch (err) {
       // One chat that cannot be read is left out, and the rest are read: recall runs on every turn.
       log.warn("another chat's talk could not be read for this turn", { chat, error: String(err) });
@@ -84,13 +83,19 @@ export function liveEpisodes(deps: LiveDeps, audience: Audience, now: number, ex
 }
 
 /**
- * The talk in no episode that a `live-<row>` id names: that row's chat on that row's day, whole, with its rows — or, the
- * row filed since, the episode it was filed into, by its id. Null when there is no such row.
+ * The talk in no episode that a `live-<row>` id names, whole, with its rows: the conversation that row is listed in, or,
+ * where no agent took part, that row's chat on that row's day. The row filed since, the episode it was filed into, by its
+ * id. Null when there is no such row.
  */
 export function liveConversation(deps: LiveDeps, id: string): { episode: Episode; rows: MessageRow[] } | { filed: string } | null {
   const row = deps.messages.get(Number(id.slice(LIVE_ID.length)));
   if (!row) return null;
   if (row.episode) return { filed: row.episode };
+  // Not by its day alone: a question asked before midnight and answered after it is one conversation, in the list and
+  // once it is cut, and by the day it opened without its answer.
+  const talk = row.cut ? [] : deps.messages.uncut(row.chat, Number.MAX_SAFE_INTEGER);
+  const listed = asConversations(deps, talk).find((one) => one.rows.includes(row.id));
+  if (listed) return { episode: listed.episode, rows: talk.filter((one) => listed.rows.includes(one.id)) };
   const rows = deps.messages.span(row.chat, row.day);
   const chat = chatOf(row);
   const kind = rows.some((one) => one.kind === "group") ? "group" : "dm";
