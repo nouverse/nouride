@@ -41,15 +41,19 @@ export function causeOf(ctx: Pick<TurnContext, "paused" | "deps">, turn: Pick<Tu
   if (failed && reason !== SILENT) return { kind: "error", ...failed };
   // Going down or put to sleep since its clock rang: that is what happens to it now, and nothing carries on.
   if (ctx.paused) return { kind: "restart" };
-  if (reason !== SILENT || ctx.deps.registry.isPaused(turn.agent.config.id)) return { kind: "stopped" };
+  if (reason !== SILENT || ctx.deps.registry.isPaused(turn.agent.config.id)) return { kind: "stopped", asleep: true };
   return { kind: "silent", after: lastsWords(turn.clock.turnMs) };
 }
 
-/** What the record keeps of it for an operator. What a stop threw as it landed says nothing of why it was stopped. */
-export function whyEnded(cause: InterruptCause, error?: string): string {
+/**
+ * What the record keeps of it for an operator. What a stop threw as it landed says nothing of why it was stopped, and
+ * one a person stopped has no more to tell than its status does.
+ */
+export function whyEnded(cause: InterruptCause, error?: string): string | undefined {
   if (cause.kind === "silent") return `it took no step for ${cause.after}, and its clock stopped it`;
   if (cause.kind === "restart") return "the daemon restarted while this turn was running";
-  return error ?? (cause.kind === "error" ? cause.message : "the agent was put to sleep while this turn was running");
+  if (cause.kind === "stopped") return cause.asleep ? "the agent was put to sleep while this turn was running" : undefined;
+  return error ?? cause.message;
 }
 
 export const ENDED_AS = { restart: "interrupted", error: "failed", stopped: "cancelled", silent: "cancelled" } as const satisfies Record<InterruptCause["kind"], FinishTurn["status"]>;
@@ -126,7 +130,10 @@ export async function endEarly(
             interruptionReport(closed, askedWords(workOf({ messageId: envelope.id, senderId: envelope.senderId, prompt: turn.text, cause: turn.cause }, (id) => ctx.deps.turns?.get(id)), room), again ? { kind: "once" } : { kind: "if-soon", withinMs: INBOX_FRESH_MS }, room)
           : retrying
             ? [withoutRetryAdvice(how.message), retrySentence(closed, how.retryAt !== undefined, room)].filter(Boolean).join(" ")
-            : [how.message, keptSentence(closed, room)].filter(Boolean).join(" ");
+            : cause.kind === "stopped"
+              ? // Not what it threw: that is the call the stop cut off, "The model is not responding right now".
+                cause.asleep && keptSentence(closed, room)
+              : [how.message, keptSentence(closed, room)].filter(Boolean).join(" ");
       // One paragraph, sent as a message of its own: a press on what is under it finds it by that (`lineOf`).
       const said = [line, wayOn ? HAND_ON_WORDS : null].filter(Boolean).join(" ").replace(/\n{2,}/g, "\n");
       // The promise as data on the turn, beside the words that make it: what the boot after a restart reads.

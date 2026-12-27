@@ -24,7 +24,8 @@ import type { JournalEntry } from "./journal.store.ts";
 /** Why a turn ended before it finished. */
 export type InterruptCause =
   | { kind: "restart" }
-  | { kind: "stopped" }
+  /** By a person; `asleep`: by its agent being put to sleep. */
+  | { kind: "stopped"; asleep?: true }
   /** Its clock: it took no step for as long as one may (`pipeline/turn-clock.ts`). `after`: how long, "1 hour". */
   | { kind: "silent"; after: string }
   /** `cliEnded`: its agent's coding CLI stopped, and the turn with it. `message` says so. */
