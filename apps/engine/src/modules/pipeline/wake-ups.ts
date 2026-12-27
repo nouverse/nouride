@@ -34,6 +34,8 @@ export class WakeUps {
   /** Wake-ups waiting for a turn to finish before they are pushed — the pipeline's `idle()` and `drain()` wait for them. */
   readonly pending = new Set<Promise<void>>();
   private readonly jobs: JobWakes;
+  /** What a turn taken up is told, made again from how the approvals it was cut off waiting on stand by then. */
+  private readonly told = new WeakMap<MessageEnvelope, () => string>();
 
   constructor(private readonly o: Omit<JobWakesDeps, "pending">) {
     this.jobs = new JobWakes({ ...o, pending: this.pending });
@@ -67,6 +69,16 @@ export class WakeUps {
   /** Whether what the daemon said is no longer so when its turn comes: nothing to say, and no turn for it. */
   outdated(envelope: MessageEnvelope): boolean {
     return this.jobs.outdated(envelope);
+  }
+
+  /**
+   * A turn taken up says how its approvals stand as it begins, not as it was queued. Messages that waited are answered
+   * first, and their turn may take the answer: told that the question was still open, the agent asked its person again
+   * for the call they had just refused.
+   */
+  asOfNow(envelope: MessageEnvelope): void {
+    const text = this.told.get(envelope);
+    if (text) envelope.text = text();
   }
 
   /** A turn of a conversation that is not a chat's — a mission's (`modules/missions/`), into the same queue. */
@@ -195,7 +207,11 @@ export class WakeUps {
     const gateway = this.o.deps.gateways.get(turn.gatewayId);
     const { prompt, senderId } = workOf(turn, (id) => this.o.deps.turns?.get(id));
     goingOn.add(turn);
-    const taken = gateway !== undefined && this.o.queue.push(restartResumeEnvelope({ ...turn, prompt, senderId }, gateway.platform, this.o.chatTypes.of(turn.gatewayId, turn.chatId) ?? "dm", why, waiting, cut));
+    const made = (platform: GatewayName, open: readonly ApprovalRequest[]) =>
+      restartResumeEnvelope({ ...turn, prompt, senderId }, platform, this.o.chatTypes.of(turn.gatewayId, turn.chatId) ?? "dm", why, open, cut);
+    const envelope = gateway && made(gateway.platform, waiting);
+    if (envelope && waiting.length > 0) this.told.set(envelope, () => made(envelope.gateway, waiting.map((asked) => this.o.deps.approvals.get?.(asked.id) ?? asked)).text);
+    const taken = envelope !== undefined && this.o.queue.push(envelope);
     if (!taken) goingOn.over(turn.id);
     return taken;
   }

@@ -181,6 +181,7 @@ export class Pipeline {
       voice: this.voice,
       inbox: () => this.inbox,
       outdated: (envelope) => this.wakes.outdated(envelope),
+      asOfNow: (envelope) => this.wakes.asOfNow(envelope),
     });
 
     this.wakes = new WakeUps({

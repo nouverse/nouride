@@ -168,6 +168,8 @@ export interface ApprovalGate {
    */
   canAsk?(): boolean;
   pending(agentId?: string): ApprovalRequest[];
+  /** One request as it stands, answered or not. */
+  get?(id: string): ApprovalRequest | null;
   /** What a request showed the person, as stored with it (0.8.13): read after a restart too. */
   previewOf?(id: string): ApprovalPreview | null;
   /**

@@ -35,6 +35,8 @@ export function chatQueue(parts: {
   inbox: () => Pick<InboxDesk, "track" | "dropped">;
   /** The daemon's own word that is no longer so by the time its turn comes (`WakeUps.outdated`). */
   outdated: (envelope: MessageEnvelope) => boolean;
+  /** Has the daemon's own word say how things stand as its turn comes (`WakeUps.asOfNow`). */
+  asOfNow: (envelope: MessageEnvelope) => void;
 }): KeyedQueue<MessageEnvelope> {
   const { deps, hooks, turnContext, inbound, admission, voice } = parts;
   const groupCommand = {
@@ -127,6 +129,7 @@ export function chatQueue(parts: {
     handler: async (envelope) => {
       // Its agent's word on a mission that has gone on since, or on a job that has: nothing to say, and no turn for it.
       if (deps.shaper?.stillDue(envelope) === false || parts.outdated(envelope)) return;
+      parts.asOfNow(envelope);
       // Taken from the queue: a finished job's result is now in front of its agent (`069_baseline.sql`).
       const jobs = jobsOfCompletionWake(envelope);
       for (const job of jobs) deps.jobWakes?.markWoken(job, Date.now());

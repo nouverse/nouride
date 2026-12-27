@@ -140,6 +140,38 @@ describe("an approval across a restart", () => {
     expect(prompts(second.gateway)).toHaveLength(1);
   });
 
+  test.each([
+    ["deny", "has been refused since. Do not make that call again", 0],
+    ["allow-once", "has been approved since. Where its result is in the conversation above, it ran", 1],
+  ] as const)("answered (%s) in the turn of a message that waited: the turn taken up after it is told so, and asks nobody again", async (decision, told, ran) => {
+    const runs = { count: 0 };
+    const call = (id: string) => ({ toolCalls: [{ id, name: "probe", args: { target: "db" } }] });
+    const first = await boot(null, [call("c1")], runs);
+    const message = (id: string, text: string) => envelope({ id, chatType: "dm", chatId: "chat-1", text, timestamp: Date.now() });
+    first.gateway.receive(message("m1", "probe the db"));
+    await eventually(() => prompts(first.gateway).length === 1, 3_000);
+    await stopTurns({ pipeline: first.pipeline, pauseMs: 30, abortMs: 2_000 });
+    first.approvals.shutDown();
+
+    // The message that waited is answered first, and its turn makes the call the restart cut off.
+    const second = await boot(first.bench, [call("c2"), { text: "Bananas." }, { text: "Left as you said." }], runs);
+    const { kept } = second.approvals.carryOver();
+    askKeptApprovals({ approvals: second.approvals, kept, lapsed: [], notifier: second.notifier, voice: (_agent, gatewayId) => gatewayId });
+    second.gateway.receive(message("m2", "and then say bananas"));
+    await resumeAfterBoot({ recovered: [], orphaned: [], stores: second.durable, startedAt: Date.now(), pipeline: second.pipeline, turns: second.turns, notifier: second.notifier, chatEvents: { record: () => null }, keptFor: (turn) => second.approvals.keptFor(turn) });
+    await eventually(() => second.bench.events.list({ since: 0, limit: 1_000 }).filter((row) => row.kind === "waiting" && row.data.approvalId === kept[0]!.id).length === 2, 3_000, "its call waiting on the kept question");
+
+    expect(second.approvals.resolve(kept[0]!.id, decision, "user-1")).toBe(true);
+    await eventually(() => second.requests.length === 3, 3_000, "the turn taken up");
+    await second.pipeline.idle();
+    const takenUp = JSON.stringify(second.requests[2]);
+    expect(takenUp).toContain("The daemon restarted while you were working on");
+    expect(takenUp).toContain(told);
+    expect(takenUp).not.toContain("is still open, and has been put in front of them again");
+    expect(runs.count).toBe(ran);
+    expect(prompts(second.gateway)).toHaveLength(1);
+  });
+
   test("answered with nobody waiting while its agent was at work: a restart then does not lose the answer, and it is told once", async () => {
     const runs = { count: 0 };
     const bootAfter = async (previous: Bench, turns: Parameters<typeof scriptedOpenAI>[0]) => {

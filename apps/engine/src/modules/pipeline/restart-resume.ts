@@ -124,25 +124,51 @@ export type ResumeWhy = "restart" | "provider" | "held" | "asked" | "ended" | "s
 /** The call a restart cut the turn off in, read for what it may have done (`turns/cut-calls.ts`). */
 export type Cut = { kind: CutKind; call: CutCall };
 
+/** An approval a turn was cut off waiting on, and how it stands. */
+type KeptApproval = Pick<ApprovalRequest, "tool" | "params"> & Partial<Pick<ApprovalRequest, "status" | "decision">>;
+
+/** What an agent is told of an approval by how it stands: still open, answered since, or closed with no answer. */
+const STANDS = {
+  open:
+    "is still open, and has been put in front of them again. If it is still needed, make that same call again: it waits " +
+    "for their answer instead of asking twice.",
+  refused: "has been refused since. Do not make that call again, and do not look for another way to do the same thing.",
+  approved:
+    "has been approved since. Where its result is in the conversation above, it ran: do not make that call again. " +
+    "Where it is not, make that same call, every argument the same.",
+  closed: "was closed with no answer, and nothing ran.",
+} as const;
+
+function standing({ status, decision }: KeptApproval): keyof typeof STANDS {
+  if (decision) return decision === "deny" ? "refused" : "approved";
+  return status === undefined || status === "pending" ? "open" : "closed";
+}
+
+function keptSaid(waiting: readonly KeptApproval[]): string {
+  return (Object.keys(STANDS) as (keyof typeof STANDS)[])
+    .map((how) => {
+      const calls = waiting.filter((request) => standing(request) === how).map((request) => [`\`${request.tool}\``, describeApprovalParams(request)].filter(Boolean).join(" "));
+      return calls.length ? ` The approval you were waiting on (${calls.join("; ")}) ${STANDS[how]}` : "";
+    })
+    .join("");
+}
+
 /**
  * What the agent is told: what it was doing, and to carry on — checking what was cut off before repeating it. With
  * `waiting`, the approvals it was cut off waiting on, which the restart kept and asked again: the same call made
- * again waits on that question (`approvals-kept.ts`), so it is told to make it rather than to ask in words.
+ * again waits on that question (`approvals-kept.ts`), so it is told to make it rather than to ask in words. Not of one
+ * answered by the time its turn comes, which may be behind messages that waited in the chat (`WakeUps.asOfNow`).
  */
 export function restartResumeEnvelope(
   turn: Pick<TurnRecord, "id" | "agentId" | "gatewayId" | "chatId" | "prompt" | "senderId"> & { handedOver?: true },
   platform: MessageEnvelope["gateway"],
   chatType: MessageEnvelope["chatType"],
   why: ResumeWhy = "restart",
-  waiting: readonly Pick<ApprovalRequest, "tool" | "params">[] = [],
+  waiting: readonly KeptApproval[] = [],
   cut?: Cut,
 ): MessageEnvelope {
   const quoted = clip(oneLine(turn.prompt), 200);
-  const open = waiting.map((request) => `\`${request.tool}\`${describeApprovalParams(request) ? ` ${describeApprovalParams(request)}` : ""}`);
-  const kept = open.length
-    ? ` The approval you were waiting on (${open.join("; ")}) is still open, and has been put in front of them again. If it ` +
-      "is still needed, make that same call again: it waits for their answer instead of asking twice."
-    : "";
+  const kept = keptSaid(waiting);
   const cutIn = cut ? ` ${cutLine(cut)}` : "";
   const what = {
     restart: `The daemon restarted while you were working on "${quoted}", and it is back.${cutIn}${kept}`,

@@ -32,7 +32,7 @@ import type { TurnContext } from "./turn-context.ts";
 const log = createLogger("pipeline");
 
 export interface JobWakesDeps {
-  deps: Pick<PipelineDeps, "childEnv" | "config" | "gateways" | "ownSecrets" | "turns" | "jobs" | "jobWakes" | "signInLeft">;
+  deps: Pick<PipelineDeps, "childEnv" | "config" | "gateways" | "ownSecrets" | "turns" | "jobs" | "jobWakes" | "signInLeft" | "approvals">;
   queue: Pick<KeyedQueue<MessageEnvelope>, "push">;
   admission: Pick<Admission, "noteJobWake">;
   chatTypes: Pick<ChatTypes, "of">;
