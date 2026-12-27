@@ -3,8 +3,14 @@ title: Nouride Pro
 description: What Pro adds to Community, how a Community install becomes Pro, and how its license moves to another machine.
 ---
 
-Nouride Pro is for a family or a team that shares one Nouride. It comes with a license, sold in the Nouverse Vault, and
-a Community install becomes Pro from its own dashboard, on **System**, then **License**. Everything on it stays.
+import { LinkButton } from '@astrojs/starlight/components';
+import { PRO_URL } from '../../../../../consts.mjs';
+
+Nouride Pro is for a family or a team that shares one Nouride. It comes with a license, sold in the
+[Nouverse Vault](@@PRO_URL@@), and a Community install becomes Pro from its own dashboard, on **System**, then
+**License**. Everything on it stays.
+
+<LinkButton href={PRO_URL} target="_blank" rel="noopener noreferrer">Get Pro in the Vault</LinkButton>
 
 ## What Pro adds
 
@@ -30,6 +36,8 @@ there, each with what it brings and what it costs.
    the same code. Compare the two, and press yes.
 
 There is nothing to type and nothing to copy. The License page goes on by itself.
+
+Bought it in the [Vault](@@PRO_URL@@) first? Then [connect the license you have](#use-a-license-you-have).
 
 Community then changes to Pro. It downloads Pro, checks that Nouverse signed it, puts it in place, and restarts once,
 when nothing is running. Your agents, chats, files and settings stay as they are, and you sign in as you did before. If
@@ -73,7 +81,7 @@ else would put your license on their machine.
 A Pro that has no license takes one in the same ways. Nothing on it changes and nothing restarts: a license is what brings
 it Pro updates.
 
-**On a machine with no Nouride yet**, buy it in the [Nouverse Vault](https://app.nouverse.tech/vault) and use the command
+**On a machine with no Nouride yet**, buy it in the [Nouverse Vault](@@PRO_URL@@) and use the command
 your Library shows beside the code. Run it on the machine, Linux or a Mac, and it installs Pro with the license in place.
 
 ## Move it to another machine

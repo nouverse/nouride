@@ -53,6 +53,7 @@ import {
   INSPECT_COMMAND,
   GITHUB_REPO,
   CLOUD_URL,
+  PRO_URL,
 } from '../consts.mjs';
 import head from '@brand/mascot/standing/12-head.webp';
 import heroCat from '@brand/mascot/motion/hero.webp';
@@ -391,7 +392,7 @@ const game = playCopy(locale);
     <a class="text-link box-source" href={href('docs/architecture/performance')} style="--i:3">{t.footprint.source}</a>
   </section>
 
-  <!-- Editions: three fields, the free one wider; Cloud is Nouride run for you, Pro a licence asked for by email. -->
+  <!-- Editions: three fields, the free one wider; Cloud is Nouride run for you, Pro a license bought in the Vault. -->
   <section class="editions" data-role="editions" aria-label={t.editions.title}>
     <div class="ed ed-community" data-reveal>
       <div>
@@ -421,7 +422,8 @@ const game = playCopy(locale);
         <p class="ed-body" style="--i:2">{t.editions.pro.body}</p>
       </div>
       <div class="ed-foot" style="--i:3">
-        <a class="btn light" href={href('docs/deployment/pro')}>{t.editions.pro.action}</a>
+        <a class="text-link" href={href('docs/deployment/pro')}>{t.editions.pro.more}</a>
+        <a class="btn light" href={PRO_URL} target="_blank" rel="noopener noreferrer">{t.editions.pro.action}</a>
       </div>
     </div>
   </section>
@@ -1614,6 +1616,9 @@ const game = playCopy(locale);
   .ed-cloud .ed-foot,
   .ed-pro .ed-foot {
     justify-content: flex-end;
+  }
+  .ed-pro .ed-foot {
+    align-items: center;
   }
 
   /* ── The close: one word is the button ────────────────────────────────────────────────────────────────────────── */

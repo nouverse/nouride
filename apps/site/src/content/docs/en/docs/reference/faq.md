@@ -49,7 +49,8 @@ license asks it for updates: [what Nouverse is told](/en/docs/deployment/pro/#wh
 
 **Is there a paid version?**
 Yes. Nouride Pro adds an account for each person who shares one Nouride, each with chats and automations of
-their own. Everything else is in Community, which is free. [Nouride Pro →](/en/docs/deployment/pro/)
+their own. Everything else is in Community, which is free. You pay once, for one machine:
+[get Pro in the Nouverse Vault](@@PRO_URL@@), or read [how it works](/en/docs/deployment/pro/).
 
 **Is it open source?**
 The source is public under the Functional Source License 1.1 (`FSL-1.1-ALv2`), which is not open source yet: you may use

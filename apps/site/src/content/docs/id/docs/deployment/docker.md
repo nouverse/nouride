@@ -185,7 +185,7 @@ service, dan melanjutkan semua isi container-mu: para agent, chat, file, pengatu
 folder yang disimpannya. Langkah-langkah ini untuk mesin Linux. Di Mac, bawa isinya sebagai file:
 [Pindahkan Nouride ke mesin lain](/id/docs/deployment/move-to-another-machine/).
 
-1. Beli di [Nouverse Vault](https://app.nouverse.tech/vault). Di **Library**-mu di sana, tekan **Get a code** pada
+1. Beli di [Nouverse Vault](@@PRO_URL@@). Di **Library**-mu di sana, tekan **Get a code** pada
    lisensinya, dan simpan perintah yang ditampilkannya untuk langkah 4.
 2. Hentikan container-nya, lalu salin isinya ke tempat install-nya nanti:
 

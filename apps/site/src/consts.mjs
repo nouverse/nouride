@@ -66,6 +66,9 @@ export const SITE_URL = 'https://nouride.com';
 /** Nouride Cloud managed platform URL */
 export const CLOUD_URL = 'https://app.nouverse.tech/pod/products/nouride';
 
+/** Nouride Pro in the Nouverse Vault, where it is bought. Its page is open to anybody: what Pro adds, and the price. */
+export const PRO_URL = 'https://app.nouverse.tech/vault/products/nouride-pro';
+
 /** Where the container image is published from `.github/workflows/release.yml`. */
 export const DOCKER_IMAGE = 'ghcr.io/nouverse/nouride';
 
@@ -102,6 +105,7 @@ export const TOKENS = {
   TARBALL_BASE: TARBALL_BASE_URL,
   SITE_URL,
   CLOUD_URL,
+  PRO_URL,
   DOCKER_IMAGE,
   GITHUB_REPO,
   PORT: String(DEFAULT_PORT),

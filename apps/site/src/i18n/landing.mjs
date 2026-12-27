@@ -148,7 +148,8 @@ export const en = {
       name: 'Pro',
       for: 'For a family or a team.',
       body: 'Everyone signs in with an account of their own, and sees their own chats, automations and missions.',
-      action: 'See Pro',
+      action: 'Get Pro',
+      more: 'How it works',
     },
   },
   close: {
@@ -299,7 +300,8 @@ export const id = {
       name: 'Pro',
       for: 'Untuk keluarga atau tim.',
       body: 'Tiap orang masuk dengan akunnya sendiri, dan melihat chat, automation, dan misinya sendiri.',
-      action: 'Lihat Pro',
+      action: 'Beli Pro',
+      more: 'Cara kerjanya',
     },
   },
   close: {
