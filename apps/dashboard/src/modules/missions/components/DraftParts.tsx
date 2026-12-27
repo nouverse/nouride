@@ -5,7 +5,7 @@
  * the foot of the brief, a long one left it a scroll away and unseen.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
 import type { MissionDetail } from "@nouride/wire";
 import { Card } from "@/commons/components/ui/ui";
@@ -18,6 +18,17 @@ import { StandsBox } from "./StandsBox";
 export function DraftParts({ detail, writable }: { detail: MissionDetail; writable: boolean }) {
   const { mission } = detail;
   const [changing, setChanging] = useState(false);
+  // The button goes as it is pressed, and the form as it is closed: the focus goes on to what took their place, so
+  // whoever works by keyboard or by ear is not put back at the top of the page. To the form, not to its first field,
+  // which would bring a phone's keyboard up before the form is read.
+  const button = useRef<HTMLButtonElement>(null);
+  const form = useRef<HTMLDivElement>(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (changing) form.current?.focus({ preventScroll: true });
+    else if (opened.current) button.current?.focus();
+    opened.current = changing;
+  }, [changing]);
   return (
     <>
       <StandsBox tone="draft" label="Draft">
@@ -25,15 +36,17 @@ export function DraftParts({ detail, writable }: { detail: MissionDetail; writab
         {/* Told before the press, not after it: Start it then puts it in the queue, and it says "queued" as if nothing came of it. */}
         {detail.behind && <p className="mt-1 text-base-content/80" data-behind>{`Started now, it waits its turn: ${detail.behind}. It then starts by itself.`}</p>}
         {!changing && (
-          <button type="button" className="btn btn-sm mt-2.5 mb-0.5 h-9 min-h-11 gap-1.5 rounded-xl border-secondary/40 bg-base-100 px-3.5 text-sm enabled:text-secondary sm:min-h-9" disabled={!writable} onClick={() => setChanging(true)}>
+          <button ref={button} type="button" className="btn btn-sm mt-2.5 mb-0.5 h-9 min-h-11 gap-1.5 rounded-xl border-secondary/40 bg-base-100 px-3.5 text-sm enabled:text-secondary sm:min-h-9" disabled={!writable} onClick={() => setChanging(true)}>
             <Pencil size={13} aria-hidden="true" /> Change the draft
           </button>
         )}
       </StandsBox>
       {changing ? (
-        <Card title="Change the draft" description="Only what you change is saved.">
-          <DraftForm key={mission.updatedAt} mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} inputs={detail.inputs ?? []} onClose={() => setChanging(false)} />
-        </Card>
+        <div ref={form} role="group" aria-label="Change the draft" tabIndex={-1} className="outline-none">
+          <Card title="Change the draft" description="Only what you change is saved.">
+            <DraftForm key={mission.updatedAt} mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} inputs={detail.inputs ?? []} onClose={() => setChanging(false)} />
+          </Card>
+        </div>
       ) : (
         <>
           {detail.brief ? (

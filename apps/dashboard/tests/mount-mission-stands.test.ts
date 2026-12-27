@@ -124,6 +124,24 @@ describe("a draft", () => {
     expect(seen).toEqual({ long: { ...box, brief: expect.any(String), body: [true, true] }, none: { ...box, brief: "It has none: its goal is all it starts from.", body: [false, false] } });
   });
 
+  test("the focus goes to the form that took the button's place, not to a field of it, and back to the button", async () => {
+    answer(record({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null }, { brief: "Read this first." }));
+    const on: (string | undefined)[] = [];
+    const now = () => on.push(document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent?.trim());
+    await renderPage(PAGE, async (host) => {
+      await eventually(() => host.querySelector("[data-limits]") !== null, 3_000, "its cards");
+      // As it comes on the page it takes the focus from nothing.
+      on.push(String(document.activeElement === document.body));
+      press(host, "Change the draft");
+      await eventually(() => host.querySelector("main section form") !== null, 2_000, "the form");
+      now();
+      [...host.querySelectorAll<HTMLElement>("main section form button")].find((one) => one.textContent?.trim() === "Cancel")!.click();
+      await eventually(() => host.querySelector("main section form") === null, 2_000, "its cards again");
+      now();
+    });
+    expect(on).toEqual(["true", "Change the draft", "Change the draft"]);
+  });
+
   test("is not changed by one who may only read", async () => {
     answer({ ...record({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null }), ...READER });
     const held: boolean[] = [];
