@@ -73,9 +73,21 @@ describe("a system that asks for less motion", () => {
     expect(computed("reduce", "animate-pulse", "animation-duration")).toBe("0.01ms");
   });
 
-  test("gets no transition — cut to nothing rather than removed, so whatever waits for it to end still hears it", () => {
+  test("gets no transition, and an element that never had one is given none: shown and focused at once, it takes the focus", () => {
     expect(computed("no-preference", "transition-all", "transition-duration")).toBe("150ms");
-    expect(computed("reduce", "transition-all", "transition-duration")).toBe("0.01ms");
+    expect(computed("reduce", "transition-all", "transition-duration")).toBe("0s");
+    // At any other length every property of every element is a transition, its `visibility` too, which is still
+    // hidden at the instant it is changed; and a browser gives no focus to what is hidden.
+    expect(computed("reduce", "", "transition-duration")).toBe("0s");
+  });
+
+  test("nothing in the dashboard waits for a transition to end, which none does then", () => {
+    const waits = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) return waits(path);
+      return /\.tsx?$/.test(name) && /transitionend|onTransitionEnd/i.test(readFileSync(path, "utf8")) ? [relative(SRC, path)] : [];
+    });
+    expect(waits(SRC)).toEqual([]);
   });
 
   test("gets no press that shrinks and no hover that nudges or tilts", () => {
