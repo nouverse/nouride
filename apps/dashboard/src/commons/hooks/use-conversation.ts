@@ -141,6 +141,11 @@ export interface Conversation {
   /** Something is running: this client sent it, or somebody else did. */
   busy: boolean;
   loading: boolean;
+  /**
+   * What is here is what was there when it was opened: read since, or a message has been sent from it. Until then it is
+   * as this page last had it, and what an agent said while the reader was in another chat is still to come in.
+   */
+  current: boolean;
   /** The conversation's event stream is open — the page's polls are a net under it. */
   streaming: boolean;
   /** A send that was refused, or a turn that never started. */
@@ -227,10 +232,11 @@ export function useConversation(input: {
     queryKey: roomChatId ? ["transcript", "room", roomChatId] : ["transcript", sessionId],
     queryFn: () => (roomChatId ? api.roomTurns(roomChatId) : api.transcript(sessionId!)),
     enabled: Boolean(roomChatId ?? sessionId),
-    // Read on load and when a turn ends, never on a timer — the live loop below is the thing that
-    // polls, and it is small.
+    // Read each time it is opened and when a turn ends, never on a timer — the live loop below is the thing that
+    // polls, and it is small. What is kept of it is drawn meanwhile, and is not taken for what is there: a room opened
+    // again within half a minute did not have what an agent had answered in it since, until another turn ended there.
     refetchOnWindowFocus: true,
-    staleTime: 30_000,
+    staleTime: 0,
   });
   /** A room's turns as drawn: one that ended stays live while its answer is written out (`useRoomRevealing`). */
   const room = useRoomRevealing((roomChatId && transcript.data?.turns) || NO_TURNS, liveTurns, transcript.dataUpdatedAt);
@@ -648,6 +654,7 @@ export function useConversation(input: {
       sent?.isPending === true ||
       pending.length > 0,
     loading: transcript.isLoading,
+    current: sent?.isPending === true || (transcript.isFetchedAfterMount && transcript.isSuccess),
     streaming,
     error: startError ?? sent?.error ?? null,
     send,

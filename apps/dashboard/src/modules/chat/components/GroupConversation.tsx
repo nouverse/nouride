@@ -32,7 +32,7 @@ import { HEADER, HEADER_BUTTON } from "./AgentHeader";
 import { groupName } from "./ListRows";
 import { NoConversation } from "./NoConversation";
 import { LiveTurnView, TurnView } from "@/commons/components/chat/Turn";
-import { EntryMarks } from "@/commons/components/chat/StreamMarks";
+import { DayLine } from "@/commons/components/chat/DayLine";
 import { useStreamMarks } from "@/commons/hooks/use-stream-marks";
 import { lineMarked, turnMarked } from "@/commons/lib/stream-marks";
 
@@ -76,6 +76,7 @@ function GroupView({ group, data, lastSeen, readAs }: { group: ChatListGroup; da
     queries: group.sessions.map((session) => ({
       queryKey: ["transcript", session.sessionId],
       queryFn: () => api.transcript(session.sessionId),
+      refetchOnMount: "always" as const,
       refetchInterval: group.working ? 3_000 : 15_000,
     })),
   });
@@ -95,10 +96,13 @@ function GroupView({ group, data, lastSeen, readAs }: { group: ChatListGroup; da
   const running = lives.flatMap((query) => (group.working && query.data?.turn?.status === "running" ? [{ ...query.data.turn, reply: untag(query.data.turn.reply ?? "") } as LiveTurn] : []));
   const stream = groupStream(turns, running, said);
   const loading = transcripts.some((query) => query.isPending);
+  // Read since it was opened: until then it is as this page last had it (`use-stream-marks.ts`).
+  const loaded = transcripts.every((query) => query.isFetchedAfterMount && query.isSuccess);
 
   const scroll = useStickyScroll({ container: scrollRef, content: streamRef, resetKey: key });
   const entries = stream.map((entry) => (entry.kind === "turn" ? turnMarked(entry.turn, entry.at, entry.live) : lineMarked(entry.at)));
-  const { days, unread } = useStreamMarks(entries, lastSeen, { away: scroll.left, scope: key, loaded: !loading, readAs });
+  const { days, unread } = useStreamMarks(entries, lastSeen, { away: scroll.left, scope: key, loaded, readAs });
+  const newFrom = (index: number) => (unread?.index === index ? unread.count : undefined);
 
   const agentsHere = group.agents.map(data.nameOf).join(", ");
   const people = group.people === 1 ? "1 person" : `${group.people} people`;
@@ -147,13 +151,13 @@ function GroupView({ group, data, lastSeen, readAs }: { group: ChatListGroup; da
             {/* And a line where each day begins, in the reader's own time zone (`day-lines.ts`). */}
             {stream.map((entry, index) => (
               <Fragment key={entry.key}>
-                <EntryMarks day={days[index]} unread={unread?.index === index ? unread.count : undefined} />
+                {days[index] ? <DayLine label={days[index]} /> : null}
                 {entry.kind === "message" ? (
                   <RoomLine message={entry.message} />
                 ) : entry.live ? (
-                  <LiveTurnView turn={entry.turn as LiveTurn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} />
+                  <LiveTurnView turn={entry.turn as LiveTurn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} unread={newFrom(index)} />
                 ) : (
-                  <TurnView turn={entry.turn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} />
+                  <TurnView turn={entry.turn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} unread={newFrom(index)} />
                 )}
               </Fragment>
             ))}

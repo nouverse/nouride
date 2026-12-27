@@ -13,7 +13,8 @@ import { hasWords } from "@/commons/silence.ts";
 import { lastsWords } from "@/modules/cron/parse.ts";
 import type { TurnResult } from "@/modules/llm/executor/types.ts";
 import { turnSource } from "@/modules/memory/index.ts";
-import { interruptionReport, keptSentence, retrySentence, type ClosedTurn, type InterruptCause } from "@/modules/turns/close.ts";
+import { interruptionReport, keptSentence, retrySentence, type ClosedTurn, type InterruptCause, type Onward } from "@/modules/turns/close.ts";
+import { toCheck } from "@/modules/turns/cut-calls.ts";
 import type { FinishTurn } from "@/modules/turns/turns.store.ts";
 import { keepAgentWords } from "./archive-said.ts";
 import { cutShort } from "./cut-short.ts";
@@ -119,6 +120,11 @@ export async function endEarly(
     { key: turn.key, history: turn.upkept ?? turn.history, asked: turn.asked, journal: turn.journal, cause, ...(byCli ? { said: byCli.messages } : {}), worked: again || (record?.worked ?? 0) > 0 },
     (closed) => {
       const cut = cutShort(ctx, turn, cause, closed);
+      // The daemon going down in the middle of a call the gate asks about: its person checks it, and no boot takes it up.
+      const check = cause.kind === "restart" && !again && !turn.shape ? toCheck(closed.cutCalls) : null;
+      // Otherwise the daemon cannot know for how long it goes: what it says holds either way (`restart-resume.ts`). A
+      // mission goes on from its page, however long that was.
+      const onward: Onward = again ? { kind: "once" } : turn.shape ? { kind: "kept" } : check !== null ? { kind: "check", call: check } : { kind: "if-soon", withinMs: INBOX_FRESH_MS };
       // Nobody takes it up but whoever says so: nothing to press under one that goes on by itself.
       const left = !retrying && (!cut || cut.asks === true);
       // Work another agent handed over, ended so: the room is offered a way on (`way-on.ts`).
@@ -126,8 +132,7 @@ export async function endEarly(
       const line = cut
         ? cut.line
         : cause.kind === "restart"
-          ? // The daemon is going down and cannot know for how long: what it says holds either way (`restart-resume.ts`).
-            interruptionReport(closed, askedWords(workOf({ messageId: envelope.id, senderId: envelope.senderId, prompt: turn.text, cause: turn.cause }, (id) => ctx.deps.turns?.get(id)), room), again ? { kind: "once" } : { kind: "if-soon", withinMs: INBOX_FRESH_MS }, room)
+          ? interruptionReport(closed, askedWords(workOf({ messageId: envelope.id, senderId: envelope.senderId, prompt: turn.text, cause: turn.cause }, (id) => ctx.deps.turns?.get(id)), room), onward, room)
           : retrying
             ? [withoutRetryAdvice(how.message), retrySentence(closed, how.retryAt !== undefined, room)].filter(Boolean).join(" ")
             : cause.kind === "stopped"
@@ -148,10 +153,11 @@ export async function endEarly(
         ...promise,
       });
       if (record && cut?.goesOn) ctx.goingOn.add(resumable(turn, record.id));
+      if (record && check !== null) ctx.deps.turns?.markResumeAsked(record.id, Date.now());
       turn.goesOn = cut?.goesOn;
       // Owed until it lands, like an answer — after `/stop` nothing is sent, so nothing is owed.
       if (cause.kind !== "stopped" && said) ctx.awaitDelivery(record?.id);
-      return { said, wayOn, buttons: left ? (wayOn ?? ownContinue(turn, cause, closed, { asks: cut?.asks === true, again })) : null };
+      return { said, wayOn, buttons: left ? (wayOn ?? ownContinue(turn, cause, closed, { asks: cut?.asks === true || check !== null, again })) : null };
     },
   );
   // `/stop` used to be followed by the agent reporting its own cancellation as an error. Nobody needs to
@@ -184,8 +190,8 @@ const stoppedByItself = (cause: InterruptCause): boolean => cause.kind === "erro
  */
 function ownContinue(turn: TurnState, cause: InterruptCause, closed: ClosedTurn, { asks, again }: { asks: boolean; again: boolean }): MessageButton[] | null {
   if (!turn.record) return null;
-  // Cut off by the daemon going down, a second time: the next boot leaves it too, and takes this press.
-  if (cause.kind === "restart") return again ? [continueButton(turn.record.id)] : null;
+  // Cut off by the daemon going down, a second time or in a call to check: the next boot leaves it too, and takes this press.
+  if (cause.kind === "restart") return again || asks ? [continueButton(turn.record.id)] : null;
   if (!asks && (!stoppedByItself(cause) || !closed.worked || (turn.envelope.chatType === "dm" && !again))) return null;
   return [continueEndedButton(turn.record.id)];
 }

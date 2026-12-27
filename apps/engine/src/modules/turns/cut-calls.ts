@@ -44,15 +44,13 @@ export function worstCut(calls: readonly CutCall[]): { kind: CutKind; call: CutC
   return null;
 }
 
-/** What a chat is told when its turn is left for a person: what was cut off, and how to go on. */
-export function cutAsksNotice(agentId: string, call: CutCall, room: boolean): string {
-  return (
-    `${agentId} was cut off by a restart in the middle of \`${describeToolCall(call.name, call.arguments)}\` (one I ask about), ` +
-    `and whether it ran is unknown, so I have not taken it up by myself. Check, then ${goOnWords(room, agentId)} if it should go on.`
-  );
+/** What a person is to check before its work goes on, as a line names it: the call cut off that the gate asks about. */
+export function toCheck(calls: readonly CutCall[]): string | null {
+  const cut = worstCut(calls);
+  return cut?.kind === "asks" ? describeToolCall(cut.call.name, cut.call.arguments) : null;
 }
 
-/** The same, said by its agent as the turn is cut off, under why it was (`pipeline/cut-short.ts`). */
+/** What a chat is told of it by its agent, whose clock or CLI cut the turn off, under why (`pipeline/cut-short.ts`). */
 export function cutAsksSentence(call: CutCall, room: boolean): string {
   return (
     `I was in the middle of \`${describeToolCall(call.name, call.arguments)}\` (one I ask about), and whether it ran is unknown, ` +

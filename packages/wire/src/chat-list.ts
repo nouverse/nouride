@@ -7,7 +7,10 @@
 import type { RoomTopic } from "./chat.ts";
 import type { UntaggedAnswer } from "./groups.ts";
 
-/** The last thing said somewhere, cut to a line: by an agent (its id) or by a person (the name their app shows). */
+/**
+ * The last thing said somewhere, cut to a line: by an agent (its id) or by a person (the name their app shows). Files sent
+ * with no words are called by their names, and an agent's question with choices by the question.
+ */
 export interface ChatListLine {
   from: "agent" | "person";
   /** The agent's id, or the person's name; absent where nothing says who wrote it. */

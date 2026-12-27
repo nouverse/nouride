@@ -26,7 +26,7 @@ import { parseConfig } from "@/modules/config/global/index.ts";
 import { HookRegistry, type HookDeps } from "@/modules/hooks/registry.ts";
 import { Pipeline } from "@/modules/pipeline/index.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
-import { closeTurn, interruptionReport } from "@/modules/turns/close.ts";
+import { closeTurn, cutByRestart, interruptionReport } from "@/modules/turns/close.ts";
 import { AttachmentStore } from "@/modules/attachments/store.ts";
 import { TurnJournalStore, type JournalEntry } from "@/modules/turns/journal.store.ts";
 import { TurnStore } from "@/modules/turns/turns.store.ts";
@@ -115,6 +115,18 @@ describe("closing a turn, at every boundary", () => {
     expect(results.at(-2)).toContain("may have partly run");
     expect(results.at(-1)).toContain("Nothing happened");
     expect(String(closed.messages.at(-1)!.content)).toContain("asked to continue, I pick up from there");
+  });
+
+  test("the calls it was cut off in are read back from the conversation it was closed into, its last round's alone", () => {
+    for (let k = 1; k <= SCRIPTED.length; k += 1) {
+      const closed = closeTurn(SCRIPTED.slice(0, k), { kind: "restart" });
+      expect(cutByRestart(closed.messages)).toEqual(closed.cutCalls);
+    }
+    // After a turn cut off in both reads, one cut off in the second alone: a provider may number its calls anew each time.
+    const [first, next] = [closeTurn(SCRIPTED.slice(0, 3), { kind: "restart" }), closeTurn(SCRIPTED.slice(0, 4), { kind: "restart" })];
+    expect(cutByRestart([...first.messages, ...next.messages])).toEqual([{ name: "grep", arguments: { pattern: "deploy" } }]);
+    // By a person's stop, not a restart.
+    expect(cutByRestart(closeTurn(SCRIPTED.slice(0, 7), { kind: "stopped" }).messages)).toEqual([]);
   });
 
   test("a journal that already holds the answer is a turn that finished: nothing to close", () => {
@@ -797,14 +809,14 @@ describe("a journal a dead process left behind", () => {
     expect(resumed).toEqual([turnId]);
   });
 
-  test("cut off in a call the gate asks about, it is not taken up by itself — its chat is told to check and say (0.8.0)", async () => {
+  test("cut off in a call the gate asks about, it is not taken up by itself — its report says to check, and how to go on (0.8.0)", async () => {
     const s = await stores();
     const turnId = s.turns.begin({ sessionId: "ses_x", agentId: "nouva", gatewayId: KEY.gatewayId, chatId: KEY.chatId, prompt: "clean the old site" });
     const j = s.journal.open(turnId, { ...KEY, kind: "chat", startedAt: Date.now() }, QUESTION);
     j.record({ role: "assistant", content: "", toolCalls: [call("e1", "exec", { command: "rm -rf /srv/site-old" })] });
     j.started(["e1"]);
     const durable = durableStores(s.db, s.events);
-    const recovered = recoverTurns({ isRoom: () => false, ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
+    const recovered = recoverTurns({ isRoom: () => true, ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
     expect(recovered[0]!.cut).toEqual([{ name: "exec", arguments: { command: "rm -rf /srv/site-old" } }]);
     const sent: string[] = [];
     const notifier = { toChat: async (_target: unknown, text: string) => (sent.push(text), true), ask: async (_target: unknown, text: (buttons: boolean) => string) => (sent.push(text(false)), { ids: [], buttons: false }) };
@@ -818,8 +830,9 @@ describe("a journal a dead process left behind", () => {
     await resumeAfterBoot({ recovered, orphaned: [], stores: durable, startedAt: Date.now(), pipeline, turns: s.turns, notifier, chatEvents: { record: () => null } });
 
     expect(resumed).toEqual([]);
+    expect(sent).toHaveLength(1);
     // In a room: said there with no tag, it would be another agent's to answer.
-    expect(sent.join("\n")).toContain('so I have not taken it up by myself. Check, then tag nouva with "continue" if it should go on.');
+    expect(sent[0]).toEndWith('I ask before `exec rm -rf /srv/site-old`, so I leave it to you: check what it did, then tag me with "continue" if it should go on.');
   });
 
   test("whose answer was already written settles as done — the answer is delivered, not a report", async () => {

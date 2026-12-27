@@ -31,6 +31,7 @@ import { SystemNote } from "@/commons/components/chat/SystemNote";
 import { ChoiceQuestion } from "@/commons/components/chat/ChoiceQuestion";
 import { sectionTitle } from "@/commons/components/floating-chat/page-open";
 import { TaggedText, TagsInMarkdown } from "@/commons/components/chat/AgentTag";
+import { UnreadLine } from "@/commons/components/chat/UnreadLine";
 import { useToast } from "@/commons/components/ui/toast";
 import { showEdit } from "@/commons/hooks/use-page-follows";
 
@@ -160,18 +161,37 @@ function Asked({ turn, sessionId, asker }: { turn: ChatTurn; sessionId: string; 
   );
 }
 
+/**
+ * What is over a turn's answer: what it was asked, where the turn draws that, and the line where the unread part begins
+ * (`unread`: how much there is of it). Under a person's words, which they have read: over them, a reader back from
+ * another chat found "1 new message" above their own. The daemon's note is new as the answer is, and stands under it.
+ */
+function OverAnswer({ unread, asked, ...ask }: Parameters<typeof Asked>[0] & { unread: number | undefined; asked: boolean }) {
+  const line = unread === undefined ? null : <UnreadLine count={unread} />;
+  return (
+    <>
+      {ask.turn.system ? line : null}
+      {asked ? <Asked {...ask} /> : null}
+      {ask.turn.system ? null : line}
+    </>
+  );
+}
+
 /** A turn that is over. */
 export function TurnView({
   turn,
   sessionId,
   showPrompt,
   asker,
+  unread,
   motion = "",
   onChoose,
 }: {
   turn: ChatTurn;
   /** In a conversation on a chat app: who asked, drawn on the left under their name rather than as the reader's own. */
   asker?: string | undefined;
+  /** Where the unread part of the conversation begins with its answer: how much there is of it (`OverAnswer`). */
+  unread?: number | undefined;
   sessionId: string;
   /** Its question's choices pressed (`ChoiceQuestion`): given only while it may still be answered. */
   onChoose?: ((choice: string) => void) | undefined;
@@ -207,7 +227,7 @@ export function TurnView({
 
   return (
     <div className={BETWEEN_MESSAGES}>
-      {showPrompt === false ? null : <Asked turn={turn} sessionId={sessionId} asker={asker} />}
+      <OverAnswer turn={turn} sessionId={sessionId} asker={asker} asked={showPrompt !== false} unread={unread} />
       {/* Whose answer this is, by its cat and its name, with its steps and its words in the column beside them. The
           agent is passed in rather than taken from a "current agent": in a room there is no such thing. */}
       <MessageFrame said={answerIn(turn)}>
@@ -367,6 +387,7 @@ export function LiveTurnView({
   sessionId,
   showPrompt,
   asker,
+  unread,
   onStop,
   onRevealing,
   motion = "",
@@ -379,6 +400,8 @@ export function LiveTurnView({
   onRevealing?: (turnId: string, on: boolean) => void;
   /** Who asked, on a chat app — see `TurnView`. */
   asker?: string | undefined;
+  /** See `TurnView`. */
+  unread?: number | undefined;
   sessionId: string;
   /** How its answer arrives — see `TurnView`. */
   motion?: string;
@@ -408,7 +431,7 @@ export function LiveTurnView({
 
   return (
     <div className={BETWEEN_MESSAGES}>
-      {showPrompt === false ? null : <Asked turn={turn} sessionId={sessionId} asker={asker} />}
+      <OverAnswer turn={turn} sessionId={sessionId} asker={asker} asked={showPrompt !== false} unread={unread} />
       {/*
         Whose work this is, by its cat and its name above the steps, from before its first word: most of a turn's visible
         life is spent there, and in a room with two agents at work that is when the reader needs to know who is thinking.

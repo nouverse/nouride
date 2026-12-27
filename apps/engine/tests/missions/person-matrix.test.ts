@@ -77,7 +77,7 @@ async function inState(state: State): Promise<{ h: Harness; mission: Mission }> 
     }
     case "unknown_outcome": {
       const mission = await started();
-      h.missions.afterRestart(new Map([[mission.id, [{ name: "send", arguments: { to: "telegram:nova:8142", text: "hi" } }]]]));
+      h.missions.afterRestart(new Set([mission.id]), () => [{ name: "send", arguments: { to: "telegram:nova:8142", text: "hi" } }]);
       return { h, mission };
     }
     case "accept": {

@@ -17,7 +17,7 @@
  */
 
 import { isMissionChat } from "@/modules/missions/gateway.ts";
-import { cutAsksNotice, worstCut, type CutCall } from "@/modules/turns/cut-calls.ts";
+import { toCheck, worstCut, type CutCall } from "@/modules/turns/cut-calls.ts";
 import type { SqliteDb } from "@nouride/runtime";
 import { capStoredTurns } from "@/modules/llm/context.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
@@ -34,10 +34,10 @@ import { TurnJournalStore } from "@/modules/turns/journal.store.ts";
 import { deliverUndelivered } from "./delivery.ts";
 import { announceInterrupted } from "./interrupted.ts";
 import { estimateMessagesTokens } from "@nouride/llm";
-import { createLogger, messageText, type ApprovalRequest, type ChatMessage } from "@nouride/shared";
+import { createLogger, messageText, sessionIdFor, type ApprovalRequest, type ChatMessage, type SessionKey } from "@nouride/shared";
 import type { Notifier } from "@/commons/notify.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
-import { closeTurn, interruptionReport, type Onward } from "@/modules/turns/close.ts";
+import { closeTurn, cutByRestart, interruptionReport, type Onward } from "@/modules/turns/close.ts";
 import type { TurnJournalPort } from "@/modules/turns/journal.store.ts";
 import { SCHEDULED, type TurnRecord, type TurnsPort } from "@/modules/turns/turns.store.ts";
 
@@ -59,7 +59,7 @@ export interface RecoveredTurn {
    * which is delivered instead (`boot/delivery.ts`).
    */
   report: string | null;
-  /** The report asks whether to carry on: cut off too long ago to take up unasked, or taken up once already. It goes with Continue under it. */
+  /** The report leaves it to its person, with Continue under it: cut off too long ago to take up unasked, taken up once already, or in a call they are to check. */
   asked: boolean;
 }
 
@@ -108,16 +108,22 @@ export function recoverTurns(input: {
     // What the report ends on is what this boot then does with the turn: the two are decided from the same facts.
     const agoMs = now - cutAt;
     const scheduled = record?.cause?.via === SCHEDULED;
-    const left = scheduled || isMissionChat(head) || waiting.has(chatKey(head));
-    const again = isResumption(record?.messageId) && agoMs <= INBOX_FRESH_MS;
-    const asked = closed.answer === undefined && record?.status === "running" && !left && (again || asksAfterCrash({ agoMs, chatId: head.chatId, scheduled }));
+    const elsewhere = scheduled || isMissionChat(head);
+    const left = elsewhere || waiting.has(chatKey(head));
+    const soon = agoMs <= INBOX_FRESH_MS;
+    const again = isResumption(record?.messageId) && soon;
+    // Its person's to say, though a message of theirs waits: answering that does not check what the call did.
+    const check = soon && !elsewhere ? toCheck(closed.cutCalls) : null;
+    const asked = closed.answer === undefined && record?.status === "running" && (check !== null || (!left && (again || asksAfterCrash({ agoMs, chatId: head.chatId, scheduled }))));
     const onward: Onward = asked
       ? again
         ? { kind: "once" }
-        : { kind: "asked", agoMs }
-      : agoMs > INBOX_FRESH_MS
+        : check !== null
+          ? { kind: "check", call: check }
+          : { kind: "asked", agoMs }
+      : !soon
         ? { kind: "kept", agoMs }
-        : left || worstCut(closed.cutCalls)?.kind === "asks"
+        : left
           ? { kind: "kept" }
           : { kind: "now" };
     const report = closed.answer === undefined ? interruptionReport(closed, askedWords(work, room), onward, room) : null;
@@ -153,6 +159,19 @@ export function recoverTurns(input: {
     recovered.push({ turnId: turn.turnId, gatewayId: head.gatewayId, chatId: head.chatId, kind: head.kind, cutAt, cut: closed.cutCalls, report: head.kind === "chat" ? report : null, asked });
   }
   return recovered;
+}
+
+/**
+ * The calls a mission's last turn was cut off in, by a planned stop as by a crash: its next turn starts from its page and
+ * reads no history, so what the restart cut off is read back from its conversation here. One its person is asked about
+ * is given once: a boot that comes after they said to go on does not ask again.
+ */
+export function cutInMission(input: { turns: Pick<TurnsPort, "latestForSession" | "interruptedSince" | "markResumeAsked">; sessions: Pick<SessionsPort, "load"> }, key: SessionKey): CutCall[] {
+  const last = input.turns.latestForSession(sessionIdFor(key));
+  if (!last?.endedAt || !input.turns.interruptedSince(last.endedAt).some((turn) => turn.id === last.id)) return [];
+  const cut = cutByRestart(input.sessions.load(key).messages);
+  if (toCheck(cut) !== null) input.turns.markResumeAsked(last.id, Date.now());
+  return cut;
 }
 
 /**
@@ -259,15 +278,7 @@ export function resumeAfterBoot(input: {
   // After the inbox, so what was waiting in a chat is answered first, in order, and then the work carries on.
   for (const turn of resuming) {
     const waiting = input.keptFor?.(turn) ?? [];
-    // A call the gate asks about, cut off mid-run, is not taken up by itself: a person says whether to go on (0.8.0).
     const cut = worstCut(input.recovered.find((recovered) => recovered.turnId === turn.id)?.cut ?? []);
-    if (cut?.kind === "asks") {
-      log.info("not taking up a turn cut off in a call the gate asks about", { turn_id: turn.id, agent_id: turn.agentId, tool: cut.call.name });
-      void input.notifier.toChat({ gatewayId: turn.gatewayId, chatId: turn.chatId }, cutAsksNotice(turn.agentId, cut.call, inRoom(turn))).catch(warn("say a cut-off call is left for a person"));
-      // That notice asks its person to say whether it goes on: asked, so no later boot asks again or takes it up.
-      input.turns.markResumeAsked(turn.id, now);
-      continue;
-    }
     if (input.pipeline.resumeTurn(turn, "restart", waiting, cut ?? undefined)) {
       log.info("taking up a turn a restart cut off", { turn_id: turn.id, agent_id: turn.agentId, ...(waiting.length ? { approvals_still_open: waiting.map((request) => request.id) } : {}) });
     }

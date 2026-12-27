@@ -31,6 +31,8 @@ const FAKE_CLI = join(import.meta.dir, "../external-agents/fixtures/fake-cli.ts"
 export interface MissionBenchOptions extends Pick<BenchOptions, "turns" | "config"> {
   /** Awaited before each request is answered, by its number: held, the model is at work on it. */
   before?: (request: number) => Promise<void>;
+  /** Tools its agent holds besides the ones every mission's test here needs. */
+  enabled?: readonly string[];
   /** Folders of this machine the missions' agent may use, besides its own. */
   opens?: readonly string[];
   /** The agent on a stand-in coding CLI, by what the fake is told (`external-agents/fixtures/fake-cli.ts`). */
@@ -54,7 +56,7 @@ export async function missionBench(options: MissionBenchOptions = {}) {
   bench = await pipelineBench({
     turns: options.turns ?? [],
     ...(options.config ? { config: options.config } : {}),
-    agentToml: `[llm]\nprovider = "test"\n\n[tools]\nenabled = ["notes", "mission", "read"]\n${options.cli ? '\n[external]\ncli = "fake"\n' : ""}`,
+    agentToml: `[llm]\nprovider = "test"\n\n[tools]\nenabled = ${JSON.stringify(["notes", "mission", "read", ...(options.enabled ?? [])])}\n${options.cli ? '\n[external]\ncli = "fake"\n' : ""}`,
     gateways: [chat, new MissionGateway()],
     ...(before
       ? {

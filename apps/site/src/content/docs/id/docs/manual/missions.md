@@ -514,10 +514,11 @@ batas lain tetap; `/mission stop <id>` mengakhirinya. Gak dijawab seminggu, ia b
 
 ## Setelah restart
 
-Misi yang sedang jalan lanjut dari halamannya. Kalau restart memotong sebuah panggilan di tengah jalan, misi diberi tahu
-yang mana: yang cuma membaca dijalankan lagi kalau perlu; yang mungkin sudah mengubah sesuatu dicek dulu sebelum
-diulang; yang ditanyakan approval (hapus, kirim) gak diulang, dan misi menunggu kamu. Misi yang terus mati di setiap
-restart tanpa satu langkah pun selesai akan berhenti.
+Misi yang sedang jalan lanjut dari halamannya, selama apa pun daemon mati. Kalau restart memotong sebuah panggilan di
+tengah jalan, sejak 0.8.73 restart yang direncanakan juga, bukan cuma crash, misi diberi tahu yang mana: yang cuma
+membaca dijalankan lagi kalau perlu; yang mungkin sudah mengubah sesuatu dicek dulu sebelum diulang; yang ditanyakan
+approval (hapus, kirim) gak diulang, dan misi menunggu kamu. Misi yang terus mati di setiap restart tanpa satu langkah
+pun selesai akan berhenti.
 
 ## Folder, file, dan memorinya
 

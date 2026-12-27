@@ -63,7 +63,7 @@ import { takeDataDirLock } from "@/boot/lock.ts";
 import { assertUpgradeFloor, loadConfigPastTheFloor } from "@/boot/upgrade-floor.ts";
 import { startApplianceIfPresent } from "@/boot/appliance.ts";
 import { bootLicenses } from "@/boot/license.ts";
-import { resumeAfterBoot } from "@/boot/durable.ts";
+import { cutInMission, resumeAfterBoot } from "@/boot/durable.ts";
 import { askKeptApprovals } from "@/boot/approvals-kept.ts";
 import { questionOn } from "@/boot/heard-on.ts";
 import { VERSION } from "@/commons/version.ts";
@@ -363,7 +363,7 @@ export async function runDaemon(): Promise<void> {
   for (const chat of externalAgents.interrupted()) pipeline.wakeForCliStopped(chat);
   // Then the missions that were running: each goes on from its page, and their timer starts — and each bot shows its agent.
   ctx.backgroundTimers.push(
-    missions.begin(recoveredTurns),
+    missions.begin(recoveredTurns, (key) => cutInMission({ turns, sessions }, key)),
     startPresence({ gateways, config: () => ctx.config, status: (id) => pipeline.agentStatus(id) }),
     skillsWatch.start(),
   );

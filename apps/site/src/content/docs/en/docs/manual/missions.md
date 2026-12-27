@@ -489,10 +489,10 @@ they were; `/mission stop <id>` ends it. Unanswered for a week, it ends.
 
 ## After a restart
 
-A running mission carries on from its page. If a restart cut a call off mid-way, the mission is told which: one that
-only read runs again if needed; one that may have changed something is checked before it is redone; one the approvals
-ask about (a delete, a send) is not repeated, and the mission waits for you. A mission that keeps dying across
-restarts with no step finished stops.
+A running mission carries on from its page, however long the daemon was down. If a restart cut a call off mid-way,
+since 0.8.73 a planned restart as well as a crash, the mission is told which: one that only read runs again if needed;
+one that may have changed something is checked before it is redone; one the approvals ask about (a delete, a send) is
+not repeated, and the mission waits for you. A mission that keeps dying across restarts with no step finished stops.
 
 ## Its folder, its files, its memory
 

@@ -12,6 +12,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { openDatabase } from "@nouride/runtime";
 import type { ChatMessage, MessageEnvelope, Tool } from "@nouride/shared";
 import { recoverTurns, resumeAfterBoot } from "@/boot/durable.ts";
+import { stopTurns } from "@/boot/interrupted.ts";
 import { Notifier } from "@/commons/notify.ts";
 import { migrate } from "@/db/index.ts";
 import { MIGRATIONS } from "@/db/migrations.ts";
@@ -20,7 +21,7 @@ import { routePresses } from "@/modules/gateways/presses.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { ASK_WITHIN_MS, continuePresses } from "@/modules/pipeline/resume-ask.ts";
 import { carryingOnSentence, closeTurn, interruptionReport, resumeQuestion, retrySentence, sayContinueSentence } from "@/modules/turns/close.ts";
-import { cutAsksNotice, cutAsksSentence } from "@/modules/turns/cut-calls.ts";
+import { cutAsksSentence } from "@/modules/turns/cut-calls.ts";
 import { SCHEDULED } from "@/modules/turns/turns.store.ts";
 import { envelope, FakeGateway, type scriptedOpenAI } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -502,18 +503,28 @@ describe("a turn lost without a shutdown: a power cut, a kill", () => {
     expect(askedAt(next, turnId)).toBeNull();
   });
 
-  test("cut off in a call the gate asks about, minutes ago: left for its person once, and no later boot asks again", async () => {
-    const bench = await install();
+  /** Its agent was deleting the old site two minutes ago, as the process died. */
+  function lostInADelete(bench: Bench, gatewayId = BOT, chatId = CHAT): string {
     const at = Date.now() - 2 * MINUTE;
-    const turnId = bench.turns.begin({ sessionId: `ses_nouva:${BOT}:${CHAT}`, agentId: "nouva", gatewayId: BOT, chatId: CHAT, prompt: "clean the old site", senderId: CHAT, messageId: "m1" });
-    const journal = bench.journal.open(turnId, { agentId: "nouva", gatewayId: BOT, chatId: CHAT, kind: "chat", startedAt: at }, { role: "user", content: "clean the old site", timestamp: at });
+    const turnId = bench.turns.begin({ sessionId: `ses_nouva:${gatewayId}:${chatId}`, agentId: "nouva", gatewayId, chatId, prompt: "clean the old site", senderId: CHAT, messageId: "m1" });
+    const journal = bench.journal.open(turnId, { agentId: "nouva", gatewayId, chatId, kind: "chat", startedAt: at }, { role: "user", content: "clean the old site", timestamp: at });
     journal.record({ role: "assistant", content: "", toolCalls: [{ id: "e1", name: "exec", arguments: { command: "rm -rf /srv/site-old" } }], timestamp: at });
     journal.started(["e1"]);
+    return turnId;
+  }
+
+  test("cut off in a call the gate asks about, minutes ago: left for its person once, and no later boot asks again", async () => {
+    const bench = await install();
+    const turnId = lostInADelete(bench);
     const next = await restart(bench);
 
-    expect(said(next)).toHaveLength(2);
-    expect(said(next)[0]).toEndWith("Everything I did is kept.");
-    expect(said(next)[1]).toContain("I have not taken it up by myself. Check, then say \"continue\" if it should go on.");
+    const LEFT = 'Everything I did is kept. I ask before `exec rm -rf /srv/site-old`, so I leave it to you: check what it did, then say "continue" if it should go on.';
+    expect(said(next)).toHaveLength(1);
+    expect(said(next)[0]).toEndWith(LEFT);
+    expect(next.gateway.sent[0]?.buttons).toEqual([{ label: "Continue", data: `carry-on:${turnId}`, style: "positive" }]);
+    // On the turn's record too, which is where the dashboard reads it: a message of its own reached nobody there.
+    expect(next.turns.get(turnId)!.reply).toEndWith(LEFT);
+    expect(resumptions(next)).toEqual([]);
     expect(askedAt(next, turnId)).toBeGreaterThan(0);
 
     // Twenty minutes later it is past the window, and has been asked about already.
@@ -521,6 +532,75 @@ describe("a turn lost without a shutdown: a power cut, a kill", () => {
     const later = await restart(next);
     expect(said(later)).toEqual([]);
     expect(resumptions(later)).toEqual([]);
+  });
+
+  test("a mission's turn cut off in one: its record says that it is kept, with nothing to press, since the mission waits for its person itself", async () => {
+    const page = Object.assign(new FakeGateway(MISSION_GATEWAY_ID, "web"), { buttons: true });
+    const bench = await install();
+    const turnId = lostInADelete(bench, MISSION_GATEWAY_ID, "msn_1");
+    const next = await restart(bench, { gateways: [page] });
+    expect(next.turns.get(turnId)!.reply).toEndWith("Cut off: `exec rm -rf /srv/site-old` (it may have partly run). Everything I did is kept.");
+    expect(page.sent.map((message) => message.buttons)).toEqual([undefined]);
+    expect(askedAt(next, turnId)).toBeNull();
+  });
+});
+
+/**
+ * A delete or a send cut off half way is not done again by the daemon's own doing, however the process ended. After a
+ * planned restart it was: only a crash's turns were read for the call they were cut off in. And after a crash the words
+ * that leave it to its person were a message of their own, which the dashboard's connection hands to nobody.
+ */
+describe("a turn cut off in a call the gate asks about", () => {
+  const SEND = "send reports/december.pdf";
+  const LEFT = `Cut off: \`${SEND}\` (it may have partly run). Everything I did is kept. I ask before \`${SEND}\`, so I leave it to you: check what it did, then say "continue" if it should go on.`;
+  const reply = (bench: Bench, turnId: string) => bench.turns.get(turnId)!.reply;
+
+  /** Its agent is sending a file as the daemon goes down, which stops it. */
+  async function stoppedInASend(over: Partial<MessageEnvelope> = {}): Promise<{ bench: Bench; turnId: string }> {
+    const bench = await pipelineBench({
+      turns: [{ toolCalls: [{ id: "s1", name: "send", args: { path: "reports/december.pdf" } }] }, { text: "never asked for" }],
+      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send"]\n',
+      gateway: Object.assign(new FakeGateway(BOT), { buttons: true }),
+      maxAttempts: 1,
+      deps: roomLog,
+    });
+    benches.push(bench);
+    const send: Tool = {
+      requiresApproval: false,
+      definition: { name: "send", description: "sends a file", parameters: { type: "object", properties: {} } },
+      execute: (_args, { signal }) => {
+        void stopTurns({ pipeline: bench.pipeline, pauseMs: 0, abortMs: 5_000 });
+        return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
+      },
+    };
+    bench.pipeline.setTools(new Map([["send", send]]));
+    bench.pipeline.attach();
+    await says(bench, "mail the report to the team", "m1", over);
+    return { bench, turnId: bench.db.prepare<{ id: string }>("SELECT id FROM turn_records WHERE message_id = 'm1'").get()!.id };
+  }
+
+  test("by a planned restart: left to its person as it stops, with Continue, and no boot takes it up or asks again", async () => {
+    const { bench, turnId } = await stoppedInASend();
+    expect(said(bench)).toEqual([`⚠️ I was interrupted by a restart while working on "mail the report to the team". ${LEFT}`]);
+    expect(bench.gateway.sent[0]?.buttons).toEqual([{ label: "Continue", data: `carry-on:${turnId}`, style: "positive" }]);
+    // On the turn's record, which is where the dashboard reads it.
+    expect(reply(bench, turnId)).toBe(said(bench)[0]!);
+    expect(askedAt(bench, turnId)).toBeGreaterThan(0);
+
+    const next = await restart(bench);
+    expect({ said: said(next), taken: resumptions(next) }).toEqual({ said: [], taken: [] });
+    aged(next, turnId, HOUR);
+    const later = await restart(next);
+    expect({ said: said(later), taken: resumptions(later) }).toEqual({ said: [], taken: [] });
+    // Its person has checked, and says so.
+    expect(await later.gateway.press({ chatId: CHAT, chatType: "dm", messageId: `${BOT}#1`, data: `carry-on:${turnId}`, senderId: CHAT, senderName: "Gading" })).toMatchObject({ notice: "Carrying on." });
+    await later.pipeline.idle();
+    expect(resumptions(later)).toEqual([`resume:${turnId}`]);
+  });
+
+  test("in a room, it says to tag the agent", async () => {
+    const { bench } = await stoppedInASend({ chatType: "group", text: "nouva: mail the report to the team" });
+    expect(said(bench)[0]).toEndWith('so I leave it to you: check what it did, then tag me with "continue" if it should go on.');
   });
 });
 
@@ -619,10 +699,8 @@ describe("in a room, it says to tag the agent", () => {
     await next.pipeline.idle();
   });
 
-  test("cut off in a call the gate asks about: by its name, where it is the daemon that says so", () => {
-    const call = { name: "exec", arguments: { command: "rm -rf /srv/site-old" } };
-    expect(cutAsksNotice("nouva", call, true)).toEndWith(`Check, then tag nouva with "continue" if it should go on.`);
-    expect(cutAsksSentence(call, true)).toEndWith(`Check, then tag me with "continue" if it should go on.`);
+  test("cut off by its own clock in a call the gate asks about", () => {
+    expect(cutAsksSentence({ name: "exec", arguments: { command: "rm -rf /srv/site-old" } }, true)).toEndWith(`Check, then tag me with "continue" if it should go on.`);
   });
 
   test("every other way a turn ends", () => {

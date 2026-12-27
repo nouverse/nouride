@@ -78,8 +78,9 @@ reboot, atau crash cuma bikin tertunda, bukan kehilangan percakapan:
 - **Pesan yang dikirim dua kali oleh platform** dijawab sekali.
 - **Giliran yang terpotong restart** menyimpan semua yang sudah dikerjakan dan memberi tahu chat-nya
   apa yang selesai dan apa yang terpotong. Kalau daemon kembali dalam 15 menit, agent melanjutkan
-  dari situ dengan sendirinya, sekali. Kalau lebih lama dari itu, gak ada yang jalan dengan
-  sendirinya: bilang "continue".
+  dari situ dengan sendirinya, sekali. Kalau lebih lama dari itu, atau yang terpotong adalah perintah
+  yang agent tanyakan dulu sebelum dijalankan, misalnya menghapus sesuatu (0.8.73), gak ada yang jalan
+  dengan sendirinya: cek dulu yang terpotong, lalu bilang "continue".
 - **Balasan yang ditulis tepat sebelum crash** dikirim setelah restart, kalau umurnya belum setengah
   jam.
 

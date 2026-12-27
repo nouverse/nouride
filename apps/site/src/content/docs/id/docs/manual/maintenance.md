@@ -200,7 +200,10 @@ di chat-nya sebelum daemon mati:
 
 Daemon gak bisa membedakan upgrade dari shutdown, dan gak tahu berapa lama ia akan mati, jadi
 pesannya menyebut apa yang terjadi di tiap kasus. Kalau daemon kembali dalam 15 menit, agent
-melanjutkan sendiri, sekali. Kalau lebih lama dari itu, gak: start berikutnya bertanya ke chat itu
+melanjutkan sendiri, sekali. Yang terpotong di tengah perintah yang ditanyakan dulu sebelum
+dijalankan, misalnya menghapus sesuatu, gak dilanjutkan sendiri (0.8.73): pesannya menyebut perintah
+itu, untuk dicek orangnya sebelum bilang "continue". Kalau daemon kembali lebih dari 15 menit
+kemudian, juga gak: start berikutnya bertanya ke chat itu
 apakah kerjanya dilanjutkan, sekali, dengan tombol Continue kalau platform-nya punya tombol, dan
 orangnya bilang "continue" atau menekan tombol itu. Giliran yang terpotong lebih dari dua hari lalu
 gak ditanyakan, begitu juga giliran di chat yang sudah ditulisi lagi oleh orangnya. Kalau mau

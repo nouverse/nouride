@@ -207,9 +207,10 @@ at boot. A container is updated by pulling the image. From 0.7.x: see [Upgrading
 **What happens to a reply in progress when the daemon restarts?**
 Nothing is lost. Every step of a turn is saved as it happens, so after the restart the agent says
 what it finished and what was cut off, and carries on by itself if the daemon was back within 15
-minutes; after longer, it carries on when you say "continue". A message sent while the daemon was
-down is answered once it is back, if it is under 15 minutes old; an older one gets a short note
-instead.
+minutes; after longer, it carries on when you say "continue". So it does where it was cut off in a
+command it asks about before running, such as a delete (0.8.73): check first what that did. A message
+sent while the daemon was down is answered once it is back, if it is under 15 minutes old; an older
+one gets a short note instead.
 
 **`nouride status` says there is no daemon, but it is running.**
 The CLI uses the install in your working directory when there is one, and the one beside the binary

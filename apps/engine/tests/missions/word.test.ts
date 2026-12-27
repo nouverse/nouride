@@ -315,7 +315,7 @@ const WAITS: { kind: string; bring: (it: Spoken) => Promise<Mission>; how: (miss
     kind: "a restart in the middle of a call",
     bring: async ({ h }) => {
       const mission = await h.start("put the shop online");
-      h.missions.afterRestart(new Map([[mission.id, [{ name: "exec", arguments: { command: "rm -rf /work/shop" } }]]]));
+      h.missions.afterRestart(new Set([mission.id]), () => [{ name: "exec", arguments: { command: "rm -rf /work/shop" } }]);
       return mission;
     },
     how: () => "was cut off by a restart in the middle of exec rm -rf /work/shop, and whether that ran is unknown. It waits for its person to look.",
