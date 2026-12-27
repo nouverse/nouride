@@ -31,6 +31,7 @@ import type { ChatTurn, LiveTurn, TurnStatus } from "@nouride/wire";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { StepPill } from "@/commons/components/turns/Steps";
 import { LiveStepLine } from "@/commons/components/turns/StepLine";
+import { useAskedIn } from "@/commons/hooks/use-asked-in";
 import { formatDuration, splitThinking } from "@/commons/lib/steps";
 import { cn } from "@/commons/lib/utils";
 import type { ReasonKind } from "../lib/reasons";
@@ -214,6 +215,7 @@ function Entry({ entry, first, last }: { entry: TimelineEntry; first: boolean; l
 
 export function MissionTimeline({ turns, live }: { turns: ChatTurn[]; live: LiveTurn | undefined }) {
   const [open, setOpen] = useState(false);
+  const asked = useAskedIn(live?.chatId ?? "");
   if (turns.length === 0 && !live) return <p className="text-sm text-base-content/65">No turn yet. The first starts as soon as it has a slot.</p>;
   const shown = turnsShown(timelineOf(turns), open);
   const reason = live ? reasonOf(live) : null;
@@ -224,7 +226,7 @@ export function MissionTimeline({ turns, live }: { turns: ChatTurn[]; live: Live
           <Item first last={shown.entries.length === 0} status={live.status} icon={REASON_ICON[reason.kind]}>
             <Head mark={{ status: live.status, icon: REASON_ICON[reason.kind] }} title={`Turn ${turns.length + 1}`} reason={reason.text} icon={REASON_ICON[reason.kind]} said={REASON_SAID[reason.kind]} at={live.startedAt} />
             <div className="mt-2">
-              <LiveStepLine steps={live.steps} running={live.status === "running"} {...(live.output ? { output: live.output } : {})} elapsedMs={live.status === "running" ? Math.max(0, Date.now() - live.startedAt) : (live.durationMs ?? 0)} />
+              <LiveStepLine steps={live.steps} running={live.status === "running"} asked={asked} {...(live.output ? { output: live.output } : {})} elapsedMs={live.status === "running" ? Math.max(0, Date.now() - live.startedAt) : (live.durationMs ?? 0)} />
             </div>
           </Item>
         )}

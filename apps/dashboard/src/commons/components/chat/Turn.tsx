@@ -9,6 +9,7 @@
 import { ArtifactCard } from "@/commons/components/artifacts/ArtifactCard";
 import { artifactOfPage } from "@/commons/components/artifacts/beside";
 import { artifactsIn } from "@/commons/lib/conversation-artifacts";
+import { useAskedIn } from "@/commons/hooks/use-asked-in";
 import { useSentInCards } from "@/commons/hooks/use-sent-in-cards";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -417,6 +418,7 @@ export function LiveTurnView({
     return () => clearInterval(timer);
   }, [turn.status]);
 
+  const asked = useAskedIn(turn.chatId);
   const { content } = splitThinking(turn.reply);
   const running = turn.status === "running";
   const revealed = useTypewriter(content, running);
@@ -458,6 +460,7 @@ export function LiveTurnView({
         <LiveStepLine
           steps={turn.steps}
           running={turn.status === "running"}
+          asked={asked}
           {...(turn.output ? { output: turn.output } : {})}
           // The daemon's own clock while it runs, and the recorded duration once it is over — so the
           // number stops moving at the value the record will keep.

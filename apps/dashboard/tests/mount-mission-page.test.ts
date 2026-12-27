@@ -334,6 +334,20 @@ test("a mission under review says the reviewer is looking, which pass, and for h
   expect(text).not.toContain("Running its checks");
 });
 
+test("a command somebody said yes to is what its turn at work says it does, not that it waits for the yes", async () => {
+  const call = { at: at(5), callId: "c1", name: "exec", ms: 0 };
+  const steps = [{ ...call, seq: 1, kind: "tool", text: "exec bun run deploy" }, { ...call, seq: 2, kind: "waiting", text: "waiting for approval: exec" }];
+  missionTurns([missionTurn(1, {})], {
+    "/approvals": { status: 200, body: { pending: [] } },
+    "/sessions/ses_msn_1/live": { status: 200, body: { jobs: [], turn: { ...missionTurn(5, { status: "running", endedAt: null, durationMs: null, steps }), cursor: 2 } } },
+  });
+  let line = "";
+  await renderPage("/missions/msn_1", async (host) => {
+    await eventually(() => (line = host.querySelector("ul.timeline button[aria-controls]")?.textContent ?? "").includes("exec bun run deploy"), 3_000, "the command");
+  });
+  expect(line).not.toContain("waiting for approval");
+});
+
 test("its actions keep one row beside its title where the page is wide enough: Stop wrapped under Accept beside a long title", async () => {
   // The actions shrank to what the title left, and Stop fell to a row of its own. By the page's own width, since it
   // stands in a panel beside a chat too. happy-dom lays out nothing, so the classes that keep the row are asserted.

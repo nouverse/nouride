@@ -26,18 +26,19 @@ const LONG_STEP_MS = 10_000;
  * the call's text: a long command hid it), and the last line that call printed where the daemon has one of it
  * (`LiveTurn.output`).
  */
-function doingNow(steps: TurnStep[], elapsedMs: number, output: LiveTurn["output"]): { text: string; ran: string | null; printed: string | null } {
-  const open = openCall(steps, elapsedMs);
-  if (!open || open.forMs < LONG_STEP_MS) return { text: newestStep(steps), ran: null, printed: null };
+function doingNow(steps: TurnStep[], elapsedMs: number, output: LiveTurn["output"], asked: boolean): { text: string; ran: string | null; printed: string | null } {
+  const open = openCall(steps, elapsedMs, asked);
+  if (!open || (open.forMs !== null && open.forMs < LONG_STEP_MS)) return { text: newestStep(steps, asked), ran: null, printed: null };
   const printed = output && open.callId === output.callId ? output.line : null;
-  return { text: open.text, ran: formatElapsed(open.forMs), printed };
+  return { text: open.text, ran: open.forMs === null ? null : formatElapsed(open.forMs), printed };
 }
 
-export function LiveStepLine({ steps, elapsedMs, running, output }: { steps: TurnStep[]; elapsedMs: number; running: boolean; output?: LiveTurn["output"] }) {
+/** `asked`: whether somebody is asked for a yes in its chat now (`useAskedIn`). */
+export function LiveStepLine({ steps, elapsedMs, running, output, asked }: { steps: TurnStep[]; elapsedMs: number; running: boolean; output?: LiveTurn["output"]; asked: boolean }) {
   const [open, setOpen] = useState(false);
   const list = useId();
   const counted = countedSteps(steps).length;
-  const now = running ? doingNow(steps, elapsedMs, output) : null;
+  const now = running ? doingNow(steps, elapsedMs, output, asked) : null;
   return (
     <div className="flex w-full max-w-xl flex-col gap-2">
       <button
