@@ -26,11 +26,15 @@ export const mouseDown = (at: Element) => touch(at, "pointerdown", "mouse");
 export const tap = (at: HTMLElement) => (touch(at, "pointerdown"), touch(at, "pointerup"), at.click());
 export const pressIn = (name: string) => tap([...sheet()!.querySelectorAll<HTMLElement>("button")].find((button) => called(button) === name)!);
 export const isUp = () => eventually(() => offered().length > 0, 3_000, "the message's sheet");
-/** A finger held on a message until its sheet is up, and lifted. */
+/**
+ * A finger held on a message until its sheet is up, and lifted, with the click a lifted finger may send. The page waits
+ * a moment for that one, to let it go by: a hold that sent none left it waiting, and the next press was taken for it.
+ */
 export async function hold(at: Element): Promise<void> {
   touch(at, "pointerdown");
   await isUp();
   touch(at, "pointerup");
+  (at as HTMLElement).click();
 }
 
 /** POSTs to `path` held until the test answers them, as on a slow line: each with what it carried. */
