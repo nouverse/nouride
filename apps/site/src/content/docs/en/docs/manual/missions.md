@@ -210,7 +210,7 @@ tabs:
 The page opens on Follow-up when something waits for you. A question that comes while you read another tab leaves you
 there: the count on Follow-up goes up, and a line on top of Progress leads to it. Stop, Pause, Continue and **Accept as
 it is** stand at the top where they apply. A draft's page has no tabs: it shows its brief, what decides that it is done
-and its limits, and **Change the draft** changes them before it starts.
+and its limits, and **Change the draft**, at the top, changes them before it starts.
 
 **What waits for you says what it waits for** (0.8.39), on Home, on Work and in the list: a question with the question,
 a result to accept, a limit reached. A mission that asked and works on meanwhile is among

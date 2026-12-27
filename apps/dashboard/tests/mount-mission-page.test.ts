@@ -433,6 +433,8 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
     await eventually(() => record.posts.length > 0, 2_000, "the change");
     await eventually(() => document.body.textContent?.includes("its brief could not be written") === true, 2_000, "the toast");
     toast = document.body.textContent ?? "";
+    // Saved, the form is closed and the box offers it again.
+    await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the button, back");
     record.restore();
     sent = record.posts;
   });

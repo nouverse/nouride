@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { answer, press, renderPage, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
+import { answer, buttons, press, renderPage, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 import { waitSaid } from "@/modules/missions/lib/stands";
 import type { MissionView, NotesPlan } from "@nouride/wire";
@@ -80,11 +80,14 @@ describe("the one box of how it stands", () => {
 });
 
 describe("a draft", () => {
+  const me = WIRE["/auth/me"] as { user: Record<string, unknown> };
+  const READER = { "/auth/me": { status: 200, body: { ...me, role: "viewer", user: { ...me.user, role: "viewer" } } } };
+
   test("its form takes the place of what it changes, and Cancel puts that back", async () => {
     answer(record({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, checks: ["true"] }, { brief: "Read this first." }));
     const seen: unknown[] = [];
     await renderPage(PAGE, async (host) => {
-      const now = () => [host.querySelector('[data-stands="draft"] img')?.getAttribute("src")?.includes("scooter"), host.querySelector("[data-done-when]") !== null, host.querySelector("[data-limits]") !== null, host.querySelector("main section form") !== null];
+      const now = () => [host.querySelector('[data-stands="draft"] img')?.getAttribute("src")?.includes("scooter"), host.querySelector("[data-done-when]") !== null, host.querySelector("[data-limits]") !== null, host.querySelector("main section form") !== null, buttons(host).includes("Change the draft")];
       await eventually(() => host.querySelector("[data-limits]") !== null, 3_000, "its cards");
       seen.push(now());
       press(host, "Change the draft");
@@ -94,18 +97,41 @@ describe("a draft", () => {
       await eventually(() => host.querySelector("main section form") === null, 2_000, "its cards again");
       seen.push(now());
     });
-    expect(seen).toEqual([[true, true, true, false], [true, false, false, true], [true, true, true, false]]);
+    // The last is the button itself: not there while what it opens is.
+    expect(seen).toEqual([[true, true, true, false, true], [true, false, false, true, false], [true, true, true, false, true]]);
   });
 
-  test("with no brief says so, and can be changed all the same", async () => {
-    answer(record({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null }, { brief: null }));
-    let said = "";
+  test("is changed from its own box over the brief, under what the box says, however long the brief is and with none", async () => {
+    const seen: Record<string, unknown> = {};
+    const long = Array.from({ length: 120 }, (_, n) => `${n + 1}. One more thing to read before it starts.`).join("\n");
+    for (const [name, brief] of Object.entries({ long, none: null })) {
+      answer(record({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null }, { brief, behind: "Nouva is on another" }));
+      await renderPage(PAGE, async (host) => {
+        await eventually(() => host.querySelector("[data-limits]") !== null, 3_000, "its cards");
+        const card = [...host.querySelectorAll("main section")].find((one) => one.querySelector("h2")?.textContent === "Brief")!;
+        const offered = [...host.querySelectorAll("button")].filter((one) => one.textContent?.trim() === "Change the draft");
+        seen[name] = {
+          inTheBox: offered.map((one) => one.closest('[data-stands="draft"]') !== null),
+          underItsLines: offered.map((one) => (host.querySelector("[data-behind]")!.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
+          overTheBrief: offered.map((one) => (one.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0),
+          brief: card.querySelector("p")?.textContent,
+          // A card with nothing to hold is its header alone: no line under it, and no empty body.
+          body: [card.children.length > 1, card.firstElementChild!.className.includes("border-b")],
+        };
+      });
+    }
+    const box = { inTheBox: [true], underItsLines: [true], overTheBrief: [true] };
+    expect(seen).toEqual({ long: { ...box, brief: expect.any(String), body: [true, true] }, none: { ...box, brief: "It has none: its goal is all it starts from.", body: [false, false] } });
+  });
+
+  test("is not changed by one who may only read", async () => {
+    answer({ ...record({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null }), ...READER });
+    const held: boolean[] = [];
     await renderPage(PAGE, async (host) => {
       await eventually(() => host.querySelector("[data-limits]") !== null, 3_000, "its cards");
-      said = host.querySelector("main")?.textContent ?? "";
+      held.push(...[...host.querySelectorAll("button")].filter((one) => one.textContent?.trim() === "Change the draft").map((one) => one.disabled));
     });
-    expect(said).toContain("It has none: its goal is all it starts from.");
-    expect(said).toContain("Change the draft");
+    expect(held).toEqual([true]);
   });
 });
 

@@ -218,7 +218,7 @@ dengan misinya, dan tiga tab:
 Halamannya terbuka di Follow-up kalau ada yang menunggu kamu. Pertanyaan yang datang waktu kamu membaca tab lain gak
 memindahkanmu: angka di Follow-up bertambah, dan satu baris di atas Progress mengantarmu ke sana. Stop, Pause, Continue
 dan **Accept as it is** ada di atas kalau berlaku. Halaman draft gak punya tab: isinya brief-nya, apa yang
-menentukan ia selesai dan batasnya, dan **Change the draft** mengubahnya sebelum ia dimulai.
+menentukan ia selesai dan batasnya, dan **Change the draft** di bagian atas mengubahnya sebelum ia dimulai.
 
 **Yang menunggu kamu bilang apa yang ditunggu** (0.8.39), di Home, di Work dan di daftar: pertanyaan dengan
 pertanyaannya, hasil yang perlu diterima, batas yang tercapai. Misi yang bertanya sambil
