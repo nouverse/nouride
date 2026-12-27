@@ -43,13 +43,13 @@ export const SIZES = [
   },
   {
     id: 'post', ratio: '4:5', width: 1080, height: 1350,
-    read: { from: 60, to: 1290 }, light: { x: 955, y: 118 },
+    read: { from: 60, to: 1290 }, light: { x: 1000, y: 64 },
     name: 130, letters: 74, score: { from: 166, to: 530 }, largest: 350,
     box: { x: 0, y: 546, w: 1080, h: 484 }, dare: 1160, address: 1228,
   },
   {
     id: 'square', ratio: '1:1', width: 1080, height: 1080,
-    read: { from: 50, to: 1030 }, light: { x: 965, y: 104 },
+    read: { from: 50, to: 1030 }, light: { x: 985, y: 92 },
     name: 106, letters: 62, score: { from: 136, to: 422 }, largest: 250,
     box: { x: 0, y: 436, w: 1080, h: 382 }, dare: 924, address: 984,
   },

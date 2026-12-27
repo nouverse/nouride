@@ -23,8 +23,8 @@ export function drawRun(canvas, size, pictures, { run, night, part }) {
   scene.draw(run, 0, 0, 0, night);
 }
 
-/** Where along the road the picture of a run is taken: between two poles. */
-const PLACE = 1840;
+/** Where along the road the picture of a run is taken: with nothing but sky behind the name and the score. */
+const PLACE = 4390;
 /** What it ran into stands at its scooter's side, and ends this far from the cat's middle: off its face. */
 const BESIDE = 38;
 /** The cloud hangs lower than it does over the road: up there is the score. */

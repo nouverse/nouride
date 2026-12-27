@@ -154,10 +154,10 @@ page too, and on the page of an address that leads nowhere (`Lost.astro`), which
   the best score in the browser and nowhere else.
 - While it is played the companion is away (`nouride:play`), and at home when the game is over.
 - **The card after a run has one way to share it** (`ShareSheet.astro`): a picture drawn on the reader's own device, in a
-  story's shape first, and the link that dares a friend. On the picture the score is the largest thing, over the cat in
-  the scene the run ended in (`ended` in the game's `picture.mjs`), and nothing to read stands where an app lays its own
-  buttons (`SIZES` in `shared/share.mjs`). It is not sent anywhere from here, and the page does not say that a picture
-  carries a link.
+  story's shape first, and the link that dares a friend. On the picture the score is the largest thing, on a clear sky
+  over the cat in the scene the run ended in (`ended` in the game's `picture.mjs`), and nothing to read stands where an
+  app lays its own buttons (`SIZES` in `shared/share.mjs`). It is not sent anywhere from here, and the page does not say
+  that a picture carries a link.
 - The pictures on the list's cards and behind a shared address are drawn by the game too (`draw-games.ts`): drawn again
   after a change to what a game looks like.
 

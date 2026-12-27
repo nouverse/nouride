@@ -30,7 +30,8 @@ const KIND_ORDER = Object.keys(KINDS);
  */
 export function createScene({ pen, view }, pictures, calm) {
   const brush = canvasBrush(pen);
-  const town = createBackdrop(pen, [HILLS, TOWN, POLES]);
+  // On a picture that has words on it the wires would run through them.
+  const town = createBackdrop(pen, view.light ? [HILLS, TOWN] : [HILLS, TOWN, POLES]);
   /** @type {Bit[]} */
   let bits = [];
   let shake = 0;

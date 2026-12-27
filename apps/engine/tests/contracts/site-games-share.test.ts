@@ -148,34 +148,66 @@ describe("the picture of a finished run", () => {
     }
   });
 
-  /** What of a game's own pictures is drawn on a still one, and where, in its pixels. */
-  async function seenOf(id: string, size: Size, shown: object) {
-    const sheets: Record<string, [string, number, number]> = { tumble: ["tumble", 520, 477], ride: ["ride", 1728, 240], air: ["air", 275, 340], cat: ["cat", 1470, 277], things: ["things", 1000, 600], mainframe: ["mainframe", 832, 560] };
-    const pictures = Object.fromEntries(Object.entries(sheets).map(([key, [name, width, height]]) => [key, { name, width, height }]));
-    const seen: Array<Mark & { name: string }> = [];
-    const colours = new Set<unknown>();
+  /** A canvas that remembers what was painted on it, by its colour or its name, and where: also what was painted on another one first. */
+  type Seen = Mark & { name: string; round?: boolean };
+  function remembering() {
+    const seen: Seen[] = [];
     let to = { x: 0, y: 0, k: 1 };
     const kept: Array<typeof to> = [];
+    let path: Array<[number, number]> = [];
+    let round = false;
+    const put = (name: unknown, corners: Array<[number, number]>, dot = false) => {
+      const [xs, ys] = [corners.map(([x]) => to.x + x * to.k), corners.map(([, y]) => to.y + y * to.k)];
+      if (corners.length) seen.push({ name: String(name), left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys), round: dot });
+    };
+    const through = (...points: Array<[number, number]>) => void path.push(...points);
+    const canvas = { width: 0, height: 0, seen, getContext: () => pen };
     const knows: Record<string | symbol, unknown> = {
-      createLinearGradient: () => ({ addColorStop() {} }),
+      canvas,
+      fillStyle: "",
+      createLinearGradient: () => ({ addColorStop() {}, toString: () => "sky" }),
       setTransform: (k: number, _b: number, _c: number, _d: number, x: number, y: number) => (to = { x, y, k }),
       save: () => kept.push({ ...to }),
       restore: () => (to = kept.pop() ?? to),
       translate: (x: number, y: number) => (to = { ...to, x: to.x + x * to.k, y: to.y + y * to.k }),
       scale: (by: number) => (to = { ...to, k: to.k * by }),
-      drawImage(picture: { name?: string }, ...at: number[]) {
+      beginPath: () => ((path = []), (round = false)),
+      moveTo: (x: number, y: number) => through([x, y]),
+      lineTo: (x: number, y: number) => through([x, y]),
+      arcTo: (x: number, y: number) => through([x, y]),
+      quadraticCurveTo: (_x: number, y: number, right: number, end: number) => through([right, end], [right, (y + end) / 2]),
+      ellipse: (x: number, y: number, r: number, ry: number) => ((round = true), through([x - r, y - ry], [x + r, y + ry])),
+      fill: () => put(knows.fillStyle, path, round),
+      stroke: () => put(knows.strokeStyle, path),
+      fillRect: (x: number, y: number, w: number, h: number) => put(knows.fillStyle, [[x, y], [x + w, y + h]]),
+      drawImage(picture: { name?: string; seen?: Seen[]; width: number; height: number }, ...at: number[]) {
         const [x = 0, y = 0, w = 0, h = 0] = at.slice(-4);
-        if (picture.name) seen.push({ name: picture.name, left: to.x + x * to.k, top: to.y + y * to.k, right: to.x + (x + w) * to.k, bottom: to.y + (y + h) * to.k });
+        if (picture.name) put(picture.name, [[x, y], [x + w, y + h]]);
+        const [across, down] = [w / picture.width, h / picture.height];
+        for (const { name, left, right, top, bottom, round } of picture.seen ?? []) {
+          if (right > 0 && left < picture.width && bottom > 0 && top < picture.height) put(name, [[x + left * across, y + top * down], [x + right * across, y + bottom * down]], round);
+        }
       },
     };
-    const quiet = { getContext: () => new Proxy({}, { get: (_, key) => (key === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true }) };
-    globals.borrow({ document: { createElement: () => ({ ...quiet }) } });
-    const { drawRun } = await load<{ drawRun: (canvas: object, size: Size, pictures: object, shown: object) => void }>(`games/${id}/picture.mjs`);
-    drawRun({ getContext: () => new Proxy(knows, { get: (_, key) => knows[key] ?? (() => {}), set: (_, key, value) => (key === "fillStyle" && colours.add(value), true) }) }, size, pictures, shown);
-    // The road's marks would run through the words on the ground.
-    expect([id, size.id, colours.has(DAY.ground), colours.has(DAY.mark)]).toEqual([id, size.id, true, false]);
-    return seen;
+    const pen = new Proxy(knows, { get: (_, key) => knows[key] ?? (() => {}), set: (_, key, value) => ((knows[key] = value), true) });
+    return canvas;
   }
+
+  /** What there is on a still picture, one over the other, and where, in its pixels. */
+  async function paintedOn(id: string, size: Size, shown: object) {
+    const sheets: Record<string, [string, number, number]> = { tumble: ["tumble", 520, 477], ride: ["ride", 1728, 240], air: ["air", 275, 340], cat: ["cat", 1470, 277], things: ["things", 1000, 600], mainframe: ["mainframe", 832, 560] };
+    const pictures = Object.fromEntries(Object.entries(sheets).map(([key, [name, width, height]]) => [key, { name, width, height }]));
+    globals.borrow({ document: { createElement: remembering } });
+    const { drawRun } = await load<{ drawRun: (canvas: object, size: Size, pictures: object, shown: object) => void }>(`games/${id}/picture.mjs`);
+    const canvas = remembering();
+    drawRun(canvas, size, pictures, shown);
+    const names = new Set(canvas.seen.map(({ name }) => name));
+    // The road's marks would run through the words on the ground.
+    expect([id, size.id, [DAY, NIGHT].some(({ ground }) => names.has(ground!)), [DAY, NIGHT].some(({ mark }) => names.has(mark!))]).toEqual([id, size.id, true, false]);
+    return { all: canvas.seen, own: canvas.seen.filter(({ name }) => name in sheets) };
+  }
+  /** Of that, the game's own pictures. */
+  const seenOf = async (id: string, size: Size, shown: object) => (await paintedOn(id, size, shown)).own;
   type Run = { mode: string; over: number; speed: number; distance: number; cat: { x: number; y: number }; hit?: string | null; things?: object[]; safe: number; time: number; next: number; foes: object[]; crates: object[]; boss: { act: string; hp: number } | null };
   type Rules = { newRun: (seed?: number) => Run; step: (run: Run) => void };
   type Still = { ended: (run: Run, dark: number) => object };
@@ -187,17 +219,38 @@ describe("the picture of a finished run", () => {
   const WELL = [true, true, true, true, true];
   const meets = (one: Mark, other: Mark) => one.left < other.right && other.left < one.right;
 
+  /** A ride to where it ended, and a flight that was cut short and one that was won. */
+  async function ridden() {
+    const { newRun, step } = await load<Rules>("games/special-delivery/rules.mjs");
+    const run = newRun(1);
+    run.mode = "riding";
+    while (run.mode === "riding" || run.speed > 1) step(run);
+    return run;
+  }
+  async function flown() {
+    const [{ newRun, step }, { LEVEL, STORM }] = [await load<Rules>("games/air-cat/rules.mjs"), await load<{ LEVEL: unknown[]; STORM: number }>("games/air-cat/level.mjs")];
+    const lost = newRun();
+    lost.mode = "flying";
+    while (lost.mode === "flying" || lost.over < 0.6) step(lost);
+    const won = newRun();
+    Object.assign(won, { mode: "flying", time: STORM - 3, next: LEVEL.length });
+    while (won.mode === "flying" || won.over < 2.3) {
+      won.safe = 9;
+      if (won.boss && won.boss.act !== "comes") won.boss.hp = Math.min(won.boss.hp, 1);
+      step(won);
+    }
+    expect([lost.mode, won.mode]).toEqual(["lost", "won"]);
+    return { lost, won };
+  }
+
   test("shows the cat where the run left it, beside what it ran into, and nothing that would hang over its face or behind the score", async () => {
-    const [{ newRun, step }, { ended }, { KINDS }] = [await load<Rules>("games/special-delivery/rules.mjs"), await load<Still>("games/special-delivery/picture.mjs"), await load<{ KINDS: Record<string, { does: string }> }>("games/special-delivery/level.mjs")];
-    const ridden = newRun(1);
-    ridden.mode = "riding";
-    while (ridden.mode === "riding" || ridden.speed > 1) step(ridden);
+    const [run, { ended }, { KINDS }] = [await ridden(), await load<Still>("games/special-delivery/picture.mjs"), await load<{ KINDS: Record<string, { does: string }> }>("games/special-delivery/level.mjs")];
     const stops = Object.keys(KINDS).filter((kind) => KINDS[kind]!.does === "stops");
     expect(stops).toHaveLength(6);
     for (const hit of stops) {
       // It came down among messages, on another one of what it ran into, with the mailbox in sight; and pressed at once, it is still in the air.
-      const things = ([["envelope", -50, 122], ["bubble", -20, 78], [hit, -90, hit === "noSignal" ? 122 : 0], [hit, -30, 0], ["mailbox", 60, 0]] as const).map(([kind, x, y]) => ({ kind, x: ridden.distance + x, y }));
-      const shown = ended({ ...ridden, hit, things, cat: { ...ridden.cat, y: 40 } }, 0) as { run: { things: Array<{ kind: string }> } };
+      const things = ([["envelope", -50, 122], ["bubble", -20, 78], [hit, -90, hit === "noSignal" ? 122 : 0], [hit, -30, 0], ["mailbox", 60, 0]] as const).map(([kind, x, y]) => ({ kind, x: run.distance + x, y }));
+      const shown = ended({ ...run, hit, things, cat: { ...run.cat, y: 40 } }, 0) as { run: { things: Array<{ kind: string }> } };
       expect(shown.run.things.map(({ kind }) => kind)).toEqual([hit]);
       for (const size of SIZES) {
         const seen = await seenOf("special-delivery", size, shown);
@@ -207,27 +260,16 @@ describe("the picture of a finished run", () => {
         expect([hit, size.id, met.left >= 24, met.top >= size.score.to, meets(met, cat), met.right < (cat.left + cat.right) / 2]).toEqual([hit, size.id, true, true, true, true]);
       }
     }
-    expect((ended(ridden, 0) as { run: { things: Array<{ kind: string }> } }).run.things.map(({ kind }) => kind)).toEqual(["cone"]);
+    expect((ended(run, 0) as { run: { things: Array<{ kind: string }> } }).run.things.map(({ kind }) => kind)).toEqual(["cone"]);
   });
 
   test("shows a flight that was cut short on the ground, under its parachute, and one that was won beside the mainframe", async () => {
-    const [{ newRun, step }, { ended }, { LEVEL, STORM }] = [await load<Rules>("games/air-cat/rules.mjs"), await load<Still>("games/air-cat/picture.mjs"), await load<{ LEVEL: unknown[]; STORM: number }>("games/air-cat/level.mjs")];
-    const lost = newRun();
-    lost.mode = "flying";
-    while (lost.mode === "flying" || lost.over < 0.6) step(lost);
+    const [{ lost, won }, { ended }] = [await flown(), await load<Still>("games/air-cat/picture.mjs")];
     // Whoever was beside it then is not on its picture, though it would be seen there.
     lost.foes = [{ kind: "server", at: 0, y: 330, middle: 330, speed: 1e-9, sway: 0, hold: lost.cat.x + 50, id: 1, age: 5, x: 0, hp: 9, thrown: 99, hurt: 9 }];
     lost.crates = [{ holds: "heart", x: lost.cat.x + 50, y: 330, from: 0, age: 0 }];
     const { run, ...shown } = ended(lost, 0) as { run: Run };
     expect((await seenOf("air-cat", SIZES[0]!, { ...shown, run: { ...run, foes: lost.foes, crates: lost.crates } })).length).toBeGreaterThan(3);
-    const won = newRun();
-    Object.assign(won, { mode: "flying", time: STORM - 3, next: LEVEL.length });
-    while (won.mode === "flying" || won.over < 2.3) {
-      won.safe = 9;
-      if (won.boss && won.boss.act !== "comes") won.boss.hp = Math.min(won.boss.hp, 1);
-      step(won);
-    }
-    expect([lost.mode, won.mode]).toEqual(["lost", "won"]);
     for (const size of SIZES) {
       const down = await seenOf("air-cat", size, ended(lost, 0));
       const cat = down.find(({ name }) => name === "cat")!;
@@ -238,6 +280,40 @@ describe("the picture of a finished run", () => {
       expect(done.map(({ name }) => name)).toEqual(["mainframe", "cat"]);
       for (const one of done) expect([size.id, one.name, ...stands(size, one)]).toEqual([size.id, one.name, ...WELL]);
       expect([size.id, done[1]!.right < done[0]!.right]).toEqual([size.id, true]);
+    }
+  });
+
+  /** How much of the room of a word is taken by what was painted there before it. */
+  function taken(word: Mark, painted: Seen[]) {
+    let sum = 0;
+    for (let at = 0; at < 800; at++) {
+      const [x, y] = [word.left + (((at % 40) + 0.5) / 40) * (word.right - word.left), word.top + ((Math.floor(at / 40) + 0.5) / 20) * (word.bottom - word.top)];
+      if (painted.some(({ left, right, top, bottom, round }) => (round ? ((2 * x - left - right) / (right - left)) ** 2 + ((2 * y - top - bottom) / (bottom - top)) ** 2 < 1 : x > left && x < right && y > top && y < bottom))) sum++;
+    }
+    return sum / 800;
+  }
+
+  test("has the sky to itself where its name and its score stand: no house, no wire and no more than the end of a cloud, and the sun beside them", async () => {
+    const [ride, { lost, won }] = [await ridden(), await flown()];
+    const { NIGHTFALL } = await load<{ NIGHTFALL: number }>("games/special-delivery/road.mjs");
+    const [any, one] = [[[], ["New best!"]], [["Done!"], ["New best!", "Done!"]]];
+    // A ride has no end, and a flight has: so many figures at the most. One that was won says so under its score.
+    const ends = [["special-delivery", ride, NIGHTFALL, ["7", "1627", "12180"], any], ["air-cat", lost, 1, ["0", "390", "4390"], any], ["air-cat", won, 1, ["5390"], one]] as const;
+    expect(GAMES.map(({ id }) => id).filter((id) => !ends.some(([game]) => game === id))).toEqual([]);
+    for (const [id, run, night, scores, marks] of ends) {
+      const { ended } = await load<Still>(`games/${id}/picture.mjs`);
+      const names = Object.values(GAMES.find((game) => game.id === id)!.name);
+      for (const size of SIZES) {
+        const words = names.flatMap((name) => scores.flatMap((score) => marks.flatMap((marks) => writtenOn(size, { name, score, marks, dare: "Now you" }).texts.slice(0, 2))));
+        for (const [hour, light] of [[0, DAY.light], [night, NIGHT.light]] as const) {
+          // Stars may be anywhere: they are as small as that.
+          const painted = (await paintedOn(id, size, ended(run, hour))).all.filter(({ name, left, right }) => name !== "sky" && right - left > 16);
+          const suns = painted.filter(({ name }) => name === light);
+          expect([id, run.mode, size.id, hour, suns.length, painted.length > 20]).toEqual([id, run.mode, size.id, hour, 1, true]);
+          const behind = words.filter((word) => taken(word, painted) >= 0.01 || taken(word, suns) > 0).map(({ text, top }) => [text, Math.round(top)]);
+          expect([id, run.mode, size.id, hour, behind]).toEqual([id, run.mode, size.id, hour, []]);
+        }
+      }
     }
   });
 
