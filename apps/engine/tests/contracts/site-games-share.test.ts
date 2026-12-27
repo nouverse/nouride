@@ -316,7 +316,7 @@ describe("the sheet it is shared from", () => {
       static override revokeObjectURL = (address: string) => void kept.delete(address);
     }
     Object.assign(at.document, { fonts: { load: () => new Promise<void>((come) => faces.push(come)) } });
-    Object.assign(at.window.HTMLCanvasElement.prototype, { toBlob: (done: (typeof files)[number]) => void files.push(done) });
+    at.canvases.toBlob = (done: (typeof files)[number]) => void files.push(done);
     const selected: Array<string | null> = [];
     globals.borrow({ URL: Address, getSelection: () => ({ selectAllChildren: (el: El) => selected.push(el.textContent) }) });
     for (const [key, value] of Object.entries(device)) Object.defineProperty(at.window.navigator as object, key, typeof value === "function" ? { configurable: true, value } : { configurable: true, ...value });

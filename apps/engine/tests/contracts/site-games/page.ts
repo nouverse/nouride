@@ -37,8 +37,7 @@ export interface El {
 }
 type Made = new (what: string, how?: object) => { defaultPrevented: boolean };
 interface Dom {
-  document: El & { body: El; activeElement: El | null; hasFocus: () => boolean };
-  HTMLCanvasElement: { prototype: { getContext: unknown } };
+  document: El & { body: El; activeElement: El | null; hasFocus: () => boolean; createElement: (name: string) => El };
   dispatchEvent: El["dispatchEvent"];
   Event: Made;
   KeyboardEvent: Made;
@@ -102,7 +101,11 @@ export async function openPage(globals: Borrowed, id: string, change = (game: ob
   Object.assign(root.dataset, { words: JSON.stringify(words), files: JSON.stringify(files) });
   const knows: Record<string | symbol, unknown> = { createLinearGradient: () => ({ addColorStop() {} }), measureText: () => ({ width: 100, actualBoundingBoxAscent: 70 }) };
   const pen: object = new Proxy(knows, { get: (_, key) => knows[key] ?? (() => {}), set: () => true });
-  window.HTMLCanvasElement.prototype.getContext = () => pen;
+  /** What each canvas of this page does, those that are made later too. Said to each of them: their class is every page's in the process. */
+  const canvases: Record<string, unknown> = { getContext: () => pen };
+  const create = document.createElement.bind(document);
+  Object.assign(document, { createElement: (name: string) => (name === "canvas" ? Object.assign(create(name), canvases) : create(name)) });
+  Object.assign(document.querySelector("canvas")!, canvases);
 
   let now = 0;
   let frames: Array<[number, (now: number) => void]> = [];
@@ -153,7 +156,7 @@ export async function openPage(globals: Borrowed, id: string, change = (game: ob
     };
   };
   return {
-    window, document, root, game, heard, part, dice, here, press, stands, brought,
+    window, document, root, game, heard, part, dice, here, press, stands, brought, canvases,
     played: () => played,
     /** The page was laid out again: a phone turned, or a window made wider. */
     laidOut: () => laid.forEach((tell) => tell()),
