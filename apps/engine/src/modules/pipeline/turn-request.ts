@@ -228,6 +228,9 @@ export function turnRequest(
   const chosen = chatEffort(modelOverrides, session.id);
   // The mission whose page they write from: what "it" is then, in the place of what else is open or pointed at.
   const mission = isOpenAgent(agent) ? null : openMission(ctx.deps, { agentId: agent.config.id, tools: toolset.definitions, history: turn.history }, envelope.open);
+  // A forwarded message, a webhook's payload, an app's words, or what a mission read in an earlier turn: read as outside
+  // content from the first step. What is sent while the turn works adds its own (`takeSteers`).
+  const outside = [...(outsideOf({ ...envelope, outsideContent: [...(envelope.outsideContent ?? []), ...(mission?.outside ?? []), ...(shape?.outsideContent ?? [])] }).outsideContent ?? [])];
   return {
     signal: turn.controller.signal,
     agent,
@@ -344,13 +347,11 @@ export function turnRequest(
     ...(recall ? { recall } : {}),
     ...(override ? { model: override } : {}),
     ...(journal ? { journal } : {}),
-    // A forwarded message, a webhook's payload — or what a mission read in an earlier turn: read as outside content
-    // from the first step.
-    ...outsideOf({ ...envelope, outsideContent: [...(envelope.outsideContent ?? []), ...(mission?.outside ?? []), ...(shape?.outsideContent ?? [])] }),
+    outsideContent: outside,
     // A shutdown ends a turn between steps rather than in the middle of one; a person's new message is read there.
     // A shutdown, or the agent put to sleep (0.8.0): either stops the turn at its next step, never mid-call. Its own
     // clock did stop it mid-call, and the turn ends there too, closed from what it had done (`turn-endings.ts`).
-    pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id) || turn.controller.signal.reason === SILENT, restarting: () => ctx.paused, steer: () => ctx.takeSteers(turnKey),
+    pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id) || turn.controller.signal.reason === SILENT, restarting: () => ctx.paused, steer: () => ctx.takeSteers(turnKey, outside),
     steerListen: (poke) => {
       const active = ctx.activeTurns.get(turnKey);
       if (!active) return () => {};

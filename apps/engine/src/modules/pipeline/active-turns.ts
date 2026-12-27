@@ -11,7 +11,7 @@ import { createLogger, type ChatMessage, type MessageEnvelope, type SessionKey }
 import type { PipelineDeps } from "./deps.ts";
 import { isTell, STEER_CAP, steerMessage } from "./steering.ts";
 import { inboxIds } from "./inbox.store.ts";
-import { mergeEnvelopes, type HandleTools } from "./messages.ts";
+import { mergeEnvelopes, outsideOf, type HandleTools } from "./messages.ts";
 import { giveBack } from "./given-back.ts";
 import { GoingOn } from "./going-on.ts";
 import type { AgentMessageVerdict } from "@/modules/router/agent-mentions.ts";
@@ -269,8 +269,11 @@ export class ActiveTurns {
   /**
    * The messages sent to this turn since its last step, as one for the model — `steering.ts`. Each is
    * handled as far as the inbox is concerned the moment it is read, so a restart does not answer it twice.
+   *
+   * What one carried from outside joins `outside`, the turn's own list, as if its question had carried it
+   * (`TurnRequest.outsideContent`): a forward sent while the agent worked was read as the person's own words.
    */
-  takeSteers(turnKey: string): ChatMessage | null {
+  takeSteers(turnKey: string, outside: string[] = []): ChatMessage | null {
     const turn = this.activeTurns.get(turnKey);
     const read = turn?.steers?.splice(0) ?? [];
     if (!turn || read.length === 0) return null;
@@ -281,6 +284,7 @@ export class ActiveTurns {
     const agent = this.deps.registry.get(turn.agentId);
     const message = steerMessage(read, [turn.agentId, agent?.config.displayName ?? ""], turn.replied?.splice(0), own, { ownShell: agent?.config.external !== undefined, ...turn.handles });
     for (const envelope of read) {
+      outside.push(...(outsideOf(envelope).outsideContent ?? []).filter((what) => !outside.includes(what)));
       this.deps.inbox?.settle(inboxIds(envelope), "done");
       for (const id of [envelope.id, ...(envelope.mergedIds ?? []), ...(envelope.edit ? [envelope.edit.of] : [])]) (turn.read ??= new Map()).set(id, envelope.text);
     }
