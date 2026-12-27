@@ -332,7 +332,7 @@ describe("her own", () => {
 
   test("a change proposed in her chat to another person's automation is not hers to turn on; one to her own is", async () => {
     const h = await house();
-    const change = (replaces: string, name: string) => h.store.create(job({ name, createdBy: "agent:nova", target: HER_WEB, proposal: proposalFor("nova", { ...HER_WEB, senderId: "u2" }, 1, replaces) }));
+    const change = (replaces: string, name: string) => h.store.create(job({ name, createdBy: "agent:nova", target: HER_WEB, proposal: proposalFor("nova", { ...HER_WEB, senderId: "u2" }, 1, { replaces }) }));
 
     // The admin's automation tells her chat, so she sees it, and the agent proposed a change to it there.
     const toHis = change(h.jobs.toHer.id, "to her, rewritten");

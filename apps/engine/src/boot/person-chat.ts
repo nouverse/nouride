@@ -10,6 +10,7 @@
 
 import { type Gateway, isAppChat, type Person } from "@nouride/shared";
 import { personOf } from "@/modules/people/match.ts";
+import type { AppPlace, PlaceForApp } from "@/modules/tools/app-place.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import { accountsOf, morningRoute } from "./morning-lines.ts";
 
@@ -40,27 +41,45 @@ export function personChat(sources: PersonChatSources, person: Person): PersonCh
   return null;
 }
 
+/** What finding an app's person takes: People, whose each conversation is, and that person's chats. */
+export interface AppPersonSources extends PersonChatSources {
+  people: () => readonly Person[];
+  openerOfChat: (gatewayId: string, chatId: string) => string | undefined;
+  /** The one-to-one an account holds with a connection, by that chat's own id (`ownChatOf`). */
+  ownChat: (gatewayId: string, account: string) => string | undefined;
+}
+
+/**
+ * The own chat of whoever opened an app's conversation, or null for a person with none up.
+ *
+ * By the id the platform gives that chat, not by the account: a question asked there by its own agent waits its turn
+ * behind one put there for an app, and a typed `/approve` finds it.
+ */
+function chatOf(sources: AppPersonSources, opener: string | undefined): AppPlace["chat"] {
+  const person = opener === undefined ? undefined : personOf(sources.people(), opener);
+  const own = person && personChat(sources, person);
+  return own ? { gatewayId: own.gatewayId, chatId: sources.ownChat(own.gatewayId, own.chatId) ?? own.chatId, senderId: own.chatId } : null;
+}
+
 /**
  * Where what is asked in an app's conversation goes: the own chat of whoever connected that app. Null for any other
  * conversation, and for a person with no chat up, whose question is on the Approvals page alone.
  *
- * By the id the platform gives that chat, not by the account: a question asked there by its own agent waits its turn
- * behind this one, and a typed `/approve` finds it. And heard on that chat's connection: on the asking agent's own bot
- * it stood in a chat the person did not have open.
+ * Heard on that chat's connection: on the asking agent's own bot it stood in a chat the person did not have open.
  */
-export function askedForApps(
-  sources: PersonChatSources & {
-    people: () => readonly Person[];
-    openerOfChat: (gatewayId: string, chatId: string) => string | undefined;
-    /** The one-to-one an account holds with a connection, by that chat's own id (`ownChatOf`). */
-    ownChat: (gatewayId: string, account: string) => string | undefined;
-  },
-): (request: { gateway: string; chatId: string }) => PersonChat | null {
+export function askedForApps(sources: AppPersonSources): (request: { gateway: string; chatId: string }) => PersonChat | null {
   return ({ gateway, chatId }) => {
-    if (!isAppChat({ gatewayId: gateway })) return null;
-    const opener = sources.openerOfChat(gateway, chatId);
-    const person = opener === undefined ? undefined : personOf(sources.people(), opener);
-    const own = person && personChat(sources, person);
-    return own ? { gatewayId: own.gatewayId, chatId: sources.ownChat(own.gatewayId, own.chatId) ?? own.chatId, voice: own.gatewayId } : null;
+    const chat = isAppChat({ gatewayId: gateway }) ? chatOf(sources, sources.openerOfChat(gateway, chatId)) : null;
+    return chat && { gatewayId: chat.gatewayId, chatId: chat.chatId, voice: chat.gatewayId };
+  };
+}
+
+/** Where a mission drafted or an automation proposed in an app's conversation is told, and whose it is (`AppPlace`). */
+export function placesForApps(sources: AppPersonSources & { nameOf: (chatId: string) => string | null }): PlaceForApp {
+  return (at) => {
+    if (!isAppChat(at)) return null;
+    const owner = sources.openerOfChat(at.gatewayId, at.chatId);
+    if (owner === undefined) throw new Error("this conversation was deleted, so nobody is left to tell of it");
+    return { owner, app: sources.nameOf(at.chatId) ?? "A connected app", chat: chatOf(sources, owner) };
   };
 }

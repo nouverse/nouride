@@ -70,7 +70,9 @@ export function SuggestedBanner({
           {face?.look ? <AgentAvatar look={face.look} name={name} size="sm" className="shrink-0 bg-base-100" /> : null}
           <div className="min-w-0 flex-1">
             <p className="font-bold text-accent">{name} suggests a change</p>
-            <p className="text-sm text-base-content/85 [overflow-wrap:anywhere]">{changeWords(current, suggested, home)} Nothing changes until you accept it.</p>
+            <p className="text-sm text-base-content/85 [overflow-wrap:anywhere]">
+              {changeWords(current, suggested, home)} {suggested.proposal?.app ? `Asked for ${suggested.proposal.app}, a connected app. ` : ""}Nothing changes until you accept it.
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">

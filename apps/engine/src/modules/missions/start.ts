@@ -32,6 +32,8 @@ export interface StartRequest {
   chatId: string;
   /** The agent that started it on that person's behalf. */
   byAgent?: string;
+  /** The connected app it is drafted for, by its name (`Mission.byApp`). */
+  byApp?: string;
   /** Whose it is (`Mission.owner`), where that is not whoever starts it: an automation's owner, a parent mission's. */
   owner?: string | null;
   /** Started on the agent's own initiative: it waits for the person's yes before anything runs. */
@@ -272,6 +274,7 @@ export function newMission(
     agentId: request.agentId,
     startedBy: request.startedBy,
     byAgent: request.byAgent ?? null,
+    byApp: request.byApp ?? null,
     owner: request.owner !== undefined ? request.owner : (ownerIdentity(request.gatewayId, request.startedBy) ?? null),
     gatewayId: request.gatewayId,
     chatId: request.chatId,

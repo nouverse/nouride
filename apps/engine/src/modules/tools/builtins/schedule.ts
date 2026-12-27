@@ -13,6 +13,7 @@
  * is made and no card posted: there is nothing to turn on.
  */
 
+import type { AppPlace, PlaceForApp } from "@/modules/tools/app-place.ts";
 import { given } from "@/modules/tools/arguments.ts";
 import type { AutomationChange, Job, JobPayload, JobTrigger, Tool, ToolContext, ToolResult } from "@nouride/shared";
 import { CronValidationError } from "@/modules/cron/validate.ts";
@@ -43,6 +44,8 @@ export interface ScheduleToolOptions {
   chats: (agentId: string) => SendTargets;
   /** The job's card on the Schedule page, where a link goes into this chat (`web/links.ts`, 0.8.11). */
   linkFor?: LinkFor;
+  /** Where one asked for in a connected app's conversation is told, and whose it is. */
+  forApp?: PlaceForApp;
   /** A brief file's text, or null where it cannot be read — what a mission's start reads (`boot/missions.ts`). */
   readBrief?: (path: string) => string | null;
   /** Whether a script it proposes could run on this machine, for the agent that will run it (`cron/scripts.ts`). */
@@ -305,6 +308,18 @@ function notAChat(ctx: ToolContext): string | null {
   return null;
 }
 
+/** An app's person with no chat has nowhere for the card, nor for what a run says: a proposal nobody would be told of. */
+const NO_CHAT = "The person this app acts for has no chat connected, so there is nowhere to put its card or to send what a run says. They can make it themselves, on the Automations page of their dashboard.";
+
+/**
+ * What the agent is told of a proposal made for an app: where its card and its runs' results went, which is not here,
+ * and that the app's "go" turns nothing on.
+ */
+function toldOfApp(app: AppPlace, posted: boolean, goesTo: string | null): string {
+  const from = posted ? "the card in their own chat" : "the Automations page of their dashboard (its card could not be posted in their chat)";
+  return ` Each run's result goes to ${goesTo ?? "their own chat"}, not to this conversation. It stays off until its person turns it on from ${from}: what ${app.app} writes is not their yes.`;
+}
+
 const NOTHING_OPEN = 'Nothing is open on a page to change: `replaces: "open"` is for the automation a person has open in the dashboard, asked from the chat over that page. Name the job it changes, or leave `replaces` out.';
 
 /**
@@ -456,6 +471,10 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
     async execute(args, ctx) {
       const elsewhere = notAChat(ctx);
       if (elsewhere) return { content: elsewhere, isError: true };
+      const app = options.forApp?.(ctx) ?? null;
+      if (app && !app.chat) return { content: NO_CHAT, isError: true };
+      // Where its card goes and its runs report: this chat, or the own chat of the person an app acts for.
+      const there: ToolContext = app?.chat ? { ...ctx, ...app.chat, gateway: app.chat.gatewayId.split(":")[0] as ToolContext["gateway"] } : ctx;
       const name = typeof args.name === "string" ? args.name.trim() : "";
       if (!name) return { content: "Give it a `name`.", isError: true };
       const agentId = typeof args.agent === "string" && args.agent.trim() ? args.agent.trim() : ctx.agentId;
@@ -486,7 +505,7 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
         if (typeof lasts === "string") return { content: lasts, isError: true };
         const refused = proposalRefusal(options.store, ctx.agentId, { trigger }, replaces);
         if (refused) return { content: refused, isError: true };
-        const elsewhere = resultsGoTo(args, ctx, options.chats(agentId), replaces ? options.store.get(replaces) : null);
+        const elsewhere = resultsGoTo(args, there, options.chats(agentId), replaces ? options.store.get(replaces) : null);
         if (typeof elsewhere === "string") return { content: elsewhere, isError: true };
         // Said now, to the agent that wrote the script: a program that is not here, a secret it does not hold.
         await assertScriptsRun(agentId, payload, options.scripts);
@@ -495,12 +514,12 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
           name,
           trigger,
           payload,
-          target: { gatewayId: ctx.gatewayId, chatId: ctx.chatId },
+          target: { gatewayId: there.gatewayId, chatId: there.chatId },
           ...(args.once === true || elsewhere || lasts !== undefined
             ? { delivery: { mode: "announce" as const, ...(args.once === true ? { once: true as const } : {}), ...(lasts !== undefined ? { lasts } : {}), ...elsewhere } }
             : {}),
           createdBy: `agent:${ctx.agentId}`,
-          proposal: proposalFor(ctx.agentId, { gatewayId: ctx.gatewayId, chatId: ctx.chatId, senderId: ctx.senderId }, now(), replaces),
+          proposal: proposalFor(ctx.agentId, there, now(), { ...(replaces ? { replaces } : {}), ...(app ? { app: app.app } : {}) }),
         };
         // A change to a proposal still waiting rewrites it: one card, one yes, its id kept.
         const waiting = replaces ? options.store.get(replaces) : null;
@@ -512,11 +531,12 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
         const what = waiting?.proposal ? `Your proposal ${job.id} is changed, and still waits.` : `Proposed as ${job.id}, an automation, not a mission.`;
         // Read once as "the old one is a duplicate now", the job was removed and the change had nothing left to change.
         const runs = replaces && !waiting?.proposal ? ` ${replaces} keeps running as it is until then, and this change then replaces it: never remove it.` : "";
+        const goesTo = elsewhere ? describeAddress(options.chats(agentId), elsewhere) : null;
+        const told = app
+          ? toldOfApp(app, posted, goesTo)
+          : `${goesTo ? ` Each run's result goes to ${goesTo}, not here.` : ""} It stays off until a person turns it on ${posted ? "from its card here" : "from the Automations page (its card could not be posted here)"}.`;
         return {
-          content:
-            `${what}${elsewhere ? ` Each run's result goes to ${describeAddress(options.chats(agentId), elsewhere)}, not here.` : ""} It stays off until a person turns it on ` +
-            (posted ? "from its card here" : "from the Automations page (its card could not be posted here)") +
-            `.${runs} Say so in one line; do not ask them again.${page ? ` Its page: ${page}` : ""}`,
+          content: `${what}${told}${runs} Say so in one line; do not ask them again.${page ? ` Its page: ${page}` : ""}`,
           isError: false,
           page: pagePath({ kind: "schedule", job: job.id }),
         };

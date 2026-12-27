@@ -184,7 +184,7 @@ describe("kept on the record", () => {
 describe("nothing a person wrote is cut", () => {
   test("a draft carries its goal whole", () => {
     const goal = `${"Collect every invoice from the shared inbox. ".repeat(30)}Then file them.`;
-    const notice = draftNotice({ id: "msn_0123456789", title: "The invoices", goal, agentId: "nova", byAgent: null, checks: [], reviewOn: true }, false);
+    const notice = draftNotice({ id: "msn_0123456789", title: "The invoices", goal, agentId: "nova", byAgent: null, byApp: null, checks: [], reviewOn: true }, false);
     expect(notice).toContain(goal);
     // Its name first, then the goal: what it is called, and what it will do.
     expect(notice).toStartWith("📝 Draft msn_012345 · nova: The invoices\n\nCollect every invoice");

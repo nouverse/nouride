@@ -18,6 +18,7 @@ import type { DraftChange } from "@/modules/missions/drafts.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import { LIMIT_FIELDS, LIMIT_KEYS, type StartRequest } from "@/modules/missions/start.ts";
 import type { Mission } from "@/modules/missions/types.ts";
+import type { AppPlace, PlaceForApp } from "@/modules/tools/app-place.ts";
 import { MAX_OPTIONS } from "@/modules/missions/options.ts";
 import { shortId } from "@/modules/missions/page.ts";
 import { SENT_MAX } from "@/modules/missions/results.ts";
@@ -25,7 +26,7 @@ import { INPUTS_DIR, type GivenFile } from "@/modules/missions/inputs.ts";
 import { BRIEF_IS, CHAT_FIELDS, START_FIELDS } from "./mission-fields.ts";
 import { claimDone, claimed, claimFail, FILES_MAX, refused, text } from "./mission-claims.ts";
 import { askToReplace, keepsWorking } from "./mission-check.ts";
-import { NO_SUMMARY, started, summaryAgain } from "./mission-drafted.ts";
+import { noticeNow, NO_SUMMARY, started, summaryAgain, toldAt } from "./mission-drafted.ts";
 import { givenToDraft, givenWith, type GivenFiles } from "./mission-given.ts";
 import { ANSWER_WHOSE, FROM_A_CHAT, OWN_ACTIONS, OWN_SAID, OWN_TEXT, ownMissions, QUESTION_ID, type OwnMissionsDeps } from "./mission-own.ts";
 
@@ -233,7 +234,7 @@ async function editOwn(missions: Missions, args: Record<string, unknown>, ctx: T
   const edited = await missions.edit(mission.id, change, { byAgent: ctx.agentId });
   if ("refused" in edited) return refused(edited.refused);
   const brief = edited.briefFailed ? ` Its brief could not be written: ${edited.briefFailed}.` : "";
-  return ok(`Draft ${shortId(mission.id)} changed: ${edited.changed.join(", ")}. Its notice in this chat says so now: it was rewritten where it stands, or one line was added under it.${brief}${picked ? ` ${picked}` : ""}`);
+  return ok(`Draft ${shortId(mission.id)} changed: ${edited.changed.join(", ")}. ${noticeNow(mission, ctx)}${brief}${picked ? ` ${picked}` : ""}`);
 }
 
 /** A choice just kept, said back to the agent that made it: each part by its value, or that it is the mission's own again. */
@@ -254,13 +255,13 @@ function followed(missions: Missions, named: string): string | ToolResult {
 }
 
 /** Start it — once git has taken the branch it names, if it names one (`Missions.branchRefusal`). */
-async function startChecked(missions: Missions, request: StartRequest, pageOf?: (id: string) => string | null): Promise<{ answer: ToolResult; mission: Mission | null }> {
+async function startChecked(missions: Missions, request: StartRequest, pageOf?: (id: string) => string | null, app: AppPlace | null = null): Promise<{ answer: ToolResult; mission: Mission | null }> {
   const refusal = await missions.branchRefusal(request);
   if (refusal) return { answer: refused(refusal), mission: null };
   const result = missions.start(request);
   // A draft's brief is written before its notice goes: what failed is said to the agent, which can write it again.
   const briefFailed = "drafted" in result && result.drafted ? await result.drafted : null;
-  return { answer: started(missions, result, pageOf, briefFailed), mission: "mission" in result ? result.mission : null };
+  return { answer: started(missions, result, pageOf, briefFailed, app), mission: "mission" in result ? result.mission : null };
 }
 
 /** The files given to a draft, kept: said to the agent, or why they were not. */
@@ -271,8 +272,8 @@ async function keptGiven(missions: Missions, id: string, given: readonly GivenFi
   return "refused" in kept ? `\nIts files were not given: ${kept.refused}` : `\nGiven: ${kept.inputs.map((input) => input.name).join(", ")}, in its folder's ${INPUTS_DIR}/ and named in its brief.`;
 }
 
-/** The agent's own missions as the tool is handed them: who may pause another's, who is speaking, a mission's checklist. */
-export type MissionToolOptions = { files?: GivenFiles } & Omit<OwnMissionsDeps, "missions" | "given">;
+/** The agent's own missions as the tool is handed them: who may pause another's, who is speaking, a mission's checklist; and where an app's draft is told. */
+export type MissionToolOptions = { files?: GivenFiles; forApp?: PlaceForApp } & Omit<OwnMissionsDeps, "missions" | "given">;
 
 export function createMissionTools(missions: Missions, options: MissionToolOptions = {}): { chat: Tool; inside: Tool } {
   const own = ownMissions({ ...options, missions, given: (value, ctx) => givenWith(value, ctx, options.files) });
@@ -307,9 +308,9 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
     if (args.now !== undefined || args.said !== undefined) {
       return refused("A mission you start is always a draft, which runs once the person starts it: call it again without `now` and `said`. If they asked for it to run now, say so: they press Start, or tell you in the chat and you start your draft with action `run`.");
     }
-    if (!text(args.summary) && missions.opensFrom({ gatewayId: ctx.gatewayId, chatId: ctx.chatId, startedBy: ctx.senderId })) return refused(NO_SUMMARY);
-    // The chat's task goes with it — its notes and its plan, the ones this turn wrote (`missions/carry.ts`).
-    const from = { agentId: ctx.agentId, gatewayId: ctx.gatewayId, chatId: ctx.chatId, ...(ctx.turnId ? { turnId: ctx.turnId } : {}) };
+    const app = options.forApp?.(ctx) ?? null;
+    const told = toldAt(ctx, app);
+    if (!text(args.summary) && missions.opensFrom(told)) return refused(NO_SUMMARY);
     // A draft whose call names nobody to sign it off is signed off by its checks, where it has any (`WHO_SIGNS`'s own
     // answer: a draft waits for the person to start it, so they are there). Left to the defaults, a model that fills no
     // optional field drafted every long job with the reviewer for the person following it in the chat.
@@ -323,14 +324,11 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
     const request: StartRequest = {
       ...asked,
       ...(first ? { after: first } : {}),
-      startedBy: ctx.senderId,
-      gatewayId: ctx.gatewayId,
-      chatId: ctx.chatId,
-      from,
+      ...told,
       proposed: true,
       ...(itsChecks ? { review: false as const } : {}),
     };
-    const { answer, mission } = await startChecked(missions, request, (id) => options.linkFor?.(ctx, { kind: "mission", id }) ?? null);
+    const { answer, mission } = await startChecked(missions, request, (id) => options.linkFor?.(ctx, { kind: "mission", id }) ?? null, app);
     if (!mission) return answer;
     const keptLine = await keptGiven(missions, mission.id, given, true);
     return { ...answer, content: `${answer.content}${keptLine}`, page: pagePath({ kind: "mission", id: mission.id }) };

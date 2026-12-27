@@ -289,6 +289,8 @@ describe("what it needs from a person", () => {
     expect(needsYouSaid(waiting("accept", { reason: "Wrote result.txt." }))).toBe("Its work is done and its checks passed. Accept the result, or Continue with what is missing.");
     expect(needsYouSaid(waiting("accept", { checks: [] }))).toBe("Its work is done. Accept the result, or Continue with what is missing.");
     expect(needsYouSaid(waiting("accept", { startedAt: null, byAgent: "nox" }))).toBe("A draft by nox: nothing runs until someone starts it.");
+    // Drafted for a connected app: the app is what its person knows it by.
+    expect(needsYouSaid(waiting("accept", { startedAt: null, byAgent: "nox", byApp: "Claude Code" }))).toBe("A draft from Claude Code: nothing runs until someone starts it.");
     expect(needsYouSaid(waiting("approval", { reason: "#apr_1 exec: rm -rf build" }))).toBe("Nothing else can move until you answer #apr_1 exec: rm -rf build.");
     expect(needsYouSaid(waiting("stuck", { reason: "three turns in a row failed" }))).toBe("It is stuck: three turns in a row failed. Continue to try again, Stop to end it.");
   });

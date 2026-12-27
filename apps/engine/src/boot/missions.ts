@@ -40,6 +40,7 @@ import type { CutCall } from "@/modules/turns/cut-calls.ts";
 import { describeApprovalParams } from "@/modules/pipeline/messages.ts";
 import { personFor } from "@/modules/pipeline/known-rooms.ts";
 import type { Memory } from "@/modules/memory/index.ts";
+import type { PlaceForApp } from "@/modules/tools/app-place.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
@@ -187,6 +188,8 @@ export function buildMissions(params: {
   fileChecks: () => FileChecks;
   /** Dashboard links for a chat (`web/links.ts`, 0.8.11): a mission's page in its notices and its tools' answers. */
   linkFor?: LinkFor;
+  /** Where one drafted in a connected app's conversation is told, and whose it is. */
+  forApp?: PlaceForApp;
   /** Where a mission started on a person's words is recorded, with the words (`now`, and `mission` run). */
   audit?: Pick<AuditPort, "record">;
   /** Where a mission that ended done is looked at for a skill (`ReflectionEngine.observeMission`), with its own conversation's id. */

@@ -213,7 +213,7 @@ export function AutomationHeader({
       {only && automation ? <ReadOnlyNote thing={automation} /> : null}
       {proposal ? (
         <p className="text-sm text-base-content/70">
-          It stays off until somebody turns it on.
+          {proposal.app ? `Asked for ${proposal.app}, a connected app. ` : ""}It stays off until somebody turns it on.
           {proposal.replaces ? (
             <>
               {" "}

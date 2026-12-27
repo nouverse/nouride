@@ -303,8 +303,20 @@ describe("the head of the page", () => {
     expect(seen.labels).toEqual(["Turn on", "Discard"]);
     expect(seen.head).toContain("Suggested by Nouva");
     expect(seen.head).toContain("It stays off until somebody turns it on.");
+    expect(seen.head).not.toContain("connected app");
     expect(seen.edits).toBe(0);
     expect(sent).toEqual([{ path: "/cron/cron_e/enable", body: null }]);
+  });
+
+  test("one asked for through a connected app names it: its person asked for nothing here", async () => {
+    answer({ [PAGE]: detail(automation({ enabled: false, proposal: { by: "nouva", at: 1, app: "Claude Code" } })) });
+    let head = "";
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host);
+      head = host.querySelector("main header")?.textContent ?? "";
+    });
+    expect(head).toContain("Suggested by Nouva");
+    expect(head).toContain("Asked for Claude Code, a connected app. It stays off until somebody turns it on.");
   });
 
   test("a missing one says so, with the way back; a server that does not run them says that", async () => {

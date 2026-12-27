@@ -69,7 +69,7 @@ import { holdsDashboardLink, linksFor } from "@/modules/web/links.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
 import { adminChatsOf } from "./admin-chats.ts";
-import { askedForApps } from "./person-chat.ts";
+import { askedForApps, placesForApps } from "./person-chat.ts";
 import { fileChecksFor } from "./file-checks.ts";
 import { questionOn } from "./heard-on.ts";
 import { wireJobs } from "./jobs.ts";
@@ -131,6 +131,8 @@ export function buildTurnParts(
     turnStartedAt: (turnId) => turns.get(turnId)?.startedAt ?? null,
     fileChecks: () => fileChecksFor(input.contextConfig(), stores),
     linkFor,
+    // Built below, and read when a call comes: where a draft asked for through an app is told.
+    forApp: (at) => forApp(at),
     audit,
     // Built below, and read when a mission ends, which is long after: its own conversation's id is how learning tells
     // one mission's work from another's.
@@ -208,12 +210,15 @@ export function buildTurnParts(
   });
 
   const chats = { gateways, turns, openOn: (gatewayId: string) => isOpenAgent(registry.get(config.gateways.find((gateway) => gateway.id === gatewayId)?.agent ?? "")) };
-  const forApps = askedForApps({
+  const appPeople = {
     ...chats,
     people: () => config.people,
-    openerOfChat: (gatewayId, chatId) => stores.sessions.openerOfChat(gatewayId, chatId),
-    ownChat: (gatewayId, account) => ownChatOf(stores, gatewayId, account, { of: (...at) => input.pipeline().chatTypeOf(...at) }),
-  });
+    openerOfChat: (gatewayId: string, chatId: string) => stores.sessions.openerOfChat(gatewayId, chatId),
+    ownChat: (gatewayId: string, account: string) => ownChatOf(stores, gatewayId, account, { of: (...at) => input.pipeline().chatTypeOf(...at) }),
+  };
+  const forApps = askedForApps(appPeople);
+  const appNamed = (chatId: string) => stores.mcpTokens.nameOf(connectionOf(chatId) ?? "");
+  const forApp = placesForApps({ ...appPeople, nameOf: appNamed });
   // Where a question asked in a conversation nobody reads goes: a mission's to the chat it reports to, an app's to its person's own.
   const askedIn = (request: { gateway: string; chatId: string }) => missions.askedIn(request) ?? forApps(request);
   // The prompt in the chat — with Approve and Deny where the connection carries buttons — its presses, and its rewrite
@@ -226,7 +231,7 @@ export function buildTurnParts(
     isAdmin: (who) => input.pipeline().isAdmin(who),
     askedIn,
     // The app an agent works for, said with the question: its person reads it in a chat where they asked for nothing.
-    appOf: (request) => (isAppChat({ gatewayId: request.gateway }) ? stores.mcpTokens.nameOf(connectionOf(request.chatId) ?? "") : null),
+    appOf: (request) => (isAppChat({ gatewayId: request.gateway }) ? appNamed(request.chatId) : null),
     missionOf: missions.missionOf,
     similar: missions.similar,
     // A question only an admin answers, in each admin's own chat too (0.8.10).
@@ -235,7 +240,7 @@ export function buildTurnParts(
   // A proposed job's card, with Turn on and Discard, and the `schedule` tool that posts it (0.8.0).
   // What a page holds open for an agent to change in place, and its changes held for the page: automations are the first kind.
   const liveEdits = new LiveEdits({ automation: automationKind });
-  const proposals = buildProposals({ cron, notifier, registry, timezone: () => config.daemon.timezone, people: () => config.people, pipeline: input.pipeline, linkFor, scripts: scriptFacts(registry, input.pipeline), liveEdits });
+  const proposals = buildProposals({ cron, notifier, registry, timezone: () => config.daemon.timezone, people: () => config.people, pipeline: input.pipeline, linkFor, forApp, scripts: scriptFacts(registry, input.pipeline), liveEdits });
   // Whether anyone could answer an approval now: a chat connected, or a client that just asked for them (`reachability.ts`).
   const reach = new ApprovalReach();
   const approvals = new SqliteApprovalGate({

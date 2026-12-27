@@ -130,6 +130,8 @@ export function proposalCard(job: Job, when: string, shown: { buttons: boolean; 
     `📋 **${job.proposal?.by ?? job.agentId}** proposes ${job.trigger.kind === "webhook" ? "a webhook" : job.trigger.kind === "manual" ? "work started by hand" : "a scheduled job"}: **${job.name}**${change}`,
     `When: ${job.trigger.kind === "webhook" ? "a request to its own URL, shown once it is on" : job.trigger.kind === "manual" ? "when somebody presses Run now" : when}`,
     `Does: ${doesLine(job.agentId, job.payload)}`,
+    // Read in the person's own chat, where they asked for nothing.
+    ...(job.proposal?.app ? [`Asked for ${job.proposal.app}, a connected app.`] : []),
     // Named on the card a person turns on, since that is their yes to it: results sent elsewhere are not asked about again.
     `Results: ${shown.results ? `sent to ${shown.results}, not here` : "here"}`,
     ...(job.delivery.once ? ["Tells once: after the first run that tells you something, it turns itself off."] : []),
@@ -207,7 +209,7 @@ export function turnOnProposal(
   return { job: store.setEnabled(id, true, by.actor)! };
 }
 
-/** What a proposal is for, kept for whoever answers it: the agent, the chat its card went to, and who asked. */
-export function proposalFor(agentId: string, where: { gatewayId: string; chatId: string; senderId: string }, at: number, replaces?: string): JobProposal {
-  return { by: agentId, gatewayId: where.gatewayId, chatId: where.chatId, for: where.senderId, at, ...(replaces ? { replaces } : {}) };
+/** What a proposal is for, kept for whoever answers it: the agent, the chat its card went to, and who asked; the job it changes, and the app it was asked for through. */
+export function proposalFor(agentId: string, where: { gatewayId: string; chatId: string; senderId: string }, at: number, more: Pick<JobProposal, "replaces" | "app"> = {}): JobProposal {
+  return { by: agentId, gatewayId: where.gatewayId, chatId: where.chatId, for: where.senderId, at, ...more };
 }

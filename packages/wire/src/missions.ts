@@ -173,6 +173,8 @@ export interface MissionView {
   startedBy: string;
   /** The agent that started it on that person's behalf, when an agent did. */
   byAgent: string | null;
+  /** The connected app it was drafted for, by its name: the app's own draft, or an agent's that works for it. Absent from a daemon before the field. */
+  byApp?: string | null;
   /** The person it is for, by People: what an admin's Everyone sets it apart under. Absent for nobody's. */
   person?: { key: string; name: string };
   /**

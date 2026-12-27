@@ -47,7 +47,7 @@ const board = (await import(join(ROOT, "apps/dashboard/src/modules/missions/lib/
 };
 
 /** A mission as the engine keeps it, as far as its notices read it. */
-const missionOf = (words: Words, summary = "") => ({ id: `${demo.ID}0123456789`, title: TITLE, goal: "", gist: words.gist, agentId: "nouva", byAgent: "nouva", checks: CHECKS, summary, reviewed: true, reason: null, workdir: "/srv/site", branch: null });
+const missionOf = (words: Words, summary = "") => ({ id: `${demo.ID}0123456789`, title: TITLE, goal: "", gist: words.gist, agentId: "nouva", byAgent: "nouva", byApp: null, checks: CHECKS, summary, reviewed: true, reason: null, workdir: "/srv/site", branch: null });
 /** A card as the chat gets it, where the chat draws its buttons. */
 const sent = (card: Card) => cardText(card, card.answer?.(true) ?? "");
 

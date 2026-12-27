@@ -74,14 +74,14 @@ export function ownLimits(mission: Pick<Mission, "limits">, settings: LimitSetti
  * words. A person who wanted two drafts to follow the mission at work left them unstarted, since nothing said that
  * a start then is a place in the queue and not a second mission at once.
  */
-export function draftNotice(mission: Pick<Mission, "id" | "title" | "goal" | "agentId" | "byAgent" | "checks" | "reviewOn">, brief: boolean, changed: readonly string[] = [], behind: string | null = null, limits: string | null = null): string {
+export function draftNotice(mission: Pick<Mission, "id" | "title" | "goal" | "agentId" | "byAgent" | "byApp" | "checks" | "reviewOn">, brief: boolean, changed: readonly string[] = [], behind: string | null = null, limits: string | null = null): string {
   const id = shortId(mission.id);
   const who = mission.byAgent && mission.byAgent !== mission.agentId ? `${mission.agentId}, drafted by ${mission.byAgent}` : mission.agentId;
   const checks = mission.checks.length === 0 ? "no checks" : `${mission.checks.length} ${plural(mission.checks.length, "check")}`;
   return [
     ...(changed.length > 0 ? [`✎ Draft ${id} changed: ${changed.join(", ")}.`] : []),
     // Its name, then the goal whole: what the person decides on is what it will do, and the name is how it is called after.
-    `📝 Draft ${id} · ${who}: ${mission.title.trim() || "untitled"}`,
+    `📝 Draft ${id} · ${who}${mission.byApp ? `, from ${mission.byApp}` : ""}: ${mission.title.trim() || "untitled"}`,
     mission.goal.trim(),
     // Named as the file that follows the notice (`brief-sent.ts`): "on the mission's page" sent a person in a chat app
     // to a dashboard to read what they were about to start.

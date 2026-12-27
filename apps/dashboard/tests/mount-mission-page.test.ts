@@ -69,6 +69,22 @@ test("a short goal is its own name, said once", async () => {
   expect(html).not.toContain("Show the whole goal");
 });
 
+test("one drafted for a connected app names it under the title, beside the agent that wrote it", async () => {
+  const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
+  const line = async (over: Record<string, unknown>) => {
+    answer({ "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, ...over } } } });
+    let text = "";
+    await renderPage("/missions/msn_1", async (host) => {
+      await eventually(() => host.querySelector("h1") !== null, 2_000, "the page");
+      text = [...host.querySelectorAll("span.font-mono")].map((one) => one.textContent ?? "").find((one) => one.startsWith("msn_1")) ?? "";
+    });
+    return text;
+  };
+  expect(await line({ byAgent: "nouva", byApp: "Claude Code" })).toMatch(/^msn_1 · by \S+ · from Claude Code · /);
+  expect(await line({ byAgent: null, byApp: "Claude Code" })).toStartWith("msn_1 · from Claude Code · ");
+  expect(await line({ byAgent: null, byApp: null })).not.toContain("from");
+});
+
 test("one waiting on its question is accepted as it is: asked first — cancelled, nothing is sent; confirmed, the accept — nothing typed", async () => {
   // On the live box a person typed `/mission accept … --outside` into the answer box, where it reached the agent as words.
   const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };

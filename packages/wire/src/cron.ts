@@ -48,7 +48,7 @@ export interface JobSummary {
    */
   disabledReason?: string;
   /** Proposed by an agent and not turned on yet (0.8.0): off until somebody turns it on. */
-  proposal?: { by: string; at: number; replaces?: string };
+  proposal?: { by: string; at: number; replaces?: string; app?: string };
   /** Who turned it on from its card: whom its missions run as. */
   turnedOnBy?: string;
   /** What its runs may send without asking again — a person's *always for this job* (0.8.0). */

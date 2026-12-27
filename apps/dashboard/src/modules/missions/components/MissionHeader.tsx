@@ -47,6 +47,7 @@ export function MissionHeader({ mission, jobName, yeses, writable, about, childr
           <span className="font-mono text-[13px] text-base-content/65">
             {shortId(mission.id)}
             {mission.byAgent ? ` · by ${called(mission.byAgent).name}` : ""}
+            {mission.byApp ? ` · from ${mission.byApp}` : ""}
             {mission.jobId ? ` · a run of job ${jobName ?? mission.jobId}` : ""} · {/* The day and the minute are a hover away: a draft never "started". */}
             <WhenLine mission={mission} side="under" className="text-[13px]" head />
           </span>

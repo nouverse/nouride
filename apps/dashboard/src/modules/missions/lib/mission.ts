@@ -374,7 +374,7 @@ export function rowLine(mission: MissionView): { label: string; text: string } |
  * engine), with the page's buttons where the chat names commands. `reason` is what the wait is about: the question,
  * the limit, the calls parked, the report.
  */
-export function needsYouSaid(mission: Pick<MissionView, "status" | "waitKind" | "reason" | "startedAt" | "byAgent" | "agentId" | "checks" | "pausedBy" | "retryAt"> & { answers?: MissionView["answers"] }, now: number = Date.now()): string {
+export function needsYouSaid(mission: Pick<MissionView, "status" | "waitKind" | "reason" | "startedAt" | "byAgent" | "byApp" | "agentId" | "checks" | "pausedBy" | "retryAt"> & { answers?: MissionView["answers"] }, now: number = Date.now()): string {
   const about = mission.reason?.trim() ?? "";
   switch (mission.waitKind) {
     case "input": {
@@ -387,7 +387,7 @@ export function needsYouSaid(mission: Pick<MissionView, "status" | "waitKind" | 
     case "limit":
       return `It reached ${about || "a limit"}. Continue raises that limit by what Limits sets for it; Stop ends it.`;
     case "accept":
-      if (mission.startedAt === null) return `A draft by ${mission.byAgent ?? mission.agentId}: nothing runs until someone starts it.`;
+      if (mission.startedAt === null) return `A draft ${mission.byApp ? `from ${mission.byApp}` : `by ${mission.byAgent ?? mission.agentId}`}: nothing runs until someone starts it.`;
       return `Its work is done${mission.checks.length > 0 ? " and its checks passed" : ""}. Accept the result, or Continue with what is missing.`;
     case "unknown_outcome":
       return `A restart cut it off in the middle of ${about || "a call"}, and whether that ran is unknown. Check, then Continue or Stop.`;

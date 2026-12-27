@@ -64,9 +64,11 @@ export function cardKept(mission: Pick<Mission, "id" | "title">, card: Pick<Card
 }
 
 /** A draft, or one that changed: what it is about, and that nothing runs yet. Its start is on the page, where all of it is read first. */
-export function draftCard(mission: Pick<Mission, "id" | "title" | "goal" | "gist" | "agentId" | "byAgent">, nameOf: (agentId: string) => string, changed: readonly string[] = []): Card {
+export function draftCard(mission: Pick<Mission, "id" | "title" | "goal" | "gist" | "agentId" | "byAgent" | "byApp">, nameOf: (agentId: string) => string, changed: readonly string[] = []): Card {
   const other = mission.byAgent && mission.byAgent !== mission.agentId ? ` by ${nameOf(mission.byAgent)} for ${nameOf(mission.agentId)}` : "";
-  const state = changed.length > 0 ? `Draft changed: ${changed.join(", ")}. Not started` : `Draft${other}, not started`;
+  // The app is named: its person reads this in their own chat, where they asked for nothing.
+  const app = mission.byApp ? `${other ? "," : ""} from ${mission.byApp}` : "";
+  const state = changed.length > 0 ? `Draft changed: ${changed.join(", ")}. Not started` : `Draft${other}${app}, not started`;
   return { mark: "draft", sign: "📝", title: titled(mission), state, ...paragraphs(aboutIt(mission)) };
 }
 
