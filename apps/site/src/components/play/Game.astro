@@ -291,7 +291,9 @@ const files = { ride: ride.src, air: air.src, tumble: tumble.src, things: things
     position: absolute;
     inset: 0;
     display: none;
-    align-content: center;
+    /* What has no room is scrolled to, from its top: a card on a folded phone, or anything in large type. */
+    overflow: auto;
+    align-content: safe center;
     justify-items: center;
     gap: 0.85rem;
     padding: 1rem;

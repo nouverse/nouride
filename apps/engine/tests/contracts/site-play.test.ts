@@ -425,6 +425,11 @@ describe("the game's pictures", () => {
     }
   });
 
+  test("what has no room over the stage is scrolled to, and none of it is out of reach", () => {
+    const sheet = /\n {2}\.sheet \{\n {4}position: absolute;([^}]*)\}/.exec(read("src/components/play/Game.astro"))![1]!;
+    expect(sheet).toContain("    overflow: auto;\n    align-content: safe center;\n");
+  });
+
   test("its buttons have a line where the system sets the colours and their fill is gone", () => {
     expect(read("src/components/play/Game.astro")).toMatch(/@media \(forced-colors: active\) \{\s*\.go \{\s*border: 1px solid ButtonBorder;/);
   });
