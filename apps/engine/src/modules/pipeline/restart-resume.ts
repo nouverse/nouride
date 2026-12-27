@@ -127,11 +127,15 @@ export type Cut = { kind: CutKind; call: CutCall };
 /** An approval a turn was cut off waiting on, and how it stands. */
 type KeptApproval = Pick<ApprovalRequest, "tool" | "params"> & Partial<Pick<ApprovalRequest, "status" | "decision">>;
 
-/** What an agent is told of an approval by how it stands: still open, answered since, or closed with no answer. */
+/**
+ * What an agent is told of an approval by how it stands: still open, answered since, or closed with no answer. The
+ * question is one call's (`callKey`): an agent that added a check to its command had a second one put to its person,
+ * seconds after they had refused the first.
+ */
 const STANDS = {
   open:
-    "is still open, and has been put in front of them again. If it is still needed, make that same call again: it waits " +
-    "for their answer instead of asking twice.",
+    "is still open, and has been put in front of them again. If it is still needed, make that same call again, every " +
+    "argument the same: it waits for their answer instead of asking twice. With anything added or changed, they are asked again.",
   refused: "has been refused since. Do not make that call again, and do not look for another way to do the same thing.",
   approved:
     "has been approved since. Where its result is in the conversation above, it ran: do not make that call again. " +

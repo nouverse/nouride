@@ -124,6 +124,7 @@ describe("an approval across a restart", () => {
     // The turn taken up was told its question is still open, makes the same call, and waits on that question.
     await eventually(() => second.requests.length === 1, 3_000);
     expect(JSON.stringify(second.requests[0])).toContain("is still open, and has been put in front of them again");
+    expect(JSON.stringify(second.requests[0])).toContain("make that same call again, every argument the same");
     // Parked on it: a `waiting` step of its own names the kept question — and nothing has run, nor been asked a second
     // time. The first process's step named it too, so only what this one wrote counts.
     const waitsOnKept = () => second.bench.events.list({ since: resumedFrom, limit: 1_000 }).some((row) => row.kind === "waiting" && row.data.approvalId === kept[0]!.id);
