@@ -426,8 +426,9 @@ describe("out with the pointer", () => {
     const at = await parked(`<img ${boxed({ x: 0, y: 0, w: 1280, h: 4000 })}><p ${boxed(words)}>words</p>`);
     expect(overlaps(at.box(), words)).toBe(false);
     const there = at.box();
+    // The picture is under the cat alone now, with bare ground all around it: still no reason to go there.
+    at.put("img", over(there));
     at.says(at.find("p"), "transitionend");
-    // Looked at again, the picture is still no reason to go.
     for (let i = 0; i < 20; i++) {
       at.pass(50);
       expect([at.is("is-standing"), at.box()]).toEqual([true, there]);
