@@ -1,12 +1,12 @@
 // @ts-check
 /**
  * The companion's picture: which file is shown, which of its frames, and the cat's small moves (a hop, a puff of dust).
- * Where it is on the page is `drive.mjs`'s business with a mouse, and `road.mjs`'s with a finger.
+ * Where it is on the page is `road.mjs`'s business at the window's foot, and `drive.mjs`'s after the pointer.
  */
 
 import { RIDE_FRAMES, fileOf } from './roles.mjs';
 
-/** The part of its picture that is the cat, from top to bottom, and where its middle is: the size and the point a chapter's large picture is matched to. */
+/** The part of its picture that is the cat, from top to bottom, and where its middle is. */
 export const FILLS = 0.85;
 export const MIDDLE = 0.54;
 
@@ -25,7 +25,7 @@ export const hopOf = (el, high) =>
     { duration: 460 },
   );
 
-/** @param {HTMLElement} root  The element of `landing/Companion.astro`. */
+/** @param {HTMLElement} root  The element of `components/Mate.astro`. */
 export function createLook(root) {
   /** @type {Readonly<Record<string, string>>} */
   const files = JSON.parse(root.dataset.files ?? '{}');

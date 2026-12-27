@@ -437,9 +437,16 @@ describe("the game's pictures", () => {
   test("on a narrow stage the start keeps over the ears of the cat that waits there", () => {
     const game = read("src/components/play/Game.astro");
     const frame = /const FRAME = \{ w: ([\d.]+), h: ([\d.]+), foot: ([\d.]+) \};/.exec(read("src/play/scene.mjs"))!.slice(1).map(Number);
-    // How high it stands on the stage, and which part of its picture is the cat: `site-companion.test.ts` holds that to the drawing.
+    // How high it stands on the stage, and where its ears are in its picture: the cat is the largest thing drawn there.
     const stands = Number(/\.waits \{[^}]*bottom: calc\((\d+) \* var\(--u\)\);/.exec(game)![1]);
-    const above = Number(/class="waits" data-place data-cat="[\d.]+ ([\d.]+) /.exec(game)![1]);
+    const picture = join(ROOT, "packages/shared/assets", /import hello from '@brand\/([^']+)';/.exec(game)![1]!);
+    const asked = `
+      const sharp = (await import("sharp")).default;
+      const { drawnParts } = await import("./scripts/cut-out.ts");
+      const { data, info: { width, height } } = await sharp(${JSON.stringify(picture)}).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      console.log(drawnParts({ rgba: data, width, height }).sort((a, b) => b.area - a.area)[0].y0 / height);`;
+    const above = Number(spawnSync(process.execPath, ["-e", asked], { cwd: SITE, encoding: "utf8" }).stdout);
+    expect(above).toBeGreaterThan(0.02);
     const sheet = Number(/@container \(max-width: 40rem\) and \(max-aspect-ratio: 2 \/ 1\) \{\s*\.at-start \{\s*bottom: calc\((\d+) \* var\(--u\)\);/.exec(game)![1]);
     const ears = stands + frame[1]! * (1 - above);
     expect(sheet).toBeGreaterThanOrEqual(ears);
@@ -902,7 +909,7 @@ describe("the game on its page", () => {
     expect(at.told.at(-1)).toBe(false);
     at.seen(1);
     expect(at.told.at(-1)).toBe(true);
-    for (const listener of ["src/components/landing/Companion.astro", "src/components/CatSwitch.astro"]) expect(read(listener)).toContain("'nouride:play'");
+    expect(read("src/components/landing/Companion.astro")).toContain("'nouride:play'");
   });
 
   test("a link to the game has its own preview, by the picture's own hash", async () => {

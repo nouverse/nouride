@@ -5,66 +5,120 @@
  * It is the cat that waits at the landing page's footer, standing and facing the reader, at the window's foot on the
  * right, under the page's table of contents. There its four drawn frames step; here one of them is cut into parts
  * (`mascot/rigs.mjs`), so it moves as smoothly as a part can turn: it breathes, wags its tail, flicks an ear and turns
- * its head toward the pointer. Pointing at it wags the tail faster; a click makes it hop.
+ * its head toward the pointer. Pointing at it wags the tail faster.
+ *
+ * Clicked, it gets on its scooter and comes along with the pointer (`Mate.astro`, `companion/drive.mjs`), as on the
+ * landing page, and the corner is empty until the reader sends it back (`CatBack.astro`). It says that it can be clicked
+ * on a sign, once the reader has stopped scrolling. Where there is no pointer to follow, a click makes it hop. When a
+ * reader plays one of the page's demos to its end it hops too, pleased for them (`nouride:cheer`).
  *
  * It never stands on a word. Where the table of contents reaches down into its corner it is under the window's edge
- * (`companion/corner.mjs`), and comes up only to be glad with a reader who finished a demo.
+ * (`companion/corner.mjs`) and only its head looks out, which takes the click as well; it comes up only to be glad.
  *
  * The frame looks to its right, which in that corner is the window's edge. So it is drawn mirrored, and looks at the
  * page. The letter on its helmet is a piece of its own, turned back, or it would read the wrong way round.
- *
- * It is the landing page's companion, resting: the switch beside it (`CatSwitch.astro`) is the same one with the same
- * memory, and sends it off here too. When a reader plays one of the page's demos to its end it hops, pleased for them
- * (`nouride:cheer`).
  *
  * It is decoration: hidden from a screen reader and not a stop for the Tab key. It is drawn only where the window is
  * wide and tall enough to have that empty corner, and its pieces are not fetched before then: they wait in a
  * `<template>`. With reduced motion it stands still and a click does nothing.
  */
 
-import CatSwitch from './CatSwitch.astro';
+import peek from '@brand/mascot/standing/12-head.webp';
+import CatBack from './CatBack.astro';
+import CatSign from './CatSign.astro';
+import Mate from './Mate.astro';
 import { rigMarkup } from './mascot/rigs.mjs';
+
+const locale = Astro.locals.starlightRoute.lang;
 ---
 
 <div class="docs-cat" data-docs-cat aria-hidden="true">
   <template><svg viewBox="0 -130 369 610"><Fragment set:html={rigMarkup('idle')} /></svg></template>
+  <CatSign locale={locale} />
 </div>
-<CatSwitch locale={Astro.locals.starlightRoute.lang} docs />
+<img class="docs-peek" data-docs-peek src={peek.src} alt="" aria-hidden="true" width="512" height="512" loading="lazy" />
+<Mate />
+<CatBack locale={locale} docs />
 
 <script>
-  import { CHANGED, catIsOn } from '../companion/choice.mjs';
-  import { settleCorner } from '../companion/corner.mjs';
+  import { createCalls } from '../companion/calls.mjs';
+  import { boxOf, drawnOf, settleCorner } from '../companion/corner.mjs';
+  import { FILLS } from '../companion/look.mjs';
+  import { SIGN_FOR, maySign, signed } from '../companion/signs.mjs';
+  import { overlaps } from '../companion/spot.mjs';
 
   /** Where the corner is empty: a screen whose table of contents has its own column, and tall enough for both. */
   const ROOM = 'screen and (min-width: 72rem) and (min-height: 40rem)';
+  /** The page stands, and has stood for a while when it was only opened, in milliseconds: time for the sign. */
+  const STANDS = 600;
+  const OPENED = 3000;
 
   const cat = document.querySelector<HTMLElement>('[data-docs-cat]');
-  if (cat) {
+  const head = document.querySelector<HTMLElement>('[data-docs-peek]');
+  const root = document.querySelector<HTMLElement>('[data-mate]');
+  const button = document.querySelector<HTMLElement>('[data-cat-back]');
+  if (cat && head && root && button) {
     const room = matchMedia(ROOM);
     const arrive = () => {
-      document.documentElement.dataset.cat = catIsOn() ? 'on' : 'off';
       const waiting = cat.querySelector('template');
-      if (!room.matches || !waiting || !catIsOn()) return;
+      if (!room.matches || !waiting) return;
       waiting.replaceWith(waiting.content);
       // Out of the page's own layer, which lies under the table of contents' column: there a click never reached it.
-      document.body.append(cat);
+      document.body.append(root, cat, head, button);
     };
     const list = document.querySelector('.right-sidebar');
-    const control = document.querySelector('[data-cat-switch]');
     const settle = () => {
       arrive();
-      if (list && room.matches) settleCorner(list, cat, control);
+      if (list && room.matches) settleCorner(list, cat, button);
     };
     room.addEventListener('change', settle);
     window.addEventListener('resize', settle);
-    document.addEventListener(CHANGED, settle);
-    // Once more when the switch has its place, and when the words have their font: either moves what is measured.
+    // Once more when the button has its place, and when the words have their font: either moves what is measured.
     document.addEventListener('DOMContentLoaded', settle);
     void document.fonts.ready.then(settle);
     settle();
 
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      cat.addEventListener('click', () => cat.classList.add('is-hop'));
+      const mouse = matchMedia('(hover: hover) and (pointer: fine)');
+      /** A picture of the companion that has the cat where it is in the corner, and as large. */
+      const inCorner = () => {
+        const { x, y, w, h } = document.documentElement.dataset.corner === 'taken' ? boxOf(head.getBoundingClientRect()) : drawnOf(cat);
+        const [wide, high] = [(h / FILLS) * 1.2, h / FILLS];
+        return { x: x + w / 2 - wide / 2, y: y + h - high * 0.97, w: wide, h: high };
+      };
+      const calls = createCalls({ root, button, home: inCorner, chapter: 'learn', bar: document.querySelector('header.header') });
+      const allow = () => calls.allow(room.matches && mouse.matches);
+      room.addEventListener('change', allow);
+      mouse.addEventListener('change', allow);
+      allow();
+
+      // The sign, where no line of the list is under it.
+      const sign = cat.querySelector('.cat-sign')!;
+      let signing: ReturnType<typeof setTimeout> | undefined;
+      const lower = () => cat.classList.remove('is-signing');
+      const raise = () => {
+        const covers = [...document.querySelectorAll('.right-sidebar a span')].some((line) => overlaps(boxOf(line.getBoundingClientRect()), boxOf(sign.getBoundingClientRect()), 6));
+        if (calls.isOut() || !room.matches || !mouse.matches || covers || document.documentElement.dataset.corner === 'taken' || !maySign(performance.now())) return;
+        signed(performance.now());
+        cat.classList.add('is-signing');
+        signing = setTimeout(lower, SIGN_FOR);
+      };
+      for (const el of [cat, head]) {
+        el.addEventListener('pointerover', () => mouse.matches && calls.ready());
+        el.addEventListener('click', (event) => {
+          lower();
+          if (mouse.matches) void calls.call(inCorner(), event);
+          else cat.classList.add('is-hop');
+        });
+      }
+
+      signing = setTimeout(raise, OPENED);
+      window.addEventListener('scroll', () => {
+        lower();
+        clearTimeout(signing);
+        signing = setTimeout(raise, STANDS);
+      }, { passive: true });
+
       let glad: ReturnType<typeof setTimeout> | undefined;
       document.addEventListener('nouride:cheer', () => {
         cat.classList.add('is-hop', 'is-glad');
@@ -91,7 +145,8 @@ import { rigMarkup } from './mascot/rigs.mjs';
 </script>
 
 <style>
-  .docs-cat {
+  .docs-cat,
+  .docs-peek {
     display: none;
   }
   /* A screen: on paper it would be printed over every page's corner. */
@@ -107,16 +162,44 @@ import { rigMarkup } from './mascot/rigs.mjs';
       user-select: none;
       -webkit-tap-highlight-color: transparent;
     }
-    /* Sent off, it leaves the corner to its switch, which brings it back. */
-    :global(html[data-cat='off']) .docs-cat {
-      display: none;
-    }
-    /* A line of the table of contents reaches in here: under the edge, a step beside its switch, and in no click's way. */
+    /* A line of the table of contents reaches in here: under the edge, in no click's way, and only its head looks out. */
     :global(html[data-corner='taken']) .docs-cat {
       pointer-events: none;
     }
     :global(html[data-corner='taken']) .docs-cat :global(svg) {
-      translate: -2.75rem 110%;
+      translate: 0 110%;
+    }
+    :global(html[data-corner='taken']) .docs-peek {
+      display: block;
+      position: fixed;
+      right: 1.5rem;
+      bottom: 0;
+      z-index: 2;
+      width: 2.25rem;
+      height: auto;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: translate 200ms ease-out;
+      translate: 0 14%;
+    }
+    :global(html[data-corner='taken']) .docs-peek:hover {
+      translate: 0 0;
+    }
+    /* Out with the pointer, it is not here: in one step, or there would be two of it, or none. */
+    :global(html[data-cat='out']) .docs-cat,
+    :global(html[data-cat='out']) .docs-cat :global(.cat-sign),
+    :global(html[data-cat='out']) .docs-peek {
+      visibility: hidden;
+    }
+    /* The companion goes over all of the page, and under its bar. */
+    :global(body) {
+      position: relative;
+      --mates-over: 9;
+    }
+    /* Its drawing has air over the ears, for the hop: the sign stands in it. */
+    .docs-cat :global(.cat-sign) {
+      bottom: 77%;
     }
   }
   /* Mirrored, so that it looks at the page and not at the window's edge. */
@@ -192,8 +275,8 @@ import { rigMarkup } from './mascot/rigs.mjs';
     90% { transform: rotate(29deg) skewX(5deg) rotate(-29deg); }
   }
   @keyframes dc-peek {
-    0%, 100% { translate: -2.75rem 110%; }
-    8%, 92% { translate: -2.75rem 0; }
+    0%, 100% { translate: 0 110%; }
+    8%, 92% { translate: 0 0; }
   }
   /* Down into a crouch, up, a moment in the air, and a soft landing. */
   @keyframes dc-hop {

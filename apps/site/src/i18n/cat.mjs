@@ -1,21 +1,21 @@
 // @ts-check
-/** The words on the one control over the cat (`components/CatSwitch.astro`): the landing page's and the docs' alike. */
+/** The words round the cat: on its sign (`components/CatSign.astro`) and on its way back (`components/CatBack.astro`). */
 
 /** @typedef {typeof en} CatCopy */
 
 export const en = {
-  /** What the switch is for, as a screen reader says it, with "on" or "off" after it. */
-  name: 'The cat comes along',
-  /** What it says beside itself, turned on and turned off. */
-  on: 'The cat comes along',
-  off: 'The cat stays put',
+  /** What it holds up when the page stops: that it can be clicked. */
+  sign: 'Click me!',
+  /** What sends it home: to its road at the foot of the landing page, and to its corner in the docs. */
+  toRoad: 'Back to the road',
+  toCorner: 'Back to the corner',
 };
 
 /** @type {CatCopy} */
 export const id = {
-  name: 'Kucingnya ikut',
-  on: 'Kucingnya ikut',
-  off: 'Kucingnya diam di tempat',
+  sign: 'Klik aku!',
+  toRoad: 'Balik ke jalan',
+  toCorner: 'Balik ke pojok',
 };
 
 /** @param {string | undefined} locale */

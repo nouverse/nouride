@@ -1,72 +1,80 @@
 // @ts-check
 /**
- * The companion with a mouse: it rides after the pointer over the page.
+ * The cat out with the pointer: it was clicked, and rides after the hand over the page until the reader sends it back.
  *
  * The page is measured (`ground.mjs`), what the cat wants is asked (`mind.mjs`), and its picture is moved here. It lives
  * in the page's own coordinates, so a parked cat scrolls with what it is parked by. Frames are drawn only while it
- * rides: parked, a slow look at the clock is all, and at home nothing runs until the pointer or the page moves.
+ * rides: parked, a slow look at the clock is all.
+ *
+ * A click on bare ground is a thing to do: it throws something there (`throws.mjs`). One on the cat makes it hop, and
+ * many at once are a start.
  *
  * @typedef {import('./spot.mjs').Box} Box
  * @typedef {import('./spot.mjs').Point} Point
+ *
+ * @typedef {object} Call
+ * @property {Box} from         The cat's picture where it was clicked, in the window.
+ * @property {Point} at         The pointer that clicked it, in the window.
+ * @property {(size: { w: number, h: number }) => Box} home  Where that picture stands now, in the window: it goes back there.
+ * @property {string} [chapter] What it carries on a page without chapters.
+ * @property {Element | null} [bar]  What stands fast at the window's top, over the page.
+ * @property {() => void} ended  It is back.
  */
 
 import { createGround } from './ground.mjs';
-import { FILLS, MIDDLE, createDust, createLook, hopOf } from './look.mjs';
-import { DOZE_AFTER, atHome, beside, hasArrived, isOut, isRiding, leanOf, ride, think } from './mind.mjs';
+import { MIDDLE, createDust, createLook } from './look.mjs';
+import { beside, called, hasArrived, isRiding, leanOf, ride, sentBack, startled, think } from './mind.mjs';
 import { roleOf } from './roles.mjs';
 import { freeSpot, middleOf, overlaps } from './spot.mjs';
+import { createThrows, isBareGround } from './throws.mjs';
 
-/** A chapter's picture is a place to be while this much of it is in the window. */
-const IN_VIEW = 0.6;
-/** From a chapter's large picture to its own small size, in milliseconds. */
-const SHRINK = 460;
-/** The hero's cat greets this long before it goes after anybody. */
-const GREETING = 1500;
+/** From its size where it was clicked to its own, in milliseconds. */
+const GROWS = 460;
 /** Slower than this, in pixels a second, a hand is following a line of text: the cat keeps out of it. */
 const READING = 260;
 /** The page has stopped scrolling, in milliseconds since it moved. */
 const SETTLED = 220;
 /** How often a parked cat looks up. */
 const LOOK_UP = 130;
-/** The picture it sleeps in where a chapter's large one was, and how long before it is needed it is fetched. */
-const DOZING = 'asleep-large';
-const FETCH_AHEAD = 4000;
+/** The way back takes no longer than this, however the page moves under it. */
+const BACK_BY = 1600;
+/** So many clicks within so long, in milliseconds, startle it. */
+const MANY = 6;
+const AT_ONCE = 1500;
 
-/** @param {HTMLElement} root  The element of `landing/Companion.astro`. */
-export function drive(root) {
+/** @param {HTMLElement} root  The element of `components/Mate.astro`. @param {Call} call */
+export function drive(root, call) {
   const page = /** @type {HTMLElement} */ (root.parentElement);
   const mate = /** @type {HTMLElement} */ (root.querySelector('.mate'));
   const tilt = /** @type {HTMLElement} */ (root.querySelector('.mate-lean'));
-  const ground = createGround(page, root);
+  const ground = createGround(page, root, call.bar);
   const look = createLook(root);
   const dust = createDust(root);
+  const throws = createThrows(root);
 
   let on = false;
-  let mind = atHome();
+  let mind = called(0);
   let size = { w: 0, h: 0 };
   let body = { x: 0, y: 0, vx: 0, vy: 0 };
   let facing = 1;
-  /** Drawn as large as `from` when it sets off, and its own size after `SHRINK`; `way` is how far home was when it turned for it. */
-  let grown = { from: 1, since: -SHRINK, way: 0 };
-  const hand = { x: 0, y: 0, known: false, at: 0, from: { x: 0, y: 0 }, strayed: 0, mark: { x: 0, y: 0, at: 0 } };
-  const at = { frame: 0, slow: 0, settling: 0, last: 0, scrolled: -SETTLED, greeted: 0, dusted: 0, ridden: 0 };
+  /** How large it was when it set off, in parts of its own size; `way` is how far home was when it turned for it. */
+  let grown = { from: 1, since: 0, way: 0 };
+  /** `at` is when the hand last went somewhere, `mark` where it was a moment ago. */
+  const hand = { x: 0, y: 0, at: 0, mark: { x: 0, y: 0, at: 0 } };
+  const at = { frame: 0, slow: 0, settling: 0, last: 0, scrolled: -SETTLED, dusted: 0, ridden: 0 };
+  /** @type {number[]} */
+  let clicks = [];
   /** The page may have changed under the cat: looked at once, when it next stands. */
   let changed = false;
 
   const catBox = () => ({ x: body.x - size.w / 2, y: body.y - size.h * MIDDLE, w: size.w, h: size.h });
+  /** The middle of a picture of the cat, on the page. @param {Box} box  In the window. @param {DOMRect} from @returns {Point} */
+  const middleOn = (box, from) => ({ x: box.x - from.left + box.w / 2, y: box.y - from.top + box.h * MIDDLE });
 
-  /** The hero's cat is arriving, waving, or was sent off by a click; or the chapter's cat is at work beside the pointer. @param {import('./ground.mjs').Place | null} place @param {Point | null} pointer @param {DOMRect} from @param {number} now */
-  const isKept = (place, pointer, from, now) => {
-    if (!place) return false;
-    if (place.el.matches('[data-hero-ride]')) return !place.el.classList.contains('is-here') || now - at.greeted < GREETING;
-    const role = place.el.closest('[data-role]')?.getAttribute('data-role');
-    return place.el.dataset.place === 'works' && !!pointer && ground.chapterAt(pointer.y, from) === role;
-  };
-
-  /** Where it is going, by what it does. @param {Point | null} pointer @param {Box} view @param {Box | null} home @returns {Point} */
-  const goal = (pointer, view, home) => {
-    if (mind.doing === 'following' && pointer) return beside(pointer, catBox(), view);
-    if (mind.doing === 'homing' && home) return middleOf(home);
+  /** Where it is going, by what it does. @param {Point} pointer @param {Box} view @param {DOMRect} from @returns {Point} */
+  const goal = (pointer, view, from) => {
+    if (mind.doing === 'following') return beside(pointer, catBox(), view);
+    if (mind.doing === 'returning') return middleOn(call.home(call.from), from);
     if (mind.doing === 'gone') return { x: body.x < view.x + view.w / 2 ? view.x - size.w : view.x + view.w + size.w, y: body.y };
     return mind.spot ? { x: mind.spot.x + size.w / 2, y: mind.spot.y + size.h * MIDDLE } : body;
   };
@@ -84,36 +92,30 @@ export function drive(root) {
     if (!on) return;
     const from = ground.corner();
     const view = ground.view(from);
-    const place = ground.placeIn(from, view, IN_VIEW);
-    const home = place?.box ?? null;
-    const pointer = hand.known ? { x: hand.x - from.left, y: hand.y - from.top } : null;
+    const pointer = { x: hand.x - from.left, y: hand.y - from.top };
     const cat = catBox();
     const seen = overlaps(cat, view);
 
-    const dozes = place?.el.dataset.place === 'dozes';
-    const moved = Math.max(hand.at, at.scrolled);
-
+    /** @param {Box[]} taken */
+    const spotAmong = (taken) => freeSpot({ pointer, size, taken, view, from: middleOf(cat) });
     const before = mind;
     const looks = changed && !isRiding(mind);
     if (looks) changed = false;
     mind = think(mind, {
       now,
       pointer,
-      moved,
-      strayed: hand.strayed,
+      moved: Math.max(hand.at, at.scrolled),
       settled: now - at.scrolled > SETTLED,
-      place: home,
-      kept: isKept(place, pointer, from, now),
-      dozes: dozes && look.has(DOZING),
       cat,
       seen,
-      crowded: looks && ground.takenIn(from).some((box) => overlaps(cat, box)),
-      arrived: hasArrived(body, goal(pointer, view, home)),
-      spot: () => pointer && freeSpot({ pointer, size, taken: ground.takenIn(from), view, from: middleOf(cat) }),
+      crowded: looks && ground.takenIn(from, true).some((box) => overlaps(cat, box)),
+      arrived: hasArrived(body, goal(pointer, view, from)),
+      // On bare ground, or else before a picture.
+      spot: () => spotAmong(ground.takenIn(from)) ?? spotAmong(ground.takenIn(from, true)),
     });
-    const to = goal(pointer, view, home);
-    const role = roleOf(ground.chapterAt(to.y, from));
-    if (mind !== before) turn(before, now, { to, view, place, seen, role, pointer });
+    const to = goal(pointer, view, from);
+    const role = roleOf(ground.chapterAt(to.y, from) ?? call.chapter);
+    if (mind !== before) turn(now, { to, view, seen, role, pointer });
 
     if (isRiding(mind)) {
       // Left behind by a long scroll it comes in from the side, and does not race across all that was scrolled past.
@@ -122,15 +124,10 @@ export function drive(root) {
       look.show(role.ride, facing);
     }
     at.last = isRiding(mind) ? now : 0;
-    draw(now, home);
-    if (isRiding(mind) || now - grown.since < SHRINK) at.frame = requestAnimationFrame(tick);
-    else if (isOut(mind)) at.slow = window.setTimeout(lookUp, LOOK_UP);
-    else if (dozes) {
-      // At home nothing runs but this: it falls asleep there, in a picture fetched a little before.
-      const left = DOZE_AFTER - (now - moved);
-      if (left <= FETCH_AHEAD) look.fetch([DOZING]);
-      at.slow = window.setTimeout(lookUp, left > FETCH_AHEAD ? left - FETCH_AHEAD : Math.max(LOOK_UP, left));
-    }
+    draw(now, to);
+    if (mind.doing === 'returning' && (hasArrived(body, to) || now - mind.since > BACK_BY)) call.ended();
+    else if (isRiding(mind) || now - grown.since < GROWS) at.frame = requestAnimationFrame(tick);
+    else at.slow = window.setTimeout(lookUp, LOOK_UP);
   };
   /** One frame, however often it is asked for. */
   const lookUp = () => {
@@ -152,19 +149,14 @@ export function drive(root) {
     }
   };
 
-  /** The picture where the cat is, at the size it is just now. @param {number} now @param {Box | null} home */
-  const draw = (now, home) => {
-    let scale = 1;
-    const shrunk = (now - grown.since) / SHRINK;
-    if (mind.doing === 'dozing' && home) {
-      body = { ...middleOf(home), vx: 0, vy: 0 };
-      scale = home.h / (size.h * FILLS);
-    } else if (shrunk < 1) scale = 1 + (grown.from - 1) * (1 - Math.max(0, shrunk)) ** 3;
-    else if (mind.doing === 'homing' && home) {
-      // It grows over the last of the way, and is as large as the chapter's picture when it gets there.
-      const to = middleOf(home);
+  /** The picture where the cat is, at the size it is just now. @param {number} now @param {Point} to */
+  const draw = (now, to) => {
+    const there = call.from.h / size.h;
+    let scale = 1 + (grown.from - 1) * (1 - Math.min(1, (now - grown.since) / GROWS)) ** 3;
+    if (mind.doing === 'returning') {
+      // Over the last of the way it takes the size it has there.
       const left = Math.min(1, Math.hypot(to.x - body.x, to.y - body.y) / Math.max(1, Math.min(grown.way, 420)));
-      scale = 1 + (home.h / (size.h * FILLS) - 1) * (1 - left) ** 2;
+      scale = 1 + (there - 1) * (1 - left) ** 2;
     }
     mate.style.transform = `translate3d(${(body.x - size.w / 2).toFixed(1)}px, ${(body.y - size.h * MIDDLE).toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
   };
@@ -172,39 +164,37 @@ export function drive(root) {
   /**
    * From one thing to the next, and what that looks like.
    *
-   * @param {typeof mind} before @param {number} now
-   * @param {{ to: Point, view: Box, place: import('./ground.mjs').Place | null, seen: boolean, role: import('./roles.mjs').Role, pointer: Point | null }} there
+   * @param {number} now
+   * @param {{ to: Point, view: Box, seen: boolean, role: import('./roles.mjs').Role, pointer: Point }} there
    */
-  const turn = (before, now, { to, view, place, seen, role, pointer }) => {
-    if (!isOut(before)) {
-      at.last = 0;
-      // Out of the chapter's picture, as large as it was there; where the chapter has none, in from the side.
-      if (place) {
-        const home = place.box;
-        body = { ...middleOf(home), vx: 0, vy: 0 };
-        grown = { from: home.h / (size.h * FILLS), since: now, way: 0 };
-      } else comeIn(to, view);
-    } else if (mind.doing === 'parking' && !seen) comeIn(to, view);
-    if (mind.doing === 'homing') grown = { from: 1, since: now - SHRINK, way: Math.hypot(to.x - body.x, to.y - body.y) };
-
+  const turn = (now, { to, view, seen, role, pointer }) => {
+    if (mind.doing === 'parking' && !seen) comeIn(to, view);
     if (!isRiding(mind)) {
       tilt.style.transform = 'none';
       body = { ...body, vx: 0, vy: 0 };
     }
-    if (mind.doing === 'parked') {
-      // Turned to whom it came along with, where its picture has two sides.
-      look.show(role.rest, pointer && pointer.x < body.x ? -1 : 1);
-    } else if (mind.doing === 'asleep') look.show('asleep', 1);
-    else if (mind.doing === 'dozing') look.show(DOZING, 1);
+    // Turned to whom it came along with, where its picture has two sides.
+    if (mind.doing === 'parked') look.show(role.rest, pointer.x < body.x ? -1 : 1);
+    else if (mind.doing === 'asleep') look.show('asleep', 1);
     else if (mind.doing === 'waking') {
       look.show('startled', 1);
       look.hop(18);
     }
-    root.classList.toggle('is-out', isOut(mind));
-    // Woken in its picture: up with a hop, waving again.
-    if (before.doing === 'dozing' && place) hopOf(place.el, 14);
-    root.classList.toggle('is-asleep', mind.doing === 'asleep' || mind.doing === 'dozing');
-    ground.empty(isOut(mind));
+    root.classList.toggle('is-asleep', mind.doing === 'asleep');
+    root.classList.toggle('is-standing', !isRiding(mind));
+  };
+
+  /** Something for the spot the reader clicked, by the chapter it is in. */
+  const throwAt = () => {
+    const from = ground.corner();
+    const to = { x: hand.x - from.left, y: hand.y - from.top };
+    const role = roleOf(ground.chapterAt(to.y, from) ?? call.chapter);
+    if (!isRiding(mind)) {
+      facing = to.x < body.x ? -1 : 1;
+      look.show(roleOf(ground.chapterAt(body.y, from) ?? call.chapter).rest, facing);
+      look.hop(14);
+    }
+    throws.throw(role.throws, { x: body.x, y: body.y - size.h * 0.2 }, to);
   };
 
   /** @param {PointerEvent} event */
@@ -212,14 +202,11 @@ export function drive(root) {
     if (event.pointerType !== 'mouse') return;
     const now = performance.now();
     const { clientX: x, clientY: y } = event;
-    // Lain still for a while, the hand starts from here again.
-    if (!hand.known || now - hand.mark.at > 700) {
-      hand.from = hand.known ? { x: hand.x, y: hand.y } : { x, y };
-      hand.mark = { x, y, at: now };
-    }
-    Object.assign(hand, { x, y, known: true, strayed: Math.hypot(x - hand.from.x, y - hand.from.y) });
-    if (now - hand.mark.at > 60) {
-      if (Math.hypot(x - hand.mark.x, y - hand.mark.y) / (now - hand.mark.at) > READING / 1000) hand.at = now;
+    Object.assign(hand, { x, y });
+    const since = now - hand.mark.at;
+    if (since > 60) {
+      // Lain still for a while, the hand starts from here again.
+      if (since < 700 && Math.hypot(x - hand.mark.x, y - hand.mark.y) / since > READING / 1000) hand.at = now;
       hand.mark = { x, y, at: now };
     }
     lookUp();
@@ -227,9 +214,9 @@ export function drive(root) {
   const onScroll = () => {
     at.scrolled = performance.now();
     lookUp();
-    // At home nothing runs, and whether this chapter has a picture of the cat is known once the page stands.
+    // What stands fast on the page is somewhere else under it once it was scrolled.
     clearTimeout(at.settling);
-    at.settling = window.setTimeout(lookUp, SETTLED + 30);
+    at.settling = window.setTimeout(onChange, SETTLED + 30);
   };
   /** The words run anew in another width, and a chapter's parts are still sliding in when the page already stands. */
   const onChange = () => {
@@ -238,33 +225,66 @@ export function drive(root) {
   };
   /** @param {MouseEvent} event */
   const onClick = (event) => {
-    if (!isOut(mind)) return;
-    // Copied: a small hop, pleased. And whatever was pressed may have opened something where it stands.
-    if (event.target instanceof Element && event.target.closest('[data-copy]') && mind.doing === 'parked') look.hop(26);
+    if (mind.doing === 'returning' || !(event.target instanceof Element)) return;
+    const now = performance.now();
+    const onIt = root.contains(event.target);
+    if (onIt || isBareGround(event)) {
+      Object.assign(hand, { x: event.clientX, y: event.clientY });
+      clicks = [...clicks.filter((then) => now - then < AT_ONCE), now];
+      if (clicks.length >= MANY || mind.doing === 'asleep') {
+        // Startled, or woken by the click: either way it has a start, and nothing in its paws.
+        clicks = [];
+        const before = mind;
+        mind = startled(mind, now);
+        const from = ground.corner();
+        if (mind !== before) turn(now, { to: body, view: ground.view(from), seen: true, role: roleOf(call.chapter), pointer: body });
+      } else if (mind.doing !== 'waking') {
+        if (onIt) look.hop(26);
+        else throwAt();
+      }
+      hand.at = now;
+      lookUp();
+    } else if (event.target.closest('[data-copy]') && !isRiding(mind)) look.hop(26);
+    // Whatever was pressed may have opened something where it stands.
     window.setTimeout(onChange, 350);
   };
-  /** @param {AnimationEvent} event */
-  const onHere = (event) => {
-    if (event.animationName === 'hero-in') at.greeted = performance.now();
-  };
+  const onCheer = () => look.hop(26);
 
   return {
     start() {
       if (on) return;
       on = true;
+      const now = performance.now();
       size = { w: mate.offsetWidth, h: mate.offsetHeight };
-      at.greeted = performance.now() - GREETING / 2;
-      look.fetch(['ride', 'ride-left', 'hello']);
+      body = { ...middleOn(call.from, ground.corner()), vx: 0, vy: 0 };
+      grown = { from: call.from.h / size.h, since: now, way: 0 };
+      Object.assign(hand, call.at, { at: now, mark: { ...call.at, at: now } });
+      mind = called(now);
+      look.fetch(['ride', 'ride-left', 'startled']);
+      look.hop(22);
+      // Where it was, before anything is asked of the page: not a frame of it is missing.
+      draw(now, body);
+      root.classList.add('is-out');
       window.addEventListener('pointermove', onMove, { passive: true });
       window.addEventListener('scroll', onScroll, { passive: true });
       window.addEventListener('resize', onScroll);
-      window.addEventListener('resize', onChange);
       document.addEventListener('click', onClick);
-      page.addEventListener('animationend', onHere);
+      document.addEventListener('nouride:cheer', onCheer);
       page.addEventListener('transitionend', onChange);
-      onScroll();
+      lookUp();
     },
-    /** The page as it was drawn: every chapter's picture in its place, and no other cat. */
+    /** Sent back by the reader: it rides to where it was clicked, and says when it is there. */
+    back() {
+      if (!on) return call.ended();
+      const from = ground.corner();
+      const now = performance.now();
+      const to = middleOn(call.home(call.from), from);
+      mind = sentBack(now);
+      grown = { from: 1, since: now - GROWS, way: Math.hypot(to.x - body.x, to.y - body.y) };
+      turn(now, { to, view: ground.view(from), seen: true, role: roleOf(call.chapter), pointer: to });
+      lookUp();
+    },
+    /** The page as it was: nothing of it moves, and nothing of the cat is on it. */
     stop() {
       on = false;
       cancelAnimationFrame(at.frame);
@@ -274,13 +294,12 @@ export function drive(root) {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
-      window.removeEventListener('resize', onChange);
       document.removeEventListener('click', onClick);
-      page.removeEventListener('animationend', onHere);
+      document.removeEventListener('nouride:cheer', onCheer);
       page.removeEventListener('transitionend', onChange);
-      mind = atHome();
-      root.classList.remove('is-out', 'is-asleep');
-      ground.empty(false);
+      throws.sweep();
+      tilt.style.transform = '';
+      root.classList.remove('is-out', 'is-asleep', 'is-standing');
     },
   };
 }

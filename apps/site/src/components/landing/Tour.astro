@@ -83,7 +83,7 @@ const { t, more } = Astro.props;
       <div class="tour-guide">
         {tabs.map((tab) => (
           <div class={`tour-say tour-say-${tab.id}`}>
-            <img data-place="works" data-cat="0.08 0.05 0.84 0.9" src={tab.pose.src} alt="" width="512" height="512" loading="lazy" />
+            <img src={tab.pose.src} alt="" width="512" height="512" loading="lazy" />
             <p><strong>{t.tabs[tab.id].label}</strong>{t.tabs[tab.id].text}</p>
           </div>
         ))}

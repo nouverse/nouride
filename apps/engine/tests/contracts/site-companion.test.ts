@@ -1,21 +1,21 @@
 /**
- * The landing page's companion: the cat that comes along with the reader.
+ * The cat that comes along with the reader: on its road at the landing page's foot, in the manual's corner, and after
+ * the pointer once it was clicked.
  *
  * What it promises is said in its rules, which are plain modules, so it is held to them here without a browser:
  *
- * - it never stops on a link, a button or a line of text, nor under the pointer;
- * - there is one cat: out, every chapter's picture of it is empty, and home, no other is drawn;
- * - it follows, parks, goes home, falls asleep and wakes in that order, and a page nobody moves over stays as drawn;
- * - the switch is kept, and a reader who asked for less motion has no companion at all;
- * - turned off and on while it is fetched, one comes out and not two;
+ * - out with the pointer it never stops on a link, a button or a line of text, nor under the hand;
+ * - it follows, parks, falls asleep and wakes in that order, and holds still for a hand that comes to click it;
+ * - what it throws goes to bare ground only, and what can be pressed keeps its click;
+ * - it says that it can be clicked a few times in a visit, and once to a reader who knows;
+ * - a reader who asked for less motion has no companion at all, and one is out at a time;
  * - at rest in the manual's corner it stands on no word there either.
  *
- * And its pictures are files named in a table, fractions typed beside a drawing and a media query written twice: none
- * of these fails a build when it stops agreeing with the other half.
+ * And its pictures are files named in a table and a media query is written twice: none of these fails a build when it
+ * stops agreeing with the other half. Where it meets a page that changes under it is `site-companion-page.test.ts`'s.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
@@ -30,13 +30,9 @@ type Mind = { doing: string; since: number; spot: Box | null };
 type Body = Point & { vx: number; vy: number };
 interface World {
   now: number;
-  pointer: Point | null;
+  pointer: Point;
   moved: number;
-  strayed: number;
   settled: boolean;
-  place: Box | null;
-  kept: boolean;
-  dozes: boolean;
   cat: Box;
   seen: boolean;
   crowded: boolean;
@@ -53,13 +49,12 @@ interface Spot {
 }
 interface Minds {
   LEASH: number;
-  STIR: number;
   STILL: number;
-  HOME_AFTER: number;
   SLEEP_AFTER: number;
-  DOZE_AFTER: number;
-  atHome: () => Mind;
-  isOut: (mind: Mind) => boolean;
+  WAKE_FOR: number;
+  called: (now: number) => Mind;
+  sentBack: (now: number) => Mind;
+  startled: (mind: Mind, now: number) => Mind;
   isRiding: (mind: Mind) => boolean;
   think: (mind: Mind, world: World) => Mind;
   beside: (pointer: Point, cat: Box, view: Box) => Point;
@@ -71,7 +66,7 @@ const { GAP, distanceTo, freeAlong, freeSpot, middleOf, overlaps } = (await impo
 const mindful = (await import(join(SITE, "src/companion/mind.mjs"))) as Minds;
 const { settleCorner } = (await import(join(SITE, "src/companion/corner.mjs"))) as { settleCorner: (list: object, cat: object, control: object | null) => void };
 const { ROLES, TURNS, fileOf, roleOf } = (await import(join(SITE, "src/companion/roles.mjs"))) as {
-  ROLES: Record<string, { ride: string; rest: string }>;
+  ROLES: Record<string, { ride: string; rest: string; throws: string }>;
   TURNS: string[];
   fileOf: (name: string, facing: number) => string;
   roleOf: (chapter?: string) => { ride: string; rest: string };
@@ -137,54 +132,34 @@ describe("where the companion stops", () => {
   });
 });
 
-describe("what the companion does", () => {
-  const HERO: Box = { x: 950, y: 90, w: 270, h: 300 };
+describe("what the companion does, out with the pointer", () => {
   const HEADLINE: Box = { x: 380, y: 150, w: 520, h: 240 };
+  const FOOT: Body = { x: 640, y: 750, vx: 0, vy: 0 };
 
-  /** The page with a cat on it, run at sixty frames a second: `hand` is where the pointer is at each moment. */
-  function stroll(page: { hand: (ms: number) => Point | null; place?: Box | null; taken?: Box[]; kept?: boolean; dozes?: boolean; until: number }) {
-    let mind = mindful.atHome();
-    let body: Body = { ...middleOf(page.place ?? HERO), vx: 0, vy: 0 };
-    let [moved, last, from] = [0, null as Point | null, null as Point | null];
+  /** The page with a cat clicked at its foot, run at sixty frames a second: `hand` is where the pointer is at each moment. */
+  function stroll(page: { hand: (ms: number) => Point; taken?: Box[] | ((ms: number) => Box[]); until: number }) {
+    let mind = mindful.called(0);
+    let body = FOOT;
+    let [moved, last] = [0, page.hand(0)];
     const diary: Array<{ at: number; doing: string }> = [{ at: 0, doing: mind.doing }];
     for (let now = 0; now <= page.until; now += 1000 / 60) {
       const pointer = page.hand(now);
-      if (pointer && last && (pointer.x !== last.x || pointer.y !== last.y)) {
-        if (!from || now - moved > 700) from = last;
-        moved = now;
-      }
+      if (pointer.x !== last.x || pointer.y !== last.y) moved = now;
       last = pointer;
       const cat = { x: body.x - SIZE.w / 2, y: body.y - SIZE.h / 2, ...SIZE };
-      const taken = page.taken ?? [HEADLINE];
-      const goal =
-        mind.doing === "following" && pointer
-          ? mindful.beside(pointer, cat, VIEW)
-          : mind.doing === "homing" && page.place
-            ? middleOf(page.place)
-            : mind.doing === "gone"
-              ? { x: -SIZE.w, y: body.y }
-              : mind.spot
-                ? middleOf(mind.spot)
-                : body;
+      const taken = typeof page.taken === "function" ? page.taken(now) : (page.taken ?? [HEADLINE]);
+      const goal = mind.doing === "following" ? mindful.beside(pointer, cat, VIEW) : mind.doing === "gone" ? { x: -SIZE.w, y: body.y } : mind.spot ? middleOf(mind.spot) : body;
       const before = mind.doing;
       mind = mindful.think(mind, {
-        now,
-        pointer,
-        moved,
-        strayed: pointer && from ? Math.hypot(pointer.x - from.x, pointer.y - from.y) : 0,
+        now, pointer, moved, cat,
         settled: true,
-        place: page.place === undefined ? HERO : page.place,
-        kept: page.kept ?? false,
-        dozes: page.dozes ?? false,
-        cat,
         seen: overlaps(cat, VIEW),
-        crowded: false,
+        crowded: !mindful.isRiding(mind) && taken.some((box) => overlaps(cat, box)),
         arrived: mindful.hasArrived(body, goal),
-        spot: () => pointer && freeSpot({ pointer, size: SIZE, taken, view: VIEW, from: middleOf(cat) }),
+        spot: () => freeSpot({ pointer, size: SIZE, taken, view: VIEW, from: middleOf(cat) }),
       });
       if (mindful.isRiding(mind)) body = mindful.ride(body, goal, 1 / 60);
       if (mind.doing !== before) diary.push({ at: now, doing: mind.doing });
-      if (mind.doing === "parked") for (const box of taken) expect(overlaps(cat, box)).toBe(false);
     }
     return { mind, body, diary, did: diary.map((entry) => entry.doing), when: (doing: string) => diary.find((entry) => entry.doing === doing)?.at ?? Infinity };
   }
@@ -194,69 +169,58 @@ describe("what the companion does", () => {
     return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
   };
 
-  test("it is the chapter's picture until the hand goes somewhere", () => {
-    expect(stroll({ hand: () => null, until: 30_000 }).did).toEqual(["home"]);
-    // A hand resting on the page, and one that only trembles, are not going anywhere.
-    expect(stroll({ hand: () => ({ x: 300, y: 600 }), until: 30_000 }).did).toEqual(["home"]);
-    expect(stroll({ hand: (ms) => ({ x: 300 + 40 * Math.sin(ms / 90), y: 600 }), until: 6000 }).did).toEqual(["home"]);
-    // Nor does it leave for a hand that comes to it: that one wants to press it.
-    expect(stroll({ hand: hand({ x: 700, y: 300 }, { x: 1080, y: 240 }, 500, 900), until: 4000 }).did).toEqual(["home"]);
-  });
-
-  test("it follows, parks where nothing is written, and goes home to the chapter's picture", () => {
-    const trip = stroll({ hand: hand({ x: 700, y: 300 }, { x: 200, y: 600 }, 500, 1100), until: 9000 });
-    expect(trip.did).toEqual(["home", "following", "parking", "parked", "homing", "home"]);
-    expect(trip.when("homing") - trip.when("parked")).toBeGreaterThanOrEqual(mindful.HOME_AFTER - 20);
+  test("clicked it follows, parks where nothing is written, and stays: resting never sends it home", () => {
+    const trip = stroll({ hand: hand({ x: 640, y: 740 }, { x: 200, y: 600 }, 100, 900), until: 12_000 });
+    expect(trip.did).toEqual(["following", "parking", "parked"]);
     // It is quick: beside the hand within a second and a half of its stopping.
-    expect(trip.when("parked")).toBeLessThan(1100 + mindful.STILL + 1500);
-    // Home again it stays, though the hand is as far away as when it left.
-    expect(stroll({ hand: hand({ x: 700, y: 300 }, { x: 200, y: 600 }, 500, 1100), until: 40_000 }).did).toHaveLength(6);
+    expect(trip.when("parked")).toBeLessThan(900 + mindful.STILL + 1500);
+    expect(overlaps(trip.mind.spot!, HEADLINE)).toBe(false);
+    // Off again after a hand that goes somewhere else.
+    const on = stroll({ hand: (ms) => (ms < 4000 ? { x: 200, y: 600 } : hand({ x: 200, y: 600 }, { x: 1100, y: 500 }, 4000, 4700)(ms)), until: 9000 });
+    expect(on.did).toEqual(["following", "parking", "parked", "following", "parking", "parked"]);
   });
 
-  test("where a chapter has no picture of it, it comes to the pointer, falls asleep there, and starts when woken", () => {
+  test("it holds still for a hand that comes to click it", () => {
+    const to = { x: 420, y: 600 };
+    const first = stroll({ hand: () => to, until: 3000 });
+    expect(first.did.at(-1)).toBe("parked");
+    const stood = middleOf(first.mind.spot!);
+    const reached = stroll({ hand: (ms) => (ms < 3000 ? to : hand(to, stood, 3000, 3300)(ms)), until: 8000 });
+    expect(reached.mind).toEqual(first.mind);
+  });
+
+  test("left alone it falls asleep where it stands, and starts when woken", () => {
     const rest = 25_000;
-    const nap = stroll({ place: null, hand: hand({ x: 500, y: 600 }, { x: 1150, y: 480 }, rest, rest + 900), until: rest + 4000 });
-    expect(nap.did.slice(0, 5)).toEqual(["home", "parking", "parked", "asleep", "waking"]);
+    const nap = stroll({ hand: hand({ x: 500, y: 600 }, { x: 1150, y: 480 }, rest, rest + 900), until: rest + 4000 });
+    expect(nap.did.slice(0, 5)).toEqual(["following", "parking", "parked", "asleep", "waking"]);
     expect(nap.when("asleep") - nap.when("parked")).toBeGreaterThanOrEqual(mindful.SLEEP_AFTER - 20);
     expect(nap.when("waking")).toBeLessThan(rest + 60);
     expect(nap.did.at(-1)).toBe("parked");
-    expect(nap.did).toContain("following");
   });
 
-  test("it makes room when the pointer comes to where it stands", () => {
-    const to = { x: 420, y: 600 };
-    const first = stroll({ place: null, hand: () => to, until: 3000 });
-    expect(first.did.at(-1)).toBe("parked");
-    const stood = middleOf(first.mind.spot!);
-    const moved = stroll({ place: null, hand: (ms) => (ms < 3000 ? to : hand(to, stood, 3000, 3400)(ms)), until: 6500 });
-    expect(moved.did.at(-1)).toBe("parked");
-    expect(distanceTo(stood, moved.mind.spot!)).toBeGreaterThanOrEqual(GAP - 0.01);
+  test("words that come to where it stands make it move, and it stands still again", () => {
+    const at = { x: 420, y: 600 };
+    const { spot } = stroll({ hand: () => at, until: 3000 }).mind;
+    const moved = stroll({ hand: () => at, taken: (ms) => (ms < 3000 ? [HEADLINE] : [HEADLINE, spot!]), until: 9000 });
+    expect(moved.did).toEqual(["following", "parking", "parked", "parking", "parked"]);
+    expect(overlaps(moved.mind.spot!, spot!)).toBe(false);
   });
 
   test("with no free ground it leaves the window, and comes back with the pointer", () => {
-    const full = stroll({ place: null, taken: [VIEW], hand: () => ({ x: 640, y: 400 }), until: 3000 });
-    expect(full.did).toEqual(["home", "gone"]);
+    const full = stroll({ taken: [VIEW], hand: () => ({ x: 640, y: 400 }), until: 3000 });
+    expect(full.did).toEqual(["following", "gone"]);
     expect(overlaps({ x: full.body.x - 72, y: full.body.y - 60, ...SIZE }, VIEW)).toBe(false);
-    const back = stroll({ place: null, taken: [VIEW], hand: hand({ x: 640, y: 400 }, { x: 900, y: 300 }, 2000, 2400), until: 2300 });
-    expect(back.did).toEqual(["home", "gone", "following"]);
+    const back = stroll({ taken: [VIEW], hand: hand({ x: 640, y: 400 }, { x: 900, y: 300 }, 2000, 2400), until: 2300 });
+    expect(back.did).toEqual(["following", "gone", "following"]);
   });
 
-  test("a chapter where it is at work keeps it, and the hero's lets it fall asleep", () => {
-    expect(stroll({ kept: true, hand: hand({ x: 700, y: 300 }, { x: 200, y: 600 }, 500, 1100), until: 5000 }).did).toEqual(["home"]);
-    const doze = stroll({ dozes: true, hand: hand({ x: 700, y: 300 }, { x: 760, y: 310 }, 24_000, 24_100), until: 26_000 });
-    expect(doze.did).toEqual(["home", "dozing", "home"]);
-    expect(doze.when("dozing")).toBeGreaterThanOrEqual(mindful.DOZE_AFTER - 20);
-    expect(stroll({ dozes: false, hand: () => ({ x: 700, y: 300 }), until: 30_000 }).did).toEqual(["home"]);
-  });
-
-  test("there is one cat: the companion is drawn exactly when the chapters' pictures are empty", () => {
-    for (const doing of ["dozing", "following", "parking", "parked", "homing", "asleep", "waking", "gone"]) expect(mindful.isOut({ doing, since: 0, spot: null })).toBe(true);
-    expect(mindful.isOut(mindful.atHome())).toBe(false);
-    const drive = read("src/companion/drive.mjs");
-    expect(drive).toContain("root.classList.toggle('is-out', isOut(mind));");
-    expect(drive).toContain("ground.empty(isOut(mind));");
-    // And told to stop, it leaves the page as it was drawn.
-    expect(drive.slice(drive.indexOf("    stop() {"))).toContain("ground.empty(false);");
+  test("only standing can it be startled, and sent back it hears of nothing else", () => {
+    const parked: Mind = { doing: "parked", since: 0, spot: { x: 0, y: 0, ...SIZE } };
+    expect(mindful.startled(parked, 50)).toEqual({ ...parked, doing: "waking", since: 50 });
+    for (const riding of [mindful.called(0), mindful.sentBack(0)]) expect(mindful.startled(riding, 50)).toBe(riding);
+    const back = mindful.sentBack(10);
+    const world = { now: 900, pointer: { x: 9, y: 9 }, moved: 890, settled: true, cat: { x: 700, y: 600, ...SIZE }, seen: true, crowded: true, arrived: true, spot: () => null };
+    expect(mindful.think(back, world)).toBe(back);
   });
 
   test("it rides to a stop, no faster than its top speed, and a slow frame does not throw it across the page", () => {
@@ -280,7 +244,7 @@ describe("the companion's pictures", () => {
   const ASSETS = join(ROOT, "packages/shared/assets/mascot/companion");
   const landing = read("src/components/Landing.astro");
   const tour = read("src/components/landing/Tour.astro");
-  const component = read("src/components/landing/Companion.astro");
+  const component = read("src/components/Mate.astro");
 
   test("every chapter of the page has its role, and every role its pictures, both ways round where it rides", () => {
     const chapters = [...`${landing}${tour}`.matchAll(/data-role="(\w+)"/g)].map((match) => match[1]!);
@@ -295,59 +259,29 @@ describe("the companion's pictures", () => {
     expect(roleOf("nowhere")).toBe(ROLES.hero!);
   });
 
-  test("a large picture of the cat is a place it leaves for its scooter, or there would be two of it", () => {
-    const mascots = new Set([...landing.matchAll(/^import (\w+) from '@brand\/mascot\//gm)].map((found) => found[1]));
-    const pictures = [...landing.matchAll(/<img ([^>]*)src=\{(\w+)\.src\}([^>]*)>/g)].filter(([, , name]) => mascots.has(name));
-    // The one in the page's bar is a sign, and the hero's stands in its place with the scooter's dust around it.
-    expect(pictures.map(([, before, name, after]) => [name, before!.includes("data-place") || (/height="40"/.test(after!) ? "a sign" : "")])).toEqual([
-      ["head", "a sign"], ["heroCat", ""], ["delivery", true], ["laptop", true], ["pointing", true], ["sleeping", true],
-    ]);
-    expect(landing).toMatch(/<div class="hero-ride" data-hero-ride data-place="dozes">(?:(?!<\/div>)[\s\S])*<img class="hero-cat"/);
-    expect(tour.match(/<img [^>]*src=\{tab\.pose\.src\}/g)!.map((tag) => tag.includes('data-place="works"'))).toEqual([true]);
-  });
-
-  test("where the cat is in a chapter's picture is where `data-cat` says: it leaves and comes back without a jump", () => {
-    /** Each picture's import, the element that shows it, and the part of it that is the cat. */
-    const shown = [landing, read("src/components/play/Game.astro")].flatMap((page) =>
-      [...page.matchAll(/<img class="([\w-]+)"[^>]*data-place data-cat="([\d. ]+)" src=\{(\w+)\.src\}/g)].map((match) => ({
-        file: new RegExp(`import ${match[3]} from '@brand/([^']+)';`).exec(page)![1]!,
-        says: match[2]!.split(" ").map(Number),
-      })),
-    );
-    expect(shown.map(({ file }) => file).sort()).toEqual(["mascot/companion/hello.webp", "mascot/riding/08-delivery.webp", "mascot/standing/05-laptop.webp", "mascot/standing/06-sleeping.webp", "mascot/standing/10-pointing.webp"]);
-    // The cat is the largest thing drawn: the sparks and the letters of its sleep beside it are not it.
-    const measure = `
-      const sharp = (await import("sharp")).default;
-      const { drawnParts } = await import("./scripts/cut-out.ts");
-      for (const file of ${JSON.stringify(shown.map(({ file }) => join(ROOT, "packages/shared/assets", file)))}) {
-        const { data, info: { width, height } } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-        const cat = drawnParts({ rgba: data, width, height }).sort((a, b) => b.area - a.area)[0];
-        console.log(JSON.stringify([cat.x0 / width, cat.y0 / height, (cat.x1 - cat.x0) / width, (cat.y1 - cat.y0) / height]));
-      }`;
-    const run = spawnSync(process.execPath, ["-e", measure], { cwd: SITE, encoding: "utf8" });
-    expect(run.stderr).toBe("");
-    const boxes = run.stdout.trim().split("\n").map((line) => JSON.parse(line) as number[]);
-    for (const [i, { file, says }] of shown.entries()) {
-      const off = says.map((part, k) => Math.abs(part - boxes[i]![k]!));
-      expect({ file, off: off.filter((far) => far > 0.03) }).toEqual({ file, off: [] });
-    }
+  test("what it throws is drawn, one drawing for each name", () => {
+    const drawn = [...component.matchAll(/data-thrown="(\w+)">/g)].map((match) => match[1]!);
+    expect(new Set(drawn).size).toBe(drawn.length);
+    expect([...new Set(Object.values(ROLES).map(({ throws }) => throws)), "burst"].sort()).toEqual([...drawn].sort());
   });
 
   test("nothing of it is fetched before the reader's first move, and it is in nobody's way", () => {
-    const [markup = "", script = ""] = component.split("---").slice(2).join("---").split("<script>");
-    expect(markup).toContain('aria-hidden="true"');
-    expect(markup).not.toMatch(/<img|url\(|src=/);
+    const markup = component.split("---").slice(2).join("---").split("<style>")[0]!;
+    expect(markup).toContain('<div class="mates" aria-hidden="true"');
+    expect(markup).not.toMatch(/<img|url\(|src=|<button|tabindex/);
+    // It takes a click on itself alone, and only while it stands.
     expect(component).toContain("pointer-events: none;");
-    // The two drivers are chunks of their own, asked for by `settle`, which waits for the first move.
-    expect(script).toContain("await import('../../companion/drive.mjs')");
-    expect(script).toContain("await import('../../companion/road.mjs')");
-    expect(script).not.toMatch(/^\s*import .*(?:drive|road)\.mjs/m);
-    expect(script).toContain("const settle = () => void send(!moved || playing || calm.matches || !catIsOn() ? null : mouse.matches ? 'mouse' : 'finger');");
-    // Both are settings of the device, which may change in the middle of a visit.
-    expect(script).toContain("for (const asked of [mouse, calm]) asked.addEventListener('change', settle);");
-    // And a chapter's picture is empty only where the cat that left it is drawn: not on paper, nor with less motion.
-    expect(component.match(/\.is-away\b/g)).toHaveLength(1);
-    expect(component).toMatch(/@media screen and \(prefers-reduced-motion: no-preference\) \{\s*:global\(\.is-away\) \{/);
+    expect(component.match(/pointer-events: auto;/g)).toHaveLength(1);
+    expect(component).toMatch(/\.mates\.is-standing \.mate-hit \{\s*pointer-events: auto;/);
+    // What moves it are chunks of their own, asked for by `allow`, which waits for the first move.
+    const script = read("src/components/landing/Companion.astro").split("<script>")[1]!;
+    expect(script).toContain("(await import('../../companion/road.mjs')).road(root, { signs: mouse.matches, back })");
+    expect(read("src/companion/calls.mjs")).toContain("(await import('./drive.mjs')).drive(root, call)");
+    for (const text of [script, read("src/companion/calls.mjs")]) expect(text).not.toMatch(/^\s*import .*(?:drive|road)\.mjs/m);
+    expect(script).toContain("const settle = () => calls.allow(moved && !playing && !calm.matches);");
+    // A setting of the device, which may change in the middle of a visit.
+    expect(script).toContain("calm.addEventListener('change', settle);");
+    expect(component).toMatch(/@media print, \(prefers-reduced-motion: reduce\) \{\s*\.mates \{\s*display: none;/);
   });
 });
 
@@ -406,13 +340,14 @@ describe("the manual's corner", () => {
   const globals = borrowedGlobals();
   afterEach(() => globals.giveBack());
 
-  // A window of 1280 by 800, as it was measured: the cat's element, with the air above its ears, and its switch.
+  // A window of 1280 by 800: the cat's element, with the air above its ears, and the button that sends it back there.
   const CAT: Box = { x: 1160, y: 637, w: 96, h: 159 };
-  const BESIDE: Box = { x: 1116, y: 752, w: 36, h: 36 };
-  const OUTERMOST: Box = { ...BESIDE, x: 1220 };
+  const BUTTON: Box = { x: 1101, y: 748, w: 155, h: 40 };
+  /** Where the corner is taken only the head is left of it. */
+  const HEAD: Box = { ...BUTTON, x: 1216, w: 40 };
   const line = (y: number, to: number): Box => ({ x: 1005, y, w: to - 1005, h: 15 });
 
-  /** What the page is told of its corner, asked once for each set of lines: the switch goes where the last answer puts it. */
+  /** What the page is told of its corner, asked once for each set of lines: the button is as wide as the last answer leaves it. */
   function corner(asks: Box[][], { scrolls = false, control = true } = {}): string[] {
     const dataset: Record<string, string> = {};
     globals.borrow({ document: { documentElement: { dataset } } });
@@ -420,7 +355,7 @@ describe("the manual's corner", () => {
     let lines: Box[] = [];
     const list = { querySelectorAll: () => lines.map((box) => ({ getClientRects: () => [measured(() => box)] })), scrollHeight: scrolls ? 900 : 800, clientHeight: 800 };
     const cat = { getBoundingClientRect: () => measured(() => CAT), querySelector: () => ({ viewBox: { baseVal: { y: -130, height: 610 } } }) };
-    const its = { getBoundingClientRect: () => measured(() => (dataset.corner === "taken" ? OUTERMOST : BESIDE)) };
+    const its = { getBoundingClientRect: () => measured(() => (dataset.corner === "taken" ? HEAD : BUTTON)) };
     return asks.map((now) => {
       lines = now;
       settleCorner(list, cat, control ? its : null);
@@ -433,16 +368,16 @@ describe("the manual's corner", () => {
     expect(corner([[line(300, 1250), line(600, 1250)]])).toEqual(["free"]);
     // The air above its ears is for the hop: a line there is not under it.
     expect(corner([[line(645, 1250)]])).toEqual(["free"]);
-    expect(corner([[line(700, 1145), line(760, 1105)]])).toEqual(["free"]);
+    expect(corner([[line(700, 1145), line(730, 1090)]])).toEqual(["free"]);
   });
 
-  test("a line that reaches the cat, or only its switch, takes it", () => {
+  test("a line that reaches the cat, or only its button, takes it", () => {
     expect(corner([[line(300, 1100), line(680, 1190), line(700, 1100)]])).toEqual(["taken"]);
     expect(corner([[line(780, 1190)]])).toEqual(["taken"]);
     expect(corner([[line(760, 1130)]])).toEqual(["taken"]);
     // Nor does either lean on a word that ends just short of it.
     expect(corner([[line(700, 1157)]])).toEqual(["taken"]);
-    // With less motion asked for there is no switch to stand on a line.
+    // With less motion asked for there is no button to stand on a line.
     expect(corner([[line(760, 1130)]], { control: false })).toEqual(["free"]);
   });
 
@@ -451,22 +386,29 @@ describe("the manual's corner", () => {
   });
 
   test("each answer is its own: the same for the same words, and the cat's again once they have left", () => {
-    // By the second ask the switch has gone to the outermost corner: it is measured where it stands by the cat.
+    // By the second ask the button is only a head: it is measured as wide as it is over a free corner.
     const reached = [line(760, 1130)];
     expect(corner([reached, reached, [line(300, 1130)], reached])).toEqual(["taken", "taken", "free", "taken"]);
   });
 
-  test("the cat goes under the edge, in no click's way, and its switch to the outermost corner", () => {
-    const styles = Object.fromEntries(["DocsCat", "CatSwitch"].map((name) => [name, /<style>([\s\S]*)<\/style>/.exec(read(`src/components/${name}.astro`))![1]!]));
-    expect(styles.DocsCat).toMatch(/html\[data-corner='taken'\]\) \.docs-cat \{\s*pointer-events: none;\s*\}/);
-    const under = /html\[data-corner='taken'\]\) \.docs-cat :global\(svg\) \{\s*translate: (\S+) (\d+)%;\s*\}/.exec(styles.DocsCat!)!;
+  test("the cat goes under the edge, in no click's way, and its head looks out in the outermost corner", () => {
+    const [css, back] = ["DocsCat", "CatBack"].map((name) => /<style>([\s\S]*)<\/style>/.exec(read(`src/components/${name}.astro`))![1]!) as [string, string];
+    expect(css).toMatch(/html\[data-corner='taken'\]\) \.docs-cat \{\s*pointer-events: none;\s*\}/);
+    const under = /html\[data-corner='taken'\]\) \.docs-cat :global\(svg\) \{\s*translate: (\S+) (\d+)%;\s*\}/.exec(css)!;
     expect(Number(under[2])).toBeGreaterThan(102);
-    expect(styles.CatSwitch).toMatch(/html\[data-cat='off'\]\) \.cat-switch\.in-docs,\s*:global\(html\[data-corner='taken'\]\) \.cat-switch\.in-docs \{\s*right: 1\.5rem;/);
+    expect(css).toMatch(/html\[data-corner='taken'\]\) \.docs-peek \{\s*display: block;/);
+    // Its button there is the head alone, and still has its words for a screen reader.
+    expect(back).toMatch(/html\[data-corner='taken'\]\) \.in-docs \.cat-back-says \{\s*position: absolute;\s*width: 1px;/);
     // It comes up to be glad for exactly as long as it is, from where it went and back.
     const script = read("src/components/DocsCat.astro");
     const glad = Number(/classList\.remove\('is-glad'\), (\d+)\)/.exec(script)![1]);
-    expect(Number(/\.is-glad :global\(svg\) \{ animation: dc-peek ([\d.]+)s/.exec(styles.DocsCat!)![1]) * 1000).toBe(glad);
-    expect(styles.DocsCat).toContain(`0%, 100% { translate: ${under[1]} ${under[2]}%; }`);
+    expect(Number(/\.is-glad :global\(svg\) \{ animation: dc-peek ([\d.]+)s/.exec(css)![1]) * 1000).toBe(glad);
+    expect(css).toContain(`0%, 100% { translate: ${under[1]} ${under[2]}%; }`);
+  });
+
+  test("out with the pointer it is not in the corner too, nor is its sign", () => {
+    const css = read("src/components/DocsCat.astro");
+    expect(css).toMatch(/html\[data-cat='out'\]\) \.docs-cat,\s*:global\(html\[data-cat='out'\]\) \.docs-cat :global\(\.cat-sign\),\s*:global\(html\[data-cat='out'\]\) \.docs-peek \{\s*visibility: hidden;/);
   });
 
   test("the list is found: the column it is in still has the name the framework gives it", () => {
@@ -478,97 +420,77 @@ describe("the manual's corner", () => {
   });
 });
 
-describe("the switch over the cat", () => {
+describe("the sign that it can be clicked, and the way back", () => {
   const globals = borrowedGlobals();
   afterEach(() => globals.giveBack());
-  /** A browser as far as the choice needs one. */
-  function browser(storage: Partial<Storage>) {
-    const told: boolean[] = [];
-    const dataset: Record<string, string> = {};
-    const document = { documentElement: { dataset }, dispatchEvent: (event: CustomEvent<{ on: boolean }>) => told.push(event.detail.on) };
-    globals.borrow({ localStorage: storage, document });
-    return { told, dataset };
-  }
-  const kept = () => {
+  const store = () => {
     const map = new Map<string, string>();
-    return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key), map };
+    return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value) };
   };
-  type Choice = { catIsOn: () => boolean; heroIsBy: () => boolean; setCat: (on: boolean) => void };
+  type Signs = { maySign: (now: number) => boolean; signed: (now: number) => void; wasClicked: () => void };
+  let pages = 0;
   /** The module as a page loads it: a query makes it a fresh one. */
-  const load = (page: string) => import(`${join(SITE, "src/companion/choice.mjs")}?${page}`) as Promise<Choice>;
+  const load = () => import(`${join(SITE, "src/companion/signs.mjs")}?page=${++pages}`) as Promise<Signs>;
+  /** How often it holds its sign up on a page where the reader stops once a second for five minutes. */
+  const times = (signs: Signs) => {
+    let up = 0;
+    for (let now = 0; now < 300_000; now += 1000) {
+      if (!signs.maySign(now)) continue;
+      signs.signed(now);
+      up++;
+    }
+    return up;
+  };
 
-  test("it is on until turned off, and the next page remembers", async () => {
-    const storage = kept();
-    const page = browser(storage);
-    const first = await load("first");
-    expect(first.catIsOn()).toBe(true);
-    first.setCat(false);
-    expect(first.catIsOn()).toBe(false);
-    expect(page.dataset.cat).toBe("off");
-    expect((await load("second")).catIsOn()).toBe(false);
-    first.setCat(true);
-    expect(page.told).toEqual([false, true]);
-    // Nothing is left behind for the usual case.
-    expect(storage.map.size).toBe(0);
-    expect((await load("third")).catIsOn()).toBe(true);
+  test("a few times in a visit, never twice in a row, and the next page counts on", async () => {
+    globals.borrow({ sessionStorage: store(), localStorage: store() });
+    const first = await load();
+    expect(first.maySign(0)).toBe(true);
+    first.signed(0);
+    expect(first.maySign(5000)).toBe(false);
+    expect(first.maySign(20_000)).toBe(true);
+    expect(times(await load())).toBe(2);
+    expect(times(await load())).toBe(0);
   });
 
-  test("a browser that keeps nothing still turns it off for the page", async () => {
+  test("once in a visit to a reader who clicked it before", async () => {
+    const known = store();
+    globals.borrow({ sessionStorage: store(), localStorage: known });
+    (await load()).wasClicked();
+    globals.borrow({ sessionStorage: store(), localStorage: known });
+    expect(times(await load())).toBe(1);
+  });
+
+  test("a browser that keeps nothing counts for the page", async () => {
     const refuse = () => {
       throw new Error("denied");
     };
-    browser({ getItem: refuse, setItem: refuse, removeItem: refuse });
-    const choice = await load("private");
-    expect(choice.catIsOn()).toBe(true);
-    choice.setCat(false);
-    expect(choice.catIsOn()).toBe(false);
-    choice.setCat(true);
-    expect(choice.catIsOn()).toBe(true);
+    globals.borrow({ sessionStorage: { getItem: refuse, setItem: refuse }, localStorage: { getItem: refuse, setItem: refuse } });
+    expect(times(await load())).toBe(3);
+    const signs = await load();
+    signs.signed(0);
+    signs.wasClicked();
+    expect(signs.maySign(60_000)).toBe(false);
   });
 
-  test("one switch, named, on the landing page and by the docs' cat, and drawn only where that cat is", () => {
-    const control = read("src/components/CatSwitch.astro");
+  test("the way back is a button with its words, there only while the cat is out, and none without it", () => {
+    const back = read("src/components/CatBack.astro");
+    expect(back).toMatch(/<button type="button" [^>]*data-cat-back data-pagefind-ignore hidden>/);
+    expect(back).toMatch(/\.cat-back\[hidden\] \{\s*visibility: hidden;/);
+    expect(back).toMatch(/@media print, \(prefers-reduced-motion: reduce\) \{\s*\.cat-back \{\s*display: none;/);
+    // It is on every page, so the words round the cat would make each of them an answer in the search.
+    expect(read("src/components/CatSign.astro")).toContain('<span class="cat-sign" data-pagefind-ignore>');
     const docs = read("src/components/DocsCat.astro");
-    expect(control).toContain('<button type="button" role="switch" aria-checked="true" aria-label={t.name}');
-    // With no script there is nothing to turn off: it is hidden until its script says otherwise.
-    expect(control).toMatch(/ hidden>\n/);
-    // It is on every page, so its words in the search would make each of them an answer to "cat".
-    expect(control).toContain(" data-cat-switch data-pagefind-ignore ");
-    expect(control).toContain("button.hidden = calm.matches;");
-    expect(control).toContain("calm.addEventListener('change', show);");
-    expect(read("src/components/Landing.astro")).toContain("<CatSwitch locale={locale} />");
-    expect(docs).toContain("<CatSwitch locale={Astro.locals.starlightRoute.lang} docs />");
+    expect(docs).toContain("<CatBack locale={locale} docs />");
+    expect(read("src/components/landing/Companion.astro")).toContain("<CatBack locale={locale} />");
     const room = /const ROOM = '([^']+)';/.exec(docs)![1]!;
-    expect(control).toContain(`@media ${room} {\n    .cat-switch.in-docs:not([hidden]) {`);
-    // Off, the corner cat's pieces are not even fetched.
-    expect(docs).toContain("if (!room.matches || !waiting || !catIsOn()) return;");
-  });
-
-  test("in a narrow window it comes when the cat does, once the hero has gone by", async () => {
-    const { heroIsBy } = await load("hero");
-    const at = (scrollY: number, innerHeight = 735) => {
-      globals.borrow({ window: { scrollY, innerHeight } });
-      return heroIsBy();
-    };
-    // At the first sight the hero's own button is in that corner; by the time that has gone up, half a window has.
-    expect([0, 1, 367].map((y) => at(y))).toEqual([false, false, false]);
-    expect([515, 735, 9000].map((y) => at(y))).toEqual([true, true, true]);
-    expect(read("src/companion/road.mjs")).toContain("root.classList.toggle('is-out', heroIsBy() && ");
-
-    const control = read("src/components/CatSwitch.astro");
-    expect(control).toContain("const early = () => button.classList.toggle('is-early', !heroIsBy());");
-    // Asked at once, and again whenever the page moves or the window changes.
-    expect(control).toMatch(/early\(\);\s+window\.addEventListener\('scroll', early, \{ passive: true \}\);\s+window\.addEventListener\('resize', early\);/);
-    // Only there: with a mouse the cat is out in the hero too, and a wide window's corner is free.
-    const [wide, narrow] = control.split("@media (max-width: 47.99rem) {");
-    expect(wide).not.toContain(".is-early");
-    expect(narrow).toMatch(/\.cat-switch\.is-early:not\(:focus-visible\) \{\s*opacity: 0;\s*visibility: hidden;\s*\}/);
+    expect(back).toContain(`@media ${room} {\n    .cat-back.in-docs {`);
   });
 
   test("its words are there in both languages", async () => {
     const { catCopy } = (await import(join(SITE, "src/i18n/cat.mjs"))) as { catCopy: (locale?: string) => Record<string, string> };
     expect(Object.keys(catCopy("id"))).toEqual(Object.keys(catCopy("en")));
     for (const locale of ["en", "id"]) for (const words of Object.values(catCopy(locale))) expect(words.length).toBeGreaterThan(5);
-    expect(catCopy("id").on).not.toBe(catCopy("en").on!);
+    for (const key of Object.keys(catCopy("en"))) expect(catCopy("id")[key]).not.toBe(catCopy("en")[key]);
   });
 });

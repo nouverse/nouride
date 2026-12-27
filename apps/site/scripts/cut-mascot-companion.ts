@@ -52,8 +52,6 @@ interface Small {
   grow?: number;
   /** The cat and its scooter alone: the dust and sparks painted by its wheels are pale, and torn on a dark page. */
   bare?: true;
-  /** Also written this many times larger, as `<name>-large`: it is shown in the place of a chapter's large picture. */
-  large?: number;
 }
 
 const COMPANION: readonly Small[] = [
@@ -61,7 +59,7 @@ const COMPANION: readonly Small[] = [
   { name: "stamp", from: "drawn/stamp", left: true, grow: 1.08 },
   { name: "night", from: "riding/09-night-ride", left: true },
   { name: "flag", from: "riding/22-flag", left: true, bare: true },
-  { name: "asleep", from: "drawn/asleep", grow: 1.1, large: 2.2 },
+  { name: "asleep", from: "drawn/asleep", grow: 1.1 },
   { name: "startled", from: "riding/15-startled", bare: true },
   { name: "lookout", from: "riding/17-lookout" },
   { name: "book", from: "states/03-knowledge", grow: 0.86 },
@@ -119,18 +117,17 @@ function withoutShadow(img: Cut): Cut {
 /** The cat and its scooter, without the sparks and lines round them: the largest part of a picture. */
 const figureOf = (img: Cut): Part => drawnParts(img).sort((a, b) => b.area - a.area)[0]!;
 
-/** A picture on the companion's canvas, or that canvas `times` as large: the cat `TALL` high, on the ground line, in the middle. */
-async function onCanvas(img: Cut, { grow = 1, bare }: Pick<Small, "grow" | "bare"> = {}, times = 1): Promise<Buffer> {
-  const [W, H] = [Math.round(WIDTH * times), Math.round(HEIGHT * times)];
+/** A picture on the companion's canvas: the cat `TALL` high, on the ground line, in the middle. */
+async function onCanvas(img: Cut, { grow = 1, bare }: Pick<Small, "grow" | "bare"> = {}): Promise<Buffer> {
   const figure = figureOf(img);
   const whole = lift(img, bare ? [figure] : drawnParts(img, 20));
-  const scale = (TALL * grow * times) / (figure.y1 - figure.y0 + 1);
+  const scale = (TALL * grow) / (figure.y1 - figure.y0 + 1);
   const [width, height] = [Math.round(whole.width * scale), Math.round(whole.height * scale)];
-  const left = Math.round(W / 2 - ((figure.x0 + figure.x1) / 2 - whole.box.x0) * scale);
-  const top = Math.round(GROUND * times - (figure.y1 - whole.box.y0) * scale);
-  if (left < 0 || top < 0 || left + width > W || top + height > H) throw new Error(`${width}x${height} at ${left},${top} does not fit a ${W}x${H} picture`);
+  const left = Math.round(WIDTH / 2 - ((figure.x0 + figure.x1) / 2 - whole.box.x0) * scale);
+  const top = Math.round(GROUND - (figure.y1 - whole.box.y0) * scale);
+  if (left < 0 || top < 0 || left + width > WIDTH || top + height > HEIGHT) throw new Error(`${width}x${height} at ${left},${top} does not fit a ${WIDTH}x${HEIGHT} picture`);
   const small = await picture(whole).resize(width, height, { kernel: "lanczos3" }).png().toBuffer();
-  return sharp({ create: { width: W, height: H, channels: 4, background: CLEAR } }).composite([{ input: small, left, top }]).png().toBuffer();
+  return sharp({ create: { width: WIDTH, height: HEIGHT, channels: 4, background: CLEAR } }).composite([{ input: small, left, top }]).png().toBuffer();
 }
 
 const write = (input: Sharp, name: string) => webp(input, `${OUT}/${name}.webp`);
@@ -156,7 +153,6 @@ async function companion() {
     const img = withoutShadow(await cutPicture(small.from));
     await write(sharp(await onCanvas(img, small)), `companion/${small.name}`);
     if (small.left) await write(sharp(await onCanvas(facingLeft(img), small)), `companion/${small.name}-left`);
-    if (small.large) await write(sharp(await onCanvas(img, small, small.large)), `companion/${small.name}-large`);
   }
 }
 

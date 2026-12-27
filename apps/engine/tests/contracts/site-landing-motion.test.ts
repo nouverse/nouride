@@ -20,7 +20,7 @@ const SITE = join(ROOT, "apps/site");
 const COMPONENTS = [
   "src/components/Landing.astro",
   "src/components/landing/Tour.astro",
-  "src/components/landing/Companion.astro",
+  "src/components/Mate.astro",
   "src/components/landing/HeroRiding.astro",
   "src/components/DocsCat.astro",
 ] as const;
@@ -81,7 +81,7 @@ describe("the landing page's motion", () => {
     // asks each time it is to come out or go home, so that it also goes for a reader who asks in the middle of a visit.
     const companion = read("src/components/landing/Companion.astro");
     expect(companion).toContain("const calm = matchMedia('(prefers-reduced-motion: reduce)');");
-    expect(companion).toMatch(/void send\([^?]*\|\| calm\.matches \|\| [^?]* \? null : /);
+    expect(companion).toContain("calls.allow(moved && !playing && !calm.matches);");
     expect(read("src/components/Landing.astro")).toContain("if (ride && !matchMedia('(prefers-reduced-motion: reduce)').matches)");
     expect(read("src/components/DocsCat.astro")).toContain("if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {");
     expect(read("src/components/landing/Tour.astro")).toContain("matchMedia('(prefers-reduced-motion: reduce)').matches ||");
@@ -147,11 +147,11 @@ describe("the mascot's strips of frames", () => {
     const cell = webpSize(join(folder, "hello.webp"));
     for (const file of readdirSync(folder)) {
       const { width, height } = webpSize(join(folder, file));
-      const [across, larger] = [file.startsWith("ride") ? count : 1, file.includes("-large") ? height / cell.height : 1];
-      expect({ file, size: [Math.round(width / across / larger), Math.round(height / larger)] }).toEqual({ file, size: [cell.width, cell.height] });
+      const across = file.startsWith("ride") ? count : 1;
+      expect({ file, size: [width / across, height] }).toEqual({ file, size: [cell.width, cell.height] });
     }
     // And the page draws them in a box of that shape.
-    expect(read("src/components/landing/Companion.astro")).toContain(`aspect-ratio: ${cell.width / 48} / ${cell.height / 48};`);
+    expect(read("src/components/Mate.astro")).toContain(`aspect-ratio: ${cell.width / 48} / ${cell.height / 48};`);
   });
 
   test("the scripts that cut them are told the same counts, and read sheets that are there", () => {

@@ -112,19 +112,25 @@ footer. Those are the page's own (`apps/site/src/components/landing/`), cut from
 `docs/design/mascot/grids` by `apps/site/scripts/cut-mascot-motion.ts`. In the hero it waves only once it has stopped:
 while it rides in, and when a click sends it off and back, it is the riding cat (`landing/HeroRiding.astro`).
 
-**The companion** (`landing/Companion.astro`, its rules in `apps/site/src/companion/`) is the page's one cat out for a
-ride. With a mouse it rides after the pointer; with a finger it rides along the window's foot as the page scrolls.
+**The companion** (`Mate.astro`, its rules in `apps/site/src/companion/`) is the cat that comes along with the reader,
+on the landing page and in the docs. It has a home, and it leaves it only when it is clicked.
 
-- **One cat.** A chapter's large picture is its place (`data-place`): empty while it is out, and it goes back into the
-  one in view when the pointer rests. A new chapter picture is a place too, with `data-cat` saying which part of the
-  picture is the cat. The small cats on cards are illustrations and stay.
-- **Never in the way.** It stops only where nothing is written, drawn or pressed, a hand's width from the pointer, and
-  takes no click. Where no ground is free it leaves the window.
-- **What it carries is the chapter's** (`companion/roles.mjs`): the parcel by the chat apps, the stamp by the
-  approvals, the headlight in the night chapter, the flag by the missions. A rest is a coffee, a book, a wave; a long
-  one is sleep, and being woken a start.
-- **One switch** (`CatSwitch.astro`), on the landing page and by the docs' corner cat: one choice, kept in the browser.
-  In a narrow window it comes with the cat, once the hero has gone by: the hero's own button reaches that corner.
+- **At home it is where it always is.** On the landing page it rides along the window's foot with the scroll, with a
+  mouse and with a finger, and is never away: when the page stops it steps aside from the words if a step does it. In
+  the docs it stands in the bottom right corner, and never on a word there: where the list reaches in, only its head
+  looks out.
+- **It says that it can be clicked**: a sign, "Click me!", when the page stops. A few times in a visit, once to a
+  reader who has clicked it before (`signs.mjs`), and never where there is no mouse.
+- **Clicked, it follows the pointer**, and a click on bare ground makes it throw something there: what the chapter is
+  about (`roles.mjs`). A click on the cat is a hop. Links, buttons and a selected text keep their clicks.
+- **One way back** (`CatBack.astro`), a small button that is there only while the cat is out; Escape does the same. No
+  other click sends it home, and nothing else floats over the page. The choice is not kept: a new page has it at home.
+- **Out, it is in nobody's way.** It stops where nothing is written or pressed, a hand's width from the pointer, before
+  a picture where there is no bare ground, and leaves the window where there is neither.
+- **What it carries is the chapter's** (`roles.mjs`): the parcel by the chat apps, the stamp by the approvals, the
+  headlight in the night chapter, the flag by the missions. A rest is a coffee, a book, a wave; a long one is sleep,
+  and being woken a start.
+- The chapters' large pictures of the cat stay where they are: they are the page's, as the small ones on the cards.
 - Its pictures are cut to one size by `cut-mascot-companion.ts`. A picture turned to face left has the helmet's and the
   shield's letter turned back (`mascot-letters.ts`), which a mirror in CSS cannot do.
 
@@ -140,7 +146,7 @@ address that leads nowhere (`Lost.astro`), which helps the reader on first.
   fetched when Play is pressed: a reader who plays nothing pays for nothing.
 - It takes Space and the arrows only while it is ridden, stops when nobody looks, is silent until its sound is turned
   on, and keeps the best score in the browser and nowhere else.
-- One cat still: while it is ridden the companion and its switch are away (`nouride:play`).
+- While it is ridden the companion is away (`nouride:play`), and at home when the game is over.
 
 **The manual's demos** (`apps/site/src/demos/`, each in the one frame, `components/demos/Frame.astro`) let a reader try
 what a page explains: which machine and what to run there, an approval to answer, a mission's night, a schedule said in
