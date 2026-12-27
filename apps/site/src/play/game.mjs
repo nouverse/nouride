@@ -124,15 +124,15 @@ export async function openGame(root) {
     at.frame = requestAnimationFrame(tick);
   };
 
-  /** The whole stage into the window, and out from under the page's header. */
-  const bring = () => {
+  /** The whole stage into the window, and out from under the page's header. @param {ScrollBehavior} [behavior] */
+  const bring = (behavior = still ? 'auto' : 'smooth') => {
     const { top, bottom, left, width, height } = stage.getBoundingClientRect();
     const whole = top >= 0 && bottom <= window.innerHeight && root.contains(document.elementFromPoint(left + width / 2, top + 1));
-    at.coming = whole ? 0 : COMES;
+    at.coming = !whole && root.dataset.state === 'riding' ? COMES : 0;
     if (whole) return;
     // What the page leaves free for its header, over whatever it scrolls to. Where that is too little room, the foot of the stage counts: the road is there.
     const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-    stage.scrollIntoView({ block: height > window.innerHeight - header ? 'end' : 'center', behavior: still ? 'auto' : 'smooth' });
+    stage.scrollIntoView({ block: height > window.innerHeight - header ? 'end' : 'center', behavior });
   };
 
   const start = () => {
@@ -286,10 +286,17 @@ export async function openGame(root) {
     },
     { threshold: [0, IN_VIEW, 1] },
   ).observe(stage);
+  let wide = stage.clientWidth;
   new ResizeObserver(() => {
     if (root.dataset.state === 'idle' || root.dataset.state === 'loading') return;
     scene.fit();
     scene.draw(run, 0, 0, performance.now() / 1000, night);
+    if (stage.clientWidth === wide) return;
+    wide = stage.clientWidth;
+    // A phone turned shows another part of the page, to somebody whose hands are busy: it rests, and is there to go on with.
+    if (!inView) return;
+    pause();
+    bring('instant');
   }).observe(stage);
 
   part('again').addEventListener('click', meant(start));

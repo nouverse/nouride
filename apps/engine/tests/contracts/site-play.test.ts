@@ -591,10 +591,12 @@ describe("the game on its page", () => {
     document.addEventListener("nouride:play", ({ detail }) => told.push(detail.on));
     const here = { is: true };
     document.hasFocus = () => here.is;
+    const laid: Array<() => void> = [];
     const brought: Array<{ block: string; behavior: string }> = [];
     /** Where the stage is, in a window 768 high; whether something of the page lies over its top, and what the page leaves free for that. */
     const stands = (top: number, height: number, { width = 390, under = false, header = "auto" } = {}) => {
       const stage = root.querySelector("[data-stage]")!;
+      Object.defineProperty(stage, "clientWidth", { configurable: true, value: width });
       Object.assign(stage, { getBoundingClientRect: () => ({ top, bottom: top + height, left: 0, width, height }), scrollIntoView: (how: (typeof brought)[number]) => void brought.push(how) });
       Object.assign(document, { elementFromPoint: () => (under ? document.querySelector("a") : stage) });
       globals.borrow({ getComputedStyle: () => ({ scrollPaddingTop: header }) });
@@ -608,7 +610,7 @@ describe("the game on its page", () => {
       Math: Object.assign(Object.create(Math) as Math, { random: () => dice.next }),
       Image: class { src = ""; width = 520; height = 340; decode = async () => {}; },
       IntersectionObserver: class { constructor(tell: (typeof watched)[number]) { watched.push(tell); } observe() {} },
-      ResizeObserver: class { observe() {} },
+      ResizeObserver: class { constructor(tell: () => void) { laid.push(tell); } observe() {} },
       requestAnimationFrame: (draw: (now: number) => void) => (frames.push([++made, draw]), made),
       cancelAnimationFrame: (id: number) => void (frames = frames.filter(([own]) => own !== id)),
     });
@@ -628,6 +630,8 @@ describe("the game on its page", () => {
     };
     return {
       window, document, root, game, told, part, dice, here, press, stands, brought,
+      /** The page was laid out again: a phone turned, or a window made wider. */
+      laidOut: () => laid.forEach((tell) => tell()),
       state: () => root.dataset.state,
       score: () => Number(part("score").textContent),
       /** Lets some seconds go by, sixty frames in each. */
@@ -837,6 +841,36 @@ describe("the game on its page", () => {
       at.game.start();
       expect([height, header, at.brought.at(-1)]).toEqual([height, header, { block, behavior: "smooth" }]);
     }
+  });
+
+  test("a phone turned in the middle of a ride finds it whole in the window, resting", async () => {
+    const at = await page();
+    at.game.start();
+    // The first word on its size is no change, and nor is a window that is lower by the browser's own bar.
+    at.laidOut();
+    at.stands(60, 300);
+    at.laidOut();
+    at.wait(0.5);
+    expect([at.state(), at.brought.length]).toEqual(["riding", 0]);
+    at.stands(-294, 242, { width: 844 });
+    at.laidOut();
+    expect([at.state(), at.brought]).toEqual(["paused", [{ block: "center", behavior: "instant" }]]);
+    // It rests: once scrolled away from, the page's own cat may come out.
+    at.seen(0);
+    expect(at.told.at(-1)).toBe(false);
+    at.seen(1);
+    at.stands(88, 242, { width: 844 });
+    at.part("resume").click();
+    expect([at.state(), at.brought.length]).toEqual(["riding", 1]);
+    // Turned back with the card of a tumble on it, that is still there to press; a game out of sight stays where it is.
+    at.wait(20);
+    at.stands(700, 360);
+    at.laidOut();
+    expect([at.state(), at.brought.length]).toEqual(["over", 2]);
+    at.seen(0);
+    at.stands(-900, 242, { width: 844 });
+    at.laidOut();
+    expect(at.brought).toHaveLength(2);
   });
 
   test("of all the browser says at once, the last is how it stands", async () => {
