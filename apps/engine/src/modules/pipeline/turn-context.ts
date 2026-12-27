@@ -414,7 +414,7 @@ export class TurnContext extends ActiveTurns {
      *
      * A side effect worth having: a file sent to Telegram is now readable from the dashboard too.
      */
-    for (const file of files) void this.keepOutboundCopy(ctx, to, file);
+    await this.keepOutboundCopies(ctx, to, files);
     return sent;
   }
 
@@ -426,24 +426,31 @@ export class TurnContext extends ActiveTurns {
 
   /**
    * Save what the agent just sent, beside what the person sent, and note it on the turn: the sender's own account of
-   * what it did, where the chat's list of files (`keepSentCopy`) is what the room can see. The copy lies with the
-   * files of the chat it went to (`to`), and the turn that sent it is the call's: a job's run keeps its own record.
+   * what it did, where the chat's list of files (`keepSentCopy`) is what the room can see. The copies lie with the
+   * files of the chat they went to (`to`), and the turn that sent them is the call's: a job's run keeps its own record.
+   *
+   * On the turn before the send returns, in the order sent. Left to end by themselves they landed in the order they
+   * were written, and whoever read the turn at its end could find a file missing.
    */
-  private async keepOutboundCopy(ctx: ToolContext, to: FilesTo, attachment: Attachment): Promise<void> {
+  private async keepOutboundCopies(ctx: ToolContext, to: FilesTo, files: readonly Attachment[]): Promise<void> {
     const turns = this.deps.turns;
     if (!turns || !this.deps.attachments) return;
     const turnId = turns.runningFor(ctx.agentId, ctx.gatewayId, ctx.chatId);
     if (!turnId) return;
-    const copy = await keepSentCopy(this.deps, { ...to, agentId: ctx.agentId, platform: this.deps.gateways.get(to.gatewayId)?.platform ?? ctx.gateway }, attachment);
-    turns.addAttachment(turnId, {
-      name: attachment.filename ?? "file",
-      mimeType: attachment.mimeType,
-      kind: attachment.type,
-      ...(attachment.size === undefined ? {} : { bytes: attachment.size }),
-      direction: "out",
-      ...(copy ? { path: copy.path } : {}),
-      ...this.pageSentFrom(ctx.agentId, attachment),
-    });
+    const chat = { ...to, agentId: ctx.agentId, platform: this.deps.gateways.get(to.gatewayId)?.platform ?? ctx.gateway };
+    const copies = await Promise.all(files.map((file) => keepSentCopy(this.deps, chat, file)));
+    for (const [at, file] of files.entries()) {
+      const copy = copies[at];
+      turns.addAttachment(turnId, {
+        name: file.filename ?? "file",
+        mimeType: file.mimeType,
+        kind: file.type,
+        ...(file.size === undefined ? {} : { bytes: file.size }),
+        direction: "out",
+        ...(copy ? { path: copy.path } : {}),
+        ...this.pageSentFrom(ctx.agentId, file),
+      });
+    }
   }
 
   /**
