@@ -605,7 +605,8 @@ describe("the game on its page", () => {
           for (const [, draw] of due) draw(now);
         }
       },
-      seen: (ratio: number) => watched.forEach((tell) => tell([{ intersectionRatio: ratio }])),
+      /** What the browser says of how much of the stage is in the window: more than one where it had no time to say each. */
+      seen: (...ratios: number[]) => watched.forEach((tell) => tell(ratios.map((intersectionRatio) => ({ intersectionRatio })))),
       /** Presses a key on whatever has the focus, and says whether the page was kept from having it. */
       key(code: string, on = part("stage"), { up = false, repeat = false } = {}) {
         const event = new window.KeyboardEvent(up ? "keyup" : "keydown", { code, repeat, bubbles: true, cancelable: true });
@@ -768,6 +769,43 @@ describe("the game on its page", () => {
     // Whoever only looks at another window finds the way on under the focus.
     at.window.dispatchEvent(new at.window.Event("blur"));
     expect([at.state(), focused()]).toEqual(["paused", "resume"]);
+  });
+
+  test("pressed where little of it is in the window, it is brought in and rides on; not for somebody who went elsewhere", async () => {
+    const at = await page();
+    let brought = 0;
+    Object.assign(at.part("stage"), { scrollIntoView: () => void brought++, getBoundingClientRect: () => ({ top: 640, bottom: 1000, width: 390, height: 360 }) });
+    at.seen(1);
+    at.game.start();
+    // The first the browser says is from when the page had only begun to move.
+    at.seen(0.36);
+    expect([at.state(), at.told.at(-1), brought]).toEqual(["riding", true, 1]);
+    at.wait(0.3);
+    at.seen(0.41, 1);
+    at.wait(1);
+    expect(at.state()).toBe("riding");
+    at.seen(0.36);
+    expect(at.state()).toBe("paused");
+    // The way on brings it in as Play does. The page went elsewhere, and it is not brought twice.
+    at.part("resume").click();
+    at.wait(0.5);
+    expect([at.state(), brought]).toEqual(["riding", 2]);
+    at.wait(0.6);
+    expect([at.state(), at.told.at(-1), brought]).toEqual(["paused", false, 2]);
+    // Stopped by hand on the way there, it is out of the window as soon as it is.
+    at.part("resume").click();
+    at.key("Escape");
+    at.seen(0);
+    expect([at.state(), at.told.at(-1)]).toEqual(["paused", false]);
+  });
+
+  test("of all the browser says at once, the last is how it stands", async () => {
+    const at = await page();
+    at.game.start();
+    at.seen(0.1, 1);
+    expect(at.state()).toBe("riding");
+    at.seen(1, 0.1);
+    expect(at.state()).toBe("paused");
   });
 
   test("the page's own cat is told when this one is out, and when it is alone again", async () => {

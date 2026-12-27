@@ -21,6 +21,8 @@ const LAST_PRESS = 550;
 const BREATH = 0.7;
 /** The game rests when less of it than this is in the window. */
 const IN_VIEW = 0.4;
+/** How long the page may take to bring it there, in seconds. */
+const COMES = 1;
 /** Two seconds in a row of frames slower than this, in seconds each, and it is drawn less sharply. */
 const SLOW_FRAME = 1 / 42;
 
@@ -48,10 +50,13 @@ export async function openGame(root) {
   const dare = daredBy(location.hash);
 
   let run = newRun(1);
-  const at = { frame: 0, last: 0, owed: 0, breath: 0, tumbled: 0 };
+  /** `coming`: seconds left for the page to be at the game, after a press on a card in the part of it there was. */
+  const at = { frame: 0, last: 0, owed: 0, breath: 0, coming: 0, tumbled: 0 };
   let night = 0;
   let pace = { frames: 0, seconds: 0, slow: 0 };
   let inView = true;
+  /** How much of it is in the window, as the browser last said. */
+  let share = 1;
 
   /** @param {string} text @param {Record<string, number>} numbers */
   const say = (text, numbers) => text.replace(/\{(\w)\}/g, (_, name) => String(numbers[name] ?? ''));
@@ -79,6 +84,10 @@ export async function openGame(root) {
     const seconds = Math.min(0.1, Math.max(0, (now - at.last) / 1000));
     at.last = now;
     keepUp(seconds);
+    if (at.coming > 0) {
+      at.coming -= seconds;
+      if (at.coming <= 0) look();
+    }
     if (at.breath > 0) at.breath -= seconds;
     else at.owed += seconds;
     for (; at.owed >= STEP; at.owed -= STEP) step(run);
@@ -115,6 +124,14 @@ export async function openGame(root) {
     at.frame = requestAnimationFrame(tick);
   };
 
+  /** The whole stage into the window. Not where it was scrolled out of sight while it was fetched: whoever pressed Play is reading something else. */
+  const bring = () => {
+    const { top, bottom } = stage.getBoundingClientRect();
+    const cut = (top < 0 || bottom > window.innerHeight) && top < window.innerHeight && bottom > 0;
+    at.coming = cut ? COMES : 0;
+    if (cut) stage.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+  };
+
   const start = () => {
     sound.wake();
     run = newRun(Math.floor(Math.random() * 2 ** 32));
@@ -126,12 +143,9 @@ export async function openGame(root) {
     // The canvas has no size to fit before it is shown.
     become('riding');
     scene.fit();
-    const { top, bottom } = stage.getBoundingClientRect();
-    const cut = top < 0 || bottom > window.innerHeight;
-    // Not where it was scrolled out of sight while it was fetched: whoever pressed Play is reading something else.
-    if (cut && top < window.innerHeight && bottom > 0) stage.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    bring();
     go();
-    // Nor does it ride for nobody.
+    // It does not ride for nobody.
     if (document.hidden || !document.hasFocus()) pause();
   };
 
@@ -139,6 +153,7 @@ export async function openGame(root) {
   const pause = (stays = true) => {
     if (root.dataset.state !== 'riding' || run.mode !== 'riding') return;
     cancelAnimationFrame(at.frame);
+    at.coming = 0;
     release(run);
     run.down = false;
     become('paused');
@@ -147,7 +162,14 @@ export async function openGame(root) {
   const resume = () => {
     sound.wake();
     at.breath = BREATH;
+    bring();
     go();
+  };
+  /** It rests when too little of it is in the window, once the page had its time to bring it there. */
+  const look = () => {
+    inView = at.coming > 0 || share >= IN_VIEW;
+    if (!inView) pause();
+    tellPage();
   };
 
   const finish = () => {
@@ -253,10 +275,9 @@ export async function openGame(root) {
   document.addEventListener('visibilitychange', () => document.hidden && pause());
   window.addEventListener('blur', () => pause());
   new IntersectionObserver(
-    ([entry]) => {
-      inView = (entry?.intersectionRatio ?? 1) >= IN_VIEW;
-      if (!inView) pause();
-      tellPage();
+    (entries) => {
+      share = entries.at(-1)?.intersectionRatio ?? 1;
+      look();
     },
     { threshold: [0, IN_VIEW, 1] },
   ).observe(stage);
