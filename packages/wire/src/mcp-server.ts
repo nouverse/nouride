@@ -25,3 +25,10 @@ export interface McpTokenView {
   /** It was given a new key that no call has carried yet. The key before it works until one does. */
   renewing: boolean;
 }
+
+/** A connection with a key made for it, whose `value` is in this answer and in none after it. `enabled`: whether any app is let in now. */
+export interface McpKeyMade {
+  token: McpTokenView;
+  value: string;
+  enabled: boolean;
+}

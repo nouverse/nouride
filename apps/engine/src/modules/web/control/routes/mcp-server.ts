@@ -7,7 +7,7 @@
  * once and nowhere else.
  */
 
-import type { McpTokenView } from "@nouride/wire";
+import type { McpKeyMade, McpTokenView } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { cleanAppName, labelOf } from "@/modules/mcp-server/app-name.ts";
 import { DEFAULT_SCOPES, parseScopes } from "@/modules/mcp-server/scopes.ts";
@@ -111,7 +111,7 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     // Every part of it was said: by the request, or for it (`UNSAID`).
     const made = deps.mcpTokens!.create({ ...(access as Access), label, app, name, now: Date.now() });
     deps.audit?.record({ action: "mcp_token_created", actor: principal.actor, details: accessOf(made.token) });
-    return c.json({ ...made, enabled: deps.ctx.config.mcpServer.enabled } satisfies { token: McpTokenView; value: string; enabled: boolean }, 201);
+    return c.json({ ...made, enabled: deps.ctx.config.mcpServer.enabled } satisfies McpKeyMade, 201);
   });
 
   /** What a connection may do, changed where it stands: the app keeps its key, and its next call is held to it. */
@@ -136,7 +136,7 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     const made = deps.mcpTokens!.renew(c.req.param("id"), Date.now());
     if (!made) return c.json(notThere(c.req.param("id")), 404);
     deps.audit?.record({ action: "mcp_token_renewed", actor: principal.actor, details: accessOf(made.token) });
-    return c.json({ ...made, enabled: deps.ctx.config.mcpServer.enabled } satisfies { token: McpTokenView; value: string; enabled: boolean }, 201);
+    return c.json({ ...made, enabled: deps.ctx.config.mcpServer.enabled } satisfies McpKeyMade, 201);
   });
 
   control.delete("/mcp-server/tokens/:id", (c) => {
