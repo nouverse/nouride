@@ -25,6 +25,22 @@ useMountHarness();
 
 const draw = (source: string) => renderToStaticMarkup(Markdown({ source }));
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "fixtures", "markdown", `${name}.md`), "utf8");
+/** `source` drawn in a page, read once `ready` holds there: a picture's viewer and the list of emoji come after the first drawing. */
+async function inPage<T>(source: string, what: string, ready: (host: HTMLElement) => boolean, read: (host: HTMLElement) => T): Promise<T> {
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const host = dom.document.createElement("div") as unknown as HTMLElement;
+  dom.document.body.appendChild(host as never);
+  const root = createRoot(host);
+  root.render(React.createElement(Markdown, { source }));
+  try {
+    await eventually(() => ready(host), 5_000, what);
+    return read(host);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+}
 /** What a page's source says of a character it had to write by another name. */
 const unescaped = (html: string) => html.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 /** The words of what was drawn, with no tags. */
@@ -332,14 +348,8 @@ describe("an svg written with no fence", () => {
   });
 
   test("in a page, each is drawn as a picture and its handler is no part of the page", async () => {
-    const React = await import("react");
-    const { createRoot } = await import("react-dom/client");
-    const host = dom.document.createElement("div") as unknown as HTMLElement;
-    dom.document.body.appendChild(host as never);
-    const root = createRoot(host);
-    root.render(React.createElement(Markdown, { source: fixture("svg") }));
-    try {
-      await eventually(() => host.querySelectorAll('[data-viewer="picture"] img').length === 4, 5_000, "the four pictures");
+    const drawn = (host: HTMLElement) => host.querySelectorAll('[data-viewer="picture"] img').length === 4;
+    await inPage(fixture("svg"), "the four pictures", drawn, (host) => {
       const pictures = [...host.querySelectorAll<HTMLImageElement>('[data-viewer="picture"] img')].map((img) => decodeURIComponent(img.getAttribute("src")!.split(",")[1]!));
       expect(pictures[0]).toContain("Nouride 🦊");
       expect(pictures[2]).toContain("<animate ");
@@ -348,10 +358,7 @@ describe("an svg written with no fence", () => {
       expect(host.querySelector("[onload], circle, animate")).toBeNull();
       // The one given as a picture's address is a picture too.
       expect(host.querySelector('img[alt="svg data uri"]')?.getAttribute("src")).toStartWith("data:image/svg+xml;charset=utf-8,");
-    } finally {
-      root.unmount();
-      host.remove();
-    }
+    });
   });
 });
 
@@ -386,19 +393,8 @@ describe("an emoji by its name", () => {
     const source = "Selesai :tada: :rocket: jam 10:30:45, :bukan_emoji: dan `:smile:` di dalam kode.";
     // Until the list is here, as written.
     expect(words(draw(source))).toBe("Selesai :tada: :rocket: jam 10:30:45, :bukan_emoji: dan :smile: di dalam kode.");
-    const React = await import("react");
-    const { createRoot } = await import("react-dom/client");
-    const host = dom.document.createElement("div") as unknown as HTMLElement;
-    dom.document.body.appendChild(host as never);
-    const root = createRoot(host);
-    root.render(React.createElement(Markdown, { source }));
-    try {
-      await eventually(() => (host.textContent ?? "").includes("🎉"), 5_000, "the list of names");
-      expect(host.textContent).toBe("Selesai 🎉 🚀 jam 10:30:45, :bukan_emoji: dan :smile: di dalam kode.");
-    } finally {
-      root.unmount();
-      host.remove();
-    }
+    const said = await inPage(source, "the list of names", (host) => (host.textContent ?? "").includes("🎉"), (host) => host.textContent);
+    expect(said).toBe("Selesai 🎉 🚀 jam 10:30:45, :bukan_emoji: dan :smile: di dalam kode.");
   });
 });
 
@@ -414,8 +410,9 @@ describe("the three replies, whole", () => {
     expect(text).toContain("*bukan italic*, `bukan code`, 1. bukan list");
   });
 
-  test("every numbered case of the second is drawn, and its three traps are left alone", () => {
-    const html = draw(fixture("edges"));
+  test("every numbered case of the second is drawn, and its three traps are left alone", async () => {
+    const drawn = (host: HTMLElement) => host.querySelector('[data-viewer="picture"] img') !== null;
+    const html = await inPage(fixture("edges"), "the picture", drawn, (host) => host.innerHTML);
     const text = words(html);
     for (const left of ["__bold", "_italic", "===", "[ref]", "<https://", "```", "\\|", "==teks", "<!--", "\n: Daemon", "<svg"]) expect(text, left).not.toContain(left);
     expect(kinds(fixture("edges")).emoji).toBe(2);
