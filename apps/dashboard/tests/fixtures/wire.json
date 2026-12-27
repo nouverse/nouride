@@ -3295,6 +3295,10 @@
         }
       }
     },
+    "rate": {
+      "USD": "10",
+      "IDR": "1000"
+    },
     "libraryUrl": "https://app.nouverse.tech/vault/library"
   }
 }

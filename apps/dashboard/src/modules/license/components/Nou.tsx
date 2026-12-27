@@ -5,11 +5,12 @@
 
 import { useRef, useState } from "react";
 import { ExternalLink, Info } from "lucide-react";
+import type { NouRate } from "@nouride/wire";
 import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
 import { cn } from "@/commons/lib/utils";
 import { ABOUT_NOU, dollars, rupiah } from "../nou";
 
-export function Nou() {
+export function Nou({ rate }: { rate: NouRate }) {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -27,7 +28,7 @@ export function Nou() {
         NOU <Info size={15} aria-hidden="true" />
       </button>
       <PopoverSheet open={open} onClose={() => setOpen(false)} anchor={button} label="What is NOU?" width={320} align="start">
-        <WhatIsNou />
+        <WhatIsNou rate={rate} />
       </PopoverSheet>
     </>
   );
@@ -36,15 +37,15 @@ export function Nou() {
 /** Enough of it for a price in dollars with no cents. */
 const SOME = "10";
 
-function WhatIsNou() {
+function WhatIsNou({ rate }: { rate: NouRate }) {
   return (
     <div className="px-5 pb-2.5 pt-[1.125rem] text-sm leading-normal text-base-content max-md:px-4 max-md:pt-0 max-md:text-[15px]">
       <h2 className="mb-2 text-[17px] max-md:hidden">What is NOU?</h2>
       <p>NOU is Nouverse's credit. You top it up at Nouverse, then pay with it for anything there.</p>
       <p className="mt-3.5 font-bold">{SOME} NOU costs</p>
       <dl className="mt-1.5 divide-y divide-base-content/[0.08] rounded-[14px] bg-base-content/[0.05] px-3.5 py-1 tabular-nums">
-        <Rate of="US dollar" amount={dollars(SOME)} />
-        <Rate of="Indonesian rupiah" amount={rupiah(SOME)} />
+        <Rate of="US dollar" amount={dollars(SOME, rate)} />
+        <Rate of="Indonesian rupiah" amount={rupiah(SOME, rate)} />
       </dl>
       <p className="mt-2">We use regional pricing. The rupiah price is set for Indonesia and does not follow the exchange rate.</p>
       <p className="mt-2 text-base-content/65">Credits you buy do not expire while your account is active. A payment fee may be added at checkout.</p>

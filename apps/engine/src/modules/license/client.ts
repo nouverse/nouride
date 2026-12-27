@@ -9,7 +9,7 @@
  */
 
 import { sniffImageMime } from "@nouride/shared";
-import type { LicenseBuild, LicenseEdition, LicenseHeld } from "@nouride/wire";
+import type { LicenseBuild, LicenseEdition, LicenseHeld, NouRate } from "@nouride/wire";
 import { readAtMost } from "@/commons/read-at-most.ts";
 
 /** Nouverse's service. `NOURIDE_LICENSE_SERVICE_URL` names another one, for a test against a copy of it. */
@@ -49,6 +49,8 @@ export interface Picture {
 export interface Offered {
   community: Edition | undefined;
   pro: Edition | null | undefined;
+  /** What a NOU costs. Undefined is no word: a service from before it sent this, or one that cannot be read. */
+  rate: NouRate | undefined;
   build: LicenseBuild;
   libraryUrl: string | null;
 }
@@ -176,6 +178,17 @@ export function readEdition(said: unknown, secure: boolean): Edition | null | un
   };
 }
 
+/**
+ * What a NOU costs, or undefined where that is not said whole: every price on the page is worked out from it, so one of
+ * zero, one that is no number or half of one would show a wrong price and look right.
+ */
+export function readRate(said: unknown): NouRate | undefined {
+  const { unit, USD, IDR } = raw(said);
+  const [cents, rupiah] = [credits(USD), credits(IDR)];
+  if (unit !== "NOU" || !cents || !rupiah || BigInt(cents) === 0n || BigInt(rupiah) === 0n) return undefined;
+  return { USD: cents, IDR: rupiah };
+}
+
 const BUILDS: readonly LicenseBuild[] = ["available", "older", "update_first", "none"];
 const REFUSALS: Readonly<Record<string, Refusal>> = {
   NOT_FOUND: "not_found",
@@ -261,6 +274,7 @@ export function createLicenseService(base: string, fetchImpl: typeof fetch = fet
       return {
         community: readEdition(said.community, secure) ?? undefined,
         pro: readEdition(said.pro, secure),
+        rate: readRate(said.rate),
         build: BUILDS.find((known) => known === state) ?? "none",
         libraryUrl: webAddress(said.libraryUrl),
       };

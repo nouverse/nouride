@@ -11,7 +11,7 @@ import { join } from "node:path";
 import type { LicenseShown, LicenseStatus } from "@nouride/wire";
 import { createLicenseService, Licenses, type LicensedPlugin } from "@/modules/license/index.ts";
 import { eventually } from "../wait.ts";
-import { ANSWERS, COMMUNITY, dataDirectory, JPEG, nouverse, PRO } from "./nouverse.ts";
+import { ANSWERS, COMMUNITY, dataDirectory, JPEG, nouverse, PRO, RATE } from "./nouverse.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 const READ = Date.parse("2026-12-26T09:00:00Z");
@@ -26,7 +26,8 @@ beforeEach(() => {
 afterEach(() => at.remove());
 
 const kept = (...name: string[]) => join(at.dataDir, "editions", ...name);
-const files = () => (existsSync(kept()) ? readdirSync(kept()).sort() : []);
+/** Of the editions: what a NOU costs is beside them, and has tests of its own. */
+const files = () => (existsSync(kept()) ? readdirSync(kept()).filter((name) => name !== "rate.json").sort() : []);
 const wordsOf = (edition: string) => (existsSync(kept(`${edition}.json`)) ? readFileSync(kept(`${edition}.json`), "utf8") : "");
 const pathOf = (url: string) => new URL(url).pathname;
 
@@ -155,8 +156,53 @@ describe("the last whole answer", () => {
     await keptBefore();
     const box: LicensedPlugin = { license: () => ({ kind: "box", id: "NRD-BOX-TEST-0001", state: "active", owner: null, ended: null, checkedAt: now, libraryUrl: "", automaticUpdates: null, unreachable: false }), proOff: () => null, sync: async () => {} };
     const { licenses, asked } = started({ "/offer": ANSWERS.offer }, box);
-    expect(await licenses.status()).toMatchObject({ community: null, pro: null });
+    expect(await licenses.status()).toMatchObject({ community: null, pro: null, rate: null });
     expect(asked("/offer")).toBe(0);
+  });
+});
+
+describe("what a NOU costs", () => {
+  const ratesBy = (rate: unknown): Answers => ({ ...offer({ rate }), ...PICTURES });
+  const RAISED = { unit: "NOU", USD: "12", IDR: "1500" };
+  const rateOf = async (answers: Answers) => (await started(answers).licenses.status()).rate;
+  const onDisk = () => (existsSync(kept("rate.json")) ? readFileSync(kept("rate.json"), "utf8") : "");
+
+  test("is Nouverse's: changed there, it is another in the next answer, with nothing changed here", async () => {
+    const answers: Answers = { "/offer": ANSWERS.offer, ...PICTURES };
+    const { licenses } = started(answers);
+    expect((await licenses.status()).rate).toEqual(RATE);
+    Object.assign(answers, ratesBy(RAISED));
+    expect((await licenses.status(true)).rate).toEqual({ USD: "12", IDR: "1500" });
+  });
+
+  test("with Nouverse away it is the last that was read, after a restart too, and none where none ever was", async () => {
+    expect(await rateOf(AWAY)).toBeNull();
+    await rateOf(ratesBy(RAISED));
+    await eventually(() => onDisk() !== "", 3_000, "the rate, kept");
+    expect(await rateOf(AWAY)).toEqual({ USD: "12", IDR: "1500" });
+  });
+
+  test("one that is not there, zero, or no number is refused: the last one is shown, and stays kept", async () => {
+    await rateOf(ratesBy(RAISED));
+    await eventually(() => onDisk() !== "", 3_000, "the rate, kept");
+    const before = onDisk();
+    // Without one: a service from before it sent this.
+    for (const rate of [undefined, null, { ...RAISED, USD: "0" }, { ...RAISED, IDR: "many" }, { ...RAISED, IDR: 1500 }, { ...RAISED, unit: "USD" }]) {
+      // By a new date in the words of an edition: what was to be kept of this answer has been.
+      now += DAY;
+      expect({ rate, shown: await rateOf(ratesBy(rate)) }).toEqual({ rate, shown: { USD: "12", IDR: "1500" } });
+      await eventually(() => wordsOf("pro").includes(String(now)), 3_000, "this answer, kept");
+      expect({ rate, kept: onDisk() }).toEqual({ rate, kept: before });
+    }
+  });
+
+  test("a file cut short, or one another version wrote, is none", async () => {
+    await rateOf(ratesBy(RAISED));
+    await eventually(() => onDisk() !== "", 3_000, "the rate, kept");
+    for (const written of ["{", "[]", "{}", "null", JSON.stringify({ unit: "NOU", USD: "0", IDR: "1500" })]) {
+      writeFileSync(kept("rate.json"), written);
+      expect({ written, rate: await rateOf(AWAY) }).toEqual({ written, rate: null });
+    }
   });
 });
 

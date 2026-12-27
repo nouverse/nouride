@@ -5,7 +5,8 @@
  * Kept in `editions/` beside the database, each edition by itself: its words with when they were read, and its
  * picture's bytes, since a picture's address in the Vault opens for a day or two. Only a whole edition replaces the one
  * kept, its picture first, so until the words that name a picture are there the ones before them still are, with
- * theirs. That Pro is not on sale is the Vault's word too, and is kept as one.
+ * theirs. That Pro is not on sale is the Vault's word too, and is kept as one. What a NOU costs is kept beside them, since
+ * a price is worked out from it.
  *
  * It is the shop window and nothing else. How often a license can be moved is not kept, and what build one brings,
  * buying one and moving one are asked of Nouverse when they matter.
@@ -13,8 +14,8 @@
 
 import { createLogger, sniffImageMime } from "@nouride/shared";
 import { fileExistsSync, join, listDir, readFileBytes, readTextFileSync, removePath, sha256Text, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
-import type { LicenseEdition, LicenseShown, LicenseStatus } from "@nouride/wire";
-import { readEdition, type Edition, type LicenseService, type Offered, type Picture } from "./client.ts";
+import type { LicenseEdition, LicenseShown, LicenseStatus, NouRate } from "@nouride/wire";
+import { readEdition, readRate, type Edition, type LicenseService, type Offered, type Picture } from "./client.ts";
 
 const log = createLogger("license");
 
@@ -34,9 +35,11 @@ export class Editions {
   private readonly coming = new Map<string, Promise<Picture | null>>();
   private keeping: Promise<void> = Promise.resolve();
   private readonly folder: string;
+  private readonly rateFile: string;
 
   constructor(private readonly deps: { dataDir: string; picture: LicenseService["picture"]; now: () => number }) {
     this.folder = join(deps.dataDir, "editions");
+    this.rateFile = join(this.folder, "rate.json");
   }
 
   /** The Vault answered: its word on each edition is kept in its own time, one answer after the other, so the newest stays. */
@@ -49,6 +52,21 @@ export class Editions {
       this.keeping = this.keeping
         .then(() => this.keep(which, { readAt, edition }))
         .catch((err: unknown) => log.warn("what the Vault says of an edition could not be kept, and the last one stays", { edition: which, error: String(err) }));
+    }
+    const { rate } = offer;
+    if (!rate) return;
+    this.keeping = this.keeping
+      .then(() => writeTextFileAtomic(this.rateFile, `${JSON.stringify({ unit: "NOU", ...rate })}\n`))
+      .catch((err: unknown) => log.warn("what a NOU costs could not be kept, and the last one stays", { error: String(err) }));
+  }
+
+  /** What a NOU costs: by the answer now, by the last one that said it, or null where none did. */
+  rate(offer: Offered | null): NouRate | null {
+    if (offer?.rate) return offer.rate;
+    try {
+      return readRate(JSON.parse(readTextFileSync(this.rateFile))) ?? null;
+    } catch {
+      return null;
     }
   }
 

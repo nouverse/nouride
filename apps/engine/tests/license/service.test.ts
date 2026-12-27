@@ -13,10 +13,10 @@ import { LicenseNotNow, Licenses, type LicensedPlugin, type LicensesDeps } from 
 import type { InstallFacts } from "@/modules/update/facts.ts";
 import { EditionNotOffered, type DownloadSnapshot, type EditionChange, type UpdatePlan } from "@/modules/update/index.ts";
 import { eventually } from "../wait.ts";
-import { COMMUNITY, dataDirectory, ID, JPEG, PRO, SECRET } from "./nouverse.ts";
+import { COMMUNITY, dataDirectory, ID, JPEG, PRO, RATE, SECRET } from "./nouverse.ts";
 
 const SERVER: InstallFacts = { version: "0.8.72", edition: "basic", installDir: "/srv/nouride", installDirWritable: true, supervisor: "systemd", restartsOnExit: true, compiled: true, platform: "linux", arch: "x64", musl: false };
-const OFFER: Offered = { community: COMMUNITY, pro: PRO, build: "available", libraryUrl: "https://app.nouverse.tech/vault/library" };
+const OFFER: Offered = { community: COMMUNITY, pro: PRO, rate: RATE, build: "available", libraryUrl: "https://app.nouverse.tech/vault/library" };
 /** Both as the page is given them; neither, where nothing was ever read here; and none to choose. */
 const EDITIONS = { community: { from: "vault", edition: { price: null } }, pro: { from: "vault", edition: { price: { credits: "500" } } } };
 const NO_EDITIONS = { community: { from: "release" }, pro: { from: "release" } };
@@ -498,6 +498,7 @@ describe("Community as the page shows it", () => {
       change: null,
       community: { from: "vault", edition: { ...COMMUNITY, picture: { v: expect.stringMatching(/^[0-9a-f]{16}$/) as string, alt: COMMUNITY.picture.alt } } },
       pro: { from: "vault", edition: { ...PRO, picture: { v: expect.stringMatching(/^[0-9a-f]{16}$/) as string, alt: PRO.picture.alt } } },
+      rate: RATE,
       build: "available",
       unreachable: false,
       libraryUrl: "https://app.nouverse.tech/vault/library",

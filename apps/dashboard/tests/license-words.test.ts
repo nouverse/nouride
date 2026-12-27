@@ -6,7 +6,8 @@
 import { describe, expect, test } from "bun:test";
 import type { LicenseHeld, LicenseShown, LicenseStatus } from "@nouride/wire";
 import { PRO_OFF_ACCOUNTS } from "@/commons/lib/pro-off";
-import { dollars, grouped, rupiah } from "@/modules/license/nou";
+import { dollars, grouped, rateNow, rupiah } from "@/modules/license/nou";
+import { CARRIED } from "@/modules/license/release-copy";
 import { lookAgainIn } from "@/modules/license/use-license";
 import { buildSaid, chooses, connectSaid, CONTACT, editionNow, failedSaid, heldSaid, howOften, moveSaid, notOnSaleSaid, onSale, priceSaid, stillHere, takesOne, troubleSaid, vaultAway, vaultSaid, yesSaid } from "@/modules/license/words";
 import { READ_AT, STATES, type StateName } from "./license-states.ts";
@@ -17,7 +18,7 @@ const those = (rule: (status: LicenseStatus) => boolean): string[] => states.fil
 const FAILURES = ["download", "check", "install", "start"] as const;
 const MOVES = { limit: 3, months: 3 };
 /** Pro, by whose word it is. */
-const [NOW, KEPT, CARRIED] = (["community", "unreachableNow", "unreachable"] as const).map((state) => STATES[state].pro as LicenseShown) as [LicenseShown, LicenseShown, LicenseShown];
+const [NOW, KEPT, BROUGHT] = (["community", "unreachableNow", "unreachable"] as const).map((state) => STATES[state].pro as LicenseShown) as [LicenseShown, LicenseShown, LicenseShown];
 const READ_ON = new Date(READ_AT).toLocaleDateString(undefined, { dateStyle: "long" });
 /** Every sentence the page can say from here, so a rule about all of them is asked of all of them. */
 const EVERY = [
@@ -25,7 +26,7 @@ const EVERY = [
     const [trouble, vault] = [troubleSaid(status), vaultSaid(status)];
     return [trouble?.title, trouble?.said, trouble?.write, vault?.title, vault?.said, status.license && heldSaid(status.license, status.edition)].filter((said) => typeof said === "string");
   }),
-  ...[NOW, KEPT, CARRIED].flatMap((shown) => [notOnSaleSaid(shown), priceSaid(shown, false), priceSaid(shown, true)]),
+  ...[NOW, KEPT, BROUGHT].flatMap((shown) => [notOnSaleSaid(shown), priceSaid(shown, false), priceSaid(shown, true)]),
   ...(["older", "update_first", "none"] as const).map((build) => buildSaid(build)!),
   ...FAILURES.map(failedSaid),
   ...Object.values(connectSaid),
@@ -165,8 +166,10 @@ describe("what can be done about it", () => {
 });
 
 describe("what it costs", () => {
+  const RATE = { USD: "10", IDR: "1000" };
+
   test("in dollars and in rupiah, each at its own fixed price, for any number of NOU", () => {
-    expect(["500", "1250000", "10", "505", "1"].map((credits) => [grouped(credits), dollars(credits), rupiah(credits)])).toEqual([
+    expect(["500", "1250000", "10", "505", "1"].map((credits) => [grouped(credits), dollars(credits, RATE), rupiah(credits, RATE)])).toEqual([
       ["500", "$50", "Rp500.000"],
       ["1,250,000", "$125,000", "Rp1.250.000.000"],
       ["10", "$1", "Rp10.000"],
@@ -174,12 +177,19 @@ describe("what it costs", () => {
       ["1", "$0.10", "Rp1.000"],
     ]);
     // More digits than a number holds, and not one of them lost.
-    expect(["90071992547409930", "90071992547409935"].map(dollars)).toEqual(["$9,007,199,254,740,993", "$9,007,199,254,740,993.50"]);
-    expect(rupiah("90071992547409931")).toBe("Rp90.071.992.547.409.931.000");
+    expect(["90071992547409930", "90071992547409935"].map((credits) => dollars(credits, RATE))).toEqual(["$9,007,199,254,740,993", "$9,007,199,254,740,993.50"]);
+    expect(rupiah("90071992547409931", RATE)).toBe("Rp90.071.992.547.409.931.000");
+  });
+
+  test("by what a NOU costs at Nouverse, each currency by its own, and by the release's copy where that was never read", () => {
+    const raised = { USD: "12", IDR: "1500" };
+    expect([dollars("500", raised), rupiah("500", raised), dollars("1", raised), rupiah("1", raised)]).toEqual(["$60", "Rp750.000", "$0.12", "Rp1.500"]);
+    expect(rateNow({ rate: raised })).toEqual(raised);
+    expect(rateNow({ rate: null })).toEqual(CARRIED.rate);
   });
 
   test("a price that was kept says when it was read; the Vault's own needs no day, and the release has none to give one to", () => {
-    expect([NOW, KEPT, CARRIED].map((shown) => priceSaid(shown, false))).toEqual(["Pay once, for one machine", `Pay once, for one machine. Price read on ${READ_ON}.`, "Pay once, for one machine"]);
+    expect([NOW, KEPT, BROUGHT].map((shown) => priceSaid(shown, false))).toEqual(["Pay once, for one machine", `Pay once, for one machine. Price read on ${READ_ON}.`, "Pay once, for one machine"]);
     expect([NOW, KEPT].map((shown) => priceSaid(shown, true))).toEqual(["For one machine", `For one machine. Price read on ${READ_ON}.`]);
   });
 

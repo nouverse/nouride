@@ -7,8 +7,9 @@
  *   bun run scripts/release/license-copy.ts
  *
  * The words go to `editions.json` and the pictures beside it, as WebP: a tenth of what the Vault has them in. There is no
- * price among them, as it would be as old as the release. Where the Vault does not have both editions whole, it says
- * what is missing and writes nothing.
+ * price of an edition among them, as it would be as old as the release. What a NOU costs is there: it changes seldom, and
+ * a page that never read it would have nothing to say of it. Where the Vault does not have it all, it says what is
+ * missing and writes nothing.
  *
  * `publish.ts` refuses a release whose copy is not whole or is another release's. One that cannot wait for the Vault goes
  * out with the copy there is, by its version put in `editions.json` by hand.
@@ -16,7 +17,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createLicenseService, licenseServiceUrl, type LicenseService } from "../../apps/engine/src/modules/license/client.ts";
+import { createLicenseService, licenseServiceUrl, readRate, type LicenseService, type Offered } from "../../apps/engine/src/modules/license/client.ts";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const COPY = "apps/dashboard/src/modules/license/release-copy";
@@ -31,7 +32,7 @@ interface Carried {
   benefits: string[];
   alt: string;
 }
-type Copy = Record<(typeof EDITIONS)[number], Carried> & { release: string; writtenAt: string };
+type Copy = Record<(typeof EDITIONS)[number], Carried> & { release: string; writtenAt: string; rate: NonNullable<Offered["rate"]> };
 
 function readCopy(dir: string): Partial<Copy> | null {
   try {
@@ -52,6 +53,7 @@ export function copyRefusals(version: string, dir = join(ROOT, COPY)): string[] 
     ...(copy === null ? ["cannot be read"] : []),
     ...(copy !== null && copy.release !== version ? [`is ${copy.release ?? "no release"}'s, not ${version}'s`] : []),
     ...(copy === null ? [] : EDITIONS.filter(wordless).map((which) => `has not all the words of ${which}`)),
+    ...(copy !== null && !readRate({ unit: "NOU", ...copy.rate }) ? ["does not say what a NOU costs"] : []),
     ...EDITIONS.filter((which) => !existsSync(join(dir, `${which}.webp`))).map((which) => `has no picture of ${which}`),
   ];
   return out.map((reason) => `the License page's copy of the editions ${reason}: bun run scripts/release/license-copy.ts`);
@@ -60,7 +62,8 @@ export function copyRefusals(version: string, dir = join(ROOT, COPY)): string[] 
 /** Write what the Vault has now as `version`'s copy, and give each picture's weight. Nothing is written where it throws. */
 export async function writeCopy(service: Pick<LicenseService, "offer" | "picture">, version: string, now: Date, dir = join(ROOT, COPY)): Promise<Record<string, number>> {
   const offer = await service.offer({ version, target: "linux-x64", track: "latest" });
-  const words: Partial<Copy> = { release: version, writtenAt: now.toISOString().slice(0, 10) };
+  if (!offer.rate) throw new Error("the Vault does not say what a NOU costs, so nothing was written");
+  const words: Partial<Copy> = { release: version, writtenAt: now.toISOString().slice(0, 10), rate: offer.rate };
   const pictures: Record<string, Uint8Array> = {};
   for (const which of EDITIONS) {
     const { url, description, benefits, picture } = offer[which] ?? {};

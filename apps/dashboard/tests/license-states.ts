@@ -31,14 +31,14 @@ const NONE = { from: "vault", edition: null } as const;
 /** An edition as it was kept of the Vault's last answer, less how often its license can move: that is asked when it matters. */
 const kept = (shown: LicenseShown | null): LicenseShown => ({ from: "kept", readAt: READ_AT, edition: shown?.from === "vault" && shown.edition ? { ...shown.edition, moves: null } : null });
 /** Nothing of the Vault is here, now or from before: the page has what the release brought. */
-const NEVER_READ = { community: { from: "release" }, pro: { from: "release" } } satisfies Partial<LicenseStatus>;
+const NEVER_READ = { community: { from: "release" }, pro: { from: "release" }, rate: null } satisfies Partial<LicenseStatus>;
 const READ_BEFORE = { community: kept(COMMUNITY.community), pro: kept(COMMUNITY.pro) } satisfies Partial<LicenseStatus>;
 /** Nouverse could not be asked, so which build there is is not known either. */
 const NOT_ASKED = { build: null, unreachable: true } satisfies Partial<LicenseStatus>;
 const AWAY = { ...NEVER_READ, ...NOT_ASKED };
 const AWAY_NOW = { ...READ_BEFORE, ...NOT_ASKED };
 /** Came with its license, so there is no edition to choose. */
-const CAME_WITH_IT = { community: null, pro: null } satisfies Partial<LicenseStatus>;
+const CAME_WITH_IT = { community: null, pro: null, rate: null } satisfies Partial<LicenseStatus>;
 /** On Community the updates are Community's own. */
 const waitingLicense = held({ automaticUpdates: null });
 const connect = {

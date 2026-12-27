@@ -133,6 +133,7 @@ export class Licenses {
       change: this.changing(),
       community: chooses ? this.editions.shown("community", offer) : null,
       pro: chooses ? this.editions.shown("pro", offer) : null,
+      rate: chooses ? this.editions.rate(offer) : null,
       build: standing.build ?? (room ? (offer?.build ?? null) : null),
       unreachable: standing.unreachable || (chooses && !offer),
       libraryUrl: standing.license?.libraryUrl ?? offer?.libraryUrl ?? LIBRARY_URL,

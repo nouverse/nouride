@@ -87,6 +87,15 @@ export interface LicenseEdition {
 }
 
 /**
+ * What one NOU costs, in each currency's smallest unit: US cents, and rupiah. Whole numbers over zero. Each is a price of
+ * its own, set for its region, so neither is worked out from the other.
+ */
+export interface NouRate {
+  USD: string;
+  IDR: string;
+}
+
+/**
  * What there is to show of an edition, and whose word it is. `vault`: the Vault's, now. `kept`: its last whole one, of
  * `readAt`, where it gives none now. `release`: nothing was ever read here, and the page has the copy it came with.
  * `edition` is null where it is not on sale, which is the Vault's word alone.
@@ -115,6 +124,8 @@ export interface LicenseStatus {
   /** The two editions there are to have. Null on a Nouride whose license came with it (a Box, one Nouverse runs), which has none to choose. */
   community: LicenseShown | null;
   pro: LicenseShown | null;
+  /** What a NOU costs by Nouverse's last word on it. Null where none was ever read here: the page has the release's. */
+  rate: NouRate | null;
   /** With a license, what that one brings. Null on a Pro whose license holds, and where Nouverse could not be asked. */
   build: LicenseBuild | null;
   /** Nouverse could not be asked just now. */
