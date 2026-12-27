@@ -14,7 +14,7 @@
  */
 
 import type { NotesPort } from "@/modules/notes/store.ts";
-import { createLogger, sessionIdFor, type SessionKey } from "@nouride/shared";
+import { createLogger, sessionIdFor, type ChatMessage, type SessionKey } from "@nouride/shared";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { ToolOutputSpill } from "@/modules/llm/spill.ts";
@@ -128,6 +128,8 @@ export interface ConversationEndDeps {
   modelOverrides: Pick<ModelOverrides, "clear" | "clearEffort">;
   /** Stop this agent's turns in this chat, whichever connection started them; how many were. */
   stopTurns(agentId: string, chatId: string): number;
+  /** Tell the turn at work in this conversation, if one is, what it holds now: null, that it is gone (`ActiveTurn.base`). */
+  rebase(key: SessionKey, holds: ChatMessage[] | null): void;
   /** The platform a gateway speaks for — what the authorship record is keyed by. */
   platformOf(gatewayId: string): string;
   /** Let an external agent's CLI session for this chat go. Absent: no agent is answered by a CLI. */
@@ -177,10 +179,12 @@ export async function endConversation(deps: ConversationEndDeps, conversation: E
         break;
       case "clearContext":
         deps.sessions.clear(key);
+        deps.rebase(key, []);
         break;
       case "deleteRecord":
         ended.turns = deps.turns?.deleteForSession(sessionId) ?? 0;
         deps.sessions.delete(sessionId);
+        deps.rebase(key, null);
         break;
       case "forgetTalk":
         deps.memory?.forgetTalk(gatewayId, chatId);

@@ -19,6 +19,7 @@ import { capStoredTurns } from "@/modules/llm/context.ts";
 import { TokenScales } from "@/modules/llm/context-scale.ts";
 import { WindowFits } from "@/modules/llm/window-fit.ts";
 import type { ImageFit } from "@/modules/llm/images.ts";
+import type { TurnResult } from "@/modules/llm/executor/types.ts";
 import { closeTurn, type ClosedTurn, type InterruptCause } from "@/modules/turns/close.ts";
 import type { TurnJournal } from "@/modules/turns/journal.store.ts";
 import { startJobFor } from "@/modules/jobs/jobs.store.ts";
@@ -48,7 +49,7 @@ import type { GoesOn } from "./cut-short.ts";
 import { TurnLanes } from "./lanes.ts";
 import { describePeers } from "@/modules/router/agent-mentions.ts";
 import type { HarnessFacts } from "@/modules/llm/prompt/types.ts";
-import { ActiveTurns } from "./active-turns.ts";
+import { ActiveTurns, type ActiveTurn } from "./active-turns.ts";
 import { Waited } from "./waited.ts";
 import { Asleep } from "./asleep.ts";
 import { WaysOn } from "./way-on.ts";
@@ -195,6 +196,7 @@ export class TurnContext extends ActiveTurns {
    */
   closeUnfinished<T>(
     input: {
+      active: ActiveTurn;
       key: SessionKey;
       history: ChatMessage[];
       asked: ChatMessage | undefined;
@@ -210,9 +212,8 @@ export class TurnContext extends ActiveTurns {
   ): T {
     const entries = input.said?.map((message) => ({ message })) ?? (input.journal ? input.journal.entries() : input.asked ? [{ message: input.asked }] : []);
     const closed = closeTurn(entries, input.cause, { complete: input.journal?.complete() ?? true, ...(input.said ? { said: true } : {}), ...(input.worked ? { worked: true } : {}) });
-    const kept = entries.length > 0 ? capStoredTurns([...input.history, ...closed.messages], this.deps.config.security.maxConversationTurns) : [];
     const ended = this.atomically(() => {
-      if (kept.length > 0) this.deps.sessions.save(input.key, kept, estimateMessagesTokens(kept));
+      if (entries.length > 0) this.keepIn(input, { messages: [...input.history, ...closed.messages], turnMessages: closed.messages });
       if (input.journal) this.deps.journal?.clear(input.journal.turnId);
       return finish(closed);
     });
@@ -224,6 +225,23 @@ export class TurnContext extends ActiveTurns {
       not_started: closed.notStarted.length,
     });
     return ended;
+  }
+
+  /**
+   * What a turn that is over leaves in its conversation: `messages`, what was there as it began with its own after it.
+   * Where the conversation was changed meanwhile (`ActiveTurn.base`), its own go on what is there now. Put back as it had
+   * been, it was whole again after a `/new` that said it was cleared, and there again after it was deleted.
+   */
+  keepIn({ active, key }: { active: ActiveTurn; key: SessionKey }, said: Pick<TurnResult, "messages" | "turnMessages"> & { contextTokens?: number }): ChatMessage[] {
+    const { base } = active;
+    if (base === null) return [];
+    const whole = base ? [...base, ...said.turnMessages] : said.messages;
+    // Capped here, not in the executor: that trims what it *sends* (the context window), and this bounds what is *stored*.
+    // Without it a session grew for the lifetime of its chat, and every turn trimmed a longer one again.
+    const kept = capStoredTurns(whole, this.deps.config.security.maxConversationTurns);
+    if (kept.length < whole.length) log.info("stored history trimmed to the conversation cap", { agent_id: key.agentId, chat_id: key.chatId, dropped: whole.length - kept.length });
+    this.deps.sessions.save(key, kept, (base ? undefined : said.contextTokens) ?? estimateMessagesTokens(kept));
+    return kept;
   }
 
   /**

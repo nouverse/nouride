@@ -7,7 +7,7 @@
  * one object, as before.
  */
 
-import { createLogger, type ChatMessage, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, type ChatMessage, type MessageEnvelope, type SessionKey } from "@nouride/shared";
 import type { PipelineDeps } from "./deps.ts";
 import { isTell, STEER_CAP, steerMessage } from "./steering.ts";
 import { inboxIds } from "./inbox.store.ts";
@@ -99,6 +99,11 @@ export interface ActiveTurn {
    * coding CLI's turn listens while a prompt runs, to hand the words over then rather than once the prompt ends.
    */
   onSteer?: () => void;
+  /**
+   * What its conversation holds now, where that was changed while it worked: nothing after `/new` or `/reset`, the summary
+   * after `/compact`, null once it was deleted. What it said goes on this at its end, not on what it read as it began.
+   */
+  base?: ChatMessage[] | null;
   /** Which tools of its toolset use or keep a credential's handle (`equip`): what one steered into a coding CLI's turn is said to be used with (`secretsNote`). */
   handles?: HandleTools;
 }
@@ -185,6 +190,12 @@ export class ActiveTurns {
     };
   }
 
+  /** A conversation changed beside the turn at work in it, by a command or a delete: what it holds now (`ActiveTurn.base`). */
+  rebase({ agentId, chatId, gatewayId }: SessionKey, holds: ChatMessage[] | null): void {
+    const turn = this.activeTurns.get(ActiveTurns.turnKey(agentId, chatId, gatewayId));
+    if (turn) turn.base = holds;
+  }
+
   /** The turns this agent runs for other agents now, the oldest first: whom it is working for (`/helpers`). */
   atWorkForOthers(agentId: string): ActiveTurn[] {
     return [...this.peerTurns.values()].filter((turn) => turn.agentId === agentId && turn.asked).sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
@@ -205,6 +216,8 @@ export class ActiveTurns {
     const unread = turn?.steers?.splice(0) ?? [];
     turn?.replyAbort?.abort();
     this.activeTurns.delete(turnKey);
+    // Deleted with the conversation they were sent in: as the next turn's question they began it again.
+    if (turn?.base === null) for (const envelope of unread.splice(0)) this.deps.inbox?.settle(inboxIds(envelope), "done");
     // Waiting in the queue already, each the next turn's question: only the lines drawn for it come off.
     if (turn?.waiting?.length) this.undraw(turn, turn.waiting);
     if (turn && unread.length > 0) this.undraw(turn, unread);

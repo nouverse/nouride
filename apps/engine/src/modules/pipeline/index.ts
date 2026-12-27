@@ -138,7 +138,7 @@ export class Pipeline {
     this.sideQuestions = new SideQuestions(this.turnContext);
     this.control = new TurnControl({ deps, turnContext: this.turnContext, voice: this.voice, modelOverrides: this.modelOverrides });
     const end = (conversation: EndingConversation, mode: EndMode) => this.control.endConversation(conversation, mode);
-    this.lifecycle = new SessionLifecycle(deps, end);
+    this.lifecycle = new SessionLifecycle(deps, end, (key, holds) => this.turnContext.rebase(key, holds));
 
     this.hooks = slashCommands({
       deps,

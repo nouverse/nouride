@@ -56,6 +56,7 @@ function recording(options: { cutFails?: boolean } = {}) {
     authorship: { setHops: (platform, chatId, hops) => void calls.push(`set the hop count in ${platform} ${chatId} to ${hops}`) },
     modelOverrides: { clear: (id) => void calls.push(`drop the model override of ${id}`), clearEffort: (id) => void calls.push(`drop the effort of ${id}`) },
     stopTurns: (agentId, chatId) => (calls.push(`stop ${agentId}'s turns in ${chatId}`), 1),
+    rebase: (key, holds) => void calls.push(`tell a turn at work in ${key.gatewayId} ${key.chatId} that its conversation ${holds === null ? "is gone" : "holds nothing"}`),
     platformOf: (gatewayId) => gatewayId.split(":")[0]!,
     forgetCliSession: (agentId, gatewayId, chatId) => void calls.push(`let ${agentId}'s CLI session in ${gatewayId} ${chatId} go`),
     workDone: { forgetChat: (agentId, gatewayId, chatId) => (calls.push(`forget what ${agentId} asked another agent for from ${gatewayId} ${chatId}, and what it answered there`), 1) },
@@ -70,6 +71,7 @@ const DOES: Record<EndMode, string[]> = {
   new: [
     "cut telegram:main -1001 into memory",
     "clear the context",
+    "tell a turn at work in telegram:main -1001 that its conversation holds nothing",
     "set the hop count in telegram -1001 to 0",
     "delete the notices of telegram:main -1001",
     `forget the spill of nouva ${SESSION}`,
@@ -79,6 +81,7 @@ const DOES: Record<EndMode, string[]> = {
   reset: [
     "cut telegram:main -1001 into memory",
     "clear the context",
+    "tell a turn at work in telegram:main -1001 that its conversation holds nothing",
     "set the hop count in telegram -1001 to 0",
     "delete the notices of telegram:main -1001",
     `forget the spill of nouva ${SESSION}`,
@@ -90,6 +93,7 @@ const DOES: Record<EndMode, string[]> = {
   ],
   rollover: [
     "clear the context",
+    "tell a turn at work in telegram:main -1001 that its conversation holds nothing",
     "set the hop count in telegram -1001 to 0",
     `forget the spill of nouva ${SESSION}`,
     `drop the model override of ${SESSION}`,
@@ -100,6 +104,7 @@ const DOES: Record<EndMode, string[]> = {
     "stop nouva's turns in -1001",
     `delete the turns of ${SESSION}`,
     `delete the session ${SESSION}`,
+    "tell a turn at work in telegram:main -1001 that its conversation is gone",
     "forget the talk of telegram:main -1001 not cut into memory yet",
     "set the hop count in telegram -1001 to 0",
     "delete the notices of telegram:main -1001",
@@ -184,6 +189,7 @@ describe("deleting a conversation from the dashboard", () => {
       authorship: new OutboundRegistry(),
       modelOverrides: overrides,
       stopTurns: () => 0,
+      rebase: () => {},
       platformOf: (gatewayId) => gatewayId.split(":")[0]!,
     };
 
@@ -252,6 +258,7 @@ describe("deleting a chat that holds only notices", () => {
       authorship: new OutboundRegistry(),
       modelOverrides: new ModelOverrides(sessions),
       stopTurns: () => 0,
+      rebase: () => {},
       platformOf: (gatewayId) => gatewayId.split(":")[0]!,
     };
     const app = new Hono();

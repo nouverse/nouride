@@ -98,6 +98,9 @@ A conversation is stored per agent per chat. `/new` starts a fresh one, the agen
 earlier messages. Nothing starts one for you unless you set `[rollover] mode` to `daily` or `idle`;
 it is off by default.
 
+Sent while the agent is still working, `/new` does not stop the work: the answer still comes, and is the
+first thing in the fresh conversation.
+
 What survives `/new`:
 
 - **`MEMORY.md`**: the agent's own curated notes.

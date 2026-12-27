@@ -33,7 +33,6 @@ import {
 } from "@nouride/shared";
 import { scratchpadFor } from "@nouride/persona";
 import { brainFor } from "./brain.ts";
-import { capStoredTurns } from "@/modules/llm/context.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { buildEnv, ownHomeEnv } from "@/modules/tools/builtins/exec.ts";
 import { variableOf } from "@/modules/tools/exec-secrets.ts";
@@ -311,7 +310,7 @@ export class JobTurns {
     const cutShort = (cause: InterruptCause, result?: TurnResult): JobTurnResult => {
       const shut = () => close({ status: ENDED_AS[cause.kind], error: whyEnded(cause), ...(result ? spent({ agent }, result, request.model) : {}) });
       const byCli = saidByCli({ agent, record, asked }, result);
-      if (journal) this.ctx.closeUnfinished({ key, history: session.messages, asked, journal, cause, ...(byCli ? { said: byCli.messages } : {}), worked: (record?.worked ?? 0) > 0 }, shut);
+      if (journal) this.ctx.closeUnfinished({ active, key, history: session.messages, asked, journal, cause, ...(byCli ? { said: byCli.messages } : {}), worked: (record?.worked ?? 0) > 0 }, shut);
       else shut();
       // Interrupted, not failed: nothing about the job went wrong, and a failure report would say it had.
       if (cause.kind === "restart") return { text: "", interrupted: "interrupted by a daemon restart" };
@@ -371,7 +370,7 @@ export class JobTurns {
       // The conversation, the journal and the record move together, as a chat turn's do.
       this.ctx.atomically(() => {
         if (keepsHistory) {
-          this.ctx.deps.sessions.save(key, capStoredTurns(result.messages, this.ctx.deps.config.security.maxConversationTurns), result.contextTokens);
+          this.ctx.keepIn({ active, key }, result);
           if (journal) this.ctx.deps.journal?.clear(journal.turnId);
         }
         close({ status: "done", reply: result.text, ...spent({ agent }, result, request.model) });

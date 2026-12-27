@@ -82,7 +82,7 @@ export function chatQueue(parts: {
     // Deliberately narrow: only text that *already* starts with `/` and names a hook we have. A
     // group message like "nouva: /approve" still queues, because deciding otherwise needs the routed
     // agent and getting it wrong would run two turns at once in one chat — which loses messages.
-    // Everything here is cheap and touches no session, so running it beside a turn is safe.
+    // What one does to the conversation, the turn at work in it is told (`ActiveTurn.base`), so it is safe beside one.
     urgent: (envelope) => {
       const command = parseCommand(envelope.text.trim());
       if (command === null || !hooks.has(command.command)) return false;

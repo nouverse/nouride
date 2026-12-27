@@ -117,7 +117,7 @@ export async function endEarly(
   const retrying =
     cause.kind === "error" && how.retryable === true && record !== undefined && ctx.resumeLater?.({ ...resumable(turn, record.id), ...(how.retryAt === undefined ? {} : { retryAt: how.retryAt }) }) === true;
   const ended = ctx.closeUnfinished(
-    { key: turn.key, history: turn.upkept ?? turn.history, asked: turn.asked, journal: turn.journal, cause, ...(byCli ? { said: byCli.messages } : {}), worked: again || (record?.worked ?? 0) > 0 },
+    { active: turn.active, key: turn.key, history: turn.upkept ?? turn.history, asked: turn.asked, journal: turn.journal, cause, ...(byCli ? { said: byCli.messages } : {}), worked: again || (record?.worked ?? 0) > 0 },
     (closed) => {
       const cut = cutShort(ctx, turn, cause, closed);
       // The daemon going down in the middle of a call the gate asks about: its person checks it, and no boot takes it up.

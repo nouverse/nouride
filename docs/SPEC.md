@@ -1654,6 +1654,7 @@ Work that should run on a word is a skill the agent follows, or a webhook job (�
    - If no messages in current conversation → no-op, reply "Already fresh — nothing to clear."
    - If memory cannot be written → still clear context; the turn log still has it, and tonight's pass files it
    - Concurrent `/new` from multiple chats → each chat has independent context, no conflict
+   - Sent while the agent works in this chat → the work goes on, and what it says begins the new conversation. A turn puts what it said on what its conversation holds as it ends, not on what it read as it began (`ActiveTurn.base`, 0.8.73): the same after `/reset`, and after `/compact`, whose summary what was said meanwhile goes after
 
 **`/reset` (Hard Reset):**
 1. Cut the conversation into memory, as `/new` does
@@ -1666,7 +1667,7 @@ Work that should run on a word is a skill the agent follows, or a webhook job (�
    - If the agent is asleep (`/sleep`, `/stop`) → reset AND wake it
    - If the reload fails → the reset still happens, and the reply says why the config did not load
 
-**A rollover and a delete** end a conversation too, and all four go through one function, `endConversation` (`pipeline/conversation-end.ts`), whose table says what each clears. A rollover clears what `/new` does except the room's notices, and drops a `/model` override; it files nothing itself, since memory is cut from the turn log the clear leaves alone. It leaves a conversation that ends on work that was cut off (`leftToGoOn` in `turns/close.ts`, 0.8.73), and any turn that takes work up joins the conversation it finds: the chat was told that what was done is kept, and the message that says to go on with it cleared it first. Deleting a conversation from the dashboard stops its turn, deletes its record and its rows in the event stream, its progress feed, its spilled output and its `/model` override, and expires the approvals it was waiting on; what it cost, what memory filed from it, and a room's own transcript stay (`ON_CONVERSATION_DELETE` in `db/keys.ts`).
+**A rollover and a delete** end a conversation too, and all four go through one function, `endConversation` (`pipeline/conversation-end.ts`), whose table says what each clears. A rollover clears what `/new` does except the room's notices, and drops a `/model` override; it files nothing itself, since memory is cut from the turn log the clear leaves alone. It leaves a conversation that ends on work that was cut off (`leftToGoOn` in `turns/close.ts`, 0.8.73), and any turn that takes work up joins the conversation it finds: the chat was told that what was done is kept, and the message that says to go on with it cleared it first. Deleting a conversation from the dashboard stops its turn, which writes nothing of it back and answers nothing it had not read yet, deletes its record and its rows in the event stream, its progress feed, its spilled output and its `/model` override, and expires the approvals it was waiting on; what it cost, what memory filed from it, and a room's own transcript stay (`ON_CONVERSATION_DELETE` in `db/keys.ts`).
 
 **`/sleep`, `/stop`, `/wake` and `/start`:**
 1. `/sleep` → the agent is asleep; `/stop` → asleep, and the turn in flight in this chat cancelled with its background work there

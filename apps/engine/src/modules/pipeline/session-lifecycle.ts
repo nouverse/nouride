@@ -24,6 +24,8 @@ export class SessionLifecycle {
     private readonly deps: PipelineDeps,
     /** End a conversation the one way every ending does (`conversation-end.ts`). */
     private readonly end: (key: SessionKey, mode: EndMode) => Promise<unknown>,
+    /** Tell the turn at work in a conversation what it holds now (`ActiveTurn.base`). */
+    private readonly rebase: (key: SessionKey, holds: ChatMessage[]) => void,
   ) {}
 
   /**
@@ -114,12 +116,23 @@ export class SessionLifecycle {
         : { status: "nothing_to_do", before, after: before, turns: 0 };
     }
 
-    const after = estimateMessagesTokens(result.messages);
-    this.deps.sessions.save(key, result.messages, after);
+    // Written beside the chat's own turns, for as long as the summary takes: what was said meanwhile goes after it. A
+    // conversation started over since, or put in short by its own turn, is not the one summed up here.
+    const now = this.deps.sessions.load(key).messages;
+    if (!beginsWith(now, session.messages)) return { status: now.length === 0 ? "empty" : "nothing_to_do", before, after: before, turns: 0 };
+    const messages = [...result.messages, ...now.slice(session.messages.length)];
+    const after = estimateMessagesTokens(messages);
+    this.deps.sessions.save(key, messages, after);
+    this.rebase(key, messages);
     // A project's conventions were said in a step the summary replaced: the next step there says them again.
     this.deps.projects?.forget(session.id);
     return { status: "compacted", before, after, turns: result.summarizedTurns };
   }
+}
+
+/** Whether a conversation is still `before`, with nothing or more said after it. */
+function beginsWith(now: readonly ChatMessage[], before: readonly ChatMessage[]): boolean {
+  return now.length >= before.length && before.every((message, i) => JSON.stringify(message) === JSON.stringify(now[i]));
 }
 
 /**
@@ -146,6 +159,8 @@ export async function compactAfterReply(
     provider: LLMProvider;
     /** The turn's: a `/stop` while this holds the conversation's slot cuts the summary short. */
     signal?: AbortSignal;
+    /** The conversation was started over, or put in short, while the turn held it: what was stored is not what it holds. */
+    changed?: () => boolean;
     say?: SayCompaction;
   },
 ): Promise<void> {
@@ -170,6 +185,7 @@ export async function compactAfterReply(
     onStart: ({ turns, tokens }) => compactionStarted(turn.say, turns, tokens),
     ...(deps.spill ? { keep: deps.spill.keeperFor({ agentId: turn.key.agentId, sessionId: turn.sessionId }) } : {}),
   });
+  if (turn.changed?.()) return compactionEnded(turn.say, result.compacted ? { ...result, compacted: false, failed: true } : result, "the conversation was changed meanwhile");
   if (result.compacted) deps.sessions.save(turn.key, result.messages, estimateMessagesTokens(result.messages));
   if (result.compacted) deps.projects?.forget(turn.sessionId);
   // Said on the turn that just ended — after its end row: a reader sees why the next one starts smaller.

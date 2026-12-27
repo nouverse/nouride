@@ -130,6 +130,7 @@ export class TurnControl {
         authorship: this.o.voice.outbound,
         modelOverrides: this.o.modelOverrides,
         stopTurns: (agentId, chatId) => this.o.turnContext.cancelTurnsForAgent(agentId, chatId),
+        rebase: (key, holds) => this.o.turnContext.rebase(key, holds),
         forgetCliSession: (agentId, gatewayId, chatId) => deps.externalAgents?.forgetSession?.(agentId, gatewayId, chatId),
         ...(deps.workDone ? { workDone: deps.workDone } : {}),
         // The connection's own word for its platform; a gateway id is `<platform>:<name>` for one no longer connected.

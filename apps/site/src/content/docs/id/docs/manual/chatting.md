@@ -102,6 +102,9 @@ Percakapan disimpan per agent per chat. `/new` memulai yang baru, agent berhenti
 sebelumnya. Gak ada yang memulai percakapan baru otomatis kecuali kamu set `[rollover] mode` ke
 `daily` atau `idle`; default-nya mati.
 
+Dikirim saat agent masih bekerja, `/new` gak menghentikan pekerjaannya: jawabannya tetap datang, dan jadi
+isi pertama percakapan yang baru.
+
 Yang selamat dari `/new`:
 
 - **`MEMORY.md`**: catatan kurasi milik agent sendiri.

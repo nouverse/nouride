@@ -96,7 +96,7 @@ async function house() {
   };
   const deleteByHand = (where: SessionKey) =>
     endConversation(
-      { sessions, turns, chatEvents, approvals: { expireAll: () => 0 }, authorship: { setHops: () => undefined }, modelOverrides: { clear: () => undefined, clearEffort: () => undefined }, stopTurns: () => 0, platformOf: () => "telegram" } as never as ConversationEndDeps,
+      { sessions, turns, chatEvents, approvals: { expireAll: () => 0 }, authorship: { setHops: () => undefined }, modelOverrides: { clear: () => undefined, clearEffort: () => undefined }, stopTurns: () => 0, rebase: () => undefined, platformOf: () => "telegram" } as never as ConversationEndDeps,
       where,
       "delete",
     );

@@ -265,6 +265,7 @@ describe("OutboundRegistry", () => {
         authorship: registry,
         modelOverrides: { clear() {}, clearEffort() {} },
         stopTurns: () => 0,
+        rebase: () => {},
         platformOf: () => "telegram",
       },
       { agentId: "nouva", gatewayId: "telegram:nouva", chatId: "c" },

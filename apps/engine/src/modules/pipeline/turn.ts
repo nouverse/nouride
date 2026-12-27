@@ -15,7 +15,6 @@
  *   turn.ts          the cost cap, the chat's surfaces, the settle, the reply, and every way a turn ends
  */
 
-import { capStoredTurns } from "@/modules/llm/context.ts";
 import { createLogger, isOpenAgent, LLMError, NourideError, toUserMessage, type LoadedAgent, type MessageEnvelope, type MessageLink, type SessionKey, type ChatMessage } from "@nouride/shared";
 import type { TurnResult } from "@/modules/llm/executor/types.ts";
 import { settleNotes } from "@/modules/tools/builtins/plan.ts";
@@ -53,6 +52,8 @@ const log = createLogger("pipeline.turn");
 /** The answer as the turn settled it: what it stored, what it says, and whether a person stopped it. */
 interface Settled {
   stored: ChatMessage[];
+  /** `ActiveTurn.base` as this was stored: another one since, and what was stored is not what the conversation holds. */
+  base: TurnState["active"]["base"];
   said: string;
   /** What the chat is told when the turn said nothing. */
   notice: string | null;
@@ -101,7 +102,7 @@ export class TurnRunner {
       const answer = this.settle(turn, result, kit.override);
       if (answer.stoppedByPerson) return await this.endStopped(turn, result);
       linked = await this.reply(turn, result, answer);
-      await this.afterReply(turn, result, { stored: answer.stored, summarize: brain.summarize, override: kit.override });
+      await this.afterReply(turn, result, { stored: answer.stored, base: answer.base, summarize: brain.summarize, override: kit.override });
     } catch (err) {
       await this.fail(turn, err);
     } finally {
@@ -250,22 +251,7 @@ export class TurnRunner {
 
   /** What the turn says, decided before anything is written, and the conversation, journal and record settled with it. */
   private settle(turn: TurnState, result: TurnResult, override: string | undefined): Settled {
-    const { agent, envelope, session, key, journal, record, preamble } = turn;
-    // Persisted before sending: if the send fails, the agent still remembers what it said,
-    // which is far less confusing than a reply the user saw but the agent has no record of.
-    //
-    // Capped here, not in the executor: the executor trims what it *sends* (context window),
-    // while this bounds what is *stored*. Without it the session JSON grows for the lifetime
-    // of the chat and every turn re-truncates a longer array — `max_conversation_turns` was
-    // parsed and documented but enforced nowhere.
-    const stored = capStoredTurns(result.messages, this.ctx.deps.config.security.maxConversationTurns);
-    if (stored.length < result.messages.length) {
-      log.info("stored history trimmed to the conversation cap", {
-        agent_id: agent.config.id,
-        chat_id: envelope.chatId,
-        dropped: result.messages.length - stored.length,
-      });
-    }
+    const { agent, envelope, session, journal, record, preamble } = turn;
     // Only a person's stop: an answer that was whole when the clock rang, or the daemon began to go down, is an answer.
     const stoppedByPerson = turn.active.stopped === true;
     /**
@@ -309,8 +295,9 @@ export class TurnRunner {
      * that finished. One transaction leaves no such moment. The reply goes out after it — persisted
      * before sending, so an agent always remembers what it said.
      */
+    let stored: ChatMessage[] = [];
     this.ctx.atomically(() => {
-      this.ctx.deps.sessions.save(key, stored, result.contextTokens);
+      stored = this.ctx.keepIn(turn, result);
       if (journal) this.ctx.deps.journal?.clear(journal.turnId);
       close(turn, { status: stoppedByPerson ? "cancelled" : "done", reply: recorded, ...spent(turn, result, override) });
       // Owed until it lands — except after `/stop`, which sends nothing (below), and a reply that went out in part
@@ -325,7 +312,7 @@ export class TurnRunner {
 
     // Reset consecutive failure count on success.
     this.ctx.deps.providerErrors?.set(agent.config.llm.provider, 0);
-    return { stored, said, notice, withRefusal, stoppedByPerson, asked };
+    return { stored, base: turn.active.base, said, notice, withRefusal, stoppedByPerson, asked };
   }
 
   /**
@@ -442,7 +429,7 @@ export class TurnRunner {
   private async afterReply(
     turn: TurnState,
     result: TurnResult,
-    done: { stored: ChatMessage[]; summarize: ReturnType<typeof turnBrain>["summarize"]; override: string | undefined },
+    done: Pick<Settled, "stored" | "base"> & { summarize: ReturnType<typeof turnBrain>["summarize"]; override: string | undefined },
   ): Promise<void> {
     const { agent, envelope, session, shape, record, controller, key, text } = turn;
     // A finished plan goes; one with steps left stays with its task in the work notes (`settleNotes`). A mission's stays
@@ -517,6 +504,7 @@ export class TurnRunner {
         // provider the summary before the answer had, for the model it chose (`plan.summaryModel`).
         provider: done.summarize(done.override ?? agent.config.llm.model).provider,
         signal: controller.signal,
+        changed: () => turn.active.base !== done.base,
         say: (text, detail) => record?.step("compact", text, detail),
       });
     }
