@@ -149,9 +149,10 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
    * Before `admit`, deliberately, and for the same reason the two calls above are: somebody is
    * demonstrably in the conversation. Whether the daemon will *answer* them is a separate
    * question — a rate-limited or unpaired sender is still a human being present, and the ceiling
-   * exists to bound work nobody is watching.
+   * exists to bound work nobody is watching. A bot is nobody watching: where each bot is handed what the
+   * others post, one agent's answer lifted the ceiling on another's.
    */
-  if (!isSystemEvent(envelope)) {
+  if (!isSystemEvent(envelope) && !envelope.senderIsBot) {
     parts.admission.resetJobWakeChain(envelope.gatewayId, envelope.chatId);
   }
   // Words that are only said, a line of the daemon's or an asked agent's answer, are the room's, which has them now, and

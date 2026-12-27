@@ -12,6 +12,7 @@ import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { envelope } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 import { eventually } from "../wait.ts";
+import { CHANNEL, discordRoom, twoBots } from "./discord-room.ts";
 import { ON_A_CLI, standInCli, type CliTurn } from "./stand-in-cli.ts";
 
 const benches: Bench[] = [];
@@ -41,12 +42,12 @@ async function atWorkInARoom() {
   return room;
 }
 
-/** A command of nouva's that ran in the background in the room, ended. */
-function jobEnded(made: Bench, id: string, command: string): void {
+/** A command an agent ran in the background, ended: nouva's in the room, or another's elsewhere. */
+function jobEnded(made: Bench, id: string, command: string, at = AT): void {
   made.db
     .prepare("INSERT INTO jobs (id, agent_id, gateway_id, chat_id, command, cwd, status, log_path, started_at, ended_at) VALUES (?, ?, ?, ?, ?, '/tmp', 'succeeded', '/tmp/x.log', ?, ?)")
-    .run(id, AT.agentId, AT.gatewayId, AT.chatId, command, Date.now() - 5_000, Date.now());
-  made.pipeline.wakeForJob({ job: { id, ...AT, command, status: "succeeded", exitCode: 0, startedAt: Date.now() - 5_000, endedAt: Date.now(), logPath: `/tmp/${id}.log` }, tail: `${command} is done` } as never);
+    .run(id, at.agentId, at.gatewayId, at.chatId, command, Date.now() - 5_000, Date.now());
+  made.pipeline.wakeForJob({ job: { id, ...at, command, status: "succeeded", exitCode: 0, startedAt: Date.now() - 5_000, endedAt: Date.now(), logPath: `/tmp/${id}.log` }, tail: `${command} is done` } as never);
 }
 
 /** The jobs whose end no agent has read, as the next boot finds them. */
@@ -113,6 +114,23 @@ test("a job that ends while its agent sleeps is owed until the agent wakes and r
   expect(owed(made)).toEqual([]);
   turns[0]!.end("Built.");
   await made.pipeline.idle();
+});
+
+test("another agent's post in the channel is nobody watching: only a person's starts an agent's budget of unwatched work over", async () => {
+  const [nouva, nox] = twoBots();
+  const made = await discordRoom([nouva, nox], { turns: Array.from({ length: 4 }, () => ({ text: "Noted." })), deps: ({ db }) => ({ jobWakes: new JobWakeStore(db) }) });
+  benches.push(made);
+  made.config.agents.jobWakeMaxChain = 2;
+  const ended = async (id: string): Promise<string> => {
+    jobEnded(made, id, "bun test", { agentId: "nox", gatewayId: nox.id, chatId: CHANNEL });
+    await made.pipeline.idle();
+    return made.db.prepare<{ prompt: string }>("SELECT prompt FROM turn_records ORDER BY started_at DESC, rowid DESC LIMIT 1").get()!.prompt;
+  };
+  expect(await ended("job_1")).not.toContain("in a chain with no message from a person in it");
+  nox.hears({ id: "n1", text: "The site is up.", by: nouva });
+  expect(await ended("job_2")).toContain("[This is wake-up 2 in a chain with no message from a person in it");
+  nox.hears({ id: "m1", text: "nice" });
+  expect(await ended("job_3")).not.toContain("in a chain with no message from a person in it");
 });
 
 test("a peer's turn hands back what the daemon sent its agent, in the order it came, beside another agent's work", () => {
