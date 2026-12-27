@@ -69,7 +69,8 @@ export interface Segment<T extends string> {
 
 /**
  * `fill`: across its column, each tab an equal share of it, where the column is narrow (the chat list's Chats and
- * Groups, a phone's) — rather than as wide as its words. `parts`: the bar shows one of a page's parts, by the name they
+ * Groups, a phone's) — rather than as wide as its words. One row at any window's width, which scrolls sideways where
+ * even that is too narrow, with no scrollbar in it. `parts`: the bar shows one of a page's parts, by the name they
  * go by: each tab is tied to the part it shows (`partProps`) and the arrow keys go through them.
  */
 export function SegmentedTabs<T extends string>({
@@ -105,7 +106,7 @@ export function SegmentedTabs<T extends string>({
     },
   });
   return (
-    <div ref={bar} role="tablist" aria-label={label} className={cn(SEGMENTED_BAR, fill && "flex w-full sm:flex-nowrap")}>
+    <div ref={bar} role="tablist" aria-label={label} className={cn(SEGMENTED_BAR, fill && "flex w-full sm:flex-nowrap sm:[scrollbar-width:none]")}>
       {tabs.map(({ value: tab, label: words, icon: Icon, picture, after, title }) => (
         <button
           key={tab}

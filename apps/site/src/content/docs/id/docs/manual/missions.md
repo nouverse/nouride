@@ -491,13 +491,13 @@ ke agent lain, dan langkah misi di sebuah automation, mulai tanpa ada yang bilan
 yang ditinggal sebuah automation sebagai draft juga memakai setelan, dan kamu mengubahnya di form draft-nya sebelum
 memulainya.
 
-**Batas misi yang sudah jalan** (0.8.73) diubah di halamannya: **Change limits**, di bawah meterannya, selama misi itu
-antre, jalan, dijeda atau menunggu. Angka barunya berlaku sejak pengecekan batas berikutnya, dan giliran yang sedang
-jalan gak diputus. Angka yang sama dengan atau di bawah yang sudah terpakai ditolak, dengan keterangan minimal berapa.
-Misi yang menunggu di batasnya lanjut sendiri begitu gak ada batas yang masih kena, jadi gak perlu menekan apa pun lagi;
-**Continue** tetap menambah sebesar setelannya. Misi yang dikerjakan coding CLI gak punya **Turns** di situ, karena gak
-ada batas giliran untuknya. Cuma kamu atau admin yang bisa: agent gak bisa mengubah batas misi yang sudah mulai,
-termasuk misinya sendiri.
+**Batas misi yang sudah jalan** (0.8.73) diubah di halamannya: **Change limits**, di kanan tab-nya (di HP, ikon
+penggeser di situ), selama misi itu antre, jalan, dijeda atau menunggu. Angka barunya berlaku sejak pengecekan batas
+berikutnya, dan giliran yang sedang jalan gak diputus. Angka yang sama dengan atau di bawah yang sudah terpakai ditolak,
+dengan keterangan minimal berapa. Misi yang menunggu di batasnya lanjut sendiri begitu gak ada batas yang masih kena,
+jadi gak perlu menekan apa pun lagi; **Continue** tetap menambah sebesar setelannya. Misi yang dikerjakan coding CLI gak
+punya **Turns** di situ, karena gak ada batas giliran untuknya. Cuma kamu atau admin yang bisa: agent gak bisa mengubah
+batas misi yang sudah mulai, termasuk misinya sendiri.
 
 **Jumlah misi bersamaan untuk satu agent** diatur di halaman Settings agent itu, **Missions at once**, atau
 `[missions] per_agent` di `config.toml` miliknya sendiri: tiga untuk agent yang mengerjakan pekerjaan panjang, satu

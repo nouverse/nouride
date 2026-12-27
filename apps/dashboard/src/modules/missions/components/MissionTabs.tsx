@@ -1,5 +1,9 @@
-/** The three parts of a mission's page, over all of them as it scrolls, with how many things wait in Follow-up. */
+/**
+ * The three parts of a mission's page, over all of them as it scrolls, with how many things wait in Follow-up. One row
+ * at any width, with what stands at its end: where the page is too narrow for both, the bar is what gives.
+ */
 
+import type { ReactNode } from "react";
 import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
 import type { MissionTab } from "../lib/follow-up";
@@ -7,11 +11,22 @@ import type { MissionTab } from "../lib/follow-up";
 /** What its parts' ids begin with. */
 export const PARTS = "mission";
 
-export function MissionTabs({ shown, waiting, onChoose }: { shown: MissionTab; waiting: number; onChoose: (tab: MissionTab) => void }) {
+interface Props {
+  shown: MissionTab;
+  waiting: number;
+  onChoose: (tab: MissionTab) => void;
+  /** The page is too narrow for the bar as wide as its words, with a count in it, and what stands beside it. */
+  tight: boolean;
+  /** What stands at the row's end. */
+  children?: ReactNode;
+}
+
+export function MissionTabs({ shown, waiting, onChoose, tight, children }: Props) {
   return (
-    <StickyBar>
+    <StickyBar className="flex-nowrap">
       <SegmentedTabs
         parts={PARTS}
+        fill={tight}
         label="This mission"
         value={shown}
         onChange={onChoose}
@@ -34,6 +49,7 @@ export function MissionTabs({ shown, waiting, onChoose }: { shown: MissionTab; w
           { value: "details", label: "Details" },
         ]}
       />
+      {children}
     </StickyBar>
   );
 }

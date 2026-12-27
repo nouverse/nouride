@@ -1,6 +1,7 @@
 /**
- * A mission's own limits, changed while it is under way: under its meters, which say what of each is spent. The fields
- * are its draft's (`OwnLimits`), and so is what is sent, only what was retyped. A coding CLI's mission has no Turns.
+ * A mission's own limits, changed while it is under way, from the end of its tabs' row: in reach whichever part is read
+ * and however far down it. The fields are its draft's (`OwnLimits`), and so is what is sent, only what was retyped. A
+ * coding CLI's mission has no Turns.
  *
  * What is refused is said in the panel, which stays: a number under what is spent, with the least it can be. One that
  * waits at a limit goes on by itself once the change leaves it at none, so there is no Continue to press after it.
@@ -82,17 +83,32 @@ function Form({ mission, onClose }: { mission: Limited; onClose: () => void }) {
   );
 }
 
-export function ChangeLimits({ mission }: { mission: Limited }) {
+/**
+ * As tall as the tabs' bar it stands beside, with its ground, line and corners. Its words are drawn where the page has
+ * room for them; on a narrow one it is the icon, named all the same. `open` is the page's to hold: the box of a mission
+ * at a limit opens it too (`OtherWait`).
+ */
+export function ChangeLimits({ mission, open, onOpen }: { mission: Limited; open: boolean; onOpen: (open: boolean) => void }) {
   const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
   return (
-    <div className="-mt-2 flex justify-end">
-      <button ref={anchor} type="button" className="btn btn-ghost btn-xs min-h-11 gap-1.5 rounded-lg text-base-content/70 sm:min-h-8" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((was) => !was)} data-limits-change>
-        <SlidersHorizontal size={13} aria-hidden="true" /> Change limits
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        className="ml-auto inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-[14px] border border-base-content/[0.08] bg-base-100 text-sm font-semibold text-base-content/75 shadow-xs transition-all hover:border-secondary/40 hover:text-secondary active:scale-95 aria-expanded:border-secondary/40 aria-expanded:text-secondary by-finger:h-11.5 by-finger:min-w-11.5 @2xl/mission:px-3.5"
+        aria-label="Change limits"
+        title="Change limits"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => onOpen(!open)}
+        data-limits-change
+      >
+        <SlidersHorizontal size={15} aria-hidden="true" />
+        <span className="hidden @2xl/mission:inline">Change limits</span>
       </button>
-      <PopoverSheet open={open} onClose={() => setOpen(false)} anchor={anchor} label="The limits of this mission" title="Its limits" width={380}>
-        <Form mission={mission} onClose={() => setOpen(false)} />
+      <PopoverSheet open={open} onClose={() => onOpen(false)} anchor={anchor} label="The limits of this mission" title="Its limits" width={380}>
+        <Form mission={mission} onClose={() => onOpen(false)} />
       </PopoverSheet>
-    </div>
+    </>
   );
 }
