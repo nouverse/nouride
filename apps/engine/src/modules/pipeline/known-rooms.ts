@@ -68,6 +68,11 @@ export function ownChatOf(deps: Pick<PipelineDeps, "sessions" | "rooms" | "roomM
   return deps.sessions.list({ gateway: gatewayId, openedBy: [who], limit: SESSIONS_READ }).find((session) => chatKind(deps, gatewayId, session.chatId, chatTypes) === "dm")?.chatId;
 }
 
+/** Whose a one-to-one is, as People writes them, whatever id the platform gives the chat; nothing for a group's. */
+export function whoseOneToOne(deps: Pick<PipelineDeps, "sessions" | "rooms" | "roomMessages">, gatewayId: string, chatId: string): string | undefined {
+  return chatKind(deps, gatewayId, chatId) === "dm" ? deps.sessions.openerOfChat(gatewayId, chatId) : undefined;
+}
+
 /** Who said these lines of a group, the latest speaker first, by `[[people]]` name where they are in it. */
 export function speakersOf(people: readonly Person[], lines: readonly RoomMessage[]): Who[] {
   const seen = new Map<string, Who>();

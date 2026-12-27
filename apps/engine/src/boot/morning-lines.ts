@@ -5,15 +5,17 @@
  * wrote from, else the next of theirs whose connection is up.
  */
 
-import { type ApprovalRequest, type Gateway, type GlobalConfig, isAppChat, type Person } from "@nouride/shared";
+import type { ApprovalRequest, Gateway, GlobalConfig, Job, Person } from "@nouride/shared";
 import type { Notifier } from "@/commons/notify.ts";
 import { morningLinesState } from "@/commons/daemon-state.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
+import { cronJobOfChat } from "@/modules/cron/session.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { MissionsPort } from "@/modules/missions/missions.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
+import type { Mission } from "@/modules/missions/types.ts";
 import { idsOf, personIdMatches } from "@/modules/people/match.ts";
 import { startMorningLines, type MorningFacts } from "@/modules/people/morning-line.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
@@ -46,6 +48,8 @@ export interface MorningSources {
   missions: Pick<MissionsPort, "open" | "endedBetween"> | undefined;
   approvals: () => Pick<ApprovalGate, "pending">;
   usage: Pick<UsagePort, "since" | "spenders">;
+  /** Whose a one-to-one is (`whoseOneToOne`): in the dashboard, in an app and on Discord its id is no account of theirs. */
+  whose: (gatewayId: string, chatId: string) => string | undefined;
   now?: () => number;
 }
 
@@ -53,39 +57,46 @@ export interface MorningSources {
 export function morningFacts(params: MorningSources): (person: Person, from: number, admin: boolean) => MorningFacts {
   const theirs = (person: Person) => {
     const accounts = accountsOf(person).filter((one) => one.platform !== "web").map((one) => one.account);
+    const ids = idsOf(person);
+    const chat = (gatewayId: string, chatId: string) => accounts.includes(chatId) || ids.includes(params.whose(gatewayId, chatId) ?? "");
+    const owns = (owner: string | null | undefined) => typeof owner === "string" && ids.includes(owner);
     return {
-      chat: (chatId: string) => accounts.includes(chatId),
-      sender: (senderId: string) => accounts.includes(senderId),
-      // Asked of them in an app's conversation, which is nobody's chat (`APP_GATEWAY_ID`).
-      app: ({ gateway, requestedBy }: ApprovalRequest) => isAppChat({ gatewayId: gateway }) && requestedBy !== undefined && idsOf(person).includes(requestedBy),
+      chat,
+      mission: (mission: Pick<Mission, "owner" | "startedBy" | "gatewayId" | "chatId">) => owns(mission.owner) || accounts.includes(mission.startedBy) || chat(mission.gatewayId, mission.chatId),
+      job: (job: Job) => owns(job.owner) || chat(job.target.gatewayId, job.target.chatId) || (job.turnedOnBy !== undefined && accounts.includes(job.turnedOnBy)),
     };
   };
 
   return (person: Person, from: number, admin: boolean): MorningFacts => {
     const mine = theirs(person);
     const now = (params.now ?? Date.now)();
-    const missionOf = (id: string) => params.missions?.open().find((mission) => mission.id === id);
+    /** Asked in a chat of theirs, or in the conversation of a mission or an automation that is theirs. */
+    const askedOfThem = (request: ApprovalRequest): boolean => {
+      const gatewayId = String(request.gateway);
+      const mission = gatewayId === MISSION_GATEWAY_ID ? params.missions?.open().find((one) => one.id === request.chatId) : undefined;
+      const job = params.cron.get(cronJobOfChat(request.chatId) ?? "");
+      return mine.chat(gatewayId, request.chatId) || (mission !== undefined && mine.mission(mission)) || (job !== null && mine.job(job));
+    };
     const failed = params.cron
       .recentRuns(500)
       .filter((run) => run.status === "error" && run.startedAt >= from)
       .filter((run) => {
         if (admin) return true;
         const job = params.cron.get(run.jobId);
-        return job !== null && (mine.chat(job.target.chatId) || (job.turnedOnBy !== undefined && mine.sender(job.turnedOnBy)));
+        return job !== null && mine.job(job);
       })
       .map((run) => ({ job: run.jobName, why: run.result ?? "failed" }));
     const approvals = params
       .approvals()
       .pending()
-      .filter((request) => admin || mine.chat(request.chatId) || mine.app(request) || (String(request.gateway) === MISSION_GATEWAY_ID && mine.sender(missionOf(request.chatId)?.startedBy ?? "")))
+      .filter((request) => admin || askedOfThem(request))
       .map((request) => ({ agent: request.agentId, what: request.tool }));
-    const missionIsMine = (mission: { startedBy: string; chatId: string }) => admin || mine.sender(mission.startedBy) || mine.chat(mission.chatId);
-    // A step of a job that waits for a person's yes is theirs as its failed run would be: by its chat, or who turned it on.
+    const missionIsMine = (mission: Mission) => admin || mine.mission(mission);
+    // A step of a job that waits for a person's yes is theirs as its failed run would be.
     const steps = params.cron.waitingRuns().flatMap(({ run, state }) => {
       const job = state.wait.kind === "approval" ? params.cron.get(run.jobId) : null;
       if (!job || state.wait.kind !== "approval") return [];
-      const theirOwn = admin || mine.chat(job.target.chatId) || (job.turnedOnBy !== undefined && mine.sender(job.turnedOnBy));
-      return theirOwn ? [{ goal: job.name, what: state.wait.ask }] : [];
+      return admin || mine.job(job) ? [{ goal: job.name, what: state.wait.ask }] : [];
     });
     const needsYou = [
       ...(params.missions?.open() ?? [])

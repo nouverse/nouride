@@ -20,6 +20,7 @@ import type { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { askThroughCli } from "@/modules/external-agents/helper-provider.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
+import { whoseOneToOne } from "@/modules/pipeline/known-rooms.ts";
 import { ConversationPinStore } from "@/modules/sessions/conversation-pins.store.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
@@ -146,6 +147,7 @@ export function startUpkeep(
     missions: input.missions,
     approvals: () => approvals,
     usage,
+    whose: (gatewayId, chatId) => whoseOneToOne(stores, gatewayId, chatId),
     pipeline: input.pipeline,
     state: stores.state,
     openOn: (gatewayId) => isOpenAgent(input.registry.get(config.gateways.find((gateway) => gateway.id === gatewayId)?.agent ?? "")),
