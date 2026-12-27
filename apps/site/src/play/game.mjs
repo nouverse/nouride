@@ -124,12 +124,15 @@ export async function openGame(root) {
     at.frame = requestAnimationFrame(tick);
   };
 
-  /** The whole stage into the window. Not where it was scrolled out of sight while it was fetched: whoever pressed Play is reading something else. */
+  /** The whole stage into the window, and out from under the page's header. */
   const bring = () => {
-    const { top, bottom } = stage.getBoundingClientRect();
-    const cut = (top < 0 || bottom > window.innerHeight) && top < window.innerHeight && bottom > 0;
-    at.coming = cut ? COMES : 0;
-    if (cut) stage.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    const { top, bottom, left, width, height } = stage.getBoundingClientRect();
+    const whole = top >= 0 && bottom <= window.innerHeight && root.contains(document.elementFromPoint(left + width / 2, top + 1));
+    at.coming = whole ? 0 : COMES;
+    if (whole) return;
+    // What the page leaves free for its header, over whatever it scrolls to. Where that is too little room, the foot of the stage counts: the road is there.
+    const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    stage.scrollIntoView({ block: height > window.innerHeight - header ? 'end' : 'center', behavior: still ? 'auto' : 'smooth' });
   };
 
   const start = () => {
@@ -143,9 +146,11 @@ export async function openGame(root) {
     // The canvas has no size to fit before it is shown.
     become('riding');
     scene.fit();
-    bring();
+    const { top, bottom } = stage.getBoundingClientRect();
+    // Not where it was scrolled out of sight while it was fetched: whoever pressed Play is reading something else.
+    if (top < window.innerHeight && bottom > 0) bring();
     go();
-    // It does not ride for nobody.
+    // Nor does it ride for nobody.
     if (document.hidden || !document.hasFocus()) pause();
   };
 
@@ -162,8 +167,8 @@ export async function openGame(root) {
   const resume = () => {
     sound.wake();
     at.breath = BREATH;
-    bring();
     go();
+    bring();
   };
   /** It rests when too little of it is in the window, once the page had its time to bring it there. */
   const look = () => {

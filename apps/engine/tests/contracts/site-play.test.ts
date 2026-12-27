@@ -399,6 +399,31 @@ describe("the game's pictures", () => {
     expect(beyond).toBeGreaterThan(20);
   });
 
+  test("its stage has room in every window, on each page, and is never too low for its card", () => {
+    const [game, own] = [read("src/components/play/Game.astro"), read("src/components/play/PlayPage.astro")];
+    /** What a stylesheet's length is in a window, in pixels. */
+    const px = (length: string, w: number, h: number): number => {
+      const inside = /^clamp\((.*)\)$/.exec(length)?.[1];
+      if (!inside) return length.split(/ (?=- )/).reduce((sum, term) => {
+        const [, less, number, unit] = /^(- )?([\d.]+)(rem|vw|svh)$/.exec(term)!;
+        return sum + (less ? -1 : 1) * Number(number) * (unit === "rem" ? 16 : unit === "vw" ? w / 100 : h / 100);
+      }, 0);
+      const [least = 0, wanted = 0, most = 0] = inside.split(/, (?![^(]*\))/).map((part) => px(part, w, h));
+      return Math.max(least, Math.min(wanted, most));
+    };
+    const [, wide, narrow] = /--well: ([^;]+);[\s\S]*--well: ([^;]+);/.exec(game)!;
+    const high = /--high: var\(--tall, ([^;]+)\);/.exec(game)![1]!;
+    const tall = [...own.matchAll(/--tall: ([^;]+);/g)].map((found) => found[1]!);
+    expect(tall).toHaveLength(3);
+    const windows = [[1920, 1080, 512], [1280, 800, 512], [1280, 600, 512], [1366, 560, 472], [844, 330, 242], [667, 300, 240], [390, 735, 360], [360, 560, 360], [320, 454, 360]] as const;
+    for (const [w, h, stands] of windows) {
+      const small = w < 768;
+      expect([w, h, px(high.replace("var(--well)", small ? narrow! : wide!), w, h)]).toEqual([w, h, stands]);
+      const alone = px(tall[!small ? 0 : h > w ? 2 : 1]!, w, h);
+      expect([w, h, alone >= 240, alone <= h]).toEqual([w, h, true, true]);
+    }
+  });
+
   test("on a narrow stage the start keeps over the ears of the cat that waits there", () => {
     const game = read("src/components/play/Game.astro");
     const frame = /const FRAME = \{ w: ([\d.]+), h: ([\d.]+), foot: ([\d.]+) \};/.exec(read("src/play/scene.mjs"))!.slice(1).map(Number);
@@ -566,6 +591,15 @@ describe("the game on its page", () => {
     document.addEventListener("nouride:play", ({ detail }) => told.push(detail.on));
     const here = { is: true };
     document.hasFocus = () => here.is;
+    const brought: Array<{ block: string; behavior: string }> = [];
+    /** Where the stage is, in a window 768 high; whether something of the page lies over its top, and what the page leaves free for that. */
+    const stands = (top: number, height: number, { width = 390, under = false, header = "auto" } = {}) => {
+      const stage = root.querySelector("[data-stage]")!;
+      Object.assign(stage, { getBoundingClientRect: () => ({ top, bottom: top + height, left: 0, width, height }), scrollIntoView: (how: (typeof brought)[number]) => void brought.push(how) });
+      Object.assign(document, { elementFromPoint: () => (under ? document.querySelector("a") : stage) });
+      globals.borrow({ getComputedStyle: () => ({ scrollPaddingTop: header }) });
+    };
+    stands(100, 360);
     globals.borrow({
       window, document, location: window.location, localStorage: window.localStorage, navigator: window.navigator,
       Node: window.Node, Element: window.Element, HTMLButtonElement: window.HTMLButtonElement, CustomEvent: window.CustomEvent,
@@ -593,7 +627,7 @@ describe("the game on its page", () => {
       };
     };
     return {
-      window, document, root, game, told, part, dice, here, press,
+      window, document, root, game, told, part, dice, here, press, stands, brought,
       state: () => root.dataset.state,
       score: () => Number(part("score").textContent),
       /** Lets some seconds go by, sixty frames in each. */
@@ -758,13 +792,11 @@ describe("the game on its page", () => {
     expect(at.state()).toBe("riding");
     at.press(at.document.querySelector("a")!).up();
     expect([at.state(), focused()]).toEqual(["paused", "stage"]);
-    // Cut by the window's edge it is brought in; scrolled out of sight while it was fetched, nobody is taken back to it.
-    const brought: number[] = [];
-    Object.assign(at.part("stage"), { scrollIntoView: () => void brought.push(1) });
-    for (const [top, times] of [[-60, 1], [500, 2], [-900, 2], [2000, 2], [100, 2]] as const) {
-      Object.assign(at.part("stage"), { getBoundingClientRect: () => ({ top, bottom: top + 400, width: 800, height: 400 }) });
+    // Cut by the window's edge it is brought in, and from under the page's header; scrolled out of sight while it was fetched, nobody is taken back to it.
+    for (const [top, times, under] of [[-60, 1], [500, 2], [-900, 2], [2000, 2], [100, 2], [30, 3, true]] as const) {
+      at.stands(top, 400, { under });
       at.game.start();
-      expect([top, brought.length]).toEqual([top, times]);
+      expect([top, at.brought.length]).toEqual([top, times]);
     }
     // Whoever only looks at another window finds the way on under the focus.
     at.window.dispatchEvent(new at.window.Event("blur"));
@@ -773,13 +805,12 @@ describe("the game on its page", () => {
 
   test("pressed where little of it is in the window, it is brought in and rides on; not for somebody who went elsewhere", async () => {
     const at = await page();
-    let brought = 0;
-    Object.assign(at.part("stage"), { scrollIntoView: () => void brought++, getBoundingClientRect: () => ({ top: 640, bottom: 1000, width: 390, height: 360 }) });
+    at.stands(640, 360);
     at.seen(1);
     at.game.start();
     // The first the browser says is from when the page had only begun to move.
     at.seen(0.36);
-    expect([at.state(), at.told.at(-1), brought]).toEqual(["riding", true, 1]);
+    expect([at.state(), at.told.at(-1), at.brought.length]).toEqual(["riding", true, 1]);
     at.wait(0.3);
     at.seen(0.41, 1);
     at.wait(1);
@@ -789,14 +820,23 @@ describe("the game on its page", () => {
     // The way on brings it in as Play does. The page went elsewhere, and it is not brought twice.
     at.part("resume").click();
     at.wait(0.5);
-    expect([at.state(), brought]).toEqual(["riding", 2]);
+    expect([at.state(), at.brought.length]).toEqual(["riding", 2]);
     at.wait(0.6);
-    expect([at.state(), at.told.at(-1), brought]).toEqual(["paused", false, 2]);
+    expect([at.state(), at.told.at(-1), at.brought.length]).toEqual(["paused", false, 2]);
     // Stopped by hand on the way there, it is out of the window as soon as it is.
     at.part("resume").click();
     at.key("Escape");
     at.seen(0);
     expect([at.state(), at.told.at(-1)]).toEqual(["paused", false]);
+  });
+
+  test("it is brought to the middle, and with its foot in the window where a header leaves too little room", async () => {
+    const at = await page();
+    for (const [height, header, block] of [[400, "88px", "center"], [680, "88px", "center"], [700, "88px", "end"], [700, "auto", "center"]] as const) {
+      at.stands(-60, height, { header });
+      at.game.start();
+      expect([height, header, at.brought.at(-1)]).toEqual([height, header, { block, behavior: "smooth" }]);
+    }
   });
 
   test("of all the browser says at once, the last is how it stands", async () => {

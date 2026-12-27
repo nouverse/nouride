@@ -136,7 +136,9 @@ const files = { ride: ride.src, air: air.src, tumble: tumble.src, things: things
     position: relative;
     isolation: isolate;
     overflow: clip;
-    --high: var(--tall, clamp(21rem, 40vw, 32rem));
+    --well: clamp(21rem, 40vw, 32rem);
+    /* As the page says, or as high as it looks well, and no higher than the window has room for under a header: on a phone held sideways too. */
+    --high: var(--tall, clamp(15rem, 100svh - 5.5rem, var(--well)));
     width: 100%;
     /* No wider for its height than the poster is drawn: 1200 of the road's units, of which the height is 350. */
     max-width: min(77.5rem, var(--high) * 1200 / 350);
@@ -443,7 +445,7 @@ const files = { ride: ride.src, air: air.src, tumble: tumble.src, things: things
   /* A small stage: the card at the top, so that what happened under it is still to be seen. */
   @media (max-width: 47.99rem) {
     .game {
-      --high: var(--tall, 22.5rem);
+      --well: 22.5rem;
     }
     .at-end {
       align-content: start;
