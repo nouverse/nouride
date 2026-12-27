@@ -633,7 +633,7 @@ export class SqliteApprovalGate implements ApprovalGate {
       if (answered && call) this.unclaimed.keep(call, toRequest(answered), outcome);
       if (answered && this.options.onLateAnswer) {
         try {
-          this.options.onLateAnswer(toRequest(answered), decision, by);
+          this.options.onLateAnswer(toRequest(answered), decision, name ?? by);
         } catch (err) {
           // Never fails the answer: the row is already correct, and a wake-up that throws must not
           // make `/approve` report a failure for something that worked.
