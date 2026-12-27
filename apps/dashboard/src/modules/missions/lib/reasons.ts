@@ -25,6 +25,7 @@ const GIVEN_ENDED: Record<string, string> = { failed: "failed", stopped: "was st
 const REASONS: readonly [starts: RegExp, kind: ReasonKind, said: (...found: string[]) => string][] = [
   [/^(.+?) answered your question: (.*)/, "person", (by, words) => `${by} answered its question: ${answerOf(words!)}`],
   [/^(.+?) said to go on( after a pause \(.*? paused it\))?( and left you a note)?/, "person", (by, pause, note) => `${by} said to go on${pause ? " after a pause" : ""}${note ? ", with a note" : ""}`],
+  [/^(.+?) raised your limits/, "person", (by) => `${by} raised its limits`],
   [/^(.+?) sent its result back/, "person", (by) => `${by} sent its result back`],
   [/^(.+?) opened this mission again/, "person", (by) => `${by} opened it again, with a note`],
   [/^(.+?) (agreed|refused) to replace a check/, "person", (by, word) => `${by} ${word} to replace a check`],

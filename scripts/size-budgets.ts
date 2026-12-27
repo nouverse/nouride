@@ -76,8 +76,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the turn record, its question, causes, files, a sent file's artifact page, the clause leaving a delegate's turns out of a chat, queries, a chat's last agent, last answer, asks handed on, marks",
   },
   "apps/engine/src/modules/missions/missions.ts": {
-    lines: 621,
-    why: "the missions' one service (start, dispatcher, who it follows, a turn's shape, tier, pictures, its end and wait, the word owed, a yes asked once, its model, ask, stop, pause, retry, slots, jobs, files)",
+    lines: 625,
+    why: "the missions' one service (start, dispatcher, who it follows, a turn's shape, tier, pictures, end and wait, word owed, a yes asked once, model, limits, ask, stop, pause, retry, slots, jobs, files)",
   },
   "packages/gateways/src/channels/telegram/gateway.ts": {
     lines: 418,

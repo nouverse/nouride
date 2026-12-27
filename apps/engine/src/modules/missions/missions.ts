@@ -10,6 +10,7 @@
 
 import { createLogger, newId, type Attachment, type MessageEnvelope } from "@nouride/shared";
 import { changeInputs, type KeptInput } from "./inputs.ts";
+import { changeLimits, type LimitsChanged, type LimitsRefused } from "./change-limits.ts";
 import type { MissionFile, MissionWaitKind } from "@nouride/wire";
 import { describeToolCall } from "@/commons/activity.ts";
 import { cutLine, worstCut, type CutCall } from "@/modules/turns/cut-calls.ts";
@@ -629,6 +630,11 @@ export class Missions implements TurnShaper {
   /** Its brief as written, and where — what the dashboard shows: its own `BRIEF.md`, else one its goal names (0.8.11). */
   brief(mission: Mission): { path: string; text: string } | null {
     return briefOf(this.deps, mission);
+  }
+
+  /** Its hours, turns or tokens changed while it is under way, by a person on its page (`change-limits.ts`). */
+  changeLimits(id: string, asked: Readonly<Record<string, unknown>>, by: string): LimitsChanged | LimitsRefused {
+    return changeLimits(this, this.deps, id, asked, by);
   }
 
   /** Files given to a draft, or one taken away (`inputs.ts`). */

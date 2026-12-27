@@ -253,6 +253,16 @@ export function limitsHeld(mission: Pick<MissionView, "limits" | "shown">): { mo
   return [{ most: hoursLimit(hours), of: "of work" }, ...(mission.shown.turns ? [{ most: String(turns), of: "turns" }] : []), { most: tokens(spent), of: "tokens" }]; // plain-words-ok: tokens, the unit a model's use is billed in
 }
 
+/** What it has spent of each, which a limit changed under way has to be above: a coding CLI's tokens where it says them. */
+export function spentSaid({ workedMs, turnsUsed, tokensUsed, shown }: Pick<MissionView, "workedMs" | "turnsUsed" | "tokensUsed" | "shown">): string {
+  const running = shown.running ?? 0;
+  return [
+    `${hoursWorked(workedMs)} of work`,
+    ...(shown.turns ? [`${turnsUsed} turn${turnsUsed === 1 ? "" : "s"}`] : []),
+    ...(shown.tokens === "unknown" && running === 0 ? [] : [`${tokens(tokensUsed + running)} tokens`]), // plain-words-ok: tokens, the unit a model's use is billed in
+  ].join(" · ");
+}
+
 /** The steps settled of its checklist, a skipped one among them: nothing is left to do of it. */
 function settledOf(plan: { steps: { state: string }[] } | null): { settled: number; total: number } {
   return { settled: plan?.steps.filter((step) => step.state === "done" || step.state === "skipped").length ?? 0, total: plan?.steps.length ?? 0 };

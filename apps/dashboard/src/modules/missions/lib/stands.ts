@@ -26,6 +26,8 @@ export function waitSaid(mission: MissionView, plan: Pick<NotesPlan, "steps"> | 
       said: `Its work is kept, the clock is stopped. Resume goes on from ${step === null ? "where it was" : `step\u00a0${step}`}.`,
     };
   }
+  // Its page has the way to a number of one's own, which its card on the board has not.
+  if (mission.waitKind === "limit") return { label: "Needs you", said: `${needsYouSaid(mission, now)} Change limits gives it a number of your own.` };
   return { label: mission.waitKind === "retry" ? "Held up" : "Needs you", said: needsYouSaid(mission, now) };
 }
 

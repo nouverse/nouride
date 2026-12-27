@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { MissionDetail, MissionEdit, MissionInputs, MissionSettings, MissionSettingsPatch, MissionStart, MissionVerb, MissionView, MissionWorksOn } from "@nouride/wire";
+import type { MissionDetail, MissionEdit, MissionInputs, MissionLimitsAnswer, MissionLimitsChange, MissionSettings, MissionSettingsPatch, MissionStart, MissionVerb, MissionView, MissionWorksOn } from "@nouride/wire";
 
 /** What a person says to a mission: their words, the question they answer, and what goes with them. */
 export interface MissionWords {
@@ -65,6 +65,9 @@ export const missionsApi = {
 
   /** The model and the effort it works on, picked by a person: each a value, or null for what it takes by itself. A 409 once it has ended. */
   chooseForMission: (id: string, choice: { model?: string | null; effort?: string | null }) => post<{ worksOn?: MissionWorksOn; note: string; plain: string }>(`${control}/missions/${encodeURIComponent(id)}/model`, choice),
+
+  /** Its own limits, changed while it is under way: the ones sent. Refused in the page's words, with what the field can hold from there. */
+  changeMissionLimits: (id: string, change: MissionLimitsChange) => post<MissionLimitsAnswer>(`${control}/missions/${encodeURIComponent(id)}/limits`, change),
 
   /**
    * The mission as it is after, and where words to it went: in the chat's (`said`) and in the page's (`plain`). A 409 says

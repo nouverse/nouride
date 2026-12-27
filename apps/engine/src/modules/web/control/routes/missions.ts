@@ -12,9 +12,11 @@
  *   POST /missions/:id/tell             { text } — words for it while it works, answered with where they went (0.8.10)
  *                                       tell, answer and continue take files too, as a form or by `paths` (`mission-sent.ts`)
  *   POST /missions/:id/model            { model } — the model it works on, picked by a person (`mission-model.ts`)
+ *   POST /missions/:id/limits           { hours?, turns?, tokens? } — its own limits while it is under way (`mission-limits.ts`)
  *   DELETE /missions/:id[?force=1]      an ended mission gone: its record, its conversation, its own folder (0.8.13)
  *
- * Limits are not set here: they are `[missions]`, a person's to set, and an agent's to ask a person for by their key.
+ * The limits every mission starts with are not set here: they are `[missions]`, a person's to set, and an agent's to ask
+ * a person for by their key.
  */
 
 import type { MissionDetail, MissionVerb, MissionView } from "@nouride/wire";
@@ -42,6 +44,7 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { actorOf, mayNotAct, thingOfMission, thingsFor, type Things } from "../whose.ts";
 import { inputsShown, registerMissionInputRoutes } from "./mission-inputs.ts";
 import { openSaid, saidOf, settledOf } from "./mission-said.ts";
+import { registerMissionLimitsRoute } from "./mission-limits.ts";
 import { listedFirst, registerMissionModelRoute } from "./mission-model.ts";
 import { registerMissionFileRoute } from "./mission-files.ts";
 
@@ -215,7 +218,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
   /** What a route answers for a mission that is not there: also for one that is another person's (`whose.ts`). */
   const missing = { error: "no such mission", plain: "This mission is not there any more. Reload the list." };
   // Each before `/missions/:id/:verb` below, which would take their last part for a verb it does not know.
-  for (const register of [registerMissionFileRoute, registerMissionModelRoute, registerMissionInputRoutes]) register(control, deps);
+  for (const register of [registerMissionFileRoute, registerMissionModelRoute, registerMissionLimitsRoute, registerMissionInputRoutes]) register(control, deps);
   control.get("/missions", (c) => {
     const missions: Missions | undefined = deps.missions;
     if (!missions) return c.json(unavailable, 501);

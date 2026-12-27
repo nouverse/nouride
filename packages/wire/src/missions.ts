@@ -316,6 +316,17 @@ export interface MissionEdit {
   brief?: string;
 }
 
+/** The limits of a mission under way, changed on its page: the ones sent change, the others stay. */
+export type MissionLimitsChange = NonNullable<MissionEdit["limits"]>;
+
+/** A mission's limits as a change left them. `goesOn`: it waited at one, and works again. */
+export interface MissionLimitsAnswer {
+  limits: MissionView["limits"];
+  goesOn: boolean;
+  note: string;
+  plain: string;
+}
+
 /** The reviewer at work on a mission: minutes a pass, where "Running its checks" alone read as stuck. */
 export interface Reviewing {
   pass: number;

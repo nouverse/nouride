@@ -32,6 +32,7 @@ import { openFloatingChat } from "@/commons/lib/floating-chat";
 import { missionName } from "@/commons/lib/mission-name";
 import { isDraft } from "@/commons/lib/mission-waits";
 import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
+import { ChangeLimits } from "./components/ChangeLimits";
 import { Checklist } from "./components/Checklist";
 import { DraftParts } from "./components/DraftParts";
 import { FollowUp, reads } from "./components/FollowUp";
@@ -193,6 +194,7 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
                 <>
                   <WaitStrip mission={mission} waits={waits} agent={agent} onLook={() => lead(waits.question ? "question" : "yes")} />
                   <Meters meters={meters(mission, plan, detail.steps)} />
+                  {writable && !over && <ChangeLimits mission={mission} />}
                   {mission.seen === "working" && <NowLine mission={mission} live={live?.status === "running" ? live : undefined} jobs={conversation.jobs} {...(detail.reviewing ? { reviewing: detail.reviewing } : {})} />}
                   {mission.seen === "needs_you" && waits.n === 0 && !readsOnly(mission) && <OtherWait mission={mission} plan={plan} />}
                   {mission.seen === "ended" && mission.reason && (

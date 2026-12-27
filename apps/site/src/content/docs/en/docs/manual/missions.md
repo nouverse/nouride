@@ -469,6 +469,13 @@ them in a draft's form: **Hours**, **Turns** and **Tokens**, in millions. A piec
 an automation's mission step, start with nobody there to say yes, so they keep the settings. A mission an automation
 leaves as a draft takes the settings too, and you change them in its form before you start it.
 
+**The limits of a mission under way** (0.8.73) are changed on its page: **Change limits**, under its meters, while it is
+queued, running, paused or waiting. The new number holds from the next check of its limits, and the turn at work is not
+cut off. A number at or under what the mission has already used is refused, with the least it can be. A mission that
+waits at a limit goes on by itself once it is under all of them, so there is nothing to press after that; **Continue**
+still adds what the setting gives. A mission done by a coding CLI has no **Turns** there, since no turn limit holds it.
+Only you can do this, or an admin: an agent cannot change the limits of a mission that has started, its own included.
+
 **One agent's own number of missions at once** is on its Settings page, **Missions at once**, or `[missions] per_agent`
 in its own `config.toml`: three for an agent that does long work, one for the rest. It is any whole number from 1 up
 (at most 4 before 0.8.73). You can also ask the orchestrator for it in a chat (0.8.73): it
