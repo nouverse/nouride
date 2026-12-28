@@ -10,7 +10,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { McpServerView } from "@nouride/wire";
 import { DetailLoading } from "@/commons/components/ui/Skeleton";
 import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { useToast } from "@/commons/components/ui/toast";
@@ -22,6 +21,7 @@ import { isAdmin, useMe } from "@/commons/lib/session";
 import { ConnectionRow } from "./components/ConnectionRow";
 import { AdminsOnly } from "./components/Parts";
 import { CONNECTED_APPS, useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
+import type { Connections as Connected } from "./lib/connections";
 import { forgetKey, keepKey } from "./lib/keys";
 
 const connect = (
@@ -58,7 +58,7 @@ function LetThemIn({ on }: { on: boolean }) {
   );
 }
 
-function Connections({ server }: { server: McpServerView }) {
+function Connections({ server }: { server: Connected }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -100,7 +100,7 @@ function Connections({ server }: { server: McpServerView }) {
           busy={again.isPending || disconnect.isPending}
           error={again.variables === token.id && again.error ? again.error : disconnect.variables === token.id ? disconnect.error : null}
           onToggle={() => setOpen(open === token.id ? null : token.id)}
-          onAgain={() => act(again, token.id)}
+          onAgain={() => (server.older ? void navigate({ to: "/connected-apps/$id", params: { id: token.id } }) : act(again, token.id))}
           onDisconnect={() => act(disconnect, token.id)}
         />
       ))}

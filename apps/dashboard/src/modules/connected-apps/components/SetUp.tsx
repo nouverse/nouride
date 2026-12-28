@@ -6,7 +6,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import type { McpTokenView } from "@nouride/wire";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
@@ -16,11 +15,12 @@ import { cn } from "@/commons/lib/utils";
 import { CONNECTED_APPS } from "../hooks/use-connected-apps";
 import { firstQuestion, hasEnded, toTell } from "../lib/access";
 import { asTitle, calledIn, type ConnectedApp, type Piece } from "../lib/apps";
+import type { Connection } from "../lib/connections";
 import { keepKey, keyOf, masked } from "../lib/keys";
 import { LetAppsIn } from "./LetAppsIn";
 
 /** Nothing has called with the key it was given last. */
-export const isWaiting = (token: McpTokenView): boolean => token.lastUsedAt === null || token.renewing;
+export const isWaiting = (token: Connection): boolean => token.lastUsedAt === null || token.renewing;
 
 /** Its number beside its title, and what is to be done under the title; under both on a phone. */
 function Step({ number, done, title, children }: { number: number; done: boolean; title: ReactNode; children: ReactNode }) {
@@ -87,7 +87,7 @@ function Pieces({ pieces, value, shown, onCopied }: { pieces: Piece[]; value: st
 const WHOLE = "all";
 
 /** What connects it, with its key in it; or a way to a new key, once the page has forgotten the one it made. */
-function ConnectIt({ token, app, on }: { token: McpTokenView; app: ConnectedApp; on: boolean }) {
+function ConnectIt({ token, app, on }: { token: Connection; app: ConnectedApp; on: boolean }) {
   const queryClient = useQueryClient();
   const [key, setKey] = useState(() => keyOf(token.id));
   const [copied, setCopied] = useState<ReadonlySet<string>>(new Set());
@@ -150,7 +150,7 @@ function siteFor(app: ConnectedApp, outside: string | null): string | null {
 }
 
 /** What connects an app that signs in by itself: the address, and an admin's yes when it brings them here. */
-function PointItHere({ token, app, on, outside }: { token: McpTokenView; app: ConnectedApp; on: boolean; outside: string | null }) {
+function PointItHere({ token, app, on, outside }: { token: Connection; app: ConnectedApp; on: boolean; outside: string | null }) {
   const [copied, setCopied] = useState(false);
   const waiting = isWaiting(token);
   const name = calledIn(token);
@@ -179,7 +179,7 @@ function PointItHere({ token, app, on, outside }: { token: McpTokenView; app: Co
 }
 
 /** Its first call, waited for: what lets it in, where all apps are paused, or what to ask it. */
-function FirstCall({ number, token, on }: { number: number; token: McpTokenView; on: boolean }) {
+function FirstCall({ number, token, on }: { number: number; token: Connection; on: boolean }) {
   const { pickOf } = useAgentPicks();
   const name = calledIn(token);
   if (!on) {
@@ -210,7 +210,7 @@ function FirstCall({ number, token, on }: { number: number; token: McpTokenView;
   );
 }
 
-export function SetUp({ token, app, on, outside }: { token: McpTokenView; app: ConnectedApp; on: boolean; /** This install's site as the internet reaches it. */ outside: string | null }) {
+export function SetUp({ token, app, on, outside }: { token: Connection; app: ConnectedApp; on: boolean; /** This install's site as the internet reaches it. */ outside: string | null }) {
   const [told, setTold] = useState(false);
   const lines = toTell(token.scopes);
   return (

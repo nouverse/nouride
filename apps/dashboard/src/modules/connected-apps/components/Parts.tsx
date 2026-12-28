@@ -1,4 +1,4 @@
-/** What the pages of connected apps share: the three steps, an app's two letters, and whose pages they are. */
+/** What the pages of connected apps share: the three steps, an app's two letters, and what stands in a page's place. */
 
 import type { ReactNode } from "react";
 import { EmptyState } from "@/commons/components/ui/ui";
@@ -40,6 +40,9 @@ export function Mark({ children, className, faded = false }: { children: string;
 
 /** For whoever is signed in and is no admin, in place of each of these pages. */
 export const AdminsOnly = () => <EmptyState pose="security" title="Admins only" description="A connected app reaches what is kept about a person, so only an admin can let one in." />;
+
+/** In place of a step, on a daemon from before these pages: it takes none of what they send, and is on its way out. */
+export const AfterRestart = () => <EmptyState pose="update" title="Nouride is finishing an update" description="It restarts by itself once nothing is running. You can connect an app, or change one, after that." />;
 
 /** The foot of a step: its one button at the right, the page's whole width on a phone. */
 export const Foot = ({ children }: { children: ReactNode }) => <div className="flex justify-end pt-1 by-finger:*:min-h-11 max-sm:*:w-full">{children}</div>;

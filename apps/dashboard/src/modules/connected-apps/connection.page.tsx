@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import type { McpTokenView } from "@nouride/wire";
 import { DetailLoading } from "@/commons/components/ui/Skeleton";
 import { useToast } from "@/commons/components/ui/toast";
 import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
@@ -12,11 +11,12 @@ import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { api } from "@/commons/lib/api";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { AccessForm, fitting, isWhole, type AccessChoice } from "./components/AccessForm";
-import { AdminsOnly, Foot, Steps } from "./components/Parts";
+import { AdminsOnly, AfterRestart, Foot, Steps } from "./components/Parts";
 import { isWaiting, SetUp } from "./components/SetUp";
 import { CONNECTED_APPS, useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
 import { endOf, type Here } from "./lib/access";
 import { appOf, asTitle, calledIn } from "./lib/apps";
+import type { Connection as Connected } from "./lib/connections";
 import { forgetKey } from "./lib/keys";
 
 /** `setup`: its set-up. `access`: a step back from it. Neither: its access, opened from the list. */
@@ -26,7 +26,7 @@ export const isConnectionStep = (value: unknown): value is ConnectionStep => val
 const FOLLOW_MS = 2_000;
 
 /** The parts of `choice` that are not as the connection has them. */
-function changed(token: McpTokenView, { person, agents, scopes, days }: AccessChoice): Parameters<typeof api.changeMcpToken>[1] {
+function changed(token: Connected, { person, agents, scopes, days }: AccessChoice): Parameters<typeof api.changeMcpToken>[1] {
   const same = (one: readonly string[], other: readonly string[]) => one.length === other.length && one.every((item) => other.includes(item));
   return {
     ...(person === token.person ? {} : { person }),
@@ -36,7 +36,7 @@ function changed(token: McpTokenView, { person, agents, scopes, days }: AccessCh
   };
 }
 
-function ChangeAccess({ token, here, between }: { token: McpTokenView; here: Here; /** A step of setting it up, not a change of its own. */ between: boolean }) {
+function ChangeAccess({ token, here, between }: { token: Connected; here: Here; /** A step of setting it up, not a change of its own. */ between: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -71,7 +71,7 @@ function ChangeAccess({ token, here, between }: { token: McpTokenView; here: Her
   );
 }
 
-function SetItUp({ token, on, outside }: { token: McpTokenView; on: boolean; outside: string | null }) {
+function SetItUp({ token, on, outside }: { token: Connected; on: boolean; outside: string | null }) {
   const navigate = useNavigate();
   const toast = useToast();
   const name = calledIn(token);
@@ -126,6 +126,7 @@ function Connection({ id, step }: { id: string; step: ConnectionStep | undefined
       />
     );
   }
+  if (server.data.older) return <AfterRestart />;
   return step === "setup" ? <SetItUp token={token} on={server.data.enabled} outside={server.data.outside} /> : <ChangeAccess key={token.id} token={token} here={server.data} between={step === "access"} />;
 }
 

@@ -11,7 +11,7 @@ import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { api } from "@/commons/lib/api";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { AccessForm, isWhole, type AccessChoice } from "./components/AccessForm";
-import { AdminsOnly, Foot, Mark, Steps } from "./components/Parts";
+import { AdminsOnly, AfterRestart, Foot, Mark, Steps } from "./components/Parts";
 import { CONNECTED_APPS, useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
 import { NEW_LASTS } from "./lib/access";
 import { APPS, appOf, type ConnectedApp } from "./lib/apps";
@@ -69,6 +69,7 @@ function NewAccess({ app }: { app: ConnectedApp }) {
   });
   if (loading || picking || server.isPending) return <DetailLoading cards={2} />;
   if (!server.data) return <ErrorNote error={server.error} />;
+  if (server.data.older) return <AfterRestart />;
   return (
     <>
       <WayBack to="/connected-apps/new">Another app</WayBack>

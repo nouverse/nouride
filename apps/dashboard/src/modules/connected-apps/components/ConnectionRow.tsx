@@ -6,17 +6,17 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
-import type { McpTokenView } from "@nouride/wire";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { ago } from "@/commons/lib/format";
 import { listed } from "@/commons/lib/listed";
 import { cn } from "@/commons/lib/utils";
 import { endOf, granted, hasEnded, lasts, mayDo, onlyReads, type Here } from "../lib/access";
 import { markOf } from "../lib/apps";
+import type { Connection } from "../lib/connections";
 import { Mark } from "./Parts";
 
 /** What the row says of its use, and whether it is in use at all. */
-function usedWords(token: McpTokenView): { said: string; live: boolean } {
+function usedWords(token: Connection): { said: string; live: boolean } {
   if (hasEnded(token)) return { said: endOf(token), live: false };
   return token.lastUsedAt === null ? { said: "Not used yet", live: false } : { said: `Used ${ago(token.lastUsedAt)}`, live: true };
 }
@@ -34,7 +34,7 @@ export function ConnectionRow({
   onAgain,
   onDisconnect,
 }: {
-  token: McpTokenView;
+  token: Connection;
   /** Who it acts for and the agents it is with, by name. */
   person: string;
   agents: string[];

@@ -3,11 +3,12 @@
 import { useQuery } from "@tanstack/react-query";
 import type { PersonRecord } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
+import { wholeOf } from "../lib/connections";
 
 export const CONNECTED_APPS = ["mcp-server"];
 
 /** `every`: how often to look again, in milliseconds, while something is waited for. */
-export const useConnectedApps = (every: number | false = false) => useQuery({ queryKey: CONNECTED_APPS, queryFn: api.mcpServer, refetchInterval: every });
+export const useConnectedApps = (every: number | false = false) => useQuery({ queryKey: CONNECTED_APPS, queryFn: api.mcpServer, select: wholeOf, refetchInterval: every });
 
 interface ActsFor {
   /** The people an app can act for, the reader first: each has an account of theirs, which is who an agent is told it speaks for. */

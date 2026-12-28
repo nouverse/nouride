@@ -4,7 +4,7 @@
  */
 
 import type { ReactNode } from "react";
-import type { McpTokenView } from "@nouride/wire";
+import type { Connection } from "./connections";
 
 /** One thing to paste, where an app takes several apart. */
 export interface Piece {
@@ -152,12 +152,12 @@ export const appOf = (id: string | null | undefined): ConnectedApp => APPS.find(
 export const appFrom = (site: string | null): ConnectedApp | null => APPS.find((app) => site !== null && app.signsInFrom?.includes(site)) ?? null;
 
 /** A connection as its page calls it. One that has not said its name yet is "the app". */
-export const calledIn = (token: Pick<McpTokenView, "name">): string => token.name ?? "the app";
+export const calledIn = (token: Pick<Connection, "name">): string => token.name ?? "the app";
 /** The same where a sentence starts with it. */
 export const asTitle = (name: string): string => `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 
 /** Two letters for a connection: its app's, or its own name's. */
-export function markOf(token: Pick<McpTokenView, "app" | "name">): string {
+export function markOf(token: Pick<Connection, "app" | "name">): string {
   const app = appOf(token.app);
   if (app !== OTHER || !token.name) return app.mark;
   const [first = "", second] = token.name.split(/[\s._-]+/).filter(Boolean);

@@ -10,7 +10,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check, TriangleAlert } from "lucide-react";
-import type { McpServerView, McpSignInAsked, McpTokenView } from "@nouride/wire";
+import type { McpSignInAsked } from "@nouride/wire";
 import { Mascot } from "@/commons/components/brand/Mascot";
 import { HomeAppLeave } from "@/commons/components/layout/HomeAppLeave";
 import { DetailLoading } from "@/commons/components/ui/Skeleton";
@@ -27,6 +27,7 @@ import { isWaiting } from "./components/SetUp";
 import { useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
 import { allowed, LASTS, NEW_LASTS, onlyReads, type Here } from "./lib/access";
 import { appFrom, type ConnectedApp } from "./lib/apps";
+import type { Connection, Connections } from "./lib/connections";
 
 const quiet = "btn btn-outline border-base-content/30";
 const toNouride = (
@@ -38,7 +39,7 @@ const toNouride = (
 /** What an app is let in with until the reader says otherwise, and the connection made for it beforehand. */
 interface Start {
   /** What it had when it was let in before, or what was picked for it on Connected apps; null for one nothing is known of. */
-  from: McpTokenView | null;
+  from: Connection | null;
   again: boolean;
   ready?: string;
 }
@@ -48,7 +49,7 @@ interface Start {
  * cannot say yes here themselves. The daemon finds that one by the app and the person. One that is new starts from what
  * was made for it on Connected apps and still waits, which only an app known by its site can be told to be.
  */
-function startOf({ before }: McpSignInAsked, { tokens, admins }: McpServerView, known: ConnectedApp | null, mine: string | undefined): Start {
+function startOf({ before }: McpSignInAsked, { tokens, admins }: Connections, known: ConnectedApp | null, mine: string | undefined): Start {
   const was = before.flatMap((id) => tokens.filter((one) => one.id === id));
   const own = was.find((one) => one.person === mine) ?? was.find((one) => !admins.includes(one.person));
   if (own) return { from: own, again: true };
@@ -112,7 +113,7 @@ function Gives({ choice, here, person, agents, onChange }: { choice: AccessChoic
 interface AskedProps {
   id: string;
   asked: McpSignInAsked;
-  server: McpServerView;
+  server: Connections;
 }
 
 function Answer({ id, asked, server }: AskedProps) {

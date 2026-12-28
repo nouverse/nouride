@@ -17,19 +17,20 @@ export interface McpTokenView {
   scopes: McpScope[];
   /** The client it was made for — `claude_code`, `zed`. */
   label: string;
-  /** Which app's card it was connected from; null for one made on the command line. */
-  app: string | null;
-  /** What it is listed as; null until the app's first call says what it is called. */
-  name: string | null;
   createdAt: number;
   lastUsedAt: number | null;
-  /** When it stops working, and how many days it was given: both null for one that never does. */
-  expiresAt: number | null;
-  lastsDays: number | null;
+  /** When it stops working; null for one that never does. This and what follows are absent from an older daemon. */
+  expiresAt?: number | null;
+  /** How many days it was given; null for one that never ends. */
+  lastsDays?: number | null;
+  /** Which app's card it was connected from; null for one made on the command line. */
+  app?: string | null;
+  /** What it is listed as; null until the app's first call says what it is called. */
+  name?: string | null;
   /** It is being set up again: given a new key that no call has carried yet, or not signed in to anew. What its app holds works until then. */
-  renewing: boolean;
+  renewing?: boolean;
   /** Its app signs in by itself, and an admin says yes to it in the browser: there is no key to put in it. */
-  signsIn: boolean;
+  signsIn?: boolean;
 }
 
 /** All that is connected, and what is said here of the people an app can act for: each of them by their key. */
@@ -37,13 +38,14 @@ export interface McpServerView {
   /** Whether any app is let in now. */
   enabled: boolean;
   tokens: McpTokenView[];
-  admins: string[];
+  /** This and what follows are absent from a daemon older than the page: it takes none of what that page sends to connect one. */
+  admins?: string[];
   /** What an app may do only while it acts for one of `admins`. */
-  adminScopes: McpScope[];
+  adminScopes?: McpScope[];
   /** Who may only look here, whose app then only reads. */
-  onlyLook: string[];
+  onlyLook?: string[];
   /** This install's site for an app that comes in from the internet, where it has one. */
-  outside: string | null;
+  outside?: string | null;
 }
 
 /** An app that signs in by itself, asking to be let in: nobody but itself says that this is its name. */

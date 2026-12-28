@@ -33,8 +33,9 @@ interface Asked {
  * `asks`: what apps that sign in by themselves ask, by the id a browser is sent to the page with.
  */
 export function daemonOf(lent: Borrowed, tokens: McpTokenView[] = [], enabled = true) {
-  const view: McpServerView = { tokens, enabled, admins: ["mira"], adminScopes: ["admin", "secrets"], onlyLook: [], outside: null };
-  const now = { ...view, asks: {} as Record<string, McpSignInAsked>, refuse: null as string | null, asked: [] as Asked[], reads: 0, keys: 0 };
+  const view: Required<McpServerView> = { tokens, enabled, admins: ["mira"], adminScopes: ["admin", "secrets"], onlyLook: [], outside: null };
+  // `older`: it answers as a daemon from before these pages does.
+  const now = { ...view, older: false, asks: {} as Record<string, McpSignInAsked>, refuse: null as string | null, asked: [] as Asked[], reads: 0, keys: 0 };
   const other = globalThis.fetch;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const made = (token: McpTokenView) => json({ token, value: token.signsIn ? null : `nmcp_EXAMPLE-${(now.keys += 1)}-not-a-real-key`, enabled: now.enabled }, 201);
@@ -53,6 +54,7 @@ export function daemonOf(lent: Borrowed, tokens: McpTokenView[] = [], enabled = 
       if (method === "GET") {
         now.reads += 1;
         if (waits) return now.asks[waits] ? json(now.asks[waits]) : over();
+        if (now.older) return json({ enabled: now.enabled, tokens: now.tokens.map(({ app: _, name: _n, lastsDays: _l, renewing: _r, signsIn: _s, ...kept }) => kept) });
         return json({ enabled: now.enabled, tokens: now.tokens, admins: now.admins, adminScopes: now.adminScopes, onlyLook: now.onlyLook, outside: now.outside } satisfies McpServerView);
       }
       now.asked.push({ method, path, ...(body ? { body } : {}) });

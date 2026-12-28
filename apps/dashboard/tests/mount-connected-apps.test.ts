@@ -613,3 +613,50 @@ describe("one that is connected", () => {
     });
   });
 });
+
+describe("from an update until the daemon is started anew", () => {
+  const LATER = "Nouride is finishing an updateIt restarts by itself once nothing is running. You can connect an app, or change one, after that.";
+  const before = (enabled = true) => {
+    const it = daemon([connection("a", { label: "claude_code", scopes: ["memory", "personas"] }), connection("b", { label: "zed", scopes: ["memory:write"], expiresAt: null })], enabled);
+    it.now.older = true;
+    return it;
+  };
+
+  test("the keys of before are listed by the name they were made under, paused and taken back", async () => {
+    const it = before();
+    await at("/connected-apps", async (host) => {
+      await open(host, "claude_code");
+      expect(said(row(host, "claude_code"))).toMatch(/^CCclaude_codeFor Mira, with NovaUsed 5 min agoMay doRead memoryAccess lastsUntil \w{3} \d+/);
+      await open(host, "zed");
+      expect(said(row(host, "zed"))).toContain("May doSave conversationsAccess lastsUntil you disconnect it");
+      press(host, "Disconnect");
+      await says(host, "Disconnect zed?");
+      press(host, "Disconnect");
+      await eventually(() => rows(host).length === 1, 3_000, "one left");
+      box(host, "Let connected apps in").click();
+      await says(host, "All apps are paused.");
+      expect(it.now.asked).toEqual([{ method: "DELETE", path: "/mcp-server/tokens/b" }, { method: "PUT", path: "/mcp-server", body: { enabled: false } }]);
+    });
+  });
+
+  test("connecting one, changing what one may do and setting it up again wait for the restart, and are asked of nobody", async () => {
+    const it = before();
+    await at("/connected-apps", async (host) => {
+      await says(host, "Connect an app");
+      follow(host, "Connect an app");
+      await says(host, "Which app do you want to connect?");
+      follow(host, "Zededitor");
+      await says(host, LATER);
+      expect(main(host)).toEqual([]);
+    });
+    for (const pressed of [(host: HTMLElement) => follow(host, "Change access"), (host: HTMLElement) => press(host, "Set it up again")]) {
+      await at("/connected-apps", async (host) => {
+        await open(host, "claude_code");
+        pressed(host);
+        await says(host, LATER);
+        expect(main(host)).toEqual([]);
+      });
+    }
+    expect(it.now.asked).toEqual([]);
+  });
+});

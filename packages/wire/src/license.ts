@@ -124,8 +124,11 @@ export interface LicenseStatus {
   /** The two editions there are to have. Null on a Nouride whose license came with it (a Box, one Nouverse runs), which has none to choose. */
   community: LicenseShown | null;
   pro: LicenseShown | null;
-  /** What a NOU costs by Nouverse's last word on it. Null where none was ever read here: the page has the release's. */
-  rate: NouRate | null;
+  /**
+   * What a NOU costs by Nouverse's last word on it. Null where none was ever read here, and absent from an older daemon:
+   * the page has the release's.
+   */
+  rate?: NouRate | null;
   /** With a license, what that one brings. Null on a Pro whose license holds, and where Nouverse could not be asked. */
   build: LicenseBuild | null;
   /** Nouverse could not be asked just now. */

@@ -4,12 +4,13 @@
  * (`modules/mcp-server/scopes.ts`).
  */
 
-import type { McpScope, McpServerView, McpTokenView } from "@nouride/wire";
+import type { McpScope } from "@nouride/wire";
 import { dayOf } from "@/commons/lib/when";
 import { plural } from "@/commons/lib/format";
+import type { Connection, Connections } from "./connections";
 
 /** What this install says of the people an app can act for, and what of an app's work is an admin's alone. */
-export type Here = Pick<McpServerView, "admins" | "adminScopes" | "onlyLook">;
+export type Here = Pick<Connections, "admins" | "adminScopes" | "onlyLook">;
 
 export interface Access {
   label: string;
@@ -147,9 +148,9 @@ export const LASTS = [
 export const NEW_LASTS = LASTS[0].days;
 const NEVER_ENDS = LASTS[2].label;
 
-type Lasting = Pick<McpTokenView, "expiresAt" | "lastsDays">;
+type Lasting = Pick<Connection, "expiresAt" | "lastsDays">;
 
-export const hasEnded = ({ expiresAt }: Pick<McpTokenView, "expiresAt">, now = Date.now()): boolean => expiresAt !== null && expiresAt <= now;
+export const hasEnded = ({ expiresAt }: Pick<Connection, "expiresAt">, now = Date.now()): boolean => expiresAt !== null && expiresAt <= now;
 
 /** When it ends: "Until 12 Mar", "Ended 12 Mar". */
 export function endOf(token: Lasting, now = Date.now()): string {
