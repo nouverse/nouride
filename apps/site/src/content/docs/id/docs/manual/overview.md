@@ -37,6 +37,7 @@ gak pernah membaca control token itu sendiri.
 | Menjadwalkan sesuatu jam 9 pagi, atau saat webhook dipanggil | dashboard → Work → Automations, `nouride cron`, atau minta saja | [Automations](/id/docs/manual/schedule/) |
 | Melihat semua agent lagi ngapain dalam sekali lihat | dashboard → Agents | [Office](/id/docs/manual/office/) |
 | Bikin agent yang dijawab Claude Code atau Codex | dashboard → Agents → New Agent, atau minta orchestrator | [Agent eksternal](/id/docs/manual/external-agents/) |
+| Memakai agent kamu dari ChatGPT, Claude, editor, atau aplikasi AI lain | dashboard → Settings → Connected apps | [Aplikasi terhubung](/id/docs/manual/connected-apps/) |
 | Memeriksa keadaannya | `nouride status`, `nouride doctor` | [doctor](/id/docs/cli/doctor/) |
 | Backup dan upgrade | `nouride db backup`, `nouride update --start` | [Perawatan](/id/docs/manual/maintenance/) |
 

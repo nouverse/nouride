@@ -37,6 +37,10 @@ request was asked in, whatever id is typed.
 When the agent you talk to in a DM asks another agent for help, and that one needs a yes, the question comes
 in the same DM, from the bot you are talking to, and names the agent that asks (0.8.73).
 
+When work a [connected app](/en/docs/manual/connected-apps/) gave an agent needs a yes, the question comes in your
+chat and on **Work**, with the app's name on it. The app answers in your place only where you turned on **Answer
+approvals** for it.
+
 **A question only an admin answers** (a change to an agent's persona, an agent deleted, a change to who People says a person is, a
 program installed for every agent, a folder of this machine given to an agent, a connector or a saved secret an agent
 asks for, somebody let in to write, a [setting](#when-an-agent-asks-to-change-a-setting) that is not an everyday one)

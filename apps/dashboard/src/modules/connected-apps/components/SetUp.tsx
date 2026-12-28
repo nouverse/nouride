@@ -160,7 +160,7 @@ function PointItHere({ token, app, on, outside }: { token: McpTokenView; app: Co
       <Step number={1} done={!waiting} title="Connect it">
         <p role="note" className="rounded-xl bg-warning/15 px-3.5 py-2.5 text-sm leading-relaxed">
           {asTitle(name)} comes in from the internet, and this server has no public address yet. Whoever runs the server can set one.{" "}
-          <a className="link" href={`${DOCS_URL}/docs/manual/schedule/#reaching-a-webhook-from-the-internet`} target="_blank" rel="noreferrer">
+          <a className="link" href={`${DOCS_URL}/docs/manual/connected-apps/#an-app-outside-your-network`} target="_blank" rel="noreferrer">
             How
           </a>
         </p>

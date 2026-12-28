@@ -71,7 +71,7 @@ Settings
     Secrets         the credentials, what each is for, the backup password,   (admin)
                     and the sites your agents are signed in to
   Reaching out
-    Connected apps  other AI apps that use your agents, a key for each        (admin)
+    Connected apps  other AI apps that use your agents, what each may do      (admin)
     Web Search      where agents search: free sources, Brave, Exa, SearXNG, own (admin)
   People and sign-in
     Access          who may talk to the agents: Pending · Approved · Denied · Blocked · History
@@ -90,13 +90,13 @@ that tab carries too, is what waits there.
 
 **Overview** reads top to bottom. A greeting says in one sentence how many things wait for you and what is moving
 meanwhile, with a button that opens a chat with the orchestrator to hand it a task. Under it is a card for each thing
-that waits, answered on the card: a tool call with **Allow once** and **Deny** (**Allow** where a yes stays, as it does
-for a folder or a setting), a step of an automation with **Continue** and **Stop**, a mission's question with
-**Answer**. **On the road** draws each mission at work as a road: who is on it, how long so far, the step it is at, and
-how far along its checklist it is, with the checklist's steps named under the first one. **Helping out** has a card for
-each helper, background job, asked agent and service running, with whose it is and what it is for. **Automations today** is one line of the day: what ran and how it went
-(a failure with its first line), now, and what runs next, in the timezone your automations use. With nothing waiting
-and nothing moving, the page says so.
+that waits, answered on the card: a tool call with **Allow once** and **Deny** (**Allow** where a yes stays, as it
+does for a folder or a setting), a step of an automation with **Continue** and **Stop**, a mission's question with
+**Answer**. **On the road** draws each mission at work as a road: who is on it, how long so far, the step it is at,
+and how far along its checklist it is, with the checklist's steps named under the first one. **Helping out** has a
+card for each helper, background job, asked agent and service running, with whose it is and what it is for.
+**Automations today** is one line of the day: what ran and how it went (a failure with its first line), now, and what
+runs next, in the timezone your automations use. With nothing waiting and nothing moving, the page says so.
 
 **Settings** is a page of cards in four groups, each card with a line on what its page is for, and a search box that
 finds one by its name or that line. **Restart**, **Documentation** and **Community** (Nouride's Discord server) sit at its foot. In the sidebar, Settings' own

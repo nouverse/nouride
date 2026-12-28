@@ -422,8 +422,8 @@ provider = ""
 model = ""
 dimensions = 512
 
-[mcp_server]                        # Nouride sebagai server MCP di /mcp
-enabled = false
+[mcp_server]                        # Nouride untuk aplikasi AI lain, di /mcp: halaman Connected apps
+enabled = false                     # "Let connected apps in"
 max_wait_seconds = 90               # paling lama satu panggilan menunggu jawaban agent; pekerjaannya jalan terus sesudahnya
 
 [rollover]

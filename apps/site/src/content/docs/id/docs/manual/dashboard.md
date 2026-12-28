@@ -72,7 +72,7 @@ Settings
     Secrets         kredensial, untuk apa masing-masing, password backup,     (admin)
                     dan situs tempat agent kamu sudah sign in
   Reaching out
-    Connected apps  aplikasi AI lain yang memakai agent kamu, satu key per aplikasi (admin)
+    Connected apps  aplikasi AI lain yang memakai agent kamu, izin tiap aplikasi (admin)
     Web Search      tempat agent mencari: sumber gratis, Brave, Exa, SearXNG, sendiri (admin)
   People and sign-in
     Access          siapa yang boleh bicara dengan agent: Pending · Approved · Denied · Blocked · History
@@ -89,17 +89,17 @@ Work, Agents, Memory, dan System masing-masing berisi beberapa halaman, tampil s
 Setiap tab tetap punya alamat sendiri, jadi link ke salah satunya tetap membukanya. Work terbuka di **Overview**,
 dan angka di sebelah Work di menu, yang juga ada di tab itu, adalah jumlah yang menunggu di sana.
 
-**Overview** dibaca dari atas ke bawah. Sapaannya bilang dalam satu kalimat berapa hal yang menunggu kamu dan apa
-yang sedang jalan, dengan tombol yang membuka chat dengan orchestrator untuk menitipkan tugas. Di bawahnya ada satu
-kartu untuk tiap hal yang menunggu, dijawab langsung di kartunya: tool call dengan **Allow once** dan **Deny**
-(**Allow** kalau izinnya berlaku terus, misalnya untuk folder atau pengaturan), langkah automation dengan **Continue**
-dan **Stop**, pertanyaan misi dengan **Answer**. **On the road** menggambar tiap misi yang sedang dikerjakan sebagai
+**Overview** dibaca dari atas ke bawah. Sapaannya bilang dalam satu kalimat berapa hal yang menunggu kamu dan apa yang
+sedang jalan, dengan tombol yang membuka chat dengan orchestrator untuk menitipkan tugas. Di bawahnya ada satu kartu
+untuk tiap hal yang menunggu, dijawab langsung di kartunya: tool call dengan **Allow once** dan **Deny** (**Allow**
+kalau izinnya berlaku terus, misalnya untuk folder atau pengaturan), langkah automation dengan **Continue** dan
+**Stop**, pertanyaan misi dengan **Answer**. **On the road** menggambar tiap misi yang sedang dikerjakan sebagai
 jalan: siapa yang mengerjakan, sudah berapa lama, sedang di langkah mana, dan sudah sejauh apa checklist-nya, dengan
-nama langkah-langkahnya di bawah misi yang pertama. **Helping out** berisi
-satu kartu untuk tiap helper, job di background, agent yang ditanya, dan service yang jalan, lengkap dengan punya
-siapa dan untuk apa. **Automations today** adalah satu garis hari ini: yang sudah jalan dan hasilnya (yang gagal
-dengan baris pertama alasannya), sekarang, dan yang jalan berikutnya, dalam timezone yang dipakai automation-mu.
-Kalau gak ada yang menunggu dan gak ada yang jalan, halamannya bilang begitu.
+nama langkah-langkahnya di bawah misi yang pertama. **Helping out** berisi satu kartu untuk tiap helper, job di
+background, agent yang ditanya, dan service yang jalan, lengkap dengan punya siapa dan untuk apa. **Automations
+today** adalah satu garis hari ini: yang sudah jalan dan hasilnya (yang gagal dengan baris pertama alasannya),
+sekarang, dan yang jalan berikutnya, dalam timezone yang dipakai automation-mu. Kalau gak ada yang menunggu dan gak
+ada yang jalan, halamannya bilang begitu.
 
 **Settings** adalah halaman berisi kartu dalam empat kelompok, tiap kartu dengan satu baris tentang gunanya halaman
 itu, plus kotak pencarian yang menemukan halaman dari namanya atau baris itu. **Restart**, **Documentation**, dan

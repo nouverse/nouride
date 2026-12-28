@@ -1,0 +1,170 @@
+---
+title: Aplikasi terhubung
+description: Pakai agent kamu, dan yang mereka ingat, dari ChatGPT, Claude, Zed, OpenBot, dan aplikasi AI lain. Cara menghubungkannya, apa yang boleh dilakukannya, dan cara mencabutnya.
+---
+
+Aplikasi AI yang sudah kamu pakai bisa memberi kerjaan ke agent kamu, membaca jawabannya, dan mencari apa yang mereka
+ingat. Kamu menghubungkannya di dashboard, dan di sana juga kamu menentukan apa yang boleh dilakukannya. Agent-nya
+bekerja di tempat biasa, dengan tool, approval, dan memorinya sendiri.
+
+Ada dua cara memakai agent kamu di sebuah aplikasi:
+
+- **Sebagai sesuatu yang bisa dipakai aplikasinya.** Kamu ngobrol dengan aplikasinya, dan ia bertanya ke agent kamu
+  saat kamu minta. Aplikasinya harus bisa menerima server MCP. Halaman ini tentang cara yang ini.
+- **Sebagai agent yang kamu ajak bicara.** Agent kamu yang menjawab di chat milik aplikasi itu. Aplikasinya harus bisa
+  bicara ACP, seperti Zed dan OpenBot: [Nouride di editor kamu](/id/docs/manual/external-agents/#nouride-di-editor-kamu).
+
+![Connected apps: aplikasi yang diizinkan masuk, dan apa yang boleh dilakukan salah satunya](/media/dashboard-connected-apps.png)
+
+## Menghubungkan aplikasi
+
+Kamu harus admin. Buka **Settings → Connected apps** dan tekan **Connect an app**.
+
+1. **Aplikasi yang mana.** Pilih aplikasinya, atau **Another app** untuk aplikasi lain yang bisa menerima server MCP
+   lewat HTTP.
+2. **Apa yang boleh dilakukannya.** Aplikasi baru cuma boleh bertanya ke satu agent. Nyalakan apa lagi yang mau kamu
+   izinkan ([arti tiap tombolnya](#apa-yang-boleh-dilakukannya)). Di bawahnya kamu menentukan atas nama siapa ia
+   bekerja (**Acts for**: kamu, atau orang lain yang punya akun di sini), dengan agent mana saja, dan berapa lama
+   aksesnya berlaku (**Access lasts**): 90 hari kalau gak kamu ganti.
+3. **Memasangnya.** Tempel teks dari halaman itu ke aplikasinya. Lalu tempel teks kedua, beberapa baris yang memberi
+   tahu aplikasinya kapan memakai Nouride, ke bagian instruksi milik aplikasi itu. Tanpa itu, aplikasinya bisa saja
+   terhubung tapi gak pernah terpikir untuk bertanya. Halamannya menunggu panggilan pertama, menawarkan satu
+   pertanyaan untuk dicoba, dan bilang kalau aplikasinya sudah terhubung.
+
+Key di teks pertama cuma ditampilkan sekali. Kalau hilang, **Set it up again** membuat yang baru.
+
+Alamat di dalamnya adalah alamat dashboard yang sedang terbuka di browser kamu. Untuk aplikasi di perangkat lain, buka
+dashboard lewat alamat yang bisa dijangkau perangkat itu, misalnya `http://192.168.0.7:@@PORT@@`, bukan `localhost`.
+
+## Di mana memasangnya
+
+| Aplikasi | Menghubungkannya | Memberi tahu kapan memakai Nouride |
+|---|---|---|
+| **ChatGPT** | Di chatgpt.com: **Plugins**, tombol plus, **Add custom MCP server**. Alamatnya masuk ke **Server URL**. Pilih **OAuth** | **Settings → Personalization → Custom instructions** |
+| **Claude** | **Customize → Connectors → Add → Add custom connector**, lalu alamatnya | **Settings → Your Claude → Instructions** |
+| **Zed** | Teksnya masuk ke `settings.json` | `.rules` di project kamu |
+| **T3 Code** | **Settings → Tools → Add server**: nama `nouride`, **URL**, alamatnya, header dan isinya | `AGENTS.md` di project kamu |
+| **Orca** | **Settings → MCP servers → Add a server → Custom server**, lalu teksnya | `AGENTS.md` di project kamu |
+| **OpenBot** | **Marketplace → Apps → Add custom → Streamable HTTP**: nama `nouride`, alamatnya, header dan isinya | **Agent settings → Instructions** |
+| **Hermes** | Perintahnya, di terminal tempat Hermes ter-install. Ia menanyakan key-nya | `SOUL.md` di folder milik Hermes |
+| **OpenClaw** | Perintahnya, di terminal tempat OpenClaw ter-install | `AGENTS.md` di folder workspace OpenClaw |
+| **Another app** | Server MCP lewat HTTP (ada yang menyebutnya "Streamable HTTP"), dengan alamatnya, dan key-nya sebagai bearer token | Instruksi atau aturan milik aplikasi itu |
+
+ChatGPT dan Claude masuk lewat internet dan sign in sendiri, tanpa key yang ditempel. Untuk keduanya Nouride kamu butuh
+alamat publik: [Aplikasi di luar jaringan kamu](#aplikasi-di-luar-jaringan-kamu). Di paket perusahaan, bisa jadi
+pengelola workspace-nya yang harus menambahkan atau mengizinkan Nouride di sana.
+
+**Claude Code** termasuk **Another app**. Di terminal, dengan alamat dan key dari halamannya:
+
+```bash
+claude mcp add --scope user --transport http nouride http://192.168.0.7:@@PORT@@/mcp \
+  --header "Authorization: Bearer nmcp_..."
+```
+
+Baris-baris untuk instruksinya masuk ke `CLAUDE.md`. Kalau Nouride kamu punya alamat publik, Claude Code juga bisa sign
+in: pakai alamat itu, hilangkan `--header`, lalu jalankan `claude mcp login nouride`. Browser kamu membuka dashboard,
+dan kamu mengizinkannya di sana.
+
+## Apa yang boleh dilakukannya
+
+| Tombol | Yang diberikannya ke aplikasi |
+|---|---|
+| **Ask your agents** | Memberi kerjaan ke agent, dengan file, mengikuti jalannya, menulis lagi, menghentikannya, dan membaca jawaban beserta file-nya. Ini yang menyala dari awal |
+| **Read memory** | Mencari di percakapan lama dan di yang diketahui tentang orang yang diwakilinya, dan membaca siapa tiap agent |
+| **Save conversations** | Menyimpan pokok-pokok sebuah sesi, diarsipkan malam itu seperti chat kamu sendiri |
+| **Missions and automations** | Melihatnya, dan membuat draft misi, yang menunggu kamu memulainya |
+
+**More access** berisi hal yang sebaiknya cuma kamu nyalakan untuk aplikasi yang kamu percaya dengan seluruh Nouride
+kamu:
+
+| Tombol | Yang diberikannya ke aplikasi |
+|---|---|
+| **Start missions** | Memulai draft tanpa menunggu kamu |
+| **Answer approvals** | Menjawab ya atau tidak atas nama kamu, satu pertanyaan sekali jalan |
+| **Run commands** | Menjalankan perintah di mesin Nouride, sebagai agent yang disebutnya dan di tingkat approval agent itu |
+| **Change settings** | Mengubah agent, koneksi, orang, akses, skill, dan pengaturan |
+| **Use saved secrets** | Memakai secret yang tersimpan lewat namanya, dan menyimpan yang baru. Ia gak pernah melihat isinya |
+
+Dua yang terakhir cuma bisa diberikan ke aplikasi yang mewakili admin. Siapa pun yang mendapatkan aplikasinya, atau
+key-nya, bisa melakukan semua yang boleh dilakukan aplikasi itu.
+
+Yang dibaca aplikasi di sini sampai ke aplikasi itu dan ke model di belakangnya. Kalau **Read memory** menyala, itu bisa
+berarti apa pun yang diketahui agent tentang kamu.
+
+## Yang berlaku untuk semua aplikasi
+
+- **Ia mewakili satu orang.** Ia melihat misi, automation, dan approval milik orang itu, dengan agent yang kamu pilih,
+  dan bukan milik orang lain. Kalau orang itu cuma boleh melihat-lihat di dashboard, aplikasinya cuma bisa membaca.
+- **Percakapannya sendiri.** Ia membaca percakapan yang ia mulai dan gak ada yang lain. Kamu menemukannya di
+  **History** agent itu, dengan nama aplikasinya.
+- **Yang butuh izin kamu ditanyakan ke kamu,** di chat kamu dan di **Work**, dengan nama aplikasinya, dan aplikasinya
+  diberi tahu bahwa itu menunggu. Aplikasi dengan **Answer approvals** bisa menjawab sebagian besarnya. Yang cuma boleh
+  dijawab admin, yang [ditanyakan di semua tingkat](/id/docs/manual/approvals/#daftar-tetap), dan yang ditanyakan oleh
+  perintah aplikasi itu sendiri tetap kamu yang jawab.
+- **Tulisannya gak dianggap kata-katamu.** Isinya gak pernah jadi perintah seperti `/approve`, dan apa yang mau diingat
+  agent gara-gara tulisan itu menunggu izin kamu.
+- **Isi secret gak pernah diberikan.** Kalau ada di sebuah jawaban, bagian itu dikosongkan.
+- **Semuanya tercatat.** Tiap panggilan jadi satu baris di [audit log](/id/docs/manual/approvals/#audit-log), dengan
+  nama aplikasinya dan tool yang dipakainya.
+
+## Mengubah atau mencabutnya
+
+Tekan sebuah aplikasi di daftarnya untuk melihat apa yang boleh dilakukannya, dan tiga hal ini:
+
+- **Change access** mengubah apa yang boleh dilakukannya, untuk siapa, dengan agent mana, dan berapa lama. Key-nya tetap
+  sama, dan panggilan berikutnya sudah mengikuti perubahannya.
+- **Set it up again** membuat key baru yang berlaku selama yang sebelumnya. Key lama tetap jalan sampai aplikasinya
+  pertama kali memakai yang baru.
+- **Disconnect** mengakhiri aksesnya saat itu juga. Yang sudah disimpannya tetap ada di memori kamu.
+
+**Let connected apps in**, di atas daftarnya, menghentikan semua aplikasi untuk sementara kalau kamu matikan. Gak ada
+yang dihapus, dan semuanya bisa masuk lagi begitu kamu nyalakan.
+
+## Aplikasi di luar jaringan kamu
+
+Di rumah, aplikasi menjangkau Nouride lewat alamatnya di sana. Aplikasi di tempat lain butuh alamat yang terbuka ke
+internet dan diawali `https://`. Isi sebagai `[dashboard] public_url`, lewat tunnel atau reverse proxy:
+[cara mendapatkannya](/id/docs/manual/schedule/#supaya-webhook-bisa-dipanggil-dari-internet).
+
+ChatGPT dan Claude selalu masuk lewat jalan ini, di HP dan di komputer kamu sendiri juga, karena yang memanggil adalah
+server mereka. Keduanya sign in: aplikasinya mengarahkan browser kamu ke satu halaman dashboard, **Let ChatGPT in?**,
+yang bilang ke mana jawaban kamu dikirim dan apa yang akan didapat aplikasinya. Tekan **Let it in** cuma kalau kamu
+sendiri yang memulainya. Setelah itu aplikasinya memperpanjang sign-in itu sendiri sampai aksesnya habis atau kamu
+mencabutnya.
+
+Bagian dashboard yang lain boleh tetap tertutup dari internet. Ini semua alamat yang dibutuhkan aplikasi:
+
+```text
+/mcp
+/.well-known/oauth-protected-resource
+/.well-known/oauth-protected-resource/mcp
+/.well-known/oauth-authorization-server
+/oauth/register
+/oauth/authorize
+/oauth/token
+/oauth/revoke
+```
+
+Halaman tempat kamu mengizinkannya terbuka di `public_url`, jadi alamat itu harus bisa dijangkau browser kamu sendiri.
+Boleh juga alamat di rumah: hubungkan aplikasinya dari rumah, dan ketik sendiri alamat publiknya, dengan `/mcp` di
+ujungnya, di aplikasi itu.
+
+Sebut proxy atau tunnel-nya di `[dashboard] trusted_proxies`, karena seberapa sering aplikasi boleh mencoba sign in
+dihitung per alamat: [Mengekspos dashboard](/id/docs/deployment/production/#mengekspos-dashboard).
+
+Tanpa `https://`, cuma aplikasi di mesin Nouride sendiri yang bisa sign in. Yang lain diberi key.
+
+## Di terminal
+
+`nouride mcp-server` menampilkan aplikasi-aplikasinya, mengizinkan semuanya masuk atau gak sama sekali, dan membuat
+serta mencabut key-nya: [perintah-perintahnya](/id/docs/cli/reference/#mcp).
+
+## Kalau gak jalan
+
+| Yang terjadi | Penyebabnya, dan yang membantu |
+|---|---|
+| Aplikasinya bilang sudah gak terhubung, atau `401` | Aksesnya dicabut, masanya habis, atau key-nya gak tersalin utuh. Tekan **Set it up again** |
+| Aplikasinya gak menemukan apa-apa di alamat itu, atau `404` | Semua aplikasi sedang dihentikan, atau alamatnya salah: ujungnya `/mcp`. Nyalakan **Let connected apps in** |
+| Sudah terhubung, tapi menjawab tanpa bertanya ke agent kamu | Tempel baris-baris dari teks kedua ke instruksinya, atau sebut nama agent-nya: "Tanya Nouva di Nouride lagi mengerjakan apa" |
+| Ia bilang Nouride menunggu izin kamu | Pertanyaannya ada di chat kamu dan di **Work** |
+| ChatGPT atau Claude gak bisa memakai alamatnya | Alamatnya harus diawali `https://` dan terbuka ke internet. Nama yang cuma dikenal router atau Tailscale kamu gak bisa dipakai |

@@ -176,7 +176,7 @@ nouride agent folder rm  <id> <path> --now-at <path> # moved and not found: wher
 nouride agent folder rm  <id> <path> --gone          # moved and not found: it was deleted
 nouride agent folder rm  <id> <path> --drive-gone    # on a drive not connected that is gone for good
 nouride agent folder list <id>                       # its folders, and whether each reaches
-nouride acp [--agent <id>]        # an agent in Zed or another ACP editor; the editor runs this
+nouride acp [--agent <id>] [--url <address>]   # an agent in Zed, OpenBot or another app that speaks ACP; the app runs this
 ```
 
 `agents scan` looks again each time, and prints each CLI by its own version (Claude Code 2.1.323) with the command
@@ -189,9 +189,10 @@ buttons on **Models → Coding CLIs** have them run (0.8.50), and the command pr
 removes a CLI Nouride installed, never one that is on the server some other way, and ends by naming the agents that
 cannot answer until it is installed again. `agents login` runs the CLI's sign-in on the box, in
 that agent's own profile, and shows here what it prints; a line you type is its next input, and Ctrl-D stops it.
-`agent external` and `agent internal` are an admin's, as signing in is. `acp` is started by an editor, not typed: it
-speaks the Agent Client Protocol on stdin and stdout, and without `--agent` the orchestrator answers.
-[External agents →](/en/docs/manual/external-agents/)
+`agent external` and `agent internal` are an admin's, as signing in is. `acp` is started by an app, not typed: it
+speaks the Agent Client Protocol on stdin and stdout. Without `--agent` the orchestrator answers, and with `--url` and
+the key of a connected app in `NOURIDE_TOKEN` it reaches a Nouride on another machine:
+[Nouride in your editor →](/en/docs/manual/external-agents/#nouride-in-your-editor)
 
 ## Gateways
 
@@ -516,18 +517,34 @@ resolves the sender where the tool acts, not in middleware that checks every req
 own id comes first (on WhatsApp the hidden id, then the phone number), so match against every comma-separated entry.
 The page on [agents](/en/docs/architecture/agents/) has the rest.
 
-Nouride can also be an MCP server for other tools (Claude Code, VS Code), serving memory as a person:
+The other way round, Nouride is an MCP server for other AI apps. This is the dashboard's
+[Connected apps](/en/docs/manual/connected-apps/) page in a terminal:
 
 ```bash
-nouride mcp-server                             # on/off, and the tokens issued
+nouride mcp-server                             # on/off, and the apps connected
 nouride mcp-server on|off
 nouride mcp-server token create --person <key> --agents <id,id> --label <client> \
-  [--scopes memory,memory:write,personas] [--ttl <days>]
+  [--scopes <scope,scope>] [--ttl <days>]
 nouride mcp-server token list|revoke <id>
 ```
 
 A token stops working after `--ttl` days, 90 unless you say otherwise; `--ttl 0` never expires. One made
-before 0.7.10 has no end: revoke it and make another to give it one.
+before 0.7.10 has no end: give it one on the page, under **Change access**.
+
+Without `--scopes` an app may ask those agents and nothing else. Until 0.8.74 such a token read memory and
+personas instead; one made then keeps what it had.
+
+| Scope | The switch on the page |
+|---|---|
+| `agents` | Ask your agents |
+| `memory`, `personas` | Read memory |
+| `memory:write` | Save conversations |
+| `missions`, `schedules` | Missions and automations |
+| `missions:start` | Start missions |
+| `approvals` | Answer approvals |
+| `exec` | Run commands |
+| `admin` | Change settings, for an admin's app alone |
+| `secrets` | Use saved secrets, for an admin's app alone |
 
 ## Configuration
 

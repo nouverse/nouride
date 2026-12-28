@@ -412,8 +412,8 @@ provider = ""
 model = ""
 dimensions = 512
 
-[mcp_server]                        # Nouride as an MCP server at /mcp
-enabled = false
+[mcp_server]                        # Nouride for other AI apps, at /mcp: the Connected apps page
+enabled = false                     # "Let connected apps in"
 max_wait_seconds = 90               # the longest one call waits for an agent's answer; the work goes on after it
 
 [rollover]

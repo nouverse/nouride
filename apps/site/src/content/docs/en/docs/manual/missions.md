@@ -434,6 +434,9 @@ and a piece handed out from inside a mission follows none.
 
 ## Its questions
 
+Stuck on something another of your agents may know, a mission asks that agent first, and you only where that did not
+settle it (0.8.74). What is yours to decide comes to you directly: a permission, a cost, people's data, a release.
+
 A mission asks through its own question, never through a message it sends. A question reaches the chat the mission
 reports to, with a button for each option, and is answered there in your own words, with a button, with
 `/mission answer <id> <answer>`, on the mission's page, or by telling the agent. The agent puts what it needs to know in

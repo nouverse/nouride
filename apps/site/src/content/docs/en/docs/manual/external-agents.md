@@ -762,16 +762,57 @@ at load.
 
 ## Nouride in your editor
 
-The other way round: an agent of yours in Zed, or any editor that speaks ACP. The editor runs
-`nouride acp --agent <id>` on the machine the daemon runs on; without `--agent`, the orchestrator answers:
+The other way round: an agent of yours is the agent in Zed, in OpenBot, or in any other app that speaks ACP. The app
+runs `nouride acp` and shows what the agent thinks, each tool call and the answer as they happen. The agent works where
+it always does, with its own tools, approvals and memory.
+
+**On the machine Nouride runs on**, this in Zed's `settings.json` is all it takes:
 
 ```json
-{ "agent_servers": { "Nouride": { "command": "nouride", "args": ["acp", "--agent", "nouva"] } } }
+{
+  "agent_servers": {
+    "Nouride": { "type": "custom", "command": "nouride", "args": ["acp", "--agent", "nouva"] }
+  }
+}
 ```
 
-The editor's user has to be able to read this install's control token: on a Linux install, be in the `nouride` group,
-or give the editor `NOURIDE_URL` and `NOURIDE_TOKEN` in its environment.
+Without `--agent`, the orchestrator answers. Whoever runs the editor has to be able to read this install's control
+token: on a Linux install, be in the `nouride` group. In these chats they are an admin.
 
-The agent works in the daemon as always, with its own tools, approvals and memory; the editor shows its thinking,
-each tool call and the answer as they happen, and asks you what the agent's approvals ask. Open the editor in a
-folder the agent can reach: one of its `[workspace] roots`.
+Open the editor in any folder. The agent works in its own ones and is told which one you have open. Where it needs that
+one and may not use it yet, it asks for it, and you say yes on the dashboard.
+
+**On another computer** (0.8.74) the app needs two things:
+
+- the `nouride` program, unpacked from a [download](/en/docs/deployment/binaries/#direct-binary-downloads) for that
+  computer. There is nothing to set up, and no Nouride starts there;
+- a key. Under **Settings → Connected apps** connect **Another app**, and copy the address and the key:
+  [Connected apps](/en/docs/manual/connected-apps/).
+
+```json
+{
+  "agent_servers": {
+    "Nouride": {
+      "type": "custom",
+      "command": "/path/to/nouride",
+      "args": ["acp", "--agent", "nouva", "--url", "https://nouride.example.com"],
+      "env": { "NOURIDE_TOKEN": "nmcp_..." }
+    }
+  }
+}
+```
+
+A chat there is held to what that connection may do. The agent never sees your computer: a file goes along where you
+attach it to a message or name it there with `@`, and one the agent sends comes back as a link that opens for an hour.
+
+**In OpenBot** the same goes under **Settings → Local server settings → Providers → Custom agents → Add agent**: the
+command, its arguments, and `NOURIDE_TOKEN` as a variable. Keep the address in the arguments: OpenBot blanks out the
+value of every variable wherever an agent writes it, and with the address every link to a file.
+
+- **A call that needs your yes** is asked in the app: once, always where that can be kept, or no. With a key the app asks
+  only where it may **Answer approvals**, and never for "always". Where it does not ask, the answer says that Nouride
+  waits for your yes, and you give it in your chat or on **Work**. So it is with what only an admin answers and what
+  [asks at every level](/en/docs/manual/approvals/#the-fixed-list), wherever the app runs.
+- **OpenBot's own permissions decide first.** At "Full access" it says yes by itself to every question it is given. Set
+  it to "Ask first" to be asked.
+- **Each entry has one agent.** Add an entry for another one. A thread goes on with the agent it began with.

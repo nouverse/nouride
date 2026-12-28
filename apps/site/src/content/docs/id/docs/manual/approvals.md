@@ -38,6 +38,10 @@ harus datang dari chat tempat request itu diminta, apa pun id yang diketik.
 Kalau agent yang kamu ajak bicara di DM minta bantuan agent lain, dan agent itu butuh izin, pertanyaannya
 muncul di DM yang sama, dari bot yang sedang kamu ajak bicara, dan menyebut agent mana yang bertanya (0.8.73).
 
+Kalau pekerjaan yang diberikan [aplikasi terhubung](/id/docs/manual/connected-apps/) ke agent butuh izin, pertanyaannya
+muncul di chat kamu dan di **Work**, dengan nama aplikasinya. Aplikasi itu menjawab menggantikan kamu cuma kalau
+**Answer approvals** kamu nyalakan untuknya.
+
 **Pertanyaan yang cuma bisa dijawab admin** (perubahan persona agent, agent yang dihapus, perubahan siapa seseorang menurut People,
 program yang dipasang untuk semua agent, folder mesin ini yang diberikan ke agent, konektor atau secret tersimpan yang
 diminta agent, seseorang yang diizinkan masuk, [setelan](#saat-agent-minta-mengubah-setelan) yang bukan setelan

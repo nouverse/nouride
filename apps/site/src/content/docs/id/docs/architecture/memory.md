@@ -480,8 +480,6 @@ tetap di tempatnya: masing-masing diganti ketika percakapan atau fakta-nya di-em
 yang gak bisa dihubungi, atau model yang kamu ganti lalu kembalikan, membiarkan pencarian berdasarkan
 makna seperti semula.
 
-Nouride juga bisa menyajikan memori ke tool lain sebagai server MCP: mencari dan membaca sebagai
-seseorang, dan menyimpan percakapan dari tempat lain untuk diarsipkan malam ini. Lihat
-**Connected apps** di dashboard, di bawah Settings.
-
-![Connected apps: aplikasi yang diizinkan masuk, dan apa yang boleh dilakukan salah satunya](/media/dashboard-connected-apps.png)
+Aplikasi AI lain juga bisa memakai memori ini: mencari dan membacanya seperti kamu, dan menyimpan
+percakapan dari tempat lain untuk diarsipkan malam ini, masing-masing setelah kamu nyalakan untuk
+aplikasi itu. [Aplikasi terhubung →](/id/docs/manual/connected-apps/)

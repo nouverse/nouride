@@ -455,6 +455,9 @@ dibagikan oleh misi induknya, dan bagian yang dibagikan dari dalam sebuah misi g
 
 ## Pertanyaannya
 
+Kalau mentok di hal yang mungkin diketahui agent kamu yang lain, misi bertanya ke agent itu dulu, dan baru ke kamu kalau
+belum terjawab juga (0.8.74). Yang memang keputusan kamu langsung ditanyakan ke kamu: izin, biaya, data orang, rilis.
+
 Misi bertanya lewat pertanyaannya sendiri, bukan lewat pesan yang ia kirim. Pertanyaan sampai ke chat tempat misi itu
 melapor, dengan satu tombol per pilihan, dan dijawab di sana dengan kata-katamu sendiri, dengan tombol, dengan
 `/mission answer <id> <jawaban>`, di halaman misinya, atau dengan bilang ke agent-nya. Agent menaruh yang perlu ia tahu di

@@ -180,7 +180,7 @@ nouride agent folder rm  <id> <path> --now-at <path> # dipindah dan gak ketemu: 
 nouride agent folder rm  <id> <path> --gone          # dipindah dan gak ketemu: sudah dihapus
 nouride agent folder rm  <id> <path> --drive-gone    # di drive yang gak terhubung dan sudah hilang untuk selamanya
 nouride agent folder list <id>                       # folder-nya, dan apakah masing-masing terjangkau
-nouride acp [--agent <id>]        # agent di Zed atau editor ACP lain; editor yang menjalankan ini
+nouride acp [--agent <id>] [--url <address>]   # agent di Zed, OpenBot, atau aplikasi lain yang bicara ACP; aplikasinya yang menjalankan ini
 ```
 
 `agents scan` mengecek ulang tiap kali, dan mencetak tiap CLI dengan versinya sendiri (Claude Code 2.1.323) beserta
@@ -193,9 +193,10 @@ dan perintahnya mencetak jalannya. `agents uninstall` mencopot CLI yang di-insta
 lewat cara lain, dan diakhiri dengan menyebut agent yang gak bisa menjawab sampai CLI itu di-install lagi. `agents login`
 menjalankan login CLI di box, di profil milik agent itu sendiri, dan menampilkan di sini apa yang dicetaknya; baris yang
 kamu ketik jadi input berikutnya, dan Ctrl-D menghentikannya. `agent external` dan `agent internal` urusan admin,
-sama seperti login. `acp` dijalankan oleh editor, bukan diketik: dia bicara Agent Client Protocol lewat stdin dan
-stdout, dan tanpa `--agent` orchestrator yang menjawab.
-[Agent eksternal →](/id/docs/manual/external-agents/)
+sama seperti login. `acp` dijalankan oleh sebuah aplikasi, bukan diketik: dia bicara Agent Client Protocol lewat stdin
+dan stdout. Tanpa `--agent` orchestrator yang menjawab, dan dengan `--url` serta key aplikasi terhubung di
+`NOURIDE_TOKEN` dia menjangkau Nouride di mesin lain:
+[Nouride di editor kamu →](/id/docs/manual/external-agents/#nouride-di-editor-kamu)
 
 ## Gateway
 
@@ -528,19 +529,34 @@ jadi server mencari tahu pengirimnya di tempat tool bekerja, bukan di middleware
 `{accounts}` ID milik platform selalu paling depan (di WhatsApp ID tersembunyi, baru nomor telepon), jadi cocokkan
 dengan setiap entri yang dipisah koma. Sisanya ada di halaman [agent](/id/docs/architecture/agents/).
 
-Nouride juga bisa menjadi server MCP untuk tool lain (Claude Code, VS Code), menyajikan memori sebagai
-seseorang:
+Arah sebaliknya, Nouride adalah server MCP untuk aplikasi AI lain. Ini halaman
+[Connected apps](/id/docs/manual/connected-apps/) di dashboard, versi terminalnya:
 
 ```bash
-nouride mcp-server                             # on/off, dan token yang sudah diterbitkan
+nouride mcp-server                             # on/off, dan aplikasi yang terhubung
 nouride mcp-server on|off
 nouride mcp-server token create --person <key> --agents <id,id> --label <client> \
-  [--scopes memory,memory:write,personas] [--ttl <hari>]
+  [--scopes <scope,scope>] [--ttl <hari>]
 nouride mcp-server token list|revoke <id>
 ```
 
 Token berhenti berlaku setelah `--ttl` hari, 90 kalau gak disebut; `--ttl 0` gak pernah kedaluwarsa.
-Token yang dibuat sebelum 0.7.10 gak punya akhir: cabut lalu buat yang baru untuk memberinya batas.
+Token yang dibuat sebelum 0.7.10 gak punya akhir: beri batasnya di halaman itu, di **Change access**.
+
+Tanpa `--scopes`, aplikasinya cuma boleh bertanya ke agent-agent itu. Sampai sebelum 0.8.74, token seperti itu
+membaca memori dan persona; token yang dibuat waktu itu tetap punya yang dulu diberikan.
+
+| Scope | Tombolnya di halaman itu |
+|---|---|
+| `agents` | Ask your agents |
+| `memory`, `personas` | Read memory |
+| `memory:write` | Save conversations |
+| `missions`, `schedules` | Missions and automations |
+| `missions:start` | Start missions |
+| `approvals` | Answer approvals |
+| `exec` | Run commands |
+| `admin` | Change settings, cuma untuk aplikasi milik admin |
+| `secrets` | Use saved secrets, cuma untuk aplikasi milik admin |
 
 ## Konfigurasi
 
