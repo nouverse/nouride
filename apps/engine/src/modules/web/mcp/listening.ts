@@ -8,9 +8,10 @@
  * taken back hears nothing more.
  */
 
-import { contained, createLogger } from "@nouride/shared";
+import { contained, createLogger, STEPS_HEARD } from "@nouride/shared";
 import { LEVELS } from "@/modules/mcp-server/news.ts";
 import type { McpSurface } from "@/modules/mcp-server/surface.ts";
+import type { Say } from "@/modules/mcp-server/tool-group.ts";
 import type { McpToken } from "@/modules/mcp-server/tokens.store.ts";
 import type { Client, Clients, Lists } from "./clients.ts";
 import { MessageStream } from "./stream.ts";
@@ -34,12 +35,12 @@ export function progressTokenOf(params: Record<string, unknown> | undefined): st
  * One call, answered on a stream: what it says while it waits, then what it comes to, and the end. Each line is a step
  * further than the one before; how many there will be nobody knows, so no total is given. `run` never throws.
  */
-export function heardWhileItRuns(token: string | number, gone: AbortSignal, run: (say: (line: string) => void) => Promise<object | null>, everyMs = PROGRESS_MS): Response {
+export function heardWhileItRuns(token: string | number, gone: AbortSignal, run: (say: Say) => Promise<object | null>, everyMs = PROGRESS_MS): Response {
   let steps = 0;
   let last: string | undefined;
-  const say = (line = last): void => {
+  const say: Say = (line = last, rows) => {
     last = line;
-    stream.send(notification("notifications/progress", { progressToken: token, progress: ++steps, ...(line ? { message: line } : {}) }));
+    stream.send(notification("notifications/progress", { progressToken: token, progress: ++steps, ...(line ? { message: line } : {}), ...(rows ? { _meta: { [STEPS_HEARD]: rows } } : {}) }));
   };
   const again = setInterval(contained(log, "could not say that a call still runs", () => say()), everyMs);
   const stream = new MessageStream(gone, () => clearInterval(again));

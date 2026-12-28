@@ -19,6 +19,12 @@ export const LOCAL_GATEWAY_ID = "web:dashboard";
  */
 export const APP_GATEWAY_ID = "web:app";
 
+/** What a connected app's key begins with: by it a program tells one from the daemon's own token. */
+export const APP_KEY = "nmcp_";
+
+/** Where a program that hears how its call goes finds the steps themselves, in what it is told (MCP's `_meta`). */
+export const STEPS_HEARD = "com.nouride/steps";
+
 /** Whether this conversation is one an app holds with an agent. The one test every caller makes. */
 export function isAppChat(at: { gatewayId: string }): boolean {
   return at.gatewayId === APP_GATEWAY_ID;

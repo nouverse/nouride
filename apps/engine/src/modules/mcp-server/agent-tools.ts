@@ -6,6 +6,7 @@
  * read with another.
  */
 
+import { STEPS_HEARD } from "@nouride/shared";
 import type { AppConversations } from "./conversations.ts";
 import { FILES_GIVEN } from "./given-files.ts";
 import { type AgentSource, can, namingAgents, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
@@ -19,7 +20,9 @@ const ASKED = "`waiting_for_approval`: Nouride has asked its owner, who answers 
 const NOT_ITS_OWN = `${ASKED}; you cannot, so tell them and read again later.`;
 const AS_THEY_SAY = `${ASKED}, or tells you to: approval_answer.`;
 
-const conversation = { type: "string", description: "The conversation's id, as agent_ask or conversations_list gave it." };
+const conversation = { type: "string", description: "The conversation's id, as agent_ask or conversations_list gave it, or the one you began it under." };
+/** A program that keeps conversations of its own finds one again by the id it knows it by, whatever became of the program. */
+const ITS_OWN = { type: "string", description: "For a program: an id of its own to begin the conversation under, 8 to 64 letters, digits, `-` or `_`. Given again, the conversation goes on." };
 const wait = (unless: number) => ({ type: "number", description: `Seconds to wait for the answer before returning what there is; the work goes on either way. Default ${unless}.` });
 
 const TOOLS: OfferedTool[] = [
@@ -42,6 +45,7 @@ const TOOLS: OfferedTool[] = [
         message: { type: "string", description: "What you want of it, whole." },
         files: FILES_GIVEN,
         wait: wait(ASK_WAIT_SECONDS),
+        conversation: ITS_OWN,
       },
       required: ["agent", "message"],
     },
@@ -65,7 +69,7 @@ const TOOLS: OfferedTool[] = [
         wait: { type: "number", description: "Seconds to wait where the agent is still at work. Default 0." },
         until: { type: "string", enum: ["answer", "news"], description: "What ends the wait: `answer`, the agent is done or needs its owner (the default); `news`, any new step." },
         file: { type: "string", description: "One of its `files`, by its id: what is in it, instead of how the conversation stands." },
-        events: { type: "boolean", description: "For a program that draws the work: the steps as Nouride's event stream has them." },
+        events: { type: "boolean", description: `For a program that draws the work: the steps as Nouride's event stream has them. Under a \`progressToken\` they also come as they happen, in \`_meta["${STEPS_HEARD}"]\`.` },
       },
       required: ["conversation"],
     },
@@ -108,7 +112,7 @@ export function agentTools(conversations: AppConversations, from: AgentSource): 
         case "agents_list":
           return conversations.agents(token);
         case "agent_ask":
-          return await conversations.ask(token, args.agent, args.message, asked);
+          return await conversations.ask(token, args.agent, args.message, { ...asked, conversation: args.conversation });
         case "conversation_send":
           return await conversations.send(token, args.conversation, args.message, asked);
         case "conversation_read":

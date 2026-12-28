@@ -9,7 +9,7 @@ export interface Message {
   jsonrpc: string;
   id?: string | number | null;
   method?: string;
-  params?: { progressToken?: string | number; progress?: number; message?: string; level?: string; logger?: string; data?: Record<string, unknown> & { event: string; text: string } };
+  params?: { progressToken?: string | number; progress?: number; message?: string; _meta?: Record<string, unknown>; level?: string; logger?: string; data?: Record<string, unknown> & { event: string; text: string } };
   result?: Record<string, unknown> & { structuredContent?: Record<string, unknown> };
   error?: { code: number; message: string };
 }

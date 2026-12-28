@@ -4,7 +4,7 @@
  */
 
 import { randomBytes, sha256Text, type SqliteDb } from "@nouride/runtime";
-import type { Port } from "@nouride/shared";
+import { APP_KEY, type Port } from "@nouride/shared";
 import { appNameOf } from "./app-name.ts";
 import { scopesFromColumn, scopesToColumn, type Scope } from "./scopes.ts";
 
@@ -63,7 +63,7 @@ const COLUMNS = "id, person, agents, scopes, label, app, name, created_at, last_
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const endOf = (from: number, days: number | null): number | null => (days === null ? null : from + days * DAY_MS);
-const newValue = (): string => `nmcp_${randomBytes(32).toString("base64url")}`;
+const newValue = (): string => `${APP_KEY}${randomBytes(32).toString("base64url")}`;
 
 /** Who a connection acts for and what it may do. `lastsDays` null is one that never ends, which somebody has to ask for. */
 export interface Access {
@@ -172,7 +172,7 @@ export class McpTokenStore {
   }
 
   private opened(value: string, now: number): Row | null {
-    if (!value.startsWith("nmcp_")) return null;
+    if (!value.startsWith(APP_KEY)) return null;
     const hash = sha256Text(value);
     return (
       this.db

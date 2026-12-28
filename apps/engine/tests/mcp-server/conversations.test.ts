@@ -314,6 +314,78 @@ describe("whose conversation it is", () => {
   });
 });
 
+describe("a conversation under an id of the app's own", () => {
+  const OWN = "acp-5f0c7c1e-0b1d-4c7a-9a53-1f1f6f8b2d10";
+  const NOT_HERE = "There is no such conversation. conversations_list has the ones this app started.";
+
+  test("begins there, goes on when the id comes again, and is read, written in and stopped by it", async () => {
+    const b = await start({ turns: [{ text: "Here." }, { text: "Still here." }, { hang: true }] });
+    const zed = b.connect();
+    const ask = (message: string) => b.call(zed.value, "agent_ask", { agent: "nova", message, conversation: OWN });
+    const first = await ask("Are you there?");
+    expect(first.data).toMatchObject({ state: "done", reply: "Here." });
+    const { conversation } = first.data;
+    expect(conversation).toMatch(new RegExp(`^mcp-${zed.id}-[0-9a-f]{12}$`));
+    // All the program kept is its own id: the agent has the talk from before in front of it.
+    expect((await ask("And now?")).data).toMatchObject({ conversation, reply: "Still here." });
+    expect(JSON.stringify(b.bench.requests[1])).toContain("Are you there?");
+    // By either id it is the same one.
+    const [byOwn, byGiven] = [(await b.call(zed.value, "conversation_read", { conversation: ` ${OWN} ` })).data, (await b.call(zed.value, "conversation_read", { conversation })).data];
+    expect(byOwn).toEqual(byGiven);
+    expect((await b.call(zed.value, "conversations_list")).data.conversations.map((one) => one.conversation)).toEqual([conversation]);
+    await b.call(zed.value, "conversation_send", { conversation: OWN, message: "Hang", wait: 0 });
+    await eventually(() => b.bench.requests.length === 3);
+    expect((await b.call(zed.value, "conversation_stop", { conversation: OWN })).data).toMatchObject({ conversation, stopped: true, state: "stopped" });
+    // And asked with the id it was given, it goes on there as well.
+    expect((await b.call(zed.value, "agent_ask", { agent: "nova", message: "Hi", conversation, wait: 0 })).data.conversation).toBe(conversation);
+  });
+
+  test("is that app's alone: the same id is another conversation for another app, and names none before it is begun", async () => {
+    const b = await start({ turns: [{ text: "Zed's." }, { text: "Codex's." }, { text: "Zed's second." }] });
+    const [zed, other] = [b.connect(), b.connect({ name: "Codex" })];
+    const mine = (await b.call(zed.value, "agent_ask", { agent: "nova", message: "Hi", conversation: OWN })).data;
+    expect(await b.call(other.value, "conversation_read", { conversation: OWN })).toMatchObject({ isError: true, text: NOT_HERE });
+    const theirs = (await b.call(other.value, "agent_ask", { agent: "nova", message: "Hi", conversation: OWN })).data;
+    expect(theirs.conversation).not.toBe(mine.conversation);
+    expect([mine.reply, theirs.reply]).toEqual(["Zed's.", "Codex's."]);
+    expect(JSON.stringify(b.bench.requests[1])).not.toContain("Zed's.");
+    // Another id is another conversation of the same app's.
+    const second = (await b.call(zed.value, "agent_ask", { agent: "nova", message: "Hi", conversation: `${OWN}-2` })).data;
+    expect(second.conversation).not.toBe(mine.conversation);
+    expect(JSON.stringify(b.bench.requests[2])).not.toContain("Zed's.");
+  });
+
+  test("goes on with the agent it was begun with and for the person it was begun for, or not at all", async () => {
+    const b = await start({ turns: [{ text: "Hello." }] });
+    const zed = b.connect({ agents: ["nova", "kelana"] });
+    const ask = (agent: string) => b.call(zed.value, "agent_ask", { agent, message: "Hi", conversation: OWN });
+    expect((await ask("nova")).data.agent).toBe("nova");
+    expect(await ask("kelana")).toMatchObject({ isError: true, text: "That conversation is with nova. Begin another for kelana." });
+    // Without nova the app no longer reaches it, and another agent does not take its place.
+    b.bench.db.prepare("UPDATE mcp_tokens SET agents = 'kelana' WHERE id = ?").run(zed.id);
+    expect(await ask("kelana")).toMatchObject({ isError: true, text: NOT_HERE });
+    // Another person's now: what was said there was said to somebody else.
+    b.bench.db.prepare("UPDATE mcp_tokens SET agents = 'nova', person = 'rio' WHERE id = ?").run(zed.id);
+    expect(await ask("nova")).toMatchObject({ isError: true, text: NOT_HERE });
+    expect(b.bench.requests).toHaveLength(1);
+  });
+
+  test("an id nothing can be begun under is refused, and with none the conversation is a new one", async () => {
+    const b = await start({ turns: [{ text: "One." }, { text: "Two." }, { text: "Three." }] });
+    const zed = b.connect();
+    const ask = (conversation: unknown) => b.call(zed.value, "agent_ask", { agent: "nova", message: "Hi", conversation });
+    for (const id of ["new", "a report", "x".repeat(65), "telegram:814:main", 5, {}]) {
+      expect(await ask(id)).toMatchObject({ isError: true, text: "`conversation` is an id of your own, 8 to 64 letters, digits, `-` or `_`. Leave it out and the conversation is a new one." });
+    }
+    // One of Nouride's own that names nothing is no id to begin under: not this app's, not another's, nor where it makes its own calls.
+    for (const id of [`mcp-${zed.id}-000000000000`, "mcp-000000000000-000000000000", `mcp-${zed.id}-own-000000000000`]) expect(await ask(id)).toMatchObject({ isError: true, text: NOT_HERE });
+    expect(b.bench.requests).toHaveLength(0);
+    const begun = [];
+    for (const none of [undefined, null, ""]) begun.push((await ask(none)).data.conversation);
+    expect(new Set(begun).size).toBe(3);
+  });
+});
+
 describe("what an app is refused before its message goes anywhere", () => {
   const ask = (b: AppBench, value: string, message: unknown = "Hi") => b.call(value, "agent_ask", { agent: "nova", message, wait: 0 });
 

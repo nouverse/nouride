@@ -83,7 +83,7 @@ export function createSurface(deps: SurfaceDeps) {
       const asked = toolsOf(token).find((tool) => tool.name === name);
       if (asked && !asked.readOnly && !deps.acts(token)) return refused(READS_ONLY);
       const { say } = how;
-      const heard = say ? { ...how, say: (line: string) => say(deps.mask(line)) } : how;
+      const heard: CallHow = say ? { ...how, say: (line, rows) => say(line && deps.mask(line), rows && deps.mask(rows)) } : how;
       for (const group of groups) {
         const answer = await group.call(token, name, args, heard);
         if (!answer) continue;

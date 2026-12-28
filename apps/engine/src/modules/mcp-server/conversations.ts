@@ -13,7 +13,7 @@
 
 import { type AgentStatus, APP_GATEWAY_ID, type ApprovalRequest, contained, createLogger, isAppChat, isDelegated, type Person, sessionIdFor } from "@nouride/shared";
 import type { EventsPort } from "@/modules/events/events.store.ts";
-import { appChats, type AppMessage, connectionOf, newAppChat } from "@/modules/gateways/app.ts";
+import { appChatCalled, appChats, type AppMessage, connectionOf, newAppChat } from "@/modules/gateways/app.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnRecord, TurnsPort } from "@/modules/turns/turns.store.ts";
 import { type AnswerFile, fileId, filesOf, type FilesOut, handedOver, type KeptFile, keptFile, namedFile } from "./answer-files.ts";
@@ -24,7 +24,7 @@ import { LINE_ROWS, linesOf, maskedAnswers, type PieceMasker, PROGRAM_ROWS, type
 import { FileLinks } from "./file-links.ts";
 import { type FilesIn, filesGiven } from "./given-files.ts";
 import type { Happened, News, Place } from "./news.ts";
-import { agentNamed, agentsOf, type AgentSource, answered, type CallHow, type CallResult, can, refused } from "./tool-group.ts";
+import { agentNamed, agentsOf, type AgentSource, answered, type CallHow, type CallResult, can, refused, type Say } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 import type { WorkDoor } from "./work-door.ts";
 
@@ -57,7 +57,7 @@ export interface ConversationSources {
   work: AgentWork;
   /** Whether an agent takes a message now, and the count of them. */
   door: Pick<WorkDoor, "refusal">;
-  sessions: Pick<SessionsPort, "list" | "keepOpened">;
+  sessions: Pick<SessionsPort, "list" | "keepOpened" | "openerOfChat">;
   turns: Pick<TurnsPort, "get" | "latestForSession" | "titles">;
   events: Pick<EventsPort, "list" | "latest" | "subscribe">;
   approvals: () => readonly ApprovalRequest[];
@@ -94,6 +94,11 @@ export interface ReadHow extends CallHow {
   events: boolean;
 }
 
+export interface AskHow extends SendHow {
+  /** The id the app calls it by, where it keeps ids of its own. */
+  conversation: unknown;
+}
+
 export interface SendHow extends CallHow {
   waitSeconds: number;
   /** The message's files, as the app gave them (`given-files.ts`). */
@@ -105,6 +110,9 @@ type At = { agentId: string; chatId: string };
 const NOT_HERE = "There is no such conversation. conversations_list has the ones this app started.";
 const NO_FILE = "There is no such file in this conversation. Its answers name the ones the agent sent, in `files`.";
 const NOT_TAKEN = "The message did not reach the agent. Send it again.";
+const NO_ID = "`conversation` is an id of your own, 8 to 64 letters, digits, `-` or `_`. Leave it out and the conversation is a new one.";
+/** An id an app makes up for a conversation: longer than the words a model fills an optional field with. */
+const OWN_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const LONGEST_MESSAGE = 100_000;
 /** How many calls of one connection wait at a time; one more is answered at once. */
 const MOST_WAITS = 16;
@@ -117,6 +125,16 @@ const LINES_A_READ = 50;
 const ROWS_A_READ = 200;
 
 const sessionOf = ({ agentId, chatId }: At): string => sessionIdFor({ agentId, gatewayId: APP_GATEWAY_ID, chatId });
+
+const idOf = (conversation: unknown): string => (typeof conversation === "string" ? conversation.trim() : "");
+
+/** The chat an id stands for: one this connection was given, or one its app calls so itself. Null for any other. */
+function chatOf(token: McpToken, conversation: unknown): string | null {
+  const id = idOf(conversation);
+  const connection = connectionOf(id);
+  if (connection) return connection === token.id ? id : null;
+  return OWN_ID.test(id) ? appChatCalled(token.id, id) : null;
+}
 
 export class AppConversations {
   /** The calls that wait now: whose each is, and in which conversation. */
@@ -137,12 +155,13 @@ export class AppConversations {
     });
   }
 
-  /** A new conversation with one agent, begun with this message. */
-  async ask(token: McpToken, agent: unknown, message: unknown, how: SendHow): Promise<CallResult> {
+  /** A new conversation with one agent, begun with this message; or the one the app calls by an id of its own. */
+  async ask(token: McpToken, agent: unknown, message: unknown, how: AskHow): Promise<CallResult> {
     const agents = agentsOf(token, this.from.agents);
     const agentId = agentNamed(agents, agent, this.from.agents);
     if (!agentId) return refused(`This app may ask ${agents.join(", ") || "no agent"}.`);
-    return await this.write(token, { agentId, chatId: newAppChat(token.id) }, message, how);
+    const at = this.begun(token, agentId, how.conversation);
+    return "refused" in at ? refused(at.refused) : await this.write(token, at, message, how);
   }
 
   /** One more message in a conversation of the app's: read by the turn at work, or a turn of its own. */
@@ -166,7 +185,7 @@ export class AppConversations {
       if (how.until === "news") return news() || now.state !== before;
       // At rest with work of its own still going on in the background: only an answer not read yet is worth a return.
       return atRest(now) && (!now.background || since === undefined || news());
-    });
+    }, how.events ? after : undefined);
     const { turns, ...page } = this.page(at, since, how.events);
     return answered({ ...this.tell(token, at, how.address, since === undefined ? [] : turns), ...page });
   }
@@ -242,14 +261,27 @@ export class AppConversations {
     return [...this.waits].some((one) => one.connection === token.id && one.chatId === chatId);
   }
 
+  /** Where a message to one agent begins a conversation, or goes on with the one its app calls so. */
+  private begun(token: McpToken, agentId: string, called: unknown): At | { refused: string } {
+    if (called === undefined || called === null || called === "") return { agentId, chatId: newAppChat(token.id) };
+    const there = this.find(token, called);
+    if (there) return there.agentId === agentId ? there : { refused: `That conversation is with ${there.agentId}. Begin another for ${agentId}.` };
+    // An id Nouride gave names a conversation or nothing: none is begun under one.
+    if (connectionOf(idOf(called))) return { refused: NOT_HERE };
+    const chatId = chatOf(token, called);
+    if (!chatId) return { refused: NO_ID };
+    // Begun there for another person, or with an agent the app has no more: not this message's to go on with.
+    return this.from.sessions.openerOfChat(APP_GATEWAY_ID, chatId) ? { refused: NOT_HERE } : { agentId, chatId };
+  }
+
   private personOf(token: McpToken): AppPerson | null {
     return appPerson(this.from.people(), token);
   }
 
   /** The conversation an id names, where it is this app's, its person's, and with an agent it still has. */
   private find(token: McpToken, conversation: unknown): At | null {
-    const chatId = typeof conversation === "string" ? conversation.trim() : "";
-    if (connectionOf(chatId) !== token.id) return null;
+    const chatId = chatOf(token, conversation);
+    if (!chatId) return null;
     const person = this.personOf(token);
     const row = person && this.from.sessions.list({ gateway: APP_GATEWAY_ID, chatId, openedBy: person.ids, limit: 1 })[0];
     return row && agentsOf(token, this.from.agents).includes(row.agentId) ? { agentId: row.agentId, chatId } : null;
@@ -257,10 +289,11 @@ export class AppConversations {
 
   private async write(token: McpToken, at: At, message: unknown, how: SendHow): Promise<CallResult> {
     const text = typeof message === "string" ? message.trim() : "";
-    if (!text) return refused("`message` is what to say to the agent.");
     if (text.length > LONGEST_MESSAGE) return refused(`That message is too long: at most ${LONGEST_MESSAGE} characters.`);
     const given = filesGiven(how.files, this.from.files.maxBytes());
     if ("refused" in given) return refused(given.refused);
+    // A picture alone says something, as it does in a chat.
+    if (!text && given.files.length === 0) return refused("`message` is what to say to the agent.");
     const person = this.personOf(token);
     if (!person) return refused(NO_PERSON);
     // Said before it is sent, for nobody would answer it; and counted before anything is fetched for it.
@@ -387,19 +420,15 @@ export class AppConversations {
 
   /**
    * Wait until `enough`, a question this connection was not told of, or the time asked for: at most the config's. The
-   * client hears each new step of the agent's meanwhile, where it asked to (`CallHow.say`).
+   * client hears what goes on meanwhile, where it asked to (`CallHow.say`); `rowsAfter`, the rows since then too.
    */
-  private async wait(token: McpToken, at: At, how: CallHow & { waitSeconds: number }, enough: () => boolean): Promise<void> {
+  private async wait(token: McpToken, at: At, how: CallHow & { waitSeconds: number }, enough: () => boolean, rowsAfter?: number): Promise<void> {
     // Told of a question by this call, waiting for it or not.
     this.from.work.watched();
     const ms = Math.min(how.waitSeconds, this.from.maxWaitSeconds()) * 1_000;
     if (ms <= 0 || [...this.waits].filter((one) => one.connection === token.id).length >= MOST_WAITS) return;
     const untold = () => this.asked(at).some((request) => !this.told.get(token.id)?.has(request.id));
-    let said: string | null = null;
-    const meanwhile = () => {
-      const now = how.say ? this.doing(at) : null;
-      if (now && now !== said) how.say!((said = now));
-    };
+    const meanwhile = how.say && this.telling(at, how.say, rowsAfter);
     const mine = { connection: token.id, chatId: at.chatId };
     this.waits.add(mine);
     try {
@@ -407,6 +436,24 @@ export class AppConversations {
     } finally {
       this.waits.delete(mine);
     }
+  }
+
+  /**
+   * What a waiting call tells its client, at each look: the step the agent is at once it is another one, and a program
+   * the rows since `after`, a page at a time. Its answer has those again, so one that lost some on the way misses nothing.
+   */
+  private telling(at: At, say: Say, after: number | undefined): () => void {
+    let said: string | null = null;
+    let heard = after;
+    return () => {
+      if (heard !== undefined) {
+        const page = this.page(at, heard, true);
+        heard = page.cursor;
+        if (page.steps.length > 0) say(undefined, page.steps);
+      }
+      const now = this.doing(at);
+      if (now && now !== said) say((said = now));
+    };
   }
 
   /** What the agent is at, in a line: that it waits for a yes, or the step it began last. Null before its first. */

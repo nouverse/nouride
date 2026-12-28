@@ -16,6 +16,8 @@ import { APP_GATEWAY_ID, type AskedForApp, type Attachment, isAppChat, newId, ty
 /** What the id of every conversation one connection started begins with (`mcp_tokens.id`): it says whose it is. */
 export const appChats = (connection: string): string => `mcp-${connection}-`;
 export const newAppChat = (connection: string): string => `${appChats(connection)}${randomBytes(6).toString("hex")}`;
+/** The conversation an app calls by an id it made up itself: always the same one, and of that connection alone. */
+export const appChatCalled = (connection: string, own: string): string => `${appChats(connection)}${sha256Text(own).slice(0, 12)}`;
 const APP_CHAT = /^mcp-([0-9a-f]{12})-(own-)?[0-9a-f]{12}$/;
 /** The connection a chat belongs to, or null for an id that is no app's. */
 export const connectionOf = (chatId: string): string | null => APP_CHAT.exec(chatId)?.[1] ?? null;

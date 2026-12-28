@@ -3,7 +3,9 @@
  * person sees it in.
  */
 
-import { type ApprovalRequest, commandAsked, previewHeadline } from "@nouride/shared";
+import { askedAtEveryLevel } from "@nouride/policy";
+import { adminOnly, type ApprovalRequest, commandAsked, previewHeadline } from "@nouride/shared";
+import { isDirectChat } from "@/modules/gateways/app.ts";
 
 /** Said on a call that waits for one, to a client that hears how its calls go. */
 export const WAITS_FOR_A_YES = "Waiting for its owner's yes.";
@@ -16,7 +18,15 @@ export interface AppApproval {
   what?: string;
   why?: string;
   asked: string;
+  /** No app answers it, whatever else it may do: a person does. */
+  only_they_answer?: true;
 }
+
+/**
+ * What only an admin answers, or a person at every level of approvals: the questions no setting answers for anybody
+ * either. And what an app asked for by itself, which would be the app's own yes.
+ */
+export const theirsAlone = (request: ApprovalRequest): boolean => adminOnly(request) || askedAtEveryLevel(request.hardlineClass) || isDirectChat(request.chatId);
 
 export function approvalAsked(request: ApprovalRequest): AppApproval {
   const what = commandAsked(request) ?? (request.preview ? previewHeadline(request.preview) : "");
@@ -27,5 +37,6 @@ export function approvalAsked(request: ApprovalRequest): AppApproval {
     ...(what ? { what } : {}),
     ...(request.reason ? { why: request.reason } : {}),
     asked: new Date(request.requestedAt).toISOString(),
+    ...(theirsAlone(request) ? { only_they_answer: true as const } : {}),
   };
 }

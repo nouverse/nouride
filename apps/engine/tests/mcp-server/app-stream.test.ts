@@ -118,6 +118,47 @@ describe("a call that waits", () => {
     expect(answerOf(call)).toMatchObject({ reply: "Both blue." });
   });
 
+  test("hands a program the steps themselves as they come, all of them, and has them again in its answer", async () => {
+    const b = await start({ knownSecrets: { FORGE: "tok-of-the-forge-123" } });
+    const app = b.connect();
+    const { chatId, begin } = conversationOf(b, app);
+    const { turns } = b.bench;
+    const cursor = b.bench.events.latest();
+    const turn = begin();
+    // More than one read holds, before the first look at them.
+    for (let n = 1; n <= 210; n += 1) turns.step(turn, "note", n === 7 ? "step 7 with tok-of-the-forge-123" : `step ${n}`);
+    const rowsOf = (one: Listener) => progressOf(one).flatMap(({ _meta }) => (_meta?.["com.nouride/steps"] ?? []) as { seq: number; kind: string; data: Record<string, unknown> }[]);
+    const read = (args: object) => callsHearing(b, app.value, "conversation_read", { conversation: chatId, since: cursor, wait: 20, ...args });
+    const [program, model] = [await read({ events: true }), await read({})];
+    await eventually(() => rowsOf(program).length > 210);
+    turns.setReply(turn, "It is tok-of-the-");
+    await eventually(() => rowsOf(program).at(-1)!.kind === "reply");
+    expect(program.over).toBe(false);
+    turns.setReply(turn, "It is tok-of-the-forge-123.");
+    const answered = () => rowsOf(program).flatMap(({ kind, data }) => (kind === "reply" ? [data.text] : []));
+    await eventually(() => answered().length > 1);
+    // A credential cut between two looks at it, too.
+    expect(answered()).toEqual(["It is ", "[REDACTED:FORGE]."]);
+    // A helper's step is written in this chat and is no row of the conversation: nothing is said of it.
+    const looks = spyOn(b.reach, "notePoll");
+    turns.step(begin({ sessionId: "ses_helper", cause: { via: "delegate", parent: turn } }), "note", "a helper's");
+    await eventually(() => looks.mock.calls.length > 1);
+    turns.step(turn, "steer", "and the last one");
+    await eventually(() => rowsOf(program).at(-1)!.kind === "steer");
+    expect(progressOf(program).some(({ _meta }) => (_meta?.["com.nouride/steps"] as object[] | undefined)?.length === 0)).toBe(false);
+    turns.finish(turn, { status: "done", reply: "It is tok-of-the-forge-123." });
+    await eventually(() => program.over && model.over);
+    const heard = rowsOf(program);
+    expect(heard.map(({ seq }) => seq)).toEqual([...new Set(heard.map(({ seq }) => seq))].sort((one, other) => one - other));
+    expect(heard.filter(({ kind }) => kind === "note")).toHaveLength(210);
+    const answer = answerOf(program) as { steps: { seq: number }[]; more?: true };
+    expect(answer.steps).toEqual(heard.slice(0, answer.steps.length));
+    expect(answer).toMatchObject({ state: "done", more: true });
+    // Whoever reads lines is told lines.
+    expect(rowsOf(model)).toEqual([]);
+    for (const one of [program, model]) expect(JSON.stringify(one.messages)).not.toContain("tok-of-the-forge-123");
+  });
+
   test("is answered whole, as JSON, where its client did not ask to hear it, or reads no streams", async () => {
     const b = await start({ turns: Array.from({ length: 6 }, () => ({ text: "Here." })) });
     const { value } = b.connect();
@@ -409,6 +450,7 @@ describe("a question for its person", () => {
     ]);
     // Read at once, it says the same.
     const read = (await b.call(value, "conversation_read", { conversation, wait: 0 })).data;
+    expect(read.approvals[0]).not.toHaveProperty("only_they_answer");
     expect([read.state, read.approvals.map(({ id }) => id)]).toEqual(["waiting_for_approval", [waiting!.id]]);
   });
 

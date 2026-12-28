@@ -61,6 +61,10 @@
             "wait": {
               "type": "number",
               "description": "Seconds to wait for the answer before returning what there is; the work goes on either way. Default 30."
+            },
+            "conversation": {
+              "type": "string",
+              "description": "For a program: an id of its own to begin the conversation under, 8 to 64 letters, digits, `-` or `_`. Given again, the conversation goes on."
             }
           },
           "required": [
@@ -77,7 +81,7 @@
           "properties": {
             "conversation": {
               "type": "string",
-              "description": "The conversation's id, as agent_ask or conversations_list gave it."
+              "description": "The conversation's id, as agent_ask or conversations_list gave it, or the one you began it under."
             },
             "message": {
               "type": "string",
@@ -131,7 +135,7 @@
           "properties": {
             "conversation": {
               "type": "string",
-              "description": "The conversation's id, as agent_ask or conversations_list gave it."
+              "description": "The conversation's id, as agent_ask or conversations_list gave it, or the one you began it under."
             },
             "since": {
               "type": "number",
@@ -155,7 +159,7 @@
             },
             "events": {
               "type": "boolean",
-              "description": "For a program that draws the work: the steps as Nouride's event stream has them."
+              "description": "For a program that draws the work: the steps as Nouride's event stream has them. Under a `progressToken` they also come as they happen, in `_meta[\"com.nouride/steps\"]`."
             }
           },
           "required": [
@@ -172,7 +176,7 @@
           "properties": {
             "conversation": {
               "type": "string",
-              "description": "The conversation's id, as agent_ask or conversations_list gave it."
+              "description": "The conversation's id, as agent_ask or conversations_list gave it, or the one you began it under."
             }
           },
           "required": [
@@ -871,6 +875,10 @@
             "wait": {
               "type": "number",
               "description": "Seconds to wait for the answer before returning what there is; the work goes on either way. Default 30."
+            },
+            "conversation": {
+              "type": "string",
+              "description": "For a program: an id of its own to begin the conversation under, 8 to 64 letters, digits, `-` or `_`. Given again, the conversation goes on."
             }
           },
           "required": [
@@ -887,7 +895,7 @@
           "properties": {
             "conversation": {
               "type": "string",
-              "description": "The conversation's id, as agent_ask or conversations_list gave it."
+              "description": "The conversation's id, as agent_ask or conversations_list gave it, or the one you began it under."
             },
             "message": {
               "type": "string",
@@ -941,7 +949,7 @@
           "properties": {
             "conversation": {
               "type": "string",
-              "description": "The conversation's id, as agent_ask or conversations_list gave it."
+              "description": "The conversation's id, as agent_ask or conversations_list gave it, or the one you began it under."
             },
             "since": {
               "type": "number",
@@ -965,7 +973,7 @@
             },
             "events": {
               "type": "boolean",
-              "description": "For a program that draws the work: the steps as Nouride's event stream has them."
+              "description": "For a program that draws the work: the steps as Nouride's event stream has them. Under a `progressToken` they also come as they happen, in `_meta[\"com.nouride/steps\"]`."
             }
           },
           "required": [
@@ -982,7 +990,7 @@
           "properties": {
             "conversation": {
               "type": "string",
-              "description": "The conversation's id, as agent_ask or conversations_list gave it."
+              "description": "The conversation's id, as agent_ask or conversations_list gave it, or the one you began it under."
             }
           },
           "required": [

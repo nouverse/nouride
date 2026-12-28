@@ -23,7 +23,7 @@ import type { AuditPort } from "@/commons/audit.store.ts";
 import { labelOf, nameGiven } from "@/modules/mcp-server/app-name.ts";
 import { LEVELS } from "@/modules/mcp-server/news.ts";
 import type { McpSurface } from "@/modules/mcp-server/surface.ts";
-import type { CallHow } from "@/modules/mcp-server/tool-group.ts";
+import type { CallHow, Say } from "@/modules/mcp-server/tool-group.ts";
 import type { McpToken, McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import { askedAt } from "../asked-at.ts";
 import { asciiName, fileResponse } from "../control/file-response.ts";
@@ -218,9 +218,6 @@ function unspoken(c: Context): Response | null {
   if (version === undefined || MCP_PROTOCOL_VERSIONS.includes(version)) return null;
   return c.json(fail(null, -32600, `unsupported MCP-Protocol-Version "${version}": this server speaks ${MCP_PROTOCOL_VERSIONS.join(", ")}`), 400);
 }
-
-/** What a request says of itself while it is worked on. */
-type Say = (line: string) => void;
 
 /**
  * One POST of JSON-RPC, a message or a batch, each answered by `answer`. Shared by `/mcp` and an external agent's

@@ -216,7 +216,7 @@ describe("a command", () => {
     expect(waiting as unknown).toEqual({
       agent: "nova",
       state: "waiting_for_approval",
-      approval: { id, agent: "nova", tool: "exec", what: TOUCH, why: expect.any(String), asked: expect.any(String) },
+      approval: { id, agent: "nova", tool: "exec", what: TOUCH, why: expect.any(String), asked: expect.any(String), only_they_answer: true },
       next: "Its owner was asked: in their chat, and on Nouride's Approvals page. Only they answer it. Once they have, make this same call again.",
     });
     // Made again before that: the same question, asked once.

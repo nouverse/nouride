@@ -17,6 +17,9 @@ export type CallPart =
 /** What a call answers: its words, and the same as data for a client that reads it (`structuredContent`). */
 export type CallResult = { text: string; isError: boolean; structured?: Record<string, unknown>; part?: CallPart };
 
+/** What a call tells its client while it waits: a line, or for a program that reads the work the new rows of it (`events`). */
+export type Say = (line?: string, rows?: readonly object[]) => void;
+
 /** How a call is made, beside what it asks. */
 export interface CallHow {
   /** The client let go of its request: a wait ends there, and what it waited for goes on. */
@@ -24,7 +27,7 @@ export interface CallHow {
   /** The address the client reached this server by: a link to something here is one it can open. */
   address: string;
   /** Tell the client what goes on while its call waits. Absent for one that did not ask to hear it. */
-  say?: (line: string) => void;
+  say?: Say;
 }
 
 /** A tool as a client is offered it. `readOnly`: a call changes nothing, so a client need not ask its person first. */

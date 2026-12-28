@@ -117,6 +117,15 @@ describe("files an app gives with a message", () => {
     expect(await at({ url: "https://files.example/v2/9f3c", name: "prices.pdf" })).toEqual([["prices.pdf", "application/pdf"]]);
   });
 
+  test("may go with no word said, as a picture may in a chat; a message of neither is refused", async () => {
+    const b = await start({ turns: [{ text: "A cat." }] });
+    const { value } = b.connect();
+    const { data } = await b.call(value, "agent_ask", { agent: "nova", message: " ", files: [{ name: "cat.png", data: base64(PNG) }] });
+    expect(data).toMatchObject({ state: "done", reply: "A cat." });
+    expect(filesIn(b, data.conversation).map((file) => file.name)).toEqual(["cat.png"]);
+    expect(await b.call(value, "conversation_send", { conversation: data.conversation, message: " ", files: [] })).toMatchObject({ isError: true, text: "`message` is what to say to the agent." });
+  });
+
   test("a message with files is read once the agent is done with what it is at", async () => {
     let letGo = () => {};
     const held = new Promise<void>((resolve) => (letGo = resolve));
