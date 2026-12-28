@@ -88,8 +88,7 @@ describe("what an app asks", () => {
       [{ ...YES, allow: "yes" }, expect.any(String)],
       [{ person: "mira", agents: ["nova"] }, expect.any(String)],
       // Mira's account is no admin's.
-      [{ ...YES, scopes: ["admin"] }, "Only an admin's app may change settings here. Turn that off, or pick an admin."],
-      [{ ...YES, scopes: ["agents", "exec", "secrets"] }, "Only an admin's app may run commands or use saved secrets here. Turn those off, or pick an admin."],
+      [{ ...YES, scopes: ["agents", "exec", "secrets"] }, "Only an admin's app may run commands, change settings or use saved secrets here. Turn those off, or pick an admin."],
     ] as const;
     for (const [body, plain] of wrong) expect([body, await a.admin(`sign-ins/${id}`, body)]).toEqual([body, { status: 400, error: expect.any(String), plain }]);
     expect(await a.admin(`sign-ins/${id}`)).toMatchObject({ status: 200 });

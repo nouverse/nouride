@@ -107,16 +107,19 @@ describe("how far an app goes for its person", () => {
 });
 
 describe("what only an admin does", () => {
-  const no = (what: string, off: "that" | "those" = "that") => ({ status: 400, plain: `Only an admin's app may ${what} here. Turn ${off} off, or pick an admin.` });
-  const [settings, secrets] = [no("change settings"), no("use saved secrets")];
+  const no = (scopes: string, person = "mira", what = "run commands, change settings or use saved secrets") => ({
+    status: 400,
+    error: `${scopes}: only for an app that acts for an admin, and ${person} has no admin's account here`,
+    plain: `Only an admin's app may ${what} here. Turn those off, or pick an admin.`,
+  });
 
   test("is given to an app of an admin's alone, when it is connected and when whose it is or what it may do is changed", async () => {
     const a = await start();
     const codex = { person: "mira", agents: ["nova"], label: "codex" };
     expect((await a.admin("GET", "")).admins).toEqual([]);
-    expect(await a.admin("POST", "", { ...codex, scopes: ["admin"] })).toMatchObject(settings);
-    expect(await a.admin("POST", "", { ...codex, scopes: ["agents", "secrets"] })).toMatchObject(secrets);
-    expect(await a.admin("PATCH", a.key.id, { scopes: ["agents", "admin"] })).toMatchObject(settings);
+    expect(await a.admin("POST", "", { ...codex, scopes: ["admin"] })).toMatchObject(no("admin"));
+    expect(await a.admin("POST", "", { ...codex, scopes: ["agents", "secrets"] })).toMatchObject(no("secrets"));
+    expect(await a.admin("PATCH", a.key.id, { scopes: ["agents", "admin"] })).toMatchObject(no("admin"));
     expect(a.tokens.list().map((one) => [one.label, one.scopes])).toEqual([["zed", ["agents"]]]);
 
     a.accounts.set("usr_mira", { role: "admin" });
@@ -124,7 +127,7 @@ describe("what only an admin does", () => {
     expect(await a.admin("POST", "", { ...codex, scopes: ["admin", "secrets"] })).toMatchObject({ status: 201, token: { scopes: ["admin", "secrets"] } });
     expect(await a.admin("PATCH", a.key.id, { scopes: ["agents", "admin"] })).toMatchObject({ status: 200, token: { scopes: ["agents", "admin"] } });
     // Rio has no account: it is made his only without what he may not do himself.
-    expect(await a.admin("PATCH", a.key.id, { person: "rio" })).toMatchObject(settings);
+    expect(await a.admin("PATCH", a.key.id, { person: "rio" })).toMatchObject(no("admin", "rio"));
     expect(a.tokens.list().find((one) => one.id === a.key.id)).toMatchObject({ person: "mira", scopes: ["agents", "admin"] });
     expect(await a.admin("PATCH", a.key.id, { person: "rio", scopes: ["agents"] })).toMatchObject({ status: 200, token: { person: "rio", scopes: ["agents"] } });
   });
@@ -133,13 +136,13 @@ describe("what only an admin does", () => {
     const a = await start();
     const codex = { person: "mira", agents: ["nova"], label: "codex" };
     expect((await a.admin("GET", "")).adminScopes).toEqual(["exec", "admin", "secrets"]);
-    expect(await a.admin("POST", "", { ...codex, scopes: ["exec"] })).toMatchObject({ ...no("run commands"), error: "exec: only for an app that acts for an admin, and mira has no admin's account here" });
-    expect(await a.admin("POST", "", { ...codex, scopes: ["exec", "admin", "secrets"] })).toMatchObject(no("run commands, change settings, or use saved secrets", "those"));
+    expect(await a.admin("POST", "", { ...codex, scopes: ["exec"] })).toMatchObject(no("exec"));
+    expect(await a.admin("POST", "", { ...codex, scopes: ["exec", "admin", "secrets"] })).toMatchObject(no("exec and admin and secrets"));
     expect(a.tokens.list()).toHaveLength(1);
 
     eachItsOwnUser();
     expect((await a.admin("GET", "")).adminScopes).toEqual(["admin", "secrets"]);
-    expect(await a.admin("POST", "", { ...codex, scopes: ["exec", "admin", "secrets"] })).toMatchObject(no("change settings or use saved secrets", "those"));
+    expect(await a.admin("POST", "", { ...codex, scopes: ["exec", "admin", "secrets"] })).toMatchObject(no("admin and secrets", "mira", "change settings or use saved secrets"));
     // As it is when that person asks the agent for it.
     expect(await a.admin("POST", "", { ...codex, scopes: ["exec"] })).toMatchObject({ status: 201, token: { scopes: ["exec"] } });
   });
@@ -148,7 +151,7 @@ describe("what only an admin does", () => {
     const a = await start({ scopes: ["agents", "secrets"] });
     a.accounts.set("usr_mira", { role: "admin", out: true });
     expect((await a.admin("GET", "")).admins).toEqual([]);
-    expect(await a.admin("PATCH", a.key.id, { scopes: ["secrets"] })).toMatchObject(secrets);
+    expect(await a.admin("PATCH", a.key.id, { scopes: ["secrets"] })).toMatchObject(no("secrets"));
     expect(await a.admin("PATCH", a.key.id, { agents: ["kelana"], ttl_days: 90 })).toMatchObject({ status: 200, token: { agents: ["kelana"] } });
     expect(await a.offered(a.key.value)).not.toContain("secrets_list");
     expect((await a.operator("GET", "")).status).toBe(403);

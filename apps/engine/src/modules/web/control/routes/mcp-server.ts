@@ -10,7 +10,7 @@
 import type { McpKeyMade, McpServerView, McpSignInAsked, McpTokenView } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { cleanAppName, labelOf } from "@/modules/mcp-server/app-name.ts";
-import { adminScopes, DEFAULT_SCOPES, parseScopes, type Scope } from "@/modules/mcp-server/scopes.ts";
+import { adminScopes, DEFAULT_SCOPES, parseScopes } from "@/modules/mcp-server/scopes.ts";
 import type { Access, McpToken, NewToken } from "@/modules/mcp-server/tokens.store.ts";
 import { onThisNetwork } from "../../hook-reach.ts";
 import { publicBase } from "../../links.ts";
@@ -64,21 +64,18 @@ function accessAsked(deps: ControlDeps, { person, agents, scopes, ttl_days: days
   return asked;
 }
 
-/** What only an admin's app may do, as the page's switches say it. */
-const TO_DO: Partial<Record<Scope, string>> = { exec: "run commands", admin: "change settings", secrets: "use saved secrets" };
-
 /**
  * Why a connection may not be given these scopes for this person, or null: some are an admin's to do here
  * (`adminScopes`), so they are given to an app of an admin's alone. Asked again at each call, since who is an admin
- * changes (`person-tools.ts`).
+ * changes (`person-tools.ts`). The page is told all that is an admin's here, as its switches say it.
  */
 function adminsAlone(deps: ControlDeps, { person, scopes }: Pick<Access, "person" | "scopes">): Refused | null {
-  const theirs = adminScopes().filter((scope) => scopes.includes(scope));
+  const here = adminScopes();
+  const theirs = here.filter((scope) => scopes.includes(scope));
   if (theirs.length === 0 || adminsHere(deps.users, deps.ctx.config.people).includes(person)) return null;
-  const all = new Intl.ListFormat("en", { type: "disjunction" }).format(theirs.map((scope) => TO_DO[scope] ?? scope));
   return {
     error: `${theirs.join(" and ")}: only for an app that acts for an admin, and ${person} has no admin's account here`,
-    plain: `Only an admin's app may ${all} here. Turn ${theirs.length === 1 ? "that" : "those"} off, or pick an admin.`,
+    plain: `Only an admin's app may ${here.includes("exec") ? "run commands, " : ""}change settings or use saved secrets here. Turn those off, or pick an admin.`,
   };
 }
 
