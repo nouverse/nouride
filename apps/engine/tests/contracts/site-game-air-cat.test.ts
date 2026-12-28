@@ -840,6 +840,23 @@ describe("in the hand", () => {
     expect(cat().y).toBe(Math.round(from.y + 13 / scale));
   });
 
+  test("the cat stays where it is when the finger is lifted, and when the browser takes it away with no place", async () => {
+    const { game, scale, cat } = await onCanvas(390, 480);
+    const from = cat();
+    for (const [id, up] of [[1, finger(1, 260, 300)], [2, finger(2, 0, -170)]] as const) {
+      game.point("down", finger(id, 200, 300));
+      game.point("move", finger(id, 260, 300));
+      const there = cat();
+      expect(there.x).toBeGreaterThan(from.x);
+      game.point("up", up);
+      expect([id, cat()]).toEqual([id, there]);
+      // It is gone: what comes of it later pulls nothing.
+      game.point("move", finger(id, 100, 100));
+      expect([id, cat()]).toEqual([id, there]);
+    }
+    expect(cat().x).toBe(Math.round(from.x + 120 / scale));
+  });
+
   test("the other thumb drops a bomb meanwhile, and a second finger steers nothing while the first is there", async () => {
     const { game, cat } = await onCanvas(390, 480);
     game.point("down", finger(1, 200, 200));
