@@ -91,12 +91,12 @@ describe("the star on the agent's row of /status", () => {
   async function rowOf(enabled: string[]) {
     const anything: unknown = new Proxy(function () {}, { get: (_target, key) => (key === "then" ? undefined : key === Symbol.toPrimitive ? () => "" : anything), apply: () => anything });
     const tools = parse(enabled).tools;
-    const config = new Proxy({}, { get: (_target, key) => (key === "tools" ? tools : anything) });
+    const config = new Proxy({}, { get: (_target, key) => (key === "tools" ? tools : key === "id" ? "nouva" : anything) });
     const agent = new Proxy({}, { get: (_target, key) => (key === "config" ? config : anything) });
     const app = new Hono();
     const token = "control-token-for-tests-0000000000";
     mountControlRoutes(app, {
-      ctx: { config: { daemon: {}, gateways: [], llm: { defaults: {} }, security: {}, delegate: {}, missions: { perAgent: 1 } }, gateways: new Map(), startedAt: Date.now(), status: "ready", providerErrors: new Map() } as unknown as DaemonContext,
+      ctx: { config: { daemon: { workspaceDir: "/w" }, dashboard: { publicUrl: "" }, gateways: [], llm: { defaults: {} }, security: {}, delegate: {}, missions: { perAgent: 1 } }, gateways: new Map(), startedAt: Date.now(), status: "ready", providerErrors: new Map() } as unknown as DaemonContext,
       token,
       registry: { all: () => [agent], pins: () => [], status: () => "running", loadFailures: () => [], enabled: () => [] } as unknown as AgentRegistry,
       pipeline: anything,
