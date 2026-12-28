@@ -78,8 +78,8 @@ function fakeServer(options: { autoInitialize?: boolean; version?: string; capab
     return sent.filter((m) => m.method === method).at(-1)!.id as number;
   }
   /** Something the server says unasked: a notification, or — with an id — a request of its own. */
-  function say(method: string, id?: string | number): void {
-    handlers?.onMessage(JSON.stringify({ jsonrpc: "2.0", ...(id === undefined ? {} : { id }), method }));
+  function say(method: string, id?: string | number, params?: unknown): void {
+    handlers?.onMessage(JSON.stringify({ jsonrpc: "2.0", ...(id === undefined ? {} : { id }), method, ...(params === undefined ? {} : { params }) }));
   }
 
   return { factory, sent, told, withHeaders, reply, fail, raw, die, idOf, say, get closed() { return closed; } };
@@ -107,6 +107,13 @@ describe("the handshake", () => {
 
     expect(server.sent[0]?.params).toMatchObject({ protocolVersion: "2025-06-18", capabilities: {} });
     expect(server.sent[0]?.params?.capabilities).toEqual({});
+  });
+
+  test("says it is Nouride, or the program it speaks for", async () => {
+    const [own, others] = [fakeServer(), fakeServer()];
+    await client(own).connect();
+    await new McpClient({ name: "fake", transport: others.factory, clientInfo: { name: "zed", title: "Zed", version: "0.201.0" } }).connect();
+    expect([own, others].map((server) => server.sent[0]?.params?.clientInfo)).toEqual([{ name: "nouride", version: "0.1.0" }, { name: "zed", title: "Zed", version: "0.201.0" }]);
   });
 
   test("a server on a version this client does not speak is refused, by name and both versions, and let go", async () => {
@@ -472,6 +479,53 @@ describe("a call abandoned by the turn that made it", () => {
   });
 });
 
+describe("a call that hears how it goes", () => {
+  test("is told what the server says of it, and nothing of another's or once it is over", async () => {
+    const server = fakeServer();
+    const c = client(server);
+    await c.connect();
+    const heard: Record<"one" | "other", unknown[]> = { one: [], other: [] };
+    const calls = [c.callTool("build", {}, { onProgress: (told) => heard.one.push(told) }), c.callTool("test", {}, { onProgress: (told) => heard.other.push(told) })];
+    const [one, other] = server.sent.filter((message) => message.method === "tools/call");
+    const token = (message: Sent | undefined) => (message!.params!._meta as { progressToken: unknown }).progressToken;
+    expect(token(one)).not.toBe(token(other));
+
+    server.say("notifications/progress", undefined, { progressToken: token(one), progress: 1, message: "compiling", _meta: { "com.example/files": 3 } });
+    server.say("notifications/progress", undefined, { progressToken: token(other), progress: 1 });
+    // For a call nobody made, and said without a word of whose it is.
+    server.say("notifications/progress", undefined, { progressToken: "somebody else's", progress: 1, message: "no" });
+    server.say("notifications/progress");
+    const over = { content: [{ type: "text", text: "built" }] };
+    server.reply(one!.id as number, over);
+    expect((await calls[0]!).text).toBe("built");
+    server.say("notifications/progress", undefined, { progressToken: token(one), progress: 2, message: "too late" });
+    server.reply(other!.id as number, over);
+    await calls[1];
+    expect(heard).toEqual({ one: [{ message: "compiling", meta: { "com.example/files": 3 } }], other: [{}] });
+  });
+
+  test("asks for none where nobody hears it", async () => {
+    const server = fakeServer();
+    const c = client(server);
+    await c.connect();
+    const call = c.callTool("build", { target: "all" });
+    const { id, params } = server.sent.at(-1)!;
+    expect(params).toEqual({ name: "build", arguments: { target: "all" } });
+    server.reply(id as number, { content: [] });
+    await call;
+  });
+
+  test("a listener that breaks costs the call nothing", async () => {
+    const server = fakeServer();
+    const c = client(server);
+    await c.connect();
+    const call = c.callTool("build", {}, { onProgress: () => { throw new Error("no"); } });
+    server.say("notifications/progress", undefined, { progressToken: (server.sent.at(-1)!.params!._meta as { progressToken: number }).progressToken, progress: 1 });
+    server.reply(server.idOf("tools/call"), { content: [{ type: "text", text: "built" }] });
+    expect((await call).text).toBe("built");
+  });
+});
+
 /**
  * What the client tells its transport besides messages: the version settled on, before the handshake is done —
  * HTTP sends it on every request after — and, only for a server that will say when its tools change, to listen.
@@ -489,6 +543,12 @@ describe("what the transport is told", () => {
     await client(server).connect();
 
     expect(server.told).toEqual(["initialize", "version:2025-06-18", "notifications/initialized"]);
+  });
+
+  test("nor is one whose tools this client does not follow, whatever it declared", async () => {
+    const server = fakeServer({ capabilities: { tools: { listChanged: true } } });
+    await new McpClient({ name: "fake", transport: server.factory, followTools: false }).connect();
+    expect(server.told).not.toContain("listen");
   });
 
   test("an older version the server chose is the one it is told, and spoken", async () => {

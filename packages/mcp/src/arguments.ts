@@ -12,9 +12,9 @@
  * tool into one that never runs.
  */
 
-type Json = Record<string, unknown>;
+import { isObject } from "./protocol.ts";
 
-const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
+type Json = Record<string, unknown>;
 
 /** The JSON Schema types, with what each one is called in a sentence. */
 const TYPES: Record<string, string> = {

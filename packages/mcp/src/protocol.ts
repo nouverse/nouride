@@ -78,7 +78,7 @@ export const METHOD_NOT_FOUND = -32601;
 /** One message from the peer, by what it is. */
 export type IncomingMessage =
   | { kind: "response"; response: JsonRpcResponse }
-  | { kind: "notification"; method: string }
+  | { kind: "notification"; method: string; params?: Record<string, unknown> }
   | { kind: "request"; id: JsonRpcId; method: string };
 
 /**
@@ -100,13 +100,21 @@ export function parseMessage(line: string): IncomingMessage | null {
 
   const message = parsed as Record<string, unknown>;
   if (typeof message.method === "string") {
-    if (message.id === undefined) return { kind: "notification", method: message.method };
+    if (message.id === undefined) return { kind: "notification", method: message.method, ...(isObject(message.params) ? { params: message.params } : {}) };
     if (typeof message.id === "string" || typeof message.id === "number") return { kind: "request", id: message.id, method: message.method };
     return null;
   }
   if (typeof message.id !== "number") return null;
   if (!("result" in message) && !("error" in message)) return null;
   return { kind: "response", response: message as unknown as JsonRpcResponse };
+}
+
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** What a server says of a call while it runs (`notifications/progress`): a line for a person, and `_meta`, for a client that knows it. */
+export interface McpProgress {
+  message?: string;
+  meta?: Record<string, unknown>;
 }
 
 export interface McpServerInfo {

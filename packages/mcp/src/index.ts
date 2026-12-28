@@ -78,6 +78,7 @@ export {
   negotiateVersion,
   parseTools,
   type McpImage,
+  type McpProgress,
   type McpServerInfo,
   type McpTool,
   type McpToolCallResult,
