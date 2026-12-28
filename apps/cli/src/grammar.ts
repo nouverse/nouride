@@ -17,7 +17,8 @@
  * a value, which is skipped rather than read as a flag, so `--arg -y` passes `-y` to a server.
  */
 
-import { COMMAND_ALIASES, plain, usageError } from "@nouride/cli-kit";
+import { COMMAND_ALIASES, commandNamed, plain, usageError } from "@nouride/cli-kit";
+import { entryOf } from "@nouride/shared";
 import { refuseRetired } from "./retired.ts";
 import { nearest } from "./nearest.ts";
 
@@ -266,6 +267,9 @@ export const flagName = (spec: string): string => spec.split(" ")[0]!;
 
 const isFlag = (token: string): boolean => /^--?[a-zA-Z]/.test(token);
 
+/** What a command reads, by its name or its plural. */
+const grammarOf = (command: string): CommandGrammar | undefined => entryOf(GRAMMAR, commandNamed(command));
+
 /** The form `args` asks for, and how many of its leading words name it — or null where no form matches. */
 function formOf(grammar: CommandGrammar, args: readonly string[]): { key: string; words: number } | null {
   const words: string[] = [];
@@ -275,7 +279,7 @@ function formOf(grammar: CommandGrammar, args: readonly string[]): { key: string
   }
   for (let depth = Math.min(words.length, 2); depth > 0; depth -= 1) {
     const key = words.slice(0, depth).join(" ");
-    if (grammar.forms[key]) return { key, words: depth };
+    if (entryOf(grammar.forms, key)) return { key, words: depth };
   }
   if (words.length === 0) return grammar.forms[""] ? { key: "", words: 0 } : null;
   return grammar.forms["*"] ? { key: "*", words: 0 } : null;
@@ -286,7 +290,7 @@ function formOf(grammar: CommandGrammar, args: readonly string[]): { key: string
  * the command's own to refuse — it says which actions it has — so it is passed on unchecked.
  */
 export function unreadFlag(command: string, args: readonly string[]): string | null {
-  const grammar = GRAMMAR[COMMAND_ALIASES[command] ?? command];
+  const grammar = grammarOf(command);
   if (!grammar) return null;
   const form = formOf(grammar, args);
   if (!form) return null;
@@ -309,7 +313,7 @@ export function unreadFlag(command: string, args: readonly string[]): string | n
  * `--dry-run` was dropped before a flag was checked. A command not in the grammar is its own to refuse, and passes.
  */
 export function unreadWord(command: string, args: readonly string[]): string | null {
-  const grammar = GRAMMAR[COMMAND_ALIASES[command] ?? command];
+  const grammar = grammarOf(command);
   if (!grammar || formOf(grammar, args)) return null;
   return args.find((token) => !isFlag(token)) ?? null;
 }
@@ -317,7 +321,7 @@ export function unreadWord(command: string, args: readonly string[]): string | n
 /** The command a word was meant for, when this one's name is a letter from it: `agents reload` is `agent reload`. */
 function meantFor(command: string, word: string): string | null {
   for (const other of [command.replace(/s$/, ""), `${command}s`]) {
-    if (other !== command && GRAMMAR[other]?.forms[word]) return other;
+    if (other !== command && entryOf(entryOf(GRAMMAR, other)?.forms ?? {}, word)) return other;
   }
   return null;
 }
@@ -329,7 +333,7 @@ export function meantCommand(typed: string): string | null {
 
 /** The action of `command` a mistyped word most likely meant, among those its help teaches (0.8.23): `lst` is `list`. */
 function meantAction(command: string, word: string): string | null {
-  const grammar = GRAMMAR[COMMAND_ALIASES[command] ?? command];
+  const grammar = grammarOf(command);
   if (!grammar) return null;
   const actions = Object.keys(grammar.forms)
     .filter((key) => key !== "" && key !== "*")
@@ -345,7 +349,7 @@ function meantAction(command: string, word: string): string | null {
 export function refuseUnread(command: string, args: readonly string[], help: string | null): void {
   const word = unreadWord(command, args);
   if (word !== null) {
-    refuseRetired(COMMAND_ALIASES[command] ?? command, { action: word });
+    refuseRetired(commandNamed(command), { action: word });
     const other = meantFor(command, word);
     const close = other ? null : meantAction(command, word);
     usageError(
@@ -359,10 +363,10 @@ export function refuseUnread(command: string, args: readonly string[], help: str
   }
   const flag = unreadFlag(command, args);
   if (!flag) return;
-  const grammar = GRAMMAR[COMMAND_ALIASES[command] ?? command]!;
+  const grammar = grammarOf(command)!;
   const form = formOf(grammar, args)!;
   const what = form.key === "" || form.key === "*" ? `nouride ${command}` : `nouride ${command} ${form.key}`;
-  refuseRetired(COMMAND_ALIASES[command] ?? command, { flag, what, reads: grammar.forms[form.key]!.map(flagName) });
+  refuseRetired(commandNamed(command), { flag, what, reads: grammar.forms[form.key]!.map(flagName) });
   const reads = grammar.forms[form.key]!.map(flagName).filter((name) => !grammar.untaught?.includes(name));
   usageError(
     `\`${what}\` does not take ${flag}${reads.length ? `: it reads ${reads.join(", ")}` : ": it takes no flags"}.`,

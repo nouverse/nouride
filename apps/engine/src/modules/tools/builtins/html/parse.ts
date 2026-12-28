@@ -9,6 +9,7 @@
  * and the failure mode of getting a malformed table slightly wrong is a slightly worse table.
  */
 
+import { entryOf } from "@nouride/shared";
 import { decodeEntities } from "@/modules/tools/builtins/html/entities.ts";
 
 const VOID_ELEMENTS = new Set([
@@ -89,7 +90,7 @@ export function parseHtml(html: string): ElementNode {
     const { name, attrs, selfClosing } = parseTag(rawTag);
     if (!name) continue;
 
-    for (const implied of IMPLIED_CLOSE[name] ?? []) {
+    for (const implied of entryOf(IMPLIED_CLOSE, name) ?? []) {
       if (top().name === implied) stack.pop();
     }
 

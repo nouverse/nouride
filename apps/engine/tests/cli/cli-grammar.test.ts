@@ -83,6 +83,9 @@ describe("the dispatch table", () => {
     expect(unreadWord("help", ["cron"])).toBeNull();
     // After a bare --, the words are the command's own.
     expect(unreadWord("policy", ["check", "--", "rm", "-rf"])).toBeNull();
+    // One that every object has by itself is no action either, and no command.
+    expect([unreadWord("agents", ["constructor"]), unreadWord("db", ["toString"])]).toEqual(["constructor", "toString"]);
+    expect([unreadWord("constructor", ["x"]), unreadFlag("toString", ["--x"]), unreadFlag("agents", ["constructor", "--x"])]).toEqual([null, null, null]);
   });
 });
 

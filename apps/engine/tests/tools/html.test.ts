@@ -225,6 +225,11 @@ describe("the markup real pages actually ship", () => {
     expect(md).toContain("- Three");
   });
 
+  test("a tag or an entity with a name every object has by itself is read as one it does not know", () => {
+    expect(htmlToMarkdown("<body><div><constructor><p>Inside</p></constructor><p>After &constructor; it</p></div></body>")).toContain("Inside");
+    expect(decodeEntities("&constructor; &valueOf; &amp;")).toBe("&constructor; &valueOf; &");
+  });
+
   test("a stray close tag does not reparent the page", () => {
     // Extremely common, and the reason an unmatched `</div>` pops to a matching open or not at all.
     const md = htmlToMarkdown("<body><div><p>Before</p></div></div></section><p>After</p></body>");

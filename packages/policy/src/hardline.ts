@@ -24,7 +24,7 @@
  * leaving, a job that runs unasked, an interactive session, a remote's history rewritten.
  */
 
-import { clip, type HardlineClass, oneLine } from "@nouride/shared";
+import { clip, entryOf, type HardlineClass, oneLine } from "@nouride/shared";
 import { strictest, type HardlineVerdict } from "./class-levels.ts";
 import { resolvedFrom } from "./command-places.ts";
 import { classifyOwnCli, ownCliIn, ownCliInner } from "./own-cli.ts";
@@ -632,7 +632,7 @@ function privilegePayload(argv: string[]): string[] | null {
  * Anywhere else a token with an `=` in it is an ordinary argument and must not be stepped over.
  */
 function prefixWrapperInner(argv: string[]): string[] | null {
-  const spec = PREFIX_WRAPPERS[programName(argv[0] ?? "")];
+  const spec = entryOf(PREFIX_WRAPPERS, programName(argv[0] ?? ""));
   if (!spec) return null;
 
   const isAssignment = (arg: string): boolean =>
@@ -892,7 +892,7 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
     if (reason) return { class: "delete", reason: `\`${program}\` ${reason}` };
   }
 
-  const removal = PACKAGE_REMOVAL[program];
+  const removal = entryOf(PACKAGE_REMOVAL, program);
   if (removal && args.some((arg) => removal.test(arg))) {
     return {
       class: "delete",
@@ -900,7 +900,7 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
     };
   }
 
-  const teardown = TEARDOWN[program];
+  const teardown = entryOf(TEARDOWN, program);
   if (teardown) {
     // `--dry-run` turns a delete into a preview, and `terraform apply -destroy` is a destroy by another name.
     const dryRun = args.some((arg) => arg === "--dry-run" || arg.startsWith("--dry-run="));

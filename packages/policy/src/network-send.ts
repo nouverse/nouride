@@ -9,6 +9,7 @@
  * model call, never a question. Reading over the network — `curl` a page, `git pull` — is not sending.
  */
 
+import { entryOf } from "@nouride/shared";
 import { commandSegments, looseSegments } from "./exec-secrets.ts";
 
 /** Programs that send whenever they run. */
@@ -98,7 +99,7 @@ export function sendsOverNetwork(argv: readonly string[]): string | null {
   for (const segment of segments) {
     const program = segment[0]?.replace(/^.*\//, "") ?? "";
     const args = segment.slice(1);
-    if (ALWAYS.has(program) || WRITES[program]?.(args)) return `runs \`${segment.join(" ").slice(0, 300)}\`, which sends to another machine`;
+    if (ALWAYS.has(program) || entryOf(WRITES, program)?.(args)) return `runs \`${segment.join(" ").slice(0, 300)}\`, which sends to another machine`;
   }
   // The code is one word to a reader that understood the line and scattered over several to one that did not, so it is
   // looked for in the whole command.
@@ -162,8 +163,8 @@ export function sendDestinations(argv: readonly string[]): string[] | null {
   for (const segment of segments) {
     const program = segment[0]?.replace(/^.*\//, "") ?? "";
     const args = segment.slice(1);
-    if (!ALWAYS.has(program) && !WRITES[program]?.(args)) continue;
-    const named = DESTINATIONS[program]?.(args) ?? [];
+    if (!ALWAYS.has(program) && !entryOf(WRITES, program)?.(args)) continue;
+    const named = entryOf(DESTINATIONS, program)?.(args) ?? [];
     if (named.length === 0) return null;
     for (const key of named) keys.add(key);
   }

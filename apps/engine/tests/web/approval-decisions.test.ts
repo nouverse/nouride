@@ -25,6 +25,12 @@ test("a word it does not take is refused, naming the three it does — not the o
   expect(await res.json()).toEqual({ error: "decision must be one of allow-once, allow-always, deny" });
 });
 
+test("nor is a word every object has by itself: nothing is answered with it", async () => {
+  const { control, decided } = app();
+  for (const word of ["constructor", "toString", "valueOf"]) expect([word, (await control.request(`/approvals/a1/${word}`, { method: "POST" })).status]).toEqual([word, 400]);
+  expect(decided).toEqual([]);
+});
+
 test("approve, the word a CLI from before 0.7.10 sent, is refused like any other — nothing is answered", async () => {
   const { control, decided } = app();
   expect((await control.request("/approvals/a1/approve", { method: "POST" })).status).toBe(400);

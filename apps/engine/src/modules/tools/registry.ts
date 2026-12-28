@@ -9,6 +9,7 @@
 
 import {
   createLogger,
+  entryOf,
   isOpenAgent,
   type LoadedAgent,
   type GateAsk,
@@ -471,7 +472,7 @@ function warnIfGateNarrowed(agent: LoadedAgent): void {
 
 /** What `enabled` names, and what comes with it — where this daemon built it: a tool that comes along is never unknown. */
 function withImplied(enabled: readonly string[], registry: ReadonlyMap<string, Tool>): string[] {
-  return [...new Set(enabled.flatMap((name) => [name, ...(IMPLIED_TOOLS[name] ?? []).filter((implied) => registry.has(implied))]))];
+  return [...new Set(enabled.flatMap((name) => [name, ...(entryOf(IMPLIED_TOOLS, name) ?? []).filter((implied) => registry.has(implied))]))];
 }
 
 /**

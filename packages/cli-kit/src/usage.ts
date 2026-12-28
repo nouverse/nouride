@@ -4,11 +4,15 @@
  * One screen, grouped the way the commands are actually reached for rather than alphabetically.
  */
 
+import { entryOf } from "@nouride/shared";
 import { hasFlag } from "./args.ts";
 import { BOLD, DIM, RESET, emit, plain, say, usageError } from "./ui.ts";
 
 /** The plurals the CLI dispatches to the same command. */
 export const COMMAND_ALIASES: Readonly<Record<string, string>> = { artifacts: "artifact", providers: "provider", secrets: "secret", webhooks: "webhook" };
+
+/** The command a typed word is, by its own name: `secrets` is `secret`. */
+export const commandNamed = (typed: string): string => entryOf(COMMAND_ALIASES, typed) ?? typed;
 
 /**
  * `nouride <command> <action>` with an action the command does not have: exit 2, with the command's own lines of
@@ -57,7 +61,7 @@ export function helpFor(command: string): void {
  * command takes, so this reads it rather than keeping a second copy per command.
  */
 export function usageFor(command: string): string | null {
-  const name = COMMAND_ALIASES[command] ?? command;
+  const name = commandNamed(command);
   const lines = usageText().split("\n");
   const picked: string[] = [];
   let inside = false;

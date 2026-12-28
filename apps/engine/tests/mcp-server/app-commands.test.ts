@@ -64,9 +64,13 @@ describe("what an app may run", () => {
       expect(notForAnApp(words, false)).toStartWith("An app does not run `nouride secret list`.");
       expect(notForAnApp(words, true)).toBeNull();
     }
-    for (const words of [["mcp", "login", "x"], ["mcp", "--agent", "nova", "login"], ["mcp", "--", "login"], ["--", "mcp", "login"], ["agents", "--json", "install", "codex"], ["nothing"], ["-x"]]) {
+    for (const words of [["mcp", "login", "x"], ["mcp", "--agent", "nova", "login"], ["mcp", "--", "login"], ["--", "mcp", "login"], ["agents", "--json", "install", "codex"], ["nothing"], ["-x"], ["constructor", "x"], ["__proto__"], ["toString"]]) {
       expect(notForAnApp(words, true)).toStartWith("An app does not run `nouride");
     }
+  });
+
+  test("a word every object has by itself is said as it was written", () => {
+    expect(notForAnApp(["constructor", "x"], true)).toStartWith("An app does not run `nouride constructor x`.");
   });
 
   test("the help of any command is only printed, so it is an app's to read", () => {

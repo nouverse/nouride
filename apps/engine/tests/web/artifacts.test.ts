@@ -578,6 +578,9 @@ describe("the splice itself", () => {
     const html = "<p>a &weird; b</p><pre>\nline</pre>";
     const ids = giveIds(html);
     expect(ids.given).toBe(1);
+    // Nor is a tag or an entity known whose name every object has by itself.
+    expect(elements(tree("<div><constructor><p>a</p></constructor></div>")).map((el) => el.tag.name)).toContain("p");
+    expect(giveIds("<p>a &constructor; b</p>").given).toBe(0);
     const pre = elements(tree(ids.html)).find((el) => el.tag.name === "pre")!;
     const done = spliceEdits(ids.html, [{ id: attr(pre.tag, "data-mid")!, before: ["line"], after: ["row"] }], () => false);
     expect(done.ok && done.html.endsWith("<pre data-mid=\"" + attr(pre.tag, "data-mid") + "\">\nrow</pre>")).toBe(true);

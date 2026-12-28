@@ -473,6 +473,14 @@ describe("ordinary commands are on no list", () => {
     expect(classifyHardline(argv)).toBeNull();
   });
 
+  test("a program named as something every object has by itself is one like any other", () => {
+    for (const name of Object.getOwnPropertyNames(Object.prototype)) {
+      for (const argv of [[name], [name, "a", "b"], [name, "--purge", "a"], ["bash", "-lc", `echo x | xargs ${name} a`]]) expect([argv, classifyHardline(argv)]).toEqual([argv, null]);
+    }
+    // What stands behind it on its line is read all the same.
+    expect(classifyHardline(["bash", "-lc", "constructor a; terraform destroy"])?.class).toBe("teardown");
+  });
+
   test("empty argv is not listed — decideExec refuses it earlier", () => {
     expect(classifyHardline([])).toBeNull();
   });

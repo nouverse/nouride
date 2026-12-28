@@ -13,6 +13,8 @@
  * and `["b"]` for the `b`; a change to the words never changes a tag.
  */
 
+import { entryOf } from "@nouride/shared";
+
 export interface Attr {
   name: string;
   value: string | null;
@@ -189,7 +191,7 @@ export function tree(html: string, list = tokens(html)): Element {
       const p = stack.findLastIndex((el) => el.tag.name === "p");
       if (p > 0 && !stack.slice(p + 1).some((el) => el.tag.name === "button")) closeTo(p, token.start);
     }
-    const rule = SIBLINGS[name];
+    const rule = entryOf(SIBLINGS, name);
     if (rule) {
       for (let i = stack.length - 1; i > 0; i -= 1) {
         if (rule.until.includes(stack[i]!.tag.name)) break;
@@ -253,7 +255,7 @@ function decoded(raw: string): string | null {
       }
       return String.fromCodePoint(code);
     }
-    const known = NAMED[body];
+    const known = entryOf(NAMED, body);
     if (known === undefined || !whole.endsWith(";")) {
       unknown = true;
       return whole;

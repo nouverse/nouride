@@ -2,6 +2,7 @@
  * Pending approvals and the standing grants they can turn into.
  */
 
+import { entryOf } from "@nouride/shared";
 import type { ApprovalDecision, ApprovalRequest } from "@nouride/wire";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import { askedForApp } from "@/modules/gateways/app.ts";
@@ -44,7 +45,7 @@ export function registerApprovalRoutes(control: ControlApp, deps: ControlDeps): 
       "allow-always": "allow-always",
       deny: "deny",
     };
-    const resolvedDecision = DECISIONS[decision];
+    const resolvedDecision = entryOf(DECISIONS, decision);
     if (!resolvedDecision) {
       return c.json(
         { error: "decision must be one of allow-once, allow-always, deny" },

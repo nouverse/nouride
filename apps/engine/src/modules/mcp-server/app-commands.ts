@@ -7,7 +7,8 @@
  * allowed is still the agent's call: what the agent's `nouride` tool refuses is refused, and what it asks about is asked.
  */
 
-import { COMMAND_ALIASES, dispatchedArgv, helpAsked } from "@nouride/cli-kit";
+import { commandNamed, dispatchedArgv, helpAsked } from "@nouride/cli-kit";
+import { entryOf } from "@nouride/shared";
 
 /** Every action of a command, or those named: "" is the command alone. */
 type Actions = "all" | readonly string[];
@@ -43,11 +44,11 @@ export function notForAnApp(words: readonly string[], secrets: boolean): string 
   const { argv } = dispatchedArgv(words);
   // Asked how one is used, the command line prints it and runs nothing.
   if (argv.length === 0 || helpAsked(argv) !== null) return null;
-  const command = COMMAND_ALIASES[argv[0]!] ?? argv[0]!;
+  const command = commandNamed(argv[0]!);
   // Wherever a flag stands before it: read at its fixed place alone, `mcp -- login` was `mcp`.
   const action = argv.slice(1).find((word) => !word.startsWith("-")) ?? "";
   if (command === "secret" && secrets && action === "set") return "Keep one with `secret_set`: what is typed in a command is recorded for good.";
-  const actions = FOR_AN_APP[command] ?? (secrets ? WITH_SECRETS[command] : undefined);
+  const actions = entryOf(FOR_AN_APP, command) ?? (secrets ? entryOf(WITH_SECRETS, command) : undefined);
   if (actions !== "all" && !actions?.includes(action)) {
     const said = ["nouride", command, action].filter(Boolean).join(" ");
     return `An app does not run \`${said}\`. What it may run: ${allowed(secrets)}. For anything else, ask the agent.`;

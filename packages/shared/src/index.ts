@@ -9,6 +9,7 @@ export * from "./approval-preview.ts";
 export * from "./contained.ts";
 export * from "./errors.ts";
 export * from "./crash.ts";
+export * from "./entry-of.ts";
 export * from "./ids.ts";
 export * from "./quiet-hours.ts";
 export * from "./logger.ts";

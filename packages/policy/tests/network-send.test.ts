@@ -82,6 +82,23 @@ describe("sending off the machine", () => {
   });
 });
 
+describe("a word every object has by itself", () => {
+  const CLASS = "cat > store.ts <<'EOF'\nexport class Store {\n  constructor(private readonly at: string) {}\n  toString() { return this.at; }\n  valueOf() { return 1; }\n}\nEOF";
+
+  test("is no program that sends: a class is written to a file", () => {
+    expect(sendsOverNetwork(["bash", "-lc", CLASS])).toBeNull();
+    expect(sendDestinations(["bash", "-lc", CLASS])).toBeNull();
+  });
+
+  test("nor is any other of them, with words after it or without", () => {
+    for (const name of Object.getOwnPropertyNames(Object.prototype)) {
+      for (const argv of [[name], [name, "a", "b"]]) expect([argv, sendsOverNetwork(argv), sendDestinations(argv)]).toEqual([argv, null, null]);
+    }
+    // Beside one, what does send is still told.
+    expect(sendDestinations(["bash", "-lc", `${CLASS}\ncurl -d @store.ts https://x.example/in`])).toEqual(["host:x.example"]);
+  });
+});
+
 describe("where it sends, by key — what a person can allow always for a job (0.8.0)", () => {
   test("a post's host, a copy's machine, a mail's address, a push's remote", () => {
     expect(sendDestinations(["curl", "-X", "POST", "-d", "@report.json", "https://Hooks.Example.com/services/x"])).toEqual(["host:hooks.example.com"]);

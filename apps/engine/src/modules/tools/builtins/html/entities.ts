@@ -6,6 +6,8 @@
  * mandatory, the punctuation a CMS inserts, and the symbols a docs page uses in a table.
  */
 
+import { entryOf } from "@nouride/shared";
+
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
   mdash: "—", ndash: "–", hellip: "…", laquo: "«", raquo: "»",
@@ -29,6 +31,6 @@ export function decodeEntities(text: string): string {
       if (code >= 0xd800 && code <= 0xdfff) return whole;
       return String.fromCodePoint(code);
     }
-    return NAMED_ENTITIES[body.toLowerCase()] ?? whole;
+    return entryOf(NAMED_ENTITIES, body.toLowerCase()) ?? whole;
   });
 }
