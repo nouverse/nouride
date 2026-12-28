@@ -40,6 +40,22 @@ describe("clientAddress", () => {
     expect(clientAddress("192.168.0.111", "::ffff:203.0.113.5", proxy)).toBe("203.0.113.5");
   });
 
+  test("a proxy is known however its address is written, in the settings, by the socket or by the proxy before it", () => {
+    const forms = ["fd00::a1", "FD00::A1", "fd00:0:0:0:0:0:0:a1", "fd00:0000::00a1", "fd00::a1%eth0"];
+    for (const named of forms) for (const peer of forms) expect([named, peer, clientAddress(peer, "203.0.113.5", trustedSet([named]))]).toEqual([named, peer, "203.0.113.5"]);
+    for (const hop of forms) expect(clientAddress("192.168.0.111", `203.0.113.5, ${hop}`, trustedSet(["192.168.0.111", " fd00::a1 "]))).toBe("203.0.113.5");
+    for (const named of ["192.168.0.111", "::ffff:192.168.0.111", "::FFFF:c0a8:6f", "0:0:0:0:0:ffff:192.168.0.111"]) {
+      for (const peer of ["192.168.0.111", "::ffff:192.168.0.111", "::ffff:c0a8:6f"]) expect([named, peer, clientAddress(peer, "203.0.113.5", trustedSet([named]))]).toEqual([named, peer, "203.0.113.5"]);
+    }
+  });
+
+  test("an address that is another's is no proxy, though it carries the proxy's in it", () => {
+    for (const peer of ["2002:c0a8:6f::1", "64:ff9b::c0a8:6f", "::c0a8:6f", "::ffff:0:c0a8:6f", "192.168.0.11", "192.168.0.113"]) {
+      expect([peer, clientAddress(peer, "203.0.113.5", proxy)]).not.toEqual([peer, "203.0.113.5"]);
+    }
+    expect(clientAddress("fd00::a2", "203.0.113.5", trustedSet(["fd00::a1"]))).not.toBe("203.0.113.5");
+  });
+
   test("no peer is no address", () => {
     expect(clientAddress(null, "203.0.113.5", proxy)).toBeNull();
   });

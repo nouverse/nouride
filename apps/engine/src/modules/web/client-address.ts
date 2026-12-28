@@ -26,13 +26,13 @@ export function clientAddress(peer: string | null, forwardedFor: string | null |
 }
 
 function askedBy(peer: string | null, forwardedFor: string | null | undefined, trusted: ReadonlySet<string>): string | null {
-  if (peer === null || trusted.size === 0 || !trusted.has(plain(peer)) || !forwardedFor) return peer;
-  const hops = forwardedFor.split(",").map((hop) => plain(hop.trim()));
+  if (peer === null || trusted.size === 0 || !trusted.has(compared(peer)) || !forwardedFor) return peer;
+  const hops = forwardedFor.split(",").map((hop) => hop.trim());
   for (let at = hops.length - 1; at >= 0; at -= 1) {
     const hop = hops[at]!;
     // Not an address: the proxy did not write it, so nothing past it can be read either.
     if (!isIP(hop)) return peer;
-    if (!trusted.has(hop)) return hop;
+    if (!trusted.has(compared(hop))) return hop;
   }
   // Every hop a trusted proxy: the request began at one of them.
   return hops[0] ?? peer;
@@ -40,10 +40,14 @@ function askedBy(peer: string | null, forwardedFor: string | null | undefined, t
 
 /** The addresses a list names, as `clientAddress` compares them. */
 export function trustedSet(addresses: readonly string[]): ReadonlySet<string> {
-  return new Set(addresses.map((address) => plain(address.trim())));
+  return new Set(addresses.map((address) => compared(address.trim())));
 }
 
-/** An IPv4 address a dual-stack socket reports as `::ffff:10.0.0.1` is `10.0.0.1`. */
-function plain(address: string): string {
-  return address.toLowerCase().startsWith("::ffff:") && isIP(address.slice(7)) === 4 ? address.slice(7) : address;
+/**
+ * An address in the one spelling it is compared by, for an IPv6 one has many. An IPv4 one is the IPv6 one that a socket
+ * for both kinds reports it as, `::ffff:10.0.0.1`: no other that carries it is where the proxy asks from.
+ */
+function compared(address: string): string {
+  const spelled = isIP(address) === 4 ? `::ffff:${address}` : address.replace(/%.*$/, "");
+  return isIP(spelled) === 6 ? new URL(`http://[${spelled}]`).hostname : address;
 }
