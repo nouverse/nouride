@@ -51,7 +51,7 @@ describe("D1 — a chat's mission is a draft", () => {
     expect(notice.text).toBe(`📝 Draft ${id} · nova: A test mission\n\nRevise the RFC to the owner's answers\n\n1 check · signed off by: its checks · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
     expect(notice.buttons?.map((one) => one.label)).toEqual(["Start it", "Drop it"]);
     expect(answer.content).toStartWith(`Drafted mission ${id}, "A test mission": Revise the RFC`);
-    expect(answer.content).toContain('Nothing runs until the person starts it: their tap, /mission accept');
+    expect(answer.content).toContain('Nothing runs until the person starts it: a tap on Start it here in the chat, /mission accept');
     expect(answer.content).toContain('their "go" passed on with action "run". Change it before then with action "edit".');
   });
 

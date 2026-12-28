@@ -64,7 +64,7 @@ function briefOfDraft(missions: Missions, mission: Mission, failed: string | nul
 /** What a draft's card has besides its title and its summary, by how it is answered there, and how it is started. */
 const ON_THE_CARD: Record<DraftAnswered, { has: string; starts: string }> = {
   page: { has: "and Open, which leads to its page", starts: 'Start it on that page, or their "go" passed on with action "run"' },
-  buttons: { has: "Start it and Drop it, and Open page, which leads to its page", starts: 'their tap, Start it on that page, or their "go" passed on with action "run"' },
+  buttons: { has: "Start it and Drop it, and Open page, which leads to its page", starts: 'a tap on Start it here in the chat, the same button on its page, or their "go" passed on with action "run"' },
   reply: {
     has: "and the address of its page. This chat draws no buttons, so the card says that a reply here starts it or drops it",
     starts: 'their "go" passed on with action "run", or Start it on that page. Where they say to drop it, that is action "stop"',
@@ -78,7 +78,7 @@ function noticeHere(id: string, onPage: boolean, answered: DraftAnswered): strin
   return onPage
     ? `Its notice is in this chat as a card: its title, your summary, ${card.has}. Nothing runs until the person starts it: ${card.starts}. Change it before then with action "edit". ` +
         `Say in a line or two that it is drafted and how it will be judged done, and not what the card says already; do not do the work here as well.`
-    : `Its notice is in this chat ${drawn}. Nothing runs until the person starts it: ${answered === "reply" ? "" : "their tap, "}/mission accept ${id}, the dashboard, ` +
+    : `Its notice is in this chat ${drawn}. Nothing runs until the person starts it: ${answered === "reply" ? "" : "a tap on Start it here in the chat, "}/mission accept ${id}, the dashboard, ` +
         `or their "go" passed on with action "run". Change it before then with action "edit". ` +
         `Tell the person what you drafted and how it will be judged done; do not do the work here as well.`;
 }

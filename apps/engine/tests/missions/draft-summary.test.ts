@@ -56,7 +56,7 @@ describe("where the draft is a card", () => {
     expect(h.told.at(-1)!.card).toMatchObject({ mark: "draft", words: GIST });
     expect(answer.content).toContain(`Its brief: /work/private/nova/missions/${drafted().id}/BRIEF.md. The person reads it on the mission's page: do not paste it into the chat as well.`);
     expect(answer.content).toContain("24h of work (usually 8h). The person sees this on its page.");
-    expect(answer.content).toContain("Its notice is in this chat as a card: its title, your summary, Start it and Drop it, and Open page, which leads to its page. Nothing runs until the person starts it: their tap, Start it on that page, or their \"go\" passed on with action \"run\". Change it before then");
+    expect(answer.content).toContain("Its notice is in this chat as a card: its title, your summary, Start it and Drop it, and Open page, which leads to its page. Nothing runs until the person starts it: a tap on Start it here in the chat, the same button on its page, or their \"go\" passed on with action \"run\". Change it before then");
     for (const gone of ["/mission accept", "BRIEF.md under the notice", "sent it again", "in its notice", "no buttons"]) expect(answer.content).not.toContain(gone);
   });
 
@@ -67,7 +67,7 @@ describe("where the draft is a card", () => {
       "Its notice is in this chat as a card: its title, your summary, and the address of its page. This chat draws no buttons, so the card says that a reply here starts it or drops it. " +
         "Nothing runs until the person starts it: their \"go\" passed on with action \"run\", or Start it on that page. Where they say to drop it, that is action \"stop\". Change it before then",
     );
-    expect(content).not.toContain("their tap");
+    expect(content).not.toContain("a tap on");
     expect(content).not.toContain("Open page");
   });
 
@@ -76,7 +76,7 @@ describe("where the draft is a card", () => {
       const { start } = await setup(BESIDE, draws);
       const { content } = await start({ summary: GIST });
       expect(content).toContain("Its notice is in this chat as a card: its title, your summary, and Open, which leads to its page. Nothing runs until the person starts it: Start it on that page, or their \"go\" passed on with action \"run\". Change it before then");
-      expect(content).not.toContain("their tap");
+      expect(content).not.toContain("a tap on");
       expect(content).not.toContain("Drop it");
     }
   });
@@ -132,11 +132,11 @@ describe("where it is the notice in words", () => {
     expect(answer.isError).toBe(false);
     expect(answer.content).toContain("The person was sent it as BRIEF.md under the notice: do not paste it into the chat as well. Change it before it starts with `edit`, and they are sent it again.");
     expect(answer.content).toContain("The person sees this in its notice.");
-    expect(answer.content).toContain(`Its notice is in this chat with Start it and Drop it. Nothing runs until the person starts it: their tap, /mission accept ${drafted().id.slice(0, 10)}, the dashboard, or their "go" passed on with action "run".`);
+    expect(answer.content).toContain(`Its notice is in this chat with Start it and Drop it. Nothing runs until the person starts it: a tap on Start it here in the chat, /mission accept ${drafted().id.slice(0, 10)}, the dashboard, or their "go" passed on with action "run".`);
     expect(answer.content).not.toContain("Open");
     const undrawn = await (await setup(() => null, false)).start({ brief: BRIEF });
     expect(undrawn.content).toContain("Its notice is in this chat in words, with the commands that start it and drop it: this chat draws no buttons. Nothing runs until the person starts it: /mission accept msn_");
-    expect(undrawn.content).not.toContain("their tap");
+    expect(undrawn.content).not.toContain("a tap on");
     expect((await call({ action: "edit", id: drafted().id, goal: "Both products are on the shop" })).isError).toBe(false);
     // One given all the same is kept: the dashboard draws that chat's card.
     await call({ action: "edit", id: drafted().id, summary: GIST });
