@@ -19,7 +19,7 @@
  * one that is good for an hour.
  *
  * No request keeps the daemon from its other work for long: one holds so much (`rpc.ts`), and a connection sends so much
- * in a minute (`allowance.ts`). What is over is refused before anything in it is done.
+ * in a minute and at once (`allowance.ts`). What is over is refused before anything in it is done.
  */
 
 import type { Context, Hono } from "hono";
@@ -35,7 +35,7 @@ import type { McpToken, McpTokenPort } from "@/modules/mcp-server/tokens.store.t
 import { askedAt } from "../asked-at.ts";
 import { disposition, fileResponse } from "../control/file-response.ts";
 import type { OpenStreams } from "../control/streams.ts";
-import { Allowance, costOf, LONGEST_WORDS, wordsIn } from "./allowance.ts";
+import { Allowance, costOf, LONGEST_WORDS, Reading, wordsIn } from "./allowance.ts";
 import { type Client, Clients, newSession, underWay } from "./clients.ts";
 import { heardWhileItRuns, listening, listsNow, progressTokenOf } from "./listening.ts";
 import { answered, type Came, fail, longestRequest, type Message, ok, readRequest, type Reply, unspoken } from "./rpc.ts";
@@ -168,6 +168,7 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
   const now = deps.now ?? Date.now;
   const clients = new Clients();
   const allowance = new Allowance(now);
+  const reading = new Reading();
   /** One line of the log a minute says that an app sends too much, however much it sends. */
   const noted = rateLimiter([{ by: "token", limit: 1, window: "1m" }], { now });
   const untilStopped: From["untilStopped"] = (end) => deps.streams?.add(end) ?? (() => {});
@@ -212,11 +213,13 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
       return listening(client, token, { clients, surface: deps.surface, gone: signal, stillHeld, untilStopped, everyMs: deps.everyMs?.stream });
     }
 
+    const longest = longestRequest(deps.config.attachments.maxSizeMb);
+    const { room, done } = reading.begun(token.id, longest);
     let came: Came = { bytes: 0, parts: 0 };
-    const asked = await readRequest(c, longestRequest(deps.config.attachments.maxSizeMb), (so) => {
+    const asked = await readRequest(c, longest, (so) => {
       came = so;
-      return tooMuch(costOf(came));
-    });
+      return tooMuch(costOf(came)) ?? (room(came.bytes) ? null : c.json(fail(null, -32000, "Nouride is reading as much as it can at once. Try again in a few seconds."), 429, { "retry-after": "5" }));
+    }).finally(done);
     if (asked instanceof Response) return asked;
     const words = wordsIn(asked);
     if (words > LONGEST_WORDS) return c.json(fail(null, -32600, `Beside its files, a request holds ${LONGEST_WORDS} characters at most. Send this in parts.`), 413);

@@ -3,7 +3,7 @@
  * answer, who may open it, and every file that is refused before anything is sent.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { privateWorkspace } from "@nouride/persona";
@@ -13,7 +13,7 @@ import { AttachmentStore } from "@/modules/attachments/store.ts";
 import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { checkUrl } from "@/modules/tools/url-safety.ts";
 import { eventually } from "../helpers.ts";
-import { type AppBench, appBench, turnsOf } from "./app-bench.ts";
+import { type AppBench, appBench, heldModel, turnsOf } from "./app-bench.ts";
 
 const open: AppBench[] = [];
 afterEach(async () => {
@@ -154,6 +154,24 @@ describe("files an app gives with a message", () => {
     letGo();
     await b.call(value, "conversation_read", { conversation, wait: 20 });
     expect(turnsOf(b, conversation)[0]!.prompt).toBe("Look at this");
+  });
+
+  test("are held in no call that waits for its answer: as many as wait would each keep theirs in memory", async () => {
+    const { fetch, letGo } = heldModel();
+    const b = await start({ fetch, turns: [{ text: "Read." }] });
+    // Each request as the daemon has it once it was read, for as long as it is answered.
+    const read = spyOn(JSON, "parse");
+    const calls = () => read.mock.results.map(({ value }) => value as { method?: string; params?: { arguments: unknown } }).filter((one) => one?.method === "tools/call");
+    try {
+      const files = [{ name: "words.txt", text: "maple" }, { name: "bytes.bin", data: base64(ZIP) }];
+      const waiting = b.call(b.connect().value, "agent_ask", { agent: "nova", message: "Read them.", files });
+      await eventually(() => b.bench.turns.runningSessions().size === 1);
+      expect(calls().map(({ params }) => params!.arguments)).toEqual([{ agent: "nova", message: "Read them.", files: [{ name: "words.txt" }, { name: "bytes.bin" }] }]);
+      letGo();
+      expect((await waiting).data).toMatchObject({ state: "done", reply: "Read." });
+    } finally {
+      read.mockRestore();
+    }
   });
 
   test("an app has no side questions: what comes with a message that begins as one is the conversation's", async () => {

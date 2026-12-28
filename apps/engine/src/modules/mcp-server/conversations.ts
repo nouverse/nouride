@@ -22,7 +22,7 @@ import { type AppPerson, appPerson, NO_PERSON } from "./app-person.ts";
 import { type AppApproval, approvalAsked, WAITS_FOR_A_YES } from "./approval-asked.ts";
 import { LINE_ROWS, linesOf, maskedAnswers, type PieceMasker, PROGRAM_ROWS, type ProgramRow, rowsOf, type StepLine, whole, written } from "./conversation-steps.ts";
 import { FileLinks } from "./file-links.ts";
-import { type FilesIn, filesGiven } from "./given-files.ts";
+import { filesGiven, type FilesIn, letGoOf } from "./given-files.ts";
 import type { Happened, News, Place } from "./news.ts";
 import { agentNamed, agentsOf, type AgentSource, answered, type CallHow, type CallResult, can, refused, type Say } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
@@ -292,6 +292,7 @@ export class AppConversations {
     if (text.length > LONGEST_MESSAGE) return refused(`That message is too long: at most ${LONGEST_MESSAGE} characters.`);
     const given = filesGiven(how.files, this.from.files.maxBytes());
     if ("refused" in given) return refused(given.refused);
+    letGoOf(how.files);
     // A picture alone says something, as it does in a chat.
     if (!text && given.files.length === 0) return refused("`message` is what to say to the agent.");
     const person = this.personOf(token);

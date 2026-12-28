@@ -62,6 +62,18 @@ function decoded(data: string): { bytes: Uint8Array; type: string } | null {
   return { bytes: new Uint8Array(Buffer.from(packed, "base64")), type: head?.[1] ?? "" };
 }
 
+/**
+ * Take what is in the files of a call out of the call, once it was read from there: the call may wait minutes for the
+ * agent's answer, and as many as wait would each hold its files in memory for as long.
+ */
+export function letGoOf(asked: unknown): void {
+  for (const one of Array.isArray(asked) ? asked : []) {
+    if (!one || typeof one !== "object") continue;
+    delete (one as Record<string, unknown>).text;
+    delete (one as Record<string, unknown>).data;
+  }
+}
+
 /** The files of one message, or why it is refused, in words its app can act on. */
 export function filesGiven(asked: unknown, maxBytes: number): { files: GivenFile[] } | { refused: string } {
   if (asked === undefined || asked === null) return { files: [] };

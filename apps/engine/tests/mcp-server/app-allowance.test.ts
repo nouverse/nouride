@@ -1,6 +1,6 @@
 /**
- * How much a connected app may send with one request and in a minute, through `/mcp` as an app reaches it: a request that
- * would keep the daemon from everything else is refused before anything in it is done, and says how to send it.
+ * How much a connected app may send with one request, in a minute and at once, through `/mcp` as an app reaches it: a
+ * request that would keep the daemon from everything else is refused before anything in it is done, and says how to send it.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -323,5 +323,65 @@ describe("a minute", () => {
     const fifty = JSON.stringify(Array(50).fill(PING));
     for (let sent = 0; sent < 20; sent++) await post(b, value, fifty);
     expect(lines).toEqual([["a connected app sends more than a minute takes", { token_id: id, label: "zed" }]]);
+  });
+});
+
+describe("at once", () => {
+  const BUSY = [429, "Nouride is reading as much as it can at once. Try again in a few seconds."];
+
+  test("as much of a connection's is read as one request may hold, and twice that of all: a call like any other always has room", async () => {
+    // A request holds three megabytes here.
+    const b = await start();
+    const [mine, other, third] = [b.connect(), b.connect({ label: "other" }), b.connect({ label: "third" })];
+    const calls = async () => Promise.all([mine, other, third].map(async ({ value }) => (await post(b, value, JSON.stringify(PING))).status));
+    const first = begun(b, mine.value);
+    await first.sends(2_500_000);
+    const second = begun(b, mine.value);
+    await second.sends(1_000_000);
+    await second.sends(1);
+    const refused = await second.answer;
+    expect(refused.headers.get("retry-after")).toBe("5");
+    expect(await why(refused)).toEqual(BUSY);
+    expect(await calls()).toEqual([200, 200, 200]);
+
+    const beside = begun(b, other.value);
+    await beside.sends(2_500_000);
+    const over = begun(b, third.value);
+    await over.sends(1_500_000);
+    expect(await why(await over.answer)).toEqual(BUSY);
+    expect(await calls()).toEqual([200, 200, 200]);
+
+    // Read whole or left by its sender, it is held no more.
+    expect(await first.ends()).toBe(400);
+    const again = begun(b, mine.value);
+    await again.sends(2_500_000);
+    expect(await beside.leaves()).toBe(400);
+    const now = begun(b, third.value);
+    await now.sends(2_500_000);
+    expect([await again.ends(), await now.ends()]).toEqual([400, 400]);
+  });
+
+  test("small ones have twice the room, and no more than that", async () => {
+    const b = await start();
+    const { value } = b.connect();
+    const small = Array.from({ length: 6 }, () => begun(b, value));
+    for (const one of small) await one.sends(1_000_000);
+    const over = begun(b, value);
+    await over.sends(400_000);
+    expect(await why(await over.answer)).toEqual(BUSY);
+    expect(await Promise.all(small.map((one) => one.ends()))).toEqual(Array(6).fill(400));
+    expect((await post(b, value, JSON.stringify(PING))).status).toBe(200);
+  });
+
+  test("one that says how long it is has its room from the start, or is refused with nothing of it read", async () => {
+    const b = await start();
+    const { value } = b.connect();
+    const first = begun(b, value, { "content-length": "2500000" });
+    await first.sends(10);
+    expect(await why(await begun(b, value, { "content-length": "1500000" }).answer)).toEqual(BUSY);
+    expect(await first.leaves()).toBe(400);
+    const second = begun(b, value, { "content-length": "1500000" });
+    await second.sends(10);
+    expect(await second.ends()).toBe(400);
   });
 });
