@@ -136,7 +136,7 @@ export async function runCli(install: Install): Promise<void> {
       return await agentsCommand(await connect(), args);
     // Started by an editor, not typed: it connects itself, and says nothing on stdout but the protocol.
     case "acp":
-      return await acp(args, { connect, version: install.version });
+      return await acp(args, { connect, daemonPlace: install.daemonPlace, version: install.version });
     case "agent":
       return await agentAction(await connect(), args);
     case "gateway":

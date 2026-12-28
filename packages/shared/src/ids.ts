@@ -9,6 +9,12 @@ import type { ChatType } from "./types/envelope.ts";
  * runtime-specific to isolate.
  */
 
+/**
+ * The sender of what the daemon says to an agent itself: that its job is over, that its mission ended. Nobody typed it,
+ * and no platform's id collides with it.
+ */
+export const SYSTEM_SENDER = "nouride:system";
+
 /** Prefixed id: `apr_9f2c…`. The prefix makes a stray id in a log self-describing. */
 export function newId(prefix: string): string {
   return `${prefix}_${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`;

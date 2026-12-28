@@ -59,7 +59,7 @@ import type { LinkFor } from "@/modules/web/links.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 import type { TransientSecrets } from "@nouride/secrets";
 import type { SecretKeeping } from "@/modules/tools/held-secrets.ts";
-import type { Gateway, GlobalConfig, MessageEnvelope, Tool } from "@nouride/shared";
+import { type Gateway, type GlobalConfig, type MessageEnvelope, SYSTEM_SENDER, type Tool } from "@nouride/shared";
 
 
 /** Debounce window for batching rapid incoming media events from the same sender into a single turn. */
@@ -75,12 +75,11 @@ export const CLAIM_TTL_MS = 60_000;
 export const CLAIM_MAX_ENTRIES = 2_000;
 
 /**
- * The sender id on a message this daemon synthesised rather than received.
- *
- * A real platform id cannot collide with it, so an audit reader can tell a job wake-up from a person —
- * and the turn it triggers is allowed to produce nothing, because nobody is waiting on a reply.
+ * The sender id on a message this daemon synthesised rather than received (`@nouride/shared`): an audit reader tells a
+ * job wake-up from a person by it, and the turn it triggers is allowed to produce nothing, because nobody is waiting on
+ * a reply.
  */
-export const SYSTEM_SENDER = "nouride:system";
+export { SYSTEM_SENDER };
 
 export const isSystemEvent = (envelope: MessageEnvelope): boolean => envelope.senderId === SYSTEM_SENDER;
 

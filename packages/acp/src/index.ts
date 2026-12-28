@@ -39,12 +39,13 @@ export { cliStanding, steersByPrompt, type CliOut, type CliStanding, type CliVer
 export { cliPart, partsNamed, underMinimum, type CliPart, type CliPartKind } from "./parts.ts";
 export { handshakeProblem } from "./handshake.ts";
 export { AcpClient, type AcpClientOptions } from "./client.ts";
-export { AcpServer, authRequired, type AcpAgentHandlers, type AcpServerOptions, type SessionChannel } from "./server.ts";
+export { AcpServer, authRequired, type AcpAgentHandlers, type AcpServerOptions, type SessionChannel, type Speaker } from "./server.ts";
 export { AcpError, type LineTransport } from "./peer.ts";
 export {
   AUTH_REQUIRED,
   INTERNAL_ERROR,
   INVALID_PARAMS,
+  RESOURCE_NOT_FOUND,
   blockText,
   steeringOffered,
   type AuthMethod,

@@ -46,7 +46,7 @@ the same machine.
 | Variable | For |
 |---|---|
 | `NOURIDE_URL` | a daemon somewhere else, e.g. `http://box.local:18254` |
-| `NOURIDE_TOKEN` | that daemon's token, when you cannot read its file |
+| `NOURIDE_TOKEN` | that daemon's token, when you cannot read its file; for `nouride acp`, also a connected app's key |
 | `NOURIDE_PORT` | this install's daemon on a port its config does not say |
 
 `PORT` and `HOST` are the daemon's — a container sets them — and the CLI does not read them: a web project's
@@ -667,25 +667,54 @@ as `tools run` is. Audited as `cli_uninstalled`, with who asked; an install and 
 
 ### `nouride acp [--agent <id>]`
 
-Nouride's agents in Zed and the editors that speak the Agent Client Protocol. The editor runs it; nobody types it:
+Nouride's agents in Zed, OpenBot and any other app that speaks the Agent Client Protocol (ACP).
+The app starts it and speaks ACP with it on stdin and stdout. Nobody types it, and everything it says for a person goes to stderr.
+It reaches a Nouride in one of two ways.
+
+**The one on this machine**, as every command does, with the install's control token.
+Whoever runs the app is an admin here:
 
 ```json
-{ "agent_servers": { "Nouride": { "command": "nouride", "args": ["acp", "--agent", "nouva"] } } }
+{ "agent_servers": { "Nouride": { "type": "custom", "command": "nouride", "args": ["acp", "--agent", "nouva"] } } }
 ```
 
-It speaks ACP on stdin and stdout and the daemon's control API on this machine, with the control token every command
-reads. A session is a conversation on the local connection; a prompt is that conversation's message, and what the
-turn does — its reasoning, each tool call with its arguments and result, the answer as it is written — arrives in the
-editor as it happens. A call that needs a person is the editor's permission prompt (always only where the daemon would
-keep it); a cancel is `/stop`; a reopened session shows what was asked and answered in it. The agent runs in the daemon
-as always — its workspace, sandbox, approvals and audit — and the editor's files and terminal are not borrowed: a
-session opened in a folder that is not one of the agent's roots is refused, naming `[workspace] roots` in its pack.
-Without `--agent`, the orchestrator answers. Everything said for a person goes to stderr.
+The agent works in its own folders, so a session opened in a folder that is none of its roots is refused, naming `[workspace] roots` in its pack.
+Without `--agent`, the orchestrator answers.
 
-The editor has to run it on the machine the daemon runs on: it reads that install's control token and reaches its
-control API there, and the session's folder is a path on that machine, one of the agent's roots. It has no network
-mode of its own: an editor on a laptop reaches a daemon on a homelab box only through remote development over SSH, and
-only where the editor starts its agent servers on that machine.
+**A Nouride anywhere**, with the key of a connection made on its Connected apps page (`docs/SPEC.md` §7.7):
+
+```json
+{
+  "agent_servers": {
+    "Nouride": {
+      "type": "custom",
+      "command": "nouride",
+      "args": ["acp"],
+      "env": { "NOURIDE_URL": "https://nouride.example.com", "NOURIDE_TOKEN": "nmcp_…" }
+    }
+  }
+}
+```
+
+The app's machine needs this one program: no install, no config and no daemon.
+What is asked there is held to that connection's person, agents and scopes, and a revoked key ends it at the next call.
+Any folder will do, since the agent never sees that machine.
+Without `--agent`, the connection's first agent answers.
+Every other command refuses such a key.
+
+In both, a session is a conversation of its own, and what a turn does arrives as it happens: the reasoning, each tool call with its result, the answer as it is written.
+
+| | This machine's | With a key |
+|---|---|---|
+| A call that needs a yes | The app's own prompt: once, always where the daemon would keep it, or no | Once or no, where the connection has `approvals`. Without it, the answer says that Nouride waits for your yes |
+| Pictures, sounds, long texts in the prompt | Go along as files | Go along as files |
+| A file the prompt only links to | Its path stays in the words: the agent reads it there | Is read on the app's machine and goes along |
+| Files the agent sends | A link for somebody signed in on the dashboard, and pictures drawn | A link of an hour that needs no sign-in, and pictures drawn |
+| A connection that drops | The prompt fails | Taken up again for two minutes, while the agent works on |
+
+Calling a prompt off stops the agent.
+A session opened again shows what was asked, done and answered in it.
+The app's own files and terminal are not borrowed: the agent runs in the daemon as always, with its workspace, sandbox, approvals and audit.
 
 ### `nouride provider` · `nouride secret`
 

@@ -152,6 +152,19 @@ describe("following the work", () => {
     expect((await read({})).filter((line) => line.kind === "answer").map((line) => line.text)).toEqual([says, "You are welcome."]);
   });
 
+  test("a question an agent ended on is told to a program on the row that ends its turn, and on no other", async () => {
+    const b = await start({ turns: [{ text: "Hello." }] });
+    const { value } = b.connect();
+    const { conversation, cursor } = (await b.call(value, "agent_ask", { agent: "nova", message: "Hi" })).data;
+    const at = { agentId: "nova", gatewayId: APP_GATEWAY_ID, chatId: conversation };
+    const turn = b.bench.turns.begin({ sessionId: sessionIdFor(at), ...at, senderId: MIRA, prompt: "Book it" });
+    const question = { text: "Which day?", choices: ["Monday", "Tuesday"] };
+    b.bench.turns.askedQuestion(turn, question);
+    b.bench.turns.finish(turn, { status: "done", reply: "" });
+    const { steps } = (await b.call(value, "conversation_read", { conversation, since: cursor, events: true })).data;
+    expect(steps.filter((row) => row.kind === "turn").map(({ data }) => [data.phase, data.question])).toEqual([["start", undefined], ["end", undefined], ["start", undefined], ["end", question]]);
+  });
+
   test("a program is given the event stream's own rows, and told of each step as it comes", async () => {
     const b = await start({ turns: [use("look", { at: "the sea" }), { text: "Calm." }] });
     const { value } = b.connect();

@@ -22,11 +22,15 @@ export interface JsonRpcError {
   data?: unknown;
 }
 
-/** JSON-RPC's own codes, the one ACP adds for a session that wants a sign-in first, and its draft's for an account's quota used up. */
+/**
+ * JSON-RPC's own codes; the ones ACP adds, for a session that wants a sign-in first and for one that is not there; and
+ * its draft's for an account's quota used up.
+ */
 export const INVALID_PARAMS = -32602;
 export const METHOD_NOT_FOUND = -32601;
 export const INTERNAL_ERROR = -32603;
 export const AUTH_REQUIRED = -32000;
+export const RESOURCE_NOT_FOUND = -32002;
 export const QUOTA_EXCEEDED = -32003;
 
 export function request(id: number, method: string, params?: unknown): string {

@@ -15,6 +15,7 @@
       "dependencies": {
         "@nouride/acp": "workspace:*",
         "@nouride/cli-kit": "workspace:*",
+        "@nouride/mcp": "workspace:*",
         "@nouride/policy": "workspace:*",
         "@nouride/runtime": "workspace:*",
         "@nouride/shared": "workspace:*",

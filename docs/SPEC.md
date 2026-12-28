@@ -369,8 +369,9 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   worktree of its own where the box has room for one (§13.5) — and finishes with the mission's own tool over MCP; its
   plan is the mission's checklist.
 
-Nouride is also an ACP agent for an editor: `nouride acp [--agent <id>]` (`docs/CLI.md`) serves an agent to Zed and
-the editors that copied it, the agent running in the daemon as always.
+Nouride is also an ACP agent for other apps: `nouride acp [--agent <id>]` (`docs/CLI.md`) serves an agent to Zed, OpenBot
+and whatever else speaks ACP, the agent running in the daemon as always. It is this machine's daemon it reaches, or with a
+connected app's key a Nouride anywhere (§7.7).
 
 ---
 
@@ -1392,7 +1393,7 @@ A key made without naming scopes has `agents` alone.
 - **The words are the app's.** They are never a command (`/approve` is text), never an admin's, never the person's own word where one is wanted (§17.4), and count as outside content: what an agent would keep from them for later waits for the person's yes. The agent is told which app speaks and for whom. Memory files the talk as the person's, each line of the app's marked as written through one.
 - **What needs a yes is asked of the person**, in their own chat (the one their morning line goes to) and on the Approvals page, by the app's name. The app is told that a question waits and what it is; without the scope `approvals` it has no way to answer it.
 
-A call waits for the answer as long as it asked to, at most `[mcp_server] max_wait_seconds` (90; `0` never waits), and the work goes on without it. `conversation_read` gives how the conversation stands (`working`, `waiting_for_approval`, `done`, `failed`, `stopped`, `interrupted`), the answer, and the steps since a `cursor`: as short lines for a model, or with `events` as the event stream's own rows (docs/contracts) for a program, which have a turn's message and its answer whole where it begins and ends. A question ends a connection's wait once, and says of itself where no app may answer it (`only_they_answer`). Messages are counted per connection against `messages_per_minute`.
+A call waits for the answer as long as it asked to, at most `[mcp_server] max_wait_seconds` (90; `0` never waits), and the work goes on without it. `conversation_read` gives how the conversation stands (`working`, `waiting_for_approval`, `done`, `failed`, `stopped`, `interrupted`), the answer, and the steps since a `cursor`: as short lines for a model, or with `events` as the event stream's own rows (docs/contracts) for a program, which have a turn's message and its answer whole where it begins and ends, and the question it ended on. A question ends a connection's wait once, and says of itself where no app may answer it (`only_they_answer`). Messages are counted per connection against `messages_per_minute`.
 
 **Heard as it happens.** An app that reads streams need not ask again and again.
 
@@ -1422,6 +1423,8 @@ What the agent sends comes back in `files`, on the answer and on `conversation_r
 - **An admin's app alone** has `admin` and `secrets`. That is asked when they are given and again at each call, so they end with that person's admin account.
 
 Of one connection's calls four run or wait at a time, and sixty a minute are taken.
+
+**In an app that speaks ACP.** `nouride acp` with a connection's key (`docs/CLI.md`) is a client of `/mcp` like any other, on the app's own machine: the control API takes no such key, and nothing here knows of ACP. The app's session is a conversation the connection names by the session's id, so either side may start anew in between. The message is sent once, and what comes of it is read as a program reads it, from where it was after a line that dropped. A file is read from the app's machine only where the app itself links to it in a prompt, never for a path that stands in the words.
 
 Every word an app is sent is masked of every credential the daemon knows, the rows of an answer as the one text they make; a file behind its link goes as `send` took it, which refuses one that holds a credential. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it. A file opened by its link is one too, `mcp_file`, with no word of which, and so is a stream an app opens, `mcp_stream`. A call an app makes by itself is also the agent's own row, `tool_exec`, with the app named in it.
 

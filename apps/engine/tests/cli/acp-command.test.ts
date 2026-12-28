@@ -1,179 +1,429 @@
 /**
- * `nouride acp` end to end against a daemon that answers as one does: an editor's client on one
- * side, the adapter on the other. A session's folder is one of the agent's roots or refused naming the fix; a prompt
- * is the local connection's message, its turn's rows arrive as updates, a parked call is the editor's permission and
- * its answer the daemon's approval; a cancel is the daemon's stop; a reopened session replays what was said.
+ * `nouride acp` with this machine's daemon: an editor on one side, the adapter in the middle, and on the other the control
+ * API's own routes over HTTP, reached through the CLI's own client, on a real pipeline. A session's folder is one of the
+ * agent's or refused, naming the fix; a prompt is the local connection's message and its turn arrives as it happens; a
+ * parked call is the editor's to answer; a cancel is the daemon's stop; a session opened again is told whole.
  */
 
-import { describe, expect, test } from "bun:test";
-import { AcpClient, type PermissionOutcome, type RequestPermissionParams, type SessionUpdate } from "@nouride/acp";
-import { serveAcp } from "../../../cli/src/commands/acp.ts";
-import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
-import { eventually } from "../wait.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Hono } from "hono";
+import { RESOURCE_NOT_FOUND } from "@nouride/acp";
+import { connectTo } from "@nouride/cli-kit";
+import { privateWorkspace } from "@nouride/persona";
+import { serveHttp } from "@nouride/runtime";
+import { createLogger, LOCAL_GATEWAY_ID, sessionIdFor, type Tool } from "@nouride/shared";
+import { AuditLog } from "@/commons/audit.store.ts";
+import { AttachmentStore } from "@/modules/attachments/store.ts";
+import { LocalGateway } from "@/modules/gateways/local.ts";
+import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
+import { createAskChoiceTool } from "@/modules/tools/builtins/ask-choice.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
+import { GrantStore } from "@/modules/tools/grants.store.ts";
+import { ApprovalReach } from "@/modules/tools/reachability.ts";
+import { TurnInspector } from "@/modules/turns/inspection.store.ts";
+import { registerApprovalRoutes } from "@/modules/web/control/routes/approvals.ts";
+import { registerChatRoutes } from "@/modules/web/control/routes/chat.ts";
+import { registerConversationRoutes } from "@/modules/web/control/routes/conversations.ts";
+import { registerEventRoutes } from "@/modules/web/control/routes/events.ts";
+import { registerTurnRoutes } from "@/modules/web/control/routes/turns.ts";
+import { OpenStreams } from "@/modules/web/control/streams.ts";
+import type { ControlApp, ControlDeps } from "@/modules/web/control/types.ts";
+import { UploadStore } from "@/modules/web/control/uploads.ts";
+import { controlDoor, type Daemon } from "../../../cli/src/acp/control.ts";
+import { eventually } from "../helpers.ts";
+import { heldModel } from "../mcp-server/app-bench.ts";
+import { type Bench, type BenchOptions, pipelineBench } from "../pipeline-bench.ts";
+import { answer, drawn, editor, type Editor, type EditorOptions } from "./acp-editor.ts";
 
-const later = (fn: () => void) => void setTimeout(fn, 0);
-const encoder = new TextEncoder();
+const cleanup: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const undo of cleanup.splice(0).reverse()) await undo();
+});
 
-function daemon() {
-  const posted: { path: string; body: unknown }[] = [];
-  const opened: string[] = [];
-  const asked: string[] = [];
-  let feed: ReadableStreamDefaultController<Uint8Array> | null = null;
-  let seq = 10;
-  let answerMessage: (value: unknown) => void = () => {};
-  let onMessage: (body: Record<string, unknown>) => void = () => {};
-  const push = (kind: string, data: Record<string, unknown>, turnId = "t1") =>
-    feed?.enqueue(encoder.encode(`id: ${++seq}\ndata: ${JSON.stringify({ seq, at: 0, turnId, agentId: "nouva", gatewayId: LOCAL_GATEWAY_ID, chatId: "x", kind, data })}\n\n`));
-  const fake = {
-    softGet: async (path: string) => {
-      asked.push(path);
-      if (path === "/status") return { orchestrator: "nouva", agents: [{ id: "nouva", displayName: "Nouva", workspaceRoots: [{ path: "/work/projects", exists: true }] }] };
-      if (path === "/approvals") return { pending: [{ id: "apr_1", tool: "write", params: { path: "notes.md" }, grantable: true }] };
-      if (path.startsWith("/events?")) {
-        return {
-          events: path.includes("since=0")
-            ? [
-                { seq: 1, turnId: "t0", kind: "turn", data: { phase: "start", prompt: "what changed?" } },
-                { seq: 2, turnId: "h0", kind: "turn", data: { phase: "start", prompt: "helper work", via: "delegate" } },
-                { seq: 3, turnId: "t0", kind: "turn", data: { phase: "end", status: "done", reply: "Two files.", replyChars: 10 } },
-                { seq: 4, turnId: "n0", kind: "turn", data: { phase: "note", prompt: "/model", reply: "The model is haiku.", replyChars: 19 } },
-                { seq: 5, turnId: "long", kind: "turn", data: { phase: "start", prompt: "read all of", truncated: true, cut: ["prompt"] } },
-                { seq: 6, turnId: "long", kind: "turn", data: { phase: "end", status: "done", reply: "It says", replyChars: 24 } },
-                { seq: 7, turnId: "gone", kind: "turn", data: { phase: "start", prompt: "one that was swept", truncated: true, cut: ["prompt"] } },
-              ]
-            : [],
-          next: 7,
-        };
-      }
-      if (path === "/turns/long") return { turn: { id: "long", prompt: "read all of this and more", reply: "It says a great many things" } };
-      throw new Error(`unexpected GET ${path}`);
+const MB = 1024 * 1024;
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe, 1, 2]);
+const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+const use = (name: string, args: object = {}, id = "c1") => ({ toolCalls: [{ id, name, args }] });
+
+interface House {
+  bench: Bench;
+  daemon: Daemon;
+  gate: SqliteApprovalGate;
+  /** How each question was answered, in order. */
+  settled: string[];
+  /** Whether somebody watched the approvals as a call asked for one, call by call. */
+  watched: boolean[];
+}
+
+/** This machine's daemon: nouva works in /work/projects and holds what an editor is shown the work of. */
+async function house({ own = {}, ...options }: BenchOptions & { own?: Record<string, string | Uint8Array> } = {}): Promise<House> {
+  const local = new LocalGateway();
+  const reach = new ApprovalReach();
+  const watched: boolean[] = [];
+  const settled: string[] = [];
+  let gate!: SqliteApprovalGate;
+  let audit!: AuditLog;
+  const bench = await pipelineBench({
+    agents: ["nouva"],
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send", "look", "exec", "settings", "ask_choice"]\n',
+    maxAttempts: 1,
+    gateways: [local],
+    ...options,
+    configure: (config) => {
+      config.security.approvals = "careful";
+      config.queue.steerReply = false;
+      config.daemon.orchestrator = "nouva";
     },
-    softPost: async (path: string, body?: unknown) => {
-      posted.push({ path, body });
-      asked.push(`POST ${path}`);
-      if (path !== "/message") return { ok: true };
-      onMessage(body as Record<string, unknown>);
-      return await new Promise((resolve) => (answerMessage = resolve));
+    deps: ({ db, dataDir }) => {
+      audit = new AuditLog(db);
+      const grants = new GrantStore(db);
+      gate = new SqliteApprovalGate({ db, audit, grants, timeoutMs: 60_000, onRequest: () => {}, onSettled: (_request, { decision }) => void settled.push(decision ?? "none") });
+      return { approvals: gate, grants, audit, attachments: new AttachmentStore({ rootDir: join(dataDir, "attachments"), maxBytes: 8 * MB }) };
     },
-    open: async (path: string) => {
-      opened.push(path);
-      // Opened after the caller moved on, as a stream over HTTP is: a message sent before it is open loses its first rows.
-      await Promise.resolve();
-      return new ReadableStream<Uint8Array>({
-        start: (controller) => {
-          feed = controller;
-          // Said only to a reader that asks for frames, as the daemon has it (`routes/events.ts`).
-          if (new URLSearchParams(path.split("?")[1]).get("frames") !== "1") return;
-          controller.enqueue(encoder.encode(`event: hello\ndata: ${JSON.stringify({ version: "1.4", oldest: 0, latest: seq, epoch: "e1" })}\n\n`));
-        },
-      });
-    },
+  });
+  const look: Tool = {
+    requiresApproval: false,
+    definition: { name: "look", description: "Looks.", parameters: { type: "object", properties: { at: { type: "string" } } } },
+    execute: async ({ at }) => ({ content: `saw ${String(at)}`, isError: at === "nothing" }),
   };
-  return { fake, posted, opened, asked, push, answer: (value: unknown) => answerMessage(value), whenMessage: (fn: (body: Record<string, unknown>) => void) => (onMessage = fn) };
+  const exec: Tool = {
+    requiresApproval: true,
+    definition: { name: "exec", description: "Runs a command.", parameters: { type: "object", properties: { command: { type: "string" } } } },
+    gate: () => (watched.push(reach.hasWatcher()), { action: "ask", grantable: true, reason: "it deletes" }),
+    execute: async ({ command }) => ({ content: `ran ${String(command)}`, isError: false }),
+  };
+  /** What no standing yes covers. */
+  const settings: Tool = { ...exec, definition: { ...exec.definition, name: "settings" }, gate: () => ({ action: "ask", grantable: false, reason: "it changes a setting" }) };
+  bench.pipeline.setTools(
+    new Map([
+      ["look", look],
+      ["exec", exec],
+      ["settings", settings],
+      ["send", createSendTool({ send: (ctx, file) => bench.pipeline.sendAttachment(ctx, file), sendTogether: (ctx, files) => bench.pipeline.sendAttachment(ctx, files), maxBytes: 8 * MB })],
+      ["ask_choice", createAskChoiceTool({ ask: (ctx, question, choices) => bench.pipeline.askChoice(ctx, question, choices) })],
+    ]),
+  );
+  bench.pipeline.attach();
+  const folder = privateWorkspace(bench.config.daemon.workspaceDir, "nouva");
+  mkdirSync(folder, { recursive: true });
+  for (const [name, content] of Object.entries(own)) writeFileSync(join(folder, name), content);
+
+  const control = new Hono() as unknown as ControlApp;
+  control.use("*", async (c, next) => {
+    if (c.req.header("x-nouride-token") !== "the-token") return c.json({ error: "unauthorized" }, 401);
+    c.set("principal", { kind: "token", actor: "cli", role: "admin" });
+    await next();
+  });
+  const { pipeline, registry, sessions, turns, events, dataDir, config, db } = bench;
+  const uploads = new UploadStore(join(dataDir, "uploads"), { onlyCopies: () => new Set() });
+  const deps = { local, pipeline, registry, sessions, turns, events, uploads, audit, approvals: gate, reach, streams: new OpenStreams(), turnInspector: new TurnInspector(db), ctx: { config, logger: createLogger("house") } } as unknown as ControlDeps;
+  for (const register of [registerApprovalRoutes, registerChatRoutes, registerConversationRoutes, registerEventRoutes, registerTurnRoutes]) register(control, deps);
+  control.get("/status", (c) => c.json({ orchestrator: "nouva", agents: [{ id: "nouva", displayName: "Nouva", workspaceRoots: [{ path: "/work/projects", exists: true }] }] }));
+  const app = new Hono();
+  app.get("/health", (c) => c.json({ install: "test" }));
+  app.route("/api/control", control as never);
+  const server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request, info) => app.fetch(request, { keepOpen: info.keepOpen }) });
+  writeFileSync(join(dataDir, ".control-token"), "the-token");
+  const daemon = await connectTo(async () => ({ port: server.port, dataDir, install: "test", controlEnabled: true, startHint: () => "" }), { soft: true });
+  cleanup.push(async () => {
+    gate.shutDown();
+    await server.stop(true);
+    for (const { agentId, chatId } of sessions.list({ gateway: LOCAL_GATEWAY_ID, limit: 50 })) pipeline.cancelTurnFor(agentId, chatId);
+    await pipeline.idle();
+    bench.dispose();
+  });
+  return { bench, daemon, gate, settled, watched };
 }
 
-function editor(d: ReturnType<typeof daemon>, permission: (request: RequestPermissionParams) => Promise<PermissionOutcome> = async () => ({ outcome: "cancelled" })) {
-  const updates: SessionUpdate[] = [];
-  let adapter!: ReturnType<typeof serveAcp>;
-  const client = new AcpClient({
-    transport: { send: (line) => later(() => adapter.receive(line)) },
-    permission,
-    unclaimed: (_sessionId, update) => void updates.push(update),
-  });
-  adapter = serveAcp({ daemon: d.fake as never, version: "0.0.0", send: (line) => later(() => client.receive(line)), settleMs: 200 });
-  return { client, updates };
+/** An editor with a session open in one of nouva's folders. `daemon`: another view of it, that a test has a hand in. */
+async function begun(h: House, { agent, daemon = h.daemon, ...options }: EditorOptions & { agent?: string; daemon?: Daemon } = {}): Promise<Editor & { session: string }> {
+  const one = editor(controlDoor({ daemon, ...(agent ? { agent } : {}) }), options);
+  await one.client.initialize();
+  return Object.assign(one, { session: (await one.client.newSession("/work/projects/app")).sessionId });
 }
 
-describe("nouride acp", () => {
-  test("a session's folder is one of the agent's roots — another is refused, naming the fix", async () => {
-    const { client } = editor(daemon());
-    await client.initialize();
-    expect((await client.newSession("/work/projects/app")).sessionId).toStartWith("acp-");
-    await expect(client.newSession("/home/someone/elsewhere")).rejects.toThrow("/home/someone/elsewhere is not a folder Nouva works in (its roots: /work/projects). Add it to [workspace] roots in its pack's config.toml");
+const turnsOf = (h: House, chatId: string) => h.bench.turns.forChat(LOCAL_GATEWAY_ID, chatId);
+
+describe("a session", () => {
+  test("is in a folder the agent works in, or is refused, naming the fix", async () => {
+    const h = await house();
+    const { client, session } = await begun(h);
+    expect(session).toStartWith("acp-");
+    expect((await client.newSession("/work/projects")).sessionId).not.toBe(session);
+    for (const folder of ["/work", "/work/projects-old", "/work/projects/../elsewhere"]) {
+      await expect(client.newSession(folder)).rejects.toThrow("is not a folder Nouva works in (its roots: /work/projects). Add it to [workspace] roots in its pack's config.toml");
+      await expect(client.loadSession(session, folder)).rejects.toThrow("is not a folder Nouva works in");
+    }
+    await expect(begun(h, { agent: "nobody" })).rejects.toThrow('no agent "nobody" on this daemon');
   });
 
-  test("a prompt is the local connection's message; its turn arrives as updates, and a parked call is the editor's to answer", async () => {
-    const d = daemon();
-    const asked: RequestPermissionParams[] = [];
-    const { client } = editor(d, async (request) => (asked.push(request), { outcome: "selected", optionId: "allow-always" }));
-    await client.initialize();
-    const { sessionId } = await client.newSession("/work/projects");
-    d.whenMessage(() => {
-      d.push("tool", { step: 1, text: "write notes.md", callId: "c1", name: "write" });
-      d.push("waiting", { step: 2, text: "waiting for approval: write", callId: "c1", name: "write", approvalId: "apr_1" });
-    });
-    const updates: SessionUpdate[] = [];
-    const prompting = client.prompt(sessionId, [{ type: "text", text: "note it down" }], (update) => void updates.push(update));
-    await eventually(() => d.posted.some((post) => post.path === "/approvals/apr_1/allow-always"), 4_000, "the editor's answer at the daemon");
-    d.push("tool_done", { step: 3, text: "write ok", callId: "c1", name: "write", error: false });
-    d.push("turn", { phase: "start", prompt: "count the notes", via: "delegate" }, "helper");
-    d.push("reply", { from: 0, text: "Noted" });
-    d.push("turn", { phase: "end", status: "done", reply: "Noted." });
-    await eventually(() => updates.length >= 3, 4_000, "the rows as updates");
-    d.answer({ replies: ["Noted."], answered: true });
-    expect(await prompting).toBe("end_turn");
+  test("opened again, by another start of the adapter, it is told whole and goes on", async () => {
+    const long = `Remember this: ${"one word after another, ".repeat(200)}and done.`;
+    const h = await house({ turns: [use("look", { at: "it" }), use("send", { path: "chart.png" }, "c2"), { text: "Here." }, { text: `${"Every word of it. ".repeat(400)}End.` }, { text: "The build is done." }, { text: "Go on." }], own: { "chart.png": PNG } });
+    const first = await begun(h, { agent: "nouva" });
+    await first.prompt(first.session, "Draw it");
+    await first.prompt(first.session, long);
+    await first.prompt(first.session, "/help");
+    h.bench.pipeline.wakeForMission({ agentId: "nouva", gatewayId: LOCAL_GATEWAY_ID, chatId: first.session }, "nouva", () => ({ text: "Its job is over.", raw: { via: "mission word" } }));
+    await eventually(() => turnsOf(h, first.session).filter(({ status }) => status === "done").length >= 4);
 
-    expect(d.opened[0]).toBe(`/events/stream?chat=${sessionId}&gateway=${encodeURIComponent(LOCAL_GATEWAY_ID)}&frames=1&tail=1`);
-    expect(d.posted.find((post) => post.path === "/message")?.body).toEqual({ text: "note it down", chatId: sessionId });
-    // Polled before the message goes, so the local connection counts as someone to ask while the editor watches.
-    expect(d.asked.indexOf("/approvals")).toBeGreaterThan(-1);
-    expect(d.asked.indexOf("/approvals")).toBeLessThan(d.asked.indexOf("POST /message"));
-    expect(asked[0]).toMatchObject({ toolCall: { toolCallId: "c1", title: "waiting for approval: write", rawInput: { path: "notes.md" } } });
-    expect(asked[0]!.options.map((option) => option.kind)).toEqual(["allow_once", "allow_always", "reject_once"]);
-    expect(updates).toEqual([
-      { sessionUpdate: "tool_call", toolCallId: "c1", title: "write notes.md", kind: "edit", status: "in_progress" },
-      { sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed", content: [{ type: "content", content: { type: "text", text: "write ok" } }] },
-      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Noted" } },
-      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "." } },
+    const next = editor(controlDoor({ daemon: h.daemon, agent: "nouva" }));
+    await next.client.initialize();
+    await next.client.loadSession(first.session, "/work/projects");
+    const [link] = /\((http\S+)\)/.exec(answer(next.told))!.slice(1);
+    const lines = drawn(next.told);
+    expect(lines.slice(0, 8)).toEqual(["person: Draw it", "c1 begins", "c1 completed", "c2 begins", "c2 completed", `agent: Here.\n\n[chart.png](${link})`, "agent: <image/png>", `person: ${long}`]);
+    expect(lines[8]).toBe(`agent: ${"Every word of it. ".repeat(400)}End.`);
+    expect(lines[9]).toBe("person: /help");
+    // What the daemon said to the agent itself is nobody's words, and only its answer shows.
+    expect(lines[10]).toEndWith("\n\nThe build is done.");
+    expect(lines).toHaveLength(11);
+    // Told of once: a prompt after it brings its own answer alone.
+    expect(answer((await next.prompt(first.session, "And now?")).shown)).toBe("Go on.");
+  });
+
+  test("longer than one answer holds, it is read to its end", async () => {
+    const h = await house();
+    const { client, session, told } = await begun(h);
+    const { turns } = h.bench;
+    const at = { agentId: "nouva", gatewayId: LOCAL_GATEWAY_ID, chatId: session };
+    const turn = turns.begin({ sessionId: sessionIdFor(at), ...at, senderId: "web:usr_mira", prompt: "Look everywhere" });
+    for (let n = 1; n <= 1_100; n++) turns.step(turn, "tool", `look ${n}`, { callId: `c${n}`, name: "look" });
+    turns.finish(turn, { status: "done", reply: "Looked everywhere." });
+    await client.loadSession(session, "/work/projects");
+    expect(drawn(told)).toEqual(["person: Look everywhere", ...Array.from({ length: 1_100 }, (_, n) => `c${n + 1} begins`), "agent: Looked everywhere."]);
+  });
+
+  test("one that never was is not found, and nothing is told", async () => {
+    const h = await house();
+    const { client, told } = await begun(h);
+    const error = await client.loadSession("acp-never-was", "/work/projects").catch((err: unknown) => err);
+    expect(error).toMatchObject({ code: RESOURCE_NOT_FOUND, data: { sessionId: "acp-never-was" } });
+    expect(told).toEqual([]);
+  });
+});
+
+describe("a prompt", () => {
+  test("is the local connection's message: the agent's steps and its answer arrive as they are, each once", async () => {
+    const h = await house({ turns: [{ text: "Let me look. ", ...use("look", { at: "the sky" }) }, { text: "It is blue." }] });
+    const { session, prompt } = await begun(h);
+    const { ended, shown } = await prompt(session, "What colour is it?");
+    expect([ended, drawn(shown)]).toEqual(["end_turn", ["agent: Let me look. ", "c1 begins", "c1 completed", expect.stringMatching(/^agent: \s*It is blue\.$/)]]);
+    expect(turnsOf(h, session)).toMatchObject([{ agentId: "nouva", prompt: "What colour is it?", status: "done" }]);
+  });
+
+  test("a command is answered once, and so is a question with its answers under it", async () => {
+    const h = await house({ turns: [{ text: "One thing first.", ...use("ask_choice", { question: "Which day?", choices: ["Monday", "Tuesday"] }) }] });
+    const { session, prompt } = await begun(h);
+    const help = answer((await prompt(session, "/help")).shown);
+    expect(help.split("/stop")).toHaveLength(2);
+    expect(answer((await prompt(session, "Book it")).shown)).toBe("One thing first.\n\nWhich day?\n\n1. Monday\n2. Tuesday");
+  });
+
+  test("one that fails says so once, and one nobody answers says why", async () => {
+    const h = await house({ turns: [{ text: "First, a look. ", ...use("look", { at: "it" }) }, { refuse: 402 }] });
+    const { session, prompt } = await begun(h, { agent: "nouva" });
+    const { ended, shown } = await prompt(session, "Look at it");
+    const [turn] = turnsOf(h, session);
+    expect([ended, turn!.status]).toEqual(["end_turn", "failed"]);
+    expect(answer(shown)).toStartWith("First, a look.");
+    expect(answer(shown).split(turn!.reply.replace(/^First, a look\.\s*/, ""))).toHaveLength(2);
+    expect(answer(shown)).not.toContain("(corrected)");
+    h.bench.registry.pause("nouva");
+    expect(answer((await prompt(session, "Are you there?")).shown)).toContain("asleep");
+    // An agent that takes messages from somebody else alone says nothing at all, so the daemon does.
+    const shut = await house({ agentToml: '[llm]\nprovider = "test"\n\n[security]\nsender_allowlist = ["telegram:814"]\n' });
+    const other = await begun(shut);
+    expect(answer((await other.prompt(other.session, "Are you there?")).shown)).toStartWith("no agent answered");
+    expect(shut.bench.requests).toEqual([]);
+  });
+
+  test("what the agent said between two of them comes with the next, apart from its answer", async () => {
+    const h = await house({ turns: [{ text: "Started." }, { text: "The build is done." }, { text: "Three files." }] });
+    const { session, prompt } = await begun(h);
+    await prompt(session, "Start the build");
+    h.bench.pipeline.wakeForMission({ agentId: "nouva", gatewayId: LOCAL_GATEWAY_ID, chatId: session }, "nouva", () => ({ text: "Its job is over.", raw: { via: "mission word" } }));
+    await eventually(() => turnsOf(h, session).length === 2 && turnsOf(h, session)[1]!.status === "done");
+    expect(drawn((await prompt(session, "How many files?")).shown)).toEqual(["agent: The build is done.\n\nThree files."]);
+  });
+
+  /** The daemon through a proxy that ends each of the first `times` streams right behind the first step it brings; `from`: where each began. */
+  function cutting(h: House, times: number): { daemon: Daemon; from: number[] } {
+    const from: number[] = [];
+    const open: Daemon["open"] = async (where) => {
+      const body = await h.daemon.open(where);
+      if (!where.startsWith("/events/stream")) return body;
+      if (from.push(Number(new URLSearchParams(where.split("?")[1]).get("since"))) > times) return body;
+      const transform = (piece: Uint8Array, into: TransformStreamDefaultController<Uint8Array>): void => {
+        const words = new TextDecoder().decode(piece);
+        const step = words.indexOf('"kind":"tool"');
+        if (step < 0) return into.enqueue(piece);
+        into.enqueue(new TextEncoder().encode(words.slice(0, words.indexOf("\n\n", step) + 2)));
+        into.terminate();
+      };
+      return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform }));
+    };
+    return { daemon: { ...h.daemon, open }, from };
+  }
+
+  test("where its stream drops, the rest is read all the same, and nothing is told twice", async () => {
+    const h = await house({ turns: [use("look", { at: "one" }), use("look", { at: "two" }, "c2"), { text: "Both." }] });
+    const { daemon, from } = cutting(h, Infinity);
+    const { session, prompt } = await begun(h, { daemon });
+    expect(drawn((await prompt(session, "Look twice")).shown)).toEqual(["c1 begins", "c1 completed", "c2 begins", "c2 completed", "agent: Both."]);
+    expect(from.length).toBeGreaterThan(0);
+  });
+
+  test("while the agent still works, it is opened again from where it was", async () => {
+    const { fetch, letGo } = heldModel(1);
+    const h = await house({ turns: [use("look", { at: "it" }), { text: "Seen." }], fetch });
+    cleanup.push(letGo);
+    const { daemon, from } = cutting(h, 1);
+    const one = await begun(h, { daemon });
+    const prompting = one.prompt(one.session, "Look");
+    // The model says nothing more yet: the end of the step comes through a second stream or not at all.
+    await eventually(() => drawn(one.shown).includes("c1 completed"));
+    letGo();
+    expect(drawn((await prompting).shown)).toEqual(["c1 begins", "c1 completed", "agent: Seen."]);
+    expect(from).toHaveLength(2);
+    expect(from[1]).toBeGreaterThan(from[0]!);
+  });
+
+  test("pictures and texts the editor put in go with it, and a file it only links to stays an address the agent opens itself", async () => {
+    const h = await house({ turns: [{ text: "Read." }] });
+    const { session, prompt } = await begun(h);
+    const long = "const a = 1;\n".repeat(2_000);
+    const { shown } = await prompt(session, "Look at these", { type: "image", data: base64(PNG), mimeType: "image/png" }, { type: "resource", resource: { uri: "file:///code/long.ts", text: long } }, { type: "resource_link", uri: "file:///work/projects/app/a.ts", name: "a.ts" });
+    // The person's own are not given back to them as what the agent sent.
+    expect(drawn(shown)).toEqual(["agent: Read."]);
+    const [turn] = turnsOf(h, session);
+    expect(turn!.prompt).toContain("Look at these\n\n(long.ts, attached)\n\n(file:///work/projects/app/a.ts)");
+    expect(turn!.attachments!.map(({ name, mimeType, path }) => [name, mimeType, new Uint8Array(readFileSync(path!))])).toEqual([
+      ["image-1.png", "image/png", PNG],
+      ["long.ts", expect.stringMatching(/^text\//), new TextEncoder().encode(long)],
     ]);
-
-    // The helper it left working goes on through the next prompt, and its steps are none of that one's.
-    updates.length = 0;
-    d.whenMessage(() => {
-      d.push("tool", { step: 1, text: "read notes.md", callId: "h1", name: "read" }, "helper");
-      d.push("reply", { from: 0, text: "Let me see.\n\nThree." }, "t2");
-      d.push("turn", { phase: "end", status: "done", reply: "Three." }, "t2");
-    });
-    const next = client.prompt(sessionId, [{ type: "text", text: "how many are there?" }], (update) => void updates.push(update));
-    await eventually(() => updates.length > 0, 4_000, "the next answer");
-    d.answer({ replies: ["Three."], answered: true });
-    expect(await next).toBe("end_turn");
-    expect(updates).toEqual([{ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Let me see.\n\nThree." } }]);
   });
 
-  test("a cancel is the daemon's stop, and the prompt answers cancelled", async () => {
-    const d = daemon();
-    const { client } = editor(d);
-    await client.initialize();
-    const { sessionId } = await client.newSession("/work/projects");
-    let sent = false;
-    d.whenMessage(() => void (sent = true));
-    const prompting = client.prompt(sessionId, [{ type: "text", text: "a long job" }], () => {});
-    await eventually(() => sent, 4_000, "the message at the daemon");
-    client.cancel(sessionId);
-    await eventually(() => d.posted.some((post) => post.path === "/stop"), 4_000, "the stop at the daemon");
-    d.push("turn", { phase: "end", status: "cancelled" });
-    d.answer({ replies: [], answered: true });
-    expect(await prompting).toBe("cancelled");
-    expect(d.posted.find((post) => post.path === "/stop")?.body).toEqual({ chatId: sessionId, gateway: LOCAL_GATEWAY_ID });
+  test("what the agent sends stands under its answer: a picture drawn, and each behind a link of the dashboard's", async () => {
+    const h = await house({ turns: [use("send", { paths: ["chart.png", "report.txt"], text: "October, and its chart" }), { text: "Both are yours." }], own: { "chart.png": PNG, "report.txt": "Fine." } });
+    const { session, prompt } = await begun(h);
+    const { shown } = await prompt(session, "Send the report");
+    const links = [...answer(shown).matchAll(/\]\((\S+)\)/g)].map(([, link]) => link!);
+    expect(answer(shown)).toBe(`Both are yours.\n\nOctober, and its chart\n\n[chart.png](${links[0]})\n\n[report.txt](${links[1]})`);
+    expect(shown.filter((update) => update.sessionUpdate === "agent_message_chunk" && update.content.type !== "text")).toEqual([{ sessionUpdate: "agent_message_chunk", content: { type: "image", data: base64(PNG), mimeType: "image/png" } }]);
+    expect(await (await fetch(links[1]!, { headers: { "x-nouride-token": "the-token" } })).text()).toBe("Fine.");
+  });
+});
+
+describe("a call that needs a yes", () => {
+  test("is put to the editor, which counts as somebody watching: once, for good, or no", async () => {
+    const commands = ["rm a", "rm b", "rm c"];
+    const h = await house({ turns: commands.flatMap((command, n) => [use("exec", { command }, `c${n}`), { text: `Done ${n}.` }]) });
+    const answers = ["allow-once", "allow-always", "deny"];
+    const { session, prompt, asked } = await begun(h, { answer: () => ({ outcome: "selected", optionId: answers.shift()! }) });
+    for (const command of commands) expect((await prompt(session, `Run ${command}`)).ended).toBe("end_turn");
+    expect(asked.map(({ toolCall }) => [toolCall.toolCallId, toolCall.rawInput])).toEqual(commands.map((command, n) => [`c${n}`, { command }]));
+    expect(asked[0]!.options.map(({ kind }) => kind)).toEqual(["allow_once", "allow_always", "reject_once"]);
+    const told = JSON.stringify(h.bench.requests);
+    for (const command of ["rm a", "rm b"]) expect(told).toContain(`ran ${command}`);
+    expect(told).not.toContain("ran rm c");
+    expect(h.settled).toEqual(["allow-once", "allow-always", "deny"]);
+    expect(h.watched).toEqual([true, true, true]);
   });
 
-  test("a reopened session replays what was asked and answered, long ones whole and a delegate's work left out", async () => {
-    const d = daemon();
-    const { client, updates } = editor(d);
-    await client.initialize();
-    await client.loadSession("acp-earlier", "/work/projects");
-    expect(updates).toEqual([
-      { sessionUpdate: "user_message_chunk", content: { type: "text", text: "what changed?" } },
-      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Two files." } },
-      { sessionUpdate: "user_message_chunk", content: { type: "text", text: "/model" } },
-      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "The model is haiku." } },
-      { sessionUpdate: "user_message_chunk", content: { type: "text", text: "read all of this and more" } },
-      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "It says a great many things" } },
-      // Its record is kept no more: what the row has of it.
-      { sessionUpdate: "user_message_chunk", content: { type: "text", text: "one that was swept" } },
-    ]);
-    // A record is asked for only where the row is short of it.
-    expect(d.asked.filter((path) => path.startsWith("/turns/"))).toEqual(["/turns/long", "/turns/long", "/turns/gone"]);
+  test("a standing yes is offered only where one can be given", async () => {
+    const h = await house({ turns: [use("settings"), { text: "Changed." }] });
+    const { session, prompt, asked } = await begun(h, { answer: () => ({ outcome: "selected", optionId: "allow-once" }) });
+    expect(answer((await prompt(session, "Change it")).shown)).toBe("Changed.");
+    expect(asked[0]!.options.map(({ kind }) => kind)).toEqual(["allow_once", "reject_once"]);
+  });
+
+  test("answered elsewhere before the editor was asked, it is not put there any more", async () => {
+    const h = await house({ turns: [use("exec", { command: "rm a" }), { text: "Done." }] });
+    // Whoever looks at the approvals finds that somebody was quicker.
+    const softGet = async <T>(where: string): Promise<T> => {
+      if (where === "/approvals") for (const { id } of h.gate.pending()) h.gate.resolve(id, "allow-once", "somebody");
+      return await h.daemon.softGet<T>(where);
+    };
+    const { session, prompt, asked } = await begun(h, { daemon: { ...h.daemon, softGet } });
+    expect(answer((await prompt(session, "Run it")).shown)).toBe("Done.");
+    expect(asked).toEqual([]);
+  });
+
+  test("answered elsewhere meanwhile, the agent goes on, and the editor's late answer changes nothing", async () => {
+    const h = await house({ turns: [use("exec", { command: "rm a" }), { text: "Done." }] });
+    const late = Promise.withResolvers<{ outcome: "selected"; optionId: string }>();
+    let refused = 0;
+    const softPost = async <T>(where: string, body?: unknown): Promise<T> => {
+      try {
+        return await h.daemon.softPost<T>(where, body);
+      } catch (err) {
+        refused++;
+        throw err;
+      }
+    };
+    const { session, prompt, asked } = await begun(h, { daemon: { ...h.daemon, softPost }, answer: () => late.promise });
+    const prompting = prompt(session, "Run it");
+    await eventually(() => asked.length === 1);
+    h.gate.resolve(h.gate.pending()[0]!.id, "allow-once", "somebody");
+    expect((await prompting).ended).toBe("end_turn");
+    late.resolve({ outcome: "selected", optionId: "deny" });
+    await eventually(() => refused === 1);
+    expect(JSON.stringify(h.bench.requests[1])).toContain("ran rm a");
+  });
+});
+
+describe("a prompt called off", () => {
+  test("is the daemon's stop, and the session goes on after it", async () => {
+    const { fetch, letGo } = heldModel();
+    const h = await house({ turns: [{ text: "Here." }], fetch });
+    const { session, prompt, client } = await begun(h);
+    const prompting = prompt(session, "Think hard");
+    await eventually(() => turnsOf(h, session)[0]?.status === "running");
+    client.cancel(session);
+    expect((await prompting).ended).toBe("cancelled");
+    expect(turnsOf(h, session)).toMatchObject([{ status: "cancelled" }]);
+    letGo();
+    expect(await prompt(session, "Now be quick")).toMatchObject({ ended: "end_turn" });
+  });
+
+  test("is what one that was stopped on the dashboard was, too", async () => {
+    const { fetch, letGo } = heldModel();
+    const h = await house({ turns: [{ text: "Here." }], fetch });
+    cleanup.push(letGo);
+    const { session, prompt } = await begun(h);
+    const prompting = prompt(session, "Think hard");
+    await eventually(() => turnsOf(h, session)[0]?.status === "running");
+    await h.daemon.softPost("/stop", { chatId: session, gateway: LOCAL_GATEWAY_ID });
+    expect((await prompting).ended).toBe("cancelled");
+  });
+
+  test("before its message went, sends none; just as it goes, stops the turn it begins", async () => {
+    const { fetch, letGo } = heldModel();
+    const h = await house({ turns: [{ text: "Here." }], fetch });
+    cleanup.push(letGo);
+    let at = "/events?";
+    let stops = 0;
+    let one!: Editor & { session: string };
+    const cancelled = (off = one.heard.length) => (one.client.cancel(one.session), eventually(() => one.heard.includes("session/cancel", off)));
+    const daemon: Daemon = {
+      ...h.daemon,
+      softGet: async <T>(where: string) => (where.startsWith(at) && (await cancelled()), await h.daemon.softGet<T>(where)),
+      softPost: async <T>(where: string, body?: unknown) => {
+        // The first stop finds nothing at work yet.
+        if (where === at) (await cancelled(), await eventually(() => stops > 0));
+        const answered = await h.daemon.softPost<T>(where, body);
+        if (where === "/stop") stops += 1;
+        return answered;
+      },
+    };
+    one = await begun(h, { daemon });
+    expect((await one.prompt(one.session, "Think hard")).ended).toBe("cancelled");
+    expect(turnsOf(h, one.session)).toEqual([]);
+    at = "/message";
+    expect((await one.prompt(one.session, "Think hard")).ended).toBe("cancelled");
+    expect(turnsOf(h, one.session)).toMatchObject([{ status: "cancelled" }]);
   });
 });

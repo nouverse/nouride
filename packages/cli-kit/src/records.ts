@@ -106,10 +106,15 @@ export interface TurnInspection {
   turn: {
     id: string;
     agentId: string;
+    sessionId: string;
     status: TurnStatus;
     prompt: string;
     quoted?: QuotedMessage[];
     reply: string;
+    /** The question with choices it ended on. */
+    question?: { text: string; choices: string[] };
+    /** The files that came with the message, and those the agent sent. `path`: the daemon keeps a copy. */
+    attachments?: { name: string; mimeType: string; direction: "in" | "out"; path?: string; bytes?: number; caption?: string }[];
     messageId?: string;
     error?: string;
     startedAt: number;

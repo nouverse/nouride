@@ -8,6 +8,7 @@
  */
 
 import { fileExists, join, readTextFile } from "@nouride/runtime";
+import { APP_KEY } from "@nouride/shared";
 import { unauthorizedMessage } from "./diagnose.ts";
 import { awaitControlToken } from "./token-wait.ts";
 import { aside, fail, heard } from "./ui.ts";
@@ -112,6 +113,10 @@ export async function connectTo(locate: Locate, options: { soft?: boolean } = {}
     if (options.soft) throw Object.assign(new Error(message), { hint });
     return fail(message, hint);
   };
+  // Told before the daemon is looked for: it would be refused there as a wrong token, and read as a broken install.
+  if (process.env.NOURIDE_TOKEN?.startsWith(APP_KEY)) {
+    stop("$NOURIDE_TOKEN holds the key of a connected app, which opens nothing here.", "Only `nouride acp` takes one. Unset it to ask this machine's own daemon.");
+  }
   const place = await locate(options);
   // `||`, not `??`: `NOURIDE_URL= nouride status` means "not set", and an empty string is no URL to fetch.
   const baseUrl = process.env.NOURIDE_URL || `http://localhost:${place.port}`;
@@ -210,13 +215,15 @@ export async function connectTo(locate: Locate, options: { soft?: boolean } = {}
 
     let res: Response;
     try {
+      // A form goes as it is, with the files in it: `fetch` writes its type, with the boundary between them.
+      const form = body instanceof FormData;
       res = await fetch(`${baseUrl}/api/control${path}`, {
         method,
         headers: {
           "x-nouride-token": token,
-          ...(body === undefined ? {} : { "content-type": "application/json" }),
+          ...(body === undefined || form ? {} : { "content-type": "application/json" }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }),
       });
     } catch (err) {
       // A request the daemon took up and is still working on — a memory pass filing with a slow model — ends here too

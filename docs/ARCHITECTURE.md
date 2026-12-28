@@ -280,13 +280,14 @@ apps/dashboard ───> packages/ui-* ──> packages/ui-* only
        ├──────────> packages/wire, by `import type` alone — nothing of it reaches the bundle
        └──────────> (HTTP only — never imports engine code)
 
-apps/cli ─────────> packages/cli-kit, packages/wire, packages/shared, packages/runtime, packages/acp, packages/policy
+apps/cli ─────────> packages/cli-kit, packages/wire, packages/shared, packages/runtime, packages/acp, packages/mcp, packages/policy
        └──────────> (HTTP only — never imports engine code)
 ```
 
 **The CLI's line.** A command that asks a running daemon lives in `apps/cli` and reaches it over the control API,
 as the dashboard does: it imports no engine file, by its alias, by a path or by its package, so a change inside a
-domain cannot break it. What it needs of the install it is part of is handed to it by the binary's entry
+domain cannot break it. `nouride acp` alone can also speak to a Nouride somewhere else, over its `/mcp`, as any
+connected app does. What it needs of the install it is part of is handed to it by the binary's entry
 (`Install`, `apps/cli/src/install.ts`): the build's version, where the daemon is, the daemon's start, and the
 commands that work on the install itself. Those read its files with the daemon down or before it boots (`setup`,
 `db`, `doctor`, `config`, `service` and the rest), so they are the engine's and stay in `apps/engine/src/cli`.
