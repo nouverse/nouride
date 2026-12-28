@@ -144,7 +144,7 @@ export function appDoor({ line, agent: wanted, patience }: { line: AppLine; agen
   /** Put a question to the person at the editor where this key may answer for them; otherwise say where they answer it. */
   async function ask({ id, tool, what, why, only_they_answer: theirs }: Asked, here: Session, channel: SessionChannel): Promise<void> {
     if (theirs || !(await line.tools()).includes("approval_answer")) {
-      return await here.telling.aside(`Waiting for your yes in Nouride, to use ${tool}.${what ? `\n\n${fenced(what)}\n\n` : " "}Answer it in your chat there, or on the Approvals page.`, channel);
+      return await here.telling.aside(`Waiting for your yes in Nouride, to use ${tool}.${what ? `\n\n${fenced(what)}\n\n` : " "}Answer it in your chat there, or on the dashboard.`, channel);
     }
     const toolCallId = here.waiting.get(id)?.callId ?? id;
     const outcome = await channel.requestPermission({ toolCallId, title: what ? `${tool}: ${what}` : tool, ...(why ? { content: [{ type: "content", content: { type: "text", text: why } }] } : {}) }, OPTIONS);

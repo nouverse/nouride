@@ -2,7 +2,7 @@
  * `approvals`: what waits for the yes of the connection's person, and answering it in their place.
  *
  * The one permission that says yes for somebody, so it is granted on its own and stays narrow. An app sees the
- * questions its person would see on their Approvals page, of the agents it has. It allows one call or denies it, and
+ * questions its person would see on the dashboard, of the agents it has. It allows one call or denies it, and
  * never "always". Some it may show and not answer (`theirsAlone`).
  */
 
@@ -58,7 +58,7 @@ export function approvalTools(approvals: AppApprovals, from: PersonToolSources):
           if (args.answer !== "allow" && args.answer !== "deny") return refused("`answer` is `allow` or `deny`.");
           const request = approvals.pending(caller).find(({ id }) => id === asText(args.approval));
           if (!request) return refused("Nothing with that id waits for an answer. approvals_list has what does.");
-          if (theirsAlone(request)) return refused("Only a person answers this one: in their chat, or on the Approvals page.");
+          if (theirsAlone(request)) return refused("Only a person answers this one: in their chat, or on Nouride's dashboard.");
           const allow = args.answer === "allow";
           if (!approvals.answer(caller, request, allow)) return refused("It was answered already, or its time ran out.");
           return answered({ approval: request.id, agent: request.agentId, answered: allow ? "allowed once" : "denied" });

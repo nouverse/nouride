@@ -222,8 +222,8 @@ describe("a call that needs a yes", () => {
       expect(one.asked).toEqual([]);
       return answer(shown);
     };
-    expect(await may(["agents"], "Clean up")).toBe("Waiting for your yes in Nouride, to use exec.\n\n```\nrm -r build\n```\n\nAnswer it in your chat there, or on the Approvals page.\n\nGone.");
-    expect(await may(["agents", "approvals"], "Change it")).toBe("Waiting for your yes in Nouride, to use settings. Answer it in your chat there, or on the Approvals page.\n\nChanged.");
+    expect(await may(["agents"], "Clean up")).toBe("Waiting for your yes in Nouride, to use exec.\n\n```\nrm -r build\n```\n\nAnswer it in your chat there, or on the dashboard.\n\nGone.");
+    expect(await may(["agents", "approvals"], "Change it")).toBe("Waiting for your yes in Nouride, to use settings. Answer it in your chat there, or on the dashboard.\n\nChanged.");
   });
 });
 

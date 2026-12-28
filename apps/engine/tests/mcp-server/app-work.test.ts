@@ -494,7 +494,7 @@ describe("what waits for a yes", () => {
       const request = asks(b, { hardlineClass, params: { command: `x ${hardlineClass}` } });
       const shown = (await b.call(value, "approvals_list")).data.approvals.find((one) => one.id === request.id);
       expect(shown).toMatchObject({ only_they_answer: true });
-      for (const answer of ["allow", "deny"]) expect(await b.call(value, "approval_answer", { approval: request.id, answer })).toMatchObject(refusal("Only a person answers this one: in their chat, or on the Approvals page."));
+      for (const answer of ["allow", "deny"]) expect(await b.call(value, "approval_answer", { approval: request.id, answer })).toMatchObject(refusal("Only a person answers this one: in their chat, or on Nouride's dashboard."));
       expect(b.gate.get(request.id)!.status).toBe("pending");
       b.gate.resolve(request.id, "deny", "814");
     }

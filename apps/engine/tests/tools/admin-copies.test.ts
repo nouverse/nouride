@@ -228,7 +228,7 @@ describe("where a question asked in an app's conversation goes", () => {
     expect(where("mcp-1", "web:app", [telegram], (gatewayId, account) => `${gatewayId}/${account}`)).toEqual({ gatewayId: "telegram:main", chatId: "telegram:main/814", voice: "telegram:main" });
   });
 
-  test("nowhere for a person with no chat that is up, one no longer under People, or a conversation nobody opened: it waits on the Approvals page", () => {
+  test("nowhere for a person with no chat that is up, one no longer under People, or a conversation nobody opened: it waits on the dashboard", () => {
     for (const chatId of ["mcp-3", "mcp-4", "mcp-5"]) expect(where(chatId)).toBeNull();
     expect(where("mcp-1", "web:app", [])).toBeNull();
   });

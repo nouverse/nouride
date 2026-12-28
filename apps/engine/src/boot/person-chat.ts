@@ -4,8 +4,8 @@
  * yes is an app's to give.
  *
  * Found the way the morning line finds a person (`morningRoute`): the account they picked, the one they last wrote from,
- * then the rest, on a connected gateway of its platform. A dashboard account is not a chat: the Approvals page lists the
- * question there already.
+ * then the rest, on a connected gateway of its platform. A dashboard account is not a chat: its Work page lists the
+ * question already.
  */
 
 import { type Gateway, isAppChat, type Person } from "@nouride/shared";
@@ -63,7 +63,7 @@ function chatOf(sources: AppPersonSources, opener: string | undefined): AppPlace
 
 /**
  * Where what is asked in an app's conversation goes: the own chat of whoever connected that app. Null for any other
- * conversation, and for a person with no chat up, whose question is on the Approvals page alone.
+ * conversation, and for a person with no chat up, whose question is on the dashboard alone.
  *
  * Heard on that chat's connection: on the asking agent's own bot it stood in a chat the person did not have open.
  */

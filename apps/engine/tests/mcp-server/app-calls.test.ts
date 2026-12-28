@@ -217,7 +217,7 @@ describe("a command", () => {
       agent: "nova",
       state: "waiting_for_approval",
       approval: { id, agent: "nova", tool: "exec", what: TOUCH, why: expect.any(String), asked: expect.any(String), only_they_answer: true },
-      next: "Its owner was asked: in their chat, and on Nouride's Approvals page. Only they answer it. Once they have, make this same call again.",
+      next: "Its owner was asked: in their chat, and on Nouride's dashboard. Only they answer it. Once they have, make this same call again.",
     });
     // Made again before that: the same question, asked once.
     expect((await b.run(value, TOUCH)).data).toMatchObject({ state: "waiting_for_approval", approval: { id } });
@@ -289,7 +289,7 @@ describe("a command", () => {
     const other = b.connect({ name: "Codex", label: "codex", scopes: ["approvals"] });
     for (const app of [value, other.value]) {
       expect((await b.call(app, "approvals_list")).data.approvals as unknown).toEqual([{ ...approval, only_they_answer: true }]);
-      for (const answer of ["allow", "deny"]) expect(await b.call(app, "approval_answer", { approval: approval.id, answer })).toMatchObject(refusal("Only a person answers this one: in their chat, or on the Approvals page."));
+      for (const answer of ["allow", "deny"]) expect(await b.call(app, "approval_answer", { approval: approval.id, answer })).toMatchObject(refusal("Only a person answers this one: in their chat, or on Nouride's dashboard."));
     }
     expect(b.gate.get(approval.id)!.status).toBe("pending");
   });

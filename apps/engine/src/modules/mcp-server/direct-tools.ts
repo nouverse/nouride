@@ -69,7 +69,7 @@ const LACKS: Record<DirectTool, string> = {
   secret_save: "keeps no secrets",
 };
 const ASKED = "`waiting_for_approval`: Nouride has asked its owner, and you cannot answer for them: tell them, and once they have answered make the same call again.";
-const AGAIN = "Its owner was asked: in their chat, and on Nouride's Approvals page. Only they answer it. Once they have, make this same call again.";
+const AGAIN = "Its owner was asked: in their chat, and on Nouride's dashboard. Only they answer it. Once they have, make this same call again.";
 
 const agent = { type: "string", description: "Which agent it is made as." };
 const line = (description: string) => ({ type: "string", description });

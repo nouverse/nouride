@@ -110,7 +110,7 @@ describe("in the list of conversations", () => {
 });
 
 describe("a question raised there", () => {
-  test("waits on the Approvals page of whoever connected the app, and is there for nobody else", async () => {
+  test("waits on the dashboard of whoever connected the app, and is there for nobody else", async () => {
     const h = await house();
     const session = h.asked("web:u2", "restart the box", false);
     const chatId = h.db.prepare<{ chat_id: string }>("SELECT chat_id FROM turn_records WHERE session_id = ?").get(session)!.chat_id;
