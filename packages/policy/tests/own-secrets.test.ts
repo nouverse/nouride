@@ -76,6 +76,8 @@ describe("a command that reads one", () => {
     // A variable the line sets itself is what it was set to.
     [`D=${DATA}; cat "$D"/.c*`],
     [`N=${INSTALL} && export D="$N/data" && cat \${D}/.c*`],
+    [`F=${DATA}/notes.txt; cat "\${F%/*}"/.c*`],
+    [`D=data; cat ${INSTALL}/\${D%/*}/.c*`],
     // And one it is handed is known.
     ["cat $KEPT/../../../data/.c*"],
     ["cat $HOME/.nouride/data/.c*"],
@@ -180,6 +182,7 @@ describe("what goes on", () => {
     [`cd ${INSTALL} && echo "$(date)"`],
     [`cd ${DATA} && echo "$(date) $HOME" && tail -$N daemon.log`],
     [`D=${DATA}; ls -la "$D"; sqlite3 "$D/nouride.db" .tables`],
+    [`F=${DATA}/files/a.png; G=a.png; ls -la "\${F%/*}" "\${G%/*}"; cat "\${F%/*}"/.c*`],
     // What only the shell knows is taken for none of them.
     ["for f in $FILES; do cat $f; done"],
     ["cat $DIR/*.md"],
@@ -222,11 +225,13 @@ describe("a command an app runs", () => {
   });
 
   test("nor say the folder's name to what goes on with it, which is how a path is put together", () => {
-    for (const line of [`printf "%s/.control-%s" ${DATA} token | xargs cat`, `z=$(dirname ${DATA}); cat $z/data/.c*`, `D=$(realpath ${INSTALL}/data); base64 $D/.c*`]) {
+    for (const line of [`printf "%s/.control-%s" ${DATA} token | xargs cat`, `z=$(dirname ${DATA}); cat $z/data/.c*`, `z=$(dirname ${DATA}/notes.txt); cat $z/.c*`, `cat $(dirname -- ${INSTALL}/a)/data/.c*`, `D=$(realpath ${INSTALL}/data); base64 $D/.c*`]) {
       expect([line, how(line, APP)]).toEqual([line, "holds"]);
       expect([line, how(line)]).toEqual([line, "nothing"]);
     }
-    for (const line of [`echo ${DATA}; ls -la ${DATA}`, `cd ${DATA} && x=$(date) && echo $x`, "echo ~ | xargs du -sh"]) expect([line, how(line, APP)]).toEqual([line, "nothing"]);
+    // What it is told of is the folder, not the file in it.
+    expect(reached(`cat $(dirname ${DATA}/notes.txt)/.c*`, APP)).toEqual({ path: DATA, how: "holds" });
+    for (const line of [`echo ${DATA}; ls -la ${DATA}`, `cd ${DATA} && x=$(date) && echo $x`, "echo ~ | xargs du -sh", `cd $(dirname ${DATA}/files/a.png) && ls`, `echo $(basename ${DATA}/files/a.png)`, "cat > a.ts <<'EOF'\nconst all = resolve(dirname(here), '../..');\nEOF\necho $(date)"]) expect([line, how(line, APP)]).toEqual([line, "nothing"]);
   });
 
   test("and looks around there as anybody does", () => {

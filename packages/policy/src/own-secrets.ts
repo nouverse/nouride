@@ -114,10 +114,10 @@ function inFull(line: string, env: OwnSecrets["env"]): string | null {
   const held = new Map(Object.entries(env));
   let added = 0;
   const filled = (text: string) =>
-    text.replace(/\$(?:\{(\w+)\}|(\w+))/g, (whole, braced?: string, bare?: string) => {
+    text.replace(/\$(?:\{(\w+)(%\/\*)?\}|(\w+))/g, (whole, braced?: string, itsFolder?: string, bare?: string) => {
       const value = held.get(braced ?? bare ?? "");
       if (value === undefined || (added += value.length) > MOST_ADDED) return whole;
-      return value;
+      return itsFolder && value.includes("/") ? upTo(value) : value;
     });
   let read = "";
   let from = 0;
@@ -133,14 +133,19 @@ function inFull(line: string, env: OwnSecrets["env"]): string | null {
 }
 
 /** The places a command names, with the folder it is in where it looks there and names none. */
-function* paths({ places, here, goesOn, more }: Command, run: readonly string[], does: Does): Generator<{ word: string; place: Place }> {
+function* paths({ places, here, goesOn, more, asText }: Command, run: readonly string[], does: Does): Generator<{ word: string; place: Place }> {
+  const program = programName(run[0] ?? "");
   // A flag alone names no place, though read as one it is the folder the command is in, and nor does the `{}` of a `find`.
-  for (const one of places()) if (!/^(?:-[\w-]*|\{\})$/.test(one.word)) yield one;
+  for (const one of places()) {
+    if (/^(?:-[\w-]*|\{\})$/.test(one.word)) continue;
+    yield one;
+    // What it says is the folder that is in. Another language's `dirname(…)` is not this one.
+    if (program === "dirname" && !asText) yield { word: one.word, place: { said: upTo(one.place.said), opened: upTo(one.place.opened) } };
+  }
   // Only its last part knows that none was named.
   if (more) return;
   const told = run.slice(1).filter((word) => !word.startsWith("-")).length;
   // What a `find` looks for stands behind where it looks. What a search does stands before it, often as a text of its own.
-  const program = programName(run[0] ?? "");
   const looksHere = program === "find" ? /^(?:-|$)/.test(run[1] ?? "") : does === "lists" ? told === 0 : does === "takes all" && SEARCHES.test(program) && told <= (goesOn ? 0 : 1);
   if (looksHere) for (const place of here) yield { word: ".", place };
 }
