@@ -56,8 +56,13 @@ const SPACED_LINE = 16;
  */
 const SHARED_START = /^(?:[a-z][a-z0-9+.-]*:\/\/|~?\/|[[{]|-----)/i;
 
-/** What is more than one word: a sentence, an address, a path, JSON, settings in a row. Most of it is ordinary text. */
-const SEVERAL = /\s|:\/\/|^~?\/|^[[{]|\w=[^;]{0,500};\s*\w+=/;
+/** What is more than one word: a sentence, an address, JSON, settings in a row. Most of it is ordinary text. */
+const SEVERAL = /\s|:\/\/|^[[{].*"|\w=[^;]{0,500};\s*\w+=/;
+
+/** How a path or a list begins, and one in dozens of the keys a program makes up. */
+const OPENS = /^(?:~?\/|[[{])/;
+/** What stands between the words of one. */
+const BETWEEN = /[/[\]{}]+/;
 
 /** What every key of a kind begins with: its maker's prefix, and of a signed token all but the signature. */
 const PUBLIC_START = /^(?:eyJ[\w-]+\.(?:eyJ[\w-]+\.)?|(?:(?:[a-z]{1,10}|[A-Z]{1,10})\d{0,2}[._-]){1,3})/;
@@ -119,6 +124,14 @@ function madeUp(word: string): boolean {
   // No name with a number in it goes on for sixteen characters with nothing between its words.
   const unbroken = (word.match(/[A-Za-z0-9]{16,}/g) ?? []).filter((run) => /\d/.test(run));
   return changesOften(word, word.length > 11 ? 0.2 : 0.29) || unbroken.some((run) => changesOften(run, 0.15));
+}
+
+/** Whether a value is several words. A path or a list is, a hash in it or not, but for one that is made up nearly all through. */
+function isSeveral(value: string): boolean {
+  if (SEVERAL.test(value)) return true;
+  if (!OPENS.test(value)) return false;
+  const words = value.split(BETWEEN);
+  return words.filter(madeUp).join("").length < words.join("").length * 0.75;
 }
 
 /** Whether a piece of a made-up value is of the made-up part of it: `oven/bun:1.5.0` before a digest is not. */
@@ -202,7 +215,7 @@ export function formsOf(name: string, value: string, label: string, whole: boole
     return [...forms.values()];
   }
 
-  const several = SEVERAL.test(value);
+  const several = isSeveral(value);
   const random = !several && madeUp(value);
   const few = /^[0-9a-f-]+$/i.test(value) ? MIN_PARTIAL_HEX : MIN_PARTIAL;
   const own = random ? (PUBLIC_START.exec(value)?.[0].length ?? 0) : 0;

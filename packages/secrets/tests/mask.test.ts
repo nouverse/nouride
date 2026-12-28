@@ -100,6 +100,19 @@ describe("a value that starts as every URL or path does", () => {
   test("anything else still loses its start — a slice of a token is a leak", () => {
     expect(maskSecrets("first ten: ghp_abcdef12", { TOKEN: "ghp_abcdef1234567890abcdef" })).toBe("first ten: [REDACTED:TOKEN]");
   });
+
+  test("a key a program made up may begin so by chance, and is known by its pieces as any other", () => {
+    for (const key of ["/Zq9xW2vB7/nM4kL8pR3sT/6uY1aD5fG0hJ", "~/Zq9xW2vB7/nM4kL8pR3s", "{Zq9x!W2vB7#nM4k[L8p", "[Zq9x!W2vB7#nM4k]"]) {
+      expect(maskSecrets(`cut: ${key.slice(0, 11)}`, { TILL: key }), key).toBe("cut: [REDACTED:TILL]");
+      expect(maskSecrets(`the rest: ${key.slice(3)}.`, { TILL: key }), key).toBe("the rest: [REDACTED:TILL].");
+    }
+  });
+
+  test("a path, a list or a template is none of these, whatever its words are", () => {
+    const known = { till: "/srv/node20/app2/lists/orders-9f86d081.json", list: "[10.0.0.12,10.0.0.13]", name: "{tillName}", json: '{"kind":"till","token":"Zq9xW2vB7","next":"Kx81mQ2fB7"}' };
+    const text = 'see /srv/node20/app2/notes.txt, ,10.0.0.1, tillName, {"kind":"till","tokens":0}';
+    expect(maskSecrets(text, known)).toBe(text);
+  });
 });
 
 /** Not a real key: signs of every kind, so that each way of writing it down changes it. */
