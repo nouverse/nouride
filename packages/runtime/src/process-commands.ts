@@ -14,7 +14,8 @@
  * Nothing on another system, or where nothing can be read: the caller then goes by the time alone, as before.
  */
 
-import { fileOwner, listDir, readTextFileSync } from "./fs.ts";
+import { fileOwner, listDir } from "./fs.ts";
+import { readTextFileSync } from "./read-at-once.ts";
 import { commandGroupOf } from "./process-agents.ts";
 import { systemProgram } from "./process-shell.ts";
 

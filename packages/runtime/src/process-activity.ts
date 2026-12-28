@@ -12,7 +12,8 @@
  * never something wrong.
  */
 
-import { listDir, readTextFileSync } from "./fs.ts";
+import { listDir } from "./fs.ts";
+import { readTextFileSync } from "./read-at-once.ts";
 import { commandGroupOf } from "./process-agents.ts";
 
 export interface ProcessGroupActivity {

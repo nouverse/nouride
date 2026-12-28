@@ -7,18 +7,14 @@ import {
   accessSync,
   chmodSync,
   closeSync,
-  constants as fsConstants,
   copyFileSync,
-  fstatSync,
   fsyncSync,
   linkSync,
   lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
-  readFileSync,
   readlinkSync,
-  readSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -30,7 +26,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { escapes } from "./path.ts";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 
 export interface FileStat {
@@ -49,40 +45,6 @@ export async function readTextFile(path: string): Promise<string> {
 export async function readTextFileIfExists(path: string): Promise<string | null> {
   const file = Bun.file(path);
   return (await file.exists()) ? await file.text() : null;
-}
-
-/**
- * A text file read only where it is a regular file of at most `maxBytes` — never through a link, never a device or a
- * pipe — or null where there is none. For a file in a folder another user writes, read with the daemon's rights: one
- * read through a link there read whatever the link named, the daemon's own files too, and a link to an endless device
- * read without end (0.8.1). Opened without following a link and checked on what was opened, so nothing can be swapped
- * in between.
- */
-export function readPlainTextFile(path: string, maxBytes: number): string | null {
-  let fd: number;
-  try {
-    fd = openSync(path, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK);
-  } catch (err) {
-    const code = (err as { code?: string }).code;
-    if (code === "ENOENT") return null;
-    if (code === "ELOOP") throw new Error(`${path} is a link, not a file of its own, so it is not read`);
-    throw err;
-  }
-  try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile()) throw new Error(`${path} is not a plain file, so it is not read`);
-    if (stat.size > maxBytes) throw new Error(`${path} is ${stat.size} bytes, more than the ${maxBytes} it may be`);
-    const bytes = Buffer.alloc(stat.size);
-    let read = 0;
-    while (read < bytes.length) {
-      const got = readSync(fd, bytes, read, bytes.length - read, read);
-      if (got === 0) break;
-      read += got;
-    }
-    return bytes.subarray(0, read).toString("utf8");
-  } finally {
-    closeSync(fd);
-  }
 }
 
 /**
@@ -303,17 +265,6 @@ export function dirExists(path: string): boolean {
 /** `mode` applies to what is created, as it is created — `0o700` for a directory of credentials. */
 export function ensureDir(path: string, mode?: number): void {
   mkdirSync(path, { recursive: true, ...(mode !== undefined ? { mode } : {}) });
-}
-
-/**
- * Read a file as text, synchronously.
- *
- * The async form is the default everywhere else. This exists for the places already holding a synchronous
- * decision — building an approval summary inside the tool gate, where returning a promise would mean
- * making the gate async for a cosmetic field.
- */
-export function readTextFileSync(path: string): string {
-  return readFileSync(path, "utf-8");
 }
 
 /**
@@ -625,25 +576,6 @@ function safeRealpath(target: string): string {
 }
 
 /**
- * sha256 of a file's contents, or `null` when it cannot be read.
- *
- * Used to bind a durable exec grant to the *contents* of a script it will run: `bash deploy.sh`
- * approved once must not stay approved after `deploy.sh` is rewritten, or "allow always" becomes
- * a permanent grant for arbitrary code.
- *
- * `null` rather than a throw for an unreadable file, and the caller treats that as "no digest" —
- * which produces a *different* grant key than any digest would, so an unreadable file fails
- * toward asking again rather than toward matching an existing grant.
- */
-export function sha256File(path: string): string | null {
-  try {
-    return createHash("sha256").update(readFileSync(path)).digest("hex");
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Files matching a glob, relative to `cwd`.
  *
  * `Bun.Glob` rather than a hand-rolled walk: it is the runtime's own matcher, so the pattern syntax an
@@ -722,11 +654,6 @@ export function fileExistsSync(path: string): boolean {
  */
 export function writeBytesSync(path: string, bytes: Uint8Array, mode?: number): void {
   writeFileSync(path, bytes, mode !== undefined ? { mode } : undefined);
-}
-
-/** Read a whole file as bytes, synchronously. */
-export function readBytesSync(path: string): Uint8Array {
-  return new Uint8Array(readFileSync(path));
 }
 
 /** The system temp directory. */

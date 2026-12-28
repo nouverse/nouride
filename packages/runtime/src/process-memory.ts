@@ -5,7 +5,7 @@
  */
 
 import { freemem, totalmem } from "node:os";
-import { readTextFileSync } from "./fs.ts";
+import { readTextFileSync } from "./read-at-once.ts";
 
 /**
  * What this machine says it has, in bytes, or 0 when it will not say.

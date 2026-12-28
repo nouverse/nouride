@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyFileAtomic, linkAt, linksIn, namesIn, readPlainTextFile, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
+import { copyFileAtomic, linkAt, linksIn, namesIn, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
 
 describe("resolveWithin", () => {
   // On macOS /tmp is a symlink to /private/tmp. resolveWithin now resolves symlinks, so the
@@ -50,35 +49,6 @@ describe("escapes", () => {
     const { escapes } = await import("../src/path.ts");
     expect(["..", "../x", "../../x", "/elsewhere"].map(escapes)).toEqual([true, true, true, true]);
     expect(["", "x", "..x", "..creds/token.json", "a/../b"].map(escapes)).toEqual([false, false, false, false, false]);
-  });
-});
-
-describe("readPlainTextFile", () => {
-  // A file in a folder another user writes, read with the daemon's rights (0.8.1): never through a link or from a device.
-  test("a plain file is read, and one that is not there is null", () => {
-    const dir = mkdtempSync(join(tmpdir(), "nouride-plain-"));
-    try {
-      writeFileSync(join(dir, "AGENTS.md"), "the person's lines");
-      expect(readPlainTextFile(join(dir, "AGENTS.md"), 1024)).toBe("the person's lines");
-      expect(readPlainTextFile(join(dir, "missing.md"), 1024)).toBeNull();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("a link, a pipe and a file past its size are refused, not read", () => {
-    const dir = mkdtempSync(join(tmpdir(), "nouride-plain-"));
-    try {
-      writeFileSync(join(dir, "elsewhere.txt"), "not this folder's");
-      symlinkSync(join(dir, "elsewhere.txt"), join(dir, "linked.md"));
-      expect(() => readPlainTextFile(join(dir, "linked.md"), 1024)).toThrow("is a link");
-      expect(spawnSync("mkfifo", [join(dir, "pipe.md")]).status).toBe(0);
-      expect(() => readPlainTextFile(join(dir, "pipe.md"), 1024)).toThrow("is not a plain file");
-      writeFileSync(join(dir, "big.md"), "x".repeat(2048));
-      expect(() => readPlainTextFile(join(dir, "big.md"), 1024)).toThrow("more than the 1024");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
 

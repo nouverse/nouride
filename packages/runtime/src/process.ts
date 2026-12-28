@@ -22,7 +22,8 @@ import { systemProgram, withBinFirst } from "./process-shell.ts";
 import { asItsAgent, trackCommand, untrackCommand } from "./process-agents.ts";
 
 export { systemProgram } from "./process-shell.ts";
-import { readTextFileSync, statFile } from "./fs.ts";
+import { statFile } from "./fs.ts";
+import { readTextFileSync } from "./read-at-once.ts";
 
 const log = createLogger("runtime.process");
 

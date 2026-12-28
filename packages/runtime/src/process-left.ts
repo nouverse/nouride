@@ -20,7 +20,8 @@
  */
 
 import type { LeftProcess, LeftRunning } from "@nouride/shared";
-import { listDir, readTextFileSync } from "./fs.ts";
+import { listDir } from "./fs.ts";
+import { readTextFileSync } from "./read-at-once.ts";
 import { systemProgram } from "./process-shell.ts";
 import { commandGroupOf } from "./process-agents.ts";
 

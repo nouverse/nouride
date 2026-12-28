@@ -5,6 +5,7 @@
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,6 +64,11 @@ describe("the files a command runs", () => {
 
   test("a program by a path outside the roots is an installed one: named by the argv, not read", () => {
     expect(bound(["/bin/ls", "-la"])).toMatchObject({ digest: {}, pinned: true });
+  });
+
+  test("what is no file is nothing to bind, and is not waited for: a pipe", () => {
+    expect(spawnSync("mkfifo", [join(cwd, "pipe")]).status).toBe(0);
+    for (const line of ["./pipe", "bash pipe", "./sub"]) expect(bound(["bash", "-lc", line])).toEqual({ key: expect.any(String), digest: {}, pinned: false });
   });
 
   test("the secrets a command is handed are in its key, and only when there are any", () => {
