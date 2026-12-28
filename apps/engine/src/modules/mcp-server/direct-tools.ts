@@ -120,7 +120,7 @@ export function directTools(calls: AppCalls, from: PersonToolSources): ToolGroup
         `Returns its output and \`exit_code\`. ${ASKED}`,
       parameters: {
         type: "object",
-        properties: { agent, command: line("The command, as bash reads it: pipes and `&&` work."), cwd: line("The folder to run it in: one of that agent's. Its own where left out."), timeout_ms: timeout },
+        properties: { agent, command: line("The command, as bash reads it: pipes and `&&` work. Never type a password or a key in it: it is recorded."), cwd: line("The folder to run it in: one of that agent's. Its own where left out."), timeout_ms: timeout },
         required: ["agent", "command"],
       },
       namesAgent: true,
@@ -158,6 +158,7 @@ export function directTools(calls: AppCalls, from: PersonToolSources): ToolGroup
       run: async (caller, args, how) => {
         const words = Array.isArray(args.args) ? args.args.map(String).filter((word) => word !== "") : [];
         if (words.length === 0) return refused('`args` is a list of words, such as ["agents"]. ["help"] lists every command.');
+        if (words.join(" ").length > LONGEST_COMMAND) return refused(`That command is too long: at most ${LONGEST_COMMAND} characters.`);
         const no = notForAnApp(words, caller.may("secrets"));
         if (no) return refused(no);
         const given = typeof args.stdin === "string" ? args.stdin : "";

@@ -692,7 +692,7 @@
             },
             "command": {
               "type": "string",
-              "description": "The command, as bash reads it: pipes and `&&` work."
+              "description": "The command, as bash reads it: pipes and `&&` work. Never type a password or a key in it: it is recorded."
             },
             "cwd": {
               "type": "string",
@@ -1400,7 +1400,7 @@
             },
             "command": {
               "type": "string",
-              "description": "The command, as bash reads it: pipes and `&&` work."
+              "description": "The command, as bash reads it: pipes and `&&` work. Never type a password or a key in it: it is recorded."
             },
             "cwd": {
               "type": "string",

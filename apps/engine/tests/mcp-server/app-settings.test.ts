@@ -124,6 +124,25 @@ describe("Nouride's command line", () => {
     expect(everywhere(b)).not.toContain(VALUE);
   });
 
+  test("nor does any other command that has one in it ask for a yes with it", async () => {
+    const { b, nouride } = await start({ level: "careful", yesWithinMs: 40 });
+    for (const args of [
+      ["mcp", "add", "--name", "crm", "--url", "https://x.example", "--header", `authorization=${VALUE}`],
+      ["mcp", "add", "--name", "crm", "--command", "x", "--env", `API_KEY=${VALUE}`],
+      ["mcp", "header", "add", "crm", `authorization=${VALUE}`],
+      ["provider", "add", "p", "--url", `https://u:${VALUE}@x.example`],
+      ["gateway", "add", "--Token", VALUE],
+    ]) {
+      const answer = await nouride(args);
+      expect([args[0], answer.isError, answer.text.includes("is recorded for good"), answer.text.includes(VALUE)]).toEqual([args[0], true, true, false]);
+    }
+    expect(b.gate.pending()).toEqual([]);
+    expect(everywhere(b)).not.toContain(VALUE);
+    // By its name, it is asked about as any change is.
+    expect((await nouride(["mcp", "header", "add", "crm", "authorization=secret:crm_token"])).data.state).toBe("waiting_for_approval");
+    expect(await nouride(["config", "set", "agents.nova.about", "x".repeat(100_000)])).toMatchObject(refusal("That command is too long: at most 100000 characters."));
+  });
+
   test("of what is saved, an app without that permission runs nothing, and `secret set` is a tool of its own", async () => {
     const { b, value, nouride } = await start();
     expect((await nouride(["secret", "list"])).data.output).toStartWith("ran: secret list");

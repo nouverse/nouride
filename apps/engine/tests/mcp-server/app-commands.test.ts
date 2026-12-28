@@ -84,6 +84,19 @@ describe("what an app may run", () => {
       const said = notForAnApp(words, true)!;
       expect(said).toBe(`Give the credential in \`stdin\`, with \`--stdin\` in place of \`${flag}\`: what is typed in a command is recorded for good.`);
     }
-    expect(notForAnApp(["policy", "check", "--", "gh", "auth", "--token", "x"], true)).toBeNull();
+    expect(notForAnApp(["policy", "check", "--", "gh", "release", "--key", "a"], true)).toBeNull();
+    expect(notForAnApp(["gateway", "add", "--Token", "abc"], true)).toStartWith("Give the credential in `stdin`, with `--stdin` in place of `--Token`:");
+  });
+
+  test("one typed in any other way is refused by what it is under, with the ways that write none down", () => {
+    const rest =
+      ", and what is typed in a command is recorded for good. Have it saved as a secret and give that one's name: `--header authorization=secret:<name>`, `--env-secret API_KEY=<name>`. " +
+      "A command that takes `--stdin` reads it from `stdin`. What takes neither is its owner's to type, on Nouride's dashboard.";
+    expect(notForAnApp(["mcp", "header", "add", "crm", "authorization=hunter"], false)).toBe(`There is a password or key under \`authorization\`${rest}`);
+    expect(notForAnApp(["provider", "add", "p", "--url", "https://u:hunter2-of-the-gate@x.example"], false)).toBe(`There is a password or key in these words${rest}`);
+    // The help is only printed, and its words are kept all the same.
+    expect(notForAnApp(["mcp", "add", "--help", "--env", "API_KEY=hunter"], false)).toBe(`There is a password or key under \`API_KEY\`${rest}`);
+    // What an app does not run is said first: nothing it says of the words would help.
+    expect(notForAnApp(["cron", "add", "--env", "API_KEY=hunter"], false)).toStartWith("An app does not run `nouride cron add`.");
   });
 });
