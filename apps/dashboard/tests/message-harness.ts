@@ -37,14 +37,14 @@ export async function hold(at: Element): Promise<void> {
   (at as HTMLElement).click();
 }
 
-/** POSTs to `path` held until the test answers them, as on a slow line: each with what it carried. */
+/** POSTs to `path` held until the test answers them, as on a slow line: each with what it carried, a form by the names of its files. */
 export function heldPosts(path: string) {
   const waiting: { sent: unknown; answer: (answer: { status: number; body: unknown }) => void }[] = [];
   const under = globalThis.fetch;
   globalThis.fetch = ((input: unknown, init?: RequestInit) => {
     const url = new URL(String(typeof input === "string" ? input : (input as Request).url), "http://localhost");
     if (init?.method !== "POST" || url.pathname !== `/api/control${path}`) return (under as typeof fetch)(input as RequestInfo, init);
-    const sent = typeof init.body === "string" ? JSON.parse(init.body) : null;
+    const sent = init.body instanceof FormData ? init.body.getAll("files").map((file) => (file as File).name) : typeof init.body === "string" ? JSON.parse(init.body) : null;
     return new Promise<Response>((resolve) => waiting.push({ sent, answer: ({ status, body: answered }) => resolve(new Response(JSON.stringify(answered), { status, headers: { "content-type": "application/json" } })) }));
   }) as typeof fetch;
   return { waiting, restore: () => void (globalThis.fetch = under) };
