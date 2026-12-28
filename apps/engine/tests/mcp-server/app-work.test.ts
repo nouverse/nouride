@@ -432,6 +432,15 @@ describe("what waits for a yes", () => {
     expect(await b.call(value, "approval_answer", { approval: waiting!.id, answer: "deny" })).toMatchObject(refusal("Nothing with that id waits for an answer. approvals_list has what does."));
   });
 
+  test("a call with nothing in it is told by its tool and its reason, with no braces around nothing", async () => {
+    const { b } = await start({ turns: [use("probe", {}), { text: "Probed." }] });
+    const { value } = b.connect({ scopes: ["agents", "approvals"] });
+    const { data } = await b.call(value, "agent_ask", { agent: "nova", message: "Probe it", wait: 60 });
+    expect(data.approvals).toEqual([{ id: expect.any(String), agent: "nova", tool: "probe", why: "it touches the box", asked: expect.any(String) }] as never);
+    await b.call(value, "approval_answer", { approval: data.approvals[0]!.id, answer: "allow" });
+    expect((await b.call(value, "conversation_read", { conversation: data.conversation, wait: 60 })).data).toMatchObject({ state: "done", reply: "Probed." });
+  });
+
   test("a no is a no", async () => {
     const { b } = await start({ turns: [use("probe", { target: "the disk" }), { text: "I may not." }] });
     const { value } = b.connect({ scopes: ["agents", "approvals"] });

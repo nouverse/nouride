@@ -29,7 +29,9 @@ export interface AppApproval {
 export const theirsAlone = (request: ApprovalRequest): boolean => adminOnly(request) || askedAtEveryLevel(request.hardlineClass) || isDirectChat(request.chatId);
 
 export function approvalAsked(request: ApprovalRequest): AppApproval {
-  const what = commandAsked(request) ?? (request.preview ? previewHeadline(request.preview) : "");
+  const about = commandAsked(request) ?? (request.preview ? previewHeadline(request.preview) : "");
+  // A call with nothing in it is all said by its tool's name.
+  const what = about === "{}" ? "" : about;
   return {
     id: request.id,
     agent: request.agentId,
