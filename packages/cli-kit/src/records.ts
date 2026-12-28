@@ -114,7 +114,7 @@ export interface TurnInspection {
     /** The question with choices it ended on. */
     question?: { text: string; choices: string[] };
     /** The files that came with the message, and those the agent sent. `path`: the daemon keeps a copy. */
-    attachments?: { name: string; mimeType: string; direction: "in" | "out"; path?: string; bytes?: number; caption?: string }[];
+    attachments?: { name: string; mimeType: string; direction: "in" | "out"; path?: string; bytes?: number; caption?: string; page?: string }[];
     messageId?: string;
     error?: string;
     startedAt: number;

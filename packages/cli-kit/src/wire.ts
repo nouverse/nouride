@@ -55,6 +55,8 @@ export interface StatusResponse {
   supervisor?: { kind: string; restartsOnExit: boolean };
   configSource: string;
   dataDir: string;
+  /** The address its people open it at, with no slash at its end; null where none is set. */
+  publicUrl: string | null;
   orchestrator: string | null;
   agents: {
     id: string;

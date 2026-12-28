@@ -711,7 +711,7 @@ In both, a session is a conversation of its own, and what a turn does arrives as
 | A call that needs a yes | The app's own prompt: once, always where the daemon would keep it, or no | Once or no, where the connection has `approvals`. Without it, the answer says that Nouride waits for your yes |
 | Pictures, sounds, long texts in the prompt | Go along as files | Go along as files |
 | A file the prompt only links to | Its path stays in the words where it is in one of the agent's folders, and it goes along from anywhere else | Is read on the app's machine and goes along |
-| Files the agent sends | A link for somebody signed in on the dashboard, and pictures drawn | A link of an hour that needs no sign-in, and pictures drawn |
+| Files the agent sends | A link for somebody signed in on the dashboard, at its `public_url` where one is set, and pictures drawn | A link of an hour that needs no sign-in, and pictures drawn |
 | A connection that drops | The prompt fails | Taken up again for two minutes, while the agent works on |
 
 Some questions the app is never asked, whichever way it came: a folder, a setting, who an agent is, this machine's packages, and the rest of what only an admin answers or every approval level asks (`docs/SPEC.md` §17.4).

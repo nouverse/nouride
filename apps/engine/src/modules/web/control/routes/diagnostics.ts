@@ -8,6 +8,7 @@ import { identityLine } from "@/modules/router/agent-mentions.ts";
 import { tierEffort, tierModel, type ExternalAgentConfig, type LoadedAgent, type TierEfforts } from "@nouride/shared";
 import { isRetentionScope } from "@/modules/config/settings/memory.ts";
 import { atLeast } from "@/modules/users/auth.ts";
+import { publicBase } from "@/modules/web/links.ts";
 import { folderReach } from "@nouride/runtime";
 import { PINS_MAX, privateWorkspace, sharedWorkspace } from "@nouride/persona";
 import { groupAdvisories, readAdvisories } from "@/boot/advisories.ts";
@@ -66,6 +67,9 @@ function externalOf(deps: ControlDeps, agent: LoadedAgent, external: ExternalAge
     cliDefault: deps.externalAgents?.models.runsOn(agent.config.id) ?? null,
   };
 }
+
+/** Where this install is: its files on this machine, and the address its people open it at. */
+const whereItIs = ({ configSource, config }: ControlDeps["ctx"]): Pick<StatusPayload, "configSource" | "dataDir" | "publicUrl"> => ({ configSource, dataDir: config.daemon.dataDir, publicUrl: publicBase(config.dashboard) || null });
 
 /** Both limits as they hold now for the whole daemon, read as the dispatcher and a turn read them. */
 function atOnceNow(deps: ControlDeps): AtOnce {
@@ -190,8 +194,7 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
       // What keeps the *daemon* alive. `nouride service status` asks for this rather than looking at
       // its own process: run from a shell, that one is never supervised, and the answer was always "none".
       supervisor: deps.supervisor?.() ?? { kind: "none", restartsOnExit: false },
-      configSource: deps.ctx.configSource,
-      dataDir: deps.ctx.config.daemon.dataDir,
+      ...whereItIs(deps.ctx),
       // Who answers a message that names no agent, and is the front desk of rooms (`default_agent` before 0.7.18).
       orchestrator: deps.ctx.config.daemon.orchestrator ?? null,
       // Whom this account pinned, in its order, and how many it may. `agents` below is already as its own lists have

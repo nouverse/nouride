@@ -42,6 +42,8 @@ interface Place {
   folder: string;
   /** All those its agent works in. */
   folders: readonly string[];
+  /** Where its person opens the dashboard: a browser that is signed in at one address is not at another. */
+  site: string;
 }
 
 interface Session extends Place {
@@ -53,14 +55,17 @@ interface Session extends Place {
 export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string }): Door {
   const sessions = new Map<string, Session>();
 
+  const standing = (): Promise<StatusResponse> => daemon.softGet<StatusResponse>("/status");
+
   /** The folder a session is in, and its agent's. Where none is named that is the orchestrator, which answers the local connection then. */
-  async function placeOf(cwd: string, named?: string): Promise<Place> {
-    const status = await daemon.softGet<StatusResponse>("/status");
+  function placeOf(status: StatusResponse, cwd: string, named?: string): Place {
     const id = named ?? status.orchestrator;
     const found = status.agents.find((entry) => entry.id === id);
     if (!found) throw new AcpError(INVALID_PARAMS, named ? `no agent "${named}" on this daemon` : "this daemon has no orchestrator to answer the editor: run nouride acp --agent <id>");
-    return { folder: resolve(cwd), folders: [...found.ownFolders, ...found.workspaceRoots.map((root) => root.path)].map((path) => resolve(path)) };
+    return { folder: resolve(cwd), folders: [...found.ownFolders, ...found.workspaceRoots.map((root) => root.path)].map((path) => resolve(path)), site: siteOf(status) };
   }
+
+  const siteOf = ({ publicUrl }: StatusResponse): string => publicUrl ?? daemon.baseUrl;
 
   const events = (chat: string, more: Record<string, string>): string => new URLSearchParams({ chat, gateway: LOCAL_GATEWAY_ID, ...more }).toString();
 
@@ -75,16 +80,16 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
   }
 
   /** A row with all its turn's record has of it: a long text whole, the question it ended on, and the files it sent. */
-  async function whole(row: Row): Promise<{ row: Row; files: SentFile[] }> {
+  async function whole(row: Row, site: string): Promise<{ row: Row; files: SentFile[] }> {
     const { kind, turnId, data } = row;
     if (kind !== "turn" || !turnId || (data.phase === "start" && data.truncated !== true)) return { row, files: [] };
     const kept = (await daemon.softGet<TurnInspection>(`/turns/${turnId}`).catch(() => null))?.turn;
     if (!kept) return { row, files: [] };
     const { prompt, reply, question } = kept;
-    return { row: { ...row, data: { ...data, prompt, reply, ...(question ? { question } : {}) } }, files: sent(kept) };
+    return { row: { ...row, data: { ...data, prompt, reply, ...(question ? { question } : {}) } }, files: sent(kept, site) };
   }
 
-  function sent({ id: turn, sessionId, attachments = [] }: TurnInspection["turn"]): SentFile[] {
+  function sent({ id: turn, sessionId, attachments = [] }: TurnInspection["turn"], site: string): SentFile[] {
     return attachments.flatMap((file, at): SentFile[] => {
       if (file.direction !== "out") return [];
       const path = `/sessions/${encodeURIComponent(sessionId)}/turns/${turn}/files/${at}`;
@@ -94,7 +99,8 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
           turn,
           name: file.name,
           ...(file.caption ? { said: file.caption } : {}),
-          ...(file.path ? { link: `${daemon.baseUrl}/api/control${path}` } : {}),
+          ...(file.path ? { link: `${site}/api/control${path}` } : {}),
+          ...(file.page ? { page: `${site}/dashboard${file.page}` } : {}),
           ...(file.path && DRAWN.has(file.mimeType) && (file.bytes ?? 0) <= MOST_PICTURE ? { picture: () => picture(path, file.mimeType) } : {}),
         },
       ];
@@ -142,15 +148,16 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
 
   return {
     async open(session, cwd) {
-      sessions.set(session, { telling: new Telling(), ...(await placeOf(cwd, agent)), ...(agent ? { agent } : {}) });
+      sessions.set(session, { telling: new Telling(), ...placeOf(await standing(), cwd, agent), ...(agent ? { agent } : {}) });
     },
 
     async again(session, cwd, channel) {
       const told: Row[] = [];
       const files: SentFile[] = [];
+      const status = await standing();
       let its: string | null | undefined;
       for await (const page of pages(session, 0)) {
-        for (const one of await Promise.all(page.map(whole))) {
+        for (const one of await Promise.all(page.map((row) => whole(row, siteOf(status))))) {
           told.push(one.row);
           files.push(...one.files);
         }
@@ -160,14 +167,14 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
       if (told.length === 0) throw notFound(session);
       its ??= agent;
       if (agent && its && its !== agent) throw notFound(session, { its, asked: agent });
-      const place = await placeOf(cwd, its);
+      const place = placeOf(status, cwd, its);
       const here = new Telling();
       sessions.set(session, { telling: here, ...place, ...(its ? { agent: its } : {}) });
       await here.history(told, channel, files);
     },
 
     async prompt({ session, blocks, channel, signal }: Prompt) {
-      const { telling: here, folder, folders, agent: its } = sessions.get(session)!;
+      const { telling: here, folder, folders, site, agent: its } = sessions.get(session)!;
       const named = its ? { agent: its } : {};
       const { text, files } = await messageOf(blocks, { folders });
       const attachments = await uploaded(files);
@@ -175,7 +182,7 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
       signal.throwIfAborted();
       here.asked(latest);
       const take = async (row: Row): Promise<void> => {
-        const told = await whole(row);
+        const told = await whole(row, site);
         for (const waiting of await here.rows([told.row], channel, told.files)) void askEditor(waiting, here, channel).catch(trouble);
       };
 

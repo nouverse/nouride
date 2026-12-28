@@ -22,7 +22,7 @@ test("each connection's row says why it waits, where it said", async () => {
   ]);
   const scoped = new Hono();
   mountControlRoutes(scoped, {
-    ctx: { config: { daemon: {}, llm: { defaults: { effort: "medium" } }, security: {}, delegate: {}, missions: { perAgent: 1 } }, gateways, startedAt: Date.now(), status: "ready", providerErrors: new Map() },
+    ctx: { config: { daemon: {}, dashboard: { publicUrl: "" }, llm: { defaults: { effort: "medium" } }, security: {}, delegate: {}, missions: { perAgent: 1 } }, gateways, startedAt: Date.now(), status: "ready", providerErrors: new Map() },
     token: TOKEN,
     registry: { get: () => undefined, all: () => [], pins: () => [], status: () => "running", loadFailures: () => [], enabled: () => [] } as unknown as AgentRegistry,
     pipeline: anything,

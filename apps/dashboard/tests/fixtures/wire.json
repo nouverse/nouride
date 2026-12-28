@@ -1331,6 +1331,7 @@
     },
     "configSource": "/srv/nouride/data/config.toml",
     "dataDir": "/srv/nouride/data",
+    "publicUrl": null,
     "orchestrator": null,
     "pins": {
       "ids": [],

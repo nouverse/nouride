@@ -60,7 +60,7 @@ export const LONG_FUNCTIONS: Record<string, Record<string, Budget>> = {
   "apps/engine/src/modules/web/control/routes/auth.ts": { registerAuthRoutes: { lines: 164, why: ROUTES("sign-in") } },
   "apps/engine/src/modules/web/control/routes/chat.ts": { registerChatRoutes: { lines: 167, why: ROUTES("dashboard chat's") } },
   "apps/engine/src/modules/web/control/routes/cron.ts": { registerCronRoutes: { lines: 172, why: ROUTES("schedule's") } },
-  "apps/engine/src/modules/web/control/routes/diagnostics.ts": { registerDiagnosticRoutes: { lines: 158, why: ROUTES("diagnostic") } },
+  "apps/engine/src/modules/web/control/routes/diagnostics.ts": { registerDiagnosticRoutes: { lines: 157, why: ROUTES("diagnostic") } },
   "apps/engine/src/modules/web/control/routes/external-agents.ts": { registerExternalAgentRoutes: { lines: 175, why: ROUTES("coding CLIs'") } },
   "apps/engine/src/modules/web/control/routes/knowledge.ts": { registerKnowledgeRoutes: { lines: 225, why: ROUTES("knowledge base's") } },
   "apps/engine/src/modules/web/control/routes/memory.ts": { registerMemoryRoutes: { lines: 176, why: ROUTES("memory") } },

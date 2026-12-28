@@ -8,7 +8,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { RESOURCE_NOT_FOUND } from "@nouride/acp";
 import { connectTo } from "@nouride/cli-kit";
@@ -62,7 +62,7 @@ interface House {
 const THEIRS: Readonly<Record<string, HardlineClass>> = { sudo: "system-packages", nohup: "unwatched" };
 
 /** This machine's daemon: nouva works in /work/projects and holds what an editor is shown the work of. */
-async function house({ own = {}, ...options }: BenchOptions & { own?: Record<string, string | Uint8Array> } = {}): Promise<House> {
+async function house({ own = {}, publicUrl = null, ...options }: BenchOptions & { own?: Record<string, string | Uint8Array>; publicUrl?: string | null } = {}): Promise<House> {
   const local = new LocalGateway();
   const reach = new ApprovalReach();
   const watched: boolean[] = [];
@@ -123,8 +123,10 @@ async function house({ own = {}, ...options }: BenchOptions & { own?: Record<str
   );
   bench.pipeline.attach();
   const folder = privateWorkspace(bench.config.daemon.workspaceDir, "nouva");
-  mkdirSync(folder, { recursive: true });
-  for (const [name, content] of Object.entries(own)) writeFileSync(join(folder, name), content);
+  for (const [name, content] of Object.entries(own)) {
+    mkdirSync(dirname(join(folder, name)), { recursive: true });
+    writeFileSync(join(folder, name), content);
+  }
 
   const control = new Hono() as unknown as ControlApp;
   control.use("*", async (c, next) => {
@@ -136,7 +138,7 @@ async function house({ own = {}, ...options }: BenchOptions & { own?: Record<str
   const uploads = new UploadStore(join(dataDir, "uploads"), { onlyCopies: () => new Set() });
   const deps = { local, pipeline, registry, sessions, turns, events, uploads, audit, approvals: gate, reach, streams: new OpenStreams(), turnInspector: new TurnInspector(db), ctx: { config, logger: createLogger("house") } } as unknown as ControlDeps;
   for (const register of [registerApprovalRoutes, registerChatRoutes, registerConversationRoutes, registerEventRoutes, registerTurnRoutes]) register(control, deps);
-  control.get("/status", (c) => c.json({ orchestrator: "nouva", agents: [{ id: "nouva", displayName: "Nouva", ownFolders: ["/box/shared", "/box/private/nouva"], workspaceRoots: [{ path: "/work/projects", exists: true }] }, { id: "nero", displayName: "Nero", ownFolders: ["/box/shared", "/box/private/nero"], workspaceRoots: [{ path: "/", exists: true }] }] }));
+  control.get("/status", (c) => c.json({ publicUrl, orchestrator: "nouva", agents: [{ id: "nouva", displayName: "Nouva", ownFolders: ["/box/shared", "/box/private/nouva"], workspaceRoots: [{ path: "/work/projects", exists: true }] }, { id: "nero", displayName: "Nero", ownFolders: ["/box/shared", "/box/private/nero"], workspaceRoots: [{ path: "/", exists: true }] }] }));
   const app = new Hono();
   app.get("/health", (c) => c.json({ install: "test" }));
   app.route("/api/control", control as never);
@@ -395,6 +397,18 @@ describe("a prompt", () => {
     expect(answer(shown)).toBe(`Both are yours.\n\nOctober, and its chart\n\n[chart.png](${links[0]})\n\n[report.txt](${links[1]})`);
     expect(shown.filter((update) => update.sessionUpdate === "agent_message_chunk" && update.content.type !== "text")).toEqual([{ sessionUpdate: "agent_message_chunk", content: { type: "image", data: base64(PNG), mimeType: "image/png" } }]);
     expect(await (await fetch(links[1]!, { headers: { "x-nouride-token": "the-token" } })).text()).toBe("Fine.");
+  });
+
+  test("its links lead to the address the install is opened at, where a browser is signed in, and a site it made to its page", async () => {
+    const h = await house({ turns: [use("send", { path: "artifacts/shop/index.html" }), { text: "Here." }], own: { "artifacts/shop/index.html": "<title>Shop</title>" }, publicUrl: "https://nouride.example" });
+    const first = await begun(h, { agent: "nouva" });
+    const told = answer((await first.prompt(first.session, "Show the shop")).shown);
+    const at = `https://nouride.example/api/control/sessions/${encodeURIComponent(turnsOf(h, first.session)[0]!.sessionId)}/turns/${turnsOf(h, first.session)[0]!.id}/files/0`;
+    expect(told).toBe(`Here.\n\n[index.html](${at}) · [see it as a page](https://nouride.example/dashboard/artifacts/nouva/artifacts/shop/index.html)`);
+    // And opened again, by another start of the adapter.
+    const next = await begun(h, { agent: "nouva" });
+    await next.client.loadSession(first.session, "/work/projects/app");
+    expect(answer(next.told)).toContain(told);
   });
 });
 
