@@ -330,7 +330,13 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
       }
       pen.stroke();
       pen.rotate(Math.sin(run.over * 1.8) * 0.06);
-    } else pen.rotate(lean * 0.26 - (name === 'hit' ? 0 : leans));
+    } else {
+      pen.rotate(lean * 0.26);
+      // Each pose is drawn standing on the same wheels, so its own lean is taken out about them: about the middle of the cat the wheels swing, and all of it jumps as the pose changes.
+      pen.translate(0, WHEELS);
+      pen.rotate(name === 'hit' ? 0 : -leans);
+      pen.translate(0, -WHEELS);
+    }
     if (spared) pen.globalAlpha = calm || Math.sin(now * 40) > 0 ? 0.5 : 1;
     if (run.mode !== 'lost' && since.hit > 0.5) {
       const long = 15 + Math.max(-4, Math.min(12, run.cat.vx / 26)) + (calm ? 0 : Math.sin(now * 57) * 3.5);
