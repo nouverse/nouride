@@ -62,7 +62,7 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
     const id = named ?? status.orchestrator;
     const found = status.agents.find((entry) => entry.id === id);
     if (!found) throw new AcpError(INVALID_PARAMS, named ? `no agent "${named}" on this daemon` : "this daemon has no orchestrator to answer the editor: run nouride acp --agent <id>");
-    return { folder: resolve(cwd), folders: [...found.ownFolders, ...found.workspaceRoots.map((root) => root.path)].map((path) => resolve(path)), site: siteOf(status) };
+    return { folder: resolve(cwd), folders: [...(found.ownFolders ?? []), ...found.workspaceRoots.map((root) => root.path)].map((path) => resolve(path)), site: siteOf(status) };
   }
 
   const siteOf = ({ publicUrl }: StatusResponse): string => publicUrl ?? daemon.baseUrl;

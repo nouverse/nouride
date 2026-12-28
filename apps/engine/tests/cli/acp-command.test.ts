@@ -61,8 +61,8 @@ interface House {
 /** The commands no app answers: one only an admin does, and one that is asked at every level of approvals. */
 const THEIRS: Readonly<Record<string, HardlineClass>> = { sudo: "system-packages", nohup: "unwatched" };
 
-/** This machine's daemon: nouva works in /work/projects and holds what an editor is shown the work of. */
-async function house({ own = {}, publicUrl = null, ...options }: BenchOptions & { own?: Record<string, string | Uint8Array>; publicUrl?: string | null } = {}): Promise<House> {
+/** This machine's daemon: nouva works in /work/projects and holds what an editor is shown the work of. `older`: it says of itself what one from before an update does. */
+async function house({ own = {}, publicUrl = null, older = false, ...options }: BenchOptions & { own?: Record<string, string | Uint8Array>; publicUrl?: string | null; older?: boolean } = {}): Promise<House> {
   const local = new LocalGateway();
   const reach = new ApprovalReach();
   const watched: boolean[] = [];
@@ -138,7 +138,8 @@ async function house({ own = {}, publicUrl = null, ...options }: BenchOptions & 
   const uploads = new UploadStore(join(dataDir, "uploads"), { onlyCopies: () => new Set() });
   const deps = { local, pipeline, registry, sessions, turns, events, uploads, audit, approvals: gate, reach, streams: new OpenStreams(), turnInspector: new TurnInspector(db), ctx: { config, logger: createLogger("house") } } as unknown as ControlDeps;
   for (const register of [registerApprovalRoutes, registerChatRoutes, registerConversationRoutes, registerEventRoutes, registerTurnRoutes]) register(control, deps);
-  control.get("/status", (c) => c.json({ publicUrl, orchestrator: "nouva", agents: [{ id: "nouva", displayName: "Nouva", ownFolders: ["/box/shared", "/box/private/nouva"], workspaceRoots: [{ path: "/work/projects", exists: true }] }, { id: "nero", displayName: "Nero", ownFolders: ["/box/shared", "/box/private/nero"], workspaceRoots: [{ path: "/", exists: true }] }] }));
+  const standing = (id: string, displayName: string, root: string) => ({ id, displayName, ...(older ? {} : { ownFolders: ["/box/shared", `/box/private/${id}`] }), workspaceRoots: [{ path: root, exists: true }] });
+  control.get("/status", (c) => c.json({ ...(older ? {} : { publicUrl }), orchestrator: "nouva", agents: [standing("nouva", "Nouva", "/work/projects"), standing("nero", "Nero", "/")] }));
   const app = new Hono();
   app.get("/health", (c) => c.json({ install: "test" }));
   app.route("/api/control", control as never);
@@ -192,6 +193,14 @@ describe("a session", () => {
     expect(told[0]).toContain("with this folder open: /home/peb/my things)");
     expect(told[1]).toContain("with this folder open: /opt/chat-app/sessions/1)");
     await expect(begun(h, { agent: "nobody" })).rejects.toThrow('no agent "nobody" on this daemon');
+  });
+
+  test("begins and goes on with the daemon from before an update, which runs until nothing is at work", async () => {
+    const h = await house({ turns: [use("send", { path: "chart.png" }), { text: "Here." }, { text: "And here." }], own: { "chart.png": PNG }, older: true });
+    const { client, session, prompt } = await begun(h);
+    expect(answer((await prompt(session, "Draw it")).shown)).toContain(`Here.\n\n[chart.png](${h.daemon.baseUrl}/api/control/`);
+    await client.loadSession(session, "/work/projects");
+    expect(answer((await prompt(session, "And now?")).shown)).toBe("And here.");
   });
 
   test("opened again, by another start of the adapter, it is told whole and goes on", async () => {

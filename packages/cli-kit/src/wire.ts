@@ -55,8 +55,8 @@ export interface StatusResponse {
   supervisor?: { kind: string; restartsOnExit: boolean };
   configSource: string;
   dataDir: string;
-  /** The address its people open it at, with no slash at its end; null where none is set. */
-  publicUrl: string | null;
+  /** The address its people open it at, with no slash at its end; null where none is set. Absent from an older daemon. */
+  publicUrl?: string | null;
   orchestrator: string | null;
   agents: {
     id: string;
@@ -84,8 +84,8 @@ export interface StatusResponse {
     /** The same, for how long a reply may go without a step, in seconds. */
     maxTurnSeconds: number | null;
     skills: string[];
-    /** Where it works with nobody having let it in: the folder every agent shares, and the one that is its alone. */
-    ownFolders: string[];
+    /** Where it works with nobody having let it in: the folder every agent shares, and the one that is its alone. Absent from an older daemon. */
+    ownFolders?: string[];
     /** Its folders beside those; `readOnly` for one it only reads. */
     workspaceRoots: { path: string; exists: boolean; readOnly?: boolean }[];
     /**
