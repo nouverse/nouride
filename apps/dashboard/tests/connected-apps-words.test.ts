@@ -152,6 +152,10 @@ describe("the apps", () => {
     expect(pasted("other")).toEqual({ Address: ADDRESS, Key: KEY });
   });
 
+  test("T3 Code's form wants a name first, and an address where it starts on a command", () => {
+    expect(appOf("t3-code").how).toMatch(/Settings, then Tools\..*Add server.*name it nouride.*choose URL/);
+  });
+
   test("a connection is called by its name, and by its app's two letters; one made on the command line by its own", () => {
     expect([calledIn({ name: "Zed" }), calledIn({ name: null }), asTitle(calledIn({ name: null }))]).toEqual(["Zed", "the app", "The app"]);
     expect(markOf({ app: "openbot", name: "OpenBot" })).toBe("OB");

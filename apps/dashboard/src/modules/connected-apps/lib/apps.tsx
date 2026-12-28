@@ -77,7 +77,7 @@ export const APPS: readonly ConnectedApp[] = [
     name: "T3 Code",
     mark: "T3",
     kind: "coding app",
-    how: "In T3 Code, open Settings, then Tools, add a server and paste these.",
+    how: "In T3 Code, open Settings, then Tools. Press Add server, name it nouride, choose URL and paste these.", // plain-words-ok: what the form there calls it
     paste: (url, key) => [
       { label: "Address", text: url },
       { label: "Header", text: "Authorization" },
