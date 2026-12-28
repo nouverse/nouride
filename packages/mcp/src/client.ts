@@ -17,6 +17,7 @@ import {
   isObject,
   nextCursor,
   notification,
+  failedOverHttp,
   parseMessage,
   parseServerInfo,
   parseTools,
@@ -98,12 +99,20 @@ export interface McpClientOptions {
 }
 
 export class McpError extends Error {
+  /** What the server answered the request with over HTTP, where that is what refused it. */
+  readonly status: number | undefined;
+  /** No answer came at all: it could not be reached, went away, or took too long. What was asked may have been done. */
+  readonly unanswered: boolean;
+
   constructor(
     readonly server: string,
     message: string,
+    how: { status?: number | undefined; unanswered?: boolean } = {},
   ) {
     super(message);
     this.name = "McpError";
+    this.status = how.status;
+    this.unanswered = how.unanswered === true;
   }
 }
 
@@ -365,6 +374,7 @@ export class McpClient {
             new McpError(
               this.options.name,
               `"${this.options.name}" did not answer ${method} within ${timeoutMs}ms`,
+              { unanswered: true },
             ),
           );
         }, { server: this.options.name, method }),
@@ -395,7 +405,7 @@ export class McpClient {
       } catch (err) {
         release();
         this.pending.delete(id);
-        reject(new McpError(this.options.name, `could not reach "${this.options.name}": ${String(err)}`));
+        reject(new McpError(this.options.name, `could not reach "${this.options.name}": ${String(err)}`, { unanswered: true }));
       }
     });
   }
@@ -474,6 +484,7 @@ export class McpClient {
           `${waiter.method} failed: ${response.error.message}${
             response.error.code ? ` (code ${response.error.code})` : ""
           }`,
+          failedOverHttp(response.error.data) ?? {},
         ),
       );
       return;
@@ -559,7 +570,7 @@ export class McpClient {
     this.pending.clear();
     for (const waiter of waiting) {
       waiter.release();
-      waiter.reject(new McpError(this.options.name, `"${this.options.name}" ${reason}`));
+      waiter.reject(new McpError(this.options.name, `"${this.options.name}" ${reason}`, { unanswered: true }));
     }
   }
 }

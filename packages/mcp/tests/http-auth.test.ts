@@ -149,7 +149,7 @@ describe("streamable-http with an auth", () => {
     transport.send(REQUEST);
     await eventually(() => s.messages.length > 0);
 
-    expect(JSON.parse(s.messages[0]!)).toEqual({ jsonrpc: "2.0", id: 7, error: { code: -32000, message: "the token endpoint is down" } });
+    expect(JSON.parse(s.messages[0]!)).toEqual({ jsonrpc: "2.0", id: 7, error: { code: -32000, message: "the token endpoint is down", data: { "nouride/http": null } } });
     expect(s.refused).toEqual([]);
     await transport.close();
   });
@@ -163,7 +163,7 @@ describe("streamable-http with an auth", () => {
     transport.send(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }));
     await eventually(() => s.messages.length > 0 && s.logs.length > 0);
 
-    expect(JSON.parse(s.messages[0]!).error.message).toContain("asks for a login");
+    expect(JSON.parse(s.messages[0]!).error).toMatchObject({ message: expect.stringContaining("asks for a login"), data: { "nouride/http": 401 } });
     expect(s.logs[0]).toContain("asks for a login");
     await transport.close();
   });

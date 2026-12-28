@@ -327,7 +327,20 @@ describe("when the peer goes away", () => {
     await Promise.resolve();
     server.die();
 
-    await expect(call).rejects.toThrow(/exited with code 1/);
+    await expect(call).rejects.toMatchObject({ message: expect.stringMatching(/exited with code 1/), unanswered: true });
+  });
+
+  test("a call that could not even be sent had no answer either", async () => {
+    const server = fakeServer();
+    const c = new McpClient({
+      name: "fake",
+      transport: (handlers) => {
+        const to = server.factory(handlers);
+        return { ...to, send: (raw, own) => { if (raw.includes("tools/call")) throw new Error("the pipe is closed"); to.send(raw, own); } };
+      },
+    });
+    await c.connect();
+    await expect(c.callTool("anything", {})).rejects.toMatchObject({ message: expect.stringContaining("the pipe is closed"), unanswered: true });
   });
 
   test("close fails waiters and shuts the transport down", async () => {

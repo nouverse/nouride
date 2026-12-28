@@ -32,6 +32,7 @@
 import { createLogger, parseSse } from "@nouride/shared";
 import type { McpTransport, McpTransportFactory, McpTransportHandlers } from "./client.ts";
 import { authorizedFetch, withHeaders, type McpAuth } from "./http-auth.ts";
+import { httpFailure } from "./protocol.ts";
 
 const log = createLogger("mcp.http");
 
@@ -183,11 +184,11 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
           const reason = describeStatus(response.status, detail, sessionId !== undefined);
           // Said to the call first, so it fails with what the server answered; then the transport is over.
           if (response.status === 404 && sessionId !== undefined) {
-            if (id !== null) handlers.onMessage(errorResponse(id, reason));
+            if (id !== null) handlers.onMessage(httpFailure(id, reason, response.status));
             sessionGone(reason);
             return;
           }
-          throw new Error(reason);
+          throw new RefusedOverHttp(reason, response.status);
         }
 
         const contentType = response.headers.get("content-type") ?? "";
@@ -215,7 +216,7 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
           handlers.onLog?.(reason);
           return;
         }
-        handlers.onMessage(errorResponse(id, reason));
+        handlers.onMessage(httpFailure(id, reason, err instanceof RefusedOverHttp ? err.status : undefined));
       }
     };
 
@@ -347,7 +348,7 @@ export function sseTransport(options: HttpTransportOptions): McpTransportFactory
         const response = answered.response;
         if (!response.ok) {
           const detail = await response.text().catch(() => "");
-          throw new Error(describeStatus(response.status, detail, false));
+          throw new RefusedOverHttp(describeStatus(response.status, detail, false), response.status);
         }
         // The reply is not here. In this transport a POST is acknowledged with 202 and the actual
         // response is written to the GET stream, which the read loop below is already draining.
@@ -359,7 +360,7 @@ export function sseTransport(options: HttpTransportOptions): McpTransportFactory
           handlers.onLog?.(reason);
           return;
         }
-        handlers.onMessage(errorResponse(id, reason));
+        handlers.onMessage(httpFailure(id, reason, err instanceof RefusedOverHttp ? err.status : undefined));
       }
     };
 
@@ -462,7 +463,7 @@ function loginNeeded(handlers: McpTransportHandlers, id: number | null, challeng
   } else if (handlers.onAuthRequired) {
     handlers.onAuthRequired(id, challenge);
   } else {
-    handlers.onMessage(errorResponse(id, LOGIN_NEEDED));
+    handlers.onMessage(httpFailure(id, LOGIN_NEEDED, 401));
   }
 }
 
@@ -473,11 +474,15 @@ async function credentialWithin(auth: McpAuth | undefined, deadline: AbortSignal
   return (await Promise.race([auth.headers().catch(() => undefined), late])) ?? {};
 }
 
-/** A JSON-RPC error the client will match to its pending call. See the note at the top of the file. */
-function errorResponse(id: number, message: string): string {
-  // -32000 is the JSON-RPC "server error" range, which is the honest code here: the failure happened
-  // below the protocol, and nothing about it came from the peer's own error handling.
-  return JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message } });
+/** The server answered a message, and not with what it asks for. */
+class RefusedOverHttp extends Error {
+  constructor(
+    reason: string,
+    readonly status: number,
+  ) {
+    super(reason);
+    this.name = "RefusedOverHttp";
+  }
 }
 
 /** `ms`, or until `signal` fires — whichever is first. */

@@ -75,6 +75,22 @@ export function refusal(id: JsonRpcId, code: number, message: string): string {
 /** JSON-RPC's "the method does not exist / is not available". */
 export const METHOD_NOT_FOUND = -32601;
 
+const HTTP_FAILURE = "nouride/http";
+
+/**
+ * A request that failed below the protocol, as the answer its call waits for (`http.ts`): `status`, where the server
+ * answered at all. The code is JSON-RPC's "server error", for nothing about it came from the peer's own error handling.
+ */
+export function httpFailure(id: number, message: string, status?: number): string {
+  return JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message, data: { [HTTP_FAILURE]: status ?? null } } });
+}
+
+/** How such a request failed, read from its error's `data`; null for an error the server itself gave. */
+export function failedOverHttp(data: unknown): { status: number } | { unanswered: true } | null {
+  const status = isObject(data) ? data[HTTP_FAILURE] : undefined;
+  return typeof status === "number" ? { status } : status === null ? { unanswered: true } : null;
+}
+
 /** One message from the peer, by what it is. */
 export type IncomingMessage =
   | { kind: "response"; response: JsonRpcResponse }
