@@ -656,7 +656,7 @@
   "apps/engine/src/modules/tools/builtins/skill-root.ts": { "version": 1, "date": 1 },
   "apps/engine/src/modules/tools/builtins/tier-arg.ts": { "version": 1 },
   "apps/engine/src/modules/tools/builtins/web/shared.ts": { "version": 1 },
-  "apps/engine/src/modules/tools/credential-files.ts": { "version": 4, "date": 1 },
+  "apps/engine/src/modules/tools/credential-files.ts": { "version": 2, "date": 1 },
   "apps/engine/src/modules/tools/credential-output.ts": { "version": 1, "date": 3 },
   "apps/engine/src/modules/tools/credential-send.ts": { "version": 1 },
   "apps/engine/src/modules/tools/exec-secrets.ts": { "version": 1 },

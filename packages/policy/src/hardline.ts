@@ -600,7 +600,7 @@ const PRIVILEGE_TAKES_TARGET = new Set(["chroot", "runas"]);
  * argument is a *username*, which read as a program would be one. Since 0.8.0 an elevation is on no list of its own, so
  * a `su -c` this did not read would be a command nothing looked at.
  */
-function privilegePayload(argv: string[]): string[] | null {
+export function privilegePayload(argv: string[]): string[] | null {
   const prog = programName(argv[0] ?? "");
   if (prog === "su") {
     const at = argv.findIndex((arg) => arg === "-c" || arg === "--command");
@@ -631,7 +631,7 @@ function privilegePayload(argv: string[]): string[] | null {
  * A `NAME=VALUE` assignment is only skipped for `env`, where it is part of the wrapper's own syntax.
  * Anywhere else a token with an `=` in it is an ordinary argument and must not be stepped over.
  */
-function prefixWrapperInner(argv: string[]): string[] | null {
+export function prefixWrapperInner(argv: string[]): string[] | null {
   const spec = entryOf(PREFIX_WRAPPERS, programName(argv[0] ?? ""));
   if (!spec) return null;
 

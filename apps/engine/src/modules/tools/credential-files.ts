@@ -19,15 +19,15 @@
  * Nouride's own trust anchors are the one refusal: the secret store, the control token and the
  * credentials directory hold nothing but secrets, and no task needs them read.
  *
- * A command is a wider door than a file tool, and it is held in two ways (0.7.17). One that names the store or the
- * control token is refused at every approval level (`ownSecretNamed`). The credentials directory is not refused —
+ * A command is a wider door than a file tool, and it is held in two ways (0.7.17). One that reads the store or the
+ * control token is refused at every approval level (`ownSecretRead`). The credentials directory is not refused —
  * commands use its files by path, which is what it is for — but what those files hold is masked out of every tool's
  * result and everything that leaves the daemon, as the store's values are (`ownSecretValues`).
  */
 
-import { commandSegments, looseSegments } from "@nouride/policy";
-import { basename, isAbsolute, join, listDir, normalize, readTextFileSync, relative, statFile } from "@nouride/runtime";
-import { plural } from "@nouride/shared";
+import { commandSegments, looseSegments, ownSecretReached } from "@nouride/policy";
+import { basename, isAbsolute, join, listDir, readTextFileSync, realPath, statFile } from "@nouride/runtime";
+import { clip, plural, type ToolContext } from "@nouride/shared";
 import { containsSecret, maskSecrets } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
 
@@ -84,11 +84,12 @@ export function setCredentialsDir(dir: string): void {
   credentialsDir = dir.replace(/\/+$/, "");
 }
 
-/** `[daemon] data_dir`, set once at boot: where the store and the control token are, wherever the operator put them. */
-let dataDir: string | null = null;
+/** `[daemon] data_dir`, set once at boot: where the store and the control token are, as the operator wrote it and as the disk knows it. */
+let dataDirs: readonly string[] = [];
 
 export function setDataDir(dir: string): void {
-  dataDir = dir.replace(/\/+$/, "");
+  const written = dir.replace(/\/+$/, "");
+  dataDirs = [...new Set([written, realPath(written)])];
 }
 
 export function credentialKind(path: string): CredentialKind | null {
@@ -215,43 +216,31 @@ export function commandWords(argv: readonly string[]): string[] {
 }
 
 /**
- * The store (plain until 0.8.19, encrypted since), a copy of it beside it (`secrets.json.bak-…`), its key where the
- * daemon or `install.sh` keeps one, and the control token, by the default layout's names.
+ * Why a command is refused for what it would have read of this daemon's own secrets, or null: the store, a copy of it,
+ * its key, the control token. `exec` refuses such a command at every approval level, `trusted` included: the store holds
+ * every credential the daemon has and the token is the key to its control API, so no task needs either read, and a prompt
+ * for one would only teach a person to wave it through.
+ *
+ * By their names, by a pattern the shell completes to one, and by a program that is given the folder they are in
+ * (`@nouride/policy` own-secrets). A path a script builds as it runs gets past this, as it gets past every check on a
+ * command line. What the store holds is masked out of every tool's result regardless (`ownSecretValues`,
+ * `tools/registry.ts`), and where each agent is its own user the system keeps these files closed to it.
  */
-const OWN_SECRET_NAMES = [
-  /(^|\/)\.control-token$/,
-  /(^|\/)\.nouride\/data\/secrets\.(json|enc)(\.[^/]*)?$/,
-  /(^|\/)\.nouride\/encryption\.key$/,
-  /^\/etc\/nouride\/nouride\.env$/,
-];
-
-/**
- * The word of a command that names one of this daemon's own secrets — the store, a copy of it, the control token — or
- * null (0.7.17). `exec` refuses such a command at every approval level, `trusted` included: the store holds every
- * credential the daemon has and the token is the key to its control API, so no task needs either read, and a prompt for
- * one would only teach a person to wave it through. Found as `valuesForCommand` finds a credential file — each word as a
- * path, from where the command runs and wherever it `cd`s, and `$HOME` read as `~` — and by name for the default
- * layout. A path a script builds as it runs gets past this, as it gets past every check on a command line; what the
- * store holds is masked out of every tool's result regardless (`ownSecretValues`, `tools/registry.ts`).
- */
-export function ownSecretNamed(argv: readonly string[], cwd: string, home?: string): string | null {
-  const bases = [cwd, ...workingDirs(argv, cwd, home)];
-  for (const word of commandWords(argv.map((arg) => arg.replace(/\$\{HOME\}|\$HOME\b/g, "~")))) {
-    if (OWN_SECRET_NAMES.some((pattern) => pattern.test(word))) return word;
-    if (bases.some((base) => isOwnSecretFile(pathFrom(base, word, home)))) return word;
-  }
-  return null;
-}
-
-function isOwnSecretFile(path: string): boolean {
-  if (!dataDir) return false;
-  const name = relative(dataDir, normalize(path));
-  return name === ".control-token" || /^secrets\.(json|enc)(\.[^/]*)?$/.test(name) || name === join("..", "encryption.key") || normalize(path) === "/etc/nouride/nouride.env";
-}
-
-export function ownSecretCommandRefusal(raw: string): string {
+export function ownSecretRead(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "app" | "ownCliTool">): string | null {
+  const reached = ownSecretReached(argv, cwd, {
+    folders: dataDirs,
+    names: (folder) => (dataDirs.includes(folder) ? listDir(folder).map(({ name }) => name) : []),
+    env: { ...(process.env.HOME ? { HOME: process.env.HOME } : {}), ...(credentialsDir ? { NOURIDE_CREDENTIALS_DIR: credentialsDir } : {}) },
+    fromAbove: ctx.app !== undefined,
+  });
+  // The daemon's own command line may be given its folder: it reads what it does there by itself.
+  if (!reached || (ctx.ownCliTool && reached.how !== "is")) return null;
+  if (reached.how === "unread") return "it is too long to be read to its end before it runs: split it, or write a part of it to a file first";
+  const what = "Nouride's own secrets (the secret store, its key or the control token), which no command may read, at any approval level";
+  const path = `\`${clip(reached.path, 200)}\``;
+  if (reached.how === "holds") return `${path} holds ${what}. Name the file or the folder in it that you need`;
   return (
-    `\`${raw}\` is one of Nouride's own secrets (the secret store, its key or the control token), which no command may read, at any approval level. ` +
+    `${path} ${reached.how === "is" ? "is" : "takes in"} one of ${what}. ` +
     "A command uses a credential by name instead: the agent's `exec_secrets`, a `$TMP_SECRET_…` handle, or a file in `$NOURIDE_CREDENTIALS_DIR`"
   );
 }
@@ -265,7 +254,7 @@ export function ownSecretCommandRefusal(raw: string): string {
  */
 export function ownSecretValues(): Record<string, string> {
   const values: Record<string, string> = {};
-  const files = [...(dataDir ? [join(dataDir, ".control-token")] : []), ...(credentialsDir ? filesUnder(credentialsDir, 3) : [])];
+  const files = [...dataDirs.slice(0, 1).map((dir) => join(dir, ".control-token")), ...(credentialsDir ? filesUnder(credentialsDir, 3) : [])];
   for (const path of files) valuesOfFile(path).forEach((value, index) => (values[`${basename(path)}#${index + 1}`] = value));
   return values;
 }

@@ -23,7 +23,7 @@ import { ownUserEnv, TOOLCHAIN_ENV_NAMES } from "@/modules/toolchain/env.ts";
 import { handedIn, secretGate, type ChildEnv } from "@/modules/tools/exec-secrets.ts";
 import { grantBinding } from "@/modules/tools/exec-binding.ts";
 import { HANDLE_IN_ARGV, heldForCommand, heldValues, notHeld, SecretGuard, withHeldValues } from "@/modules/tools/held-secrets.ts";
-import { ownSecretCommandRefusal, ownSecretNamed, valuesForCommand } from "@/modules/tools/credential-files.ts";
+import { ownSecretRead, valuesForCommand } from "@/modules/tools/credential-files.ts";
 import { printedOutput, printedSource } from "@/modules/tools/credential-output.ts";
 import { credentialSendAsk, credentialSent } from "@/modules/tools/credential-send.ts";
 import { takeGiven } from "@/modules/tools/given-once.ts";
@@ -240,8 +240,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
       const cwd = resolveCwd(args.cwd, ctx);
       if ("error" in cwd) return { action: "refuse", reason: cwd.error };
       // The store and the control token, at every level: what they hold is used by name, never read (`credential-files.ts`).
-      const ownSecret = ownSecretNamed(command.argv, cwd.path, process.env.HOME);
-      if (ownSecret) return { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) };
+      const ownSecret = ownSecretRead(command.argv, cwd.path, ctx);
+      if (ownSecret) return { action: "refuse", reason: ownSecret };
 
       // A credential sent in chat (`held-secrets.ts`): one this conversation does not hold is refused, and so is one in a
       // list of arguments, which no shell reads — no answer from anyone changes either.
@@ -350,8 +350,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
 
       const cwd = resolveCwd(args.cwd, ctx);
       if ("error" in cwd) return { content: cwd.error, isError: true };
-      const ownSecret = ownSecretNamed(command.argv, cwd.path, process.env.HOME);
-      if (ownSecret) return { content: `Refused: ${ownSecretCommandRefusal(ownSecret)}.`, isError: true };
+      const ownSecret = ownSecretRead(command.argv, cwd.path, ctx);
+      if (ownSecret) return { content: `Refused: ${ownSecret}.`, isError: true };
 
       // Rechecked for the reason the two above are; then what it names is handed to it, and what it prints is masked of
       // all its conversation holds.

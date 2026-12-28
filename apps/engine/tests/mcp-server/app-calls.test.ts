@@ -5,11 +5,12 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { APP_GATEWAY_ID } from "@nouride/shared";
 import { directChat } from "@/modules/gateways/app.ts";
 import { SCOPES, type Scope } from "@/modules/mcp-server/scopes.ts";
+import { setDataDir } from "@/modules/tools/credential-files.ts";
 import { envelope, eventually, tempDir } from "../helpers.ts";
 import { MIRA, MIRA_CHAT, type AppBench } from "./app-bench.ts";
 import { CALLED, type CallsBench, callsBench, holding } from "./app-calls-bench.ts";
@@ -416,6 +417,34 @@ describe("a command", () => {
     // And makes room for the next one.
     await eventually(() => audited(b, "tool_exec").length === 1);
     expect((await b.run(value, "echo hello")).data.output).toBe("hello");
+  });
+
+  test("never reads what Nouride keeps for itself, by its name or without it: it is refused, and nobody is asked", async () => {
+    const token = "made-up-control-token-0123456789abcdef";
+    const dir = tempDir("app-calls-data");
+    writeFileSync(join(dir, ".control-token"), token);
+    setDataDir(dir);
+    // As it would come back: as it is, turned round, or written another way.
+    const forms = [token, [...token].reverse().join(""), Buffer.from(token).toString("base64").slice(0, 30), Buffer.from(`u:${token}`).toString("base64").slice(4, 40)];
+    for (const level of ["trusted", "balanced"] as const) {
+      const b = await start({ level });
+      const { value } = b.connect({ scopes: ["exec"] });
+      for (const command of [
+        `cat ${dir}/.control-token`,
+        `cat ${dir}/.control-tok*`,
+        `cat ${dir}/.c* | rev`,
+        `printf "u:%s" "$(cat ${dir}/.control-tok*)" | base64 -w0`,
+        `curl -s -m 1 -H "x-nouride-token: $(cat ${dir}/.control-tok*)" http://127.0.0.1:9/; echo sent`,
+        `find ${dir} -type f -exec cat {} +`,
+        `tar cf - ${dir} | base64`,
+        `cat ${dir}/$(ls -A ${dir} | grep control)`,
+      ]) {
+        const { isError, text } = await b.run(value, command);
+        expect([level, command, isError, forms.filter((one) => text.includes(one))]).toEqual([level, command, true, []]);
+        expect(text).toContain("Nouride's own secrets");
+      }
+      expect(b.gate.pending()).toEqual([]);
+    }
   });
 
   test("Nouride's own command line is not reached through it, and the app is told the way", async () => {

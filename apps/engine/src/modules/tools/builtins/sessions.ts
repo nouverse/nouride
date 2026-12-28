@@ -42,7 +42,7 @@ import { agentCommandsHaveOwnUsers, spawnInteractive, type InteractiveProcess } 
 import type { TransientSecrets } from "@nouride/secrets";
 import { lentLeft, lentWait } from "./exec-timeout.ts";
 import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
-import { ownSecretCommandRefusal, ownSecretNamed } from "@/modules/tools/credential-files.ts";
+import { ownSecretRead } from "@/modules/tools/credential-files.ts";
 import { printedOutput, printedSource, type PrintedSource } from "@/modules/tools/credential-output.ts";
 import { sharedUserFolders } from "@/modules/tools/shared-user.ts";
 
@@ -289,8 +289,8 @@ function interactiveAsk(reason: string, argv: string[] | null, ctx: ToolContext,
 
 /** The store and the control token are refused to a session as to `exec`, at every level (`credential-files.ts`); the rest is asked about. */
 function refusedOrAsked(reason: string, argv: string[] | null, ctx: ToolContext, cwd: string): GateDecision {
-  const ownSecret = argv && ownSecretNamed(argv, cwd, process.env.HOME);
-  return ownSecret ? { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) } : interactiveAsk(reason, argv, ctx, cwd);
+  const ownSecret = argv && ownSecretRead(argv, cwd, ctx);
+  return ownSecret ? { action: "refuse", reason: ownSecret } : interactiveAsk(reason, argv, ctx, cwd);
 }
 
 function clampMs(raw: unknown, fallback: number, max: number): number {
