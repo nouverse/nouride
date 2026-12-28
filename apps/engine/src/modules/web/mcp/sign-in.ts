@@ -19,6 +19,7 @@ import type { AppSignIn, TurnedDown } from "@/modules/mcp-server/sign-in.ts";
 import { askedAt } from "../asked-at.ts";
 import { dashboardLink, pagePath } from "../links.ts";
 import { nouridePage } from "../nouride-page.ts";
+import { bodyOf } from "./body.ts";
 
 const log = createLogger("web.mcp");
 
@@ -43,19 +44,6 @@ export interface SignInRoutes {
   config: Pick<GlobalConfig, "mcpServer" | "dashboard">;
   signIn: Pick<AppSignIn, "register" | "ask" | "keysFor" | "giveBack">;
   now?: () => number;
-}
-
-/** A body as text; null for one that is longer than it may be, whatever it says of its length. */
-async function bodyOf(request: Request): Promise<string | null> {
-  const decoder = new TextDecoder();
-  let text = "";
-  let length = 0;
-  for await (const piece of request.body ?? []) {
-    length += piece.length;
-    if (length > LONGEST_BODY) return null;
-    text += decoder.decode(piece, { stream: true });
-  }
-  return text + decoder.decode();
 }
 
 const TOO_LONG: TurnedDown = { error: "invalid_request", why: "the request is too long" };
@@ -143,7 +131,7 @@ export function mountSignIn(app: Hono, { config, signIn, now }: SignInRoutes): v
   at(
     ["/oauth/register"],
     async (c) => {
-      const text = await bodyOf(c.req.raw);
+      const text = await bodyOf(c.req.raw, LONGEST_BODY);
       if (text === null) return refuse(c, TOO_LONG, 413);
       let body: unknown;
       try {
@@ -180,7 +168,7 @@ export function mountSignIn(app: Hono, { config, signIn, now }: SignInRoutes): v
   at(
     ["/oauth/token"],
     async (c, site) => {
-      const text = await bodyOf(c.req.raw);
+      const text = await bodyOf(c.req.raw, LONGEST_BODY);
       if (text === null) return refuse(c, TOO_LONG, 413);
       const keys = signIn.keysFor(new URLSearchParams(text), site);
       return "error" in keys ? refuse(c, keys) : c.json(keys, 200, { "cache-control": "no-store", pragma: "no-cache" });
@@ -190,7 +178,7 @@ export function mountSignIn(app: Hono, { config, signIn, now }: SignInRoutes): v
   at(
     ["/oauth/revoke"],
     async (c) => {
-      const text = await bodyOf(c.req.raw);
+      const text = await bodyOf(c.req.raw, LONGEST_BODY);
       if (text === null) return refuse(c, TOO_LONG, 413);
       // Said to have worked whatever it was: what is not known here opens nothing here (RFC 7009).
       signIn.giveBack(new URLSearchParams(text));

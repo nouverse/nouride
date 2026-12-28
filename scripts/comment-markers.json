@@ -721,7 +721,7 @@
   "apps/engine/src/modules/web/hook-reach.ts": { "version": 1 },
   "apps/engine/src/modules/web/links.ts": { "version": 1 },
   "apps/engine/src/modules/web/mcp/agent.ts": { "version": 1 },
-  "apps/engine/src/modules/web/mcp/index.ts": { "version": 1, "date": 6 },
+  "apps/engine/src/modules/web/mcp/index.ts": { "version": 1, "date": 5 },
   "apps/engine/src/modules/web/same-origin.ts": { "version": 1 },
   "apps/engine/src/modules/web/server.ts": { "version": 1 },
   "apps/engine/src/service/drift.ts": { "version": 2, "date": 1 },

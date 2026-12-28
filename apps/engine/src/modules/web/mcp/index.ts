@@ -17,22 +17,28 @@
  *
  * An app that can sign in by itself is told where at its first call without a token (`sign-in.ts`), and comes back with
  * one that is good for an hour.
+ *
+ * No request keeps the daemon from its other work for long: one holds so much (`rpc.ts`), and a connection sends so much
+ * in a minute (`allowance.ts`). What is over is refused before anything in it is done.
  */
 
 import type { Context, Hono } from "hono";
-import { APP_GATEWAY_ID, createLogger, type GlobalConfig } from "@nouride/shared";
-import { MCP_PROTOCOL_VERSIONS, negotiateVersion } from "@nouride/mcp";
+import { APP_GATEWAY_ID, createLogger, type GlobalConfig, plural } from "@nouride/shared";
+import { negotiateVersion } from "@nouride/mcp";
+import { rateLimiter } from "@nouride/rate-limit";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { labelOf, nameGiven } from "@/modules/mcp-server/app-name.ts";
 import { LEVELS } from "@/modules/mcp-server/news.ts";
 import type { McpSurface } from "@/modules/mcp-server/surface.ts";
-import type { CallHow, Say } from "@/modules/mcp-server/tool-group.ts";
+import type { CallHow } from "@/modules/mcp-server/tool-group.ts";
 import type { McpToken, McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import { askedAt } from "../asked-at.ts";
 import { disposition, fileResponse } from "../control/file-response.ts";
 import type { OpenStreams } from "../control/streams.ts";
+import { Allowance, LONGEST_WORDS, weigh } from "./allowance.ts";
 import { type Client, Clients, newSession, underWay } from "./clients.ts";
 import { heardWhileItRuns, listening, listsNow, progressTokenOf } from "./listening.ts";
+import { answered, fail, longestRequest, type Message, ok, readRequest, type Reply, unspoken } from "./rpc.ts";
 import { challenge } from "./sign-in.ts";
 import { readsStreams } from "./stream.ts";
 
@@ -46,7 +52,7 @@ const NOT_CONNECTED = "This app is not connected to this Nouride any more, or it
 const MOST_STREAMS = 32;
 
 export interface McpDeps {
-  config: Pick<GlobalConfig, "mcpServer" | "dashboard">;
+  config: Pick<GlobalConfig, "mcpServer" | "dashboard" | "attachments">;
   tokens: Pick<McpTokenPort, "use" | "named" | "working" | "opens">;
   surface: McpSurface;
   audit: Pick<AuditPort, "record">;
@@ -57,18 +63,6 @@ export interface McpDeps {
   /** How often a call that waits, and a stream with nothing to tell, are heard from: a test does not wait that long. */
   everyMs?: { progress: number; stream: number };
 }
-
-export interface Message {
-  jsonrpc?: string;
-  id?: string | number | null;
-  method?: string;
-  params?: Record<string, unknown>;
-}
-
-export type Reply = { jsonrpc: "2.0"; id: string | number | null; result?: unknown; error?: { code: number; message: string } };
-
-export const ok = (id: Message["id"], result: unknown): Reply => ({ jsonrpc: "2.0", id: id ?? null, result });
-export const fail = (id: Message["id"], code: number, message: string): Reply => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
 /** Whom a message is from, and how it is answered. */
 interface From {
@@ -172,6 +166,9 @@ function linkedFile(c: Context, deps: McpDeps, ticket: string, now: number): Res
 export function mountMcp(app: Hono, deps: McpDeps): void {
   const now = deps.now ?? Date.now;
   const clients = new Clients();
+  const allowance = new Allowance(now);
+  /** One line of the log a minute says that an app sends too much, however much it sends. */
+  const noted = rateLimiter([{ by: "token", limit: 1, window: "1m" }], { now });
   const untilStopped: From["untilStopped"] = (end) => deps.streams?.add(end) ?? (() => {});
   app.all("/mcp", async (c) => {
     if (!deps.config.mcpServer.enabled) return c.json({ error: "not_found", path: "/mcp" }, 404);
@@ -187,9 +184,17 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
       const asks = challenge(c.req.raw, deps.config.dashboard.publicUrl, bearer ? "with one" : "with none");
       return c.json({ error: bearer ? NOT_CONNECTED : NO_KEY }, 401, { "www-authenticate": asks });
     }
+    const tooMuch = (count: number): Response | null => {
+      const seconds = allowance.spend(token.id, count);
+      if (seconds === null) return null;
+      if (noted.check({ token: token.id }).ok) log.warn("a connected app sends more than a minute takes", { token_id: token.id, label: token.label });
+      return c.json(fail(null, -32000, `This app sent too much in a minute. Try again in ${seconds} ${plural(seconds, "second")}.`), 429, { "retry-after": String(seconds) });
+    };
+    const over = tooMuch(1);
+    if (over) return over;
     // A call may wait for an agent's answer longer than an idle connection is kept (`[mcp_server] max_wait_seconds`),
     // and a stream is open for as long as its client listens.
-    (c.env as { keepOpen?: (seconds: number) => void } | undefined)?.keepOpen?.(0);
+    const keepOpen = () => (c.env as { keepOpen?: (seconds: number) => void } | undefined)?.keepOpen?.(0);
     const { signal } = c.req.raw;
     let client = clients.of(token.id, c.req.header("mcp-session-id"));
 
@@ -198,9 +203,19 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
       if (refused) return refused;
       if (clients.streamsOf(token.id) >= MOST_STREAMS) return c.json({ error: `this connection listens ${MOST_STREAMS} times already` }, 429);
       deps.audit.record({ action: "mcp_stream", actor: `mcp:${token.label}`, details: { connection: token.id, person: token.person } });
+      keepOpen();
       const stillHeld = () => (deps.config.mcpServer.enabled ? deps.tokens.opens(bearer, now()) : null);
       return listening(client, token, { clients, surface: deps.surface, gone: signal, stillHeld, untilStopped, everyMs: deps.everyMs?.stream });
     }
+
+    const asked = await readRequest(c, longestRequest(deps.config.attachments.maxSizeMb));
+    if (asked instanceof Response) return asked;
+    const { words, counts } = weigh(asked);
+    if (words > LONGEST_WORDS) return c.json(fail(null, -32600, `Beside its files, a request holds ${LONGEST_WORDS} characters at most. Send this in parts.`), 413);
+    // The first of them was counted as it came.
+    const more = tooMuch(counts - 1);
+    if (more) return more;
+    keepOpen();
 
     const connects = (): Client => {
       const session = newSession();
@@ -208,8 +223,9 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
       return (client = clients.of(token.id, session));
     };
     const how = { signal, address: askedAt(c.req.raw, deps.config.dashboard.publicUrl) };
-    return await serveRpc(
+    return await answered(
       c,
+      asked,
       (message, say) => answer(deps, { token, client, how: say ? { ...how, say } : how, connects, untilStopped }, message),
       (message, err) => log.warn("mcp call failed", { method: message.method, token_id: token.id, error: String(err) }),
       (message, run) => {
@@ -218,62 +234,4 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
       },
     );
   });
-}
-
-/**
- * The refusal of a client that says it negotiated a version this server does not speak, as it says on every request after
- * `initialize` (2025-06-18). One that says none is from before the header, and is answered as ever.
- */
-function unspoken(c: Context): Response | null {
-  const version = c.req.header("mcp-protocol-version");
-  if (version === undefined || MCP_PROTOCOL_VERSIONS.includes(version)) return null;
-  return c.json(fail(null, -32600, `unsupported MCP-Protocol-Version "${version}": this server speaks ${MCP_PROTOCOL_VERSIONS.join(", ")}`), 400);
-}
-
-/**
- * One POST of JSON-RPC, a message or a batch, each answered by `answer`. Shared by `/mcp` and an external agent's
- * `/mcp/agent` (`agent.ts`), so the two cannot come to differ. `heard`: the answer of one that is told how it goes
- * meanwhile, and null for every other, which is answered whole, as JSON.
- */
-export async function serveRpc(
-  c: Context,
-  answer: (message: Message, say?: Say) => Promise<Reply | null>,
-  failed: (message: Message, err: unknown) => void,
-  heard?: (message: Message, run: (say: Say) => Promise<Reply | null>) => Response | null,
-): Promise<Response> {
-  const refused = unspoken(c);
-  if (refused) return refused;
-
-  let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json(fail(null, -32700, "parse error"), 400);
-  }
-  const batch = Array.isArray(body);
-  const messages = (batch ? body : [body]) as Message[];
-  if (messages.length === 0 || messages.some((m) => !m || typeof m !== "object" || m.jsonrpc !== "2.0")) {
-    return c.json(fail(null, -32600, "invalid request"), 400);
-  }
-
-  const settled = async (message: Message, say?: Say): Promise<Reply | null> => {
-    try {
-      return await answer(message, say);
-    } catch (err) {
-      failed(message, err);
-      return fail(message.id, -32603, "internal error");
-    }
-  };
-  const [first] = messages as [Message];
-  // One that wants no answer has none to be told of.
-  const streamed = batch || first.id === undefined || first.id === null ? null : heard?.(first, (say) => settled(first, say));
-  if (streamed) return streamed;
-
-  const replies: Reply[] = [];
-  for (const message of messages) {
-    const reply = await settled(message);
-    if (reply) replies.push(reply);
-  }
-  if (replies.length === 0) return c.body(null, 202);
-  return c.json(batch ? replies : replies[0]);
 }

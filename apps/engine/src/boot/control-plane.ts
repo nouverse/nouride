@@ -470,7 +470,7 @@ export async function startControlPlane(deps: {
       });
       mountSignIn(app, { config, signIn: appSignIn });
       // An external agent's CLI, during its turn: the agent's own tools, not a client's (`web/mcp/agent.ts`).
-      if (deps.externalAgents) mountAgentMcp(app, { lent: deps.externalAgents.lent, version: VERSION });
+      if (deps.externalAgents) mountAgentMcp(app, { config, lent: deps.externalAgents.lent, version: VERSION });
     },
   });
   const server = deps.web?.server;

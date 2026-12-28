@@ -84,7 +84,9 @@ export class AppLine {
     if (err instanceof McpAuthRequiredError) return new Error("This key opens nothing any more. Make a new one on Nouride's Connected apps page, and give it to this app as NOURIDE_TOKEN.");
     if (!(err instanceof McpError)) return err instanceof Error ? err : new Error(String(err));
     if (err.status === 404) return new Error(`There is no Nouride at ${url}, or its connected apps are switched off there.`);
-    const later = err.unanswered || err.status === 408 || err.status === 429 || (err.status ?? 0) >= 500;
+    if (err.status === 413) return new Error("This is more than goes with one message there. Send fewer files, or smaller ones.");
+    if (err.status === 429) return new Lost("Nouride was asked too much in a minute. Try again in a moment.");
+    const later = err.unanswered || err.status === 408 || (err.status ?? 0) >= 500;
     return later ? new Lost(`Nouride cannot be reached at ${url}.`) : err;
   }
 }

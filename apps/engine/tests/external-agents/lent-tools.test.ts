@@ -53,7 +53,7 @@ function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: bool
   });
   cleanups.push(() => service.stopAll());
   const app = new Hono();
-  mountAgentMcp(app, { lent: service.lent, version: "test" });
+  mountAgentMcp(app, { config: { attachments: { maxSizeMb: 1 } }, lent: service.lent, version: "test" });
   server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (req, info) => app.fetch(req, { peerAddress: info.address }) });
   cleanups.push(() => server!.stop(true));
 
@@ -251,6 +251,20 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     const away = await app.request("/mcp/agent", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: "{}" }, { peerAddress: "10.0.0.7", clientAddress: "127.0.0.1" });
     expect(away.status).toBe(404);
     expect(ran).toEqual([]);
+  });
+
+  test("what one request holds is held to the same limits as an app's", async () => {
+    const { service, url } = setup();
+    const token = service.lent.tokenFor("coder", "telegram:coder|555");
+    const refused = async (body: string) => {
+      const response = await fetch(url(), { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body });
+      return [response.status, ((await response.json()) as { error?: { message: string } }).error?.message];
+    };
+    const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+    expect(await refused(JSON.stringify(ping))).toEqual([200, undefined]);
+    expect(await refused(JSON.stringify(Array(51).fill(ping)))).toEqual([400, "A request holds 50 messages at most, and this one has 51. Send them in several."]);
+    expect(await refused(JSON.stringify({ ...ping, params: { x: Array(100_001).fill(1) } }))).toEqual([413, "A request holds 100000 values at most. Send this in parts."]);
+    expect(await refused(JSON.stringify({ ...ping, params: { x: "x".repeat(3 * 1024 * 1024) } }))).toEqual([413, "A request holds 3.0MB at most, files in base64 included. Send this in parts."]);
   });
 
   test("the server says of itself what it lends: Nouride's shell among it, the one that hands a command its credential", async () => {

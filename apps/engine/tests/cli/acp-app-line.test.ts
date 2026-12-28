@@ -14,7 +14,7 @@ import { JobStore } from "@/modules/jobs/jobs.store.ts";
 import { inboxId } from "@/modules/pipeline/inbox.store.ts";
 import type { BeginTurn, FinishTurn } from "@/modules/turns/turns.store.ts";
 import { appDoor, type Patience } from "../../../cli/src/acp/app.ts";
-import { AppLine } from "../../../cli/src/acp/app-line.ts";
+import { AppLine, Lost } from "../../../cli/src/acp/app-line.ts";
 import type { Door, Prompt } from "../../../cli/src/acp/door.ts";
 import { serveAcp } from "../../../cli/src/commands/acp.ts";
 import { eventually } from "../helpers.ts";
@@ -143,6 +143,25 @@ describe("the line", () => {
     await Promise.all([line.tools(), line.call("agents_list", {})]);
     await line.tools();
     expect(to.opened).toBe(1);
+  });
+
+  test("says what is wrong with a message that is too much for it, and with too many", async () => {
+    const b = await appBench({ configure: (config) => void (config.attachments.maxSizeMb = 1) });
+    cleanup.push(() => b.close());
+    const { value } = b.connect();
+    const line = new AppLine({ url: b.url, key: value, version: "0.0.0" });
+    const large = { agent: "nova", message: "Look", files: [{ name: "a.png", data: "QUJD".repeat(1_000_000) }] };
+    await expect(line.call("agent_ask", large)).rejects.toThrow("This is more than goes with one message there. Send fewer files, or smaller ones.");
+
+    const fifty = JSON.stringify(Array(50).fill({ jsonrpc: "2.0", id: 1, method: "ping" }));
+    while ((await fetch(b.url, { method: "POST", headers: { authorization: `Bearer ${value}` }, body: fifty })).ok);
+    const asked = async () => {
+      while (await line.tools());
+    };
+    // Gone about as a line that is down for a moment: what an agent is at is read again.
+    const refused = await asked().catch((err: unknown) => err);
+    expect(refused).toBeInstanceOf(Lost);
+    expect((refused as Error).message).toBe("Nouride was asked too much in a minute. Try again in a moment.");
   });
 
   test("to a server switched off in the middle of an answer is said to be at once, and is there again once it is on", async () => {

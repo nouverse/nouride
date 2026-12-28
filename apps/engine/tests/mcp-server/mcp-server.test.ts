@@ -26,7 +26,7 @@ import { GADING_DM, SAM_DM, at, household, scripted, type Household } from "../m
 
 let h: Household;
 let tokens: McpTokenStore;
-const serverConfig = { mcpServer: { enabled: true, maxWaitSeconds: 90 }, dashboard: { publicUrl: "" } as GlobalConfig["dashboard"] };
+const serverConfig = { mcpServer: { enabled: true, maxWaitSeconds: 90 }, dashboard: { publicUrl: "" } as GlobalConfig["dashboard"], attachments: { maxSizeMb: 50 } };
 let server: HttpServer;
 let url: string;
 let audit: AuditLog;

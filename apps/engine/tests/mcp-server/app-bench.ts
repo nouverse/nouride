@@ -113,6 +113,8 @@ export interface Account {
 export interface AppBench {
   bench: Bench;
   url: string;
+  /** What answers there, for a request handed to it without a network. */
+  door: Hono;
   tokens: McpTokenStore;
   /** The apps that sign in by themselves, and an admin's answer to each. */
   signIn: AppSignIn;
@@ -275,6 +277,7 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
   return {
     bench,
     url,
+    door: app,
     tokens,
     signIn,
     now: options.now ?? Date.now,
