@@ -174,8 +174,8 @@ ${BOLD}Talking to a running daemon${RESET}
                                    <version>; run by the daemon as the Models page's Update, then checked
   nouride agents uninstall <cli>   A coding CLI Nouride installed, taken off this server: the program only, its
                                    accounts stay signed in; its agents cannot answer until it is installed again
-  nouride acp [--agent <id>]       An agent in Zed, OpenBot or another app that speaks ACP, which runs this itself; with
-                                   a connected app's key in $NOURIDE_TOKEN, one of the Nouride at $NOURIDE_URL
+  nouride acp [--agent <id>] [--url <address>]   An agent in Zed, OpenBot or another app that speaks ACP, which runs
+                                   this itself; with a connected app's key in $NOURIDE_TOKEN, one of the Nouride there
   nouride agent <sleep|wake|reload> <id>    asleep, it takes no work until wake, a restart included
   nouride agent <enable|disable> <id>       written to config.toml, so it survives one
   nouride agent external <id> <cli> [--profile <name>]   a coding CLI answers it instead of its model

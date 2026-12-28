@@ -1,11 +1,12 @@
 /**
- * `nouride acp [--agent <id>]` — Nouride's agents in Zed and the other editors and apps that speak the Agent Client
+ * `nouride acp [--agent <id>] [--url <address>]` — Nouride's agents in Zed and the other editors and apps that speak the Agent Client
  * Protocol. The editor starts this as a subprocess and speaks ACP on its stdin and stdout.
  *
  * An adapter, not a second runtime: the agent runs where it always runs — in the daemon, with its workspace, sandbox,
  * approvals and audit — and the editor is one more place its turns are watched from. Whose daemon is the door's
- * (`acp/door.ts`): this machine's, or with the key of a connected app in `$NOURIDE_TOKEN` the one at `$NOURIDE_URL`,
- * which lets it do what that connection may.
+ * (`acp/door.ts`): this machine's, or with the key of a connected app in `$NOURIDE_TOKEN` one anywhere, which lets it do
+ * what that connection may. Its address is an argument or `$NOURIDE_URL`: an app may blot out the value of a variable
+ * wherever an agent says it, and with the address every link to a file.
  *
  * stdout is the protocol's: everything said for a person goes to stderr.
  */
@@ -20,7 +21,7 @@ import { controlDoor } from "../acp/control.ts";
 import { type Door, trouble } from "../acp/door.ts";
 
 export interface AcpHost {
-  connect: (options: { soft?: boolean }) => Promise<Client>;
+  connect: (options: { soft?: boolean; url?: string }) => Promise<Client>;
   daemonPlace: Locate;
   version: string;
 }
@@ -29,7 +30,7 @@ export async function acp(args: string[], host: AcpHost): Promise<void> {
   const agent = flagValue(args, "--agent");
   let door: Door;
   try {
-    door = await doorOf(host, agent);
+    door = await doorOf(host, agent, flagValue(args, "--url"));
   } catch (err) {
     trouble(err);
     process.exit(1);
@@ -49,12 +50,12 @@ export async function acp(args: string[], host: AcpHost): Promise<void> {
   process.exit(0);
 }
 
-/** With a connected app's key, that app's door, at the address its page gives or this machine's; without one, this daemon's own. */
-async function doorOf({ connect, daemonPlace, version }: AcpHost, agent: string | undefined): Promise<Door> {
+/** With a connected app's key, that app's door, at the address its page gives or this machine's; without one, the daemon's own. */
+async function doorOf({ connect, daemonPlace, version }: AcpHost, agent: string | undefined, url: string | undefined): Promise<Door> {
   const named = agent ? { agent } : {};
   const key = process.env.NOURIDE_TOKEN ?? "";
-  if (!key.startsWith(APP_KEY)) return controlDoor({ daemon: await connect({ soft: true }), ...named });
-  const address = process.env.NOURIDE_URL || `http://localhost:${(await daemonPlace({ soft: true })).port}`;
+  if (!key.startsWith(APP_KEY)) return controlDoor({ daemon: await connect({ soft: true, ...(url ? { url } : {}) }), ...named });
+  const address = url || process.env.NOURIDE_URL || `http://localhost:${(await daemonPlace({ soft: true })).port}`;
   return appDoor({ line: new AppLine({ url: address.replace(/(\/mcp)?\/*$/, "/mcp"), key, version }), ...named });
 }
 

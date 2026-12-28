@@ -66,7 +66,7 @@ function streams(command: string | undefined, args: readonly string[]): boolean 
 
 /** One run of the CLI: the command line read, and its command run in `install`. */
 export async function runCli(install: Install): Promise<void> {
-  const connect = (options: { soft?: boolean } = {}): Promise<Client> => connectTo(install.daemonPlace, options);
+  const connect = (options: { soft?: boolean; url?: string } = {}): Promise<Client> => connectTo(install.daemonPlace, options);
   // `--flag=value` read as `--flag value`, and `--` respected, by every command alike; `--json` is everybody's,
   // so it is taken off before a command reads its arguments.
   const { argv, json } = dispatchedArgv(process.argv.slice(2));

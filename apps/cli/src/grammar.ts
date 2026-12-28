@@ -58,7 +58,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
   chat: { forms: { "": NONE, "*": NONE } },
   status: { forms: { "": NONE } },
   agents: { forms: { "": NONE, scan: NONE, login: NONE, install: NONE, update: NONE, uninstall: NONE } },
-  acp: { forms: { "": ["--agent <id>"] } },
+  acp: { forms: { "": ["--agent <id>", "--url <address>"] } },
   // `pause` and `resume`, what asleep was called before 0.8.0: kept, untaught.
   agent: {
     forms: { "": NONE, sleep: NONE, wake: NONE, pause: NONE, resume: NONE, reload: NONE, enable: NONE, disable: NONE, external: ["--profile <name>"], internal: NONE, "skill-root add": NONE, "skill-root rm": NONE, "folder add": ["--read-only"], "folder rm": ["--now-at <path>", "--gone", "--drive-gone"], "folder list": NONE, "machine-group add": NONE, "machine-group rm": NONE, "machine-group list": NONE, delete: NONE },

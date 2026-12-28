@@ -102,9 +102,10 @@ export type Locate = (options: { soft?: boolean }) => Promise<DaemonPlace>;
  * Build a client against the running daemon, found by `locate`.
  *
  * Port and data directory come from the same config the daemon read, so the CLI does not need
- * its own settings — and `$NOURIDE_URL` / `$NOURIDE_TOKEN` override for a remote daemon.
+ * its own settings — and `$NOURIDE_URL` / `$NOURIDE_TOKEN` override for a remote daemon. `url`: the address, as a command
+ * was given it.
  */
-export async function connectTo(locate: Locate, options: { soft?: boolean } = {}): Promise<Client> {
+export async function connectTo(locate: Locate, options: { soft?: boolean; url?: string } = {}): Promise<Client> {
   /**
    * Exit for a command the user typed; throw for `doctor`, which has its offline checks on screen by
    * now and reports them before saying it could not get in. The hint rides on the error, as in `bail`.
@@ -119,7 +120,7 @@ export async function connectTo(locate: Locate, options: { soft?: boolean } = {}
   }
   const place = await locate(options);
   // `||`, not `??`: `NOURIDE_URL= nouride status` means "not set", and an empty string is no URL to fetch.
-  const baseUrl = process.env.NOURIDE_URL || `http://localhost:${place.port}`;
+  const baseUrl = options.url || process.env.NOURIDE_URL || `http://localhost:${place.port}`;
 
   const tokenPath = join(place.dataDir, ".control-token");
   let token = process.env.NOURIDE_TOKEN;

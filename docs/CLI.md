@@ -665,7 +665,7 @@ further down the agents' `PATH`, which Nouride does not touch. Through the `nour
 as `tools run` is. Audited as `cli_uninstalled`, with who asked; an install and an update as `cli_installed` and
 `cli_updated`.
 
-### `nouride acp [--agent <id>]`
+### `nouride acp [--agent <id>] [--url <address>]`
 
 Nouride's agents in Zed, OpenBot and any other app that speaks the Agent Client Protocol (ACP).
 The app starts it and speaks ACP with it on stdin and stdout. Nobody types it, and everything it says for a person goes to stderr.
@@ -690,14 +690,15 @@ Without `--agent`, the orchestrator answers.
     "Nouride": {
       "type": "custom",
       "command": "nouride",
-      "args": ["acp"],
-      "env": { "NOURIDE_URL": "https://nouride.example.com", "NOURIDE_TOKEN": "nmcp_…" }
+      "args": ["acp", "--url", "https://nouride.example.com"],
+      "env": { "NOURIDE_TOKEN": "nmcp_…" }
     }
   }
 }
 ```
 
 The app's machine needs this one program: no install, no config and no daemon.
+The address can come in `$NOURIDE_URL` too, but OpenBot blots out the value of an agent's variables in what that agent says, and with it every link to a file.
 What is asked there is held to that connection's person, agents and scopes, and a revoked key ends it at the next call.
 Any folder will do, since the agent never sees that machine.
 Without `--agent`, the connection's first agent answers.

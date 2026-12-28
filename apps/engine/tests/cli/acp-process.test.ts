@@ -5,6 +5,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { serveHttp } from "@nouride/runtime";
 import { eventually, tempDir } from "../helpers.ts";
 import { appBench, heldModel } from "../mcp-server/app-bench.ts";
 import { type CliOptions, plain, runCli, spawnCli } from "../cli-harness.ts";
@@ -54,7 +55,7 @@ describe("nouride acp, the process", () => {
     const b = await appBench({ turns: [{ text: "Sudah dibaca. ✓" }] });
     cleanup.push(() => b.close());
     // With or without `/mcp` at its end: it is copied from the page, or written by hand.
-    const { child, lines, ended, line, answered, said } = started({ NOURIDE_URL: b.url.replace(/\/mcp$/, "/"), NOURIDE_TOKEN: b.connect().value });
+    const { child, lines, ended, line, answered, said } = started({ NOURIDE_TOKEN: b.connect().value, NOURIDE_URL: "http://127.0.0.1:9" }, ["--url", b.url.replace(/\/mcp$/, "/")]);
     child.stdin.write(line(1, "initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "zed", version: "0.201.0" } }));
     expect((await answered(1)).result).toMatchObject({ protocolVersion: 1, agentInfo: { name: "nouride" }, agentCapabilities: { loadSession: true, promptCapabilities: { image: true, audio: true, embeddedContext: true } } });
     child.stdin.write(line(2, "session/new", { cwd: "/home/somebody/code", mcpServers: [] }));
@@ -74,6 +75,16 @@ describe("nouride acp, the process", () => {
     child.stdin.end();
     expect(await ended).toBe(0);
     expect(said()).toBe("");
+  }, 40_000);
+
+  test("--url says which daemon for a daemon's own token too", async () => {
+    const asked: string[] = [];
+    const server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request) => (asked.push(`${new URL(request.url).pathname} ${request.headers.get("x-nouride-token")}`), Response.json({ orchestrator: null, agents: [] })) });
+    cleanup.push(() => server.stop(true));
+    const { child, line, answered } = started({ NOURIDE_TOKEN: "the-token", NOURIDE_URL: "http://127.0.0.1:9" }, ["--url", `http://127.0.0.1:${server.port}`]);
+    child.stdin.write(line(1, "initialize", { protocolVersion: 1, clientCapabilities: {} }) + line(2, "session/new", { cwd: "/", mcpServers: [] }));
+    expect((await answered(2)).error).toMatchObject({ message: expect.stringContaining("this daemon has no orchestrator") });
+    expect(asked).toEqual(["/api/control/status the-token"]);
   }, 40_000);
 
   test("once the editor is gone so is it, though an agent is still at work; and the work goes on", async () => {
