@@ -8,7 +8,8 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
+import { readdirSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import ts from "typescript";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
@@ -19,6 +20,13 @@ const globals = borrowedGlobals();
 afterEach(() => globals.giveBack());
 const STAGE = "src/components/games/Stage.astro";
 const games = readdirSync(join(SITE, "src/games"), { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name !== "shared").map(({ name }) => name);
+/** A file of the built site. */
+interface Chunk {
+  fileName: string;
+  code?: string;
+  imports: string[];
+  dynamicImports?: string[];
+}
 
 describe("the score", () => {
   type Best = { now: () => number; keep: (score: number) => boolean };
@@ -607,6 +615,9 @@ describe("a game on its page", () => {
     expect([at.state(), lasting()!.left]).toEqual(["paused", left]);
   });
 
+  /** Of these it is counted how far a run came: the others go on for ever. */
+  const HAS_AN_END = ["air-cat", "approve-or-deny"];
+
   test("the site's counter is told that a run began and how it ended, once each, and a game is played the same without it", async () => {
     for (const id of games) {
       const at = await openPage(globals, id);
@@ -621,7 +632,7 @@ describe("a game on its page", () => {
         at.wait(60);
         expect(at.state()).toBe("over");
         const [over, ...more] = told.splice(0);
-        expect(over).toEqual(["game-over", { game: id, run, won: false, score: Number(at.part("total").textContent), why: expect.stringMatching(/^[a-z]+$/), line: expect.stringMatching(/^[a-z]+$/), ...(id === "air-cat" && { far: expect.any(Number) }) }]);
+        expect(over).toEqual(["game-over", { game: id, run, won: false, score: Number(at.part("total").textContent), why: expect.stringMatching(/^[a-z]+$/), line: expect.stringMatching(/^[a-z]+$/), ...(HAS_AN_END.includes(id) && { far: expect.any(Number) }) }]);
         expect(more).toEqual([]);
       }
       // Blocked, or something else in its place.
@@ -826,5 +837,29 @@ describe("a game on its page", () => {
     expect([...script.matchAll(/import\.meta\.glob[^;]*;/g)].map(([glob]) => glob.replace(/<.*>/, ""))).toEqual(["import.meta.glob('../../games/*/game.mjs');"]);
     // Its pictures are addresses in an attribute; the one on the page is the cat that waits, fetched when it is near.
     expect([...read(STAGE).matchAll(/<img [^>]*>/g)].map((image) => [/src=\{([\w.]+)\}/.exec(image[0])![1], image[0].includes('loading="lazy"')])).toEqual([["picture.src", true]]);
+  });
+
+  test("as the site is built, what a game fetches later comes with what it is made of, and with nothing of what was not asked for", async () => {
+    const { build } = (await import(createRequire(realpathSync(join(SITE, "node_modules/astro/package.json"))).resolve("vite"))) as { build: (how: object) => Promise<{ output: Chunk[] }> };
+    const input = games.map((id) => join(SITE, "src/games", id, "game.mjs"));
+    const { output } = await build({ root: SITE, configFile: false, logLevel: "silent", build: { write: false, rollupOptions: { input, preserveEntrySignatures: "strict" } } });
+    const chunks = new Map(output.map((chunk) => [chunk.fileName, chunk]));
+    /** A file, and all it cannot run without. */
+    const whole = (file: string, found = new Set<string>()): Set<string> => {
+      if (!found.has(file)) for (const more of (found.add(file), chunks.get(file)!.imports)) whole(more, found);
+      return found;
+    };
+    let later = 0;
+    for (const { code = "", fileName, dynamicImports = [] } of output) {
+      const files = (/m\.f=\[([^\]]*)\]/.exec(code)?.[1]?.match(/[^",]+/g) ?? []) as string[];
+      // What is asked for stands before the list of what comes along. Of two in one choice the build makes a single call, and that brings the files of one with either.
+      const parts = code.split("__vite__mapDeps([");
+      const calls = parts.slice(1).map((part, i) => ({ asked: [...parts[i]!.matchAll(/import\(.\.\/([^)]+?).\)/g)].map(([, file]) => `assets/${file}`), brings: part.slice(0, part.indexOf("]")).split(",").map((place) => files[Number(place)]!) }));
+      expect([fileName, calls.map(({ asked }) => asked.join(" or ")).sort()]).toEqual([fileName, [...dynamicImports].sort()]);
+      for (const { asked, brings } of calls) expect([asked, brings.filter((file) => !whole(asked[0]!).has(file))]).toEqual([asked, []]);
+      later += calls.length;
+    }
+    // A picture to share in each of them, and the cards of one language or the other.
+    expect(later).toBe(games.length + 2);
   });
 });

@@ -30,6 +30,10 @@ const { drawWords } = await load<{ drawWords: (pen: object, size: Size, says: Sa
 const { DAY, NIGHT, SKY } = await load<{ DAY: Record<string, string>; NIGHT: Record<string, string>; SKY: number }>("games/shared/town.mjs");
 const { GAMES } = await load<{ GAMES: Array<{ id: string; name: Record<"en" | "id", string> }> }>("games/catalog.mjs");
 const copy = await load<Record<"en" | "id", Copy>>("i18n/games.mjs");
+/** One game's picture has words on it: what is asked there, and what is said around that. */
+type Card = { ok: boolean; ask: string; oops: string };
+type Cards = { deck: readonly Card[]; says: { did: Record<"approved" | "denied" | "late", string>; late: readonly string[] } };
+const { deck: DECK, says: SAYS } = await load<Cards>("games/approve-or-deny/cards.en.mjs");
 const LANGUAGES = ["en", "id"] as const;
 
 const globals = borrowedGlobals();
@@ -149,7 +153,7 @@ describe("the picture of a finished run", () => {
   });
 
   /** A canvas that remembers what was painted on it, by its colour or its name, and where: also what was painted on another one first. */
-  type Seen = Mark & { name: string; round?: boolean };
+  type Seen = Mark & { name: string; round?: boolean; text?: string };
   function remembering() {
     const seen: Seen[] = [];
     let to = { x: 0, y: 0, k: 1 };
@@ -162,9 +166,17 @@ describe("the picture of a finished run", () => {
     };
     const through = (...points: Array<[number, number]>) => void path.push(...points);
     const canvas = { width: 0, height: 0, seen, getContext: () => pen };
+    /** How large its letters are, and of what is written with them where each line is: `text` is what it says. */
+    const letters = () => Number(/([\d.]+)px/.exec(String(knows.font))![1]);
     const knows: Record<string | symbol, unknown> = {
       canvas,
       fillStyle: "",
+      measureText: (text: string) => ({ width: wide(text, letters()) }),
+      fillText(text: string, x: number, foot: number) {
+        const half = wide(text, letters()) / 2;
+        put("words", [[x - half, foot - 0.73 * letters()], [x + half, foot + 0.23 * letters()]]);
+        seen.at(-1)!.text = text;
+      },
       createLinearGradient: () => ({ addColorStop() {}, toString: () => "sky" }),
       setTransform: (k: number, _b: number, _c: number, _d: number, x: number, y: number) => (to = { x, y, k }),
       save: () => kept.push({ ...to }),
@@ -195,7 +207,7 @@ describe("the picture of a finished run", () => {
 
   /** What a game paints on a still picture, one over the other, and where, in its pixels; and which of it are the game's own pictures. */
   async function paints(id: string, size: Pick<Size, "width" | "height" | "box">, shown: object) {
-    const sheets: Record<string, [string, number, number]> = { tumble: ["tumble", 520, 477], ride: ["ride", 1728, 240], air: ["air", 275, 340], cat: ["cat", 1470, 277], things: ["things", 1000, 600], mainframe: ["mainframe", 832, 560] };
+    const sheets: Record<string, [string, number, number]> = { tumble: ["tumble", 520, 477], ride: ["ride", 1728, 240], air: ["air", 275, 340], cat: ["cat", 1470, 277], things: ["things", 1000, 600], mainframe: ["mainframe", 832, 560], asks: ["asks", 1568, 580], glad: ["glad", 1176, 290], sad: ["sad", 784, 290] };
     const pictures = Object.fromEntries(Object.entries(sheets).map(([key, [name, width, height]]) => [key, { name, width, height }]));
     globals.borrow({ document: { createElement: remembering } });
     const { drawRun } = await load<{ drawRun: (canvas: object, size: object, pictures: object, shown: object) => void }>(`games/${id}/picture.mjs`);
@@ -215,7 +227,8 @@ describe("the picture of a finished run", () => {
   const seenOf = async (id: string, size: Size, shown: object) => (await paintedOn(id, size, shown)).own;
   type Run = { mode: string; over: number; speed: number; distance: number; cat: { x: number; y: number }; hit?: string | null; things?: object[]; safe: number; time: number; next: number; foes: object[]; crates: object[]; boss: { act: string; hp: number } | null };
   type Rules = { newRun: (seed?: number) => Run; step: (run: Run) => void };
-  type Still = { ended: (run: Run, dark: number) => object };
+  /** What is said around a run is on the picture of one game only: the others are told it, and leave it. */
+  type Still = { ended: (run: object, dark: number, says: object) => object };
   /** Whole in the picture, large in it, under the score and over the dare. */
   const stands = (size: Size, { left, right, top, bottom }: Mark) => {
     const { texts } = writtenOn(size, { name: "A Game", score: "1", marks: [], dare: "Now you" });
@@ -224,7 +237,9 @@ describe("the picture of a finished run", () => {
   const WELL = [true, true, true, true, true];
   const meets = (one: Mark, other: Mark) => one.left < other.right && other.left < one.right;
 
-  /** A ride to where it ended, and a flight that was cut short and one that was won. */
+  type Shift = { mode: string; deck: readonly Card[]; answer: boolean | null; mistake: { card: number; answer: boolean | null } | null };
+
+  /** A ride to where it ended, a flight that was cut short and one that was won, and a shift that was lost and one without a mistake. */
   async function ridden() {
     const { newRun, step } = await load<Rules>("games/special-delivery/rules.mjs");
     const run = newRun(1);
@@ -247,6 +262,19 @@ describe("the picture of a finished run", () => {
     expect([lost.mode, won.mode]).toEqual(["lost", "won"]);
     return { lost, won };
   }
+  async function worked() {
+    const { newRun, step, press, cardOf } = await load<{ newRun: (deck: readonly Card[], seen: Set<number>, seed: number) => Shift; step: (run: Shift) => void; press: (run: Shift, ok: boolean) => void; cardOf: (run: Shift) => Card }>("games/approve-or-deny/rules.mjs");
+    const [lost, clean] = [true, false].map((wrong) => {
+      const run = newRun(DECK, new Set(), 1);
+      while (run.mode !== "lost" && run.mode !== "won") {
+        if (run.mode === "asks") press(run, cardOf(run).ok !== wrong);
+        step(run);
+      }
+      return run;
+    });
+    expect([lost!.mode, clean!.mode, clean!.mistake]).toEqual(["lost", "won", null]);
+    return { lost: lost!, clean: clean! };
+  }
 
   test("shows the cat where the run left it, beside what it ran into, and nothing that would hang over its face or behind the score", async () => {
     const [run, { ended }, { KINDS }] = [await ridden(), await load<Still>("games/special-delivery/picture.mjs"), await load<{ KINDS: Record<string, { does: string }> }>("games/special-delivery/level.mjs")];
@@ -255,7 +283,7 @@ describe("the picture of a finished run", () => {
     for (const hit of stops) {
       // It came down among messages, on another one of what it ran into, with the mailbox in sight; and pressed at once, it is still in the air.
       const things = ([["envelope", -50, 122], ["bubble", -20, 78], [hit, -90, hit === "noSignal" ? 122 : 0], [hit, -30, 0], ["mailbox", 60, 0]] as const).map(([kind, x, y]) => ({ kind, x: run.distance + x, y }));
-      const shown = ended({ ...run, hit, things, cat: { ...run.cat, y: 40 } }, 0) as { run: { things: Array<{ kind: string }> } };
+      const shown = ended({ ...run, hit, things, cat: { ...run.cat, y: 40 } }, 0, SAYS) as { run: { things: Array<{ kind: string }> } };
       expect(shown.run.things.map(({ kind }) => kind)).toEqual([hit]);
       for (const size of SIZES) {
         const seen = await seenOf("special-delivery", size, shown);
@@ -265,7 +293,7 @@ describe("the picture of a finished run", () => {
         expect([hit, size.id, met.left >= 24, met.top >= size.score.to, meets(met, cat), met.right < (cat.left + cat.right) / 2]).toEqual([hit, size.id, true, true, true, true]);
       }
     }
-    expect((ended(run, 0) as { run: { things: Array<{ kind: string }> } }).run.things.map(({ kind }) => kind)).toEqual(["cone"]);
+    expect((ended(run, 0, SAYS) as { run: { things: Array<{ kind: string }> } }).run.things.map(({ kind }) => kind)).toEqual(["cone"]);
   });
 
   test("shows a flight that was cut short on the ground, under its parachute, and one that was won beside the mainframe", async () => {
@@ -273,23 +301,64 @@ describe("the picture of a finished run", () => {
     // Whoever was beside it then is not on its picture, though it would be seen there.
     lost.foes = [{ kind: "server", at: 0, y: 330, middle: 330, speed: 1e-9, sway: 0, hold: lost.cat.x + 50, id: 1, age: 5, x: 0, hp: 9, thrown: 99, hurt: 9 }];
     lost.crates = [{ holds: "heart", x: lost.cat.x + 50, y: 330, from: 0, age: 0 }];
-    const { run, ...shown } = ended(lost, 0) as { run: Run };
+    const { run, ...shown } = ended(lost, 0, SAYS) as { run: Run };
     expect((await seenOf("air-cat", SIZES[0]!, { ...shown, run: { ...run, foes: lost.foes, crates: lost.crates } })).length).toBeGreaterThan(3);
     for (const size of SIZES) {
-      const down = await seenOf("air-cat", size, ended(lost, 0));
+      const down = await seenOf("air-cat", size, ended(lost, 0, SAYS));
       const cat = down.find(({ name }) => name === "cat")!;
       expect(down.map(({ name }) => name)).toEqual(["things", "cat"]);
       expect([size.id, ...stands(size, { ...cat, top: down[0]!.top })]).toEqual([size.id, ...WELL]);
       expect([size.id, meets(down[0]!, cat), down[0]!.bottom < (cat.top + cat.bottom) / 2]).toEqual([size.id, true, true]);
-      const done = await seenOf("air-cat", size, ended(won, 0));
+      const done = await seenOf("air-cat", size, ended(won, 0, SAYS));
       expect(done.map(({ name }) => name)).toEqual(["mainframe", "cat"]);
       for (const one of done) expect([size.id, one.name, ...stands(size, one)]).toEqual([size.id, one.name, ...WELL]);
       expect([size.id, done[1]!.right < done[0]!.right]).toEqual([size.id, true]);
     }
   });
 
+  test("shows a shift with what came of its last mistake on a paper beside the cat, every word of it, and one without a mistake with the cat alone", async () => {
+    const [{ lost, clean }, { ended }] = [await worked(), await load<Still>("games/approve-or-deny/picture.mjs")];
+    for (const size of SIZES) {
+      const { all, own } = await paintedOn("approve-or-deny", size, ended(clean, 0, SAYS));
+      expect([size.id, own.map(({ name }) => name), all.filter(({ text }) => text)]).toEqual([size.id, ["glad"], []]);
+      // The office's window has bars, and here they would run through the words.
+      expect([size.id, all.filter(({ name, left, right, top, bottom }) => name === DAY.edge && right - left < 40 && bottom - top > 90)]).toEqual([size.id, []]);
+      // The sun is whole, or a corner of the picture cuts it: a sliver off it looks like a mistake.
+      const [sun] = all.filter(({ name }) => name === DAY.light);
+      expect([size.id, [sun!.top, size.width - sun!.right].map((room) => room > 8 || room < -16)]).toEqual([size.id, [true, true]]);
+      expect([size.id, ...stands(size, own[0]!)]).toEqual([size.id, ...WELL]);
+    }
+    for (const locale of LANGUAGES) {
+      const { deck, says } = await load<Cards>(`games/approve-or-deny/cards.${locale}.mjs`);
+      // Every card, and in each size those with the most to say.
+      const long = ({ ask, oops }: Card) => ask.length + oops.length;
+      const most = Math.max(...deck.map(long)) - 6;
+      for (const [place, card] of deck.entries()) {
+        const slips = [{ card: place, answer: !card.ok }, ...(place < says.late.length ? [{ card: place, answer: null }] : [])];
+        for (const mistake of slips) {
+          const how = mistake.answer === null ? "late" : mistake.answer ? "approved" : "denied";
+          for (const size of long(card) > most ? SIZES : SIZES.slice(0, 1)) {
+            const { all, own } = await paintedOn("approve-or-deny", size, ended({ ...lost, deck, answer: mistake.answer, mistake }, 0, says));
+            const [cat, paper] = [own[0]!, all.find(({ name }) => name === "#fff2ee")!];
+            const words = all.filter(({ text }) => text !== undefined);
+            const which = [locale, size.id, card.ask, how];
+            expect([which, words.map(({ text }) => text).join(" ")]).toEqual([which, `${says.did[how]}: ${card.ask} ${how === "late" ? says.late[place] : card.oops}`]);
+            // On the paper with an edge around them, one line under the other, and no smaller than what is read on a phone.
+            const k = (paper.right - paper.left) / 237;
+            const out = words.filter(({ left, right, top, bottom }) => left < paper.left + 8 * k || right > paper.right - 8 * k || top < paper.top + 6 * k || bottom > paper.bottom - 6 * k);
+            const over = words.slice(1).filter(({ top }, i) => top < words[i]!.bottom - 1);
+            expect([which, out, over, words.filter(({ top, bottom }) => (bottom - top) / 0.96 < 33)]).toEqual([which, [], [], []]);
+            // Whole in the picture, and not over the cat's face.
+            expect([which, own.length, paper.left > (cat.left + cat.right) / 2 + 0.2 * (cat.right - cat.left), ...stands(size, paper)]).toEqual([which, 1, true, ...WELL]);
+          }
+        }
+      }
+    }
+  });
+
   /** How much of the room of a word is taken by what was painted there before it. */
-  function taken(word: Mark, painted: Seen[]) {
+  function taken(word: Mark, all: Seen[]) {
+    const painted = all.filter(({ left, right, top, bottom }) => left < word.right && right > word.left && top < word.bottom && bottom > word.top);
     let sum = 0;
     for (let at = 0; at < 800; at++) {
       const [x, y] = [word.left + (((at % 40) + 0.5) / 40) * (word.right - word.left), word.top + ((Math.floor(at / 40) + 0.5) / 20) * (word.bottom - word.top)];
@@ -299,11 +368,14 @@ describe("the picture of a finished run", () => {
   }
 
   test("has the sky to itself where its name and its score stand: no house, no wire and no more than the end of a cloud, and the sun beside them", async () => {
-    const [ride, { lost, won }] = [await ridden(), await flown()];
+    const [ride, { lost, won }, shift] = [await ridden(), await flown(), await worked()];
     const { NIGHTFALL } = await load<{ NIGHTFALL: number }>("games/special-delivery/road.mjs");
     const [any, one] = [[[], ["New best!"]], [["Done!"], ["New best!", "Done!"]]];
-    // A ride has no end, and a flight has: so many figures at the most. One that was won says so under its score.
-    const ends = [["special-delivery", ride, NIGHTFALL, ["7", "1627", "12180"], any], ["air-cat", lost, 1, ["0", "390", "4390"], any], ["air-cat", won, 1, ["5390"], one]] as const;
+    // A ride has no end, and a flight and a shift have: so many figures at the most. One that was won says so under its score.
+    const ends = [
+      ["special-delivery", ride, NIGHTFALL, ["7", "1627", "12180"], any], ["air-cat", lost, 1, ["0", "390", "4390"], any], ["air-cat", won, 1, ["5390"], one],
+      ["approve-or-deny", shift.lost, 1, ["0", "46", "377"], any], ["approve-or-deny", { ...shift.clean, mistake: shift.lost.mistake }, 1, ["238", "440"], one], ["approve-or-deny", shift.clean, 1, ["460"], one],
+    ] as const;
     expect(GAMES.map(({ id }) => id).filter((id) => !ends.some(([game]) => game === id))).toEqual([]);
     for (const [id, run, night, scores, marks] of ends) {
       const { ended } = await load<Still>(`games/${id}/picture.mjs`);
@@ -312,9 +384,10 @@ describe("the picture of a finished run", () => {
         const words = names.flatMap((name) => scores.flatMap((score) => marks.flatMap((marks) => writtenOn(size, { name, score, marks, dare: "Now you" }).texts.slice(0, 2))));
         for (const [hour, light] of [[0, DAY.light], [night, NIGHT.light]] as const) {
           // Stars may be anywhere: they are as small as that.
-          const painted = (await paintedOn(id, size, ended(run, hour))).all.filter(({ name, left, right }) => name !== "sky" && right - left > 16);
+          const painted = (await paintedOn(id, size, ended(run, hour, SAYS))).all.filter(({ name, left, right }) => name !== "sky" && right - left > 16);
           const suns = painted.filter(({ name }) => name === light);
-          expect([id, run.mode, size.id, hour, suns.length, painted.length > 20]).toEqual([id, run.mode, size.id, hour, 1, true]);
+          const at = suns.map(({ left, right, top, bottom }) => ({ x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) }));
+          expect([id, run.mode, size.id, hour, at, painted.length > 20]).toEqual([id, run.mode, size.id, hour, [size.light], true]);
           const behind = words.filter((word) => taken(word, painted) >= 0.01 || taken(word, suns) > 0).map(({ text, top }) => [text, Math.round(top)]);
           expect([id, run.mode, size.id, hour, behind]).toEqual([id, run.mode, size.id, hour, []]);
         }
@@ -330,12 +403,12 @@ describe("the picture of a finished run", () => {
   const loose = (houses: Seen[]) => houses.filter((arm) => arm.bottom - arm.top < 24 && !mastsOf(houses).some((mast) => mast.name === arm.name && mast.left > arm.left && mast.right < arm.right)).map(({ left, right }) => [Math.round(left), Math.round(right)]);
 
   test("has no antenna at an edge that lost its mast: the arms would hang in the air", async () => {
-    const [ride, { lost, won }] = [await ridden(), await flown()];
+    const [ride, { lost, won }, shift] = [await ridden(), await flown(), await worked()];
     let whole = 0;
-    for (const [id, run] of [["special-delivery", ride], ["air-cat", lost], ["air-cat", won]] as const) {
+    for (const [id, run] of [["special-delivery", ride], ["air-cat", lost], ["air-cat", won], ["approve-or-deny", shift.lost], ["approve-or-deny", shift.clean]] as const) {
       const { ended } = await load<Still>(`games/${id}/picture.mjs`);
       for (const size of SIZES) {
-        const houses = housesOn((await paintedOn(id, size, ended(run, 0))).all, size);
+        const houses = housesOn((await paintedOn(id, size, ended(run, 0, SAYS))).all, size);
         expect([id, run.mode, size.id, loose(houses)]).toEqual([id, run.mode, size.id, []]);
         whole += mastsOf(houses).length;
       }

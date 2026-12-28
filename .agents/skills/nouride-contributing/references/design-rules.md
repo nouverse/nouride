@@ -148,6 +148,16 @@ landing page has a chapter with all of them, the same cards as the list (`GameCa
 - What a run gives the player, how much of it there is room for and how long it lasts, is the same in any level, in a file
   of its own (`goods.mjs`). What lasts for a while only is a mark in a ring that gets shorter, beside what is counted
   (`lasts` in the game's `front.mjs`). Nothing comes by chance: a score is a dare to a friend.
+- **A game that asks does it on a card of the page's own** (`components/games/Card.astro`), over the canvas: its words are
+  as sharp and as large as the reader has them, and are read out. The game says what is on it and where it is (`asked` in
+  `shared/game.mjs`). It is pulled to a side for an answer; a finger the browser took for itself (`pointercancel`) is
+  none, and beside the card the page still moves under a finger.
+- What the agents ask in Approve or Deny is written in each language by itself (`cards.en.mjs`, `cards.id.mjs`), with its
+  own offices, money and jokes. The small line holds the answer, for somebody who knows nothing of the trade; as many
+  are to approve as to deny at every level, and what a thing sounds like does not give it away. Which of them come is
+  chance, and a shift is as hard whichever they are. What comes of a mistake is one line, the one a player tells a
+  friend. No person, company or brand is real. How long each line may be is in the cards' test, measured on the
+  smallest stage.
 - The cat and whatever it meets are pictures, cut by `cut-mascot-game.ts`. Only the town behind them is drawn in code
   (`shared/town.mjs`): flat hills, houses and wires in the site's colours, by day and by night, nothing with a face.
 - Who is in the cat's way is what breaks an agent's day, a bug, a pop-up, a server in a bad mood, and nobody is hurt: what

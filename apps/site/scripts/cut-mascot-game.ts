@@ -6,9 +6,11 @@
  *
  * For `special-delivery` the cat in the air, the cat after its tumble, and one sheet of what is on the road; on the road
  * itself the cat is the riding strip (`cut-mascot-motion.ts`). For `air-cat` the cat on its scooter with a rocket at its
- * back, one sheet of what flies with it and against it, and the old mainframe at the end, angry and put right.
+ * back, one sheet of what flies with it and against it, and the old mainframe at the end, angry and put right. Those
+ * were drawn for it (`docs/design/mascot/drawn`).
  *
- * All of them were drawn for it (`docs/design/mascot/drawn`).
+ * For `approve-or-deny` it is the mascot's own poses, from the sheets they were all drawn on (`docs/design/mascot/grids`):
+ * as much of each as looks over a card, in three strips, for what it asks, for an answer that was right and for one that was not.
  */
 
 import sharp, { type Sharp } from "sharp";
@@ -17,11 +19,12 @@ import { type Cut, type Part, type Point, cutOut, drawnParts, lift, picture, web
 // The repository root, from where this file is: apps/site/scripts/.
 const ROOT = new URL("../../..", import.meta.url).pathname.replace(/\/$/, "");
 const DRAWN = `${ROOT}/docs/design/mascot/drawn`;
+const GRIDS = `${ROOT}/docs/design/mascot/grids`;
 const OUT = process.argv[2] ?? `${ROOT}/packages/shared/assets/mascot`;
 
 /** A drawing of several things in rows of `across`, cut out: the parts of each thing, in reading order. */
-async function sheetOf(name: string, across: number, down: number, keep: readonly Point[] = [], pure?: number): Promise<{ cut: Cut; things: Part[][] }> {
-  const cut = await cutOut(`${DRAWN}/${name}.jpeg`, keep, pure);
+async function sheetOf(name: string, across: number, down: number, keep: readonly Point[] = [], pure?: number, from = DRAWN): Promise<{ cut: Cut; things: Part[][] }> {
+  const cut = await cutOut(`${from}/${name}.jpeg`, keep, pure);
   const cellOf = (mid: number, size: number, cells: number) => Math.min(cells - 1, Math.floor(mid / (size / cells)));
   const drawn = drawnParts(cut, 40);
   return { cut, things: Array.from({ length: across * down }, (_, i) => drawn.filter((part) => cellOf(part.midY, cut.height, down) * across + cellOf(part.midX, cut.width, across) === i)) };
@@ -145,5 +148,56 @@ async function airCat(): Promise<void> {
   await webp(await mount(both, 2, { width: 416, height: 560 }), `${to}/mainframe.webp`, LIGHTER);
 }
 
+/**
+ * The cat of `approve-or-deny`, strip by strip in the order the game reads them: the sheet each was drawn on, which one
+ * of it, and the point under its chin there. All of them stand on that point, so the head stays when the picture changes.
+ */
+const OFFICE = {
+  asks: [
+    { name: "wave", from: 1, nth: 0, chin: [368, 336] },
+    { name: "laptop", from: 1, nth: 4, chin: [358, 897] },
+    { name: "point", from: 1, nth: 9, chin: [980, 1416] },
+    { name: "box", from: 1, nth: 10, chin: [1575, 1410] },
+    { name: "search", from: 2, nth: 1, chin: [1020, 348] },
+    { name: "plane", from: 2, nth: 5, chin: [964, 894] },
+    { name: "calendar", from: 2, nth: 8, chin: [354, 1426] },
+    { name: "wrench", from: 2, nth: 7, chin: [2234, 903] },
+  ],
+  glad: [
+    { name: "thumbs", from: 1, nth: 1, chin: [986, 339] },
+    { name: "shield", from: 2, nth: 4, chin: [359, 890] },
+    { name: "trophy", from: 2, nth: 9, chin: [961, 1426] },
+  ],
+  sad: [
+    { name: "error", from: 2, nth: 0, chin: [372, 352] },
+    { name: "late", from: 2, nth: 6, chin: [1562, 888] },
+  ],
+} as const;
+/** The N on each helmet, a paw held up, what shines through at the headphones, a thumb, and the paw on the laptop. */
+const FIRST_WHITES: Point[] = [[408, 125], [1038, 125], [411, 706], [1026, 1211], [1618, 1219], [547, 294], [252, 301], [884, 298], [1144, 317], [462, 943], [474, 944], [453, 952], [481, 952], [465, 962]];
+/** The N on each helmet, the shield, the paper plane, the watch, a finger on the wrench, and the calendar. */
+const SECOND_WHITES: Point[] = [[417, 139], [1086, 161], [408, 691], [976, 690], [1605, 691], [2307, 718], [405, 1226], [998, 1224], [509, 921], [537, 949], [555, 983], [1181, 766], [1221, 793], [1742, 877], [2360, 934], [496, 1479]];
+/** The white of those sheets beside an outline, at its darkest: with the usual one it would be left there in specks, which show by night. */
+const GRIDS_WHITE = 236;
+/** So much of a pose is seen around that point, before it is made smaller: down to the hem of its hoodie. */
+const OVER_A_CARD = { left: 272, right: 322, up: 314, down: 126, scale: 0.66 } as const;
+
+async function approveOrDeny(): Promise<void> {
+  const to = `${OUT}/approve-or-deny`;
+  const sheets = { 1: await sheetOf("nourider-1", 4, 3, FIRST_WHITES, GRIDS_WHITE, GRIDS), 2: await sheetOf("nourider-2", 4, 3, SECOND_WHITES, GRIDS_WHITE, GRIDS) };
+  const { left, right, up, down, scale } = OVER_A_CARD;
+  const cell = { width: Math.round((left + right) * scale), height: Math.round((up + down) * scale) };
+  const posed = ({ name, from, nth, chin: [x, y] }: (typeof OFFICE)[keyof typeof OFFICE][number]): Placed => {
+    const drawn = lift(sheets[from].cut, sheets[from].things[nth]!);
+    const height = Math.min(drawn.height, y + down - drawn.box.y0);
+    const at = (): [number, number] => [Math.round((drawn.box.x0 - x + left) * scale), Math.round((drawn.box.y0 - y + up) * scale)];
+    return { name, image: picture(drawn).extract({ left: 0, top: 0, width: drawn.width, height }).resize({ width: Math.floor(drawn.width * scale), height: Math.floor(height * scale) }), at };
+  };
+  for (const [strip, poses] of Object.entries(OFFICE)) await webp(await mount(poses.map(posed), strip === "asks" ? 4 : poses.length, cell), `${to}/${strip}.webp`, LIGHTER);
+  // And alone, as it waits behind the desk before anybody plays.
+  await webp(await mount([posed(OFFICE.asks[0])], 1, cell), `${to}/waiting.webp`, LIGHTER);
+}
+
 await specialDelivery();
 await airCat();
+await approveOrDeny();
