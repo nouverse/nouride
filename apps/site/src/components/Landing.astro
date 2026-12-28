@@ -41,8 +41,8 @@ import { agentCopy, INDEX_PATH } from '../i18n/agents.mjs';
 import Tour from './landing/Tour.astro';
 import HeroRiding from './landing/HeroRiding.astro';
 import Companion from './landing/Companion.astro';
+import GameCards from './games/GameCards.astro';
 import Stage from './games/Stage.astro';
-import { playPath } from '../games/catalog.mjs';
 import { toDemo } from '../demos/places.mjs';
 import { Icon } from '@astrojs/starlight/components';
 import {
@@ -374,9 +374,18 @@ const agents = agentCopy[lang];
   <section class="chapter play" id="play" data-role="play" data-reveal>
     <div class="play-head">
       <h2 class="display" style="--i:0">{t.play.title}</h2>
-      <p class="lead" style="--i:1">{t.play.lead} <a class="text-link" href={playPath(locale)}>{t.play.link}</a></p>
+      <p class="lead" style="--i:1">{t.play.lead}</p>
     </div>
     <div class="play-stage" style="--i:2"><Stage game="special-delivery" locale={locale} /></div>
+  </section>
+
+  <!-- All of them, that one too: a card for each, with a picture of itself and the way to its own page. -->
+  <section class="chapter ch-games" id="games" data-role="play" data-reveal>
+    <div class="play-head">
+      <h2 class="display" style="--i:0">{t.games.title}</h2>
+      <p class="lead" style="--i:1">{t.games.lead}</p>
+    </div>
+    <GameCards locale={locale === 'id' ? 'id' : 'en'} inside />
   </section>
 
   <!-- The footprint: one measured number, with its date, and the cat asleep beside it: at home on very little. -->
@@ -578,6 +587,7 @@ const agents = agentCopy[lang];
     --ch-m3: color-mix(in oklab, var(--nr-fill-mint) 76%, var(--nr-page));
     --ch-approvals: color-mix(in oklab, var(--nr-fill-pink) 22%, var(--nr-page));
     --ch-office: #1b1a24;
+    --ch-games: color-mix(in oklab, var(--nr-fill-peach) 24%, var(--nr-page));
     --ch-box: color-mix(in oklab, var(--nr-fill-lavender) 40%, var(--nr-page));
     --ch-pro: #1b1a24;
     --ch-community: var(--nr-card);
@@ -608,6 +618,7 @@ const agents = agentCopy[lang];
     --ch-m3: color-mix(in oklab, var(--nr-fill-mint) 26%, var(--nr-sunk));
     --ch-approvals: color-mix(in oklab, var(--nr-fill-pink) 13%, var(--nr-sunk));
     --ch-office: #0f0e15;
+    --ch-games: color-mix(in oklab, var(--nr-fill-peach) 13%, var(--nr-sunk));
     --ch-box: color-mix(in oklab, var(--nr-fill-lavender) 26%, var(--nr-sunk));
     --ch-pro: #0f0e15;
     --tile-a: var(--nr-card);
@@ -629,6 +640,7 @@ const agents = agentCopy[lang];
   .ch-chats { --field: var(--ch-chats); }
   .ch-approvals { --field: var(--ch-approvals); }
   .ch-office { --field: var(--ch-office); }
+  .ch-games { --field: var(--ch-games); }
   .ch-box { --field: var(--ch-box); }
 
   h1,

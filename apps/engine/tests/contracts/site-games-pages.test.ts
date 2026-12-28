@@ -91,9 +91,31 @@ describe("the games' pages", () => {
   });
 });
 
+describe("the games on the landing page", () => {
+  test("every one of them is there, as on their own list, under a heading of the chapter in the reader's language", async () => {
+    const landing = read("src/components/Landing.astro");
+    const chapter = /<section class="chapter ch-games" id="games"[^>]*>([\s\S]*?)<\/section>/.exec(landing)![1]!;
+    expect(chapter).toContain("<GameCards locale={locale === 'id' ? 'id' : 'en'} inside />");
+    expect(read("src/components/games/GamesPage.astro")).toContain("<GameCards locale={locale} />");
+    // Made of the list of games, and none of them named: the next one is there with its entry.
+    expect(read("src/components/games/GameCards.astro")).toContain("const cards = GAMES.map(");
+    const { en, id } = (await import(join(SITE, "src/i18n/landing.mjs"))) as Record<"en" | "id", { games: { title: string; lead: string } }>;
+    for (const word of ["title", "lead"] as const) {
+      expect(chapter).toContain(`{t.games.${word}}`);
+      expect(id.games[word]).not.toBe(en.games[word]);
+    }
+  });
+
+  test("far down a page its pictures wait until they are near, and its names stand under the chapter's", () => {
+    const cards = read("src/components/games/GameCards.astro");
+    expect(cards).toContain("loading={!inside && i < 2 ? 'eager' : 'lazy'}");
+    expect(cards).toContain("const Name = inside ? 'h3' : 'h2';");
+  });
+});
+
 describe("this browser's best score on the list", () => {
   test("each card says its game's own, says nothing where there is none, and says a new one when the browser brings the page back", () => {
-    const script = /<script>\s*import \{ bestScore \} from [^\n]+\n([\s\S]*?)<\/script>/.exec(read("src/components/games/GamesPage.astro"))![1]!;
+    const script = /<script>\s*import \{ bestScore \} from [^\n]+\n([\s\S]*?)<\/script>/.exec(read("src/components/games/GameCards.astro"))![1]!;
     const kept: Record<string, number> = { one: 148 };
     const cards = ["one", "other"].map((best) => {
       const number = { textContent: "" };

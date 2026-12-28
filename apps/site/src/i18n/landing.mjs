@@ -124,7 +124,10 @@ export const en = {
   play: {
     title: 'They work. You play.',
     lead: 'A mission takes its time. Until it is done, help the cat bring the messages home.',
-    link: 'All games',
+  },
+  games: {
+    title: 'Pick a game',
+    lead: 'Each one runs right in your browser. Nothing to install, no account.',
   },
   footprint: {
     claim: 'Happy on a tiny box',
@@ -280,7 +283,10 @@ export const id = {
   play: {
     title: 'Mereka kerja. Kamu main.',
     lead: 'Misi butuh waktu. Sambil nunggu, bantu kucingnya antar pesan sampai tujuan.',
-    link: 'Semua game',
+  },
+  games: {
+    title: 'Pilih gamenya',
+    lead: 'Semuanya langsung jalan di browser. Gak perlu instal, gak perlu akun.',
   },
   footprint: {
     claim: 'Betah di mesin mungil',

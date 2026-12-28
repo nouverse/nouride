@@ -161,13 +161,14 @@ const BORDERS: Border[] = [
     plant: { "src/games/special-delivery/scene.mjs": "import { step } from './rules.mjs';" },
   },
   {
-    says: "the landing page and the lost one ask for the stage and the list of games, and the rest of the site for nothing",
+    says: "the landing page and the lost one ask for the stage and the list of games, the landing page for the games' cards, and the rest of the site for nothing",
     crossed: (files) =>
       some(files, (file) => !file.startsWith("src/games/") && !isStage(file) && !/^src\/pages\/\w+\/play\b/.test(file), (file, text) =>
         asks(file, text).filter((path) => {
           const what = reaches(path);
           if (!what) return false;
           if (file === "astro.config.mjs") return what !== "catalog";
+          if (file === "src/components/Landing.astro" && path === "src/components/games/GameCards.astro") return false;
           return !(["src/components/Landing.astro", "src/components/Lost.astro"].includes(file) && (what === "catalog" || path === "src/components/games/Stage.astro"));
         }),
       ),
