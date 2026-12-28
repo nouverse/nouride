@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { maskSecrets, SecretMasker } from "../src/mask.ts";
+import { containsSecret, maskSecrets, SecretMasker } from "../src/mask.ts";
 
 const env = { GITHUB_TOKEN: "ghp_abc123:xyz", NOURIDE_CREDENTIALS_DIR: "/data/credentials", PIN: "1234" };
 
@@ -22,6 +22,16 @@ describe("maskSecrets", () => {
     const key = { NOUGATE: "sk-nou-3A0b9F2kQ7xL1mZ8" };
     expect(maskSecrets(`NOUGATE env: ${key.NOUGATE.slice(0, 10)}...`, key)).toBe("NOUGATE env: [REDACTED:NOUGATE]...");
     expect(maskSecrets(`cut at ${key.NOUGATE.slice(0, 15)}`, key)).toBe("cut at [REDACTED:NOUGATE]");
+  });
+
+  test("what is masked already stays as it is, also where a value stands in its own secret's name", () => {
+    const named = { "bench-mock_api_key": "bench-mock", GITHUB_TOKEN: env.GITHUB_TOKEN };
+    const once = maskSecrets(`bench-mock_api_key store, ${env.GITHUB_TOKEN}`, named);
+    expect(once).toBe("[REDACTED:bench-mock_api_key]_api_key store, [REDACTED:GITHUB_TOKEN]");
+    expect(maskSecrets(once, named)).toBe(once);
+    expect(containsSecret(once, named)).toBe(false);
+    // Only a marker of its own: the value inside anything that merely looks like one is masked.
+    expect(maskSecrets("[REDACTED:bench-mock]", named)).toBe("[REDACTED:[REDACTED:bench-mock_api_key]]");
   });
 
   test("but not a fixed prefix: seven characters are what every key of that kind starts with", () => {

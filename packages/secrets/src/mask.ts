@@ -80,6 +80,9 @@ export class SecretMasker {
       for (const form of new Set([value, Buffer.from(value).toString("base64"), encodeURIComponent(value)])) {
         this.needles.push({ form, head: whole ? form : form.slice(0, MIN_PARTIAL), label });
       }
+      // A marker stays as it is: text is masked more than once on its way, and a value that stands in its own secret's
+      // name was masked again inside the marker, which then read `[REDACTED:[REDACTED:…]_key]`.
+      this.needles.push({ form: label, head: label, label });
     }
   }
 
@@ -145,7 +148,7 @@ export class SecretMasker {
   }
 }
 
-/** One form of one value: the whole of it, the start that is enough to mask it, and what replaces it. */
+/** One form of one value, or its marker: the whole of it, the start that is enough to mask it, and what replaces it. */
 interface Needle {
   form: string;
   /** All of a short value; the first `MIN_PARTIAL` characters of a longer one. */
