@@ -53,6 +53,8 @@ export interface MorningSources {
   whose: (gatewayId: string, chatId: string) => string | undefined;
   /** What a connected app is called, by its connection: a call it makes by itself is asked by it, as the agent it names. */
   nameOfApp: (connection: string) => string | null;
+  /** The name people know an agent by. */
+  nameOf: (agentId: string) => string;
   now?: () => number;
 }
 
@@ -95,7 +97,8 @@ export function morningFacts(params: MorningSources): (person: Person, from: num
       .filter((request) => admin || askedOfThem(request))
       .map((request) => {
         const app = askedForApp(request, params.nameOfApp);
-        return app?.itself ? { agent: app.name, what: `${request.tool} as ${request.agentId}` } : { agent: request.agentId, what: request.tool };
+        const agent = params.nameOf(request.agentId);
+        return app?.itself ? { agent: app.name, what: `${request.tool} as ${agent}` } : { agent, what: request.tool };
       });
     const missionIsMine = (mission: Mission) => admin || mine.mission(mission);
     // A step of a job that waits for a person's yes is theirs as its failed run would be.
@@ -122,7 +125,7 @@ export function morningFacts(params: MorningSources): (person: Person, from: num
           .spenders(from, 50)
           .sort((a, b) => (priced ? b.usd - a.usd : b.tokens - a.tokens))
           .slice(0, 3)
-          .map((one) => ({ agent: one.agentId, model: one.model, usd: one.usd, tokens: one.tokens }))
+          .map((one) => ({ agent: params.nameOf(one.agentId), model: one.model, usd: one.usd, tokens: one.tokens }))
       : [];
     return {
       failed,

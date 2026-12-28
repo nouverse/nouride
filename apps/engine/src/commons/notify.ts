@@ -270,7 +270,7 @@ export interface ApprovalNoticeLike {
     /**
      * Who is asking.
      *
-     * Named in the prompt, and it has to be. The request is posted under the asking agent's own bot
+     * Named in the prompt (`NameOf`), and it has to be. The request is posted under the asking agent's own bot
      * where it has one — but in a one-to-one chat a peer usually has no bot in the room, so its
      * question arrives wearing the face of the agent the person was talking to. Two questions in a
      * row from two different agents then look like one agent asking twice.
@@ -321,6 +321,10 @@ export interface ApprovalNoticeLike {
   elsewhere?: boolean;
 }
 
+/** The name people know an agent by, for its id. */
+type NameOf = (agentId: string) => string;
+const byItsId: NameOf = (agentId) => agentId;
+
 /** How long a call's arguments can get, as JSON, before they stop being readable in a chat bubble. */
 const MAX_ARGUMENT_CHARS = 300;
 /** The previews a question in a chat shows instead of the arguments: a change to a file. */
@@ -351,12 +355,13 @@ function itselfLines(notice: ApprovalNoticeLike): string[] {
 }
 
 /** Any other: which tool of whose waits, what it would run or change, and why it is asked. */
-function toolLines(notice: ApprovalNoticeLike): string[] {
+function toolLines(notice: ApprovalNoticeLike, nameOf: NameOf): string[] {
   const { request } = notice;
+  const agent = `**${escapeMarkdown(nameOf(request.agentId))}**`;
   // An app's own call: the app waits, and the agent is whom it would run as.
   const itself = notice.app?.itself ? escapeMarkdown(notice.app.name) : null;
-  const from = itself ? ` as **${request.agentId}**` : notice.mission ? `, from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)})` : notice.app ? `, for ${escapeMarkdown(notice.app.name)}, a connected app` : "";
-  const who = itself ? `**${itself}**, a connected app,` : `**${request.agentId}**`;
+  const from = itself ? ` as ${agent}` : notice.mission ? `, from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)})` : notice.app ? `, for ${escapeMarkdown(notice.app.name)}, a connected app` : "";
+  const who = itself ? `**${itself}**, a connected app,` : agent;
   const lines = [
     notice.elsewhere
       ? `⏸ ${who} is waiting on an admin before running **${request.tool}**${from}. It was asked in another chat, where only an admin can answer it; you are one.`
@@ -397,9 +402,9 @@ function toolLines(notice: ApprovalNoticeLike): string[] {
  * anyone can meaningfully approve, so an over-long one is marked as clipped and the id is there to
  * inspect it properly with `nouride approvals`.
  */
-export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: boolean } = {}): string {
+export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: boolean; nameOf?: NameOf | undefined } = {}): string {
   const { request } = notice;
-  const lines = saysItself(request) ? itselfLines(notice) : toolLines(notice);
+  const lines = saysItself(request) ? itselfLines(notice) : toolLines(notice, shown.nameOf ?? byItsId);
   if (notice.adminOnly && !notice.elsewhere) lines.push("Only an admin can answer this one.");
 
   // The bare form first, because it is the one a person can actually type on a phone.
@@ -460,6 +465,7 @@ export function approvalSettledLine(
   who?: string,
   /** Its *always* allowed it for a job's runs (0.8.0), not for the agent. */
   forJob = false,
+  nameOf: NameOf = byItsId,
 ): string {
   const by = who ? ` by ${who}` : "";
   if (saysItself(request) && request.reason) {
@@ -468,8 +474,9 @@ export function approvalSettledLine(
     return `${how}\n${escapeMarkdown(/^(?:"[^"]*"|[^"])*?[.!?](?=\s+\p{Lu}|$)/su.exec(request.reason)?.[0] ?? request.reason)}`;
   }
   const app = request.app?.itself ? escapeMarkdown(request.app.name) : null;
-  const agent = `**${app ?? request.agentId}**`;
-  const tool = `**${request.tool}**${app ? ` as **${request.agentId}**` : ""}`;
+  const named = escapeMarkdown(nameOf(request.agentId));
+  const agent = `**${app ?? named}**`;
+  const tool = `**${request.tool}**${app ? ` as **${named}**` : ""}`;
   const head =
     request.status === "approved"
       ? request.decision === "allow-always" && request.grantable

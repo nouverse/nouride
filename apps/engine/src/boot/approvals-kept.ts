@@ -10,6 +10,7 @@
  * again and waits on the question already in front of the person, instead of asking a second time.
  */
 
+import { escapeMarkdown } from "@nouride/gateways";
 import { createLogger, type ApprovalRequest } from "@nouride/shared";
 import type { Notifier } from "@/commons/notify.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
@@ -17,11 +18,11 @@ import { describeApprovalParams } from "@/modules/pipeline/messages.ts";
 
 const log = createLogger("daemon");
 
-/** What a chat is told about a question the restart could not keep. */
-export function lapsedNotice(request: Pick<ApprovalRequest, "agentId" | "tool" | "params">): string {
+/** What a chat is told about a question the restart could not keep. `agent`: what people know the one that asked by. */
+export function lapsedNotice(request: Pick<ApprovalRequest, "tool" | "params">, agent: string): string {
   const what = describeApprovalParams(request);
   return (
-    `⚠️ ${request.agentId} was waiting on your answer about \`${request.tool}\`${what ? ` (${what})` : ""} when the daemon ` +
+    `⚠️ ${escapeMarkdown(agent)} was waiting on your answer about \`${request.tool}\`${what ? ` (${what})` : ""} when the daemon ` +
     "restarted. It had waited too long to be kept, so it expired and nothing ran. Ask again if you still want it."
   );
 }
@@ -34,6 +35,8 @@ export function askKeptApprovals(input: {
   chatEvents?: Pick<ChatEventsPort, "record">;
   /** The connection an agent's question goes out on in a chat (`questionOn`) — where its prompt went, and where this goes. */
   voice: (agentId: string, gatewayId: string, chatId?: string, askedBy?: string) => string;
+  /** The name people know an agent by. */
+  nameOf: (agentId: string) => string;
 }): void {
   const asked = input.approvals.showKept();
   if (asked > 0) log.info("asked the approvals kept across the restart again", { count: asked });
@@ -43,13 +46,13 @@ export function askKeptApprovals(input: {
       chatId: request.chatId,
       audience: "ui",
       kind: "note",
-      text: `The approval for ${request.tool} that ${request.agentId} asked before the restart is still open, and was asked again.`,
+      text: `The approval for ${request.tool} that ${input.nameOf(request.agentId)} asked before the restart is still open, and was asked again.`,
       agentId: request.agentId,
       details: { approval: request.id, kept: true },
     });
   }
   for (const request of input.lapsed) {
-    const text = lapsedNotice(request);
+    const text = lapsedNotice(request, input.nameOf(request.agentId));
     input.chatEvents?.record({ gatewayId: request.gateway, chatId: request.chatId, audience: "ui", kind: "note", text, agentId: request.agentId, details: { approval: request.id, kept: false } });
     void input.notifier
       .toChat({ gatewayId: input.voice(request.agentId, request.gateway, request.chatId, request.askedBy), chatId: request.chatId }, text)

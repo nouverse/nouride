@@ -55,6 +55,8 @@ export interface ApprovalPromptsDeps {
    * that asked it for the work, whose chat that is (`boot/heard-on.ts`).
    */
   voice: (agentId: string, gatewayId: string, chatId?: string, askedBy?: string) => string;
+  /** The name people know an agent by. Absent: its id. */
+  nameOf?: (agentId: string) => string;
   /** An admin by People: in a room, who besides the person who asked may answer. */
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
   /**
@@ -112,7 +114,7 @@ export class ApprovalPrompts {
    * anybody has said yes to it, and under a sign-in's question it stood as big as the question.
    */
   private ask(target: { gatewayId: string; chatId: string }, notice: ApprovalNoticeLike, buttons: MessageButton[]) {
-    return this.deps.notifier.ask(target, (carried) => approvalPrompt(notice, { buttons: carried }), buttons, { preview: false });
+    return this.deps.notifier.ask(target, (carried) => approvalPrompt(notice, { buttons: carried, nameOf: this.deps.nameOf }), buttons, { preview: false });
   }
 
   /** A press is this one's when its data is an approval's (`approval:…`) — `gateways/presses.ts` routes it here. */
@@ -192,7 +194,7 @@ export class ApprovalPrompts {
     if (!posted?.asked || count === undefined || count === (posted.asked.notice.queuedBehind ?? 0)) return;
     const asked = { ...posted.asked, notice: { ...posted.asked.notice, queuedBehind: count } };
     posted.asked = asked;
-    this.rewrite(id, () => this.deps.notifier.settle(posted, posted.messageId, approvalPrompt(asked.notice, { buttons: true }), asked.buttons));
+    this.rewrite(id, () => this.deps.notifier.settle(posted, posted.messageId, approvalPrompt(asked.notice, { buttons: true, nameOf: this.deps.nameOf }), asked.buttons));
   }
 
   /** One prompt's rewrites, one after another. */
@@ -213,7 +215,7 @@ export class ApprovalPrompts {
     const copies = this.copies.get(request.id) ?? [];
     this.copies.delete(request.id);
     const app = this.deps.appOf?.(request);
-    const line = approvalSettledLine(app ? { ...request, app } : request, this.names.get(request.id), this.forJob.get(request.id) === true);
+    const line = approvalSettledLine(app ? { ...request, app } : request, this.names.get(request.id), this.forJob.get(request.id) === true, this.deps.nameOf);
     for (const one of [...(posted ? [posted] : []), ...copies]) void this.rewrite(request.id, () => this.deps.notifier.settle(one, one.messageId, line));
   }
 
@@ -285,7 +287,7 @@ export class ApprovalPrompts {
     log.info("approval answered by a button", { approval: request.id, decision: asked.decision, actor: press.senderId });
     const forJob = this.forJob.get(request.id) === true;
     const notice = asked.similar ? "Approved, and commands like it for this mission, until it ends." : answered(now, asked.decision, forJob);
-    return { notice, settled: approvalSettledLine(now, name, forJob) };
+    return { notice, settled: approvalSettledLine(now, name, forJob, this.deps.nameOf) };
   }
 
   /** The chat a request is put in front of a person in: its own, unless it was asked where nobody reads. And the connection its prompt goes out on, and so a press on it comes from. */
@@ -300,7 +302,7 @@ export class ApprovalPrompts {
     this.letGo(request.id, press.messageId);
     const who = this.names.get(request.id);
     const how = request.status === "approved" ? "approved" : request.status === "denied" ? "denied" : request.resolvedBy === "timeout" ? "it expired" : "it is no longer waiting";
-    return { notice: `Already settled: ${how}${who && request.status !== "expired" ? ` by ${who}` : ""}.`, settled: approvalSettledLine(request, who) };
+    return { notice: `Already settled: ${how}${who && request.status !== "expired" ? ` by ${who}` : ""}.`, settled: approvalSettledLine(request, who, false, this.deps.nameOf) };
   }
 
   /** This prompt is the one pressed, and the answer to the press rewrites it: nothing else should. */

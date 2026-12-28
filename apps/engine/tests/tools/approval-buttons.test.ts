@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 /** One process's gate and prompts over the test's database, posting through `gateway`, as `index.ts` wires them. */
-function process(gateway: FakeGateway, o: { timeoutMs?: number; admins?: string[] } = {}) {
+function process(gateway: FakeGateway, o: { timeoutMs?: number; admins?: string[]; nameOf?: (agentId: string) => string } = {}) {
   const gateways = new Map([[gateway.id, gateway]]);
   let gate!: SqliteApprovalGate;
   const prompts = new ApprovalPrompts({
@@ -47,6 +47,7 @@ function process(gateway: FakeGateway, o: { timeoutMs?: number; admins?: string[
     approvals: () => gate,
     voice: (_agentId, gatewayId) => gatewayId,
     isAdmin: (who) => (o.admins ?? []).includes(who.senderId),
+    ...(o.nameOf ? { nameOf: o.nameOf } : {}),
   });
   gate = new SqliteApprovalGate({
     db,
@@ -266,6 +267,39 @@ describe("the journal", () => {
     const { gate } = process(gateway);
     void gate.request(ask());
     await eventually(() => said.some((line) => line.message.startsWith("approval prompt not delivered")), 2_000, "the not-delivered line");
+  });
+});
+
+describe("the agent", () => {
+  test("is called what people know it by, when it asks, when the line behind grows, and once it is answered", async () => {
+    const gateway = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
+    const { gate, prompts } = process(gateway, { nameOf: (agentId) => (agentId === "nouva" ? "Nouva _Prime_" : "another") });
+    const named = "**Nouva \\_Prime\\_**";
+    const asks = `⏸ ${named} is waiting on you before running **exec**.`;
+
+    const first = await asked(gateway, gate);
+    expect(first.prompt.text).toStartWith(asks);
+    prompts.behind(first.id, 1);
+    await eventually(() => gateway.settled.length === 1, 2_000, "the prompt said again");
+    expect(gateway.settled[0]!.text).toStartWith(asks);
+    expect(gateway.settled[0]!.text).toContain("One more question is waiting");
+    await press(gateway, first.messageId, `approval:once:${first.id}`, "alice");
+    expect(gateway.settled.at(-1)!.text).toStartWith(`✅ Approved by Alice: ${named} may run **exec**`);
+    expect((await press(gateway, first.messageId, `approval:deny:${first.id}`, "alice")).settled).toStartWith(`✅ Approved by Alice: ${named} may run **exec**`);
+
+    const second = await asked(gateway, gate);
+    const before = gateway.settled.length;
+    gate.resolve(second.id, "deny", { id: "cli", name: "the operator" });
+    await eventually(() => gateway.settled.length > before, 2_000, "the prompt settled");
+    expect(gateway.settled.at(-1)!.text).toStartWith(`🚫 Denied by the operator: ${named} will not run **exec**`);
+  });
+
+  test("is that beside an app whose own call it is too", () => {
+    const request = { id: "apr_1", agentId: "nouva", tool: "exec", params: { command: "ls" } };
+    const app = { name: "Zed", itself: true as const };
+    const nameOf = () => "Nouva";
+    expect(approvalPrompt({ request, grantable: true, reason: "", app }, { nameOf })).toStartWith("⏸ **Zed**, a connected app, is waiting on you before running **exec** as **Nouva**.");
+    expect(approvalSettledLine({ ...request, grantable: true, reason: "", status: "approved", decision: "allow-once", app }, "Mira", false, nameOf)).toStartWith("✅ Approved by Mira: **Zed** may run **exec** as **Nouva**");
   });
 });
 

@@ -5,6 +5,7 @@
  * answering settled, and the reply has to say which of the three ways that happened.
  */
 
+import { escapeMarkdown } from "@nouride/gateways";
 import { type ApprovalDecision, type ApprovalRequest } from "@nouride/shared";
 import { adminOnly, adminOnlyChanges, adminOnlyNotice, mayAnswer as answerable } from "@/modules/tools/approval-answerers.ts";
 import type { Answerer } from "@/modules/tools/approval.ts";
@@ -267,7 +268,7 @@ export async function answerApproval(
         `${pending.length} requests are waiting. Name one:`,
         // The agent, because two of these can be the same tool asked for by different agents working
         // at the same time, and then the tool name alone identifies nothing.
-        ...pending.map((request) => `- \`${request.id}\` ${request.agentId}: ${request.tool}`),
+        ...pending.map((request) => `- \`${request.id}\` ${escapeMarkdown(`${ctx.deps.registry.get(request.agentId)?.config.displayName || request.agentId}: ${request.tool}`)}`),
       ].join("\n"),
     };
   }

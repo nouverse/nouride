@@ -229,6 +229,7 @@ export function buildTurnParts(
     notifier,
     approvals: () => approvals,
     voice: (...asked) => questionOn(input.pipeline(), ...asked),
+    nameOf: (agentId) => registry.get(agentId)?.config.displayName || agentId,
     isAdmin: (who) => input.pipeline().isAdmin(who),
     askedIn,
     // The app it is asked for, said with the question: its person reads it in a chat where they asked for nothing.

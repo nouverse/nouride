@@ -170,7 +170,7 @@ describe("the demo on its page", () => {
     const at = await page();
     expect(at.shown()).toEqual(["Approve", "Always", "Deny", "late"]);
     at.press("Always");
-    expect(at.chat().slice(1)).toEqual(["✅ Approved for good by Mira: nouva may run exec, and is not asked again for itnpm test", at.words.tasks.tests.ran]);
+    expect(at.chat().slice(1)).toEqual(["✅ Approved for good by Mira: Nouva may run exec, and is not asked again for itnpm test", at.words.tasks.tests.ran]);
     expect([at.shown(), at.focused(), at.cheers()]).toEqual([["again"], "again", 1]);
     at.press("again");
     // No question this time: the answer comes at once.

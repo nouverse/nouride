@@ -8,6 +8,7 @@
  * down comes within the hour after its time, or not that day.
  */
 
+import { escapeMarkdown } from "@nouride/gateways";
 import { clip, contained, createLogger, cutAtWord, oneLine, type Person } from "@nouride/shared";
 import { localTime } from "@/commons/clock.ts";
 import { formatTokens } from "@/modules/hooks/format.ts";
@@ -58,7 +59,7 @@ export function morningText(facts: MorningFacts): string | null {
   if (facts.failed.length + facts.approvals.length + facts.needsYou.length + facts.ended.length === 0) return null;
   // What a person can act on comes first; what is only news after it.
   const needs = [
-    ...facts.approvals.map((one) => `${one.agent} asks to run ${one.what}`),
+    ...facts.approvals.map((one) => escapeMarkdown(`${one.agent} asks to run ${one.what}`)),
     ...facts.needsYou.map((one) => `${titled(one.goal)} (${clip(oneLine(one.what), 80)})`),
   ];
   const sections = ["☀ **Since yesterday morning**"];
@@ -69,7 +70,7 @@ export function morningText(facts: MorningFacts): string | null {
   if (facts.spent) {
     const priced = facts.spent.usd !== null;
     const amount = (usd: number, tokens: number) => (priced ? `$${usd.toFixed(2)}` : `${formatTokens(tokens)} tokens`);
-    const top = facts.spent.top.map((one) => `${one.agent} on ${one.model}: ${amount(one.usd, one.tokens)}`);
+    const top = facts.spent.top.map((one) => `${escapeMarkdown(one.agent)} on ${one.model}: ${amount(one.usd, one.tokens)}`);
     const total = `**Spent in the last day · ${amount(facts.spent.usd ?? 0, facts.spent.tokens)}**`;
     sections.push([total, ...top.map((item) => `• ${item}`)].join("\n"));
   }

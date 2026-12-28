@@ -20,7 +20,7 @@ import { openDemo } from './frame.mjs';
 import { message, mine, plain, rich } from './markup.mjs';
 
 /** Who asks, and who answers: the names the manual's own examples have. */
-export const [AGENT, PERSON, REQUEST] = ['nouva', 'Mira', 'apr_1a2b3c'];
+export const [AGENT, PERSON, REQUEST] = ['Nouva', 'Mira', 'apr_1a2b3c'];
 
 /** @type {Readonly<Record<Task, Asked>>} */
 export const TASKS = {

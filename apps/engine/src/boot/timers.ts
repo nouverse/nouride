@@ -148,6 +148,7 @@ export function startUpkeep(
     missions: input.missions,
     approvals: () => approvals,
     nameOfApp: (connection) => stores.mcpTokens.nameOf(connection),
+    nameOf: (agentId) => input.registry.get(agentId)?.config.displayName || agentId,
     usage,
     whose: (gatewayId, chatId) => whoseOneToOne(stores, gatewayId, chatId),
     pipeline: input.pipeline,

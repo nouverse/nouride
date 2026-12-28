@@ -48,6 +48,7 @@ function ctx(
       registry: {
         enabled: () =>
           [...new Set(["nouva", ...pending.map((r) => r.agentId)])].map((id) => ({ config: { id } })),
+        get: (id: string) => ({ config: { id, displayName: id === "nexa" ? "Nexa _Two_" : "" } }),
       },
       approvals: {
         available: true,
@@ -147,8 +148,9 @@ describe("when it cannot be sure, it asks", () => {
     );
     const result = await answerApproval(hookCtx, "allow-once");
 
-    expect(result.reply).toContain("nix: exec");
-    expect(result.reply).toContain("nexa: exec");
+    expect(result.reply).toContain("`apr_1` nix: exec");
+    // By the name people know it by, where it has one.
+    expect(result.reply).toContain("`apr_2` Nexa \\_Two\\_: exec");
   });
 });
 

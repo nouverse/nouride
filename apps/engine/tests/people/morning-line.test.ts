@@ -190,6 +190,7 @@ describe("whose news it is", () => {
       usage: { since: () => ({ usd: 2.5, inputTokens: 100, outputTokens: 50, unpricedRequests: 0 }) as never, spenders: () => [{ agentId: "nouva", model: "big-1", usd: 2.5, tokens: 150 }] },
       whose: (_gatewayId, chatId) => ({ "app-1": "web:usr_mira", "app-2": "web:usr_rio" })[chatId],
       nameOfApp: () => null,
+      nameOf: (agentId) => agentId,
     });
   }
 
@@ -233,6 +234,7 @@ describe("whose news it is", () => {
       usage: { since: () => ({}) as never, spenders: () => [] },
       whose: (gatewayId, chatId) => opened[`${gatewayId} ${chatId}`],
       nameOfApp: () => null,
+      nameOf: (agentId) => agentId,
     })({ ...MIRA, ids: [...MIRA.ids!, "discord:214"] }, 0, false);
     expect(facts.approvals.map((one) => one.what)).toEqual(["discord", "dashboard", "mission", "automation"]);
     expect(facts.failed.map((one) => one.job).sort()).toEqual(["In her Discord chat", "Owned by her"]);
@@ -249,9 +251,11 @@ describe("whose news it is", () => {
       usage: { since: () => ({}) as never, spenders: () => [] },
       whose: () => "web:usr_mira",
       nameOfApp: (id) => (id === connection ? "Zed" : null),
+      nameOf: (id) => (id === "nox" ? "Nox _Two_" : "another"),
     })(MIRA, 0, false);
-    expect(facts.approvals).toEqual([{ agent: "Zed", what: "exec as nox" }, { agent: "nox", what: "exec" }]);
-    expect(morningText(facts)).toContain("• Zed asks to run exec as nox\n");
+    // The agent by the name people know it by, its marks said as they are.
+    expect(facts.approvals).toEqual([{ agent: "Zed", what: "exec as Nox _Two_" }, { agent: "Nox _Two_", what: "exec" }]);
+    expect(morningText(facts)).toContain("• Zed asks to run exec as Nox \\_Two\\_\n");
   });
 
   test("whose a one-to-one is: whoever opened it; a group is nobody's, whoever wrote there first", () => {
@@ -295,9 +299,11 @@ describe("whose news it is", () => {
       },
       whose: () => undefined,
       nameOfApp: () => null,
+      nameOf: (agentId) => `${agentId} _Two_`,
     })(MIRA, 0, true);
     expect(facts.spent?.usd).toBeNull();
-    expect(facts.spent?.top.map((one) => one.agent)).toEqual(["nouva", "nestor", "nix"]);
+    expect(facts.spent?.top.map((one) => one.agent)).toEqual(["nouva _Two_", "nestor _Two_", "nix _Two_"]);
+    expect(morningText({ ...facts, ended: [{ goal: "Done.", status: "done" }] })).toContain("• nouva \\_Two\\_ on flash");
   });
 });
 
