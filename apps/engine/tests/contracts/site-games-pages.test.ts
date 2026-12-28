@@ -91,6 +91,20 @@ describe("the games' pages", () => {
   });
 });
 
+describe("the game a page plays", () => {
+  test("the landing page has Approve or Deny, a page that is not there has Special Delivery, and a game's own page its own", () => {
+    const played = (page: string) => [...read(page).matchAll(/<Stage game=(\S+)/g)].map(([, game]) => game);
+    expect(played("src/components/Landing.astro")).toEqual(['"approve-or-deny"']);
+    expect(played("src/components/Lost.astro")).toEqual(['"special-delivery"']);
+    expect(played("src/components/games/GamePage.astro")).toEqual(["{id}"]);
+    // Both languages of a page are one component, so neither can come to play another game.
+    for (const locale of ["en", "id"]) {
+      expect(read(`src/pages/${locale}/index.astro`)).toContain(`<Landing locale="${locale}" t={copy} />`);
+      expect(read(locale === "en" ? "src/pages/404.astro" : `src/pages/${locale}/404.astro`)).toContain(`<Lost locale="${locale}" />`);
+    }
+  });
+});
+
 describe("the games on the landing page", () => {
   test("every one of them is there, as on their own list, under a heading of the chapter in the reader's language", async () => {
     const landing = read("src/components/Landing.astro");
