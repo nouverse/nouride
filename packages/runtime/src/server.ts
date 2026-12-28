@@ -40,6 +40,9 @@ export interface HttpServer {
   stop(closeActiveConnections?: boolean): Promise<void>;
 }
 
+/** How long a request may be, in bytes. One that says it is longer is turned away before anything here sees it. */
+export const LONGEST_REQUEST = 128 * 1024 * 1024;
+
 export function serveHttp(opts: HttpServerOptions): HttpServer {
   let server: ReturnType<typeof Bun.serve>;
   try {
@@ -47,6 +50,7 @@ export function serveHttp(opts: HttpServerOptions): HttpServer {
       port: opts.port,
       hostname: opts.hostname,
       idleTimeout: opts.idleTimeoutSeconds ?? 60,
+      maxRequestBodySize: LONGEST_REQUEST,
       // `requestIP` is the socket, not a header, and it is null for a closed connection or a unix
       // socket — reported as null rather than guessed, so a caller can tell "no address" from one.
       fetch: (req, srv) => opts.fetch(req, { address: srv.requestIP(req)?.address ?? null, keepOpen: (seconds) => srv.timeout(req, seconds) }),

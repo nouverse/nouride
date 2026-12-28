@@ -38,7 +38,7 @@ import type { OpenStreams } from "../control/streams.ts";
 import { Allowance, costOf, LONGEST_WORDS, Reading, wordsIn } from "./allowance.ts";
 import { type Client, Clients, newSession, underWay } from "./clients.ts";
 import { heardWhileItRuns, listening, listsNow, progressTokenOf } from "./listening.ts";
-import { answered, type Came, fail, longestRequest, type Message, ok, readRequest, type Reply, unspoken } from "./rpc.ts";
+import { answered, type Came, fail, longestRequest, type Message, ok, type Reply, unspoken } from "./rpc.ts";
 import { challenge } from "./sign-in.ts";
 import { readsStreams } from "./stream.ts";
 
@@ -168,9 +168,11 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
   const now = deps.now ?? Date.now;
   const clients = new Clients();
   const allowance = new Allowance(now);
-  const reading = new Reading();
-  /** One line of the log a minute says that an app sends too much, however much it sends. */
+  /** One line of the log a minute says that an app sends too much, however much it sends, and one that it found no room. */
   const noted = rateLimiter([{ by: "token", limit: 1, window: "1m" }], { now });
+  const reading = new Reading(now, ({ id, label }, most) => {
+    if (noted.check({ token: `${id} at once` }).ok) log.warn("a connected app's request found no room: too much is coming at once", { token_id: id, label, most_of_it: most.label });
+  });
   const untilStopped: From["untilStopped"] = (end) => deps.streams?.add(end) ?? (() => {});
   app.all("/mcp", async (c) => {
     if (!deps.config.mcpServer.enabled) return c.json({ error: "not_found", path: "/mcp" }, 404);
@@ -189,8 +191,8 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
     /** The connection as it stands when it is asked, which may be long after this request came. */
     const stillHeld = () => (deps.config.mcpServer.enabled ? deps.tokens.opens(bearer, now()) : null);
     const pays = allowance.begun(token.id);
-    const tooMuch = (owed: number): Response | null => {
-      const seconds = pays(owed);
+    const tooMuch = (owed: number, inAll?: number): Response | null => {
+      const seconds = pays(owed, inAll);
       if (seconds === null) return null;
       if (noted.check({ token: token.id }).ok) log.warn("a connected app sends more than a minute takes", { token_id: token.id, label: token.label });
       return c.json(fail(null, -32000, `This app sent too much in a minute. Try again in ${seconds} ${plural(seconds, "second")}.`), 429, { "retry-after": String(seconds) });
@@ -213,13 +215,8 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
       return listening(client, token, { clients, surface: deps.surface, gone: signal, stillHeld, untilStopped, everyMs: deps.everyMs?.stream });
     }
 
-    const longest = longestRequest(deps.config.attachments.maxSizeMb);
-    const { room, done } = reading.begun(token.id, longest);
     let came: Came = { bytes: 0, parts: 0 };
-    const asked = await readRequest(c, longest, (so) => {
-      came = so;
-      return tooMuch(costOf(came)) ?? (room(came.bytes) ? null : c.json(fail(null, -32000, "Nouride is reading as much as it can at once. Try again in a few seconds."), 429, { "retry-after": "5" }));
-    }).finally(done);
+    const asked = await reading.request(c, token, longestRequest(deps.config.attachments.maxSizeMb, "Send this in parts, or a file by its address (`url`)."), (so, says) => tooMuch(costOf((came = so)), costOf({ ...so, bytes: Math.max(so.bytes, says) })));
     if (asked instanceof Response) return asked;
     const words = wordsIn(asked);
     if (words > LONGEST_WORDS) return c.json(fail(null, -32600, `Beside its files, a request holds ${LONGEST_WORDS} characters at most. Send this in parts.`), 413);

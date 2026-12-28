@@ -4,12 +4,13 @@
  * It is taken as the request comes, before that much of it is looked at: one that is refused in the end was read too.
  */
 
+import type { Context } from "hono";
 import { rateLimiter, type RateLimiter } from "@nouride/rate-limit";
-import type { Asked, Came, Message } from "./rpc.ts";
+import { type Asked, type Came, fail, type Longest, type Message, readRequest } from "./rpc.ts";
 
 /** Characters in one request, beside its files. What a tool takes ends well before. */
 export const LONGEST_WORDS = 500_000;
-/** Messages of one connection: a program at work sends a few in a second. */
+/** Messages of one connection: a program at work sends a few in a second. The most one request can cost is half of them. */
 const PER_MINUTE = 600;
 /** What takes the daemon about as long as one more message does: to read, and where they are words, to look through. */
 const BYTES_OF_ONE = 1_000_000;
@@ -17,6 +18,8 @@ const PARTS_OF_ONE = 2_000;
 const WORDS_OF_ONE = 10_000;
 /** Up to this long, a request is a call like any other and has room beside the ones that bring files. */
 const SMALL = 1_000_000;
+/** A request that has come for less than this long is taken to come as fast as any. */
+const JUST_BEGUN_MS = 1_000;
 
 /** A file as it came, without what is in it. */
 const wrapping = (file: unknown): unknown => (file && typeof file === "object" ? { ...file, data: undefined, text: undefined } : file);
@@ -34,36 +37,78 @@ export const wordsIn = ({ messages, length }: Asked): number => (length > LONGES
 export const costOf = ({ bytes, parts }: Came, messages = 1, words = 0): number =>
   messages + Math.floor(bytes / BYTES_OF_ONE) + Math.floor(parts / PARTS_OF_ONE) + Math.floor(words / WORDS_OF_ONE);
 
+/** Whose requests are counted together. */
+interface Sender {
+  id: string;
+  label: string;
+}
+
+/** A request that is still coming. */
+interface Coming {
+  from: Sender;
+  /** How long it is: by its own word, or as much as has come of one that says nothing. */
+  says: number;
+  came: number;
+  since: number;
+  ends: AbortController;
+}
+
+const sum = (requests: readonly Coming[], what: "says" | "came"): number => requests.reduce((all, one) => all + one[what], 0);
+
 /**
- * What is being read now, of each connection and of all. A request is in memory until it is there whole, and one that is
- * never finished for as long as its sender likes: enough of them would leave the daemon none.
+ * What is being read now. A request is in memory until it is there whole, and one that is never finished for as long as
+ * its sender likes: enough of them would leave the daemon none.
+ *
+ * A connection has as much of that as one request may hold, by what its requests say they are: it waits for its own. All
+ * of them have twice as much, by what has come. Where that is full the request that comes the slowest is let go of, and
+ * never the others for one that only began: nobody keeps them out with requests that are not finished. Those of up to a
+ * million bytes are counted by themselves, so a call like any other waits for no file.
  */
 export class Reading {
-  private readonly of = new Map<string, number>();
-  private all = 0;
+  private readonly coming = new Set<Coming>();
 
-  /**
-   * One request of a connection's. `room` is asked with its length so far: false where that is more than is read at once.
-   * A connection has as much as one request may hold (`longest`) and all of them twice that, and small ones double.
-   */
-  begun(connection: string, longest: number): { room: (bytes: number) => boolean; done: () => void } {
-    let held = 0;
-    const hold = (bytes: number): number => {
-      const its = (this.of.get(connection) ?? 0) + bytes - held;
-      this.all += bytes - held;
-      held = bytes;
-      if (its > 0) this.of.set(connection, its);
-      else this.of.delete(connection);
-      return its;
-    };
-    return {
-      room: (bytes) => {
-        const most = bytes > SMALL ? longest : longest * 2;
-        // Never less than was asked for before: a request says how long it is before any of it comes.
-        return hold(Math.max(held, bytes)) <= most && this.all <= most * 2;
-      },
-      done: () => void hold(0),
-    };
+  /** `full`: whose request found no room or was let go of, and who holds the most of it. */
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly full: (whose: Sender, most: Sender) => void = () => {},
+  ) {}
+
+  /** One request read where there is room for it, or the answer that says why it was not. `takesOn` as `readRequest` has it. */
+  async request(c: Context, from: Sender, longest: Longest, takesOn: (came: Came, says: number) => Response | null = () => null): Promise<Asked | Response> {
+    const one: Coming = { from, says: 0, came: 0, since: this.now(), ends: new AbortController() };
+    const { signal } = one.ends;
+    const busy = () => c.json(fail(null, -32000, "Nouride is reading as much as it can at once. Try again in a few seconds."), 429, { "retry-after": "5" });
+    this.coming.add(one);
+    const asked = await readRequest(c, longest, (came, says) => (this.room(one, came.bytes, says, longest.bytes) ? takesOn(came, says) : busy()), signal).finally(() => this.coming.delete(one));
+    // One that was let go of while it waited for more is told why, as one is that found no room.
+    return asked instanceof Response && signal.aborted ? busy() : asked;
+  }
+
+  private room(one: Coming, came: number, says: number, longest: number): boolean {
+    [one.came, one.says] = [came, Math.max(one.says, says, came)];
+    let alike = [...this.coming].filter((other) => other.says > SMALL === one.says > SMALL);
+    if (sum(alike.filter(({ from }) => from.id === one.from.id), "says") > longest) return this.turnsAway(one, alike);
+    while (sum(alike, "came") > longest * 2) {
+      const slowest = alike.reduce((slow, other) => (this.pace(other) < this.pace(slow) ? other : slow), one);
+      this.turnsAway(slowest, alike);
+      if (slowest === one) return false;
+      this.coming.delete(slowest);
+      slowest.ends.abort();
+      alike = alike.filter((other) => other !== slowest);
+    }
+    return true;
+  }
+
+  /** How fast it has come so far. */
+  private pace({ came, since }: Coming): number {
+    const ms = this.now() - since;
+    return ms < JUST_BEGUN_MS ? Infinity : came / ms;
+  }
+
+  private turnsAway(one: Coming, among: readonly Coming[]): false {
+    const held = (id: string) => sum(among.filter(({ from }) => from.id === id), "came");
+    this.full(one.from, among.reduce((most, { from }) => (held(from.id) > held(most.id) ? from : most), one.from));
+    return false;
   }
 }
 
@@ -76,23 +121,18 @@ export class Allowance {
 
   /**
    * One request's part of a connection's minute. Asked with all it owes so far, it takes what of that was not taken yet:
-   * null where there was room for it, or in how many seconds there is.
+   * null where there was room for it, or in how many seconds there is. `inAll`: what it will owe by its own word. There
+   * has to be room for that too, and nothing is taken for what did not come yet.
    */
-  begun(connection: string): (owed: number) => number | null {
-    let paid = 0;
-    return (owed) => {
-      const seconds = owed > paid ? this.spend(connection, owed - paid) : null;
-      if (seconds === null) paid = Math.max(paid, owed);
-      return seconds;
-    };
-  }
-
-  private spend(connection: string, count: number): number | null {
+  begun(connection: string): (owed: number, inAll?: number) => number | null {
     const token = { token: connection };
-    const over = count - this.minute.remaining(token);
-    // Whole or not at all: one that tries again each second would otherwise use up what it waits for.
-    if (over > 0) return Math.ceil(over / (PER_MINUTE / 60));
-    for (let spent = 0; spent < count; spent++) this.minute.check(token);
-    return null;
+    let paid = 0;
+    return (owed, inAll = owed) => {
+      const over = Math.max(owed, inAll) - paid - this.minute.remaining(token);
+      // Whole or not at all: one that tries again each second would otherwise use up what it waits for.
+      if (over > 0) return Math.ceil(over / (PER_MINUTE / 60));
+      for (; paid < owed; paid++) this.minute.check(token);
+      return null;
+    };
   }
 }

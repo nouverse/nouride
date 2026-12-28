@@ -11,6 +11,7 @@
 import type { Context } from "hono";
 import { formatBytes } from "@nouride/shared";
 import { MCP_PROTOCOL_VERSIONS } from "@nouride/mcp";
+import { LONGEST_REQUEST } from "@nouride/runtime";
 import type { Say } from "@/modules/mcp-server/tool-group.ts";
 import { bodyOf } from "../body.ts";
 
@@ -35,8 +36,17 @@ const MOST_LEVELS = 64;
 
 const INVALID = -32600;
 
-/** How long a request may be where one file may be so large: as long as that in base64, and room for the rest. */
-export const longestRequest = (maxFileMb: number): number => Math.ceil((maxFileMb * 4) / 3 + 1) * 1024 * 1024;
+/** How long one request may be, in bytes, and what its sender is told to do with a longer one. */
+export interface Longest {
+  bytes: number;
+  instead: string;
+}
+
+/** Where one file may be so large, a request is as long as that in base64 and room for the rest, or as long as any may be. */
+export const longestRequest = (maxFileMb: number, instead = "Send this in parts."): Longest => ({
+  bytes: Math.min(Math.ceil((maxFileMb * 4) / 3 + 1) * 1024 * 1024, LONGEST_REQUEST),
+  instead,
+});
 
 /** One POST, read: `batch` for a list of messages, which is answered with one, and how long it was. */
 export interface Asked {
@@ -90,27 +100,28 @@ function counting(): (piece: Uint8Array) => Came & { deepest: number } {
 }
 
 /**
- * What one POST asks, or the answer that says why it is not looked into. `longest`: how long one may be here, in bytes.
- * `takesOn` is asked with all that has come before more of it is read, and first with how long the request says it is.
+ * What one POST asks, or the answer that says why it is not looked into. `longest`: how long one may be here.
+ * `takesOn` is asked with all that has come before more of it is read, and first, when nothing has, with how long the
+ * request says it is. `ends`: it is let go of while more of it is waited for.
  */
-export async function readRequest(c: Context, longest: number, takesOn: (came: Came) => Response | null = () => null): Promise<Asked | Response> {
+export async function readRequest(c: Context, longest: Longest, takesOn: (came: Came, says: number) => Response | null = () => null, ends?: AbortSignal): Promise<Asked | Response> {
   const refused = unspoken(c);
   if (refused) return refused;
   const no = (status: 400 | 413, why: string, code = INVALID): Response => c.json(fail(null, code, why), status);
-  const tooLong = () => no(413, `A request holds ${formatBytes(longest)} at most, files in base64 included. Send this in parts.`);
+  const tooLong = () => no(413, `A request holds ${formatBytes(longest.bytes)} at most, files in base64 included. ${longest.instead}`);
 
   const says = Number(c.req.header("content-length") ?? 0);
-  if (says > longest) return tooLong();
+  if (says > longest.bytes) return tooLong();
   const count = counting();
   const over = (piece: Uint8Array): Response | null => {
     const came = count(piece);
     if (came.parts > MOST_PARTS) return no(413, `A request holds ${MOST_PARTS} values at most. Send this in parts.`);
     if (came.deepest > MOST_LEVELS) return no(400, `In a request, at most ${MOST_LEVELS} lists and objects stand in each other.`);
-    return takesOn(came);
+    return takesOn(came, 0);
   };
-  let stopped = takesOn({ bytes: says, parts: 0 }) as Response | null;
+  let stopped = takesOn({ bytes: 0, parts: 0 }, says) as Response | null;
   if (stopped !== null) return stopped;
-  const text = await bodyOf(c.req.raw, longest, (piece) => (stopped = over(piece)) === null);
+  const text = await bodyOf(c.req.raw, longest.bytes, (piece) => (stopped = over(piece)) === null, ends);
   if (stopped) return stopped;
   if (text === null) return tooLong();
   if (text === undefined) return no(400, "parse error", -32700);
