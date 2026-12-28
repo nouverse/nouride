@@ -9,6 +9,7 @@ import { createLogger, cutAtWord, MISSION_TITLE_MAX, oneLine, type Job } from "@
 import { deliveryTarget } from "@/modules/cron/addressing.ts";
 import type { Missions } from "./missions.ts";
 import type { MissionsPort } from "./missions.store.ts";
+import { stoppedBy } from "./notices.ts";
 import { isFinal } from "./types.ts";
 
 const log = createLogger("missions.job-runs");
@@ -83,5 +84,8 @@ export function jobMissionEnd(store: Pick<MissionsPort, "get">, id: string): Mis
   if (!mission) return null;
   if (!isFinal(mission.status)) return { working: true };
   if (mission.status === "done") return { said: mission.summary?.trim() || mission.report?.trim() || "the mission is done" };
-  return { failed: `the mission ${mission.status === "stopped" ? "was stopped" : "failed"}${mission.reason ? `: ${mission.reason}` : ""}` };
+  const why = mission.reason ?? "";
+  // "stopped by Sam" says it whole: it is not said again before it.
+  if (stoppedBy(mission, why)) return { failed: `the mission was ${why}` };
+  return { failed: `the mission ${mission.status === "stopped" ? "was stopped" : "failed"}${why ? `: ${why}` : ""}` };
 }

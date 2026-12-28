@@ -241,9 +241,9 @@ export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "
   return [`✓ ${called(mission)} done${how ? ` (${how})` : ""}.`, note, mission.summary?.trim() ?? "", branch ? `Branch: ${branch}` : "", leftLine(mission, left.files, left.goes), `Something still missing? /mission continue ${shortId(mission.id)} <what is missing>`].filter(Boolean).join(GAP);
 }
 
-/** Who stopped it (" by Sam"), of the reason that says so and nothing else (`person.ts` `stopMission`). */
+/** Who stopped or dropped it (" by Sam"), of the reason that says so and nothing else (`person.ts` `stopMission`). */
 export function stoppedBy(mission: Pick<Mission, "status">, why: string): string | undefined {
-  return mission.status === "stopped" ? /^stopped( by .+)$/.exec(why.trim())?.[1] : undefined;
+  return mission.status === "stopped" ? /^(?:stopped|dropped)( by .+)$/.exec(why.trim())?.[1] : undefined;
 }
 
 /**

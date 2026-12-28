@@ -15,8 +15,8 @@ import { asksLine, asksWhileWorking, openQuestion } from "@/commons/lib/mission-
 import { ago } from "@/commons/lib/format";
 import { dayOf, fullWhen } from "@/commons/lib/when";
 import { isHeldUp } from "@/commons/lib/mission-road";
-import { isDraft } from "@/commons/lib/mission-waits";
-import { isPaused, needsYouSaid, queuedSaid, triesAgain, waitsElsewhere } from "./mission";
+import { isDraft, stoppedOrDropped } from "@/commons/lib/mission-waits";
+import { capitalised, isPaused, needsYouSaid, queuedSaid, triesAgain, waitsElsewhere } from "./mission";
 
 export type Column = "backlog" | "working" | "needs" | "finished";
 export type Outcome = "done" | "failed" | "stopped";
@@ -64,7 +64,7 @@ export function outcomeOf(mission: Pick<MissionView, "status">): Outcome {
 export function badgeOf(mission: MissionView): string {
   const column = columnOf(mission);
   if (column === "backlog") return "Draft";
-  if (column === "finished") return { done: "Done", failed: "Failed", stopped: "Stopped" }[outcomeOf(mission)];
+  if (column === "finished") return { done: "Done", failed: "Failed", stopped: capitalised(stoppedOrDropped(mission)) }[outcomeOf(mission)];
   if (column === "working") {
     if (waitsElsewhere(mission)) return `Waiting for ${mission.person?.name ?? "an admin"}`;
     if (isHeldUp(mission)) return "Held up";
@@ -101,8 +101,8 @@ export function cardLine(mission: MissionView, now: number = Date.now()): { labe
   }
   const outcome = outcomeOf(mission);
   if (outcome === "failed") return mission.reason ? { label: "Why", text: mission.reason } : null;
-  // The daemon writes who stopped it as "stopped by <who>" (`missions/person.ts`).
-  if (outcome === "stopped") return mission.reason ? { label: "By", text: mission.reason.replace(/^stopped by\s+/i, "") } : null;
+  // The daemon writes who stopped it as "stopped by <who>", or dropped (`missions/person.ts`).
+  if (outcome === "stopped") return mission.reason ? { label: "By", text: mission.reason.replace(/^(stopped|dropped) by\s+/i, "") } : null;
   return null;
 }
 
@@ -150,7 +150,7 @@ export function timeLine(mission: MissionView, now: number = Date.now()): string
   if (column === "needs") return `${isPaused(mission) ? "paused" : openQuestion(mission) ? "asked" : "waiting since"} ${ago(mission.updatedAt, now)}`;
   if (column === "working" && isHeldUp(mission)) return `held up ${ago(mission.updatedAt, now)}`;
   if (column === "working") return mission.activeAt !== undefined ? `last step ${ago(mission.activeAt, now)}` : `started ${ago(mission.startedAt ?? mission.createdAt, now)}`;
-  return `${outcomeOf(mission) === "stopped" ? "stopped" : "ended"} ${ago(mission.endedAt ?? mission.updatedAt, now)}`;
+  return `${outcomeOf(mission) === "stopped" ? stoppedOrDropped(mission) : "ended"} ${ago(mission.endedAt ?? mission.updatedAt, now)}`;
 }
 
 /** The bar's fill: done green, failed its own red (never the primary orange, nor the theme's `error`), stopped grey, the rest primary. */

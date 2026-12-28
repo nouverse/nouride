@@ -60,6 +60,7 @@ describe("a card", () => {
     expect(cardLine(m({ status: "waiting", seen: "needs_you", waitKind: "input", answers: [{ question: "Keep it?\n\nIt is a week old.", at: 1 }] }))).toEqual({ label: "Asks", text: "Keep it?" });
     expect(cardLine(m({ status: "failed", seen: "ended", reason: "no key" }))).toEqual({ label: "Why", text: "no key" });
     expect(cardLine(m({ status: "stopped", seen: "ended", reason: "stopped by gading" }))).toEqual({ label: "By", text: "gading" });
+    expect(cardLine(m({ status: "stopped", seen: "ended", startedAt: null, reason: "dropped by gading" }))).toEqual({ label: "By", text: "gading" });
     expect(cardLine(m({ status: "done", seen: "done", report: "All tidy." }))).toBeNull();
   });
 
@@ -74,6 +75,7 @@ describe("a card", () => {
     expect(timeLine(DRAFT, NOW)).toBe("drafted 1 min ago");
     expect(timeLine(m({ activeAt: NOW - 120_000 }), NOW)).toBe("last step 2 min ago");
     expect(timeLine(m({ status: "stopped", seen: "ended", endedAt: NOW - 3 * 3_600_000 }), NOW)).toBe("stopped 3 h ago");
+    expect(timeLine(m({ status: "stopped", seen: "ended", startedAt: null, endedAt: NOW - 3 * 3_600_000 }), NOW)).toBe("dropped 3 h ago");
   });
 
   test("the bar: done green, failed its own red, stopped grey, the rest primary", () => {

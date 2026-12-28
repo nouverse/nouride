@@ -68,6 +68,8 @@ describe("what a person sees", () => {
     expect(seenTone(waiting("accept"))).toContain("text-warning");
     expect(seenAs({ ...MISSION, status: "failed", seen: "ended" })).toBe("Ended · failed");
     expect(seenAs({ ...MISSION, status: "stopped", seen: "ended" })).toBe("Ended · stopped");
+    // Nothing of it had run: it is dropped, as the button under it in a chat says.
+    expect(seenAs({ ...MISSION, status: "stopped", seen: "ended", startedAt: null })).toBe("Ended · dropped");
     expect(seenAs({ ...MISSION, status: "queued" })).toBe("Working · queued");
     expect(seenAs({ ...MISSION, status: "checking" })).toBe("Working · checking");
     expect(seenAs(MISSION)).toBe("Working");
@@ -165,6 +167,8 @@ describe("what a person can say to it now", () => {
     // On the board: with what needs the reader, under its own tag, with who and since when.
     expect(columnOf(paused)).toBe("needs");
     expect(badgeOf(paused)).toBe("Paused");
+    // One that was stopped, and one dropped before any of it had run.
+    expect([1, null].map((startedAt) => badgeOf({ ...paused, status: "stopped", waitKind: null, seen: "ended", startedAt }))).toEqual(["Stopped", "Dropped"]);
     expect(cardLine(paused)).toEqual({ label: "Paused", text: "by Gading. Its work so far is kept. Resume lets it go on." });
     expect(timeLine(paused, paused.updatedAt + 3 * 60_000)).toBe("paused 3 min ago");
     expect(whenLines(paused).map((line) => line.label)).toContain("Paused since");

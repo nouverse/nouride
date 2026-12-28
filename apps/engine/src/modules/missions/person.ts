@@ -88,7 +88,8 @@ export function stopMission(missions: Missions, deps: MissionsDeps, id: string, 
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
   if (isFinal(mission.status)) return { refused: `Mission ${named(mission)} has already ended (${mission.status}).`, why: "ended" };
   deps.stopTurn(mission);
-  missions.end(mission, "stopped", `stopped by ${knownAs(deps, by)}`, undefined, { on });
+  // One of which nothing had run is dropped, as its button in a chat says.
+  missions.end(mission, "stopped", `${mission.startedAt === null ? "dropped" : "stopped"} by ${knownAs(deps, by)}`, undefined, { on });
   return { mission: deps.store.get(mission.id) ?? mission };
 }
 

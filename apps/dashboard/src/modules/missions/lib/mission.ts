@@ -8,7 +8,7 @@
 import { missionName } from "@/commons/lib/mission-name";
 import { doneHow } from "@/commons/lib/mission-notices";
 import { isHeldUp } from "@/commons/lib/mission-road";
-import { isDraft } from "@/commons/lib/mission-waits";
+import { isDraft, stoppedOrDropped } from "@/commons/lib/mission-waits";
 import type { ChatTurn, MissionSeen, MissionView, MissionWaitKind } from "@nouride/wire";
 import { asksLine, asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { inTime } from "@/commons/lib/format";
@@ -116,7 +116,7 @@ export function seenAs(mission: Pick<MissionView, "seen" | "status" | "waitKind"
   // A check it wants replaced takes a yes, not an answer: said as any other yes it waits for.
   const yes = openQuestion(mission)?.check !== undefined;
   if (mission.seen === "needs_you") return mission.waitKind ? `${SEEN_LABEL.needs_you} · ${yes ? "a yes" : NEEDS[mission.waitKind]}` : SEEN_LABEL.needs_you;
-  if (mission.seen === "ended") return `${SEEN_LABEL.ended} · ${mission.status === "failed" ? "failed" : "stopped"}`;
+  if (mission.seen === "ended") return `${SEEN_LABEL.ended} · ${mission.status === "failed" ? "failed" : stoppedOrDropped(mission)}`;
   if (mission.status === "queued") return `${SEEN_LABEL.working} · queued`;
   if (mission.status === "checking") return `${SEEN_LABEL.working} · checking`;
   if (asksReader(mission)) return `${SEEN_LABEL.working} · ${yes ? "needs a yes" : "asked a question"}`;

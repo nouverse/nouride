@@ -272,6 +272,9 @@ describe("the missions, by state", () => {
     const asItStood = finishedLine({ ...mission("msn_stood", { status: "done", seen: "done", checks: ["test -f out.txt"], endedAt: today(5), reason: "accepted by gading as it stood, without its checks passing" }) }, "Nix");
     expect(asItStood).toEndWith("· accepted by gading as it stood, without its checks passing");
     expect(asItStood).not.toContain("checks passed");
+    // One that ran and was stopped, and one dropped before any of it had run.
+    const over = [1, null].map((startedAt) => finishedLine(mission("msn_over", { status: "stopped", seen: "ended", startedAt, endedAt: today(5) }), "Nix"));
+    expect(over.map((line) => line.split(" at ")[0])).toEqual(["Nix · stopped", "Nix · dropped"]);
     // The newest drafts first, two of them, and the rest a press away.
     expect(seen.backlog).toEqual([
       { id: "d3", opens: "/dashboard/missions/d3", line: "Nix · drafted 1 day ago · waits for you to start it", held: false, buttons: 0 },
