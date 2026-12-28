@@ -41,6 +41,9 @@ export function memoryChatKey(gatewayId: string, chatId: string): string {
   return `${gatewayId}:${chatId}`;
 }
 
+/** The gateway a saved conversation is kept under, `mcp:<what saved it>` (`saved.ts`). */
+export const SAVED_GATEWAY = "mcp";
+
 export function audienceOf(input: { chat: string; chatType: ChatType; person: string; present?: readonly string[] }): Audience {
   if (input.chatType === "dm") return { kind: "dm", chat: input.chat, person: input.person };
   return { kind: "group", chat: input.chat, present: [...new Set([input.person, ...(input.present ?? [])])] };

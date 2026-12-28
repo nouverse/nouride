@@ -20,7 +20,7 @@ import { deleteEpisodes } from "./maintain.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import { localTime } from "@/commons/clock.ts";
-import { memoryChatKey } from "./access.ts";
+import { memoryChatKey, SAVED_GATEWAY } from "./access.ts";
 import { ftsDoc } from "./terms.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
@@ -64,7 +64,7 @@ export async function saveConversation(
   }
 
   const session = request.session ? slugOf(request.session) : undefined;
-  const chat = { gatewayId: "mcp", chatId: session ? `${request.label}:${session}` : request.label };
+  const chat = { gatewayId: SAVED_GATEWAY, chatId: session ? `${request.label}:${session}` : request.label };
   // One instant per turn, in order: the turns are the points of a conversation, not its timing.
   const now = deps.now();
   const entries: Entry[] = turns.map((turn, n) =>

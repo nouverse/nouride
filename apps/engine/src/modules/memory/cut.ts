@@ -15,7 +15,7 @@
  */
 
 import { isAppChat, type Person } from "@nouride/shared";
-import { memoryChatKey } from "./access.ts";
+import { memoryChatKey, SAVED_GATEWAY } from "./access.ts";
 import { localTime } from "@/commons/clock.ts";
 import type { Episode } from "./episode.ts";
 import type { MessageRow } from "./memory-messages.store.ts";
@@ -42,7 +42,8 @@ export interface Entry {
  */
 export function entriesOf(rows: readonly MessageRow[], people: readonly Person[]): Entry[] {
   return rows.map((row) => {
-    const who = row.agent ? row.sender : identityOf(people, { gatewayId: row.gateway, senderId: row.sender });
+    // A saved conversation has its person by who they are, not by an account of theirs (`saved.ts`).
+    const who = row.agent || row.gateway === SAVED_GATEWAY ? row.sender : identityOf(people, { gatewayId: row.gateway, senderId: row.sender });
     const name = row.agent ? row.sender : nameOf(people, who, row.name);
     const through = row.forwarded ? " (forwarded)" : !row.agent && isAppChat({ gatewayId: row.gateway }) ? " (through an app)" : "";
     return { at: row.at, who, name: `${name}${through}`, agent: row.agent, text: row.text, row: row.id };
