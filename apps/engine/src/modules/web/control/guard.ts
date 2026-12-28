@@ -9,6 +9,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { atLeast, identify, readCookie, SESSION_COOKIE, type Principal } from "@/modules/users/auth.ts";
 import { PRO_IS_OFF } from "@/modules/users/pro-off.ts";
+import { SIGN_IN_FIRST } from "@/modules/web/nouride-page.ts";
 import { crossSiteWrite } from "@/modules/web/same-origin.ts";
 import type { ControlDeps } from "./types.ts";
 
@@ -49,6 +50,9 @@ const OWN_PATHS = new Set(["/auth/password", "/auth/profile", "/auth/logout", "/
 /** The path of a control route, as the sets above name it. */
 const pathOf = (c: Context): string => new URL(c.req.url).pathname.replace(/^\/api\/control/, "");
 
+/** A person opened the address in their browser, which asks for a page; the dashboard and every program ask for data. */
+const openedByHand = (c: Context): boolean => c.req.method === "GET" && /text\/html/.test(c.req.header("accept") ?? "");
+
 /**
  * Whether the cookie this response sets should carry `Secure`.
  *
@@ -77,6 +81,7 @@ export function controlGuard(deps: ControlDeps): MiddlewareHandler<{ Variables: 
       controlToken: deps.token,
       ...(deps.users ? { users: deps.users } : {}),
     });
+    if (!principal && openedByHand(c)) return c.html(SIGN_IN_FIRST, 401, { "cache-control": "no-store" });
     // Its session is good and its account kept out: the sign-in page it goes to says why, rather than nothing.
     if (!principal) return c.json(deps.users?.keptOut(readCookie(c.req.header("cookie"), SESSION_COOKIE)) ? PRO_IS_OFF : { error: "unauthorized" }, 401);
 

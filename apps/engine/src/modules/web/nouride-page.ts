@@ -1,6 +1,6 @@
 /**
  * The one page the server writes itself where a person lands outside the dashboard: a guest link's password, a guest
- * link that is not there, and any address that is no page. Each is the cat for its state over a card, and a line
+ * link that is not there, a link opened by somebody not signed in, and any address that is no page. Each is the cat for its state over a card, and a line
  * saying it is Nouride's, in the dashboard's colours, so a guest and a member see the same product (a bare page in
  * the browser's own serif read as broken). The dashboard's own 404 (`RouteError.tsx`) draws the same cat and words.
  *
@@ -24,6 +24,13 @@ export function nouridePage(input: { title: string; pose: PagePose; body: string
     `<footer><img src="/dashboard/favicon.png" alt="">Powered by <a href="${SITE}" rel="noopener">Nouride</a></footer></body></html>`,
   ].join("");
 }
+
+/** An address of the control API opened in a browser that is not signed in here, as the link of a file an agent sent may be. */
+export const SIGN_IN_FIRST = nouridePage({
+  title: "Sign in to open this",
+  pose: "security",
+  body: '<h1>Sign in to open this</h1><p>It opens for somebody who is signed in to this Nouride. Sign in, then open the link again.</p><a class="go" href="/dashboard/login">Sign in</a>',
+});
 
 /** Any address that is no page: the dashboard's 404, in the same words. */
 export const NO_PAGE = nouridePage({
