@@ -270,6 +270,15 @@ describe("a link to where they are", () => {
 });
 
 describe("a command made to be long to read", () => {
+  test("has what is in the data folder looked at once, however many of its words may lead there", () => {
+    let looked = 0;
+    const own = { ...OWN, names: () => (looked++, ["secrets.enc"]) };
+    expect(how(`ls ${`${DATA}/x*y $x `.repeat(3_000)}`, own)).toBe("nothing");
+    expect(looked).toBe(1);
+    expect(how(`cat ${DATA}/jobs/j1.log`, own)).toBe("nothing");
+    expect(looked).toBe(1);
+  });
+
   test("is read in no time, or not to its end, and is refused then", () => {
     const words = (one: string, many: number) => Array.from({ length: many }, () => one).join(" ");
     for (const line of [

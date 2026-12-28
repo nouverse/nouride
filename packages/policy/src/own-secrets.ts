@@ -72,6 +72,8 @@ const SEARCHES = /^(?:[efz]?grep|rg|ag|ack)$/;
 type Does = "takes all" | "reads" | "finds" | "lists" | "says" | "names";
 /** What a path leads to: `one` of them, a pattern that `completes` to one, their `folder`, the one `around` it, or one further `above`. */
 type LeadsTo = "one" | "completes" | "folder" | "around" | "above";
+/** Where a path leads, by itself or in a text no shell completes. */
+type Leads = (path: string, asText: boolean) => LeadsTo | null;
 
 /** What a command has read of these, or null: the first of them it names. */
 export function ownSecretReached(argv: readonly string[], cwd: string, own: OwnSecrets): SecretReached | null {
@@ -80,6 +82,7 @@ export function ownSecretReached(argv: readonly string[], cwd: string, own: OwnS
   const walk = walker(own.links);
   const from: From = { all: own.folders[0] ?? "/.nouride/data", walk, home: own.env.HOME === undefined ? [] : [walk(ROOT, own.env.HOME)], here: [walk(ROOT, cwd)] };
   const handedOn = handsOn(line);
+  const leads = leading(own);
   let read = 0;
   for (const command of commandsIn(line, from)) {
     const run = unwrapped(command.run);
@@ -88,7 +91,7 @@ export function ownSecretReached(argv: readonly string[], cwd: string, own: OwnS
       const path = place.said;
       read += path.length;
       if (read > MOST_READ) return { path, how: "unread" };
-      const there = leadsTo(path, own, command.asText) ?? (place.opened === path ? null : leadsTo(place.opened, own, command.asText));
+      const there = leads(path, command.asText) ?? (place.opened === path ? null : leads(place.opened, command.asText));
       if (there === "one") return { path, how: "is" };
       if (there === "completes") {
         // `$1` alone says nothing of where it leads, nor does a comment's `/**`. In a program's code or a search a star is its own, and `{print` too: `select * from turns`.
@@ -166,30 +169,58 @@ function whatItDoes(run: readonly string[]): Does {
   return LISTS.has(program) ? "lists" : NAMES.has(program) || program === "" ? "names" : "reads";
 }
 
+/** A path's parts in small letters, as a pattern is held against them. */
+type Parts = readonly string[];
+const partsOf = (path: string): Parts => path.toLowerCase().split("/");
+const SERVICE_PARTS = partsOf(SERVICE_KEY);
+
+/** What a pattern may complete to, of one data folder: one of them, the folder itself, the one around it, and those above. */
+interface Known {
+  secrets: readonly Parts[];
+  folder: Parts;
+  around: Parts;
+  above: readonly Parts[];
+}
+
+function knownOf(folder: string, names: readonly string[]): Known {
+  const around = upTo(folder);
+  const above: Parts[] = [];
+  for (let one = upTo(around); one !== ""; one = upTo(one)) above.push(partsOf(one));
+  const kept = [TOKEN, "secrets.enc", "secrets.json", ...names.filter((name) => STORE.test(name))].map((name) => `${folder}/${name}`);
+  return { secrets: [...kept, `${around}/${KEY}`].map(partsOf), folder: partsOf(folder), around: partsOf(around), above };
+}
+
 /**
- * Where a path leads, a pattern to all the shell may complete it to. In a text no shell completes one, and what a
- * variable or a list holds is not known: such a one counts where it names the folder around them itself.
+ * Says where a path leads, a pattern to all the shell may complete it to. In a text no shell completes one, and what a
+ * variable or a list holds is not known: such a one counts where it names the folder around them itself. What is in a
+ * folder is looked at once for a command, which may name it in ten thousand words.
  */
-function leadsTo(path: string, own: OwnSecrets, asText: boolean): LeadsTo | null {
-  if (same(lastOf(path), TOKEN) || same(path, SERVICE_KEY)) return "one";
-  const open = HALF_SAID.test(path);
-  const guessed = asText || /[$`{]/.test(path);
-  const around = DEFAULT_LAYOUT.exec(path)?.[0];
-  for (const folder of new Set([...own.folders, ...(around === undefined ? [] : [`${around}/data`])])) {
-    const inside = upTo(folder);
-    if (same(upTo(path), folder) && STORE.test(lastOf(path))) return "one";
-    if (same(path, `${inside}/${KEY}`)) return "one";
-    if (same(path, folder)) return "folder";
-    if (same(path, inside)) return "around";
-    if (within(folder, path)) return "above";
-    if (!open || (guessed && !within(path, inside))) continue;
-    const names = [TOKEN, "secrets.enc", "secrets.json", ...own.names(folder).filter((name) => STORE.test(name))];
-    if (names.some((name) => completes(path, `${folder}/${name}`)) || completes(path, `${inside}/${KEY}`)) return "completes";
-    if (completes(path, folder)) return "folder";
-    if (completes(path, inside)) return "around";
-    for (let above = upTo(inside); above !== ""; above = upTo(above)) if (completes(path, above)) return "above";
-  }
-  return open && (!guessed || within(path, upTo(SERVICE_KEY))) && completes(path, SERVICE_KEY) ? "completes" : null;
+function leading(own: OwnSecrets): Leads {
+  const known = new Map<string, Known>();
+  return (path, asText) => {
+    const last = lastOf(path);
+    if (same(last, TOKEN) || same(path, SERVICE_KEY)) return "one";
+    const open = HALF_SAID.test(path);
+    const guessed = asText || /[$`{]/.test(path);
+    const written = open ? partsOf(path) : [];
+    const layout = DEFAULT_LAYOUT.exec(path)?.[0];
+    for (const folder of new Set([...own.folders, ...(layout === undefined ? [] : [`${layout}/data`])])) {
+      const around = upTo(folder);
+      if (same(upTo(path), folder) && STORE.test(last)) return "one";
+      if (same(path, `${around}/${KEY}`)) return "one";
+      if (same(path, folder)) return "folder";
+      if (same(path, around)) return "around";
+      if (within(folder, path)) return "above";
+      if (!open || (guessed && !within(path, around))) continue;
+      let there = known.get(folder);
+      if (!there) known.set(folder, (there = knownOf(folder, own.names(folder))));
+      if (there.secrets.some((one) => completes(written, one))) return "completes";
+      if (completes(written, there.folder)) return "folder";
+      if (completes(written, there.around)) return "around";
+      if (there.above.some((one) => completes(written, one))) return "above";
+    }
+    return open && (!guessed || within(path, upTo(SERVICE_KEY))) && completes(written, SERVICE_PARTS) ? "completes" : null;
+  };
 }
 
 const lastOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
@@ -199,13 +230,13 @@ const same = (one: string, other: string): boolean => one.length === other.lengt
 const within = (path: string, folder: string): boolean => folder === "/" || (path[folder.length] === "/" && same(path.slice(0, folder.length), folder));
 
 /** Whether the shell may complete `written` to `path`, part by part: `**` and what a variable holds are any number of them. */
-function completes(written: string, path: string): boolean {
-  return takesIn(written.toLowerCase().split("/"), path.toLowerCase().split("/"), (part) => part === "**" || part.startsWith("$"), fits);
+function completes(written: Parts, path: Parts): boolean {
+  return takesIn(written, path, (part) => part === "**" || part.startsWith("$"), fits);
 }
 
 /** The same of one part of it. */
 function fits(part: string, name: string): boolean {
-  if (!HALF_SAID.test(part)) return part === name;
+  if (part === name || !HALF_SAID.test(part)) return part === name;
   // From a variable or a list on, nothing is known of it.
   const known = part.search(/[$`{]/);
   const written = known < 0 ? part : `${part.slice(0, known)}*`;
