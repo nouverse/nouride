@@ -99,6 +99,7 @@ describe("nouride acp", () => {
     const prompting = client.prompt(sessionId, [{ type: "text", text: "note it down" }], (update) => void updates.push(update));
     await eventually(() => d.posted.some((post) => post.path === "/approvals/apr_1/allow-always"), 4_000, "the editor's answer at the daemon");
     d.push("tool_done", { step: 3, text: "write ok", callId: "c1", name: "write", error: false });
+    d.push("turn", { phase: "start", prompt: "count the notes", via: "delegate" }, "helper");
     d.push("reply", { from: 0, text: "Noted" });
     d.push("turn", { phase: "end", status: "done", reply: "Noted." });
     await eventually(() => updates.length >= 3, 4_000, "the rows as updates");
@@ -118,6 +119,19 @@ describe("nouride acp", () => {
       { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Noted" } },
       { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "." } },
     ]);
+
+    // The helper it left working goes on through the next prompt, and its steps are none of that one's.
+    updates.length = 0;
+    d.whenMessage(() => {
+      d.push("tool", { step: 1, text: "read notes.md", callId: "h1", name: "read" }, "helper");
+      d.push("reply", { from: 0, text: "Let me see.\n\nThree." }, "t2");
+      d.push("turn", { phase: "end", status: "done", reply: "Three." }, "t2");
+    });
+    const next = client.prompt(sessionId, [{ type: "text", text: "how many are there?" }], (update) => void updates.push(update));
+    await eventually(() => updates.length > 0, 4_000, "the next answer");
+    d.answer({ replies: ["Three."], answered: true });
+    expect(await next).toBe("end_turn");
+    expect(updates).toEqual([{ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Let me see.\n\nThree." } }]);
   });
 
   test("a cancel is the daemon's stop, and the prompt answers cancelled", async () => {

@@ -37,6 +37,8 @@ type Daemon = Pick<Client, "softGet" | "softPost" | "open">;
 
 interface Session {
   running?: { cancelled: boolean };
+  /** The turns a helper of this conversation has of its own. */
+  delegated: Set<string>;
 }
 
 export async function acp(args: string[], host: { connect: (options: { soft?: boolean }) => Promise<Client>; version: string }): Promise<void> {
@@ -82,21 +84,22 @@ export function serveAcp(deps: { daemon: Daemon; version: string; agent?: string
       newSession: async ({ cwd }) => {
         await refuseOutsideRoots(daemon, deps.agent, cwd);
         const sessionId = `acp-${randomUuid()}`;
-        sessions.set(sessionId, {});
+        sessions.set(sessionId, { delegated: new Set() });
         return { sessionId };
       },
       loadSession: async ({ sessionId, cwd }, channel) => {
         await refuseOutsideRoots(daemon, deps.agent, cwd);
-        sessions.set(sessionId, {});
-        await replay(daemon, sessionId, channel);
+        const session = { delegated: new Set<string>() };
+        sessions.set(sessionId, session);
+        await replay(daemon, sessionId, channel, session.delegated);
       },
       prompt: async ({ sessionId, prompt }, channel) => {
-        const session = sessions.get(sessionId) ?? {};
+        const session: Session = sessions.get(sessionId) ?? { delegated: new Set() };
         sessions.set(sessionId, session);
         const running = { cancelled: false };
         session.running = running;
         try {
-          return await promptTurn({ daemon, ...(deps.agent ? { agent: deps.agent } : {}), sessionId, text: textOf(prompt), channel, running, settleMs });
+          return await promptTurn({ daemon, ...(deps.agent ? { agent: deps.agent } : {}), sessionId, text: textOf(prompt), channel, running, delegated: session.delegated, settleMs });
         } finally {
           session.running = undefined;
         }
@@ -145,9 +148,9 @@ async function refuseOutsideRoots(daemon: Daemon, agent: string | undefined, cwd
   );
 }
 
-async function promptTurn(input: { daemon: Daemon; agent?: string; sessionId: string; text: string; channel: SessionChannel; running: { cancelled: boolean }; settleMs: number }): Promise<"end_turn" | "cancelled"> {
+async function promptTurn(input: { daemon: Daemon; agent?: string; sessionId: string; text: string; channel: SessionChannel; running: { cancelled: boolean }; delegated: Set<string>; settleMs: number }): Promise<"end_turn" | "cancelled"> {
   const { daemon, channel, running } = input;
-  const turn = new TurnUpdates();
+  const turn = new TurnUpdates(input.delegated);
   let ended: { status: string; error?: string } | null = null;
   const follow = followChat(daemon, input.sessionId, (row) => {
     const out = turn.read(row);
@@ -266,9 +269,8 @@ async function askEditor(daemon: Daemon, waiting: WaitingCall, channel: SessionC
 }
 
 /** A session reopened: what was asked and answered in it, from the stream's record, as the editor's history. */
-async function replay(daemon: Daemon, chatId: string, channel: SessionChannel): Promise<void> {
+async function replay(daemon: Daemon, chatId: string, channel: SessionChannel, delegated: Set<string>): Promise<void> {
   let since = 0;
-  const delegated = new Set<string>();
   for (;;) {
     const page = await daemon.softGet<{ events: (EventRow & { seq: number })[]; next: number }>(`/events?${new URLSearchParams({ chat: chatId, gateway: LOCAL_GATEWAY_ID, kinds: "turn", since: String(since), limit: "500" }).toString()}`);
     for (const row of page.events) {

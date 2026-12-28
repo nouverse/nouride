@@ -2,11 +2,12 @@
  * A conversation's event rows as an editor's ACP `session/update`s, for `nouride acp`. Pure: a row in,
  * what to send out — so the table is tested as a table, apart from any stream or editor.
  *
- * Paired by `callId`, never by order or name. The answer arrives as `reply` rows, each an offset and the text from there
- * (`reply.from`); an editor takes chunks it appends, so what extends what was sent is sent, and an answer the daemon
- * rewrote under a part already sent is put right once, at the end, from the turn's own reply. A delegate's own turn —
- * a helper in the background, an `ask_agent` moved there — is no turn of this conversation, and is left out, as
- * `nouride chat` leaves it out.
+ * Paired by `callId`, never by order or name. What an agent writes arrives as `reply` rows, each an offset and the text
+ * from there (`reply.from`): all it said in the turn, a word before a tool included. An editor takes chunks it appends,
+ * so what extends what was sent is sent. The turn's own reply is the end of it, as a rule, and said already; an answer
+ * the daemon rewrote under a part already sent is put right once, at the end. Each turn's answer is a text of its own. A
+ * delegate's own turn — a helper in the background, an `ask_agent` moved there — is no turn of this conversation, and is
+ * left out, as `nouride chat` leaves it out.
  */
 
 import type { SessionUpdate, ToolKind } from "@nouride/acp";
@@ -56,11 +57,16 @@ export interface RowResult {
 
 const text = (value: string) => ({ type: "text" as const, text: value });
 
+/** What the updates of one prompt go through. `delegated`: the session's, for a helper may work on through the prompts after its own. */
 export class TurnUpdates {
-  /** The answer as the editor has it, and as the daemon now has it. */
-  private sent = "";
+  /** The turn whose answer is being written, that answer as the daemon now has it, and how much of it the editor has. */
+  private turnId: string | null = null;
   private answer = "";
-  private readonly delegated = new Set<string>();
+  private sent = "";
+  /** The editor was given another turn's answer before this one, which begins a paragraph then. */
+  private spoke = false;
+
+  constructor(private readonly delegated = new Set<string>()) {}
 
   read(row: EventRow): RowResult {
     const { data } = row;
@@ -79,6 +85,7 @@ export class TurnUpdates {
           },
         };
       case "reply": {
+        this.turn(row.turnId);
         const from = typeof data.from === "number" ? data.from : this.answer.length;
         this.answer = `${this.answer.slice(0, from)}${said}`;
         return { updates: this.extend() };
@@ -122,25 +129,37 @@ export class TurnUpdates {
   }
 
   /**
-   * The answer as the turn ended with it — the end's `reply`, or what `/message` returned where no stream came. What
-   * extends what was sent is sent; an answer that no longer starts with it is sent whole after it, marked, since an
-   * editor cannot take back a chunk.
+   * The answer as the turn ended with it — the end's `reply`, or what `/message` returned where no stream came. What the
+   * editor lacks of it is sent; one that is not what was written is sent whole after it, marked, since an editor cannot
+   * take back a chunk.
    */
-  finish(reply: string): SessionUpdate[] {
-    if (!reply || reply === this.sent) return [];
-    if (reply.startsWith(this.sent)) {
-      this.answer = reply;
-      return this.extend();
-    }
-    this.sent = reply;
-    this.answer = reply;
-    return [{ sessionUpdate: "agent_message_chunk", content: text(`\n\n(corrected)\n${reply}`) }];
+  finish(reply: string, turnId: string | null = this.turnId): SessionUpdate[] {
+    this.turn(turnId);
+    if (!reply.trim() || this.sent.trimEnd().endsWith(reply.trimEnd())) return [];
+    const had = begun(this.sent, reply);
+    this.answer = had === null ? `${this.sent}\n\n(corrected)\n${reply}` : `${this.sent.slice(0, had)}${reply}`;
+    return this.extend();
+  }
+
+  /** What comes next is this turn's: another one's answer is over. */
+  private turn(turnId: string | null): void {
+    if (turnId === this.turnId) return;
+    this.spoke ||= this.sent !== "";
+    this.turnId = turnId;
+    this.answer = this.sent = "";
   }
 
   private extend(): SessionUpdate[] {
     if (!this.answer.startsWith(this.sent) || this.answer.length === this.sent.length) return [];
     const chunk = this.answer.slice(this.sent.length);
+    const apart = this.spoke && this.sent === "" ? "\n\n" : "";
     this.sent = this.answer;
-    return [{ sessionUpdate: "agent_message_chunk", content: text(chunk) }];
+    return [{ sessionUpdate: "agent_message_chunk", content: text(`${apart}${chunk}`) }];
   }
+}
+
+/** Where in what was sent the reply begins, as far as it was sent: at its start, or in a paragraph after it. Null: nowhere. */
+function begun(sent: string, reply: string): number | null {
+  const starts = [0, ...[...sent.matchAll(/\n\n/g)].map(({ index }) => index + 2)];
+  return starts.find((at) => reply.startsWith(sent.slice(at))) ?? null;
 }

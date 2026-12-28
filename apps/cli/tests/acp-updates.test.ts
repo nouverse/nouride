@@ -54,11 +54,48 @@ describe("rows as session updates", () => {
     expect(rewritten.finish("Final answer")).toEqual([chunk("agent_message_chunk", "\n\n(corrected)\nFinal answer")]);
   });
 
-  test("a delegate's own turn is no turn of this conversation", () => {
+  test("a word before a tool is part of what was written: the reply, which is the end of it, is not said again", () => {
     const turn = new TurnUpdates();
+    turn.read(row("reply", { from: 0, text: "Let me look." }));
+    turn.read(row("tool", { step: 1, text: "look", callId: "c1", name: "look" }));
+    expect(turn.read(row("reply", { from: 12, text: "\n\nIt is blue.\n" })).updates).toEqual([chunk("agent_message_chunk", "\n\nIt is blue.\n")]);
+    expect(turn.finish("It is blue.")).toEqual([]);
+  });
+
+  test("what the editor lacks of the reply is sent at the end, wherever in what was written it begins", () => {
+    const after = (...written: string[]) => {
+      const turn = new TurnUpdates();
+      let from = 0;
+      for (const said of written) turn.read(row("reply", { from: (from += said.length) - said.length, text: said }));
+      return turn.finish("It is blue.\n\nAnd so is the sea.");
+    };
+    expect(after("Let me look.\n\nIt is bl")).toEqual([chunk("agent_message_chunk", "ue.\n\nAnd so is the sea.")]);
+    expect(after("Let me look.", "\n\n")).toEqual([chunk("agent_message_chunk", "It is blue.\n\nAnd so is the sea.")]);
+    expect(after("It is blue.\n\nAnd")).toEqual([chunk("agent_message_chunk", " so is the sea.")]);
+    expect(after()).toEqual([chunk("agent_message_chunk", "It is blue.\n\nAnd so is the sea.")]);
+    // Words that only end as the reply begins are no beginning of it.
+    expect(after("Orbit")).toEqual([chunk("agent_message_chunk", "\n\n(corrected)\nIt is blue.\n\nAnd so is the sea.")]);
+    expect(after("Look\n\nIt was I")).toEqual([chunk("agent_message_chunk", "\n\n(corrected)\nIt is blue.\n\nAnd so is the sea.")]);
+  });
+
+  test("each turn's answer is a text of its own, the second a paragraph after the first", () => {
+    const turn = new TurnUpdates();
+    turn.read(row("reply", { from: 0, text: "The build is done." }, "t1"));
+    expect(turn.read(row("reply", { from: 0, text: "It is" }, "t2")).updates).toEqual([chunk("agent_message_chunk", "\n\nIt is")]);
+    expect(turn.read(row("reply", { from: 5, text: " noon" }, "t2")).updates).toEqual([chunk("agent_message_chunk", " noon")]);
+    expect(turn.finish("It is noon.", "t2")).toEqual([chunk("agent_message_chunk", ".")]);
+    // One that was never written as it came, only at its end.
+    expect(turn.finish("Restarted.", "t3")).toEqual([chunk("agent_message_chunk", "\n\nRestarted.")]);
+  });
+
+  test("a delegate's own turn is no turn of this conversation, in the prompts after the one that began it too", () => {
+    const delegated = new Set<string>();
+    const turn = new TurnUpdates(delegated);
     turn.read(row("turn", { phase: "start", via: "delegate", by: "nox" }, "helper"));
     expect(turn.read(row("tool", { step: 1, text: "exec ls", callId: "h1", name: "exec" }, "helper")).updates).toEqual([]);
-    expect(turn.read(row("turn", { phase: "end", status: "done" }, "helper")).ended).toBeUndefined();
+    const next = new TurnUpdates(delegated);
+    expect(next.read(row("reply", { from: 0, text: "Mine to the agent" }, "helper")).updates).toEqual([]);
+    expect(next.read(row("turn", { phase: "end", status: "done" }, "helper")).ended).toBeUndefined();
   });
 
   test("every kind of the contract maps without throwing, and a kind newer than this is passed over", () => {
