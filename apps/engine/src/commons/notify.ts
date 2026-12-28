@@ -345,7 +345,8 @@ function callLines(request: ApprovalNoticeLike["request"]): string[] {
   const preview = request.preview && FILE_PREVIEWS.has(request.preview.kind) ? request.preview : null;
   if (preview) {
     const diff = preview.kind === "edit" && preview.hunk.length > 0 ? ["```diff", ...preview.hunk.map((line) => `${line.sign} ${inBlock(line.text)}`), ...(preview.clipped ? ["… clipped"] : []), "```"] : [];
-    return ["", previewHeadline(preview), ...diff];
+    // Its name is free text too: `__init__.py` was drawn as a bold "init.py", a file that is not there.
+    return ["", escapeMarkdown(previewHeadline(preview)), ...diff];
   }
   const asked = request.preview?.kind === "files" ? fileLines(request.preview) : describeParams(request);
   return asked ? ["", "```", inBlock(asked), "```"] : [];

@@ -8,6 +8,8 @@
 import { describe, expect, test } from "bun:test";
 import type { Gateway, OutboundMessage } from "@nouride/shared";
 import { Notifier, approvalPrompt, approvalSettledLine } from "@/commons/notify.ts";
+import { toTelegramHtml } from "../../../../packages/gateways/src/channels/telegram/html.ts";
+import { parseMarkdown } from "../../../../packages/gateways/src/commons/markdown.ts";
 
 function fakeGateway(id: string, options: { failing?: boolean } = {}) {
   const sent: OutboundMessage[] = [];
@@ -303,6 +305,16 @@ describe("approvalPrompt", () => {
     });
     expect(edited).toContain("SOUL.md · +1 −1\n```diff\n- [# SOUL] - a\n+ [# SOUL] - b\n```");
     expect(edited).not.toContain('"content"');
+  });
+
+  test("a file's name is shown as it is, whatever in it could be read as markup", () => {
+    const drawn = (path: string, preview: object) => {
+      const text = notice({ request: { id: "apr_13", agentId: "nouva", tool: "write", params: {}, preview: { path, ...preview } as never } });
+      return toTelegramHtml(parseMarkdown(text)).split("\n")[2];
+    };
+    expect(drawn("/srv/app/__init__.py", { kind: "new_file", lines: 1, bytes: 6 })).toBe("/srv/app/__init__.py · new file · 1 line, 6B");
+    expect(drawn("/srv/app/(shop)/[id](x).tsx", { kind: "overwrite", lines: 2, bytes: 12, wasLines: 40, wasBytes: 900 })).toBe("/srv/app/(shop)/[id](x).tsx · replaces 40 lines (900B) with 2 lines (12B)");
+    expect(drawn("/srv/a*b*c.txt", { kind: "edit", added: 1, removed: 0, hunk: [], clipped: false })).toBe("/srv/a*b*c.txt · +1 −0");
   });
 
   test("the files a call asks to read stand one to a line, never as JSON, and its end names them", () => {
