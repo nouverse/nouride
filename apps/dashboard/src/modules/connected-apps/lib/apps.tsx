@@ -99,13 +99,13 @@ export const APPS: readonly ConnectedApp[] = [
     name: "OpenBot",
     mark: "OB",
     kind: "chat app",
-    how: "In OpenBot, add a custom MCP server and paste these.", // plain-words-ok: what OpenBot's own form calls it
+    how: "In OpenBot, open Marketplace, then Apps. Press Add custom, choose Streamable HTTP, name it nouride and paste these.", // plain-words-ok: what the form there calls it
     paste: (url, key) => [
       { label: "Address", text: url },
       { label: "Header", text: "Authorization" },
       { label: "Its value", text: bearer(key) },
     ],
-    tell: "Add it to your bot's own instructions.",
+    tell: <>Add it in <b>Agent settings, Instructions</b>.</>,
   },
   {
     id: "hermes",

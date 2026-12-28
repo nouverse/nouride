@@ -156,6 +156,11 @@ describe("the apps", () => {
     expect(appOf("t3-code").how).toMatch(/Settings, then Tools\..*Add server.*name it nouride.*choose URL/);
   });
 
+  test("OpenBot's form is in its Marketplace, and starts on a command as well", () => {
+    expect(appOf("openbot").how).toMatch(/Marketplace, then Apps\..*Add custom.*Streamable HTTP.*name it nouride/);
+    expect(renderToStaticMarkup(createElement(Fragment, null, appOf("openbot").tell))).toContain("Agent settings, Instructions");
+  });
+
   test("a connection is called by its name, and by its app's two letters; one made on the command line by its own", () => {
     expect([calledIn({ name: "Zed" }), calledIn({ name: null }), asTitle(calledIn({ name: null }))]).toEqual(["Zed", "the app", "The app"]);
     expect(markOf({ app: "openbot", name: "OpenBot" })).toBe("OB");
