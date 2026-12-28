@@ -23,10 +23,12 @@ const MOST_BYTES = 50 * 1024 * 1024;
 
 const ENDINGS: Readonly<Record<string, string>> = { "image/jpeg": "jpg", "image/svg+xml": "svg", "audio/mpeg": "mp3", "audio/x-wav": "wav" };
 
-/** `linked`: a file the editor only points to is read here and goes along, for an agent that does not see this machine. */
+/** `linked`: the agent does not see this machine, so a file the editor only points to is read here and goes along. */
 export async function messageOf(blocks: readonly ContentBlock[], { linked }: { linked: boolean }): Promise<{ text: string; files: PromptFile[] }> {
   const words: string[] = [];
   const files: PromptFile[] = [];
+  /** An address, as the words have it. An agent given a path alone looks for it where it works. */
+  const placed = (uri: string): string => (linked && uri.startsWith("file:") ? `${asPath(uri)}, which is on my computer and not on yours` : uri);
   /** A file goes along, and the words keep its name where it stood in them. */
   const attach = (file: PromptFile, named: boolean): void => {
     files.push(file);
@@ -48,13 +50,13 @@ export async function messageOf(blocks: readonly ContentBlock[], { linked }: { l
         const name = nameIn(resource.uri) || "file";
         if ("blob" in resource) attach({ name, type: resource.mimeType ?? "", bytes: decoded(resource.blob) }, true);
         else if (resource.text.length > IN_THE_WORDS) attach({ name, type: resource.mimeType ?? "text/plain", bytes: new TextEncoder().encode(resource.text) }, true);
-        else words.push(`${resource.uri || "a file"}:\n${fenced(resource.text)}`);
+        else words.push(`${resource.uri ? placed(resource.uri) : "a file"}:\n${fenced(resource.text)}`);
         break;
       }
       case "resource_link": {
         const file = linked ? await fileAt(block.uri, block.mimeType) : null;
         if (file) attach(file, true);
-        else if (block.uri) words.push(`(${block.uri})`);
+        else if (block.uri) words.push(`(${placed(block.uri)})`);
         break;
       }
       // A kind of block newer than this is passed over: nothing in it is known to be words.
@@ -86,6 +88,12 @@ function pathIn(uri: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** A `file:` address as a person reads one: its path, with the lines an editor adds to it. */
+function asPath(uri: string): string {
+  const path = pathIn(uri);
+  return path === null ? uri : `${path}${new URL(uri).hash}`;
 }
 
 /** What an address calls its file: its last part. */

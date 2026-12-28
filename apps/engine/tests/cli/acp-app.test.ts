@@ -266,9 +266,12 @@ describe("files", () => {
       { type: "resource", resource: { uri: "file:///code/a.ts", text: "const a = 1;" } },
       { type: "resource_link", uri: pathToFileURL(join(folder, "catatan ä.md")).href, name: "catatan ä.md" },
       { type: "resource_link", uri: "https://example.com/spec", name: "the spec" },
+      { type: "resource_link", uri: "file:///code/no%20such.ts#L3:9", name: "no such.ts" },
     );
     const [turn] = turns(b);
-    expect(turn!.prompt).toContain("Look at these\n\nfile:///code/a.ts:\n```\nconst a = 1;\n```\n\n(catatan ä.md, attached)\n\n(https://example.com/spec)");
+    expect(turn!.prompt).toContain(
+      "Look at these\n\n/code/a.ts, which is on my computer and not on yours:\n```\nconst a = 1;\n```\n\n(catatan ä.md, attached)\n\n(https://example.com/spec)\n\n(/code/no such.ts#L3:9, which is on my computer and not on yours)",
+    );
     expect(turn!.attachments!.map(({ name, mimeType, direction, path }) => [name, mimeType, direction, new Uint8Array(readFileSync(path!))])).toEqual([
       ["image-1.png", "image/png", "in", PNG],
       ["catatan ä.md", "text/markdown", "in", new TextEncoder().encode("# Senin\n")],
