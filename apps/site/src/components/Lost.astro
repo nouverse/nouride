@@ -10,7 +10,7 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import lost from '@brand/mascot/states/13-lost.webp';
 import { lostCopy } from '../i18n/lost.mjs';
-import Game from './play/Game.astro';
+import Stage from './games/Stage.astro';
 import LostPages from './LostPages.astro';
 
 interface Props {
@@ -46,7 +46,7 @@ const t = lostCopy(locale);
     <img src={lost.src} alt="" width={lost.width} height={lost.height} />
   </div>
   <h2 class="not-content game-title">{t.game}</h2>
-  <Game locale={locale} />
+  <Stage game="special-delivery" locale={locale} />
   <LostPages />
 </StarlightPage>
 

@@ -2,7 +2,7 @@
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["bun"],
-    // A script may draw with a page's own modules (`src/play`), which are JavaScript with their types beside them.
+    // A script may draw with a page's own modules (`src/games`), which are JavaScript with their types beside them.
     "lib": ["ESNext", "DOM"],
     "allowJs": true
   },

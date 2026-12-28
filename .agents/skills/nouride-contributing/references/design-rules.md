@@ -134,19 +134,37 @@ on the landing page and in the docs. It has a home, and it leaves it only when i
 - Its pictures are cut to one size by `cut-mascot-companion.ts`. A picture turned to face left has the helmet's and the
   shield's letter turned back (`mascot-letters.ts`), which a mirror in CSS cannot do.
 
-**The game** (`apps/site/src/play/`, on a page through `components/play/Game.astro`) is the same cat on the same
-scooter, bringing messages home: a section of the landing page, a page of its own (`/play/`), and the page of an
-address that leads nowhere (`Lost.astro`), which helps the reader on first.
+**The games** (`apps/site/src/games/`, on a page through `components/games/Stage.astro`) are about the same cat on the
+same scooter. `/play/` lists them, and each has a page of its own under it. Special Delivery is a section of the landing
+page too, and on the page of an address that leads nowhere (`Lost.astro`), which helps the reader on first. Under it the
+landing page has a chapter with all of them, the same cards as the list (`GameCards.astro`).
 
-- Its rules know no screen (`rules.mjs`, `course.mjs`): a run is the same on a phone and on a desk, and whatever the
-  road brings can be got through with the one button. A new piece of road is one line in `PIECES`, and its test plays it.
-- The cat and what stands on the road are pictures, cut by `cut-mascot-game.ts`. Only the town behind them is drawn in
-  code (`town.mjs`): flat hills, houses and wires in the site's colours, by day and by night, nothing with a face.
+- A game has a folder of its own, and is an entry in `games/catalog.mjs`: its rules and level, its scene, sounds, first
+  picture and words. What more than one game uses is in `games/shared/`, which knows none of them by name. What the page
+  shows around a run, its buttons, cards and focus, is `components/games/`, the same for every game: a game says what
+  happened and never touches the page. `site-games-layout.test.ts` holds these borders, and the docs outside of them.
+- Its rules know no screen (`rules.mjs`, `level.mjs`): a run is the same on a phone and on a desk, and there is a way
+  past whatever comes. On a wide stage Air Cat can only go farther back, to the edge there is. A new piece of road or another wave is a line in the level, and the game's test plays it.
+- What a run gives the player, how much of it there is room for and how long it lasts, is the same in any level, in a file
+  of its own (`goods.mjs`). What lasts for a while only is a mark in a ring that gets shorter, beside what is counted
+  (`lasts` in the game's `front.mjs`). Nothing comes by chance: a score is a dare to a friend.
+- The cat and whatever it meets are pictures, cut by `cut-mascot-game.ts`. Only the town behind them is drawn in code
+  (`shared/town.mjs`): flat hills, houses and wires in the site's colours, by day and by night, nothing with a face.
+- Who is in the cat's way is what breaks an agent's day, a bug, a pop-up, a server in a bad mood, and nobody is hurt: what
+  the cat throws puts them right, with a tick, and a cat that has had enough sits down or comes down on a parachute.
 - **What is there before anybody plays is the game's own first frame**, drawn at build time (`poster.mjs`). The game is
   fetched when Play is pressed: a reader who plays nothing pays for nothing.
-- It takes Space and the arrows only while it is ridden, stops when nobody looks, is silent until its sound is turned
-  on, and keeps the best score in the browser and nowhere else.
-- While it is ridden the companion is away (`nouride:play`), and at home when the game is over.
+- A mouse that steers is held on the stage during a run (`shared/mouse.mjs`): Escape lets it go, and the game rests.
+- It takes its keys only while it is played, stops when nobody looks, is silent until its sound is turned on, and keeps
+  the best score in the browser and nowhere else.
+- While it is played the companion is away (`nouride:play`), and at home when the game is over.
+- **The card after a run has one way to share it** (`ShareSheet.astro`): a picture drawn on the reader's own device, in a
+  story's shape first, and the link that dares a friend. On the picture the score is the largest thing, on a clear sky
+  over the cat in the scene the run ended in (`ended` in the game's `picture.mjs`), and nothing to read stands where an
+  app lays its own buttons (`SIZES` in `shared/share.mjs`). It is not sent anywhere from here, and the page does not say
+  that a picture carries a link.
+- The pictures on the list's cards and behind a shared address are drawn by the game too (`draw-games.ts`): drawn again
+  after a change to what a game looks like.
 
 **The manual's demos** (`apps/site/src/demos/`, each in the one frame, `components/demos/Frame.astro`) let a reader try
 what a page explains: which machine and what to run there, an approval to answer, a mission's night, a schedule said in
@@ -166,8 +184,9 @@ plain words, an agent to make.
   Agents demo is that agent's own in the Office, drawn by the dashboard's code.
 - Its styles are one sheet (`demos.css`) in the site's own tokens, fetched by a page that has a demo and by no other.
 
-A picture no pose holds (asleep on the scooter, the stamp in its paw, the tumble) is generated with a pose beside it as the
-reference, never drawn by hand in code; the ones in use are in `docs/design/mascot/drawn`.
+A picture no pose holds (asleep on the scooter, the stamp in its paw, the tumble, the scooter in flight) is generated with a
+pose beside it as the reference, never drawn by hand in code, and so is whoever the cat meets in a game, in the same line and
+colours; the ones in use are in `docs/design/mascot/drawn`.
 
 Three poses are also cut into parts, for motion that moves the tail, an ear or the head where a pose can only be
 moved whole: the cat standing as it does at the landing page's footer, the cat riding at speed, and the waving cat.

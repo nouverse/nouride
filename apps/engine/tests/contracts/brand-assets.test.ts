@@ -37,9 +37,11 @@ function code(text: string): string {
  * query after the name is still the name: `?inline` builds the file into the bundle (the mascot's offline pose).
  */
 function unused(files: readonly string[], texts: readonly string[]): string[] {
+  // Once for all of them: a text's comments are the same whichever asset is looked for.
+  const said = texts.map(code);
   return files.filter((file) => {
     const named = new RegExp(`(?:@brand/|${ASSETS}/)${file.replace(/[.]/g, "\\.")}(?:\\?[\\w=&]*)?["'\`]`);
-    return !texts.some((text) => named.test(code(text)));
+    return !said.some((text) => named.test(text));
   });
 }
 

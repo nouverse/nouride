@@ -121,6 +121,15 @@ export const en = {
       { kind: 'Persona', text: 'Each agent is a folder of plain Markdown: its name, its manner, its rules.', link: 'docs/architecture/agents', pose: 'head' },
     ],
   },
+  play: {
+    title: 'They work. You play.',
+    lead: 'A mission takes its time. Until it is done, help the cat bring the messages home.',
+  },
+  games: {
+    title: 'Pick a game',
+    lead: 'Each one runs right in your browser. Nothing to install, no account.',
+    all: 'See all games',
+  },
   footprint: {
     claim: 'Happy on a tiny box',
     figure: '64',
@@ -272,6 +281,15 @@ export const id = {
       { kind: 'Tool', text: 'File, web, perintah, dan server MCP, dinyalakan per agent.', link: 'docs/architecture/tools', pose: 'security' },
       { kind: 'Persona', text: 'Tiap agent adalah folder Markdown biasa: namanya, gayanya, aturannya.', link: 'docs/architecture/agents', pose: 'head' },
     ],
+  },
+  play: {
+    title: 'Mereka kerja. Kamu main.',
+    lead: 'Misi butuh waktu. Sambil nunggu, bantu kucingnya antar pesan sampai tujuan.',
+  },
+  games: {
+    title: 'Pilih gamenya',
+    lead: 'Semuanya langsung jalan di browser. Gak perlu instal, gak perlu akun.',
+    all: 'Lihat semua game',
   },
   footprint: {
     claim: 'Betah di mesin mungil',

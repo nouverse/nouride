@@ -1,0 +1,246 @@
+---
+/**
+ * The games there are, a card for each: a picture the game drew of itself, its name, what one does in it, and this
+ * browser's best score where there is one. On the page that lists them, and in a chapter of the landing page.
+ * Nothing of a game is fetched here.
+ *
+ * It is made of the list of them (`games/catalog.mjs`), and fills its rows however many there are.
+ */
+
+import type { ImageMetadata } from 'astro';
+import { GAMES, playPath } from '../../games/catalog.mjs';
+import { gamesCopy } from '../../i18n/games.mjs';
+import Icon from './Icon.astro';
+import { widths } from './rows.mjs';
+
+interface Props {
+  locale: 'en' | 'id';
+  /** Under a chapter's heading, far down a page, and not what a page begins with. */
+  inside?: boolean;
+}
+
+const { locale, inside = false } = Astro.props;
+const Name = inside ? 'h3' : 'h2';
+const t = gamesCopy(locale);
+const files = import.meta.glob<{ default: ImageMetadata }>('../../games/*/*.webp', { eager: true });
+const cards = GAMES.map(({ id, picture, ...game }) => ({
+  ...game,
+  id,
+  drawn: (['day', 'night'] as const).map((when) => ({ when, ...files[`../../games/${id}/${picture.replace('{when}', when)}`]!.default })),
+}));
+const wide = widths(cards.length);
+---
+
+<ul class="cards" role="list">
+  {cards.map(({ id, name, line, best, drawn }, i) => (
+    <li class="one" style={`--of-six:${wide[i]};--i:${i + 2}`}>
+      <div class="seen">
+        {drawn.map(({ when, src, width, height }) => <img class={when} src={src} alt="" width={width} height={height} loading={!inside && i < 2 ? 'eager' : 'lazy'} />)}
+      </div>
+      <div class="told">
+        <Name class="name">{name[locale]}</Name>
+        <p>{line[locale]}</p>
+        <div class="on">
+          <a href={playPath(locale, id)}><Icon name="play" />{t.play}<span class="which">{name[locale]}</span></a>
+          <p class="best" data-best={best} hidden>{t.best} <b></b></p>
+        </div>
+      </div>
+    </li>
+  ))}
+</ul>
+
+<script>
+  import { bestScore } from '../../games/shared/score.mjs';
+
+  const tell = () => {
+    for (const el of document.querySelectorAll<HTMLElement>('[data-best]')) {
+      const best = bestScore(el.dataset.best!);
+      el.querySelector('b')!.textContent = String(best);
+      el.hidden = !best;
+    }
+  };
+  tell();
+  // The browser's own way back brings the page as it was left, before the run that was played in between.
+  addEventListener('pageshow', tell);
+</script>
+
+<style>
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: clamp(1rem, 2vw, 1.75rem);
+    width: 100%;
+    max-width: 77.5rem;
+    margin: 0 auto;
+    padding: 0;
+    list-style: none;
+  }
+  .one {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    grid-column: span var(--of-six);
+    overflow: clip;
+    border-radius: 1.75rem;
+    background: var(--nr-card);
+    box-shadow: var(--nr-shadow);
+    transition: box-shadow 200ms ease;
+  }
+  .seen {
+    overflow: clip;
+    aspect-ratio: 8 / 5;
+    background: var(--nr-sunk);
+  }
+  .seen img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .night,
+  :global(:root[data-theme='dark']) .day {
+    display: none;
+  }
+  .day,
+  :global(:root[data-theme='dark']) .night {
+    display: block;
+  }
+  .told {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 0.4rem;
+    padding: 1.15rem 1.35rem 1.35rem;
+  }
+  .name {
+    margin: 0;
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-synthesis-weight: none;
+    font-size: 1.625rem;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }
+  .told p {
+    margin: 0;
+    color: var(--nr-body);
+    text-wrap: pretty;
+  }
+  .on {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem 1rem;
+    margin-top: auto;
+    padding-top: 0.75rem;
+  }
+  .on a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 3rem;
+    padding: 0.5rem 1.4rem 0.5rem 1rem;
+    border-radius: 999px;
+    background: var(--nr-fill-peach);
+    color: var(--nr-on-fill);
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-size: 1.25rem;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+  /* The whole card is the way in. */
+  .on a::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+  .on a :global(.icon) {
+    width: 1.5rem;
+    height: 1.5rem;
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linejoin: round;
+  }
+  .which {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .best {
+    font-weight: 600;
+  }
+  .best[hidden] {
+    display: none;
+  }
+  .best b {
+    color: var(--nr-ink);
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-size: 1.25rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .on a:focus-visible {
+    outline: none;
+  }
+  .on a:focus-visible::after {
+    border-radius: 1.75rem;
+    outline: 3px solid var(--nr-lavender);
+    outline-offset: -4px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .one:hover {
+      box-shadow: 0 14px 44px rgb(30 20 60 / 0.16);
+    }
+    .one:hover a {
+      background: color-mix(in oklab, var(--nr-fill-peach) 88%, #ffffff);
+    }
+  }
+  /* Looked at slowly from side to side, as from the scooter. No wider than what is over at its edges. */
+  @media (prefers-reduced-motion: no-preference) {
+    .seen img {
+      scale: 1.06;
+      animation: look-along 14s ease-in-out infinite alternate;
+    }
+    .one:nth-child(even) .seen img {
+      animation-direction: alternate-reverse;
+    }
+  }
+  @keyframes look-along {
+    from { translate: 2.4% 0; }
+    to { translate: -2.4% 0; }
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .seen img {
+      transition: scale 500ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .one:hover .seen img {
+      scale: 1.1;
+    }
+  }
+  @media (forced-colors: active) {
+    .one,
+    .on a {
+      border: 1px solid ButtonBorder;
+    }
+  }
+  /* Two to a row, and the odd one out over both. */
+  @media (max-width: 63.99rem) {
+    .one {
+      grid-column: span 3;
+    }
+    .one:first-child:nth-last-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 47.99rem) {
+    .one,
+    .one:first-child:nth-last-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

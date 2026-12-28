@@ -80,11 +80,11 @@ export function parts(width: number, height: number, inside: (p: number) => bool
 }
 
 /** The pure white the picture's edge reaches, and the pockets of it the outline closes off, but for those in `keep`. */
-function backgroundOf(light: (p: number) => number, W: number, H: number, keep: readonly Point[], file: string): Uint8Array {
+function backgroundOf(light: (p: number) => number, W: number, H: number, keep: readonly Point[], file: string, pure: number): Uint8Array {
   const reached = new Uint8Array(W * H);
   const front: number[] = [];
   const visit = (p: number) => {
-    if (reached[p] || light(p) < PURE) return;
+    if (reached[p] || light(p) < pure) return;
     reached[p] = 1;
     front.push(p);
   };
@@ -134,12 +134,12 @@ function softEdge(light: (p: number) => number, W: number, H: number, reached: U
   return edge;
 }
 
-/** A picture drawn on white, with its background and the pockets of it made transparent. */
-export async function cutOut(file: string, keep: readonly Point[] = []): Promise<Cut> {
+/** A picture drawn on white, with its background and the pockets of it made transparent. `pure`: for one whose white has a grain, and nothing as light in it at an edge. */
+export async function cutOut(file: string, keep: readonly Point[] = [], pure = PURE): Promise<Cut> {
   const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: W, height: H } = info;
   const light = (p: number) => Math.min(data[p * 3] as number, data[p * 3 + 1] as number, data[p * 3 + 2] as number);
-  const reached = backgroundOf(light, W, H, keep, file);
+  const reached = backgroundOf(light, W, H, keep, file, pure);
   const edge = softEdge(light, W, H, reached);
 
   const rgba = Buffer.alloc(W * H * 4);
