@@ -109,7 +109,9 @@ export class KeyedQueue<T> {
   private readonly log: Logger;
   private readonly now: () => number;
   private draining = false;
-  private idleWaiters: (() => void)[] = [];
+  private idleWaiters: { key: string | undefined; resolve: () => void }[] = [];
+  /** Handlers running by key, urgent items' among them: those hold no place in their key's order. */
+  private readonly runningByKey = new Map<string, number>();
   /** Handlers running across every key. One counter, so the ceiling and `stats()` cannot disagree. */
   private runningTotal = 0;
   /** Of `runningTotal`, the items that hold no slot under the ceiling (`beside`). */
@@ -186,10 +188,10 @@ export class KeyedQueue<T> {
     return { keys: this.states.size, waiting, running: this.runningTotal, completed: this.completed };
   }
 
-  /** Resolves when nothing is running or waiting. Used by tests and shutdown. */
-  async idle(): Promise<void> {
-    if (this.isIdle()) return;
-    await new Promise<void>((resolve) => this.idleWaiters.push(resolve));
+  /** Resolves when nothing is running or waiting: of one key, or at all. */
+  async idle(key?: string): Promise<void> {
+    if (this.isIdle(key)) return;
+    await new Promise<void>((resolve) => this.idleWaiters.push({ key, resolve }));
   }
 
   /** Stop accepting new items, then wait for in-flight work (§14.1 SPEC). */
@@ -220,7 +222,7 @@ export class KeyedQueue<T> {
    * Counted in `runningTotal`, so the queue's items wait for it as they wait for each other, and it waits for a slot
    * when the ceiling is reached. A slot freed while it waits is handed straight to it rather than to the next item:
    * otherwise a busy room refills every slot first and the job waits for ever. Not counted by `idle()`, which is a
-   * question about the queue's items — the CLI waits on it for its own reply, not for a job's.
+   * question about the queue's items.
    */
   async runOutside<R>(work: () => Promise<R>): Promise<R> {
     if (this.atCeiling()) {
@@ -267,18 +269,29 @@ export class KeyedQueue<T> {
       this.outside += 1;
       next();
     }
-    if (this.isIdle()) {
-      const waiters = this.idleWaiters;
-      this.idleWaiters = [];
-      for (const resolve of waiters) resolve();
-    }
+    this.tellIdle();
     // Every waiting key, not only one. Under a global ceiling the key that was blocked is usually a *different* one,
     // and re-pumping only ourselves would leave it parked until something else happened to arrive.
     this.pumpWaiting();
   }
 
-  private isIdle(): boolean {
+  private isIdle(key?: string): boolean {
+    if (key !== undefined) return !this.states.get(key)?.waiting.length && !this.runningByKey.has(key);
     return this.stats().waiting === 0 && this.runningTotal - this.outside === 0;
+  }
+
+  /** Whoever waited for what is over by now. */
+  private tellIdle(): void {
+    const over = this.idleWaiters.filter(({ key }) => this.isIdle(key));
+    if (over.length === 0) return;
+    this.idleWaiters = this.idleWaiters.filter((waiter) => !over.includes(waiter));
+    for (const { resolve } of over) resolve();
+  }
+
+  private runs(key: string, more: 1 | -1): void {
+    const now = (this.runningByKey.get(key) ?? 0) + more;
+    if (now > 0) this.runningByKey.set(key, now);
+    else this.runningByKey.delete(key);
   }
 
   private isDuplicate(item: T): boolean {
@@ -345,6 +358,7 @@ export class KeyedQueue<T> {
 
     const beside = this.isBeside(next.item);
     state.running += 1;
+    this.runs(key, 1);
     this.runningTotal += 1;
     if (beside) this.runningBeside += 1;
     if (share) this.runningByShare.set(share.name, (this.runningByShare.get(share.name) ?? 0) + 1);
@@ -357,6 +371,7 @@ export class KeyedQueue<T> {
       this.options.onError?.(next.item, err);
     } finally {
       state.running -= 1;
+      this.runs(key, -1);
       state.freeSince = this.now();
       if (beside) this.runningBeside -= 1;
       if (share) {
@@ -378,6 +393,8 @@ export class KeyedQueue<T> {
    * finishing frees a slot for whatever the ceiling is holding back.
    */
   private async runUrgent(item: T): Promise<void> {
+    const key = this.options.key(item);
+    this.runs(key, 1);
     this.runningTotal += 1;
     try {
       await this.options.handler(item);
@@ -385,6 +402,7 @@ export class KeyedQueue<T> {
       this.log.error("urgent handler failed", { error: String(err) });
       this.options.onError?.(item, err);
     } finally {
+      this.runs(key, -1);
       this.free(false);
     }
   }
@@ -418,11 +436,7 @@ export class KeyedQueue<T> {
 
   private cleanup(key: string, state: KeyState<T>): void {
     if (state.waiting.length === 0 && state.running === 0) this.states.delete(key);
-    if (this.isIdle()) {
-      const waiters = this.idleWaiters;
-      this.idleWaiters = [];
-      for (const resolve of waiters) resolve();
-    }
+    this.tellIdle();
   }
 
   private drop(item: T, reason: DropReason): void {

@@ -81,6 +81,7 @@ import { chatQueue } from "./chat-queue.ts";
 import { commandMenu, slashCommands } from "./slash-commands.ts";
 import type { RoomMentionChoice } from "./room-mention.store.ts";
 import { WakeUps } from "./wake-ups.ts";
+import { chatKey } from "./waiting-wakes.ts";
 import { startAgain } from "./start-again.ts";
 import type { JobCompletion } from "@/modules/jobs/jobs.store.ts";
 import { TurnControl } from "./turn-control.ts";
@@ -308,12 +309,12 @@ export class Pipeline {
     return this.deps.externalAgents?.working?.() ?? [];
   }
 
-  /** Resolves when the queue is empty. Does not stop accepting work. */
-  async idle(): Promise<void> {
-    this.batcher.flush();
+  /** Resolves when nothing waits or is at work, in one chat or anywhere. Does not stop accepting work. */
+  async idle(chat?: { gatewayId: string; chatId: string }): Promise<void> {
+    this.batcher.flush(chat);
     // Deferred job wake-ups waiting for a turn to finish must push before the queue can be idle.
-    if (this.wakes.pending.size > 0) await Promise.all(this.wakes.pending);
-    await this.queue.idle();
+    await this.wakes.pending.queued(chat);
+    await this.queue.idle(chat && chatKey(chat));
   }
 
   /**
@@ -325,7 +326,7 @@ export class Pipeline {
    */
   async drain(): Promise<void> {
     this.batcher.flush();
-    if (this.wakes.pending.size > 0) await Promise.all(this.wakes.pending);
+    await this.wakes.pending.queued();
     await this.queue.drain();
     await this.deps.externalAgents?.stopAll?.();
   }

@@ -258,7 +258,7 @@ export function registerConversationRoutes(control: ControlApp, deps: ControlDep
 
     const result = await deps.local.ask(
       { ...body, ...(attachments.length > 0 ? { attachments } : {}) },
-      () => deps.pipeline.idle(),
+      (chat) => deps.pipeline.idle(chat),
     );
     return c.json({
       replies: result.replies,

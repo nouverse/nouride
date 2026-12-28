@@ -22,6 +22,7 @@ import { restartResumeEnvelope, workOf, type Cut, type ResumeWhy } from "./resta
 import { ASK_UPDATE, askUpdateMessage, type AskUpdate } from "./ask-update.ts";
 import { signInEnvelope } from "./sign-in-wake.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
+import { WaitingWakes } from "./waiting-wakes.ts";
 
 const log = createLogger("pipeline");
 
@@ -33,7 +34,7 @@ type Made = (chat: CliChat, gateway: GatewayName, chatType: ChatType) => Message
 
 export class WakeUps {
   /** Wake-ups waiting for a turn to finish before they are pushed — the pipeline's `idle()` and `drain()` wait for them. */
-  readonly pending = new Set<Promise<void>>();
+  readonly pending = new WaitingWakes();
   private readonly jobs: JobWakes;
   /** What a turn taken up is told, made again from how the approvals it was cut off waiting on stand by then. */
   private readonly told = new WeakMap<MessageEnvelope, () => string>();
@@ -95,9 +96,7 @@ export class WakeUps {
       const envelope = made(chat, gateway.platform, this.o.chatTypes.of(chat.gatewayId, chat.chatId) ?? "dm");
       if (envelope) this.o.queue.push(envelope);
     };
-    const wake = this.o.turnContext.waitUntilFree(chat.agentId, chat.chatId, chat.gatewayId).then(push);
-    this.pending.add(wake);
-    void wake.then(() => this.pending.delete(wake));
+    this.pending.add(chat, this.o.turnContext.waitUntilFree(chat.agentId, chat.chatId, chat.gatewayId).then(push));
   }
 
   /**
@@ -125,9 +124,7 @@ export class WakeUps {
         raw: { via: ASK_UPDATE, asked: update.from, update: update.update },
       });
     };
-    const wake = this.o.turnContext.waitUntilFree(update.to, update.chatId, update.gatewayId).then(push);
-    this.pending.add(wake);
-    void wake.then(() => this.pending.delete(wake));
+    this.pending.add(update, this.o.turnContext.waitUntilFree(update.to, update.chatId, update.gatewayId).then(push));
   }
 
   /**
@@ -148,9 +145,7 @@ export class WakeUps {
     const gateway = this.o.deps.gateways.get(change.gatewayId);
     if (!gateway) return;
     const push = () => void this.o.queue.push(groupPeopleEnvelope(change, agentId, gateway.platform));
-    const wake = this.o.turnContext.waitUntilFree(agentId, change.chatId, change.gatewayId).then(push);
-    this.pending.add(wake);
-    void wake.then(() => this.pending.delete(wake));
+    this.pending.add(change, this.o.turnContext.waitUntilFree(agentId, change.chatId, change.gatewayId).then(push));
   }
 
   /**

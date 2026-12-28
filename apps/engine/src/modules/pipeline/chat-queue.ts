@@ -22,6 +22,7 @@ import { strangerCommand } from "./open-door.ts";
 import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
+import { chatKey } from "./waiting-wakes.ts";
 
 const log = createLogger("pipeline");
 
@@ -75,7 +76,7 @@ export function chatQueue(parts: {
     // Sequential per (agent-bearing chat), parallel across chats. The key deliberately
     // excludes the agent: two agents in one chat still take turns, because they are
     // talking to the same person.
-    key: (envelope) => `${envelope.gatewayId}:${envelope.chatId}`,
+    key: chatKey,
     // Not a message a turn handed back unread: in a room it came through here a moment ago (`TurnContext.returned`).
     dedupId: (envelope) => (turnContext.returned.has(envelope) ? null : `${envelope.gatewayId}:${envelope.chatId}:${envelope.id}`),
     // Slash commands answer immediately, outside the ordering.

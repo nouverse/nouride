@@ -99,7 +99,7 @@ describe("the road it takes", () => {
     for (let turn = 0; turn < 20; turn++) await Promise.resolve();
     expect([made, w.pushed.length]).toEqual([0, 0]);
     w.release();
-    await Promise.all(w.subject.pending);
+    await w.subject.pending.queued();
     expect(w.waitedFor).toEqual(["nouva telegram:nouva -100team"]);
     expect(w.pushed).toHaveLength(1);
     const [envelope] = w.pushed;
@@ -117,7 +117,7 @@ describe("the road it takes", () => {
     w.subject.wakeForMission(CHAT, "nox", () => null);
     w.subject.wakeForMission({ ...CHAT, gatewayId: "telegram:gone" }, "nox", () => word);
     w.release();
-    await Promise.all(w.subject.pending);
+    await w.subject.pending.queued();
     expect(w.pushed).toEqual([]);
   });
 });

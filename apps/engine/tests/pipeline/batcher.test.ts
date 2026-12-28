@@ -69,6 +69,18 @@ describe("a burst whose push throws", () => {
     expect(batcher.find(() => true)).toBeUndefined();
   });
 
+  test("of one chat, what is held is handed on now, and another's waits for the rest of its burst", () => {
+    const pushed: string[] = [];
+    const batcher = new Batcher((held) => pushed.push(held.id), commands);
+    batcher.accept(photo("p1", "look"));
+    batcher.accept({ ...photo("p2", ""), chatId: "chat-2" });
+    batcher.accept({ ...photo("p3", ""), gatewayId: "telegram:other" });
+    batcher.flush({ gatewayId: "telegram:main", chatId: "chat-1" });
+    expect(pushed).toEqual(["p1"]);
+    batcher.flush();
+    expect(pushed).toEqual(["p1", "p2", "p3"]);
+  });
+
   test("a burst still held is not pushed twice, and one merged is pushed once", () => {
     const pushed: MessageEnvelope[] = [];
     const batcher = new Batcher((held) => pushed.push(held), commands);

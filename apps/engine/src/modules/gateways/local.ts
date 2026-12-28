@@ -155,17 +155,18 @@ export class LocalGateway implements Gateway {
   /**
    * Inject a message and collect whatever the daemon says back.
    *
-   * `waitForIdle` is the pipeline's `idle()`: the reply is produced asynchronously, so the
-   * caller has to be told when the queue has finished rather than guessing with a timeout.
+   * `waitForIdle` is the pipeline's `idle()` for that chat: the reply is produced asynchronously, so the
+   * caller has to be told when the queue has finished rather than guessing with a timeout. For that chat alone: a caller
+   * told once the whole daemon was idle waited out everybody else's turns, a mission's hours among them.
    */
-  async ask(request: LocalTurnRequest, waitForIdle: () => Promise<void>): Promise<LocalTurnResult> {
+  async ask(request: LocalTurnRequest, waitForIdle: (chat: { gatewayId: string; chatId: string }) => Promise<void>): Promise<LocalTurnResult> {
     const envelope = this.envelopeFor(request);
     const bucket: string[] = [];
     this.pending.set(envelope.chatId, [...(this.pending.get(envelope.chatId) ?? []), bucket]);
 
     try {
       for (const handler of this.messageHandlers) handler(envelope);
-      await waitForIdle();
+      await waitForIdle({ gatewayId: this.id, chatId: envelope.chatId });
       return { replies: [...bucket], answered: bucket.length > 0 };
     } finally {
       const rest = (this.pending.get(envelope.chatId) ?? []).filter((waiting) => waiting !== bucket);

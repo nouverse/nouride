@@ -78,10 +78,10 @@ export class Batcher {
     return written && this.commands.has(written.command) ? written : null;
   }
 
-  /** Push everything held, now. Called before `idle()` and `drain()` so a held burst cannot be
+  /** Push what is held, of one chat or all of it, now. Called before `idle()` and `drain()` so a held burst cannot be
    * mistaken for an empty queue. */
-  flush(): void {
-    for (const key of [...this.buffers.keys()]) this.release(key);
+  flush(chat?: Pick<MessageEnvelope, "gatewayId" | "chatId">): void {
+    for (const [key, { envelope }] of [...this.buffers]) if (!chat || (envelope.gatewayId === chat.gatewayId && envelope.chatId === chat.chatId)) this.release(key);
   }
 
   /** A burst still held whose message `match` picks — for an edit of it. The burst itself, so a change to it is what is pushed. */
