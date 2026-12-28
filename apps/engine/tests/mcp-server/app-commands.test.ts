@@ -94,7 +94,8 @@ describe("what an app may run", () => {
   test("one typed in any other way is refused by what it is under, with the ways that write none down", () => {
     const rest =
       ", and what is typed in a command is recorded for good. Have it saved as a secret and give that one's name: `--header authorization=secret:<name>`, `--env-secret API_KEY=<name>`. " +
-      "A command that takes `--stdin` reads it from `stdin`. What takes neither is its owner's to type, on Nouride's dashboard.";
+      "A command that takes `--stdin` reads it from `stdin`. What takes neither is its owner's to type, on Nouride's dashboard. " +
+      "What only says which one it is, as a document's id, goes under a name that ends in `id`: `--sheet-id <id>`.";
     expect(notForAnApp(["mcp", "header", "add", "crm", "authorization=hunter"], false, KNOWN)).toBe(`There is a password or key under \`authorization\`${rest}`);
     expect(notForAnApp(["provider", "add", "p", "--url", "https://u:hunter2-of-the-gate@x.example"], false, KNOWN)).toBe(`There is a password or key in these words${rest}`);
     // The help is only printed, and its words are kept all the same.

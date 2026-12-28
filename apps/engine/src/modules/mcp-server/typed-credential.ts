@@ -87,7 +87,7 @@ export function typedCredential(words: readonly string[], known: KnownNames): Ty
       if (LETS_IN.test(called) || (!SAYS_WHICH.test(called) && holdsKey(besides(value), { hex: handed }))) return found(name);
       looked.push(MAY_LET_IN.test(called) ? `token=${value}` : `${name}: ${value}`);
     }
-    if (opensAnAddress(word) || holdsKey(besides(word), { hex: false })) return found("");
+    if (opensAnAddress(word) || (!SAYS_WHICH.test(calledAs(flag)) && holdsKey(besides(word), { hex: false }))) return found("");
     looked.push(word, word.replace("=", ": "));
   }
   return findSecrets(looked.join(APART), "ingress").length > 0 ? found("") : null;

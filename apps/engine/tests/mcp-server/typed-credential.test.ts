@@ -115,6 +115,10 @@ describe("a credential typed in a command", () => {
       ["mcp", "add", "--url", `https://gateway.example/mcp?team=${IN_HEX}`],
       ["mcp", "add", "--url", "https://a1b2c3d4e5f6g7h8.execute-api.example.com/mcp"],
       ["mcp", "add", "--env", `ACCOUNT_ID=${IN_HEX}`, "--env", `projectId=${AN_ID}`, "--env", "SHEET_ID=1Bxi9xW2vB7nM4kL8pTr3s"],
+      // After its flag too, as another program takes it.
+      ["mcp", "add", "crm", "--arg", "--sheet-id", "--arg", MADE_UP],
+      ["mcp", "add", "crm", "--arg", "--spreadsheetId", "--arg", MADE_UP],
+      ["mcp", "add", "crm", "--arg", `--sheet-id=${MADE_UP}`],
       ["mcp", "add", "--command", "/opt/7x9zq2wB4nM8kL1p/bin/server", "--cwd=/srv/Zq9xW2vB7nM4kL8pTr3s", "--env", "DATA=~/Zq9xW2vB7nM4kL8pTr3s"],
       ["config", "set", "models.main", "acme:deepseek-ai/DeepSeek-V4.1-Flash-1214-fast"],
       ["config", "set", "models.main", "acme:Muse-Spark-Open-816B-A42B"],
@@ -123,6 +127,10 @@ describe("a credential typed in a command", () => {
       ["config", "set", "models.main", "acme-token-plan:glm-5.2"],
       ["config", "set", "llm.defaults.fallbacks", '["acme-token-plan:glm-5.2", "acme-token-plan:DeepSeek-V4.1"]'],
     ]) expect(under(words)).toEqual([words.join(" "), null]);
+    // A name that says nothing of it is no such name, and what somebody makes keys of is one under any.
+    allUnder([[["mcp", "add", "crm", "--arg", "--sheet", "--arg", MADE_UP], "sheet"]]);
+    allUnder([[["mcp", "add", "crm", "--arg", "--sheet-id", "--arg", GITHUB], ""]]);
+    allUnder([[["mcp", "add", "crm", "--arg", "--sheet-id", "--arg", `https://${MADE_UP}@x.example`], ""]]);
     // And one that is not here may not.
     allUnder([[["config", "set", "models.main", "other-token:glm-5.2"], "other-token"]]);
     allUnder([[["config", "set", "models.main", `acme-token-plan:${MADE_UP}`], ""]]);

@@ -70,7 +70,8 @@ function inTheOpen(argv: readonly string[], known: KnownNames): string | null {
   if (asName) return `No secret is saved under the name given for ${under ? `\`${under}\`` : "one"}. Have it saved first, then give its name, never the password or key itself: ${FOR_GOOD}.`;
   return (
     `There is a password or key ${under ? `under \`${under}\`` : "in these words"}, and ${FOR_GOOD}. Have it saved as a secret and give that one's name: ` +
-    "`--header authorization=secret:<name>`, `--env-secret API_KEY=<name>`. A command that takes `--stdin` reads it from `stdin`. What takes neither is its owner's to type, on Nouride's dashboard."
+    "`--header authorization=secret:<name>`, `--env-secret API_KEY=<name>`. A command that takes `--stdin` reads it from `stdin`. What takes neither is its owner's to type, on Nouride's dashboard. " +
+    "What only says which one it is, as a document's id, goes under a name that ends in `id`: `--sheet-id <id>`."
   );
 }
 
