@@ -9,7 +9,7 @@
  */
 
 import { clip, oneLine, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
-import type { SearchHit } from "@/modules/memory/index.ts";
+import { type SearchHit, writtenByApp } from "@/modules/memory/index.ts";
 import { OWN_FOR_THE_TURN, OWN_MEMORY_ID, OWN_NOTE, aboutOf, agentsOf, pagesOf, readOwnMemory, speakerOf, type MemoryToolsDeps } from "./memory.ts";
 import { readEarlier, type EarlierTurns } from "./memory-earlier.ts";
 import { openRemembered } from "./memory-open.ts";
@@ -30,13 +30,14 @@ function hitLine(hit: SearchHit, agentId: string): string {
   }
   const episode = hit.episode;
   const whose = episode.kind === "archive" ? "[archive] " : episode.agents.includes(agentId) ? "" : `[${episode.agents.join(", ")}'s conversation] `;
+  const through = writtenByApp(episode.chat) ? " through an app" : "";
   // Under each, the lines the words were found in, with when and who said them: what was said, not how it began.
   const lines = hit.lines?.length ? `\n${hit.lines.map((line) => `    ${line.time} · ${line.speaker}: ${line.text}`).join("\n")}` : "";
   // Not filed yet: when, where and with whom, and the line it begins with where no words were asked.
   if (hit.unfiled) {
     const where = hit.unfiled.group ? `the group ${hit.unfiled.group}` : "a direct chat";
     const begins = lines ? "" : ` · begins: "${episode.preview ?? ""}"`;
-    return `- ${whose}${episode.day} ${hit.unfiled.time} · ${where} · with ${episode.participants.join(", ") || "nobody known"}${begins} ⟨${episode.id}⟩${lines}`;
+    return `- ${whose}${episode.day} ${hit.unfiled.time} · ${where} · with ${episode.participants.join(", ") || "nobody known"}${through}${begins} ⟨${episode.id}⟩${lines}`;
   }
   const tags = episode.tags.length ? ` · ${episode.tags.map((tag) => `#${tag}`).join(" ")}` : "";
   const via = hit.via ? ` · continues ${hit.via}` : "";
@@ -44,7 +45,7 @@ function hitLine(hit: SearchHit, agentId: string): string {
   const parts = hit.parts?.length ? ` · one conversation with ${hit.parts.map((id) => `⟨${id}⟩`).join(", ")}` : "";
   // Cut and not summarized yet: the line it begins with stands in for a summary, said as that.
   const about = episode.summary ?? (episode.preview ? `begins: "${episode.preview}" (not summarized yet: open it by its id)` : "(not filed yet: open it by its id)");
-  return `- ${whose}${episode.day} · with ${episode.participants.join(", ")}${tags} · ${about} ⟨${episode.id}⟩${via}${parts}${lines}`;
+  return `- ${whose}${episode.day} · with ${episode.participants.join(", ")}${through}${tags} · ${about} ⟨${episode.id}⟩${via}${parts}${lines}`;
 }
 
 const SEARCH_KEYS = {

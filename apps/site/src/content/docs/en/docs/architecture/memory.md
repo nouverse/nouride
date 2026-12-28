@@ -189,8 +189,11 @@ A profile is facts under headings. Each line says where it came from and who may
   proposed follow-up nobody decided is dropped after two weeks, or once its day has passed.
 
 Whether facts are learned is a choice: `facts` is `off`, `ask` (every change becomes a Proposal) or
-`auto` (applied at once), for everyone, and overridden per person on the People tab. Shared knowledge
-is read in every chat, so it is only ever proposed, never applied, and only with `propose_shared`.
+`auto` (applied at once), for everyone, and overridden per person on the People tab. What a
+[connected app](/en/docs/manual/connected-apps/) wrote is not its person's own word: from 0.8.74 it
+becomes a Proposal with `auto` too, and a conversation it had or saved says so where an agent reads it
+back. Shared knowledge is read in every chat, so it is only ever proposed, never applied, and only with
+`propose_shared`.
 What the pass proposes is what belongs to nobody in particular: in a household the house rules, who
 lives there and the home's devices; in a team (0.8.54) what it makes and for whom, who is responsible
 for what, and the decisions and rules everyone works to. How software is set up, and one task's
@@ -308,7 +311,7 @@ next and whether search by meaning is on; under it, the last tag tidy, with **Un
 | **People** | Everyone with a profile: their facts, where each came from and who may read it, whether facts are learned for them (`off`, `ask`, `auto`), earlier versions of the profile, and **Forget**. **Notes** opens their notes from People, the same text and dialog. |
 | **Timeline** | Conversations by day, newest first, with their summary, tags, people and importance, and the ones the pass could not file, to retry. |
 | **Shared** | `shared.md`, what every agent knows. |
-| **Proposals** | Changes waiting for a person: facts while `facts = "ask"`, and anything for `shared.md`. |
+| **Proposals** | Changes waiting for a person: facts while `facts = "ask"`, what a connected app wrote, and anything for `shared.md`. |
 | **Settings** | The nightly pass, the helper model (the pass's model, which also summarizes long conversations) and whether it is working, how many recent summaries each prompt carries, and search by meaning. |
 
 **Tidy tags** and **Graph view** open the two tools described in [Tags](#tags) and below.

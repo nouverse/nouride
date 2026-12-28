@@ -68,7 +68,7 @@ dashboard, and you say yes there.
 |---|---|
 | **Ask your agents** | Gives an agent work, with files, follows it, writes again, stops it, and reads the answer and the files that come with it. The one that is on at first |
 | **Read memory** | Searches past conversations and what is known about the person it acts for, and reads who each agent is |
-| **Save conversations** | Keeps the points of a session, filed that night like a chat of your own |
+| **Save conversations** | Keeps the points of a session for your agents, filed that night |
 | **Missions and automations** | Sees them, and drafts a mission, which waits for you to start it |
 
 **More access** holds what to turn on only for an app you trust with your whole Nouride:
@@ -97,8 +97,10 @@ agents know about you.
 - **What needs your yes asks you,** in your chat and on **Work**, with the app's name on it, and the app is told that it
   waits. An app with **Answer approvals** can answer most of these. What only an admin answers, what
   [asks at every level](/en/docs/manual/approvals/#the-fixed-list) and what the app's own commands ask stays yours.
-- **What it writes is not taken as your word.** Nothing in it is a command such as `/approve`, and what an agent would
-  remember because of it waits for your yes.
+- **What it writes is not taken as your word.** Nothing in it is a command such as `/approve`. What your agents would
+  remember because of it waits for your yes, in your chat or under
+  [Proposals](/en/docs/architecture/memory/#the-knowledge--memory-page) on **Memory**, and a conversation read back
+  later says that it came through an app. An agent you set to `trusted` still writes its notes without asking.
 - **What is in a secret is blanked out.** Where it stands in an answer, whole, encoded or a good part of it, the app
   reads its name instead. That catches a slip, and it is no wall: a command that is handed a secret can be made to print
   it backwards. Turn on **Run commands** and **Use saved secrets** together only for an app you would hand the secrets.

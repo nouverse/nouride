@@ -222,7 +222,8 @@ export interface Proposal {
   subject: string;
   operation: FactOperation;
   current?: string;
-  why: "shared" | "review";
+  /** `app`: a connected app wrote what it came from, so it waits even where facts are kept at once. */
+  why: "shared" | "review" | "app";
 }
 
 export interface PassReport {

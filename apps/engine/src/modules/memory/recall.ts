@@ -39,7 +39,7 @@
  */
 
 import type { Person } from "@nouride/shared";
-import { canSeeFact, followsItsPerson, scopeOf, type Audience } from "./access.ts";
+import { canSeeFact, followsItsPerson, scopeOf, writtenByApp, type Audience } from "./access.ts";
 import { localTime } from "@/commons/clock.ts";
 import { comingOn, FOLLOW_UPS, isOver } from "./fact-dates.ts";
 import type { IndexedFact, MemoryIndexPort } from "./memory-index.store.ts";
@@ -62,9 +62,9 @@ export interface Recall {
   /** What each person here is waiting on, or asked to be reminded of. */
   followUps: { name: string; text: string; learned?: string }[];
   /** Filed and summarized, with the id `memory` opens — the prompt tells the model to open these. */
-  recent: { id: string; day: string; time: string; agents: string[]; summary: string; theirs: boolean }[];
+  recent: { id: string; day: string; time: string; agents: string[]; summary: string; theirs: boolean; app?: true }[];
   /** Cut and not filed yet: what was said first, and the id to read the rest. */
-  waiting: { id: string; day: string; time: string; agents: string[]; preview: string; theirs: boolean }[];
+  waiting: { id: string; day: string; time: string; agents: string[]; preview: string; theirs: boolean; app?: true }[];
   /** The knowledge collections this agent may search in this chat (0.8.20), by name: what is in them is searched for. */
   knowledge?: { name: string; description: string; about?: string[] }[];
   /**
@@ -178,6 +178,7 @@ export function recallFor(input: {
             agents: episode.agents,
             summary: episode.summary!,
             theirs: episode.agents.length > 0 && !episode.agents.includes(input.agentId),
+            ...(writtenByApp(episode.chat) ? { app: true as const } : {}),
           }))
       : [];
 
@@ -193,6 +194,7 @@ export function recallFor(input: {
             agents: episode.agents,
             preview: episode.preview!,
             theirs: episode.agents.length > 0 && !episode.agents.includes(input.agentId),
+            ...(writtenByApp(episode.chat) ? { app: true as const } : {}),
           })))
       : [];
 

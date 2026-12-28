@@ -14,8 +14,8 @@
  * into an empty chat) is not an episode at all.
  */
 
-import { isAppChat, type Person } from "@nouride/shared";
-import { memoryChatKey, SAVED_GATEWAY } from "./access.ts";
+import type { Person } from "@nouride/shared";
+import { memoryChatKey, SAVED_GATEWAY, writtenByApp } from "./access.ts";
 import { localTime } from "@/commons/clock.ts";
 import type { Episode } from "./episode.ts";
 import type { MessageRow } from "./memory-messages.store.ts";
@@ -34,6 +34,9 @@ export interface Entry {
   row?: number;
 }
 
+/** After a person's name where an app wrote the line for them (`writtenByApp`). */
+export const THROUGH_AN_APP = " (through an app)";
+
 /**
  * Archive rows as a transcript's entries: a person by who they are now (`[[people]]`), an agent by its id. A line its
  * sender forwarded is under `<name> (forwarded)`: the words are somebody else's, passed on, and read as the sender's
@@ -45,7 +48,7 @@ export function entriesOf(rows: readonly MessageRow[], people: readonly Person[]
     // A saved conversation has its person by who they are, not by an account of theirs (`saved.ts`).
     const who = row.agent || row.gateway === SAVED_GATEWAY ? row.sender : identityOf(people, { gatewayId: row.gateway, senderId: row.sender });
     const name = row.agent ? row.sender : nameOf(people, who, row.name);
-    const through = row.forwarded ? " (forwarded)" : !row.agent && isAppChat({ gatewayId: row.gateway }) ? " (through an app)" : "";
+    const through = row.forwarded ? " (forwarded)" : !row.agent && writtenByApp(row.chat) ? THROUGH_AN_APP : "";
     return { at: row.at, who, name: `${name}${through}`, agent: row.agent, text: row.text, row: row.id };
   });
 }

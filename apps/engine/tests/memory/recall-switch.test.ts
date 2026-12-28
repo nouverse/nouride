@@ -24,7 +24,7 @@ const index = {
       { id: "w", subject: "shared", section: "Home", text: "The Wi-Fi is NouNet." },
     ].filter((fact) => subjects.includes(fact.subject)),
   episodes: (filter: { statuses: readonly string[] }) =>
-    filter.statuses.includes("summarized") ? [{ id: "2026-10-21-1400-nouva", day: "2026-10-21", startedAt: Date.UTC(2026, 9, 21, 7), agents: ["nouva"], summary: "Talked about the piano." }] : [],
+    filter.statuses.includes("summarized") ? [{ id: "2026-10-21-1400-nouva", day: "2026-10-21", chat: GROUP, startedAt: Date.UTC(2026, 9, 21, 7), agents: ["nouva"], summary: "Talked about the piano." }] : [],
 } as unknown as MemoryIndexPort;
 
 const people = (gading?: boolean, sam?: boolean): Person[] => [

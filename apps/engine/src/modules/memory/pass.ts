@@ -5,7 +5,8 @@
  *    for a summary, tags, importance, mentions and fact operations — in English, asked once more when
  *    not (`english.ts`). Its tags go through the one gate every tag does (`tags.ts:fileTags`).
  * 2. Facts are kept by §5.4, per person (`factsModeFor`): with `facts = "auto"` every addition,
- *    rewrite and removal is applied now; `"ask"` proposes each; `"off"` keeps none about them.
+ *    rewrite and removal is applied now; `"ask"` proposes each; `"off"` keeps none about them. What a
+ *    connected app wrote is not their word (`writtenByApp`), so under `"auto"` it is proposed too.
  *    `shared.md` always waits for a person, because it is read in every chat and a private detail
  *    promoted into it would leak into all of them — and is proposed only with `propose_shared`.
  * 3. Every fact written is stamped with this episode and its audience, so it is readable exactly where
@@ -20,7 +21,7 @@
 import { readTextFileIfExists } from "@nouride/runtime";
 import type { MemorySection, Person, SystemBlock } from "@nouride/shared";
 import { redact } from "@nouride/secrets";
-import { audienceOf, canSeeFact, readersOf, scopeOf, type Audience } from "./access.ts";
+import { audienceOf, canSeeFact, readersOf, scopeOf, writtenByApp, type Audience } from "./access.ts";
 import type { Episode } from "./episode.ts";
 import { ensureStubs } from "./graph.ts";
 import { fileTags, type FiledTags } from "./tags.ts";
@@ -134,18 +135,21 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
 
   // What the model may see: the participants' facts that this conversation's audience may read, with
   // the numbers their files give them, so an operation names the right line.
-  const pending = await listProposals(deps.vault);
+  const app = writtenByApp(episode.chat);
+  const proposals = await listProposals(deps.vault);
+  // What an app wrote and nobody said yes to is not shown where the answer is applied at once: it could come back in it.
+  const pendingOf = (subject: string) => (app || factsModeFor(deps.config, subject) !== "auto" ? proposals : proposals.filter((proposal) => proposal.why !== "app"));
   const people: PromptPerson[] = [];
   const visible = new Map<string, Fact[]>();
   const revisable = new Map<string, Map<number, Proposal>>();
   for (const key of episode.people.filter((who) => keys.has(who))) {
     const facts = (await profileFacts(deps.vault, key)).filter((fact) => canSeeFact(fact, key, audience));
     visible.set(key, facts);
-    const view = withWaiting(key, facts, pending, audience);
+    const view = withWaiting(key, facts, pendingOf(key), audience);
     revisable.set(key, view.revisable);
     people.push({ key, name: nameOf(deps.config.people, key), facts: view.shown, waiting: view.waiting });
   }
-  const shared = withWaiting(SHARED, await profileFacts(deps.vault, SHARED), pending, audience);
+  const shared = withWaiting(SHARED, await profileFacts(deps.vault, SHARED), proposals, audience);
   revisable.set(SHARED, shared.revisable);
   visible.set(SHARED, shared.shown);
 
@@ -269,6 +273,7 @@ async function applyAnswer(
 ): Promise<Applied> {
   const out: Applied = { applied: 0, proposed: 0, dropped: 0 };
   const now = deps.now();
+  const app = writtenByApp(episode.chat);
   const toApply = new Map<string, FactOperation[]>();
 
   const added = new Map<string, number>();
@@ -297,9 +302,9 @@ async function applyAnswer(
       out.dropped += 1;
       continue;
     }
-    if (mode === "ask") {
+    if (mode === "ask" || app) {
       const revises = operation.op === "add" ? undefined : context.revisable.get(subject)?.get(operation.n);
-      if (await propose(deps.vault, { episode: episode.id, subject, operation, provenance: context.provenance, why: "review" }, now, revises)) out.proposed += 1;
+      if (await propose(deps.vault, { episode: episode.id, subject, operation, provenance: context.provenance, why: app ? "app" : "review" }, now, revises)) out.proposed += 1;
       else out.dropped += 1;
     } else toApply.set(subject, [...(toApply.get(subject) ?? []), operation]);
   }

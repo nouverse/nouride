@@ -199,8 +199,11 @@ Profil adalah fakta di bawah heading. Tiap baris menyebut asalnya dan siapa yang
 
 Apakah fakta dipelajari adalah pilihan: `facts` bernilai `off`, `ask` (tiap perubahan menjadi
 Proposal) atau `auto` (langsung diterapkan), untuk semua orang, dan bisa ditimpa per orang di tab
-People. Pengetahuan bersama dibaca di setiap chat, jadi ia hanya pernah diusulkan, gak pernah
-langsung diterapkan, dan hanya dengan `propose_shared`. Yang diusulkan pass adalah yang bukan milik
+People. Yang ditulis [aplikasi yang tersambung](/id/docs/manual/connected-apps/) bukan kata-kata
+orangnya sendiri: sejak 0.8.74 itu menjadi Proposal juga dengan `auto`, dan percakapan yang dimiliki
+atau disimpan sebuah aplikasi menyebutkannya di tempat agent membacanya lagi. Pengetahuan bersama
+dibaca di setiap chat, jadi ia hanya pernah diusulkan, gak pernah langsung diterapkan, dan hanya
+dengan `propose_shared`. Yang diusulkan pass adalah yang bukan milik
 siapa pun secara khusus: di rumah tangga, aturan rumah, siapa yang tinggal di sana dan perangkat
 rumahnya; di tim (0.8.54), apa yang dibuatnya dan untuk siapa, siapa yang bertanggung jawab atas apa,
 dan keputusan serta aturan yang dipegang semua orang. Cara software dipasang, dan kemajuan satu
@@ -327,7 +330,7 @@ lengkap dengan **Undo**.
 | **People** | Semua orang yang punya profil: fakta mereka, dari mana tiap fakta berasal dan siapa yang boleh membacanya, apakah fakta dipelajari untuk mereka (`off`, `ask`, `auto`), versi lama profilnya, dan **Forget**. **Notes** membuka notes mereka dari People, teks dan dialog yang sama. |
 | **Timeline** | Percakapan per hari, yang terbaru dulu, dengan ringkasan, tag, orang, dan tingkat pentingnya, plus yang gagal diproses pass, untuk dicoba ulang. |
 | **Shared** | `shared.md`, yang diketahui semua agent. |
-| **Proposals** | Perubahan yang menunggu persetujuan orang: fakta selama `facts = "ask"`, dan apa pun untuk `shared.md`. |
+| **Proposals** | Perubahan yang menunggu persetujuan orang: fakta selama `facts = "ask"`, yang ditulis aplikasi yang tersambung, dan apa pun untuk `shared.md`. |
 | **Settings** | Nightly pass, helper model (model milik pass, yang juga meringkas percakapan panjang) dan apakah ia jalan, berapa ringkasan terbaru yang dibawa tiap prompt, dan pencarian berdasarkan makna. |
 
 **Tidy tags** dan **Graph view** membuka dua alat yang dijelaskan di [Tag](#tag) dan di bawah ini.

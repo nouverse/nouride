@@ -9,18 +9,21 @@
  *
  * A `session` makes it one conversation however often it is saved: saving again replaces what was
  * kept for that session, with whatever it had taught, and it is filed again that night.
+ *
+ * Its person's lines are the app's telling of what they said, and are marked as that (`writtenByApp`). A mission's own
+ * record is kept the same way (`boot/missions.ts`), and is not.
  */
 
 import { fileExistsSync } from "@nouride/runtime";
 import type { Person } from "@nouride/shared";
-import { episodesOf, type Entry } from "./cut.ts";
+import { episodesOf, THROUGH_AN_APP, type Entry } from "./cut.ts";
 import { creatingEpisodes } from "./episodes.ts";
 import { ensureStubs } from "./graph.ts";
 import { deleteEpisodes } from "./maintain.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import { localTime } from "@/commons/clock.ts";
-import { memoryChatKey, SAVED_GATEWAY } from "./access.ts";
+import { memoryChatKey, MISSION_RECORD, SAVED_GATEWAY, writtenByApp } from "./access.ts";
 import { ftsDoc } from "./terms.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
@@ -34,6 +37,9 @@ import { writeEpisode } from "./write.ts";
  */
 export const SAVED_MAX_CHARS = 12_000;
 
+/** The record of a mission an app drafted, and an app that is called "mission": neither is a mission's own (`writtenByApp`). */
+export const APPS_MISSION = `${MISSION_RECORD}_app`;
+
 export interface SavedTurn {
   role: "user" | "assistant";
   text: string;
@@ -44,8 +50,8 @@ export interface SaveRequest {
   person: string;
   /** The agent it is saved for. */
   agentId: string;
-  /** The client, as its replies are named: `claude_code`. */
-  label: string;
+  /** The client, as its replies are named: `claude_code`. Absent for a mission's own record. */
+  label?: string;
   session?: string;
   turns: readonly SavedTurn[];
 }
@@ -64,14 +70,16 @@ export async function saveConversation(
   }
 
   const session = request.session ? slugOf(request.session) : undefined;
-  const chat = { gatewayId: SAVED_GATEWAY, chatId: session ? `${request.label}:${session}` : request.label };
+  const label = request.label === MISSION_RECORD ? APPS_MISSION : (request.label ?? MISSION_RECORD);
+  const chat = { gatewayId: SAVED_GATEWAY, chatId: session ? `${label}:${session}` : label };
   const key = memoryChatKey(chat.gatewayId, chat.chatId);
+  const through = writtenByApp(key) ? THROUGH_AN_APP : "";
   // One instant per turn, in order: the turns are the points of a conversation, not its timing.
   const now = deps.now();
   const entries: Entry[] = turns.map((turn, n) =>
     turn.role === "user"
-      ? { at: now + n, who: request.person, name: nameOf(deps.people, request.person), agent: false, text: turn.text }
-      : { at: now + n, who: request.agentId, name: request.label, agent: true, text: turn.text },
+      ? { at: now + n, who: request.person, name: `${nameOf(deps.people, request.person)}${through}`, agent: false, text: turn.text }
+      : { at: now + n, who: request.agentId, name: label, agent: true, text: turn.text },
   );
 
   // Ids chosen and written in turn with every other writer of new episodes, so two saves at once — or a

@@ -71,7 +71,7 @@ dan kamu mengizinkannya di sana.
 |---|---|
 | **Ask your agents** | Memberi kerjaan ke agent, dengan file, mengikuti jalannya, menulis lagi, menghentikannya, dan membaca jawaban beserta file-nya. Ini yang menyala dari awal |
 | **Read memory** | Mencari di percakapan lama dan di yang diketahui tentang orang yang diwakilinya, dan membaca siapa tiap agent |
-| **Save conversations** | Menyimpan pokok-pokok sebuah sesi, diarsipkan malam itu seperti chat kamu sendiri |
+| **Save conversations** | Menyimpan pokok-pokok sebuah sesi untuk agent kamu, diarsipkan malam itu |
 | **Missions and automations** | Melihatnya, dan membuat draft misi, yang menunggu kamu memulainya |
 
 **More access** berisi hal yang sebaiknya cuma kamu nyalakan untuk aplikasi yang kamu percaya dengan seluruh Nouride
@@ -103,8 +103,10 @@ berarti apa pun yang diketahui agent tentang kamu.
   diberi tahu bahwa itu menunggu. Aplikasi dengan **Answer approvals** bisa menjawab sebagian besarnya. Yang cuma boleh
   dijawab admin, yang [ditanyakan di semua tingkat](/id/docs/manual/approvals/#daftar-tetap), dan yang ditanyakan oleh
   perintah aplikasi itu sendiri tetap kamu yang jawab.
-- **Tulisannya gak dianggap kata-katamu.** Isinya gak pernah jadi perintah seperti `/approve`, dan apa yang mau diingat
-  agent gara-gara tulisan itu menunggu izin kamu.
+- **Tulisannya gak dianggap kata-katamu.** Isinya gak pernah jadi perintah seperti `/approve`. Apa yang mau diingat
+  agent gara-gara tulisan itu menunggu izin kamu, di chat kamu atau di
+  [Proposals](/id/docs/architecture/memory/#halaman-knowledge--memory) pada **Memory**, dan percakapannya, kalau dibaca
+  lagi nanti, menyebut bahwa itu lewat aplikasi. Agent yang kamu set ke `trusted` tetap menulis catatannya tanpa bertanya.
 - **Isi secret dikosongkan.** Kalau ada di sebuah jawaban, utuh, di-encode, atau sebagian besarnya, aplikasinya cuma
   membaca nama secret-nya. Itu menangkap keteledoran dan bukan tembok: perintah yang diberi sebuah secret bisa dibuat
   mencetaknya terbalik. Nyalakan **Run commands** dan **Use saved secrets** bersamaan cuma untuk aplikasi yang memang

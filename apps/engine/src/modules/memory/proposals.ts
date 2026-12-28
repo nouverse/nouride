@@ -2,8 +2,9 @@
  * Changes the nightly pass wants and a person decides — `docs/SPEC.md` §12.2.
  *
  * Proposed, never applied on the pass's own say: anything for `shared.md` (every agent reads it, in
- * every chat); and with `[memory] facts = "ask"`, everything. Proposals still waiting from `ask` are
- * applied by the next pass once the setting is back on `auto` (`applyWaiting`).
+ * every chat); what a connected app wrote, which is not its person's word (`writtenByApp`); and with
+ * `[memory] facts = "ask"`, everything. Proposals still waiting from `ask` are applied by the next pass
+ * once the setting is back on `auto` (`applyWaiting`); an app's wait for a person under any setting.
  *
  * One proposal per change, however many nights raise it. Watched on the live box on 2026-09-26: six
  * conversations each proposed a rewrite of the same fact, every one carrying something the others
@@ -28,7 +29,7 @@ import { SAME_FACT, wordOverlap } from "./terms.ts";
 import { isSegment, SHARED, subjectFile, type Vault } from "./vault.ts";
 import { editProfile, writeSide, type ProfileWrites } from "./write.ts";
 
-export type ProposalReason = "shared" | "review";
+export type ProposalReason = "shared" | "review" | "app";
 
 export interface Proposal {
   id: string;
@@ -85,7 +86,7 @@ export function isProposal(value: unknown): value is Proposal {
     (value.current === undefined || typeof value.current === "string") &&
     (provenance.source === undefined || typeof provenance.source === "string") &&
     isReaders(provenance.readers) &&
-    (value.why === "shared" || value.why === "review")
+    (value.why === "shared" || value.why === "review" || value.why === "app")
   );
 }
 
@@ -148,7 +149,8 @@ export async function propose(
     await writeSide(proposalFile(vault, revises.id), (raw) => {
       const waiting = raw === null ? null : readProposal(raw);
       if (!waiting) return undefined;
-      revised = { ...waiting, ...input, provenance: { ...input.provenance, readers: narrower(waiting.provenance.readers, input.provenance.readers) }, revisedAt: now };
+      // What an app wrote is in it from then on, whoever's conversation says the rest.
+      revised = { ...waiting, ...input, ...(waiting.why === "app" ? { why: "app" as const } : {}), provenance: { ...input.provenance, readers: narrower(waiting.provenance.readers, input.provenance.readers) }, revisedAt: now };
       return `${JSON.stringify(revised, null, 2)}\n`;
     });
     if (revised) return { proposal: revised, merged: true };
@@ -243,13 +245,13 @@ export async function expireFollowUps(vault: Vault, now: number, today: string):
 }
 
 /**
- * Apply every waiting proposal that `facts = "auto"` would not have asked about — all but `shared.md`.
+ * Apply every waiting proposal that `facts = "auto"` would not have asked about — all but `shared.md` and what an app wrote.
  * One whose fact has changed since is left for a person, like a refused approval. How many changes it made.
  */
 export async function applyWaiting(deps: ProfileWrites, auto: (subject: string) => boolean): Promise<number> {
   let changes = 0;
   for (const proposal of await listProposals(deps.vault)) {
-    if (proposal.subject === SHARED || !auto(proposal.subject)) continue;
+    if (proposal.subject === SHARED || proposal.why === "app" || !auto(proposal.subject)) continue;
     const decision = await approveProposal(deps, proposal.id, "pass");
     if (decision.status === "applied") changes += decision.changes.length;
   }

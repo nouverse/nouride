@@ -10,7 +10,7 @@
  * The order it lists people in is decided in `modules/memory` and is never who is speaking.
  */
 
-import type { RecalledFact } from "@/modules/memory/index.ts";
+import type { Recall, RecalledFact } from "@/modules/memory/index.ts";
 import type { PromptContext } from "./types.ts";
 
 /** A recalled line: its date first when it has one, then whose it is, then what. */
@@ -22,6 +22,12 @@ export function bySection(facts: readonly RecalledFact[]): string {
   for (const fact of facts) sections.set(fact.section, [...(sections.get(fact.section) ?? []), line(fact.learned, fact.text)]);
   return [...sections].map(([section, lines]) => `${section}:\n${lines.join("\n")}`).join("\n");
 }
+
+/**
+ * A past conversation as a line begins: when, with which agent wherever it was not this one (it must never say "we
+ * talked about this" of another's), and that its person's side was an app's, whose words are not theirs.
+ */
+const conversation = (at: Recall["recent"][number] | Recall["waiting"][number]): string => `- ${at.day} ${at.time}${at.theirs ? ` · with ${at.agents.join(", ")}` : ""}${at.app ? " · through an app" : ""}`;
 
 export function renderRecall(ctx: Pick<PromptContext, "recall">): string | undefined {
   const recall = ctx.recall;
@@ -50,9 +56,7 @@ export function renderRecall(ctx: Pick<PromptContext, "recall">): string | undef
     parts.push(
       [
         "Recent conversations, newest first:",
-        // Whose conversation it was whenever it was not this agent's: an agent must never say "we talked
-        // about this" about a conversation another agent had.
-        ...recall.recent.map((episode) => `- ${episode.day} ${episode.time}${episode.theirs ? ` · with ${episode.agents.join(", ")}` : ""} · ${episode.summary} ⟨${episode.id}⟩`),
+        ...recall.recent.map((episode) => `${conversation(episode)} · ${episode.summary} ⟨${episode.id}⟩`),
         // The id is shown so it is never built: an invented one reads like a real one.
         "`memory` with the id in ⟨⟩ opens one in full, and with `query` it reaches older ones. Never construct an id.",
       ].join("\n"),
@@ -63,7 +67,7 @@ export function renderRecall(ctx: Pick<PromptContext, "recall">): string | undef
       [
         // "The first thing said in each" was not enough: an agent answered "your earlier question" from that one line.
         "Conversations since the last nightly pass, not summarized yet. You have read only the first line of each, not what was said after it, or what you answered. Open one with `memory` (its `id`) before you rely on it, or say that you have not read it:",
-        ...recall.waiting.map((episode) => `- ${episode.day} ${episode.time}${episode.theirs ? ` · with ${episode.agents.join(", ")}` : ""} · "${episode.preview}" ⟨${episode.id}⟩`),
+        ...recall.waiting.map((episode) => `${conversation(episode)} · "${episode.preview}" ⟨${episode.id}⟩`),
       ].join("\n"),
     );
   }

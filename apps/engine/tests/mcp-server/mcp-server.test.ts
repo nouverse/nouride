@@ -243,8 +243,9 @@ describe("a token that may write", () => {
     const [saved] = h.memory.episodes({ statuses: ["raw"] }, 10);
     expect(saved).toMatchObject({ chat: "mcp:zed", participants: ["gading"], agents: ["nouva"], preview: "Decide where the MCP server lives." });
     const transcript = (await h.memory.episode(saved!.id))?.episode.transcript ?? "";
-    // The same lines a cut writes: `HH:MM · Name`, then the text, a blank line between turns.
-    expect(transcript).toMatch(/^\d\d:\d\d · Gading\nDecide where the MCP server lives\.\n\n\d\d:\d\d · zed\nMoved it to its own menu, Integrations, with scoped tokens\.\n$/);
+    // The same lines a cut writes: `HH:MM · Name`, then the text, a blank line between turns. What the person is said to
+    // have said is the app's telling of it.
+    expect(transcript).toMatch(/^\d\d:\d\d · Gading \(through an app\)\nDecide where the MCP server lives\.\n\n\d\d:\d\d · zed\nMoved it to its own menu, Integrations, with scoped tokens\.\n$/);
     expect(saved!.id).toMatch(/^\d{4}-\d{2}-\d{2}-\d{4}-nouva$/);
     expect(await h.memory.pass(scripted([{ when: "MCP server lives", answer: { summary: "Moved the MCP server to Integrations." } }]).ask)).toMatchObject({ filed: 1 });
   });

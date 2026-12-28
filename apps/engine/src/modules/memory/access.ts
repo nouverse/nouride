@@ -19,7 +19,7 @@
  * Pure.
  */
 
-import type { ChatType } from "@nouride/shared";
+import { APP_GATEWAY_ID, type ChatType } from "@nouride/shared";
 import type { Readers } from "./profile.ts";
 
 export type Audience =
@@ -41,8 +41,19 @@ export function memoryChatKey(gatewayId: string, chatId: string): string {
   return `${gatewayId}:${chatId}`;
 }
 
-/** The gateway a saved conversation is kept under, `mcp:<what saved it>` (`saved.ts`). */
+/** The gateway a saved conversation is kept under, `mcp:<what saved it>` (`saved.ts`): an app's name, or this for a mission's own record. */
 export const SAVED_GATEWAY = "mcp";
+export const MISSION_RECORD = "mission";
+
+/**
+ * Whether a connected app wrote what stands under its person's name in this chat: one it had with an agent, or one it
+ * saved. They did not say it themselves, so it is marked wherever it is read back (`cut.ts`), and what it would teach
+ * waits for their yes (`pass.ts`).
+ */
+export function writtenByApp(chat: string): boolean {
+  if (chat.startsWith(`${APP_GATEWAY_ID}:`)) return true;
+  return chat.startsWith(`${SAVED_GATEWAY}:`) && !chat.startsWith(`${SAVED_GATEWAY}:${MISSION_RECORD}:`);
+}
 
 export function audienceOf(input: { chat: string; chatType: ChatType; person: string; present?: readonly string[] }): Audience {
   if (input.chatType === "dm") return { kind: "dm", chat: input.chat, person: input.person };

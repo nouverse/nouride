@@ -70,7 +70,8 @@ export function knowledgeDirOf(dataDir: string): string {
   return join(dirname(dataDir), "knowledge");
 }
 export { applyVaultRename, planVaultRename, type VaultRename } from "./rename.ts";
-export { SAVED_MAX_CHARS, type SavedTurn } from "./saved.ts";
+export { APPS_MISSION, SAVED_MAX_CHARS, type SavedTurn } from "./saved.ts";
+export { writtenByApp } from "./access.ts";
 export { memoryTextIsEnglish, workTextIsEnglish, writeWorkInEnglish, WRITE_IN_ENGLISH } from "./english.ts";
 export type { AnalyzeField, AnalyzeRequest } from "./analyze.ts";
 export type { Period } from "./memory-analytics.store.ts";

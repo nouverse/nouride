@@ -1,11 +1,9 @@
 /**
  * What the nightly pass would change and did not — because a person should decide.
  *
- * The pass adds facts on its own when their person took part in the conversation. It proposes instead
- * for what is worse to get wrong (`docs/SPEC.md` §12.2): rewriting or removing a fact already
- * kept, a fact about someone who was not there, anything for shared knowledge, and every change when
- * `[memory] facts` is set to ask. Approving applies it only if the fact still says what it said when
- * proposed; otherwise the engine refuses and says so.
+ * Where facts are kept at once the pass still proposes what is not its to keep (`docs/SPEC.md` §12.2): anything for
+ * shared knowledge, and what a connected app wrote. With `[memory] facts` set to ask, it proposes every change.
+ * Approving applies it only if the fact still says what it said when proposed; otherwise the engine refuses and says so.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +22,7 @@ import { ListLoading } from "@/commons/components/ui/Spinner";
 const WHY: Record<Proposal["why"], string> = {
   shared: "Shared knowledge: every agent reads it, in every chat",
   review: "You approve every change",
+  app: "Written by a connected app",
 };
 
 function Change({ proposal }: { proposal: Proposal }) {
@@ -68,7 +67,7 @@ export function ProposalsTab({ editable }: { editable: boolean }) {
       {proposals.isLoading ? (
         <ListLoading />
       ) : list.length === 0 ? (
-        <EmptyState pose="approved" title="Nothing waiting" description="Changes to facts already kept, facts about someone who wasn't there, and shared knowledge wait here for you." />
+        <EmptyState pose="approved" title="Nothing waiting" description="Shared knowledge, what a connected app wrote, and every fact where you chose to approve each wait here for your yes." />
       ) : null}
       {list.length > 0 ? (
         <ListCard title={`${list.length} waiting`}>
