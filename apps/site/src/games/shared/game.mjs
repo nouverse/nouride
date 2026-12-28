@@ -17,6 +17,7 @@
  * @property {string} stage     What the stage is called to a screen reader, with its keys.
  * @property {string} resume    The way on from a pause.
  * @property {Record<string, string>} counts  Of the numbers beside the score, by the name `tally` gives them.
+ * @property {Record<string, string>} [lasts]  Of what the player has for a while only, by the name `lasting` gives it.
  * @property {Record<string, string>} acts    Of the buttons on the stage, by the name `act` takes.
  * @property {Record<string, string>} lines   What a run came to, by the name an ending gives: `{n}` are its numbers.
  * @property {Record<string, string>} why     What ended a run, by the name an ending gives.
@@ -31,6 +32,7 @@
  * @property {{ picture: Picture, at: string, over: string, under?: boolean }} waits  The cat on the poster: its place in CSS, where the game will draw it, in the stage's unit (`--u`); and how much of the stage's foot stays the cat's where it waits under what is said, so that nothing covers its ears. It does so on a narrow stage, and with `under` on any.
  * @property {Record<string, Picture>} pictures    Fetched with the game.
  * @property {ReadonlyArray<{ name: string, icon: string }>} counts  Beside the score.
+ * @property {ReadonlyArray<{ name: string, icon: string }>} [lasts]  What the player can have for a while only, one of them at a time: its mark stands beside what is counted, in a ring that gets shorter.
  * @property {ReadonlyArray<{ name: string, icon: string, count: string, key: string }>} acts  Buttons on the stage, for a thumb: each with a number of the tally on it, and the key that does the same.
  * @property {boolean} [steers]  A mouse steers the player: it is held on the stage during a run (`shared/mouse.mjs`), and no arrow is drawn.
  *
@@ -41,6 +43,8 @@
  * @property {string} line     What it came to: a name in the words' `lines`.
  * @property {Record<string, number>} numbers  For that line.
  * @property {boolean} won     Played to its end, and not cut short.
+ *
+ * @typedef {{ name: string, left: number, ends: boolean }} Lasting  One of the front's `lasts`: how much of it is left, from 1 to 0, and whether it is about to end.
  *
  * @typedef {'down' | 'move' | 'up'} Touch
  * @typedef {{ id: number, x: number, y: number, mouse: boolean }} Spot  A pointer on the stage, in pixels from its corner.
@@ -65,6 +69,7 @@
  * @property {() => void} letGo    Nothing is held any more: the game rests.
  * @property {() => State} state
  * @property {() => Record<string, number>} tally  `score`, and what its front counts beside it.
+ * @property {() => Lasting | undefined} [lasting]  What the player has now that does not last, if anything.
  * @property {() => Ending} ending
  * @property {(canvas: HTMLCanvasElement, size: import('./view.mjs').Size) => Promise<number>} picture  The run that ended, as a still picture on a canvas of its own. Says how dark it is there, from 0 by day to 1 at night.
  */

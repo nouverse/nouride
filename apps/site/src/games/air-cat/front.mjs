@@ -17,6 +17,7 @@ export const front = {
   waits: { ...waits, picture: waiting },
   pictures: { cat, things, mainframe },
   counts: [{ name: 'hearts', icon: 'heart' }],
+  lasts: [{ name: 'letter', icon: 'envelope' }, { name: 'pigeon', icon: 'bird' }, { name: 'stamp', icon: 'stamp' }],
   acts: [{ name: 'bomb', icon: 'bomb', count: 'bombs', key: 'Space' }],
   steers: true,
 };

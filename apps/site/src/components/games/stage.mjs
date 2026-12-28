@@ -79,12 +79,25 @@ export async function openStage(root, createGame) {
 
   const counts = [...root.querySelectorAll('[data-count]')].map((el) => ({ el, name: /** @type {HTMLElement} */ (el).dataset.count ?? '' }));
   const deeds = [...root.querySelectorAll('[data-act]')].map((el) => /** @type {HTMLElement} */ (el));
+  /** Where a game has them (`lasts` in its front): the ring in the corner, and the marks that can stand in it. */
+  const ring = /** @type {HTMLElement | null} */ (root.querySelector('[data-lasting]'));
+  const marks = [...root.querySelectorAll('[data-lasts]')].map((el) => /** @type {HTMLElement} */ (el));
+  const showLasting = () => {
+    const has = game.lasting?.();
+    if (!ring) return;
+    ring.hidden = !has;
+    if (!has) return;
+    for (const mark of marks) mark.hidden = mark.dataset.lasts !== has.name;
+    ring.style.setProperty('--left', has.left.toFixed(2));
+    ring.toggleAttribute('data-ends', has.ends);
+  };
   const count = () => {
     const tally = game.tally();
     for (const { el, name } of counts) {
       write(el, tally[name] ?? 0);
       el.closest('[data-act]')?.toggleAttribute('data-none', !tally[name]);
     }
+    showLasting();
   };
 
   const loop = createLoop({

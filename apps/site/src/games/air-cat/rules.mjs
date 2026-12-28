@@ -11,9 +11,9 @@
  * @typedef {import('./level.mjs').Goods} Goods
  * @typedef {import('./weapons.mjs').Shot} Shot
  * @typedef {import('./weapons.mjs').Weapon} Weapon
- * @typedef {{ holds: Goods, x: number, y: number, from: number, age: number }} Crate
+ * @typedef {{ holds: Goods, x: number, y: number, from: number, age: number, free?: boolean }} Crate  `free`: worth no points.
  * @typedef {'ready' | 'flying' | 'lost' | 'won'} Mode
- * @typedef {'throw' | 'met' | 'fixed' | 'line' | 'crate' | 'hit' | 'bomb' | 'dart' | 'lash' | 'storm' | 'won' | 'lost'} What
+ * @typedef {'throw' | 'met' | 'fixed' | 'line' | 'crate' | 'spent' | 'hit' | 'bomb' | 'dart' | 'lash' | 'storm' | 'won' | 'lost'} What
  * @typedef {{ what: What, x: number, y: number, count: number, of?: string }} Happening  What a step did, for the screen and the speaker.
  *
  * @typedef {object} Run
@@ -29,12 +29,15 @@
  * @property {number} bombs
  * @property {number} safe      Seconds left in which nothing can hit it.
  * @property {Weapon} weapon
+ * @property {number} left      Seconds left of what it throws. Of parcels there is no end.
  * @property {number} load      Seconds until it throws again.
  * @property {number} throws    How many times it threw.
  * @property {Shot[]} shots
  * @property {Foe[]} foes
  * @property {Dart[]} darts
  * @property {Crate[]} crates
+ * @property {number} without   Seconds it had only parcels for the mainframe, and nothing better on its way.
+ * @property {number} sent      How many crates were sent up to it there.
  * @property {{ x: number, y: number, age: number } | null} blast  The last bomb.
  * @property {Boss | null} boss
  * @property {number} next      Who comes next (`LEVEL`).
@@ -48,6 +51,7 @@
 
 import { BOSS, LASH, lashes, newBoss, stepBoss } from './boss.mjs';
 import { FOES } from './foes.mjs';
+import { BOMBS, HEARTS, sendUp, take, wear } from './goods.mjs';
 import { FIELD, GROUND, LEVEL, STORM } from './level.mjs';
 import { WEAPONS, fly, launch } from './weapons.mjs';
 
@@ -67,8 +71,6 @@ const FOLLOWS = 0.045;
 const FASTEST = 1100;
 const PUSHED = 330;
 
-export const HEARTS = 3;
-export const BOMBS = { first: 2, most: 3 };
 /** After a hit nothing hits it for a while: time to get away. */
 export const SAFE = 2;
 /** How far a bomb clears, for how long, and what it does to whoever is stronger than that. */
@@ -99,9 +101,9 @@ export function newRun() {
   return {
     mode: 'ready', time: 0, over: 0, distance: 0, speed: SPEED,
     cat: { ...START, vx: 0, vy: 0 }, aim: { ...START }, held: { left: false, right: false, up: false, down: false },
-    hearts: HEARTS, bombs: BOMBS.first, safe: 0,
-    weapon: 'parcel', load: 0.6, throws: 0,
-    shots: [], foes: [], darts: [], crates: [], blast: null, boss: null,
+    hearts: HEARTS.first, bombs: BOMBS.first, safe: 0,
+    weapon: 'parcel', left: 0, load: 0.6, throws: 0,
+    shots: [], foes: [], darts: [], crates: [], without: 0, sent: 0, blast: null, boss: null,
     next: 0, born: 0, lines: {}, fixed: 0, points: 0, hit: null, happened: [],
   };
 }
@@ -221,6 +223,8 @@ function moveCat(run) {
 
 /** @param {Run} run */
 function throwing(run) {
+  const { weapon } = run;
+  if (wear(run, STEP)) tell(run, 'spent', run.cat, 0, weapon);
   run.load -= STEP;
   if (run.load > 0) return;
   run.load += WEAPONS[run.weapon].every;
@@ -259,14 +263,23 @@ function moveShots(run) {
   });
 }
 
+/** A crate comes down: seen from so far away as whoever comes. @param {Run} run @param {{ holds: Goods, y: number }} what @param {number} age @param {boolean} [free] */
+const letDown = (run, { holds, y }, age, free) => run.crates.push({ holds, x: FIELD.w + 400, y, from: y, age, free });
+
 /** Whoever comes now. @param {Run} run */
 function arrive(run) {
   for (let one = LEVEL[run.next]; one && one.at - AHEAD <= run.time; one = LEVEL[++run.next]) {
     const age = run.time - one.at;
-    if (one.kind === 'crate') run.crates.push({ holds: one.holds, x: FIELD.w + 400, y: one.y, from: one.y, age });
+    if (one.kind === 'crate') letDown(run, one, age);
     else run.foes.push({ ...one, id: run.born++, age, x: FIELD.w + 400, middle: one.y, hp: FOES[one.kind].hp, thrown: 0, hurt: 9 });
   }
-  if (run.boss || run.time < STORM - AHEAD) return;
+  if (run.boss) {
+    const more = sendUp(run, STEP, AHEAD);
+    // Worth nothing but what is in it: who takes longer with the mainframe would get the more points.
+    if (more) letDown(run, more, -AHEAD, true);
+    return;
+  }
+  if (run.time < STORM - AHEAD) return;
   run.boss = newBoss();
   tell(run, 'storm', run.boss);
 }
@@ -306,11 +319,10 @@ function moveCrates(run) {
     crate.x = FIELD.w + 50 - 78 * crate.age;
     crate.y = crate.from + 20 * crate.age + 14 * Math.sin(crate.age * 1.7);
     if (run.mode !== 'flying' || !near(crate, run.cat, REACH.x, REACH.y)) return inSight(crate);
-    run.points += WORTH.crate;
-    if (crate.holds === 'heart') run.hearts = Math.min(HEARTS, run.hearts + 1);
-    else if (crate.holds === 'bomb') run.bombs = Math.min(BOMBS.most, run.bombs + 1);
-    else run.weapon = crate.holds;
-    tell(run, 'crate', crate, WORTH.crate, crate.holds);
+    const points = crate.free ? 0 : WORTH.crate;
+    run.points += points;
+    take(run, crate.holds);
+    tell(run, 'crate', crate, points, crate.holds);
     return false;
   });
 }

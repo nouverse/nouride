@@ -145,6 +145,9 @@ landing page has a chapter with all of them, the same cards as the list (`GameCa
   happened and never touches the page. `site-games-layout.test.ts` holds these borders, and the docs outside of them.
 - Its rules know no screen (`rules.mjs`, `level.mjs`): a run is the same on a phone and on a desk, and there is a way
   past whatever comes. A new piece of road or another wave is a line in the level, and the game's test plays it.
+- What a run gives the player, how much of it there is room for and how long it lasts, is the same in any level, in a file
+  of its own (`goods.mjs`). What lasts for a while only is a mark in a ring that gets shorter, beside what is counted
+  (`lasts` in the game's `front.mjs`). Nothing comes by chance: a score is a dare to a friend.
 - The cat and whatever it meets are pictures, cut by `cut-mascot-game.ts`. Only the town behind them is drawn in code
   (`shared/town.mjs`): flat hills, houses and wires in the site's colours, by day and by night, nothing with a face.
 - Who is in the cat's way is what breaks an agent's day, a bug, a pop-up, a server in a bad mood, and nobody is hurt: what

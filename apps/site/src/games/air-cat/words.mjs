@@ -17,6 +17,7 @@ export const en = {
   stage: 'The game. The arrow keys fly, the cat throws by itself, Space drops a bomb, P pauses.',
   resume: 'Fly on',
   counts: { hearts: 'Hearts left' },
+  lasts: { letter: 'Throwing letters for a while', pigeon: 'Throwing pigeons for a while', stamp: 'Throwing the stamp for a while' },
   acts: { bomb: 'Bomb' },
   lines: {
     way: '{n} put right, {p}% of the way to the mainframe.',
@@ -48,6 +49,7 @@ export const id = {
   stage: 'Gamenya. Tombol panah buat terbang, lemparnya otomatis, Space buat bom, P buat jeda.',
   resume: 'Terbang lagi',
   counts: { hearts: 'Sisa nyawa' },
+  lasts: { letter: 'Sementara melempar surat', pigeon: 'Sementara melempar merpati', stamp: 'Sementara melempar stempel' },
   acts: { bomb: 'Bom' },
   lines: {
     way: '{n} dibereskan, {p}% jalan ke mainframe.',

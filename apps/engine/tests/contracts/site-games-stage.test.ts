@@ -206,7 +206,7 @@ describe("the look of the stage", () => {
     for (const during of ["riding", "paused"]) expect(narrow).toContain(`[data-state='${during}']`);
     expect(narrow).toMatch(/\.top \{\s*display: none;/);
     // After a run it is on the card, on every stage, and the card may lie over the corner.
-    expect(corner.replace(narrow!, "")).toMatch(/:global\(\.game\[data-state='over'\]\) :is\(\.tally, \.counted, \.top, \[data-pause\]\),/);
+    expect(corner.replace(narrow!, "")).toMatch(/:global\(\.game\[data-state='over'\]\) :is\(\.tally, \.counted, \.lasting, \.top, \[data-pause\]\),/);
   });
 
   test("its buttons have a line where the system sets the colours and their fill is gone", () => {
@@ -544,6 +544,50 @@ describe("a game on its page", () => {
         expect([id, name, at.count(count)]).toEqual([id, name, before - 1]);
       }
     }
+  });
+
+  test("what does not last is a ring in the corner that gets shorter, says when it is about to end, and is gone with it", async () => {
+    for (const id of games) {
+      const { lasts } = frontOf(id);
+      const words = (await import(join(SITE, `src/games/${id}/words.mjs`))) as Record<"en" | "id", { lasts?: object }>;
+      for (const own of [words.en, words.id]) expect([id, Object.keys(own.lasts ?? {})]).toEqual([id, lasts.map(({ name }) => name)]);
+      let has: { name: string; left: number; ends: boolean } | undefined;
+      const at = await openPage(globals, id, (game) => Object.assign(game, { lasting: () => has }));
+      const ring = at.root.querySelector("[data-lasting]") as (El & { style: { getPropertyValue: (name: string) => string } }) | null;
+      expect([id, Boolean(ring)]).toEqual([id, lasts.length > 0]);
+      const seen = () => [ring!.hidden, ...lasts.filter(({ name }) => !ring!.querySelector(`[data-lasts="${name}"]`)!.hidden).map(({ name }) => name), ring!.style.getPropertyValue("--left"), ring!.hasAttribute("data-ends")];
+      at.game.start();
+      at.wait(1 / 60);
+      if (!ring) continue;
+      expect([id, ring.hidden]).toEqual([id, true]);
+      for (const { name } of lasts) {
+        for (const [left, ends] of [[1, false], [0.52, false], [0.1, true]] as const) {
+          has = { name, left, ends };
+          at.wait(1 / 60);
+          expect([id, seen()]).toEqual([id, [false, name, left.toFixed(2), ends]]);
+        }
+      }
+      has = undefined;
+      at.wait(1 / 60);
+      expect([id, ring.hidden]).toEqual([id, true]);
+    }
+  });
+
+  test("what the cat threw last is in the ring, and stands still in a pause", async () => {
+    const at = await openPage(globals, "air-cat");
+    const { lasting } = at.played() as unknown as { lasting: () => { name: string; left: number; ends: boolean } | undefined };
+    at.game.start();
+    at.wait(1);
+    expect(lasting()).toBeUndefined();
+    // The first crate comes down to where it set off.
+    for (let i = 0; i < 200 && !lasting(); i++) at.wait(0.1);
+    expect(lasting()).toMatchObject({ name: "letter", ends: false });
+    at.wait(1);
+    const { left } = lasting()!;
+    expect([left > 0.9, left < 1]).toEqual([true, true]);
+    at.part("pause").click();
+    at.wait(3);
+    expect([at.state(), lasting()!.left]).toEqual(["paused", left]);
   });
 
   /** Air Cat with a mouse, in a browser that holds one: `asks` counts how often it was asked to, `says` is its word on whether it does. */

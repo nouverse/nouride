@@ -10,9 +10,11 @@ interface Props {
   counts: Front['counts'];
   /** What each of them is called, to a reader who does not see its mark. */
   names: Record<string, string>;
+  lasts?: Front['lasts'];
+  called?: Record<string, string>;
 }
 
-const { t, counts, names } = Astro.props;
+const { t, counts, names, lasts, called } = Astro.props;
 ---
 
 <div class="hud">
@@ -24,6 +26,11 @@ const { t, counts, names } = Astro.props;
         <span class="only-read">{names[name]}</span> <b data-count={name}>0</b>
       </p>
     ))}
+    {lasts && (
+      <p class="chip lasting" data-lasting hidden>
+        {lasts.map(({ name, icon }) => <span data-lasts={name} hidden><Icon name={icon} /><span class="only-read">{called?.[name]}</span></span>)}
+      </p>
+    )}
   </div>
   <div>
     <p class="chip top" data-top hidden>{t.best} <b data-best-score>0</b></p>
@@ -57,9 +64,42 @@ const { t, counts, names } = Astro.props;
     min-width: 2ch;
     text-align: center;
   }
-  :global(.game[data-state='idle']) :is(.tally, .counted, .knob),
-  :global(.game[data-state='loading']) :is(.tally, .counted, .knob),
-  :global(.game[data-state='over']) :is(.tally, .counted, .top, [data-pause]),
+  /* A mark in a ring that gets shorter, from the top round to it: `--left` is how much is left. */
+  .lasting {
+    position: relative;
+    flex: none;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+  }
+  .lasting::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(var(--nr-mint) calc(var(--left, 1) * 1turn), var(--nr-line) 0);
+    mask: radial-gradient(closest-side, transparent calc(100% - 0.25rem), #000 calc(100% - 0.2rem));
+  }
+  .lasting[data-ends]::before {
+    background: conic-gradient(var(--nr-peach) calc(var(--left, 1) * 1turn), var(--nr-line) 0);
+  }
+  .lasting span:not([hidden]) {
+    display: grid;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.game[data-state='riding']) .lasting[data-ends] {
+      animation: ends 0.5s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes ends {
+    to {
+      opacity: 0.35;
+    }
+  }
+  :global(.game[data-state='idle']) :is(.tally, .counted, .lasting, .knob),
+  :global(.game[data-state='loading']) :is(.tally, .counted, .lasting, .knob),
+  :global(.game[data-state='over']) :is(.tally, .counted, .lasting, .top, [data-pause]),
   :global(.game[data-state='paused']) [data-pause] {
     display: none;
   }
@@ -83,8 +123,12 @@ const { t, counts, names } = Astro.props;
     .hud > div {
       gap: 0.25rem;
     }
-    .chip {
+    .chip:not(.lasting) {
       padding-inline: 0.6rem;
+    }
+    .lasting {
+      width: 2rem;
+      height: 2rem;
     }
     .top {
       display: none;

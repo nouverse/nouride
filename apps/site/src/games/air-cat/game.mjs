@@ -3,6 +3,7 @@
 
 import { createView } from '../shared/view.mjs';
 import { BOSS } from './boss.mjs';
+import { LASTS } from './goods.mjs';
 import { STEP, aimAt, bomb, darkness, newRun, steer, step, wayTo } from './rules.mjs';
 import { createScene } from './scene.mjs';
 import { TALL, WIDE, placeField } from './sky.mjs';
@@ -83,6 +84,7 @@ export function createGame({ canvas, pictures, calm, speaker }) {
       return run.over < SEEN[run.mode] ? 'riding' : run.over < SETTLED ? 'ending' : 'still';
     },
     tally: () => ({ score: run.points, hearts: run.hearts, bombs: run.bombs }),
+    lasting: () => (run.weapon === 'parcel' ? undefined : { name: run.weapon, left: run.left / LASTS.long, ends: run.left <= LASTS.ends }),
     ending() {
       const won = run.mode === 'won';
       const there = run.boss && run.boss.act !== 'comes';

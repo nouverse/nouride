@@ -15,112 +15,11 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
+import { aimAt, BODY, bomb, type Boss, BOSS, BOUNDS, dart, type Dart, FIELD, FOES, GAME, type Goods, GROUND, HEARTS, inOpenSky, LANES, LASH, lashes, LEVEL, newRun, placeField, play, put, ROWS, rules, type Run, type Spot, START, step, STEP, STEPS, STORM, told, warning, WARNS, type Weapon, WEAPONS } from "./site-games/air-cat.ts";
 import { ROOT, SITE, read } from "./site-games/page.ts";
 
-const GAME = join(SITE, "src/games/air-cat");
 const globals = borrowedGlobals();
 afterEach(() => globals.giveBack());
-
-type Spot = { x: number; y: number };
-type Weapon = "parcel" | "letter" | "pigeon" | "stamp";
-type Goods = "letter" | "pigeon" | "stamp" | "bomb" | "heart";
-type Arrival = { kind: string; at: number; y: number; line?: number; holds?: Goods; speed?: number };
-type Foe = Arrival & Spot & { id: number; age: number; middle: number; hp: number; thrown: number; hurt: number; free?: boolean; hold?: number; sway?: number };
-type Dart = Spot & { kind: string; vx: number; vy: number; pull: number; r: number; age: number };
-type Shot = Spot & { kind: Weapon; vx: number; vy: number; age: number; met: number[] };
-type Boss = Spot & { hp: number; age: number; act: string; since: number; turn: number; lanes: number[]; calm: boolean };
-interface Run {
-  mode: "ready" | "flying" | "lost" | "won";
-  time: number;
-  over: number;
-  speed: number;
-  distance: number;
-  cat: Spot & { vx: number; vy: number };
-  aim: Spot;
-  held: Record<"left" | "right" | "up" | "down", boolean>;
-  hearts: number;
-  bombs: number;
-  safe: number;
-  weapon: Weapon;
-  load: number;
-  shots: Shot[];
-  foes: Foe[];
-  darts: Dart[];
-  crates: Array<Spot & { holds: Goods; from: number; age: number }>;
-  boss: Boss | null;
-  next: number;
-  fixed: number;
-  points: number;
-  hit: string | null;
-  happened: Array<Spot & { what: string; count: number; of?: string }>;
-}
-interface Rules {
-  STEP: number;
-  START: Spot;
-  BOUNDS: Record<"left" | "right" | "top" | "bottom", number>;
-  BODY: number;
-  HEARTS: number;
-  SAFE: number;
-  SPEED: number;
-  BOMBS: { first: number; most: number };
-  BLAST: { r: number; long: number; hurts: number };
-  WHEELS: number;
-  WORTH: Record<"crate" | "line" | "boss" | "heart" | "bomb" | "second", number>;
-  newRun: () => Run;
-  aimAt: (run: Run, x: number, y: number) => void;
-  steer: (run: Run, x: number, y: number) => void;
-  bomb: (run: Run) => void;
-  step: (run: Run) => void;
-  darkness: (run: { time: number }) => number;
-}
-interface Nature {
-  hp: number;
-  points: number;
-  w: number;
-  h: number;
-  way: (foe: Partial<Foe>, age: number) => [number, number];
-  throws?: { first: number; every: number; many: number };
-}
-
-const rules = (await import(join(GAME, "rules.mjs"))) as Rules;
-const { FOES, WARNS, warning, dart } = (await import(join(GAME, "foes.mjs"))) as { FOES: Record<string, Nature>; WARNS: number; warning: (foe: Foe) => number; dart: (kind: string, x: number, y: number, vx: number, vy: number) => Dart };
-const { WEAPONS } = (await import(join(GAME, "weapons.mjs"))) as { WEAPONS: Record<Weapon, { every: number; hurts: number; fast: number; turns: number[] }> };
-const { BOSS, LANES, LASH, lashes } = (await import(join(GAME, "boss.mjs"))) as { BOSS: { hp: number; x: number; w: number; h: number }; LANES: number[]; LASH: { from: number; to: number; wide: number }; lashes: (boss: Boss) => boolean };
-const { placeField } = (await import(join(GAME, "sky.mjs"))) as { placeField: (view: { left: number; top: number; w: number; h: number; scale: number }) => void };
-const { FIELD, GROUND, LEVEL, ROWS, STEPS, STORM } = (await import(join(GAME, "level.mjs"))) as { FIELD: { w: number; h: number }; GROUND: number; LEVEL: Arrival[]; ROWS: number[]; STEPS: Array<{ name: string; from: number; comes: Arrival[] }>; STORM: number };
-const { STEP, START, BOUNDS, BODY, HEARTS, newRun, aimAt, bomb, step } = rules;
-
-/** A run under way in an empty sky, with nothing to throw: whoever is there is put there by the test. */
-function inOpenSky(weapon?: Weapon, at: Spot = START): Run {
-  const run = newRun();
-  run.mode = "flying";
-  run.next = LEVEL.length;
-  Object.assign(run.cat, at);
-  Object.assign(run.aim, at);
-  if (weapon) run.weapon = weapon;
-  run.load = weapon ? 0 : Infinity;
-  return run;
-}
-/** Flies on for a while. */
-function play(run: Run, seconds: number, each?: (run: Run) => void): Run {
-  for (let t = 0; t < seconds; t += STEP) {
-    each?.(run);
-    step(run);
-  }
-  return run;
-}
-let born = 100;
-/** Somebody who stays where it is put, as strong as it comes. */
-function put(run: Run, kind: string, x: number, y: number, hp = FOES[kind]!.hp): Foe {
-  const { way } = FOES[kind]!;
-  // So long ago it came that it is there now: a bug flies through, the others are held.
-  const [speed, age] = [1e-9, 5];
-  const foe: Foe = { kind, at: 0, y, middle: y, speed, sway: 0, hold: x, id: born++, age, x, hp, thrown: 99, hurt: 9 };
-  run.foes.push(foe);
-  if (kind === "bug" || kind === "popup") foe.speed = (way(foe, 0)[0] - x) / age;
-  return foe;
-}
-const told = (run: Run, what: string) => run.happened.filter((one) => one.what === what);
 
 describe("the flight", () => {
   test("nothing moves before it begins", () => {
@@ -243,7 +142,7 @@ describe("what it throws", () => {
     expect(pigeon!).toBeLessThan(parcel! * 0.7);
   });
 
-  test("a crate is caught by being there, and what is in it is on board; nobody has more hearts or bombs than there is room for", () => {
+  test("a crate is caught by being there, and what is in it is on board: hearts can be collected, and nobody has more of them or of bombs than there is room for", () => {
     const caught = (holds: Goods, change: Partial<Run> = {}) => {
       const run = Object.assign(inOpenSky(), change);
       run.crates.push({ holds, x: 0, y: 0, from: START.y - 100, age: 6.5 });
@@ -252,7 +151,9 @@ describe("what it throws", () => {
       return run;
     };
     for (const holds of ["letter", "pigeon", "stamp"] as const) expect(caught(holds).weapon).toBe(holds);
-    expect([caught("heart", { hearts: 1 }).hearts, caught("heart").hearts]).toEqual([2, HEARTS]);
+    const { first, most } = rules.HEARTS;
+    expect([newRun().hearts, first < most]).toEqual([first, true]);
+    expect([1, first, most - 1, most].map((hearts) => caught("heart", { hearts }).hearts)).toEqual([2, first + 1, most, most]);
     expect([caught("bomb", { bombs: 0 }).bombs, caught("bomb", { bombs: rules.BOMBS.most }).bombs]).toEqual([1, rules.BOMBS.most]);
     // Not from far away.
     const far = inOpenSky();
@@ -370,8 +271,9 @@ describe("the level", () => {
       const until = STEPS[i + 1]?.from ?? STORM;
       expect([name, comes.every(({ at }) => at >= from && at < until)]).toEqual([name, true]);
     }
-    // The first minute has all of the weapons in it, and the stamp comes again before the mainframe.
-    expect(new Set(LEVEL.filter(({ kind, at }) => kind === "crate" && at < 70).map(({ holds }) => holds))).toEqual(new Set(["letter", "pigeon", "bomb", "stamp"]));
+    // The first minute has all of the weapons in it, and the stamp comes again before the mainframe. A heart comes half way, and once more there.
+    expect(new Set(LEVEL.filter(({ kind, at }) => kind === "crate" && at < 70).map(({ holds }) => holds))).toEqual(new Set(["letter", "pigeon", "bomb", "stamp", "heart"]));
+    expect(LEVEL.filter(({ holds }) => holds === "heart").map(({ at }) => Math.round((at / STORM) * 4))).toEqual([2, 4]);
     expect(LEVEL.filter(({ holds, at }) => holds === "stamp" && at > STORM - 15)).toHaveLength(1);
   });
 

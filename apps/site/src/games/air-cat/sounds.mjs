@@ -32,6 +32,7 @@ export function createSounds({ play, beats }) {
         }
         if (what === 'line') for (const [i, step] of [24, 28, 31].entries()) play({ from: pitch(step), after: i * 0.06, long: 0.16, loud: 0.13 });
         if (what === 'crate') for (const [i, step] of [12, 16, 19, 24].entries()) play({ from: pitch(step), after: i * 0.05, long: 0.2, loud: 0.17 });
+        if (what === 'spent') for (const [i, step] of [16, 12].entries()) play({ from: pitch(step), after: i * 0.09, long: 0.16, loud: 0.13 });
         if (what === 'dart') play({ from: 420, to: 240, long: 0.12, loud: 0.07, wave: 'square' });
         if (what === 'lash') play({ from: 900, to: 90, long: 0.26, loud: 0.16, wave: 'sawtooth' });
         if (what === 'hit') play({ from: 320, to: 90, long: 0.36, loud: 0.24, wave: 'sawtooth' });

@@ -68,7 +68,7 @@ const { picture, at } = front.waits;
     </div>
     <canvas aria-hidden="true"></canvas>
   </div>
-  <Hud t={t} counts={front.counts} names={own.counts} />
+  <Hud t={t} counts={front.counts} names={own.counts} lasts={front.lasts} called={own.lasts} />
   <Acts acts={front.acts} names={own.acts} />
   <Start t={t} how={own.how} waits={front.waits} />
   <div class="sheet at-rest">
