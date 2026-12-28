@@ -5,13 +5,15 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
+import { APP_GATEWAY_ID } from "@nouride/shared";
 import type { McpTokenView } from "@nouride/wire";
 import type { NewToken } from "@/modules/mcp-server/tokens.store.ts";
 import type { Principal } from "@/modules/users/auth.ts";
 import { registerMcpServerRoutes } from "@/modules/web/control/routes/mcp-server.ts";
 import type { ControlApp, ControlDeps } from "@/modules/web/control/types.ts";
+import { eventually } from "../helpers.ts";
 import type { BenchOptions } from "../pipeline-bench.ts";
-import { type AppBench, appBench, eachItsOwnUser } from "./app-bench.ts";
+import { type AppBench, appBench, eachItsOwnUser, heldModel } from "./app-bench.ts";
 
 const DAY = 86_400_000;
 
@@ -150,6 +152,50 @@ describe("what only an admin does", () => {
     expect(await a.admin("PATCH", a.key.id, { agents: ["kelana"], ttl_days: 90 })).toMatchObject({ status: 200, token: { agents: ["kelana"] } });
     expect(await a.offered(a.key.value)).not.toContain("secrets_list");
     expect((await a.operator("GET", "")).status).toBe(403);
+  });
+});
+
+describe("a request that is long in coming, or in being answered", () => {
+  const asks = (id: number, name: string, args: object) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+  const refused = (id: number, message: string) => ({ jsonrpc: "2.0", id, error: { code: -32000, message } });
+  const GONE = "This app is not connected to this Nouride any more, or its key is not whole. Connect it again on Nouride's Connected apps page.";
+  const OFF = "Nouride lets no connected app in now. That is switched on again on its Connected apps page.";
+  const headers = (value: string) => ({ authorization: `Bearer ${value}`, "content-type": "application/json" });
+
+  test("does nothing for an app that was disconnected before it was there whole", async () => {
+    const { door, bench, tokens, key: { id, value } } = await start({}, [{ text: "Here." }]);
+    const { readable, writable } = new TransformStream<Uint8Array>();
+    const writer = writable.getWriter();
+    const answer = door.request("/mcp", { method: "POST", headers: headers(value), body: readable, duplex: "half" } as RequestInit);
+    const text = new TextEncoder().encode(JSON.stringify(asks(1, "agent_ask", { agent: "nova", message: "Go on" })));
+    await writer.write(text.slice(0, 30));
+    tokens.revoke(id, Date.now());
+    await writer.write(text.slice(30));
+    await writer.close();
+    expect(await (await answer).json()).toEqual(refused(1, GONE));
+    expect(bench.requests).toEqual([]);
+  });
+
+  test("holds each of its messages to the connection as it stands when their turn comes", async () => {
+    const meanwhile = async (then: (b: AppBench, id: string) => void) => {
+      const model = heldModel();
+      const bench = await appBench({ turns: [{ text: "Here." }], fetch: model.fetch });
+      const { id, value } = bench.connect({ agents: ["nova", "kelana"] });
+      const several = fetch(bench.url, { method: "POST", headers: headers(value), body: JSON.stringify([asks(1, "agent_ask", { agent: "nova", message: "Go on", wait: 30 }), asks(2, "agents_list", {}), { jsonrpc: "2.0", method: "notifications/initialized" }]) });
+      await eventually(() => bench.bench.sessions.list({ gateway: APP_GATEWAY_ID, limit: 1 }).length === 1);
+      then(bench, id);
+      model.letGo();
+      const answers = (await (await several).json()) as { id: number; result?: { structuredContent: { reply?: string; agents?: { agent: string }[] } } }[];
+      await bench.close();
+      // The one that was under way is answered: what changes meanwhile holds from the next on.
+      expect(answers[0]!.result!.structuredContent.reply).toBe("Here.");
+      expect(answers).toHaveLength(2);
+      return answers[1]!.result?.structuredContent.agents?.map(({ agent }) => agent) ?? answers[1];
+    };
+    expect(await meanwhile(() => {})).toEqual(["nova", "kelana"]);
+    expect(await meanwhile((bench, id) => bench.tokens.change(id, { agents: ["kelana"] }, Date.now()))).toEqual(["kelana"]);
+    expect(await meanwhile((bench, id) => bench.tokens.revoke(id, Date.now()))).toEqual(refused(2, GONE));
+    expect(await meanwhile((bench) => void (bench.bench.config.mcpServer.enabled = false))).toEqual(refused(2, OFF));
   });
 });
 

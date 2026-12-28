@@ -1376,7 +1376,7 @@ A read still verifies the path and re-fetches rather than trusting it, because a
 ### 7.7 Connected Apps (Nouride as an MCP server)
 
 With `[mcp_server] enabled`, `/mcp` serves this install to other apps: Claude Code, an editor, any MCP client. Off, the address answers 404.
-A connection is a key (`Authorization: Bearer nmcp_…`), made on the dashboard's Connected apps page or with `nouride mcp-server token create`, and shown once; or its app signs in by itself (below). Only hashes are kept. It belongs to one person, names the agents it reaches and its **scopes**, and by default ends after 90 days. All of it is asked of the connection as it stands at each call: a key revoked, expired, or left without an agent or a scope is refused from the next call on.
+A connection is a key (`Authorization: Bearer nmcp_…`), made on the dashboard's Connected apps page or with `nouride mcp-server token create`, and shown once; or its app signs in by itself (below). Only hashes are kept. It belongs to one person, names the agents it reaches and its **scopes**, and by default ends after 90 days. All of it is asked of the connection as it stands at each call: a key revoked, expired, or left without an agent or a scope is refused from the next call on, also where that call came with others in one request, or was slow to arrive.
 
 | Scope | What it lets the app do |
 |---|---|

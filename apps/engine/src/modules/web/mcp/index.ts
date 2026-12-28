@@ -47,6 +47,7 @@ const log = createLogger("web.mcp");
 /** Said to whoever comes without a key that works. Most apps show it to their person as it is. */
 const NO_KEY = "This app has no key to this Nouride. Connect it on Nouride's Connected apps page.";
 const NOT_CONNECTED = "This app is not connected to this Nouride any more, or its key is not whole. Connect it again on Nouride's Connected apps page.";
+const SWITCHED_OFF = "Nouride lets no connected app in now. That is switched on again on its Connected apps page.";
 
 /** At most this many streams of one connection at a time: its clients keep one each. */
 const MOST_STREAMS = 32;
@@ -184,6 +185,8 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
       const asks = challenge(c.req.raw, deps.config.dashboard.publicUrl, bearer ? "with one" : "with none");
       return c.json({ error: bearer ? NOT_CONNECTED : NO_KEY }, 401, { "www-authenticate": asks });
     }
+    /** The connection as it stands when it is asked, which may be long after this request came. */
+    const stillHeld = () => (deps.config.mcpServer.enabled ? deps.tokens.opens(bearer, now()) : null);
     const tooMuch = (count: number): Response | null => {
       const seconds = allowance.spend(token.id, count);
       if (seconds === null) return null;
@@ -204,7 +207,6 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
       if (clients.streamsOf(token.id) >= MOST_STREAMS) return c.json({ error: `this connection listens ${MOST_STREAMS} times already` }, 429);
       deps.audit.record({ action: "mcp_stream", actor: `mcp:${token.label}`, details: { connection: token.id, person: token.person } });
       keepOpen();
-      const stillHeld = () => (deps.config.mcpServer.enabled ? deps.tokens.opens(bearer, now()) : null);
       return listening(client, token, { clients, surface: deps.surface, gone: signal, stillHeld, untilStopped, everyMs: deps.everyMs?.stream });
     }
 
@@ -226,7 +228,12 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
     return await answered(
       c,
       asked,
-      (message, say) => answer(deps, { token, client, how: say ? { ...how, say } : how, connects, untilStopped }, message),
+      async (message, say) => {
+        // Asked again for each: a request may be slow to come, and what stands before this one in it slow to be answered.
+        const held = stillHeld();
+        if (held) return await answer(deps, { token: held, client, how: say ? { ...how, say } : how, connects, untilStopped }, message);
+        return message.id === undefined || message.id === null ? null : fail(message.id, -32000, deps.config.mcpServer.enabled ? NOT_CONNECTED : SWITCHED_OFF);
+      },
       (message, err) => log.warn("mcp call failed", { method: message.method, token_id: token.id, error: String(err) }),
       (message, run) => {
         const progress = message.method === "tools/call" && readsStreams(c) ? progressTokenOf(message.params) : null;
