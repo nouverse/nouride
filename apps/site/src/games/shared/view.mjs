@@ -25,6 +25,7 @@ export const sheet = (width, height) => /** @type {CanvasRenderingContext2D} */ 
 
 /** The canvas on the page, as large as its box is. @param {HTMLCanvasElement} canvas @param {Least} least @returns {View} */
 export function createView(canvas, { wide, tall }) {
+  const pen = penOf(canvas);
   let sharp = Math.min(SHARPEST, window.devicePixelRatio || 1);
   const view = { left: 0, top: 0, w: 0, h: 0, k: 1, scale: 1 };
 
@@ -33,12 +34,14 @@ export function createView(canvas, { wide, tall }) {
     const scale = Math.min(clientWidth / wide, clientHeight / tall);
     canvas.width = Math.round(clientWidth * sharp);
     canvas.height = Math.round(clientHeight * sharp);
+    // Which a canvas forgets with every new size. Drawn at less than half its own, a picture is taken from a smaller copy of it, or its outlines break up.
+    pen.imageSmoothingQuality = 'medium';
     const k = scale * sharp;
     Object.assign(view, { w: canvas.width / k, h: canvas.height / k, k, scale });
   };
 
   return {
-    pen: penOf(canvas),
+    pen,
     view,
     fit,
     blur() {

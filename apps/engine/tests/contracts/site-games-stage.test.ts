@@ -134,6 +134,19 @@ describe("the look of the stage", () => {
     expect(start.split("bottom: var(--start);")).toHaveLength(3);
   });
 
+  test("a picture drawn small is taken from a smaller copy of it, or its outlines break up: said again after every new size, with which a canvas forgets it", async () => {
+    globals.borrow({ window: { devicePixelRatio: 3 } });
+    const pen = { imageSmoothingQuality: "low" };
+    const forgets = { set: () => void (pen.imageSmoothingQuality = "low") };
+    const canvas = Object.defineProperties({ clientWidth: 390, clientHeight: 360, getContext: () => pen }, { width: forgets, height: forgets });
+    const { createView } = (await import(join(SITE, "src/games/shared/view.mjs"))) as { createView: (canvas: object, least: object) => { fit: () => void } };
+    const on = createView(canvas, { wide: 390, tall: 540 });
+    for (const size of ["first", "next"]) {
+      on.fit();
+      expect([size, pen.imageSmoothingQuality]).toEqual([size, "medium"]);
+    }
+  });
+
   test("it has room in every window, on each page, and is never too low for its card", () => {
     const [stage, own] = [read(STAGE), read("src/components/games/GamePage.astro")];
     /** What a stylesheet's length is in a window, in pixels. */
