@@ -206,7 +206,7 @@ export function appDoor({ line, agent: wanted, patience }: { line: AppLine; agen
       const here = sessions.get(session) ?? begun();
       sessions.set(session, here);
       here.agent ??= await agentAsked();
-      const { text, files } = await messageOf(blocks, { linked: true });
+      const { text, files } = await messageOf(blocks, { folders: null });
       signal.throwIfAborted();
       // Once, whatever becomes of the line: asked again, it could be a second message.
       const { data } = await line.call<{ cursor: number }>("agent_ask", {

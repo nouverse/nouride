@@ -32,7 +32,7 @@ import { OpenStreams } from "@/modules/web/control/streams.ts";
 import type { ControlApp, ControlDeps } from "@/modules/web/control/types.ts";
 import { UploadStore } from "@/modules/web/control/uploads.ts";
 import { controlDoor, type Daemon } from "../../../cli/src/acp/control.ts";
-import { eventually } from "../helpers.ts";
+import { eventually, tempDir } from "../helpers.ts";
 import { heldModel } from "../mcp-server/app-bench.ts";
 import { type Bench, type BenchOptions, pipelineBench } from "../pipeline-bench.ts";
 import { answer, drawn, editor, type Editor, type EditorOptions } from "./acp-editor.ts";
@@ -354,6 +354,21 @@ describe("a prompt", () => {
       ["image-1.png", "image/png", PNG],
       ["long.ts", expect.stringMatching(/^text\//), new TextEncoder().encode(long)],
     ]);
+  });
+
+  test("a file from outside the agent's folders goes along, and from any of them it stays an address", async () => {
+    const h = await house({ agents: ["nouva", "nero"], turns: [{ text: "Read." }] });
+    const path = join(tempDir("elsewhere"), "b.ts");
+    writeFileSync(path, "const b = 2;");
+    const asked = async (agent: string) => {
+      const { session, prompt } = await begun(h, { agent });
+      await prompt(session, "Look", { type: "resource_link", uri: `file://${path}`, name: "b.ts" });
+      const [turn] = turnsOf(h, session);
+      return [turn!.prompt.split("\n\n").at(-1), (turn!.attachments ?? []).map(({ name }) => name)];
+    };
+    expect(await asked("nouva")).toEqual(["(b.ts, attached)", ["b.ts"]]);
+    // One let in everywhere, whichever folder the editor has open.
+    expect(await asked("nero")).toEqual([`(file://${path})`, []]);
   });
 
   test("what the agent sends stands under its answer: a picture drawn, and each behind a link of the dashboard's", async () => {

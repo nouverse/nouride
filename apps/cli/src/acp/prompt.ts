@@ -7,7 +7,7 @@
  */
 
 import type { ContentBlock } from "@nouride/acp";
-import { readFileBytes, statFile } from "@nouride/runtime";
+import { readFileBytes, resolve, statFile } from "@nouride/runtime";
 import { formatBytes } from "@nouride/shared";
 
 export interface PromptFile {
@@ -21,24 +21,44 @@ const IN_THE_WORDS = 20_000;
 /** A file of this machine's is not even read past this: any install takes less with a message, and says so itself. */
 const MOST_BYTES = 50 * 1024 * 1024;
 
+/**
+ * How OpenBot gives a file that is no picture and no sound: a block of its own, with this line alone in it. The same
+ * line among other words may be anybody's, so no file is read for it.
+ */
+const ATTACHED = /^Attached local file: (\/[^\n]+)$/;
+
 const ENDINGS: Readonly<Record<string, string>> = { "image/jpeg": "jpg", "image/svg+xml": "svg", "audio/mpeg": "mp3", "audio/x-wav": "wav" };
 
-/** `linked`: the agent does not see this machine, so a file the editor only points to is read here and goes along. */
-export async function messageOf(blocks: readonly ContentBlock[], { linked }: { linked: boolean }): Promise<{ text: string; files: PromptFile[] }> {
+/** Whether a path is in one of these folders, or is one. */
+export const within = (path: string, folders: readonly string[]): boolean => folders.some((folder) => `${path}/`.startsWith(folder === "/" ? folder : `${folder}/`));
+
+/**
+ * `folders`: those of this machine the agent works in; null where it works on another. A file the editor only points to
+ * is read here and goes along, unless it is in one of them, where the agent opens it itself.
+ */
+export async function messageOf(blocks: readonly ContentBlock[], { folders }: { folders: readonly string[] | null }): Promise<{ text: string; files: PromptFile[] }> {
   const words: string[] = [];
   const files: PromptFile[] = [];
-  /** An address, as the words have it. An agent given a path alone looks for it where it works. */
-  const placed = (uri: string): string => (linked && uri.startsWith("file:") ? `${asPath(uri)}, which is on my computer and not on yours` : uri);
+  /** A path, as the words have it. An agent given a path alone looks for it where it works. */
+  const placed = (path: string): string => (folders === null ? `${path}, which is on my computer and not on yours` : path);
+  const address = (uri: string): string => (folders === null && uri.startsWith("file:") ? placed(asPath(uri)) : uri);
   /** A file goes along, and the words keep its name where it stood in them. */
   const attach = (file: PromptFile, named: boolean): void => {
     files.push(file);
     if (named) words.push(`(${file.name}, attached)`);
   };
+  /** The file at a path of this machine's, where it is one to go along. */
+  const taken = async (path: string | null, type?: string): Promise<PromptFile | null> => (path === null || (folders && within(resolve(path), folders)) ? null : fileAt(path, type));
   for (const block of blocks) {
     switch (block.type) {
-      case "text":
-        words.push(block.text);
+      case "text": {
+        const path = ATTACHED.exec(block.text)?.[1];
+        const file = path ? await taken(path) : null;
+        if (file) files.push(file);
+        // The words before it have named it by that path already: which file it is now is said beside it.
+        words.push(!path ? block.text : file ? `(${path}, attached as ${file.name})` : `(${placed(path)})`);
         break;
+      }
       case "image":
       case "audio": {
         const from = "uri" in block && block.uri ? nameIn(block.uri) : "";
@@ -50,13 +70,13 @@ export async function messageOf(blocks: readonly ContentBlock[], { linked }: { l
         const name = nameIn(resource.uri) || "file";
         if ("blob" in resource) attach({ name, type: resource.mimeType ?? "", bytes: decoded(resource.blob) }, true);
         else if (resource.text.length > IN_THE_WORDS) attach({ name, type: resource.mimeType ?? "text/plain", bytes: new TextEncoder().encode(resource.text) }, true);
-        else words.push(`${resource.uri ? placed(resource.uri) : "a file"}:\n${fenced(resource.text)}`);
+        else words.push(`${resource.uri ? address(resource.uri) : "a file"}:\n${fenced(resource.text)}`);
         break;
       }
       case "resource_link": {
-        const file = linked ? await fileAt(block.uri, block.mimeType) : null;
+        const file = await taken(block.uri.startsWith("file:") ? pathIn(block.uri) : null, block.mimeType);
         if (file) attach(file, true);
-        else if (block.uri) words.push(`(${placed(block.uri)})`);
+        else if (block.uri) words.push(`(${address(block.uri)})`);
         break;
       }
       // A kind of block newer than this is passed over: nothing in it is known to be words.
@@ -65,13 +85,11 @@ export async function messageOf(blocks: readonly ContentBlock[], { linked }: { l
   return { text: words.filter(Boolean).join("\n\n"), files };
 }
 
-/** The file an address on this machine names; null for a folder, one that is empty or not there, and any other address. */
-async function fileAt(uri: string, type: string | undefined): Promise<PromptFile | null> {
-  if (!uri.startsWith("file:")) return null;
-  const path = pathIn(uri);
-  const stat = path === null ? null : statFile(path);
-  if (path === null || !stat || stat.size === 0) return null;
-  const name = nameIn(uri);
+/** The file at a path; null for a folder, and for one that is empty or not there. */
+async function fileAt(path: string, type: string | undefined): Promise<PromptFile | null> {
+  const stat = statFile(path);
+  if (!stat || stat.size === 0) return null;
+  const name = path.split("/").at(-1)!;
   if (stat.size > MOST_BYTES) throw new Error(`${name} is ${formatBytes(stat.size)}, too large to go with a message.`);
   try {
     return { name, type: type ?? "", bytes: await readFileBytes(path) };

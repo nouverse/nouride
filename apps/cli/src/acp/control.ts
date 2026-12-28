@@ -15,7 +15,7 @@ import { LOCAL_GATEWAY_ID } from "@nouride/shared";
 import type { UploadedFile } from "@nouride/wire";
 import { readFrames } from "../commands/events.ts";
 import { type Door, notFound, type Prompt, trouble } from "./door.ts";
-import { messageOf, type PromptFile } from "./prompt.ts";
+import { messageOf, type PromptFile, within } from "./prompt.ts";
 import { DRAWN, type Picture, type Row, type SentFile, Telling } from "./telling.ts";
 import type { WaitingCall } from "./updates.ts";
 
@@ -35,9 +35,14 @@ const PAGE = 500;
 /** A picture past this is a link and no more. */
 const MOST_PICTURE = 3 * 1024 * 1024;
 
-interface Session {
-  telling: Telling;
+interface Place {
   folder: string;
+  /** All those its agent works in, that one among them or above it. */
+  folders: readonly string[];
+}
+
+interface Session extends Place {
+  telling: Telling;
   /** The one that answers it; the orchestrator where none was named. */
   agent?: string;
 }
@@ -49,14 +54,14 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
    * The folder a session is in, held to one its agent works in: that agent's own list is the truth, not the editor's.
    * Where none is named it is the orchestrator, which answers the local connection then.
    */
-  async function itsFolder(cwd: string, named?: string): Promise<string> {
+  async function placeOf(cwd: string, named?: string): Promise<Place> {
     const status = await daemon.softGet<StatusResponse>("/status");
     const id = named ?? status.orchestrator;
     const found = status.agents.find((entry) => entry.id === id);
     if (!found) throw new AcpError(INVALID_PARAMS, named ? `no agent "${named}" on this daemon` : "this daemon has no orchestrator to answer the editor: run nouride acp --agent <id>");
     const folder = resolve(cwd);
     const folders = [...found.ownFolders, ...found.workspaceRoots.map((root) => root.path)].map((path) => resolve(path));
-    if (folders.some((one) => `${folder}/`.startsWith(one === "/" ? one : `${one}/`))) return folder;
+    if (within(folder, folders)) return { folder, folders };
     throw new AcpError(
       INVALID_PARAMS,
       `${folder} is not a folder ${found.displayName} works in. Open one of these: ${folders.join(", ")}. Or let ${found.displayName} in there: ${typedLine(["nouride", "agent", "folder", "add", found.id, folder])}`,
@@ -135,7 +140,7 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
 
   return {
     async open(session, cwd) {
-      sessions.set(session, { telling: new Telling(), folder: await itsFolder(cwd, agent), ...(agent ? { agent } : {}) });
+      sessions.set(session, { telling: new Telling(), ...(await placeOf(cwd, agent)), ...(agent ? { agent } : {}) });
     },
 
     async again(session, cwd, channel) {
@@ -153,16 +158,16 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
       if (told.length === 0) throw notFound(session);
       its ??= agent;
       if (agent && its && its !== agent) throw notFound(session, { its, asked: agent });
-      const folder = await itsFolder(cwd, its);
+      const place = await placeOf(cwd, its);
       const here = new Telling();
-      sessions.set(session, { telling: here, folder, ...(its ? { agent: its } : {}) });
+      sessions.set(session, { telling: here, ...place, ...(its ? { agent: its } : {}) });
       await here.history(told, channel, files);
     },
 
     async prompt({ session, blocks, channel, signal }: Prompt) {
-      const { telling: here, folder, agent: its } = sessions.get(session)!;
+      const { telling: here, folder, folders, agent: its } = sessions.get(session)!;
       const named = its ? { agent: its } : {};
-      const { text, files } = await messageOf(blocks, { linked: false });
+      const { text, files } = await messageOf(blocks, { folders });
       const attachments = await uploaded(files);
       const { latest } = await daemon.softGet<{ latest: number }>(`/events?${events(session, { limit: "1" })}`);
       signal.throwIfAborted();

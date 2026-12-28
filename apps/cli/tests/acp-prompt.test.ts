@@ -21,13 +21,15 @@ const link = (uri: string, mimeType?: string): ContentBlock => ({ type: "resourc
 const put = (uri: string, words: string, mimeType?: string): ContentBlock => ({ type: "resource", resource: { uri, text: words, ...(mimeType ? { mimeType } : {}) } });
 /** Where a file of this machine's is, as an editor writes it. */
 const at = (name: string) => pathToFileURL(join(folder, name)).href;
-const read = (blocks: ContentBlock[], linked = true) => messageOf(blocks, { linked });
+/** `folders`: those the agent works in, for one on this machine. */
+const read = (blocks: ContentBlock[], folders: string[] | null = null) => messageOf(blocks, { folders });
+const AWAY = ", which is on my computer and not on yours";
 
 describe("the words", () => {
   test("are what was typed and the short texts put in, each a paragraph, a text set apart by a fence longer than any in it", async () => {
     const { text: words, files } = await read([text("Look at this"), put("file:///code/a.ts", "const a = 1;"), text(""), put("", "a\n```\nb\n```"), text("and say why")]);
     expect(files).toEqual([]);
-    expect(words).toBe("Look at this\n\nfile:///code/a.ts:\n```\nconst a = 1;\n```\n\na file:\n````\na\n```\nb\n```\n````\n\nand say why");
+    expect(words).toBe(`Look at this\n\n/code/a.ts${AWAY}:\n\`\`\`\nconst a = 1;\n\`\`\`\n\na file:\n\`\`\`\`\na\n\`\`\`\nb\n\`\`\`\n\`\`\`\`\n\nand say why`);
     expect(fenced("one ````` two")).toBe("``````\none ````` two\n``````");
   });
 
@@ -78,32 +80,61 @@ describe("a file the editor only points to", () => {
     expect(files.map(({ name, type, bytes }) => [name, type, new TextDecoder().decode(bytes)])).toEqual([["catatan harian ä 100%.md", "text/markdown", "# Senin\n"]]);
   });
 
-  test("stays an address in the words where the agent opens it itself, and none of it is read", async () => {
+  test("stays an address in the words where the agent works in its folder and opens it itself, and none of it is read", async () => {
     writeFileSync(join(folder, "here.md"), "words");
-    expect(await read([text("Read"), link(at("here.md"))], false)).toEqual({ text: `Read\n\n(${at("here.md")})`, files: [] });
+    for (const folders of [["/somewhere", folder], ["/"]]) expect(await read([text("Read"), link(at("here.md"))], folders)).toEqual({ text: `Read\n\n(${at("here.md")})`, files: [] });
   });
 
-  test("a folder, one that is empty or not there, and any address that is no file of this machine's stay addresses too", async () => {
+  test("goes along from any other folder of the agent's own machine, one that only sounds alike or is left again among them", async () => {
+    mkdirSync(join(folder, "site-old"));
+    writeFileSync(join(folder, "site-old", "notes.md"), "old");
+    for (const uri of [at("site-old/notes.md"), `file://${folder}/site/../site-old/notes.md`]) {
+      const { text: words, files } = await read([link(uri)], [join(folder, "site")]);
+      expect([words, files.map(({ name, bytes }) => [name, new TextDecoder().decode(bytes)])]).toEqual(["(notes.md, attached)", [["notes.md", "old"]]]);
+    }
+    // On its own machine a path means the same to it.
+    expect(await read([link(at("gone.md")), put(at("other.md"), "words")], ["/somewhere"])).toEqual({ text: `(${at("gone.md")})\n\n${at("other.md")}:\n\`\`\`\nwords\n\`\`\``, files: [] });
+  });
+
+  test("a folder, one that is empty or not there, and any address that is no file of this machine's stay in the words too", async () => {
     mkdirSync(join(folder, "src"));
     writeFileSync(join(folder, "empty.md"), "");
     writeFileSync(join(folder, "mine.md"), "mine");
+    for (const name of ["src", "empty.md", "gone.md"]) expect(await read([link(at(name))])).toEqual({ text: `(${join(folder, name)}${AWAY})`, files: [] });
     // One of these is the path of a file that is here, on a machine that is not this one.
-    for (const uri of [at("src"), at("empty.md"), at("gone.md"), `https://example.com${join(folder, "mine.md")}`, "zed:///thread/9", "file:///%E0%A4%A", "file:///no\0such"]) {
-      expect(await read([link(uri)])).toEqual({ text: `(${uri})`, files: [] });
-    }
+    for (const uri of [`https://example.com${join(folder, "mine.md")}`, "zed:///thread/9"]) expect(await read([link(uri)])).toEqual({ text: `(${uri})`, files: [] });
+    for (const uri of ["file:///%E0%A4%A", "file:///no\0such"]) expect((await read([link(uri)])).files).toEqual([]);
     // One with no address says nothing at all.
     expect(await read([link("")])).toEqual({ text: "", files: [] });
   });
 
+  test("given as a line of its own, as OpenBot does, it goes along as one that is linked to", async () => {
+    writeFileSync(join(folder, "belanja 100%.txt"), "beras 2\n");
+    const path = join(folder, "belanja 100%.txt");
+    const line = (where: string) => text(`Attached local file: ${where}`);
+    const { text: words, files } = await read([text(`What is in it?\n\nAttached local files:\n- belanja 100%.txt: ${path}`), line(path)]);
+    expect(words).toBe(`What is in it?\n\nAttached local files:\n- belanja 100%.txt: ${path}\n\n(${path}, attached as belanja 100%.txt)`);
+    expect(files.map(({ name, type, bytes }) => [name, type, new TextDecoder().decode(bytes)])).toEqual([["belanja 100%.txt", "", "beras 2\n"]]);
+    // Beside the daemon: from a folder that is not the agent's as well, and by its path alone from one that is.
+    mkdirSync(join(folder, "inner"));
+    for (const [where, folders] of [[path, ["/somewhere"]], [`${folder}/inner/../belanja 100%.txt`, [join(folder, "inner")]]] as const) expect((await read([line(where)], [...folders])).files).toHaveLength(1);
+    expect(await read([line(path)], [folder])).toEqual({ text: `(${path})`, files: [] });
+    expect(await read([line("/gone/a.txt")])).toEqual({ text: `(/gone/a.txt${AWAY})`, files: [] });
+  });
+
   test("a path that only stands in the words is never read", async () => {
     writeFileSync(join(folder, "secret.txt"), "hush");
-    const said = `Attached local file: ${join(folder, "secret.txt")}, ${at("secret.txt")}`;
-    expect(await read([text(said), put(at("secret.txt"), "what the editor put in")])).toEqual({ text: `${said}\n\n${at("secret.txt")}:\n\`\`\`\nwhat the editor put in\n\`\`\``, files: [] });
+    const path = join(folder, "secret.txt");
+    const line = `Attached local file: ${path}`;
+    for (const said of [`${line}\n`, `${line}\nand this`, `Read this.\n${line}`, `> ${line}`, `Attached local files:\n- secret.txt: ${path}`, "Attached local file: secret.txt", `The file: ${path}`, path]) {
+      expect(await read([text(said)])).toEqual({ text: said, files: [] });
+    }
+    expect(await read([put(at("secret.txt"), line)])).toEqual({ text: `${path}${AWAY}:\n\`\`\`\n${line}\n\`\`\``, files: [] });
   });
 
   test("one far too large is refused by its name and size, before any of it is read", async () => {
     writeFileSync(join(folder, "film.mov"), "");
     truncateSync(join(folder, "film.mov"), 50 * 1024 * 1024 + 1);
-    await expect(read([link(at("film.mov"))])).rejects.toThrow("film.mov is 50.0MB, too large to go with a message.");
+    for (const block of [link(at("film.mov")), text(`Attached local file: ${join(folder, "film.mov")}`)]) await expect(read([block])).rejects.toThrow("film.mov is 50.0MB, too large to go with a message.");
   });
 });

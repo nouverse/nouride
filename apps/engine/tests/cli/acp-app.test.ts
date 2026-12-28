@@ -258,6 +258,7 @@ describe("files", () => {
     const b = await start({ turns: [{ text: "Read." }] });
     const folder = tempDir("linked");
     writeFileSync(join(folder, "catatan ä.md"), "# Senin\n");
+    writeFileSync(join(folder, "belanja.txt"), "beras 2\n");
     const { session, prompt } = await begun(b, b.connect().value);
     await prompt(
       session,
@@ -267,14 +268,17 @@ describe("files", () => {
       { type: "resource_link", uri: pathToFileURL(join(folder, "catatan ä.md")).href, name: "catatan ä.md" },
       { type: "resource_link", uri: "https://example.com/spec", name: "the spec" },
       { type: "resource_link", uri: "file:///code/no%20such.ts#L3:9", name: "no such.ts" },
+      { type: "text", text: `Attached local file: ${join(folder, "belanja.txt")}` },
     );
     const [turn] = turns(b);
     expect(turn!.prompt).toContain(
       "Look at these\n\n/code/a.ts, which is on my computer and not on yours:\n```\nconst a = 1;\n```\n\n(catatan ä.md, attached)\n\n(https://example.com/spec)\n\n(/code/no such.ts#L3:9, which is on my computer and not on yours)",
     );
+    expect(turn!.prompt).toContain(`(${join(folder, "belanja.txt")}, attached as belanja.txt)`);
     expect(turn!.attachments!.map(({ name, mimeType, direction, path }) => [name, mimeType, direction, new Uint8Array(readFileSync(path!))])).toEqual([
       ["image-1.png", "image/png", "in", PNG],
       ["catatan ä.md", "text/markdown", "in", new TextEncoder().encode("# Senin\n")],
+      ["belanja.txt", "text/plain", "in", new TextEncoder().encode("beras 2\n")],
     ]);
     // By its name on the disk as well, which is what the agent is told.
     expect(turn!.attachments![1]!.path).toEndWith("-catatan_ä.md");
