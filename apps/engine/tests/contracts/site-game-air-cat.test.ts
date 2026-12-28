@@ -553,40 +553,81 @@ describe("the old mainframe", () => {
   test("there is no height to hold still at: a cable reaches between two lanes too, and nobody sees it through from one place", () => {
     const heights = Array.from({ length: BOUNDS.bottom - BOUNDS.top + 1 }, (_, i) => BOUNDS.top + i);
     expect(heights.filter((y) => Math.min(...LANES.map((lane) => Math.abs(lane - y))) >= LASH.wide + BODY)).toEqual([]);
-    // Right under it, where no spark and no bug comes by.
+    // Right under it, where no bug comes by.
     for (const weapon of ["parcel", "letter", "pigeon", "stamp"] as const) {
       const run = inOpenSky(weapon, { x: BOUNDS.right, y: (LANES[2]! + LANES[3]!) / 2 });
       run.time = STORM;
-      while (run.mode === "flying" && run.time < STORM + 120) step(run);
+      while (run.mode === "flying" && run.time < STORM + 120) {
+        // A spark finds it there too: this is about the cable.
+        run.darts = [];
+        step(run);
+      }
       expect([weapon, run.mode, run.hit]).toEqual([weapon, "lost", "lash"]);
     }
   });
 
-  test("each fan of sparks has gaps that the cat fits in, all over the field, and time to get from one to the next", () => {
-    for (const swing of [-44, 0, 44]) {
-      const run = awake({ act: "fan", since: 0, turn: 0 });
-      const { boss } = run;
-      aimAt(run, BOUNDS.left, BOUNDS.top);
-      // Every place at once, for each fan: whether it would hit a cat that is there.
-      const places = Array.from({ length: 80 }, (_, i) => BOUNDS.top + (i * (BOUNDS.bottom - BOUNDS.top)) / 79);
-      const hit = [places.map(() => false), places.map(() => false)];
-      const fanOf = new Map<Dart, number>();
-      const threw: number[] = [];
-      play(run, 5, () => {
-        run.hearts = HEARTS;
-        if (told(run, "dart").length > threw.length) threw.push(run.time);
-        for (const one of run.darts) if (!fanOf.has(one)) fanOf.set(one, threw.length - 1);
-        // One turn of it, and no other after that.
-        if (boss!.act !== "fan") Object.assign(boss!, { act: "comes", since: 0 });
-        boss!.age = 3.4 + (Math.asin(swing / 44) / 1.05 || 0);
-        for (const one of run.darts) for (const [i, y] of places.entries()) hit[fanOf.get(one)!]![i] ||= Math.hypot(one.x - 90, one.y - y) < BODY + one.r;
-      });
-      expect(told(run, "dart").map(({ count }) => count)).toEqual([6, 5]);
-      expect(threw[1]! - threw[0]!).toBeGreaterThan(0.7);
-      for (const [fan, hits] of hit.entries()) {
-        expect([swing, fan, hits.filter((one) => !one).length > 32]).toEqual([swing, fan, true]);
-        // Nobody has far to go to one: some sixty units, a fifth of a second for a held key.
-        for (let i = 0; i + 16 < hits.length; i++) expect([swing, fan, i, hits.slice(i, i + 16).includes(false)]).toEqual([swing, fan, i, true]);
+  /** Every fan of one turn, for a cat that is held there: where on that line it would be hit, from top to bottom, and how far the nearest spark of each fan was from it. */
+  function fans(hp: number, edge: number, y: number, swing: number) {
+    const run = awake({ act: "fan", since: 0, turn: 0, hp });
+    const { boss } = run;
+    rules.reachBack(run, edge);
+    const x = edge + 90;
+    const places = Array.from({ length: 80 }, (_, i) => BOUNDS.top + (i * (BOUNDS.bottom - BOUNDS.top)) / 79);
+    const hit: boolean[][] = [];
+    const nearest: number[] = [];
+    const fanOf = new Map<Dart, number>();
+    const threw: number[] = [];
+    play(run, 6, () => {
+      Object.assign(run, { hearts: HEARTS, safe: 9 });
+      Object.assign(run.cat, { x, y });
+      Object.assign(run.aim, { x, y });
+      if (told(run, "dart").length > threw.length) {
+        threw.push(run.time);
+        hit.push(places.map(() => false));
+        nearest.push(Infinity);
+      }
+      for (const one of run.darts) if (!fanOf.has(one)) fanOf.set(one, threw.length - 1);
+      // One turn of it, and no other after that.
+      if (boss!.act !== "fan") Object.assign(boss!, { act: "comes", since: 0 });
+      boss!.age = 3.4 + (Math.asin(swing / 44) / 1.05 || 0);
+      for (const one of run.darts) {
+        const fan = fanOf.get(one)!;
+        nearest[fan] = Math.min(nearest[fan]!, Math.hypot(one.x - x, one.y - y));
+        for (const [i, place] of places.entries()) hit[fan]![i] ||= Math.hypot(one.x - x, one.y - place) < BODY + one.r;
+      }
+    });
+    return { many: told(run, "dart").map(({ count }) => count), threw, hit, nearest };
+  }
+  /** On the smallest stage and on the widest, at the back. */
+  const BACK = [0, -(1180 - FIELD.w) / 2];
+
+  test("each fan of sparks has gaps that the cat fits in, wherever it is, and time to get from one to the next; from half of its strength on there are three", () => {
+    for (const [hp, many] of [[BOSS.hp, [6, 5]], [HALF, [6, 5, 6]]] as const) {
+      for (const edge of BACK) {
+        for (const y of [BOUNDS.top, 200, BOUNDS.bottom]) {
+          for (const swing of [-44, 0, 44]) {
+            const seen = fans(hp, edge, y, swing);
+            const where = [hp, edge, y, swing];
+            expect([where, seen.many]).toEqual([where, [...many]]);
+            for (const [i, at] of seen.threw.entries()) if (i) expect([where, at - seen.threw[i - 1]! > 0.6]).toEqual([where, true]);
+            // A third of the height is free at least.
+            for (const hits of seen.hit) {
+              expect([where, hits.filter((one) => !one).length > 26]).toEqual([where, true]);
+              // Nobody has far to go to one: some sixty units, a fifth of a second for a held key.
+              for (let i = 0; i + 16 < hits.length; i++) expect([where, i, hits.slice(i, i + 16).includes(false)]).toEqual([where, i, true]);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  test("no place at the back is one to hold still at: every other fan goes right through the cat, wherever it is, and the others pass near", () => {
+    for (const edge of BACK) {
+      for (const y of [70, 130, 210, 300]) {
+        const { nearest } = fans(HALF, edge, y, 0);
+        expect([edge, y, nearest[1]! < BODY + 9]).toEqual([edge, y, true]);
+        for (const fan of [0, 2]) expect([edge, y, fan, nearest[fan]! < 60]).toEqual([edge, y, fan, true]);
       }
     }
   });
