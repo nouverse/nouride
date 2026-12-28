@@ -19,7 +19,7 @@ import { basename, closeBeneath, extname, openBeneath, relative, type Beneath } 
 import { privateWorkspace } from "@nouride/persona";
 import type { Mission, NoteFile } from "@/modules/missions/types.ts";
 import { ownFolderOf } from "@/modules/missions/worktree.ts";
-import { asciiName, openedResponse } from "../file-response.ts";
+import { disposition, openedResponse } from "../file-response.ts";
 import { leftOut } from "../system-files.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { thingOfMission, thingsFor } from "../whose.ts";
@@ -63,7 +63,7 @@ function missionFileResponse(opened: Beneath, name: string, request: Request): R
   const shown = picture ?? SHOWN[ending];
   return openedResponse(opened, request, {
     "content-type": shown ?? "application/octet-stream",
-    "content-disposition": `${shown ? "inline" : "attachment"}; filename="${asciiName(name)}"`,
+    "content-disposition": disposition(shown ? "inline" : "attachment", name),
     // Private, as it is somebody's work, and short, since a mission's folder is removed a week after it ends.
     "cache-control": "private, max-age=300",
   });

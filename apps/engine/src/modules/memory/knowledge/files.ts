@@ -7,6 +7,7 @@
  */
 
 import { dirExists, ensureDir, join, listDir, readTextFileSync, removePath, renamePath, statFile, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
+import { shortened, UNSEEN } from "@/commons/file-name.ts";
 import { NOTE_MAX, isCollectionId, readCollection, renderSettings, SETTINGS_FILE, type Collection, type CollectionSettings } from "./collections.ts";
 
 /**
@@ -32,10 +33,10 @@ export function collectionIdOf(name: string): string {
  * name is the person's; the folder must never take it as a path.
  */
 function documentNameOf(raw: string): string | null {
-  const base = raw.split(/[\\/]/).pop()!.trim().replace(/[\u0000-\u001f]/g, "");
+  const base = raw.split(/[\\/]/).pop()!.replace(UNSEEN, "").trim();
   if (!base || base === "." || base === ".." || base.startsWith(".")) return null;
   if (base === SETTINGS_FILE) return null;
-  return base.length > 120 ? `${base.slice(0, 100)}${base.slice(base.lastIndexOf("."))}` : base;
+  return shortened(base);
 }
 
 /** `name.ext`, else `name (2).ext`, … : free in every one of `dirs`, so a document never overwrites another by its name. */

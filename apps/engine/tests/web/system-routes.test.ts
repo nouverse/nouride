@@ -350,8 +350,8 @@ describe("a file to keep", () => {
     // What is not words, and what a browser would show: handed over as they are.
     expect([...(await download("workspace/blob.bin")).bytes!]).toEqual([1, 2, 0, 3, 4]);
     expect((await download("workspace/clip.mp4")).headers.get("content-disposition")).toBe('attachment; filename="clip.mp4"');
-    // A name a header cannot carry is made one it can.
-    expect((await download('workspace/we"ird\u00e9.txt')).headers.get("content-disposition")).toBe('attachment; filename="we_ird_.txt"');
+    // A name a header cannot carry is made one it can, and goes along whole.
+    expect((await download('workspace/we"ird\u00e9.txt')).headers.get("content-disposition")).toBe("attachment; filename=\"we_ird_.txt\"; filename*=UTF-8''we%22ird%C3%A9.txt");
   });
 
   test("asked first, it says only whether it would be handed over", async () => {

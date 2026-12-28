@@ -119,6 +119,21 @@ describe("documents", () => {
     expect((searched.hits as { item: string }[]).map((hit) => hit.item)).toEqual(["knowledge:ops/Runbook.md#0"]);
   });
 
+  test("a file goes by its own name in any script; a long one is cut to what a disk takes, its ending kept", async () => {
+    const { hono } = app("operator");
+    const upload = async (name: string) => {
+      const form = new FormData();
+      form.append("files", new File([`# ${name.length}\nVzdump at 02:00.\n`], name));
+      return (await read(await hono.request("/knowledge/ops/documents", { method: "POST", body: form }))).saved;
+    };
+    expect(await upload("Mum’s notes & 資料.md")).toEqual([{ path: "Mum’s notes & 資料.md", status: "indexed" }]);
+    const long = "บันทึก".repeat(20);
+    expect(await upload(`${long}.md`)).toEqual([{ path: `${long.slice(0, 49)}.md`, status: "indexed" }]);
+    expect(await upload(`${long}.md`)).toEqual([{ path: `${long.slice(0, 49)} (2).md`, status: "indexed" }]);
+    // Nothing in it that is not seen: one such mark turns the rest around.
+    expect(await upload("photo\u202Egpj.md")).toEqual([{ path: "photogpj.md", status: "indexed" }]);
+  });
+
   test("a name that would leave the folder is refused; a file over the upload cap too", async () => {
     const { hono } = app("operator");
     expect((await hono.request("/knowledge/ops/documents", json("POST", { name: "../../etc/passwd", text: "x" }))).status).toBe(201);

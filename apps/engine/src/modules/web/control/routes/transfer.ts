@@ -12,7 +12,7 @@ import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { VERSION } from "@/commons/version.ts";
 import { CONFIRM_WORD, PASSPHRASE_MIN, Transfer } from "@/modules/transfer/service.ts";
 import { atLeast } from "@/modules/users/auth.ts";
-import { asciiName, fileResponse } from "../file-response.ts";
+import { disposition, fileResponse } from "../file-response.ts";
 import { leftOut } from "../system-files.ts";
 import { jsonBody } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -73,7 +73,7 @@ export function registerTransferRoutes(control: ControlApp, deps: ControlDeps, g
     if (!admin(c)) return c.json(ADMIN_ONLY, 403);
     const file = service().exportFile();
     if (!file) return c.json({ error: "no export is ready", plain: "There is no file to download yet. Make one first." }, 404);
-    return fileResponse(file.path, file.bytes, c.req.header("range"), { "content-type": "application/gzip", "content-disposition": `attachment; filename="${asciiName(file.name)}"`, "cache-control": "no-store" });
+    return fileResponse(file.path, file.bytes, c.req.header("range"), { "content-type": "application/gzip", "content-disposition": disposition("attachment", file.name), "cache-control": "no-store" });
   });
 
   control.delete("/transfer/export", (c) => {

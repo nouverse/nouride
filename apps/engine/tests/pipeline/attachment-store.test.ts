@@ -8,7 +8,7 @@
 
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync } from "node:fs";
 import { removePath } from "@nouride/runtime";
 import type { Attachment, AttachmentStream } from "@nouride/shared";
@@ -17,6 +17,7 @@ import {
   describeStoredAttachments,
   isStored,
   safeFilename,
+  sentName,
 } from "@/modules/attachments/store.ts";
 import { tempDir } from "../helpers.ts";
 import { sleep } from "../wait.ts";
@@ -73,8 +74,34 @@ describe("safeFilename", () => {
     expect(safeFilename("???", "photo.jpg")).toBe("photo.jpg");
   });
 
-  test("caps the length", () => {
-    expect(safeFilename(`${"a".repeat(400)}.png`, "x").length).toBeLessThanOrEqual(120);
+  test("keeps the letters of any script, and what else people put in a name: a curled apostrophe, a long dash, a small picture", () => {
+    const names = ["catatan_ä.md", "日本語の資料.pdf", "ملف_١.pdf", "हिन्दी.txt", "می\u200Cخواهم.pdf", "Übergröße_7.xlsx", "Mum’s_list_–_final.pdf", "\u{1F44D}\u{1F3FD}_\u{1F1EE}\u{1F1E9}.jpg"];
+    for (const name of names) expect(safeFilename(name, "x")).toBe(name);
+    // As a Mac sends it: the letter and its mark apart.
+    expect(safeFilename("catatan a\u0308.md", "x")).toBe("catatan_ä.md");
+    expect(safeFilename("資料", "photo.jpg")).toBe("資料");
+  });
+
+  test("is one word to a shell, also where a mark is written as a letter of another script", () => {
+    expect(safeFilename("a$(b)`c`;d&e|f'g\"h*i?j<k>l~m!n#o.md", "x")).toBe("a__b__c__d_e_f_g_h_i_j_k_l_m_n_o.md");
+    expect(safeFilename("a\u037Eb\u1FEFc\u202Fd\u3000e.md", "x")).toBe("a_b_c_d_e.md");
+  });
+
+  test("keeps no character that is not seen: one turns the rest around, and a program reads as a picture", () => {
+    expect(safeFilename("photo\u202Egpj.exe", "x")).toBe("photo_gpj.exe");
+    expect(safeFilename("a\u200Bb\u0000c\nd.md", "x")).toBe("a_b_c_d.md");
+  });
+
+  test("is cut to what a disk has room for, never within a letter, and says what the file is still", () => {
+    const cut = (name: string) => {
+      const kept = safeFilename(name, "x");
+      return [Buffer.byteLength(kept), kept];
+    };
+    expect(cut(`${"a".repeat(400)}.png`)).toEqual([150, `${"a".repeat(146)}.png`]);
+    expect(cut(`${"資".repeat(400)}.pdf`)).toEqual([148, `${"資".repeat(48)}.pdf`]);
+    expect(cut(`${"\u{1F3D6}".repeat(400)}.pdf`)).toEqual([148, `${"\u{1F3D6}".repeat(36)}.pdf`]);
+    // What stands behind the last dot is no ending there.
+    expect(cut(`a.${"b".repeat(400)}`)).toEqual([150, `a.${"b".repeat(148)}`]);
   });
 });
 
@@ -170,6 +197,19 @@ describe("store", () => {
     expect(second.ref).not.toBe(first.ref);
     expect([...readFileSync(first.localPath)]).toEqual([1, 1, 1]);
     expect([...readFileSync(second.localPath)]).toEqual([2, 2, 2]);
+  });
+
+  test("a name in any script is the file's on the disk, however long, and in a group's copy of it too", async () => {
+    const shared = store();
+    for (const [filename, kept] of [["catatan ä.md", "catatan_ä.md"], [`${"資".repeat(400)}.pdf`, `${"資".repeat(48)}.pdf`]] as const) {
+      const outcome = await shared.store(SCOPE, { type: "file", mimeType: "text/plain", filename, url: "h" }, async () => new Uint8Array([1, 2]), 0);
+      if (!isStored(outcome)) throw new Error(`expected stored, got ${outcome.unavailable}`);
+      expect(sentName(basename(outcome.localPath))).toBe(kept);
+      expect(outcome.ref).toEndWith(kept);
+      const copy = shared.copyFor(OTHER_CHAT, outcome.ref, outcome.localPath);
+      expect([...readFileSync(copy)]).toEqual([1, 2]);
+      expect(sentName(basename(copy))).toBe(kept);
+    }
   });
 
   test("invents an extension when the platform sent no filename", async () => {

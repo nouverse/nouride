@@ -26,7 +26,7 @@ import type { McpSurface } from "@/modules/mcp-server/surface.ts";
 import type { CallHow, Say } from "@/modules/mcp-server/tool-group.ts";
 import type { McpToken, McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import { askedAt } from "../asked-at.ts";
-import { asciiName, fileResponse } from "../control/file-response.ts";
+import { disposition, fileResponse } from "../control/file-response.ts";
 import type { OpenStreams } from "../control/streams.ts";
 import { type Client, Clients, newSession, underWay } from "./clients.ts";
 import { heardWhileItRuns, listening, listsNow, progressTokenOf } from "./listening.ts";
@@ -158,7 +158,7 @@ function linkedFile(c: Context, deps: McpDeps, ticket: string, now: number): Res
   // Read by a person as often as by a program: whoever comes back to an answer an hour later presses it.
   if (!file) return c.text("This link does not open anything any more. Ask the app for the file again.", 404, { "cache-control": "no-store" });
   deps.audit.record({ action: "mcp_file", actor: `mcp:${file.token.label}`, gatewayId: APP_GATEWAY_ID, chatId: file.conversation, details: { connection: file.token.id, person: file.token.person } });
-  return fileResponse(file.path, file.size, c.req.header("range"), { "content-type": file.type, "content-disposition": `attachment; filename="${asciiName(file.name)}"`, "cache-control": "no-store" });
+  return fileResponse(file.path, file.size, c.req.header("range"), { "content-type": file.type, "content-disposition": disposition("attachment", file.name), "cache-control": "no-store" });
 }
 
 export function mountMcp(app: Hono, deps: McpDeps): void {

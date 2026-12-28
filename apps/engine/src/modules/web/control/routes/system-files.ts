@@ -13,7 +13,7 @@ import { findSecrets, maskSecrets } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
-import { asciiName, fileResponse } from "../file-response.ts";
+import { disposition, fileResponse } from "../file-response.ts";
 import { jsonBody } from "../payloads.ts";
 import { findFile, findRemovable, listFolder, mediaOf, type Found } from "../system-files.ts";
 import { remove, usedBy, weigh } from "../system-remove.ts";
@@ -188,7 +188,7 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     if (!media || (media.kind === "picture" && size > PICTURE_MAX_BYTES)) return c.json({ error: "not shown", plain: "Only a picture, a video, a sound or a PDF is shown this way." }, 400);
     // Said as shown, with its name: the server names a file it is handed where a route does not, and a name alone,
     // with no word for shown or saved, is read by one browser as the first and by another as the second.
-    return fileResponse(found.real, size, c.req.header("range"), { "Content-Type": media.type, "Content-Disposition": `inline; filename="${asciiName(found.entry.name)}"`, ...INERT });
+    return fileResponse(found.real, size, c.req.header("range"), { "Content-Type": media.type, "Content-Disposition": disposition("inline", found.entry.name), ...INERT });
   });
 
   /**
@@ -206,7 +206,7 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     if (c.req.query("check") === "1") return c.json({ ok: true } satisfies { ok: true });
     return fileResponse(found.real, found.entry.sizeBytes ?? 0, c.req.header("range"), {
       "Content-Type": "application/octet-stream",
-      "Content-Disposition": `attachment; filename="${asciiName(found.entry.name)}"`,
+      "Content-Disposition": disposition("attachment", found.entry.name),
       ...INERT,
     });
   });

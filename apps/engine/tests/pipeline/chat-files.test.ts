@@ -217,17 +217,22 @@ describe("how a file is served", () => {
     }
   });
 
-  test("a filename cannot break out of the header it is put in", async () => {
-    const { asciiName } = await import("@/modules/web/control/file-response.ts");
+  test("a file goes by its own name, whatever is in it, and the name cannot break out of its header", async () => {
+    const { disposition } = await import("@/modules/web/control/file-response.ts");
 
+    expect(disposition("attachment", "laporan-final.pdf")).toBe('attachment; filename="laporan-final.pdf"');
+    // In plain characters for a program that reads no others, and whole for a browser.
+    expect(disposition("inline", "catatan ä (2)*.md")).toBe("inline; filename=\"catatan _ (2)*.md\"; filename*=UTF-8''catatan%20%C3%A4%20%282%29%2A.md");
+    expect(disposition("attachment", "日本語")).toBe("attachment; filename=\"___\"; filename*=UTF-8''%E6%97%A5%E6%9C%AC%E8%AA%9E");
     // The name came from a browser or a chat platform. A quote or a newline in a header value changes
     // what the header means, which is a response-splitting bug rather than a cosmetic one.
-    expect(asciiName('evil"; filename="x.html')).not.toContain('"');
-    expect(asciiName("line\r\nX-Injected: 1")).not.toMatch(/[\r\n]/);
-    expect(asciiName("laporan-final.pdf")).toBe("laporan-final.pdf");
-    // And a name made entirely of stripped characters still names something.
-    expect(asciiName("日本語")).toBe("___");
-    expect(asciiName("   ")).toBe("file");
+    expect(disposition("inline", 'evil"; filename="x.html')).toBe("inline; filename=\"evil_; filename=_x.html\"; filename*=UTF-8''evil%22%3B%20filename%3D%22x.html");
+    expect(disposition("inline", "line\r\nX-Injected: 1")).toBe('inline; filename="line__X-Injected: 1"');
+    // Nor lead somewhere, nor read as another file: a mark that is not seen turns what follows around.
+    expect(disposition("attachment", "ä/../b\\c\u202Egpj.exe")).toBe("attachment; filename=\"_/../b_c_gpj.exe\"; filename*=UTF-8''%C3%A4_.._b_c_gpj.exe");
+    // Half of a letter is no letter: it cannot be written as one, and is not worth a failed download.
+    expect(disposition("attachment", "a\uD83D.md")).toBe('attachment; filename="a_.md"');
+    expect(disposition("attachment", "   ")).toBe('attachment; filename="file"');
   });
 });
 
