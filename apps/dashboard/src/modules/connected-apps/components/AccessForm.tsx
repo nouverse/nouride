@@ -12,7 +12,7 @@ import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
 import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { Card, Field } from "@/commons/components/ui/ui";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
-import { ACCESS, granted, isOn, LASTS, MORE_ACCESS, switched, type Access } from "../lib/access";
+import { ACCESS, granted, isOn, LASTS, MORE_ACCESS, onlyReads, switched, type Access } from "../lib/access";
 
 export interface AccessChoice {
   person: string;
@@ -88,6 +88,7 @@ export function AccessForm({
   choice,
   people,
   admins,
+  onlyLook,
   ends,
   told = true,
   onChange,
@@ -96,6 +97,8 @@ export function AccessForm({
   people: readonly PersonRecord[];
   /** Who of them is an admin here, by key. */
   admins: readonly string[];
+  /** Who of them may only look here, by key. */
+  onlyLook: readonly string[];
   /** When the access it has ends, in words, for a connection that is there. */
   ends?: string;
   told?: boolean;
@@ -114,7 +117,7 @@ export function AccessForm({
         <div className="space-y-5">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             {people.length > 0 ? (
-              <Field label="Acts for">
+              <Field label="Acts for" {...(onlyLook.includes(choice.person) ? { hint: onlyReads(people.find(({ key }) => key === choice.person)?.name ?? choice.person) } : {})}>
                 <select className="select w-full rounded-xl text-sm" value={choice.person} onChange={(event) => onChange(fitting({ ...choice, person: event.target.value }, admins))}>
                   {people.map((person) => (
                     <option key={person.key} value={person.key}>

@@ -332,6 +332,14 @@ export function actorInChat(deps: { users?: Pick<UsersPort, "byId" | "comesIn"> 
 }
 
 /**
+ * Whether an app may do more than read for somebody who acts by this account: as they may on the dashboard, where it is
+ * one of its accounts. Somebody known by a chat alone acts there as they are.
+ */
+export function actsBy(deps: Parameters<typeof actorInChat>[0], account: string | undefined): boolean {
+  return !account?.startsWith("web:") || actorInChat(deps, { gatewayId: LOCAL_GATEWAY_ID, senderId: account.slice("web:".length) }).acts;
+}
+
+/**
  * The people who are an admin here, by their key: whose app may be given what only an admin does. By an account that is
  * let in now, so not one that Pro keeps out.
  */

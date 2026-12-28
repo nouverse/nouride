@@ -10,6 +10,7 @@
 import type { McpKeyMade, McpSignInAsked, McpTokenView } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { cleanAppName, labelOf } from "@/modules/mcp-server/app-name.ts";
+import { appPerson } from "@/modules/mcp-server/app-person.ts";
 import { ADMIN_SCOPES, DEFAULT_SCOPES, parseScopes } from "@/modules/mcp-server/scopes.ts";
 import type { Access, McpToken, NewToken } from "@/modules/mcp-server/tokens.store.ts";
 import { onThisNetwork } from "../../hook-reach.ts";
@@ -17,7 +18,7 @@ import { publicBase } from "../../links.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { INCOMPLETE, NOT_RUNNING, NOT_SAVED, NO_SETTINGS } from "../plain.ts";
-import { adminsHere } from "../whose.ts";
+import { actsBy, adminsHere } from "../whose.ts";
 
 /** What a client is called in its notes' source — `mcp:zed` — and a card of the dashboard's: a path segment, so a slug. */
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -121,7 +122,9 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     const no = refusal(c.get("principal"));
     if (no) return c.json({ error: no[0], plain: no[2] }, no[1]);
     const { mcpServer, dashboard, people } = deps.ctx.config;
-    return c.json({ enabled: mcpServer.enabled, tokens: deps.mcpTokens!.list(), admins: adminsHere(deps.users, people), outside: fromOutside(dashboard) } satisfies { enabled: boolean; tokens: McpTokenView[]; admins: string[]; outside: string | null });
+    // Whose app reads and does nothing more, whatever it was given: the page says so.
+    const onlyLook = people.flatMap(({ key }) => (key && !actsBy(deps, appPerson(people, { person: key })?.id) ? [key] : []));
+    return c.json({ enabled: mcpServer.enabled, tokens: deps.mcpTokens!.list(), admins: adminsHere(deps.users, people), onlyLook, outside: fromOutside(dashboard) } satisfies { enabled: boolean; tokens: McpTokenView[]; admins: string[]; onlyLook: string[]; outside: string | null });
   });
 
   control.put("/mcp-server", async (c) => {

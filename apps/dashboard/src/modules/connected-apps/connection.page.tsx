@@ -36,7 +36,7 @@ function changed(token: McpTokenView, { person, agents, scopes, days }: AccessCh
   };
 }
 
-function ChangeAccess({ token, admins, between }: { token: McpTokenView; /** Who is an admin here, by key. */ admins: string[]; /** A step of setting it up, not a change of its own. */ between: boolean }) {
+function ChangeAccess({ token, server: { admins, onlyLook }, between }: { token: McpTokenView; /** Who is an admin here and who may only look, by key. */ server: { admins: string[]; onlyLook: string[] }; /** A step of setting it up, not a change of its own. */ between: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -60,7 +60,7 @@ function ChangeAccess({ token, admins, between }: { token: McpTokenView; /** Who
       <PageHeader title={`What ${calledIn(token)} may do`} />
       {between ? <Steps at={2} /> : null}
       {error ? <ErrorNote error={error} /> : null}
-      <AccessForm choice={choice} people={withAlso(token.person)} admins={admins} ends={endOf(token)} onChange={setChoice} />
+      <AccessForm choice={choice} people={withAlso(token.person)} admins={admins} onlyLook={onlyLook} ends={endOf(token)} onChange={setChoice} />
       {save.error ? <ErrorNote error={save.error} /> : null}
       <Foot>
         <button type="button" className="btn btn-primary" disabled={!isWhole(choice) || save.isPending} onClick={() => save.mutate()}>
@@ -126,7 +126,7 @@ function Connection({ id, step }: { id: string; step: ConnectionStep | undefined
       />
     );
   }
-  return step === "setup" ? <SetItUp token={token} on={server.data.enabled} outside={server.data.outside} /> : <ChangeAccess key={token.id} token={token} admins={server.data.admins} between={step === "access"} />;
+  return step === "setup" ? <SetItUp token={token} on={server.data.enabled} outside={server.data.outside} /> : <ChangeAccess key={token.id} token={token} server={server.data} between={step === "access"} />;
 }
 
 export default function ConnectionPage({ id, step }: { id: string; step?: ConnectionStep | undefined }) {

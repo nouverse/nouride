@@ -160,6 +160,18 @@ describe("an app that was let in before", () => {
       lent.giveBack();
     }
   });
+
+  test("for somebody who may only look is said to only read, beside whom it acts for", async () => {
+    const it = asking({ name: "Claude Code", host: null, before: ["b"] }, [theirs("b", "dimas", { agents: ["sari"] })]);
+    it.now.onlyLook.push("dimas");
+    await at(HERE, async (host) => {
+      await says(host, "Let Claude Code in again?");
+      expect(said(host)).toContain("Acts forDimasThe app only reads, since Dimas may only look here.With");
+      press(host, "Change");
+      await eventually(() => host.querySelectorAll("select").length === 2, 2_000, "the whole form");
+      expect(host.querySelector("select")!.closest("label")!.textContent).toEndWith("The app only reads, since Dimas may only look here.");
+    });
+  });
 });
 
 describe("what it is given", () => {

@@ -75,6 +75,24 @@ describe("an app that has no key that works", () => {
   });
 });
 
+describe("an app for somebody whose account may only look", () => {
+  test("is said to only read for as long as that is so, and offered nothing else", async () => {
+    const a = await start({ scopes: ["agents", "exec"] });
+    const page = async () => (await a.admin("GET", "")).onlyLook;
+    // Rio has no account here, and does in his chat what he does there.
+    expect(await page()).toEqual([]);
+    expect(await a.offered(a.key.value)).toContain("agent_ask");
+    for (const account of [{ role: "viewer" }, { role: "admin", out: true }, null] as const) {
+      if (account) a.accounts.set("usr_mira", account);
+      else a.accounts.delete("usr_mira");
+      expect([account, await page()]).toEqual([account, ["mira"]]);
+      expect(await a.offered(a.key.value)).toEqual(["agents_list", "conversation_read", "conversations_list"]);
+    }
+    a.accounts.set("usr_mira", { role: "operator" });
+    expect(await page()).toEqual([]);
+  });
+});
+
 describe("what only an admin does", () => {
   const no = { status: 400, plain: "Only an admin's app may change settings or use saved secrets. Turn those off, or pick an admin." };
 

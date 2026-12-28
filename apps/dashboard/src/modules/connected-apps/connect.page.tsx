@@ -74,7 +74,7 @@ function NewAccess({ app }: { app: ConnectedApp }) {
       <PageHeader title={`What ${app.id === "other" ? "the app" : app.name} may do`} />
       <Steps at={2} />
       {error ? <ErrorNote error={error} /> : null}
-      <AccessForm choice={choice} people={people} admins={server.data?.admins ?? []} onChange={setMade} />
+      <AccessForm choice={choice} people={people} admins={server.data?.admins ?? []} onlyLook={server.data?.onlyLook ?? []} onChange={setMade} />
       {create.error ? <ErrorNote error={create.error} /> : null}
       <Foot>
         <button type="button" className="btn btn-primary" disabled={!isWhole(choice) || create.isPending} onClick={() => create.mutate()}>

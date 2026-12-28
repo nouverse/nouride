@@ -3,7 +3,7 @@
  * daemon: the pipeline does an app's work for it, as it does a person's.
  */
 
-import { type AgentRuntimeStatus, APP_GATEWAY_ID, type LoadedAgent, LOCAL_GATEWAY_ID, type Tool } from "@nouride/shared";
+import { type AgentRuntimeStatus, APP_GATEWAY_ID, type LoadedAgent, type Tool } from "@nouride/shared";
 import type { TransientSecrets } from "@nouride/secrets";
 import { egressValues, maskAll, pieceMasker, type Values } from "@/commons/egress.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
@@ -22,7 +22,7 @@ import { describePeers } from "@/modules/router/agent-mentions.ts";
 import type { AppPlace } from "@/modules/tools/app-place.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
-import { actorInChat, adminsHere } from "@/modules/web/control/whose.ts";
+import { actsBy, adminsHere } from "@/modules/web/control/whose.ts";
 import { appCalls, type AppCallsDeps } from "./app-calls.ts";
 import { appFiles, type AppFilesDeps } from "./app-files.ts";
 import { appNews, type AppNewsSources } from "./app-news.ts";
@@ -79,12 +79,7 @@ export function mcpSurface(deps: McpSurfaceDeps): McpSurface {
     background: (agentId, chatId) => pipeline.runningHere(agentId, APP_GATEWAY_ID, chatId).rows.length,
     watched: () => deps.reach.notePoll(),
   };
-  /** As they may on the dashboard, where they have an account there; somebody known by a chat alone acts in it as they are. */
-  const acts = (token: McpToken): boolean => {
-    const account = appPerson(config.people, token)?.id;
-    if (!account?.startsWith("web:")) return true;
-    return actorInChat({ users: deps.users, ctx: { config } }, { gatewayId: LOCAL_GATEWAY_ID, senderId: account.slice("web:".length) }).acts;
-  };
+  const acts = (token: McpToken): boolean => actsBy({ users: deps.users, ctx: { config } }, appPerson(config.people, token)?.id);
   const people = () => config.people;
   const takesFrom = (agentId: string, senderId: string) => pipeline.takesFrom(agentId, { gatewayId: APP_GATEWAY_ID, senderId });
   const notTaken: AppWorkDeps["notTaken"] = ({ person }, agentId) =>

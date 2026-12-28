@@ -84,6 +84,9 @@ const ADMINS_ALONE = EVERY.filter((access) => access.admins).flatMap((access) =>
 /** What an app may do of `scopes` for the person it acts for: some of it only while they are an admin. */
 export const granted = (scopes: readonly McpScope[], admin: boolean): McpScope[] => scopes.filter((scope) => admin || !ADMINS_ALONE.includes(scope));
 
+/** Said of an app whose person may only look here: whatever it was given, it does no more. */
+export const onlyReads = (person: string): string => `The app only reads, since ${person} may only look here.`;
+
 /** Each switch that is on as it is said of a connection: by what it holds of it, where that is a part. `trusted`: only for an app a person trusts with all. */
 export function allowed(scopes: readonly McpScope[]): { label: string; hint: string | null; trusted: boolean }[] {
   return EVERY.filter((access) => isOn(access, scopes)).map((access) => {

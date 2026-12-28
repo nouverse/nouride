@@ -25,7 +25,7 @@ import { AccessForm, fitting, isWhole, type AccessChoice } from "./components/Ac
 import { LetAppsIn } from "./components/LetAppsIn";
 import { isWaiting } from "./components/SetUp";
 import { useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
-import { allowed, LASTS, NEW_LASTS } from "./lib/access";
+import { allowed, LASTS, NEW_LASTS, onlyReads } from "./lib/access";
 import { appFrom, type ConnectedApp } from "./lib/apps";
 
 const quiet = "btn btn-outline border-base-content/30";
@@ -73,7 +73,7 @@ function WhoAsks({ asked: { name, host }, known }: { asked: McpSignInAsked; know
 }
 
 /** What a yes gives it, in words. */
-function Gives({ choice, person, agents, onChange }: { choice: AccessChoice; person: string; agents: string[]; onChange: () => void }) {
+function Gives({ choice, person, looks, agents, onChange }: { choice: AccessChoice; person: string; /** They may only look here. */ looks: boolean; agents: string[]; onChange: () => void }) {
   return (
     <Card
       title="What it may do"
@@ -96,7 +96,10 @@ function Gives({ choice, person, agents, onChange }: { choice: AccessChoice; per
       </ul>
       <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 border-t border-base-content/[0.08] pt-4 text-sm">
         <dt className="text-base-content/65">Acts for</dt>
-        <dd>{person}</dd>
+        <dd>
+          {person}
+          {looks ? <span className="mt-0.5 block text-base-content/75">{onlyReads(person)}</span> : null}
+        </dd>
         <dt className="text-base-content/65">With</dt>
         <dd>{listed(agents)}</dd>
         <dt className="text-base-content/65">Access lasts</dt>
@@ -109,10 +112,10 @@ function Gives({ choice, person, agents, onChange }: { choice: AccessChoice; per
 interface AskedProps {
   id: string;
   asked: McpSignInAsked;
-  server: { enabled: boolean; tokens: McpTokenView[]; admins: string[] };
+  server: { enabled: boolean; tokens: McpTokenView[]; admins: string[]; onlyLook: string[] };
 }
 
-function Answer({ id, asked, server: { enabled, tokens, admins } }: AskedProps) {
+function Answer({ id, asked, server: { enabled, tokens, admins, onlyLook } }: AskedProps) {
   const { people, withAlso, mine, nameOf } = useActsFor();
   const { picks, pickOf } = useAgentPicks();
   const known = appFrom(asked.host);
@@ -149,9 +152,9 @@ function Answer({ id, asked, server: { enabled, tokens, admins } }: AskedProps) 
       </header>
       {/* What cannot be said yes to as it stands is opened to be put right. */}
       {changing || !whole ? (
-        <AccessForm choice={choice} people={withAlso(from?.person ?? "")} admins={admins} told={false} onChange={setMade} />
+        <AccessForm choice={choice} people={withAlso(from?.person ?? "")} admins={admins} onlyLook={onlyLook} told={false} onChange={setMade} />
       ) : (
-        <Gives choice={choice} person={nameOf(choice.person)} agents={choice.agents.map((one) => pickOf(one).name)} onChange={() => setChanging(true)} />
+        <Gives choice={choice} person={nameOf(choice.person)} looks={onlyLook.includes(choice.person)} agents={choice.agents.map((one) => pickOf(one).name)} onChange={() => setChanging(true)} />
       )}
       {enabled ? null : (
         <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-warning/15 px-3.5 py-2.5 text-sm">

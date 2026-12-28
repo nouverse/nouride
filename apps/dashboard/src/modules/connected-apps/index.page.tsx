@@ -58,7 +58,7 @@ function LetThemIn({ on }: { on: boolean }) {
   );
 }
 
-function Connections({ tokens, admins, on }: { tokens: McpTokenView[]; /** Who is an admin here, by key. */ admins: string[]; on: boolean }) {
+function Connections({ tokens, admins, onlyLook, on }: { tokens: McpTokenView[]; /** Who is an admin here, by key. */ admins: string[]; /** And who may only look. */ onlyLook: string[]; on: boolean }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -94,6 +94,7 @@ function Connections({ tokens, admins, on }: { tokens: McpTokenView[]; /** Who i
           token={token}
           person={nameOf(token.person)}
           admin={admins.includes(token.person)}
+          looks={onlyLook.includes(token.person)}
           agents={token.agents.map((id) => pickOf(id).name)}
           open={open === token.id}
           paused={!on}
@@ -122,7 +123,7 @@ function ConnectedApps() {
       </>
     );
   }
-  const { enabled, tokens, admins } = server.data;
+  const { enabled, tokens, admins, onlyLook } = server.data;
   if (tokens.length === 0) {
     return (
       <>
@@ -137,7 +138,7 @@ function ConnectedApps() {
     <>
       <Head actions={connect} />
       <LetThemIn on={enabled} />
-      <Connections tokens={tokens} admins={admins} on={enabled} />
+      <Connections tokens={tokens} admins={admins} onlyLook={onlyLook} on={enabled} />
     </>
   );
 }

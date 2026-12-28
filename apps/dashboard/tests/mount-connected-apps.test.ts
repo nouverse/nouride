@@ -478,6 +478,31 @@ describe("one that is connected", () => {
     });
   });
 
+  test("one for somebody who may only look is said to only read, in the list and where it is changed", async () => {
+    const it = daemon([connection("a", { person: "dimas", scopes: ["agents", "exec"] })]);
+    it.now.onlyLook.push("dimas");
+    const words = "The app only reads, since Dimas may only look here.";
+    await at("/connected-apps", async (host) => {
+      await open(host, "Zed");
+      expect(said(row(host, "Zed"))).toContain(`May do${words}Access lasts`);
+      follow(host, "Change access");
+      await says(host, "What Zed may do");
+      expect(host.querySelector("select")!.closest("label")!.textContent).toEndWith(words);
+      // Somebody else's app does what it is given.
+      choose(host, "Acts for", "mira");
+      await eventually(() => !said(host).includes("only reads"), 2_000, "the note is gone");
+      choose(host, "Acts for", "dimas");
+      await says(host, words);
+    });
+    // And before one is made.
+    await at("/connected-apps/new?app=zed", async (host) => {
+      await says(host, "What Zed may do");
+      expect(said(host)).not.toContain("only reads");
+      choose(host, "Acts for", "dimas");
+      await says(host, words);
+    });
+  });
+
   test("one that acts for an admin who is none any more may do less, and is read and saved as that", async () => {
     const it = daemon([connection("a", { person: "dimas", scopes: ["agents", "exec", "admin", "secrets"] })]);
     await at("/connected-apps", async (host, app) => {
