@@ -193,18 +193,23 @@ describe("the picture of a finished run", () => {
     return canvas;
   }
 
-  /** What there is on a still picture, one over the other, and where, in its pixels. */
-  async function paintedOn(id: string, size: Size, shown: object) {
+  /** What a game paints on a still picture, one over the other, and where, in its pixels; and which of it are the game's own pictures. */
+  async function paints(id: string, size: Pick<Size, "width" | "height" | "box">, shown: object) {
     const sheets: Record<string, [string, number, number]> = { tumble: ["tumble", 520, 477], ride: ["ride", 1728, 240], air: ["air", 275, 340], cat: ["cat", 1470, 277], things: ["things", 1000, 600], mainframe: ["mainframe", 832, 560] };
     const pictures = Object.fromEntries(Object.entries(sheets).map(([key, [name, width, height]]) => [key, { name, width, height }]));
     globals.borrow({ document: { createElement: remembering } });
-    const { drawRun } = await load<{ drawRun: (canvas: object, size: Size, pictures: object, shown: object) => void }>(`games/${id}/picture.mjs`);
+    const { drawRun } = await load<{ drawRun: (canvas: object, size: object, pictures: object, shown: object) => void }>(`games/${id}/picture.mjs`);
     const canvas = remembering();
     drawRun(canvas, size, pictures, shown);
-    const names = new Set(canvas.seen.map(({ name }) => name));
+    return { all: canvas.seen, own: canvas.seen.filter(({ name }) => name in sheets) };
+  }
+  /** The same of one with words on it. */
+  async function paintedOn(id: string, size: Size, shown: object) {
+    const painted = await paints(id, size, shown);
+    const names = new Set(painted.all.map(({ name }) => name));
     // The road's marks would run through the words on the ground.
     expect([id, size.id, [DAY, NIGHT].some(({ ground }) => names.has(ground!)), [DAY, NIGHT].some(({ mark }) => names.has(mark!))]).toEqual([id, size.id, true, false]);
-    return { all: canvas.seen, own: canvas.seen.filter(({ name }) => name in sheets) };
+    return painted;
   }
   /** Of that, the game's own pictures. */
   const seenOf = async (id: string, size: Size, shown: object) => (await paintedOn(id, size, shown)).own;
@@ -317,23 +322,41 @@ describe("the picture of a finished run", () => {
     }
   });
 
+  /** The houses of a picture, by day: what is of a wall's colour and is seen. Nothing else of it is as thin as an antenna. */
+  const WALLS = [DAY.wallA, DAY.wallB, DAY.wallC, DAY.wallD];
+  const housesOn = (painted: Seen[], { width }: { width: number }) => painted.filter(({ name, left, right, round }) => WALLS.includes(name) && !round && right > 1 && left < width - 1);
+  const mastsOf = (houses: Seen[]) => houses.filter(({ left, right }) => right - left < 24);
+  /** The arms of an antenna whose mast an edge cut off. */
+  const loose = (houses: Seen[]) => houses.filter((arm) => arm.bottom - arm.top < 24 && !mastsOf(houses).some((mast) => mast.name === arm.name && mast.left > arm.left && mast.right < arm.right)).map(({ left, right }) => [Math.round(left), Math.round(right)]);
+
   test("has no antenna at an edge that lost its mast: the arms would hang in the air", async () => {
     const [ride, { lost, won }] = [await ridden(), await flown()];
-    const walls = [DAY.wallA, DAY.wallB, DAY.wallC, DAY.wallD];
     let whole = 0;
     for (const [id, run] of [["special-delivery", ride], ["air-cat", lost], ["air-cat", won]] as const) {
       const { ended } = await load<Still>(`games/${id}/picture.mjs`);
       for (const size of SIZES) {
-        const seen = (await paintedOn(id, size, ended(run, 0))).all.filter(({ name, left, right }) => walls.includes(name) && right > 1 && left < size.width - 1);
-        // Nothing else of a wall's colour is as thin.
-        const arms = seen.filter(({ top, bottom }) => bottom - top < 24);
-        const masts = seen.filter(({ left, right }) => right - left < 24);
-        const loose = arms.filter((arm) => !masts.some((mast) => mast.name === arm.name && mast.left > arm.left && mast.right < arm.right));
-        expect([id, run.mode, size.id, loose.map(({ left, right }) => [Math.round(left), Math.round(right)])]).toEqual([id, run.mode, size.id, []]);
-        whole += masts.length;
+        const houses = housesOn((await paintedOn(id, size, ended(run, 0))).all, size);
+        expect([id, run.mode, size.id, loose(houses)]).toEqual([id, run.mode, size.id, []]);
+        whole += mastsOf(houses).length;
       }
     }
     expect(whole).toBeGreaterThan(3);
+  });
+
+  test("a game's card on the list, and what a link to it shows, have whole houses on them: no roof as a line along the foot, and no antenna over a house that is not seen", async () => {
+    // As large as they are drawn (`apps/site/scripts/draw-games.ts`).
+    const sizes = ["CARD", "PREVIEW"].map((id) => ({ id, ...(new Function(`return ${new RegExp(`const ${id}: Size = (\\{.*\\});`).exec(read("scripts/draw-games.ts"))![1]!}`)() as Pick<Size, "width" | "height" | "box">) }));
+    for (const { id } of GAMES) {
+      const { moment } = await load<{ moment: (dark: boolean) => object }>(`games/${id}/picture.mjs`);
+      for (const size of sizes) {
+        const houses = housesOn((await paints(id, size, moment(false))).all, size);
+        const walls = houses.filter(({ left, right, top, bottom }) => right - left > 90 && bottom - top > 110);
+        expect([id, size.id, walls.length > 2, loose(houses)]).toEqual([id, size.id, true, []]);
+        // How much of each wall is seen, where anything of its house is: a roof or an antenna stands on it, in its colour.
+        const seen = walls.filter((wall) => houses.some(({ name, left, right, top }) => name === wall.name && left > wall.left - 30 && right < wall.right + 30 && top < size.height)).map(({ left, top }) => [Math.round(left), Math.round(size.height - top)]);
+        expect([id, size.id, seen.filter(([, tall]) => tall! < 40)]).toEqual([id, size.id, []]);
+      }
+    }
   });
 
   test("is as dark as it is where the run ended, for what is written on it", async () => {

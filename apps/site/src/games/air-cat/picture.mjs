@@ -26,6 +26,8 @@ export function drawRun(canvas, size, pictures, { run, dark, part, far }) {
 
 /** Where over the town the picture of a run is taken: with houses all along it, nothing but sky behind the name and the score, and no antenna cut from its mast by an edge. */
 const PLACE = 135760;
+/** And where a moment of a flight is: with a sun no cloud lies on, and houses that show more than a line of their roof at the picture's foot, or an antenna alone. */
+const OVER = 86870;
 
 /** After it ended: back on the ground under its parachute, or in front of the mainframe it put right. @param {import('./rules.mjs').Run} run @param {number} dark @returns {Shown} */
 export function ended(run, dark) {
@@ -40,7 +42,7 @@ export function ended(run, dark) {
 export function moment(dark) {
   const run = newRun();
   run.mode = 'flying';
-  run.distance = 640;
+  run.distance = OVER;
   run.weapon = 'letter';
   run.cat = { x: 150, y: 205, vx: 60, vy: -120 };
   const at = { x: 186, y: 200 };
@@ -49,5 +51,5 @@ export function moment(dark) {
   const foes = [['bug', 2.3, 98, 1], ['bug', 1.86, 122, 2], ['popup', 2.32, 290, 3], ['server', 4, 200, 4]];
   run.foes = foes.map(([kind, age, y, id]) => ({ kind, at: 0, y, middle: y, hold: 452, age, x: 0, hp: 1, thrown: 0, hurt: 9, id }));
   run.darts = [dart('plug', 236, 106, 0, 0)];
-  return { run, dark: dark ? 1 : 0, part: { left: 64, top: 56, wide: 448, tall: 280 } };
+  return { run, dark: dark ? 1 : 0, part: { left: 25, top: 56, wide: 544, tall: 340 } };
 }
