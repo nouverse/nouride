@@ -4,7 +4,7 @@
  * bound says it was. And the stream's writers are held to the contract as they write (`EventStore`'s `strict`).
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,6 +66,29 @@ describe("the answer's rows", () => {
     expect(answerOf(events.list({}))).toBe("L");
     await eventually(() => answerOf(events.list({})) === "Lagi bongkar source Nouride.", 2_000, "the held text written");
     recorder.finish({ status: "done", reply: "Lagi bongkar source Nouride." });
+  });
+
+  test("what was said before a step stands before it, whole, and nothing is written early for a pulse", () => {
+    const written = spyOn(turns, "setReply");
+    const recorder = TurnRecorder.begin(turns, { sessionId: SESSION, ...WHERE, prompt: "look" }, { chars: 1_000, ms: 60_000 })!;
+    recorder.delta("L");
+    recorder.delta("et me look.");
+    recorder.step("thinking", "12 bytes");
+    recorder.step("output", "a line", { callId: "c0" });
+    expect(answerOf(events.list({}))).toBe("L");
+    recorder.step("tool", "look", { callId: "c1", name: "look" });
+    recorder.step("tool_done", "look ok", { callId: "c1", name: "look", error: false });
+    recorder.delta("\n\nBlue.");
+    recorder.finish({ status: "done", reply: "Blue." });
+    expect(events.list({ kinds: ["reply", "tool", "tool_done"] }).map(({ kind, data }) => [kind, data.text])).toEqual([
+      ["reply", "L"],
+      ["reply", "et me look."],
+      ["tool", "look"],
+      ["tool_done", "look ok"],
+      ["reply", "\n\nBlue."],
+    ]);
+    // Once for each, and never for a step nothing was said before.
+    expect(written).toHaveBeenCalledTimes(3);
   });
 
   test("a chunk larger than a row is split across rows, each with its own offset — none cut", () => {

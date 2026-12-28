@@ -154,6 +154,9 @@ export class TurnRecorder {
       if (kind === "output") return typeof detail?.callId === "string" ? this.store.output(this.id, detail.callId, text) : undefined;
       // `thinking` is no step: said to whoever watches now (the stream's `thinking` frame), and kept nowhere.
       if (!mapped) return this.store.pulse(this.id, text);
+      // What was said before it stands before it. Held, it came after: a reader of the stream had a sentence cut in two
+      // around the tool that followed it.
+      if (this.text.length > this.flushedLength) this.writeReply();
       this.store.step(this.id, mapped, text, detail);
     } catch (err) {
       log.debug("step not recorded", { turn: this.id, error: String(err) });
