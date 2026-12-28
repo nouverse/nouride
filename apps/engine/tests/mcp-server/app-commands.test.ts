@@ -32,12 +32,15 @@ const MAY: Record<string, string[]> = {
 };
 const MAY_WITH_SECRETS: Record<string, string[]> = { secret: ["", "list", "field", "fields", "give", "take", "rm", "delete"] };
 
+/** One secret saved, and one provider. */
+const KNOWN = { secret: (name: string) => name === "crm_token", provider: (name: string) => name === "acme-token-plan" };
+
 const wordsOf = (command: string, form: string): string[] => [command, ...(form === "*" ? ["anything"] : form.split(" ").filter(Boolean))];
 /** Every form of the grammar those rules let through. */
 const letThrough = (secrets: boolean): Record<string, string[]> =>
   Object.fromEntries(
     Object.entries(GRAMMAR).flatMap(([command, { forms }]) => {
-      const may = Object.keys(forms).filter((form) => notForAnApp(wordsOf(command, form), secrets) === null);
+      const may = Object.keys(forms).filter((form) => notForAnApp(wordsOf(command, form), secrets, KNOWN) === null);
       return may.length ? [[command, may.sort()]] : [];
     }),
   );
@@ -61,42 +64,51 @@ describe("what an app may run", () => {
   test("is told by the command that would run, however it is written", () => {
     // By its other name, with a flag or `--` before its action, and with `--json`, which every command takes.
     for (const words of [["secrets", "list"], ["secret", "--json", "list"], ["--", "secret", "list"], ["secret", "--", "list"]]) {
-      expect(notForAnApp(words, false)).toStartWith("An app does not run `nouride secret list`.");
-      expect(notForAnApp(words, true)).toBeNull();
+      expect(notForAnApp(words, false, KNOWN)).toStartWith("An app does not run `nouride secret list`.");
+      expect(notForAnApp(words, true, KNOWN)).toBeNull();
     }
     for (const words of [["mcp", "login", "x"], ["mcp", "--agent", "nova", "login"], ["mcp", "--", "login"], ["--", "mcp", "login"], ["agents", "--json", "install", "codex"], ["nothing"], ["-x"], ["constructor", "x"], ["__proto__"], ["toString"]]) {
-      expect(notForAnApp(words, true)).toStartWith("An app does not run `nouride");
+      expect(notForAnApp(words, true, KNOWN)).toStartWith("An app does not run `nouride");
     }
   });
 
   test("a word every object has by itself is said as it was written", () => {
-    expect(notForAnApp(["constructor", "x"], true)).toStartWith("An app does not run `nouride constructor x`.");
+    expect(notForAnApp(["constructor", "x"], true, KNOWN)).toStartWith("An app does not run `nouride constructor x`.");
   });
 
   test("the help of any command is only printed, so it is an app's to read", () => {
-    for (const words of [["update", "--help"], ["help", "update"], ["cron", "add", "--help"], [], ["--"]]) expect(notForAnApp(words, false)).toBeNull();
+    for (const words of [["update", "--help"], ["help", "update"], ["cron", "add", "--help"], [], ["--"]]) expect(notForAnApp(words, false, KNOWN)).toBeNull();
     // A word that only looks like it runs the command.
-    expect(notForAnApp(["cron", "add", "--text", "--help me"], false)).toStartWith("An app does not run `nouride cron add`.");
+    expect(notForAnApp(["cron", "add", "--text", "--help me"], false, KNOWN)).toStartWith("An app does not run `nouride cron add`.");
   });
 
   test("a credential typed as a flag is refused by the flag's name alone, and after `--` it is another program's word", () => {
     for (const [words, flag] of [[["gateway", "add", "--token", "abc"], "--token"], [["provider", "add", "x", "--key", "abc"], "--key"], [["mcp", "add", "--token", "abc"], "--token"]] as const) {
-      const said = notForAnApp(words, true)!;
+      const said = notForAnApp(words, true, KNOWN)!;
       expect(said).toBe(`Give the credential in \`stdin\`, with \`--stdin\` in place of \`${flag}\`: what is typed in a command is recorded for good.`);
     }
-    expect(notForAnApp(["policy", "check", "--", "gh", "release", "--key", "a"], true)).toBeNull();
-    expect(notForAnApp(["gateway", "add", "--Token", "abc"], true)).toStartWith("Give the credential in `stdin`, with `--stdin` in place of `--Token`:");
+    expect(notForAnApp(["policy", "check", "--", "gh", "release", "--key", "a"], true, KNOWN)).toBeNull();
+    expect(notForAnApp(["gateway", "add", "--Token", "abc"], true, KNOWN)).toStartWith("Give the credential in `stdin`, with `--stdin` in place of `--Token`:");
   });
 
   test("one typed in any other way is refused by what it is under, with the ways that write none down", () => {
     const rest =
       ", and what is typed in a command is recorded for good. Have it saved as a secret and give that one's name: `--header authorization=secret:<name>`, `--env-secret API_KEY=<name>`. " +
       "A command that takes `--stdin` reads it from `stdin`. What takes neither is its owner's to type, on Nouride's dashboard.";
-    expect(notForAnApp(["mcp", "header", "add", "crm", "authorization=hunter"], false)).toBe(`There is a password or key under \`authorization\`${rest}`);
-    expect(notForAnApp(["provider", "add", "p", "--url", "https://u:hunter2-of-the-gate@x.example"], false)).toBe(`There is a password or key in these words${rest}`);
+    expect(notForAnApp(["mcp", "header", "add", "crm", "authorization=hunter"], false, KNOWN)).toBe(`There is a password or key under \`authorization\`${rest}`);
+    expect(notForAnApp(["provider", "add", "p", "--url", "https://u:hunter2-of-the-gate@x.example"], false, KNOWN)).toBe(`There is a password or key in these words${rest}`);
     // The help is only printed, and its words are kept all the same.
-    expect(notForAnApp(["mcp", "add", "--help", "--env", "API_KEY=hunter"], false)).toBe(`There is a password or key under \`API_KEY\`${rest}`);
+    expect(notForAnApp(["mcp", "add", "--help", "--env", "API_KEY=hunter"], false, KNOWN)).toBe(`There is a password or key under \`API_KEY\`${rest}`);
+    // The key itself in the place of its name, or a name nobody saved: neither is said again.
+    const typed = "Zq9xW2vB7nM4kL8pTr3s";
+    const saveIt = "Have it saved first, then give its name, never the password or key itself: what is typed in a command is recorded for good.";
+    expect(notForAnApp(["mcp", "add", "crm", "--env-secret", `API_KEY=${typed}`], true, KNOWN)).toBe(`No secret is saved under the name given for \`API_KEY\`. ${saveIt}`);
+    expect(notForAnApp(["gateway", "add", "--token-secret", "hunter"], true, KNOWN)).toBe(`No secret is saved under the name given for \`--token-secret\`. ${saveIt}`);
+    expect(notForAnApp(["mcp", "add", "crm", "--env-secret", `${typed}=hunter`], true, KNOWN)).toBe(`No secret is saved under the name given for one. ${saveIt}`);
+    expect(notForAnApp(["mcp", "add", "crm", "--env-secret", "API_KEY=crm_token"], true, KNOWN)).toBeNull();
+    // And a model of a provider that is called as one.
+    expect(notForAnApp(["config", "set", "models.main", "acme-token-plan:glm-5.2"], false, KNOWN)).toBeNull();
     // What an app does not run is said first: nothing it says of the words would help.
-    expect(notForAnApp(["cron", "add", "--env", "API_KEY=hunter"], false)).toStartWith("An app does not run `nouride cron add`.");
+    expect(notForAnApp(["cron", "add", "--env", "API_KEY=hunter"], false, KNOWN)).toStartWith("An app does not run `nouride cron add`.");
   });
 });

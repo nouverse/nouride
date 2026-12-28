@@ -5,6 +5,7 @@
  */
 
 export { containsSecret, masking, maskSecrets, SecretMasker } from "./mask.ts";
+export { holdsKey } from "./made-up.ts";
 export { redact } from "./redact.ts";
 export { findSecrets } from "./scan.ts";
 export { PrintedCredentials, type PrintedKind } from "./printed.ts";

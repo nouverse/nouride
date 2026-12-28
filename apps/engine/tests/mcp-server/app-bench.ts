@@ -242,7 +242,7 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     memory: {} as Memory,
     builtinTools: new Map(),
     apps: { gateway: apps, inbox: bench.inbox, knownSecrets: () => ({ ...options.knownSecrets, ...held.values() }), held, placeFor: (...of) => placeFor(appPeople, ...of), onQuestion: (hear) => questions.on(hear), onMission: (hear) => missionChanges.on(hear) },
-    settings: { secretInventory: () => options.saved ?? [] },
+    settings: { secretInventory: () => options.saved ?? [], hasSecret: (name) => (options.saved ?? []).some((one) => one.name === name && one.origin !== "missing") },
     audit,
     missions: options.missions,
     cron: options.cron,

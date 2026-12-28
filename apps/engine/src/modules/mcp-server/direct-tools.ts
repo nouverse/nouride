@@ -16,6 +16,7 @@ import { allowed, notForAnApp } from "./app-commands.ts";
 import type { AppApproval } from "./approval-asked.ts";
 import { type AppCaller, asText, firstOf, type PersonTool, personTools, type PersonToolSources } from "./person-tools.ts";
 import { agentNamed, answered, type CallHow, type CallResult, refused, type ToolGroup } from "./tool-group.ts";
+import type { KnownNames } from "./typed-credential.ts";
 
 /** The agents' own tools an app calls. */
 export type DirectTool = "exec" | "nouride" | "secret_save";
@@ -47,6 +48,8 @@ export interface AppCalls {
   hold(caller: AppCaller, value: string): string;
   /** The saved secrets the connection's agents are handed. */
   secrets(caller: AppCaller): SavedSecret[];
+  /** What this install has by name, for what is typed in a command. */
+  known: KnownNames;
   /** The longest one call of an app is kept waiting, in seconds. */
   maxWaitSeconds: number;
 }
@@ -159,7 +162,7 @@ export function directTools(calls: AppCalls, from: PersonToolSources): ToolGroup
         const words = Array.isArray(args.args) ? args.args.map(String).filter((word) => word !== "") : [];
         if (words.length === 0) return refused('`args` is a list of words, such as ["agents"]. ["help"] lists every command.');
         if (words.join(" ").length > LONGEST_COMMAND) return refused(`That command is too long: at most ${LONGEST_COMMAND} characters.`);
-        const no = notForAnApp(words, caller.may("secrets"));
+        const no = notForAnApp(words, caller.may("secrets"), calls.known);
         if (no) return refused(no);
         const given = typeof args.stdin === "string" ? args.stdin : "";
         if (given.length > LONGEST_VALUE) return refused(`\`stdin\` is too long: at most ${LONGEST_VALUE} characters.`);

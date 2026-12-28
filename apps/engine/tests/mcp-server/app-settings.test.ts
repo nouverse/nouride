@@ -125,21 +125,30 @@ describe("Nouride's command line", () => {
   });
 
   test("nor does any other command that has one in it ask for a yes with it", async () => {
-    const { b, nouride } = await start({ level: "careful", yesWithinMs: 40 });
+    const saved: SecretEntry[] = [{ name: "crm_token", origin: "store", usedBy: [], shadowed: false, fields: {} }];
+    const { b, nouride } = await start({ level: "careful", yesWithinMs: 40, saved });
     for (const args of [
       ["mcp", "add", "--name", "crm", "--url", "https://x.example", "--header", `authorization=${VALUE}`],
       ["mcp", "add", "--name", "crm", "--command", "x", "--env", `API_KEY=${VALUE}`],
       ["mcp", "header", "add", "crm", `authorization=${VALUE}`],
       ["provider", "add", "p", "--url", `https://u:${VALUE}@x.example`],
       ["gateway", "add", "--Token", VALUE],
+      // In the place of a saved one's name, and where nothing says what it is.
+      ["mcp", "add", "--name", "crm", "--command", "x", "--env-secret", `API_KEY=${VALUE}`],
+      ["mcp", "header", "add", "crm", `authorization=secret:${VALUE}`],
+      ["mcp", "header", "add", "crm", "x-crm=Zq9xW2vB7nM4kL8pTr3s"],
     ]) {
       const answer = await nouride(args);
-      expect([args[0], answer.isError, answer.text.includes("is recorded for good"), answer.text.includes(VALUE)]).toEqual([args[0], true, true, false]);
+      expect([args[0], answer.isError, answer.text.includes("is recorded for good"), answer.text.includes(VALUE), answer.text.includes("Zq9x")]).toEqual([args[0], true, true, false, false]);
     }
     expect(b.gate.pending()).toEqual([]);
     expect(everywhere(b)).not.toContain(VALUE);
+    expect(everywhere(b)).not.toContain("Zq9x");
     // By its name, it is asked about as any change is.
     expect((await nouride(["mcp", "header", "add", "crm", "authorization=secret:crm_token"])).data.state).toBe("waiting_for_approval");
+    // And so is a model of a provider that is called as a credential is.
+    b.bench.config.providers["acme-token-plan"] = b.bench.config.providers.test!;
+    expect((await nouride(["agent", "set", "nova", "model", "acme-token-plan:glm-5.2"])).data.state).toBe("waiting_for_approval");
     expect(await nouride(["config", "set", "agents.nova.about", "x".repeat(100_000)])).toMatchObject(refusal("That command is too long: at most 100000 characters."));
   });
 

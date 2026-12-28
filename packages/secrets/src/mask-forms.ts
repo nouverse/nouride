@@ -120,7 +120,7 @@ function changesOften(text: string, share: number): boolean {
 }
 
 /** Whether a word reads as made up by a program. A short one has to change more often: `us-east-1a` is a place. */
-function madeUp(word: string): boolean {
+export function madeUp(word: string): boolean {
   // No name with a number in it goes on for sixteen characters with nothing between its words.
   const unbroken = (word.match(/[A-Za-z0-9]{16,}/g) ?? []).filter((run) => /\d/.test(run));
   return changesOften(word, word.length > 11 ? 0.2 : 0.29) || unbroken.some((run) => changesOften(run, 0.15));

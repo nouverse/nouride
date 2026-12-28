@@ -9,7 +9,7 @@
 
 import { commandNamed, dispatchedArgv, helpAsked } from "@nouride/cli-kit";
 import { entryOf } from "@nouride/shared";
-import { typedCredential } from "./typed-credential.ts";
+import { typedCredential, type KnownNames } from "./typed-credential.ts";
 
 /** Every action of a command, or those named: "" is the command alone. */
 type Actions = "all" | readonly string[];
@@ -42,11 +42,11 @@ const IN_THE_OPEN = /^--(?:token|key|value)$/i;
 const FOR_GOOD = "what is typed in a command is recorded for good";
 
 /** Why an app may not run these words, or null where it may. */
-export function notForAnApp(words: readonly string[], secrets: boolean): string | null {
+export function notForAnApp(words: readonly string[], secrets: boolean, known: KnownNames): string | null {
   const { argv } = dispatchedArgv(words);
   // Asked how one is used, the command line prints it and runs nothing.
   const runs = argv.length > 0 && helpAsked(argv) === null;
-  return (runs ? notOnTheList(argv, secrets) : null) ?? inTheOpen(argv);
+  return (runs ? notOnTheList(argv, secrets) : null) ?? inTheOpen(argv, known);
 }
 
 function notOnTheList(argv: readonly string[], secrets: boolean): string | null {
@@ -61,11 +61,13 @@ function notOnTheList(argv: readonly string[], secrets: boolean): string | null 
 }
 
 /** A password or key among the words, whatever command they are of. */
-function inTheOpen(argv: readonly string[]): string | null {
+function inTheOpen(argv: readonly string[], known: KnownNames): string | null {
   const flag = argv.slice(0, argv.includes("--") ? argv.indexOf("--") : undefined).find((word) => IN_THE_OPEN.test(word));
   if (flag) return `Give the credential in \`stdin\`, with \`--stdin\` in place of \`${flag}\`: ${FOR_GOOD}.`;
-  const under = typedCredential(argv);
-  if (under === null) return null;
+  const typed = typedCredential(argv, known);
+  if (!typed) return null;
+  const { under, asName } = typed;
+  if (asName) return `No secret is saved under the name given for ${under ? `\`${under}\`` : "one"}. Have it saved first, then give its name, never the password or key itself: ${FOR_GOOD}.`;
   return (
     `There is a password or key ${under ? `under \`${under}\`` : "in these words"}, and ${FOR_GOOD}. Have it saved as a secret and give that one's name: ` +
     "`--header authorization=secret:<name>`, `--env-secret API_KEY=<name>`. A command that takes `--stdin` reads it from `stdin`. What takes neither is its owner's to type, on Nouride's dashboard."

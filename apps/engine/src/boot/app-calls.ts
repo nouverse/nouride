@@ -6,7 +6,7 @@
  * call waits on, and the values the app sent for its calls, which last an hour there as a credential sent in a chat does.
  */
 
-import { APP_GATEWAY_ID, type LoadedAgent } from "@nouride/shared";
+import { APP_GATEWAY_ID, entryOf, type GlobalConfig, type LoadedAgent } from "@nouride/shared";
 import { envNamesFor, type TransientSecrets } from "@nouride/secrets";
 import type { SettingsService } from "@/modules/config/settings/index.ts";
 import { directChat } from "@/modules/gateways/app.ts";
@@ -21,12 +21,13 @@ import { secretScope } from "@/modules/tools/held-secrets.ts";
 import type { ApprovalReach } from "@/modules/tools/reachability.ts";
 
 export interface AppCallsDeps {
+  config: Pick<GlobalConfig, "providers">;
   registry: { get(id: string): LoadedAgent | undefined };
   pipeline: Pick<Pipeline, "agentHas" | "directCall">;
   sessions: Pick<SessionsPort, "keepOpened">;
   approvals: Pick<SqliteApprovalGate, "pending">;
   reach: Pick<ApprovalReach, "notePoll">;
-  settings: Pick<SettingsService, "secretInventory">;
+  settings: Pick<SettingsService, "secretInventory" | "hasSecret">;
   /** The credentials people sent, held for their chats, and what an app sent for its calls beside them. */
   held: TransientSecrets;
   door: WorkDoor;
@@ -75,6 +76,8 @@ export function appCalls(deps: AppCallsDeps): AppCalls {
         if (handed.length === 0) return [];
         return [{ secret: name, variable: `$${envNamesFor(name)[0]}`, ...(fields && Object.keys(fields).length ? { fields } : {}), saved: origin !== "missing", agents: handed }];
       }),
+
+    known: { secret: (name) => deps.settings.hasSecret(name), provider: (name) => entryOf(deps.config.providers, name) !== undefined },
 
     maxWaitSeconds: deps.maxWaitSeconds,
   };
