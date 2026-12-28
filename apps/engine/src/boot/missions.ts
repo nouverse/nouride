@@ -28,6 +28,7 @@ import { OptionPresses } from "@/modules/missions/options.ts";
 import { ActionPresses } from "@/modules/missions/actions.ts";
 import { missionAgents } from "./mission-agents.ts";
 import { missionLeft } from "./mission-left.ts";
+import { rememberMission } from "./mission-record.ts";
 import { heardOn } from "./heard-on.ts";
 import { missionTelling } from "./mission-telling.ts";
 import { missionTools } from "./mission-tools.ts";
@@ -40,7 +41,6 @@ import type { MayNot, Mission } from "@/modules/missions/types.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { CutCall } from "@/modules/turns/cut-calls.ts";
 import { describeApprovalParams } from "@/modules/pipeline/messages.ts";
-import { personFor } from "@/modules/pipeline/known-rooms.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import type { PlaceForApp } from "@/modules/tools/app-place.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
@@ -308,19 +308,7 @@ export function buildMissions(params: {
     // One another agent started: kept as it ends, so the agent that ran it and the one that started it are told of it.
     helped: (mission) => keepDone(new WorkDoneStore(params.db), missionDone(mission)),
     learn: (mission) => params.learn?.(mission, sessionIdFor({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id })),
-    remember: async (mission) => {
-      if (!params.memory) return;
-      const person = personFor(params.config().people, mission.gatewayId, mission.startedBy)?.key ?? `${mission.gatewayId}:${mission.startedBy}`;
-      const outcome = `Mission ${mission.status}${mission.reason ? ` (${mission.reason})` : ""}.${mission.report ? ` ${mission.report}` : ""}`;
-      const saved = await params.memory.saveConversation({
-        person,
-        agentId: mission.agentId,
-        label: "mission",
-        session: mission.id,
-        turns: [{ role: "user", text: `Mission: ${mission.goal}` }, { role: "assistant", text: outcome.slice(0, 6_000) }],
-      });
-      if ("refused" in saved) throw new Error(saved.refused);
-    },
+    remember: async (mission) => (params.memory ? await rememberMission(params.memory, params.config().people, mission) : undefined),
     ...ownFolderPorts(params, asTheAgent),
     sourceRepository: (workdir) => sourceRepositoryOf(workdir, gitFile),
     readBrief, readOwnBrief,

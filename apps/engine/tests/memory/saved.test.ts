@@ -1,6 +1,7 @@
-/** A conversation saved into memory by something that is no chat: an app over MCP. */
+/** A conversation saved into memory by something that is no chat: an app over MCP, or a mission's own record. */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { rememberMission } from "@/boot/mission-record.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { GADING_DM, household, scripted, type Household } from "./fixture.ts";
 
@@ -32,4 +33,12 @@ test("two people's apps of one name keep their own of a session they both call t
   expect(kept).toHaveLength(2);
   expect(kept).toContainEqual([["gading"], "Gading's second plan for the garden."]);
   expect(kept).toContainEqual([["sam"], "Sam's plan for the kitchen."]);
+});
+
+test("a mission of somebody People does not know is found again from their own chat", async () => {
+  const mission = { id: "msn_0123456789", agentId: "nouva", gatewayId: "telegram:nouva", startedBy: "9009", goal: "Move the photos to the NAS.", status: "done", reason: null, report: "Moved 4,000 photos.", byApp: null };
+  await rememberMission(h.memory, h.config.people, mission as never);
+  expect(raw()).toMatchObject([{ participants: ["telegram:9009"], agents: ["nouva"] }]);
+  expect(await memory({ query: "photos" }, { senderId: "9009" })).toContain("Move the photos to the NAS.");
+  expect(await memory({ query: "photos" })).toContain("Nothing found");
 });
