@@ -1048,7 +1048,8 @@ Nouride's own — the secret store, the control token, the credentials directory
 Since 0.7.17 a command meets the same: one that reads a credential file has its values masked out of what it prints (`valuesForCommand`); a `git add`, `commit` or `push` that would carry one is refused at every level (`tools/git-guard.ts`); and one that sends one off the machine asks, under the secret guard (`tools/credential-send.ts`). 
 A command that reads the secret store, a copy of it, its key or the control token is refused at every level, before the policy is asked, and so is such a line typed into a session (`ownSecretRead`, `packages/policy/src/own-secrets.ts`).
 It is found by their names, by a pattern the shell completes to one (`data/.c*`), and by a program that is given the folder they are in: `tar`, `cp -r`, `grep -r`, `find -exec`, or a listing that something else on its line opens.
-For a command an app runs by itself a folder further up counts too.
+A link in the agents' workspace that leads there is followed.
+For a command an app runs by itself a folder further up counts too, and so does one that `printf` or `dirname` says to something else on its line.
 Names and sizes may be looked at there, and what is beside them may be read.
 A script that puts the path together is not seen, so where agents share the daemon's user this is for what is done in the open; where each is its own user the files' permissions close them.
 What the store, the control token and the files of the credentials directory hold is masked out of every tool's result as it is out of what leaves the daemon, where the first characters of a value are not enough (`ownSecretValues`, `tools/secret-mask.ts`).

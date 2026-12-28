@@ -26,7 +26,7 @@
  */
 
 import { commandSegments, looseSegments, ownSecretReached } from "@nouride/policy";
-import { basename, isAbsolute, join, listDir, readTextFileSync, realPath, statFile } from "@nouride/runtime";
+import { basename, dirname, isAbsolute, join, linkAt, listDir, namesIn, readTextFileSync, realPath, statFile } from "@nouride/runtime";
 import { clip, plural, type ToolContext } from "@nouride/shared";
 import { containsSecret, maskSecrets } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
@@ -222,16 +222,21 @@ export function commandWords(argv: readonly string[]): string[] {
  * for one would only teach a person to wave it through.
  *
  * By their names, by a pattern the shell completes to one, and by a program that is given the folder they are in
- * (`@nouride/policy` own-secrets). A path a script builds as it runs gets past this, as it gets past every check on a
- * command line. What the store holds is masked out of every tool's result regardless (`ownSecretValues`,
- * `tools/registry.ts`), and where each agent is its own user the system keeps these files closed to it.
+ * (`@nouride/policy` own-secrets), each through a link in the agents' workspace too. A path a script builds as it runs
+ * gets past this, as it gets past every check on a command line. What the store holds is masked out of every tool's
+ * result regardless (`ownSecretValues`, `tools/registry.ts`), and where each agent is its own user the system keeps
+ * these files closed to it.
  */
-export function ownSecretRead(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "app" | "ownCliTool">): string | null {
+export function ownSecretRead(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "app" | "ownCliTool" | "privateDir">): string | null {
+  // A link where it runs, or anywhere in the agents' workspace: what they can put there. A look elsewhere can wait on a
+  // disk that is away.
+  const workspace = ctx.privateDir ? dirname(dirname(ctx.privateDir)) : cwd;
   const reached = ownSecretReached(argv, cwd, {
     folders: dataDirs,
     names: (folder) => (dataDirs.includes(folder) ? listDir(folder).map(({ name }) => name) : []),
     env: { ...(process.env.HOME ? { HOME: process.env.HOME } : {}), ...(credentialsDir ? { NOURIDE_CREDENTIALS_DIR: credentialsDir } : {}) },
     fromAbove: ctx.app !== undefined,
+    links: { in: cwd.startsWith(`${workspace}/`) ? workspace : cwd, at: linkAt, names: namesIn },
   });
   // The daemon's own command line may be given its folder: it reads what it does there by itself.
   if (!reached || (ctx.ownCliTool && reached.how !== "is")) return null;

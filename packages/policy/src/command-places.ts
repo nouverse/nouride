@@ -244,13 +244,28 @@ const joined = (word: string): string => word.replace(/['"]+/g, "").replace(/(\{
 /** That, and what stands between its quotes, for a text that is code: `r"../nix"` joins nothing there. */
 const waysToRead = (word: string): Iterable<string> => (/['"}]/.test(word) ? new Set([word, ...word.split(/['"]+/)].map(joined).filter((one) => one !== "")) : [word]);
 
-/** What a text is told apart by, in its order: an escape, a quoted text, backticks, a comment, the start of a `<<EOF`, a line's end. */
-const MARKS = /\\.|"((?:[^"\\]|\\.)*)"|'([^']*)'|`((?:[^`\\]|\\.)*)`|(?<![^\s;|&()])#[^\n]*|(?<!<)<<-?[ \t]*[\\"']?([A-Za-z_][\w.-]*)["']?|\n/gs;
+/** What a text is told apart by, in its order: an escape, a quoted text in three ways, backticks, a comment, the start of a `<<EOF`, a line's end. */
+const MARKS = /\\.|"((?:[^"\\]|\\.)*)"|\$'((?:[^'\\]|\\.)*)'|'([^']*)'|`((?:[^`\\]|\\.)*)`|(?<![^\s;|&()])#[^\n]*|(?<!<)<<-?[ \t]*[\\"']?([A-Za-z_][\w.-]*)["']?|\n/gs;
+
+/** A letter in `$'…'` by its number: `\x2e` and `\056` are a dot. */
+const NUMBERED = /\\(?:x([\da-fA-F]{1,2})|u([\da-fA-F]{1,4})|U([\da-fA-F]{1,8})|([0-7]{1,3})|(.))/gs;
+/** Such a text as the shell reads it. A tab or a bell is a blank here. */
+const spelled = (text: string): string =>
+  text.replace(NUMBERED, (_, two?: string, four?: string, eight?: string, octal?: string, sign = "") => {
+    const number = two ?? four ?? eight ?? octal;
+    if (number !== undefined) return String.fromCharCode(parseInt(number, octal === undefined ? 16 : 8)).replace(OURS, " ");
+    return sign === "n" ? "\n" : /[a-z]/i.test(sign) ? " " : sign;
+  });
+
+/** What turns on patterns such as `@(.a|.b)*`, which are a bracket everywhere else. */
+const WITH_BRACKETS = /\b(?:extglob|kshglob|m?ksh)\b/;
 
 /** A command's text with its quotes, its escapes and the folders it can say in more than one way said in one. */
 function plain(text: string, all: string): string {
+  // Such a pattern stands for anything, a hidden name too, and what is in it is read as what a `$(` says.
+  const line = WITH_BRACKETS.test(text) ? text.replace(/[?*+@!]\((?=\S)/g, "$(") : text;
   return apart(
-    text
+    line
       .replace(OURS, " ")
       .replace(new RegExp(all.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "gi"), THERE)
       .replace(/\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD\b|~\+(?=\/)/g, HERE)
@@ -272,15 +287,17 @@ function apart(text: string, depth: number): string {
   let from = 0;
   let ends: string | undefined;
   for (let mark = marks.exec(text); mark; mark = marks.exec(text)) {
-    const [whole, double, single, ticked, word] = mark;
-    const quoted = double?.replace(/\\(["\\$`])/g, "$1") ?? single;
+    const [whole, double, numbered, single, ticked, word] = mark;
+    const quoted = double?.replace(/\\(["\\$`])/g, "$1") ?? (numbered === undefined ? single : spelled(numbered));
     read += text.slice(from, mark.index);
     if (quoted !== undefined) {
       const name = text[marks.lastIndex] === "/" || /(?:\/|\b(?:cd|pushd)\s+(?:(?:-|[\d&]*[<>])\S*\s+)*)$/.test(text.slice(Math.max(0, mark.index - 40), mark.index));
       if (!/[\s;|&()]/.test(quoted)) read += `'${quoted}'`;
       else read += name ? quoted.replace(/[\s;|&()]/g, SPACE) : inside(quoted);
-    } else if (ticked !== undefined) read += inside(ticked, "(", ")");
-    else if (word !== undefined) {
+    } else if (ticked !== undefined) {
+      // In a word it is any part of it: `.control`echo -`token`.
+      read += /[\w./*?}\]-]$/.test(text.slice(Math.max(0, mark.index - 1), mark.index)) ? `*${inside(ticked, "(", ")")}` : inside(ticked, "(", ")");
+    } else if (word !== undefined) {
       ends = word;
       read += " ";
     } else if (whole === "\n" && ends !== undefined) {

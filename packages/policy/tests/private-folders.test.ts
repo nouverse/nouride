@@ -27,6 +27,7 @@ describe("a command that names another agent's private folder", () => {
     ["the program itself", [`${ALL}/fina/run.sh`], SHARED],
     ["from the shared folder", ["cat", "../private/fina/trip.md"], SHARED],
     ["from the agent's own", sh("cp ../fina/trip.md ."), `${ALL}/nash`],
+    ["with letters of it by their numbers", sh("cp $'../f\\x69n\\u0061/trip.md' ."), `${ALL}/nash`],
     ["through the agent's own", ["cat", `${ALL}/nash/../fina/trip.md`], SHARED],
     ["from home", sh("cat ~/.nouride/workspace/private/fina/trip.md"), SHARED],
     ["from $HOME", sh('cat "$HOME/.nouride/workspace/private/fina/trip.md"'), SHARED],

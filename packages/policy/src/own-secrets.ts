@@ -11,7 +11,7 @@
  * files' permissions are.
  */
 
-import { commandsIn, HALF_SAID, ROOT, walker, type Command, type From } from "./command-places.ts";
+import { commandsIn, HALF_SAID, ROOT, walker, type Command, type From, type Links, type Place } from "./command-places.ts";
 import { prefixWrapperInner, privilegePayload } from "./hardline.ts";
 import { shellScript } from "./shell-commands.ts";
 import { programName } from "./shell-segments.ts";
@@ -25,6 +25,8 @@ export interface OwnSecrets {
   env: Readonly<Record<string, string>>;
   /** A folder counts however far above them it is: for a command an app runs, which no agent looked at. */
   fromAbove: boolean;
+  /** The links where the command runs: one may lead to a folder of these. */
+  links?: Links;
 }
 
 /** `is`: the path is one of them. `takes in`: the shell completes it to one. `holds`: they are in it. `unread`: there is too much to read. */
@@ -45,8 +47,10 @@ const MOST_ADDED = 1_000_000;
 
 /** What says the names in a folder, as `find` does of all under it: the one the command is in where it is told of none. */
 const LISTS = new Set(["ls", "dir", "vdir", "tree", "du"]);
-/** What reads no file it is given either: it says that one's name or size, goes there, keeps it for later, or changes who may. */
-const NAMES = new Set(["df", "stat", "cd", "pushd", "popd", "test", "[", "[[", "echo", "printf", "realpath", "readlink", "dirname", "basename", "namei", "mkdir", "chmod", "chown", "chgrp", "export", "local", "declare", "readonly"]);
+/** What reads no file it is given either: it says that one's size, goes there, keeps it for later, or changes who may. */
+const NAMES = new Set(["df", "stat", "cd", "pushd", "popd", "test", "[", "[[", "namei", "mkdir", "chmod", "chown", "chgrp", "export", "local", "declare", "readonly"]);
+/** What says the name it is given again, or a part of it: a path may be put together of that. */
+const SAYS = new Set(["echo", "printf", "realpath", "readlink", "dirname", "basename"]);
 /** What hands a list of names on to something that opens them. */
 const HANDS_ON = /`|\$\(|<\(|\b(?:xargs|parallel|mapfile|readarray)\b/;
 /** A loop may do it too: `ls | while read f`. */
@@ -64,8 +68,8 @@ const TAKES_ALL = new Map<string, RegExp | null>([
 /** Those of them that look in the folder they are in where they are told of no other: what they look for comes first. */
 const SEARCHES = /^(?:[efz]?grep|rg|ag|ack)$/;
 
-/** What a program does with what it is given: opens all that is in a folder, reads a file, says the names under a folder or in it, or no more than a name. */
-type Does = "takes all" | "reads" | "finds" | "lists" | "names";
+/** What a program does with what it is given: opens all that is in a folder, reads a file, says the names under a folder or in it, that name again, or nothing. */
+type Does = "takes all" | "reads" | "finds" | "lists" | "says" | "names";
 /** What a path leads to: `one` of them, a pattern that `completes` to one, their `folder`, the one `around` it, or one further `above`. */
 type LeadsTo = "one" | "completes" | "folder" | "around" | "above";
 
@@ -73,17 +77,18 @@ type LeadsTo = "one" | "completes" | "folder" | "around" | "above";
 export function ownSecretReached(argv: readonly string[], cwd: string, own: OwnSecrets): SecretReached | null {
   const line = inFull(shellScript(argv) ?? argv.map((word) => (/^[\w@%+=:,./~-]*$/.test(word) ? word : JSON.stringify(word))).join(" "), own.env);
   if (line === null) return { path: cwd, how: "unread" };
-  const walk = walker(undefined);
+  const walk = walker(own.links);
   const from: From = { all: own.folders[0] ?? "/.nouride/data", walk, home: own.env.HOME === undefined ? [] : [walk(ROOT, own.env.HOME)], here: [walk(ROOT, cwd)] };
   const handedOn = handsOn(line);
   let read = 0;
   for (const command of commandsIn(line, from)) {
     const run = unwrapped(command.run);
     const does = whatItDoes(run);
-    for (const { word, path } of paths(command, run, does)) {
+    for (const { word, place } of paths(command, run, does)) {
+      const path = place.said;
       read += path.length;
       if (read > MOST_READ) return { path, how: "unread" };
-      const there = leadsTo(path, own, command.asText);
+      const there = leadsTo(path, own, command.asText) ?? (place.opened === path ? null : leadsTo(place.opened, own, command.asText));
       if (there === "one") return { path, how: "is" };
       if (there === "completes") {
         // `$1` alone says nothing of where it leads, nor does a comment's `/**`. In a program's code or a search a star is its own, and `{print` too: `select * from turns`.
@@ -99,6 +104,8 @@ export function ownSecretReached(argv: readonly string[], cwd: string, own: OwnS
 function opens(there: "folder" | "around" | "above", does: Does, handedOn: boolean, fromAbove: boolean): boolean {
   if (does === "takes all" || (does === "finds" && handedOn)) return there !== "above" || fromAbove;
   if (there === "above") return false;
+  // An agent's own `echo` seldom means it. Nobody looked at an app's: `printf "%s/.control-%s" $D token | xargs cat`.
+  if (does === "says") return handedOn && fromAbove;
   return does === "lists" ? handedOn : does === "reads" && there === "folder";
 }
 
@@ -125,17 +132,17 @@ function inFull(line: string, env: OwnSecrets["env"]): string | null {
   return added > MOST_ADDED ? null : read;
 }
 
-/** The paths a command names, with the folder it is in where it looks there and names none. */
-function* paths({ places, here, goesOn, more }: Command, run: readonly string[], does: Does): Generator<{ word: string; path: string }> {
+/** The places a command names, with the folder it is in where it looks there and names none. */
+function* paths({ places, here, goesOn, more }: Command, run: readonly string[], does: Does): Generator<{ word: string; place: Place }> {
   // A flag alone names no place, though read as one it is the folder the command is in, and nor does the `{}` of a `find`.
-  for (const { word, place } of places()) if (!/^(?:-[\w-]*|\{\})$/.test(word)) yield { word, path: place.said };
+  for (const one of places()) if (!/^(?:-[\w-]*|\{\})$/.test(one.word)) yield one;
   // Only its last part knows that none was named.
   if (more) return;
   const told = run.slice(1).filter((word) => !word.startsWith("-")).length;
   // What a `find` looks for stands behind where it looks. What a search does stands before it, often as a text of its own.
   const program = programName(run[0] ?? "");
   const looksHere = program === "find" ? /^(?:-|$)/.test(run[1] ?? "") : does === "lists" ? told === 0 : does === "takes all" && SEARCHES.test(program) && told <= (goesOn ? 0 : 1);
-  if (looksHere) for (const { said } of here) yield { word: ".", path: said };
+  if (looksHere) for (const place of here) yield { word: ".", place };
 }
 
 /** The command in `sudo`, `timeout 5` or `env A=b`, as deep as they go. */
@@ -150,6 +157,7 @@ function whatItDoes(run: readonly string[]): Does {
   const flags = TAKES_ALL.get(program);
   if (flags === null || (flags && run.some((word) => flags.test(word)))) return "takes all";
   if (program === "find") return "finds";
+  if (SAYS.has(program)) return "says";
   return LISTS.has(program) ? "lists" : NAMES.has(program) || program === "" ? "names" : "reads";
 }
 

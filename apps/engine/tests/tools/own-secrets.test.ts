@@ -151,6 +151,24 @@ describe("a command that names the store or the control token", () => {
     }
   });
 
+  test("through a link to where they are, in the folder it runs in or anywhere in the agents' workspace", async () => {
+    const shared = join(root, "workspaces", "shared");
+    const privateDir = join(root, "workspaces", "private", "nash");
+    for (const dir of [shared, privateDir]) mkdirSync(dir, { recursive: true });
+    for (const dir of [shared, workspace]) symlinkSync(dataDir, join(dir, "there"));
+    try {
+      const refused = await exec.execute({ command: "cat there/.c*" }, ctx());
+      expect({ said: refused.content.slice(0, 9), leaked: refused.content.includes(CONTROL) }).toEqual({ said: "Refused: ", leaked: false });
+      const read = (command: string, own: object) => ownSecretRead(["bash", "-lc", command], privateDir, own);
+      expect(read("cat ../../shared/there/.c*", { privateDir })).toContain(`\`${shared}/there/.c*\` takes in one of Nouride's own secrets`);
+      // Of an agent whose folder is not known here, no folder but the one it runs in is looked at.
+      expect(read("cat ../../shared/there/.c*", {})).toBeNull();
+      expect(read("ls ../../shared/there", { privateDir })).toBeNull();
+    } finally {
+      rmSync(join(workspace, "there"));
+    }
+  });
+
   test("is refused at every approval level, `trusted` too: nobody is asked and nothing runs", async () => {
     for (const level of ["careful", "balanced", "trusted"] as const) {
       expect({ level, ...(await underLevel(level, `cat ${dataDir}/secrets.json`)) }).toEqual({ level, asked: false, ran: false });
