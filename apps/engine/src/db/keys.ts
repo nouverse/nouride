@@ -129,6 +129,9 @@ export const KEY_COLUMNS: readonly KeyColumn[] = [
   { table: "missions", column: "gateway_id", kind: "gateway" },
   { table: "missions", column: "chat_id", kind: "chatId" },
   { table: "missions", column: "started_by", kind: "sender" },
+  // Where a draft's messages are, while it waits.
+  { table: "mission_cards", column: "gateway_id", kind: "gateway" },
+  { table: "mission_cards", column: "chat_id", kind: "chatId" },
   { table: "jobs", column: "agent_id", kind: "agent" },
   { table: "jobs", column: "gateway_id", kind: "gateway" },
   { table: "jobs", column: "chat_id", kind: "chatId" },
@@ -273,6 +276,8 @@ export const ON_CONVERSATION_DELETE: Readonly<Record<string, "deleted" | "expire
   cron_jobs: "kept",
   // A mission reports to the chat, and outlives any one conversation in it: its notices start the next one (0.8.0).
   missions: "kept",
+  // And a draft's messages there are still rewritten once it is started or dropped.
+  mission_cards: "kept",
   // A room's transcript, files, pins and members belong to the room, which is deleted as a whole (`DELETE /rooms/:chatId`).
   chat_messages: "kept",
   chat_attachments: "kept",

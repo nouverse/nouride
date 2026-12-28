@@ -21,6 +21,7 @@ import { isMissionChat, MISSION_GATEWAY_ID, MissionGateway } from "@/modules/mis
 import { Missions } from "@/modules/missions/missions.ts";
 import { jobMissionEnd, startJobRun } from "@/modules/missions/job-runs.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
+import { DraftCardStore } from "@/modules/missions/draft-cards.store.ts";
 import { SimilarAllowed } from "@/modules/missions/similar.ts";
 import { gateSide } from "@/modules/missions/gate-side.ts";
 import { OptionPresses } from "@/modules/missions/options.ts";
@@ -201,7 +202,7 @@ export function buildMissions(params: {
   const similar = new SimilarAllowed();
   /** The chat a mission reports to, on the connection it is heard on there. */
   const reportsTo = (mission: Pick<Mission, "agentId" | "gatewayId" | "chatId">) => ({ gatewayId: late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? mission.gatewayId, chatId: mission.chatId });
-  const { forget, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, reportsTo, linkFor: params.linkFor, wake: (...woken) => late?.wakeForMission(...woken) });
+  const { forget, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, cards: new DraftCardStore(params.db), reportsTo, linkFor: params.linkFor, wake: (...woken) => late?.wakeForMission(...woken) });
   const gateway = new MissionGateway();
   let late: MissionsLate | undefined;
 

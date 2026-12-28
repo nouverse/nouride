@@ -103,6 +103,7 @@ import appConnections from "./migrations/120_app_connections.sql" with { type: "
 import appKeyAgain from "./migrations/121_app_key_again.sql" with { type: "text" };
 import missionByApp from "./migrations/122_mission_by_app.sql" with { type: "text" };
 import appSignIn from "./migrations/123_app_sign_in.sql" with { type: "text" };
+import missionCards from "./migrations/124_mission_cards.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -178,6 +179,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 121, name: "121_app_key_again.sql", sql: appKeyAgain },
   { version: 122, name: "122_mission_by_app.sql", sql: missionByApp },
   { version: 123, name: "123_app_sign_in.sql", sql: appSignIn },
+  { version: 124, name: "124_mission_cards.sql", sql: missionCards },
 ];
 
 /**

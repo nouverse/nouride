@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import type { MessageButton } from "@nouride/shared";
 import type { Said } from "@/modules/missions/deps.ts";
+import type { DraftCard, DraftCardsPort } from "@/modules/missions/draft-cards.store.ts";
 import { DraftNotices, type DraftChat } from "@/modules/missions/draft-notices.ts";
 import { FOLLOW_UP_MS } from "@/modules/missions/limits.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
@@ -23,8 +24,15 @@ const line = (text: string): Said => ({ text, buttoned: text, buttons: BUTTONS }
 /** What is said of one that is over: nothing is left to press. */
 const over = (text: string): Said => ({ text });
 
-/** A chat that notes what it was asked: `rewrites` as a platform that can rewrite a message, `ids` as what each send posts in turn, one message where it is not said, `sending` what a send waits for. */
-function chat(how: { rewrites?: boolean; ids?: string[][]; buttons?: boolean; sending?: () => Promise<void> } = {}) {
+/** Which messages are a draft's, kept: what a daemon started again reads. The real one is `draft-cards.test.ts`'s. */
+function keptCards(): DraftCardsPort {
+  const all = new Map<string, DraftCard[]>();
+  return { of: (id) => all.get(id) ?? [], add: (id, card) => void all.set(id, [...(all.get(id) ?? []), card]), forget: (id) => void all.delete(id) };
+}
+
+/** A chat that notes what it was asked: `rewrites` as a platform that can rewrite a message, `ids` as what each send posts in turn, one message where it is not said, `sending` what a send waits for, `cards` as an earlier daemon left them. */
+function chat(how: { rewrites?: boolean; ids?: string[][]; buttons?: boolean; sending?: () => Promise<void>; cards?: DraftCardsPort } = {}) {
+  const cards = how.cards ?? keptCards();
   const asked: string[] = [];
   let posts = 0;
   const drawn = (said: Said, carried: boolean) => `${carried ? said.buttoned : said.text} [${(said.buttons ?? []).map((one) => one.label).join(", ")}]`;
@@ -41,7 +49,7 @@ function chat(how: { rewrites?: boolean; ids?: string[][]; buttons?: boolean; se
       return how.rewrites !== false;
     },
   };
-  return { asked, notices: new DraftNotices(port) };
+  return { asked, cards, notices: new DraftNotices(port, cards) };
 }
 
 describe("a draft's notice", () => {
@@ -65,7 +73,7 @@ describe("a draft's notice", () => {
     expect(asked.filter((one) => one.startsWith("ask") && one.includes("📝"))).toHaveLength(1);
   });
 
-  test("a notice that went out in parts, one in another chat, and one from before a restart are not rewritten: the line is said", async () => {
+  test("a notice that went out in parts, one in another chat, and one nothing was kept of are not rewritten: the line is said", async () => {
     const parts = chat({ ids: [["m1", "m2"], ["m3"]] });
     await parts.notices.made("msn_1", TG, notice("a long draft"));
     expect(await parts.notices.changed("msn_1", TG, notice("whole"), line("the line"))).toBe("said");
@@ -81,17 +89,28 @@ describe("a draft's notice", () => {
     expect(await moved.notices.changed("msn_1", { ...TG, chatId: "999" }, notice("whole"), line("the line"))).toBe("said");
     expect(moved.asked.at(-1)).toBe("ask 999: the line [Start it, Drop it]");
 
-    // Which messages are a draft's is kept in memory. The line is what is rewritten from then on.
+    // A draft older than what keeps its messages. The line is what is rewritten from then on.
     const after = chat();
     expect(await after.notices.changed("msn_1", TG, notice("whole"), line("the line"))).toBe("said");
     expect(await after.notices.changed("msn_1", TG, notice("whole again"), line("another line"))).toBe("rewritten");
     expect(after.asked).toEqual(["ask 8142: the line [Start it, Drop it]", "rewrite 8142 m1: whole again\nOr tap a button below. [Start it, Drop it]"]);
   });
+
+  test("a restart in between changes nothing: a change is rewritten where it stands, and one that is over loses its buttons", async () => {
+    const { cards, notices } = chat();
+    await notices.made("msn_1", TG, notice("a draft"));
+    const changed = chat({ cards });
+    expect(await changed.notices.changed("msn_1", TG, notice("whole"), line("the line"))).toBe("rewritten");
+    expect(changed.asked).toEqual(["rewrite 8142 m1: whole\nOr tap a button below. [Start it, Drop it]"]);
+    const ended = chat({ cards });
+    expect(await ended.notices.over("msn_1", over("▶ Started by Sam"))).toBe(true);
+    expect(ended.asked).toEqual(["rewrite 8142 m1: ▶ Started by Sam []"]);
+  });
 });
 
 describe("a draft that is over", () => {
   test("says so on every message of its own, their buttons gone, and is let go", async () => {
-    const { asked, notices } = chat();
+    const { asked, cards, notices } = chat();
     await notices.made("msn_1", TG, notice("a draft"));
     // Said in another chat since: the first message still has its buttons.
     await notices.changed("msn_1", { ...TG, chatId: "999" }, notice("whole"), line("the line"));
@@ -99,7 +118,8 @@ describe("a draft that is over", () => {
     expect(await notices.over("msn_1", over("▶ Started by Sam"))).toBe(true);
     expect(asked.slice(-2).sort()).toEqual(["rewrite 8142 m1: ▶ Started by Sam []", "rewrite 999 m2: ▶ Started by Sam []"]);
     // The other draft's notice is still its own.
-    expect(notices.size).toBe(1);
+    expect(cards.of("msn_1")).toEqual([]);
+    expect(cards.of("msn_2")).toEqual([{ ...TG, messageId: "m3", buttons: true, whole: true }]);
     expect(await notices.over("msn_1", over("again"))).toBe(false);
   });
 
@@ -109,15 +129,15 @@ describe("a draft that is over", () => {
     await notices.changed("msn_1", { ...TG, chatId: "999" }, notice("whole"), line("the line"));
     expect(await notices.over("msn_1", over("✗ Dropped by Sam"), "m1")).toBe(true);
     expect(asked.filter((one) => one.startsWith("rewrite"))).toEqual(["rewrite 999 m2: ✗ Dropped by Sam []"]);
-    // Pressed on a message from before a restart.
+    // Pressed on a message nothing was kept of.
     expect(await chat().notices.over("msn_1", over("✗ Dropped by Sam"), "m9")).toBe(true);
   });
 
   test("where the chat rewrites nothing, it is not said there yet", async () => {
-    const { notices } = chat({ rewrites: false, buttons: false });
+    const { cards, notices } = chat({ rewrites: false, buttons: false });
     await notices.made("msn_1", TG, notice("a draft"));
     expect(await notices.over("msn_1", over("✗ Dropped by Sam"))).toBe(false);
-    expect(notices.size).toBe(0);
+    expect(cards.of("msn_1")).toEqual([]);
   });
 
   test("over while its notice is on its way: that notice says so once it is there", async () => {

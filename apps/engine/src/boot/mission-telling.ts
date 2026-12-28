@@ -9,6 +9,7 @@ import type { Notifier } from "@/commons/notify.ts";
 import { missionNotice, type ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import type { MissionsDeps, Said } from "@/modules/missions/deps.ts";
+import type { DraftCardsPort } from "@/modules/missions/draft-cards.store.ts";
 import { DraftNotices } from "@/modules/missions/draft-notices.ts";
 import { ProgressLines } from "@/modules/missions/progress-line.ts";
 import { openLink } from "@/modules/missions/telling.ts";
@@ -24,6 +25,8 @@ interface Where {
 export interface MissionTellingParts {
   notifier: Pick<Notifier, "ask" | "edit" | "settle" | "fitsOne" | "drawsButtons">;
   chatEvents: Pick<ChatEventsPort, "record">;
+  /** Which messages in a chat are a draft's. */
+  cards: DraftCardsPort;
   /** The chat a mission reports to, on the connection it is heard on there (`heardOn`). */
   reportsTo: (mission: Pick<Mission, "agentId" | "gatewayId" | "chatId">) => Where;
   /** Dashboard links for a chat (`web/links.ts`). Absent: none goes anywhere. */
@@ -39,7 +42,7 @@ export interface MissionTelling extends Required<Pick<MissionsDeps, "tell" | "te
 
 const wordsOf = (said: Said, buttons: boolean): string => (buttons ? (said.buttoned ?? said.text) : said.text);
 
-export function missionTelling({ notifier, chatEvents, reportsTo, linkFor, wake }: MissionTellingParts): MissionTelling {
+export function missionTelling({ notifier, chatEvents, cards, reportsTo, linkFor, wake }: MissionTellingParts): MissionTelling {
   const send = (to: Where, said: Said) => notifier.ask(to, (buttons) => wordsOf(said, buttons), said.buttons ?? [], { links: openLink(said.link) });
   /** Kept with its mission and its agent. A progress line says it is one: only a mission's newest is read back. */
   const keep = (mission: Mission, said: Said, progress = false): void => {
@@ -58,7 +61,7 @@ export function missionTelling({ notifier, chatEvents, reportsTo, linkFor, wake 
       const text = wordsOf(said, buttons);
       return notifier.fitsOne(to, text) && (await notifier.settle(to, messageId, text, said.buttons ?? [], openLink(said.link)));
     },
-  });
+  }, cards);
   return {
     // Where the chat is the dashboard's, nothing waits on what is sent: the conversation's events are what it shows.
     tell: async (mission, text, how) => {

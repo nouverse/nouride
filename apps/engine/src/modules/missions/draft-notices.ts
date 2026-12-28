@@ -1,9 +1,9 @@
 /**
  * A draft's one notice in its chat. Sent when the draft is made, with Start it and Drop it under it; when the draft
  * changes, that message is rewritten where it stands, what is under it kept, on a connection that can rewrite one. Where it cannot,
- * or the message is not known any more (a restart, a notice that went out in parts), the chat gets one line saying
- * what changed, and the draft whole is on its page. Once it is started or dropped, wherever that was said, its notice
- * says so and its buttons go.
+ * or the notice went out in parts, the chat gets one line saying what changed, and the draft whole is on its page. Once
+ * it is started or dropped, wherever that was said, its notice says so and its buttons go. Which messages are its own is
+ * kept with it (`draft-cards.store.ts`), so a restart in between changes none of this.
  *
  * Every change used to send the whole draft again. An agent tidies a draft two or three times in its first minutes,
  * and a person's chat held the same goal three times, each a notification on their phone: fifteen of them in two
@@ -11,17 +11,11 @@
  */
 
 import type { Said } from "./deps.ts";
+import type { DraftCardsPort } from "./draft-cards.store.ts";
 
 interface Where {
   gatewayId: string;
   chatId: string;
-}
-
-/** A message of a draft's: the one its buttons are under, and whether that is the whole of what was sent. */
-interface Posted extends Where {
-  messageId: string;
-  buttons: boolean;
-  whole: boolean;
 }
 
 /** The chat as these notices reach it: what was posted, by its message ids; a message rewritten with what is under it. */
@@ -32,12 +26,14 @@ export interface DraftChat {
 }
 
 export class DraftNotices {
-  /** Each draft's messages, the newest last: that one is rewritten at a change, and every one once it is over. */
-  private readonly sent = new Map<string, Posted[]>();
   /** What is being said of each draft: a start finds the notice that was still on its way. */
   private readonly saying = new Map<string, Promise<unknown>>();
 
-  constructor(private readonly chat: DraftChat) {}
+  /** `cards`: each draft's messages. The newest is rewritten at a change, and every one once it is over. */
+  constructor(
+    private readonly chat: DraftChat,
+    private readonly cards: DraftCardsPort,
+  ) {}
 
   /** The draft made: its notice. */
   made(missionId: string, to: Where, whole: Said): Promise<void> {
@@ -47,7 +43,7 @@ export class DraftNotices {
   /** The draft changed: its notice rewritten in place, or one line where it cannot be. Which of the two, for the record. */
   changed(missionId: string, to: Where, whole: Said, line: Said): Promise<"rewritten" | "said"> {
     return this.inTurn(missionId, async () => {
-      const known = this.sent.get(missionId)?.at(-1);
+      const known = this.cards.of(missionId).at(-1);
       if (known?.whole && known.gatewayId === to.gatewayId && known.chatId === to.chatId && (await this.chat.rewrite(to, known.messageId, whole, known.buttons))) return "rewritten";
       await this.post(missionId, to, line);
       return "said";
@@ -60,22 +56,18 @@ export class DraftNotices {
    */
   over(missionId: string, said: Said, on?: string): Promise<boolean> {
     return this.inTurn(missionId, async () => {
-      const posted = this.sent.get(missionId) ?? [];
-      this.sent.delete(missionId);
+      const posted = this.cards.of(missionId);
+      this.cards.forget(missionId);
       const rewritten = await Promise.all(posted.filter((one) => one.messageId !== on).map((one) => this.chat.rewrite(one, one.messageId, said, false)));
       return on !== undefined || rewritten.includes(true);
     });
-  }
-
-  get size(): number {
-    return this.sent.size;
   }
 
   private async post(missionId: string, to: Where, said: Said): Promise<void> {
     const posted = await this.chat.ask(to, said);
     // The buttons are under the last part of what was sent.
     const messageId = posted?.ids.at(-1);
-    if (posted && messageId) this.sent.set(missionId, [...(this.sent.get(missionId) ?? []), { ...to, messageId, buttons: posted.buttons, whole: posted.ids.length === 1 }]);
+    if (posted && messageId) this.cards.add(missionId, { ...to, messageId, buttons: posted.buttons, whole: posted.ids.length === 1 });
   }
 
   /** One thing said of a draft after another. */
