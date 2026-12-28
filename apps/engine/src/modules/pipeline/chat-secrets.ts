@@ -13,7 +13,7 @@
  */
 
 import type { AgentRegistry } from "@nouride/persona";
-import { envNamesFor, findSecrets, type TransientSecrets } from "@nouride/secrets";
+import { envNamesFor, findSecrets, holdsKey, type TransientSecrets } from "@nouride/secrets";
 import { createLogger, type Gateway, type MessageEnvelope, type TakenSecret } from "@nouride/shared";
 import type { SecretsHookPort } from "@/modules/hooks/types.ts";
 import { secretScope, type SecretKeeping } from "@/modules/tools/held-secrets.ts";
@@ -26,6 +26,8 @@ const log = createLogger("pipeline.secrets");
 /** `/secret set <name> <value>`: the value is taken whatever it looks like — the person said it is a secret. */
 const KEEP = /^(\/secret(?:@\S+)?\s+(?:set|replace)\s+\S+\s+)(\S[\s\S]*?)\s*$/i;
 const HANDLE = /^\$TMP_SECRET_[0-9A-F]{12}$/;
+/** As far back as a provider's name is looked for. */
+const LONGEST_PROVIDER = 100;
 
 /** A message something was taken from, as it was written — for `/secret undo`, and only while an edit is answered. */
 interface Taken {
@@ -43,6 +45,8 @@ export class ChatSecrets {
   constructor(
     readonly held: TransientSecrets,
     private readonly now: () => number = Date.now,
+    /** Whether a provider here is called so. */
+    private readonly isProvider: (name: string) => boolean = () => false,
   ) {}
 
   /**
@@ -65,6 +69,7 @@ export class ChatSecrets {
       let out = "";
       let at = 0;
       for (const match of findSecrets(text, "ingress")) {
+        if (this.isModel(text, match)) continue;
         out += text.slice(at, match.start) + hold(match.value, match.pattern.label);
         at = match.end;
       }
@@ -95,6 +100,12 @@ export class ChatSecrets {
     if (!this.remember(scope, envelope.senderId, original, taken)) return [];
     log.info("credentials taken out of a message", { gateway: envelope.gatewayId, chat_id: envelope.chatId, taken: taken.map((secret) => secret.label) });
     return taken.filter((secret) => !before.has(secret.handle.slice(1)));
+  }
+
+  /** A model said with its provider, which may be called anything: the `glm-5.2` of `acme-token-plan:glm-5.2` is no secret. */
+  private isModel(text: string, { start, value }: { start: number; value: string }): boolean {
+    const before = /([\w.-]+):$/.exec(text.slice(Math.max(0, start - LONGEST_PROVIDER), start))?.[1];
+    return before !== undefined && this.isProvider(before) && !holdsKey(value, { hex: true });
   }
 
   /**

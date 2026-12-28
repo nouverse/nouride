@@ -45,7 +45,7 @@
  */
 
 import type { KeyedQueue } from "@nouride/queue";
-import { createLogger, sessionIdFor, type ButtonPress, type Gateway, type LlmEffort, type LoadedAgent, type MessageEnvelope, type SessionKey, type Tool } from "@nouride/shared";
+import { createLogger, entryOf, sessionIdFor, type ButtonPress, type Gateway, type LlmEffort, type LoadedAgent, type MessageEnvelope, type SessionKey, type Tool } from "@nouride/shared";
 import { HookRegistry, ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { CronExecutors } from "@/modules/cron/scheduler.ts";
 import type { DaemonRestart } from "@/modules/update/restart.ts";
@@ -129,7 +129,7 @@ export class Pipeline {
 
   constructor(private readonly deps: PipelineDeps) {
     this.modelOverrides = new ModelOverrides(deps.sessions);
-    this.secrets = deps.heldSecrets ? new ChatSecrets(deps.heldSecrets) : undefined;
+    this.secrets = deps.heldSecrets ? new ChatSecrets(deps.heldSecrets, Date.now, (name) => entryOf(deps.config.providers, name) !== undefined) : undefined;
     this.voice = new Voice(deps);
     deps.notifier?.postBy?.((gateway, chatId, send) => this.voice.postLine(gateway, chatId, send));
     this.admission = new Admission(deps, (envelope) =>

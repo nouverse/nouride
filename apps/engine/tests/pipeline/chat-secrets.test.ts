@@ -38,7 +38,7 @@ afterEach(() => {
   for (const fn of cleanup.splice(0).reverse()) fn();
 });
 
-async function bench(turns: Parameters<typeof scriptedOpenAI>[0], o: { chatType?: MessageEnvelope["chatType"]; access?: Record<string, unknown> } = {}) {
+async function bench(turns: Parameters<typeof scriptedOpenAI>[0], o: { chatType?: MessageEnvelope["chatType"]; access?: Record<string, unknown>; provider?: string } = {}) {
   const gateway = new FakeGateway("telegram:nouva");
   const held = new TransientSecrets();
   let chatEvents: ChatEventStore | undefined;
@@ -48,6 +48,7 @@ async function bench(turns: Parameters<typeof scriptedOpenAI>[0], o: { chatType?
     maxAttempts: 1,
     gateway,
     ...(o.access ? { config: { security: { access: o.access } } } : {}),
+    configure: (config) => void (o.provider && (config.providers[o.provider] = config.providers.test!)),
     deps: (built) => {
       chatEvents = new ChatEventStore(built.db);
       roomMessages = new RoomMessageStore(built.db);
@@ -110,6 +111,14 @@ describe("a credential sent in a one-to-one chat", () => {
     expect(logged.length).toBeGreaterThan(0);
     expect(b.disk()).not.toContain(TOKEN);
     expect(b.disk()).toContain(handle!);
+  });
+
+  test("a model named with its provider is none, though the provider is called as a credential is", async () => {
+    const b = await bench([{ text: "ok" }], { provider: "acme-token-plan" });
+    b.say("m1", "what about acme-token-plan:glm-5.2?");
+    await b.pipeline.idle();
+    expect(b.prompts()).toEqual(["what about acme-token-plan:glm-5.2?"]);
+    expect(b.told()).toEqual(["ok"]);
   });
 
   test("sent again, it is the same handle, and the person is not told twice", async () => {
@@ -198,6 +207,20 @@ describe("ChatSecrets", () => {
     for (const message of [from(TOKEN, { senderIsBot: true }), from(TOKEN, { senderId: SYSTEM_SENDER }), from(TOKEN, { asWritten: true })]) {
       expect(secrets.take(message)).toEqual([]);
       expect(message.text).toBe(TOKEN);
+    }
+  });
+
+  test("leaves a model said with its provider as it is, whatever a provider here is called, and takes a key said so", () => {
+    const secrets = new ChatSecrets(new TransientSecrets(), Date.now, (name) => name === "acme-token-plan");
+    for (const text of ["/model acme-token-plan:glm-5.2", "pakai acme-token-plan:deepseek-v4.1-flash-1214 ya", "(acme-token-plan:Kimi-K2.6)"]) {
+      const message = from(text);
+      expect([secrets.take(message), message.text]).toEqual([[], text]);
+    }
+    // Not after a blank, where a key is what a person writes, nor for one that is no provider here.
+    for (const text of ["acme-token-plan:Zq9xW2vB7nM4kL8pTr3s", "acme-token-plan:9f8e7d6c5b4a39281706f5e4d3c2b1a0", "acme-token-plan: glm-5.2", "other-token-plan:glm-5.2"]) {
+      const message = from(text);
+      secrets.take(message);
+      expect(message.text).toMatch(/^(?:acme|other)-token-plan: ?\$TMP_SECRET_[0-9A-F]{12}$/);
     }
   });
 
