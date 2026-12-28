@@ -6,8 +6,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { McpTokenView } from "@nouride/wire";
 import { forgetKey } from "@/modules/connected-apps/lib/keys";
-import { borrowedGlobals } from "./borrowed-globals.ts";
-import { at, box, choose, clipboardOf, connection, daemonOf, DAY, flip, follow, main, more, ok, said, says, step, ticked, toasts, unfold } from "./connected-apps-bench.ts";
+import { borrowedGlobals, clipboardOf } from "./borrowed-globals.ts";
+import { at, box, choose, connection, daemonOf, DAY, flip, follow, main, more, ok, said, says, step, ticked, toasts, unfold } from "./connected-apps-bench.ts";
 import { buttons, dom, dropdown, press, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 const daemon = (tokens: McpTokenView[] = [], enabled = true) => daemonOf(lent, tokens, enabled);
-const clipboard = (works = true) => clipboardOf(lent, works);
+const clipboard = (works = true) => clipboardOf(lent, dom, works);
 
 /** The apps drawn as in use now: a green dot, which no app has while they are all paused. */
 const inUse = (host: HTMLElement) => rows(host).filter((one) => one.querySelector(".bg-success") !== null).length;

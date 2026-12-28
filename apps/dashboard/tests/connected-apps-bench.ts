@@ -80,18 +80,6 @@ export function daemonOf(lent: Borrowed, tokens: McpTokenView[] = [], enabled = 
   return { now, calls: (id: string) => void put(id, { lastUsedAt: Date.now(), renewing: false }) };
 }
 
-/** What the page put on the clipboard, or that the browser would not take it. */
-export function clipboardOf(lent: Borrowed, works = true): string[] {
-  const copied: string[] = [];
-  const writeText = async (text: string) => {
-    if (!works) throw new Error("not allowed");
-    copied.push(text);
-  };
-  lent.stub(dom.navigator, { get clipboard() { return { writeText }; } });
-  lent.stub(dom, { get isSecureContext() { return true; } });
-  return copied;
-}
-
 export const said = (host: HTMLElement) => host.textContent?.replace(/\s+/g, " ") ?? "";
 export const says = (host: HTMLElement, words: string) => eventually(() => said(host).includes(words), 3_000, `"${words}"`);
 export const toasts = (host: HTMLElement) => [...host.querySelectorAll('[role="status"], [role="alert"]')].map((one) => said(one as HTMLElement)).join(" | ");

@@ -88,6 +88,18 @@ export function onClass(prototype: object, stubs: object & ThisType<HTMLElement>
   return () => lent.giveBack();
 }
 
+/** What a page puts on the clipboard, in order, until `lent` gives it back; not `works`: a browser that takes nothing. */
+export function clipboardOf(lent: Borrowed, page: object & { navigator: object }, works = true): string[] {
+  const copied: string[] = [];
+  const writeText = async (text: string) => {
+    if (!works) throw new Error("not allowed");
+    copied.push(text);
+  };
+  lent.stub(page.navigator, { get clipboard() { return { writeText }; } });
+  lent.stub(page, { get isSecureContext() { return true; } });
+  return copied;
+}
+
 /**
  * React's work scheduled by an unmount, let through before the DOM goes: its callback reads `window.event`, and with
  * the globals taken away under it that was a `ReferenceError: window is not defined` between tests, laid at no test's

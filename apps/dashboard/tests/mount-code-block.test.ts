@@ -6,7 +6,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { answer, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { borrowedGlobals, clipboardOf } from "./borrowed-globals.ts";
+import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -61,14 +62,12 @@ describe("a block of code in a reply", () => {
   });
 
   test("every block has a button that copies its code as written, and says so", async () => {
-    const copied: string[] = [];
-    const seen = await blocksOf(REPLY, async (host, blocks) => {
-      const view = host.ownerDocument.defaultView as unknown as { isSecureContext: boolean; navigator: { clipboard?: unknown } };
-      Object.defineProperty(view, "isSecureContext", { value: true, configurable: true });
-      Object.defineProperty(view.navigator, "clipboard", { value: { writeText: async (text: string) => void copied.push(text) }, configurable: true });
+    const lent = borrowedGlobals();
+    const copied = clipboardOf(lent, dom);
+    const seen = await blocksOf(REPLY, async (_host, blocks) => {
       for (const block of blocks()) block.querySelector("button")!.click();
       await eventually(() => blocks().every((block) => block.querySelector("button")!.textContent?.trim() === "Copied"), 2_000, "copied");
-    });
+    }).finally(lent.giveBack);
     expect(copied).toEqual([COMMAND, "run <1> & wait", "const plain = 1;"]);
     expect(seen.map((block) => block.button)).toEqual(["Copied", "Copied", "Copied"]);
   });

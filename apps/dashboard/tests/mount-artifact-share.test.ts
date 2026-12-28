@@ -13,12 +13,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { createElement } from "react";
 import type { ArtifactShareLink, ArtifactShares } from "@nouride/wire";
-import { onClass } from "./borrowed-globals.ts";
+import { borrowedGlobals, clipboardOf, onClass } from "./borrowed-globals.ts";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
-afterEach(() => dom.happyDOM.setViewport({ width: 1024, height: 768 }));
+const lent = borrowedGlobals();
+afterEach(() => (dom.happyDOM.setViewport({ width: 1024, height: 768 }), lent.giveBack()));
 
 const PAGE = "artifacts/kasir/index.html";
 const ENDS = Date.UTC(2026, 11, 23, 12);
@@ -145,11 +146,6 @@ test("the files that are not data are the page and what else: the page is never 
 
 const field = () => one("#share-password") as HTMLInputElement;
 const create = () => button("Create link")!;
-const copiedTo = (copied: string[]) => {
-  const view = dom as unknown as { isSecureContext: boolean; navigator: { clipboard?: unknown } };
-  Object.defineProperty(view, "isSecureContext", { value: true, configurable: true });
-  Object.defineProperty(view.navigator, "clipboard", { value: { writeText: async (text: string) => void copied.push(text) }, configurable: true });
-};
 
 test("the four parts, in order, with the daemon's own numbers: the data files with sizes, the others in one line, what stays and why", async () => {
   const seen = { parts: [] as string[], total: "", data: "", rest: "", left: "", address: "" };
@@ -234,7 +230,7 @@ test("Create link pressed twice at once sends once, and says what it is doing me
 
 test("the link made is shown with Copy giving the whole address, its end date, and the password line only for a link with one", async () => {
   const d = daemon();
-  const copied: string[] = [];
+  const copied = clipboardOf(lent, dom);
   const seen = { plainLink: "", withPassword: "", shown: "", copyLabel: "" };
   /** What was scrolled into view: the form is at the panel's end, and the link made is drawn above what it shows there. */
   const broughtUp: (string | null)[] = [];
@@ -244,7 +240,6 @@ test("the link made is shown with Copy giving the whole address, its end date, a
     },
   });
   await panel(d, async () => {
-    copiedTo(copied);
     create().click();
     await eventually(() => one('[data-share-part="made"]') !== null, 3_000, "the link");
     await eventually(() => broughtUp.length === 1, 2_000, "the link brought into view");
@@ -305,12 +300,11 @@ test("two live links are listed with who made them, when it ends, the password a
   const d = daemon({ links: [link("aaaaaaaa1111", { password: true, opened: 0 }), link("bbbbbbbb2222", { opened: 3, createdBy: "gading" })] });
   const { useShares } = await import("@/commons/components/artifacts/use-shares");
   const seen = { rows: [] as string[], tails: [] as string[], copy: 0, probe: "" };
-  const copied: string[] = [];
+  const copied = clipboardOf(lent, dom);
   await panel(d, async () => {
     seen.rows = all("[data-share-link]").map(words);
     seen.tails = all("[data-share-tail]").map(words);
     seen.copy = all("[data-share-link] button").filter((element) => words(element) === "Copy").length;
-    copiedTo(copied);
     (all("[data-share-link] button").find((element) => words(element) === "Copy") as HTMLElement).click();
     await eventually(() => copied.length === 1, 2_000, "copied");
   });
