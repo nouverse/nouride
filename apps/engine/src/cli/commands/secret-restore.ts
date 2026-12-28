@@ -8,7 +8,7 @@
  * how secrets get lost. A store this command cannot open is set aside under another name, never written over.
  */
 
-import { fileExistsSync, join, openWithPassphrase, readBytesSync, readStdin } from "@nouride/runtime";
+import { fileExistsSync, join, openWithPassphrase, readFileBytes, readStdin } from "@nouride/runtime";
 import { SecretError, SecretStore, secretsOf } from "@nouride/secrets";
 import { hasFlag, BOLD, DIM, GREEN, RESET, YELLOW, fail, say, usageError } from "@nouride/cli-kit";
 import { runningDaemon } from "@/cli/daemon-lock.ts";
@@ -32,7 +32,7 @@ export async function restoreSecrets(args: string[]): Promise<void> {
 
   let secrets: ReturnType<typeof secretsOf>;
   try {
-    secrets = secretsOf(JSON.parse(new TextDecoder().decode(openWithPassphrase(passphrase, readBytesSync(file)))) as unknown, file);
+    secrets = secretsOf(JSON.parse(new TextDecoder().decode(openWithPassphrase(passphrase, await readFileBytes(file)))) as unknown, file);
   } catch (err) {
     return fail(`${file} did not open: ${err instanceof Error ? err.message : String(err)}.`, "It opens with the backup password set before that copy was made.");
   }

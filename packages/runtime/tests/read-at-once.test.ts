@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileStamp, readBytesSync, readPlainTextFile, readTextFileSync, sha256File } from "../src/read-at-once.ts";
@@ -46,6 +46,15 @@ describe("a file that is read while everything else waits", () => {
     }
   });
 
+  test("is none where it has no end, and an empty one where it is the device that is", () => {
+    symlinkSync("/dev/zero", join(dir, "endless"));
+    symlinkSync("/dev/null", join(dir, "nothing"));
+    expect(() => readTextFileSync(join(dir, "endless"))).toThrow("goes on without an end");
+    expect(() => readBytesSync(join(dir, "endless"))).toThrow("goes on without an end");
+    expect(sha256File(join(dir, "endless"))).toBeNull();
+    expect([readTextFileSync(join(dir, "nothing")), readBytesSync(join(dir, "nothing")).length]).toEqual(["", 0]);
+  });
+
   test("one too long for that is known by its stamp, which is another after a write, whatever time it is given", async () => {
     const at = join(dir, "notes.md");
     const old = new Date(1_700_000_000_000);
@@ -67,6 +76,11 @@ describe("a file that is read while everything else waits", () => {
   test.skipIf(process.platform !== "linux")("is read to its end where the system makes it up", () => {
     expect(readTextFileSync("/proc/self/status")).toContain("VmRSS");
     expect(readBytesSync("/proc/self/status").length).toBeGreaterThan(500);
+    // Longer than what is read of it first.
+    const mounts = readTextFileSync("/proc/self/mountinfo");
+    expect([mounts.length, mounts]).toEqual([expect.any(Number), readFileSync("/proc/self/mountinfo", "utf8")]);
+    // One of them has a line for every page of memory there could be.
+    expect(() => readBytesSync("/proc/self/pagemap")).toThrow("goes on without an end");
   });
 });
 

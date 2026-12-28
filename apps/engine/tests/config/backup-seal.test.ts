@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -248,6 +248,20 @@ describe("nouride secret unseal", () => {
     expect(readFileSync(out, "utf8")).toBe(STORE);
     expect(statSync(out).mode & 0o777).toBe(0o600);
     expect(run.out).not.toContain("stand-in-token-one");
+  });
+
+  test("opens one that comes through a pipe, as `<(ssh nas cat secrets.sealed)` hands it over", () => {
+    const at = install();
+    const sealed = join(backupConfig({ configPath: at.configPath, agentsDir: at.agentsDir, dataDir: at.dataDir, keep: 4, seal: backupSealFor(PASSPHRASE), secrets: () => STORE }).path!, "secrets.sealed");
+    const [pipe, out] = [join(dir, "pipe"), join(dir, "restored.json")];
+    expect(spawnSync("mkfifo", [pipe]).status).toBe(0);
+    const over = spawn("sh", ["-c", 'cat "$0" > "$1"', sealed, pipe], { stdio: "ignore" });
+    try {
+      expect(unseal([pipe, "--stdin", "--out", out], `${PASSPHRASE}\n`)).toMatchObject({ status: 0 });
+      expect(readFileSync(out, "utf8")).toBe(STORE);
+    } finally {
+      over.kill("SIGKILL");
+    }
   });
 
   test("a wrong passphrase writes nothing; neither does a file already there; nor a missing --out", () => {

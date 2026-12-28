@@ -1,18 +1,35 @@
 /**
  * Reading a file at once, while everything else waits: for a caller that decides something before it returns.
  *
- * A pipe is no file here. Whoever opens one waits until somebody writes in it, and the whole daemon would, for good, at a
- * name an agent made in its own folder. So a file is opened without waiting, and what it is is asked of what was opened.
+ * What has no end is no file here: a pipe, which whoever opens it waits for until somebody writes in it, and a device that
+ * goes on for ever. The whole daemon would, for good, at a name an agent made in its own folder. So a file is opened
+ * without waiting, what it is is asked of what was opened, and one that does not say how long it is is read so far.
  */
 
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
-function opened<T>(path: string, read: (fd: number) => T): T {
+/** The system's own lists say they are empty and are not, and so do devices. Past this one has no end. */
+const MOST_UNSAID = 16 * 1024 * 1024;
+
+function bytesOf(path: string): Buffer {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
-    if (fstatSync(fd).isFIFO()) throw new Error(`${path} is a pipe and no file, so it is not read`);
-    return read(fd);
+    const file = fstatSync(fd);
+    if (file.isFIFO()) throw new Error(`${path} is a pipe and no file, so it is not read`);
+    if (file.size > 0) return readFileSync(fd);
+    let bytes = Buffer.allocUnsafe(4_096);
+    let read = 0;
+    for (;;) {
+      const got = readSync(fd, bytes, read, bytes.length - read, null);
+      if (got === 0) return bytes.subarray(0, read);
+      read += got;
+      if (read < bytes.length) continue;
+      if (read >= MOST_UNSAID) throw new Error(`${path} goes on without an end, so it is not read`);
+      const longer = Buffer.allocUnsafe(read * 4);
+      bytes.copy(longer);
+      bytes = longer;
+    }
   } finally {
     closeSync(fd);
   }
@@ -26,12 +43,12 @@ function opened<T>(path: string, read: (fd: number) => T): T {
  * making the gate async for a cosmetic field.
  */
 export function readTextFileSync(path: string): string {
-  return opened(path, (fd) => readFileSync(fd, "utf-8"));
+  return bytesOf(path).toString("utf-8");
 }
 
 /** Read a whole file as bytes, synchronously. */
 export function readBytesSync(path: string): Uint8Array {
-  return new Uint8Array(opened(path, (fd) => readFileSync(fd)));
+  return new Uint8Array(bytesOf(path));
 }
 
 /**
@@ -81,7 +98,7 @@ export function readPlainTextFile(path: string, maxBytes: number): string | null
  */
 export function sha256File(path: string): string | null {
   try {
-    return opened(path, (fd) => createHash("sha256").update(readFileSync(fd)).digest("hex"));
+    return createHash("sha256").update(bytesOf(path)).digest("hex");
   } catch {
     return null;
   }

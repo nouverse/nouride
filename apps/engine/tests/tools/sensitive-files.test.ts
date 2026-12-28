@@ -7,7 +7,7 @@
 
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolContext } from "@nouride/shared";
@@ -59,6 +59,16 @@ describe("a command that reads a credential file", () => {
     mkdirSync(join(dir, ".env", "bin"), { recursive: true });
     expect((await run("ls .env")).trim()).toBe("bin");
     expect((await run("rm -r .env && ls -A")).trim()).toBe(".env.example\nREADME.md");
+  });
+
+  // Read before the command runs, while everything else waits: one that never ends held the daemon for good.
+  test("a device called .env is not read on and on, and the command is told", async () => {
+    rmSync(join(dir, ".env"));
+    symlinkSync("/dev/zero", join(dir, ".env"));
+    await expect(run("ls -l .env")).rejects.toThrow(".env goes on without an end, so it is not read");
+    rmSync(join(dir, ".env"));
+    symlinkSync("/dev/null", join(dir, ".env"));
+    expect((await run("wc -c < .env")).trim()).toBe("0");
   });
 
   test("still uses what it holds: sourced, the values are there for the command", async () => {
