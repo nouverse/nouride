@@ -74,9 +74,9 @@ const { meta } = fronts[`../../games/${id}/front.mjs`]!.front.words[locale];
     outline-offset: 3px;
     border-radius: 6px;
   }
-  /* The whole stage in the window, with its title over it: on a phone held sideways too. */
+  /* The whole stage in the window, with its title over it: on a phone held sideways too, whose browser may leave less than 16rem between its bars. */
   :global(main) > :global(.game) {
-    --tall: clamp(16rem, 100svh - 17rem, 36rem);
+    --tall: clamp(clamp(15rem, 100svh, 16rem), 100svh - 17rem, 36rem);
   }
   @media (max-width: 47.99rem) {
     :global(main) > :global(.game) {

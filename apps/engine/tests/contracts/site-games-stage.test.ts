@@ -141,7 +141,7 @@ describe("the look of the stage", () => {
       const inside = /^clamp\((.*)\)$/.exec(length)?.[1];
       if (!inside) return length.split(/ (?=- )/).reduce((sum, term) => {
         const [, less, number, unit] = /^(- )?([\d.]+)(rem|vw|svh)$/.exec(term)!;
-        return sum + (less ? -1 : 1) * Number(number) * (unit === "rem" ? 16 : unit === "vw" ? w / 100 : h / 100);
+        return sum + ((less ? -1 : 1) * Number(number) * (unit === "rem" ? 1600 : unit === "vw" ? w : h)) / 100;
       }, 0);
       const [least = 0, wanted = 0, most = 0] = inside.split(/, (?![^(]*\))/).map((part) => px(part, w, h));
       return Math.max(least, Math.min(wanted, most));
@@ -150,12 +150,12 @@ describe("the look of the stage", () => {
     const high = /--high: var\(--tall, ([^;]+)\);/.exec(stage)![1]!;
     const tall = [...own.matchAll(/--tall: ([^;]+);/g)].map((found) => found[1]!);
     expect(tall).toHaveLength(3);
-    const windows = [[1920, 1080, 512], [1280, 800, 512], [1280, 600, 512], [1366, 560, 472], [844, 330, 242], [667, 300, 240], [390, 735, 360], [360, 560, 360], [320, 454, 360]] as const;
+    const windows = [[1920, 1080, 512], [1280, 800, 512], [1280, 600, 512], [1366, 560, 472], [844, 330, 242], [791, 247, 240], [780, 220, 240], [667, 300, 240], [390, 735, 360], [360, 560, 360], [320, 454, 360]] as const;
     for (const [w, h, stands] of windows) {
       const small = w < 768;
       expect([w, h, px(high.replace("var(--well)", small ? narrow! : wide!), w, h)]).toEqual([w, h, stands]);
       const alone = px(tall[!small ? 0 : h > w ? 2 : 1]!, w, h);
-      expect([w, h, alone >= 240, alone <= h]).toEqual([w, h, true, true]);
+      expect([w, h, alone >= 240, alone <= Math.max(h, 240)]).toEqual([w, h, true, true]);
     }
   });
 
