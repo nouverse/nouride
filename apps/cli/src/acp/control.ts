@@ -5,18 +5,19 @@
  * A session is a conversation on the local connection, chat `acp-<uuid>`; a prompt is `POST /message`, which answers
  * once the agent is done. What the turn does is read off the chat's event stream meanwhile, and what the stream had not
  * brought by the answer is read after it. The editor's files and terminal are not borrowed: the agent works in its own
- * folders. It is told which of them the editor has open, and a session in any other is refused, naming the fix.
+ * folders. It is told which one the editor has open. Where that is not one of its own it asks for it, as for any folder
+ * it needs, so a chat app that opens its sessions in a folder of the app's is answered all the same.
  */
 
 import { AcpError, INTERNAL_ERROR, INVALID_PARAMS, type PermissionOption, type SessionChannel } from "@nouride/acp";
 import type { ApprovalsResponse, Client, MessageResponse, StatusResponse, TurnInspection } from "@nouride/cli-kit";
 import { askedAtEveryLevel } from "@nouride/policy";
-import { resolve, typedLine } from "@nouride/runtime";
+import { resolve } from "@nouride/runtime";
 import { adminOnly, askedAbout, asksInWords, LOCAL_GATEWAY_ID } from "@nouride/shared";
 import type { UploadedFile } from "@nouride/wire";
 import { readFrames } from "../commands/events.ts";
 import { type Asking, callAsked, type Door, notFound, type Prompt, trouble, waitsForYou } from "./door.ts";
-import { messageOf, type PromptFile, within } from "./prompt.ts";
+import { messageOf, type PromptFile } from "./prompt.ts";
 import { DRAWN, type Picture, type Row, type SentFile, Telling } from "./telling.ts";
 import type { WaitingCall } from "./updates.ts";
 
@@ -37,8 +38,9 @@ const PAGE = 500;
 const MOST_PICTURE = 3 * 1024 * 1024;
 
 interface Place {
+  /** The one the app has open, its agent's or not. */
   folder: string;
-  /** All those its agent works in, that one among them or above it. */
+  /** All those its agent works in. */
   folders: readonly string[];
 }
 
@@ -51,22 +53,13 @@ interface Session extends Place {
 export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string }): Door {
   const sessions = new Map<string, Session>();
 
-  /**
-   * The folder a session is in, held to one its agent works in: that agent's own list is the truth, not the editor's.
-   * Where none is named it is the orchestrator, which answers the local connection then.
-   */
+  /** The folder a session is in, and its agent's. Where none is named that is the orchestrator, which answers the local connection then. */
   async function placeOf(cwd: string, named?: string): Promise<Place> {
     const status = await daemon.softGet<StatusResponse>("/status");
     const id = named ?? status.orchestrator;
     const found = status.agents.find((entry) => entry.id === id);
     if (!found) throw new AcpError(INVALID_PARAMS, named ? `no agent "${named}" on this daemon` : "this daemon has no orchestrator to answer the editor: run nouride acp --agent <id>");
-    const folder = resolve(cwd);
-    const folders = [...found.ownFolders, ...found.workspaceRoots.map((root) => root.path)].map((path) => resolve(path));
-    if (within(folder, folders)) return { folder, folders };
-    throw new AcpError(
-      INVALID_PARAMS,
-      `${folder} is not a folder ${found.displayName} works in. Open one of these: ${folders.join(", ")}. Or let ${found.displayName} in there: ${typedLine(["nouride", "agent", "folder", "add", found.id, folder])}`,
-    );
+    return { folder: resolve(cwd), folders: [...found.ownFolders, ...found.workspaceRoots.map((root) => root.path)].map((path) => resolve(path)) };
   }
 
   const events = (chat: string, more: Record<string, string>): string => new URLSearchParams({ chat, gateway: LOCAL_GATEWAY_ID, ...more }).toString();

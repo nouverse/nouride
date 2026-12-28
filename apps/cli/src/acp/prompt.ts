@@ -30,7 +30,7 @@ const ATTACHED = /^Attached local file: (\/[^\n]+)$/;
 const ENDINGS: Readonly<Record<string, string>> = { "image/jpeg": "jpg", "image/svg+xml": "svg", "audio/mpeg": "mp3", "audio/x-wav": "wav" };
 
 /** Whether a path is in one of these folders, or is one. */
-export const within = (path: string, folders: readonly string[]): boolean => folders.some((folder) => `${path}/`.startsWith(folder === "/" ? folder : `${folder}/`));
+const within = (path: string, folders: readonly string[]): boolean => folders.some((folder) => `${path}/`.startsWith(folder === "/" ? folder : `${folder}/`));
 
 /**
  * `folders`: those of this machine the agent works in; null where it works on another. A file the editor only points to

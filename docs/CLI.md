@@ -679,7 +679,7 @@ Whoever runs the app is an admin here:
 ```
 
 The agent works in its own folders and is told which one the app has open.
-A session in any other folder is refused, with the `nouride agent folder add` that lets the agent in there.
+Where that is not one of its own it asks for it once it needs it, and you say yes on the dashboard.
 Without `--agent`, the orchestrator answers.
 
 **A Nouride anywhere**, with the key of a connection made on its Connected apps page (`docs/SPEC.md` §7.7):

@@ -270,8 +270,8 @@ export interface MessageEnvelope {
    */
   page?: OpenPage;
   /**
-   * The folder its sender's editor had open as they wrote it, one the agent works in (`nouride acp`), so "this project"
-   * has something to point at. Said as the page is, on this message (`folderNote` there).
+   * The folder its sender's editor had open as they wrote it (`nouride acp`), so "this project" has something to point
+   * at. It may be one the agent has to ask for. Said as the page is, on this message (`folderNote` there).
    */
   openFolder?: string;
   /**

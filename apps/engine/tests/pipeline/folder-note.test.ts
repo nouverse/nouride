@@ -1,7 +1,7 @@
 /**
  * The folder an editor has open, said on each message written in it (`folderNote` in `modules/pipeline/messages.ts`),
- * so "this project" has something to point at. `nouride acp` sends it with a prompt, and only one the agent works in,
- * which it learns from `/status`.
+ * so "this project" has something to point at. `nouride acp` sends it with a prompt, whether or not it is one the agent
+ * works in, which that learns from `/status`.
  *
  * Each case is a way it would point elsewhere: a path tidied into another folder's, one of an editor the person has
  * left, or a message whose folder was lost on its way to the model.

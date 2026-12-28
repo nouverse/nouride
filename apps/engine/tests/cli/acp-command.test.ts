@@ -1,8 +1,9 @@
 /**
  * `nouride acp` with this machine's daemon: an editor on one side, the adapter in the middle, and on the other the control
- * API's own routes over HTTP, reached through the CLI's own client, on a real pipeline. A session's folder is one of the
- * agent's or refused, naming the fix; a prompt is the local connection's message and its turn arrives as it happens; a
- * parked call is the editor's to answer; a cancel is the daemon's stop; a session opened again is told whole.
+ * API's own routes over HTTP, reached through the CLI's own client, on a real pipeline. A session begins in any folder,
+ * and its agent is told which; a prompt is the local connection's message and its turn arrives as it happens; a parked
+ * call is the editor's to answer, but for what only a person may; a cancel is the daemon's stop; a session opened again
+ * is told whole.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -174,21 +175,21 @@ describe("a session", () => {
     expect(turnsOf(h, session).map(({ prompt: words }) => words)).toEqual(["What is this project?", "And this one?"]);
   });
 
-  test("is in a folder the agent works in, or is refused, naming the fix", async () => {
-    const h = await house({ turns: [{ text: "Here." }] });
+  test("begins in any folder, the agent's or not, and goes on in any other; an agent that is not there is refused", async () => {
+    const h = await house({ turns: [{ text: "Hello." }, { text: "And here." }] });
     const { client, session, prompt } = await begun(h);
     expect(session).toStartWith("acp-");
-    await prompt(session, "Hello");
-    const opened = [session];
-    for (const folder of ["/work/projects", "/box/shared/site", "/box/private/nouva"]) opened.push((await client.newSession(folder)).sessionId);
-    expect(new Set(opened).size).toBe(4);
-    for (const [folder, typed] of [["/work", "/work"], ["/work/projects-old", "/work/projects-old"], ["/box/private/nova", "/box/private/nova"], ["/work/projects/../my things", "'/work/my things'"]] as const) {
-      await expect(client.newSession(folder)).rejects.toThrow(`is not a folder Nouva works in. Open one of these: /box/shared, /box/private/nouva, /work/projects. Or let Nouva in there: nouride agent folder add nouva ${typed}`);
-      await expect(client.loadSession(session, folder)).rejects.toThrow("is not a folder Nouva works in");
-    }
+    const theirs = (await client.newSession("/home/peb/site/../my things")).sessionId;
+    expect(theirs).toStartWith("acp-");
+    expect(theirs).not.toBe(session);
+    // Told as it is, for the agent to ask for. A chat app's own folder is nothing it needs.
+    expect(answer((await prompt(theirs, "What is in it?")).shown)).toBe("Hello.");
+    await client.loadSession(theirs, "/opt/chat-app/sessions/1");
+    expect(answer((await prompt(theirs, "And in this one?")).shown)).toBe("And here.");
+    const told = h.bench.requests.map((request) => JSON.stringify(request.messages.at(-1)));
+    expect(told[0]).toContain("with this folder open: /home/peb/my things)");
+    expect(told[1]).toContain("with this folder open: /opt/chat-app/sessions/1)");
     await expect(begun(h, { agent: "nobody" })).rejects.toThrow('no agent "nobody" on this daemon');
-    // One let in everywhere, by its pack.
-    expect((await begun(h, { agent: "nero" })).session).toStartWith("acp-");
   });
 
   test("opened again, by another start of the adapter, it is told whole and goes on", async () => {
