@@ -138,6 +138,12 @@ function backTo(redirect: string, answer: Record<string, string | undefined>): s
 }
 
 /**
+ * Whose place among what waits one takes: the address its limits count, but of an IPv6 network (/64) the one around it
+ * that a provider hands out at once (/48), and whoever has that has 65,536 of the others.
+ */
+const placeOf = (from: string): string => from.replace(/^((?:[\da-f]+:){3}).*\/64$/, "$1:/48");
+
+/**
  * Room for one more in `held`: what is over goes, and past the most of them the oldest of whoever has the most there
  * (`whose`). So however much one of them sends, it is their own that makes room for it.
  */
@@ -200,7 +206,7 @@ export class AppSignIn {
     if (!isForHere(query, address)) return refused("invalid_target", `resource is ${address}/mcp`);
 
     const now = this.now();
-    makeRoom(this.requests, now, (one) => one.from);
+    makeRoom(this.requests, now, (one) => placeOf(one.from));
     // A word, never a number: what reads an address takes digits alone for one, and would lose some of them.
     const id = `s${randomHex(16)}`;
     this.requests.set(id, { client: client.id, name: client.name, from, redirect, state, challenge, address, until: now + ASKED_MS });

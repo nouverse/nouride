@@ -435,8 +435,14 @@ describe("what an app asks", () => {
     const last = ask("somebody else's");
     expect(wait([first, last, ...flood])).toEqual([true, true, false, ...Array.from({ length: 498 }, () => true)]);
 
-    // What is over takes nobody's place: of a crowd that all asked once, and two who came twice since, the crowd's goes.
+    // Of an IPv6 address, all a provider hands out at once counts as one there, however many networks it has.
     ahead = 11 * MINUTE;
+    const [plain, beside] = [ask("203.0.113.5"), ask("2001:db8:1:0::/64")];
+    const networks = Array.from({ length: 600 }, (_, n) => ask(`2001:db8:0:${n.toString(16)}::/64`));
+    expect(wait([plain, beside, networks[101]!, networks[102]!, networks[599]!])).toEqual([true, true, false, true, true]);
+
+    // What is over takes nobody's place: of a crowd that all asked once, and two who came twice since, the crowd's goes.
+    ahead += 11 * MINUTE;
     const crowd = Array.from({ length: 498 }, (_, n) => ask(`one of many ${n}`));
     ahead += 9 * MINUTE;
     const twice = [ask("a person's"), ask("a person's")];
