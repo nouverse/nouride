@@ -128,6 +128,7 @@ export const en = {
   games: {
     title: 'Pick a game',
     lead: 'Each one runs right in your browser. Nothing to install, no account.',
+    all: 'See all games',
   },
   footprint: {
     claim: 'Happy on a tiny box',
@@ -287,6 +288,7 @@ export const id = {
   games: {
     title: 'Pilih gamenya',
     lead: 'Semuanya langsung jalan di browser. Gak perlu instal, gak perlu akun.',
+    all: 'Lihat semua game',
   },
   footprint: {
     claim: 'Betah di mesin mungil',

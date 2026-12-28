@@ -43,6 +43,7 @@ import HeroRiding from './landing/HeroRiding.astro';
 import Companion from './landing/Companion.astro';
 import GameCards from './games/GameCards.astro';
 import Stage from './games/Stage.astro';
+import { playPath } from '../games/catalog.mjs';
 import { toDemo } from '../demos/places.mjs';
 import { Icon } from '@astrojs/starlight/components';
 import {
@@ -386,6 +387,7 @@ const agents = agentCopy[lang];
       <p class="lead" style="--i:1">{t.games.lead}</p>
     </div>
     <GameCards locale={locale === 'id' ? 'id' : 'en'} inside />
+    <p class="games-all" style="--i:4"><a class="btn" href={playPath(locale)}>{t.games.all}</a></p>
   </section>
 
   <!-- The footprint: one measured number, with its date, and the cat asleep beside it: at home on very little. -->
@@ -1536,6 +1538,11 @@ const agents = agentCopy[lang];
     align-items: end;
     max-width: 77.5rem;
     margin: 0 auto clamp(1.75rem, 3.5vw, 3rem);
+  }
+
+  .games-all {
+    margin-top: clamp(1.75rem, 3.5vw, 3rem);
+    text-align: center;
   }
 
   /* ── The footprint: one figure ────────────────────────────────────────────────────────────────────────────────── */

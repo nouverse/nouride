@@ -99,8 +99,10 @@ describe("the games on the landing page", () => {
     expect(read("src/components/games/GamesPage.astro")).toContain("<GameCards locale={locale} />");
     // Made of the list of games, and none of them named: the next one is there with its entry.
     expect(read("src/components/games/GameCards.astro")).toContain("const cards = GAMES.map(");
-    const { en, id } = (await import(join(SITE, "src/i18n/landing.mjs"))) as Record<"en" | "id", { games: { title: string; lead: string } }>;
-    for (const word of ["title", "lead"] as const) {
+    const { en, id } = (await import(join(SITE, "src/i18n/landing.mjs"))) as Record<"en" | "id", { games: { title: string; lead: string; all: string } }>;
+    // And under them the way to the page that lists them.
+    expect(chapter).toContain('<a class="btn" href={playPath(locale)}>{t.games.all}</a>');
+    for (const word of ["title", "lead", "all"] as const) {
       expect(chapter).toContain(`{t.games.${word}}`);
       expect(id.games[word]).not.toBe(en.games[word]);
     }
