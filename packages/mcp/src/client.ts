@@ -69,6 +69,11 @@ export interface McpTransportHandlers {
   onMessage(raw: string): void;
   /** Anything the peer wrote to its log channel — stderr for stdio. */
   onLog?(line: string): void;
+  /**
+   * All the server had to say to request `id` was read. A call that still waits then will get no answer, and fails at
+   * once instead of when its time is up. Told by a transport that knows where an answer ends.
+   */
+  onAnswered?(id: number): void;
   /** The peer went away. Any call still in flight is failed with this reason. */
   onClose(reason: string): void;
   /**
@@ -240,6 +245,7 @@ export class McpClient {
       // idea how to rebuild its own transport, and the thing that does — the engine's manager — also owns the tools
       // that have to be rebuilt with it.
       onClose: (reason) => this.lose(reason),
+      onAnswered: (id) => this.refuse(id, new McpError(this.options.name, `"${this.options.name}" sent no answer to this call`, { unanswered: true })),
       onAuthRequired: (id, challenge) => this.refuse(id, new McpAuthRequiredError(this.options.name, challenge)),
     });
     this.transport = transport;

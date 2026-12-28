@@ -802,6 +802,19 @@ describe("why a call failed", () => {
     expect(await failed(() => new Promise<Response>(() => {}), { timeoutMs: 40 })).toMatchObject({ status: undefined, unanswered: true });
   });
 
+  test("an answer that ends without one to the call, or that is none, fails it at once", async () => {
+    const none = { status: undefined, unanswered: true, message: '"test" sent no answer to this call' };
+    const begun = `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/message", params: { level: "info", data: "begun" } })}\n\n`;
+    // Long over the test's own time, if either waited for it.
+    const timeoutMs = 600_000;
+    expect(await failed(() => new Response(begun, { headers: { "content-type": "text/event-stream" } }), { timeoutMs })).toEqual(none);
+    expect(await failed(() => new Response("<h1>Welcome</h1>", { headers: { "content-type": "text/html" } }), { timeoutMs })).toEqual(none);
+  });
+
+  test("one that only took the call, to answer it on its own stream, is waited for", async () => {
+    expect(await failed(() => new Response(null, { status: 202 }), { timeoutMs: 40 })).toMatchObject({ unanswered: true, message: expect.stringContaining("did not answer tools/call within 40ms") });
+  });
+
   test("a session the server dropped is its refusal too, with its status", async () => {
     expect(await failed(() => new Response("gone", { status: 404 }), { session: { "mcp-session-id": "abc123" } })).toMatchObject({ status: 404, unanswered: false });
   });

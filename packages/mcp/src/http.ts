@@ -197,13 +197,12 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
           // the server close it afterwards. One that does not would otherwise leave this task — and
           // the connection under it — alive for the life of the daemon.
           for await (const event of parseSse(response.body, timeoutMs)) deliver(event.data);
-          return;
+        } else {
+          // 202 with an empty body is the documented answer to a notification: there is nothing to do with it.
+          deliver(await response.text());
         }
-
-        // 202 with an empty body is the documented answer to a notification. Nothing was returned
-        // and nothing is waiting, so there is nothing to do with it.
-        const body = await response.text();
-        deliver(body);
+        // A stream cut short, or a page that is no MCP server's: the call has all it will ever get.
+        if (id !== null && response.status !== 202) handlers.onAnswered?.(id);
       } catch (err) {
         if (closed) return;
         const reason = err instanceof Error ? err.message : String(err);
