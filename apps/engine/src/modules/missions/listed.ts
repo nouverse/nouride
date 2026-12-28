@@ -6,7 +6,7 @@ import type { Missions } from "./missions.ts";
 import { seenAs, type Mission } from "./types.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
-const ORDER = { needs_you: 0, working: 1, done: 2, ended: 3 } as const;
+const ORDER = { needs_you: 0, working: 1, done: 2, ended: 2 } as const;
 
 /**
  * How many days back an ended mission is listed: a week unless more is asked for, a month at most: a short list, never
@@ -25,6 +25,10 @@ export function listed(missions: Pick<Missions, "now" | "recent" | "stillOpen">,
   return [...missions.stillOpen(ask.agent), ...ended];
 }
 
-/** What needs its person first, then what is at work, then what ended; the newest first in each. */
-export const byNeed = (a: Pick<Mission, "status" | "createdAt">, b: Pick<Mission, "status" | "createdAt">): number =>
-  ORDER[seenAs(a.status)] - ORDER[seenAs(b.status)] || b.createdAt - a.createdAt;
+type Dated = Pick<Mission, "status" | "createdAt" | "endedAt">;
+
+/**
+ * What needs its person first, then what is at work, then what ended; the newest first in each. One that ended is as new
+ * as its end, done or not: behind everything done, one that failed a minute ago stood under last week's.
+ */
+export const byNeed = (a: Dated, b: Dated): number => ORDER[seenAs(a.status)] - ORDER[seenAs(b.status)] || (b.endedAt ?? b.createdAt) - (a.endedAt ?? a.createdAt);
