@@ -67,6 +67,28 @@ describe("TransientSecrets", () => {
     expect(Object.values(held.valuesFor("chat-b"))).toEqual(["theirs-6", "theirs-7", "theirs-8"]);
   });
 
+  test("a long value takes the room of several, and the conversation that takes the most of it makes room", () => {
+    const held = new TransientSecrets({ max: 7 });
+    const hold = (scope: string, value: string) => held.hold(value, { scope, label: "x", from: "u" });
+    for (const n of [1, 2, 3]) hold("chat-a", `short-000${n}`);
+    hold("chat-b", "k".repeat(2 * 64));
+    hold("chat-b", "K".repeat(2 * 64));
+    expect(Object.keys(held.values())).toHaveLength(5);
+    hold("chat-c", "one-more-01");
+    expect(Object.values(held.values()).map((value) => value.slice(0, 7))).toEqual(["short-0", "short-0", "short-0", "KKKKKKK", "one-mor"]);
+    // What it gave up is room it has again: the next to make some is the one that takes more now.
+    hold("chat-c", "one-more-02");
+    hold("chat-c", "one-more-03");
+    expect(Object.values(held.valuesFor("chat-b"))).toEqual(["K".repeat(2 * 64)]);
+    expect(Object.values(held.valuesFor("chat-a"))).toEqual(["short-0002", "short-0003"]);
+  });
+
+  test("room is made for more than the next one: what they are masked by is made anew whenever one goes", () => {
+    const held = new TransientSecrets({ max: 80 });
+    for (let n = 0; n <= 80; n += 1) held.hold(`value-${n}`, { scope: "s", label: "x", from: "u" });
+    expect(Object.values(held.values())).toEqual(Array.from({ length: 70 }, (_, n) => `value-${n + 11}`));
+  });
+
   test("where each conversation holds one, the one held longest goes, and what was sent last is held", () => {
     const held = new TransientSecrets({ max: 3 });
     const hold = (n: number) => held.hold(`value-000${n}`, { scope: `chat-${n}`, label: "x", from: "u" });

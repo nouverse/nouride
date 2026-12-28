@@ -14,7 +14,7 @@
  * request.
  */
 
-import { maskSecrets, SecretMasker } from "@nouride/secrets";
+import { masking, maskSecrets, SecretMasker } from "@nouride/secrets";
 import type { ChatParams, EmbedParams, Gateway, LLMProvider, MessageContent } from "@nouride/shared";
 
 export type Values = Record<string, string>;
@@ -24,22 +24,25 @@ export function egressValues(known: Values): Values {
   return Object.fromEntries(Object.entries(known).filter(([, value]) => value.length >= 8 && !/^[A-Za-z]{8,15}$/.test(value)));
 }
 
-const mask = (text: string, values: Values) => maskSecrets(text, values, { whole: true });
+type Mask = (text: string) => string;
+const maskOf = (values: Values): Mask => masking(values, { whole: true });
 
-function maskContent(content: MessageContent, values: Values): MessageContent {
-  if (typeof content === "string") return mask(content, values);
-  return content.map((part) => (part.type === "text" ? { ...part, text: mask(part.text, values) } : part));
+function maskContent(content: MessageContent, mask: Mask): MessageContent {
+  if (typeof content === "string") return mask(content);
+  return content.map((part) => (part.type === "text" ? { ...part, text: mask(part.text) } : part));
 }
 
 /** Every string in it, however deep: a call's arguments, or what a tool answers an app. */
-export function maskAll<T>(value: T, values: Values): T {
+export const maskAll = <T>(value: T, values: Values): T => (Object.keys(values).length === 0 ? value : maskIn(value, maskOf(values)));
+
+function maskIn<T>(value: T, mask: Mask): T {
   const masked = (one: unknown): unknown => {
-    if (typeof one === "string") return mask(one, values);
+    if (typeof one === "string") return mask(one);
     if (Array.isArray(one)) return one.map(masked);
     if (one && typeof one === "object") return Object.fromEntries(Object.entries(one).map(([key, item]) => [key, masked(item)]));
     return one;
   };
-  return Object.keys(values).length === 0 ? value : (masked(value) as T);
+  return masked(value) as T;
 }
 
 /** The same for a text that goes out in pieces: an end that may be the beginning of a value waits for the piece that says so. */
@@ -49,13 +52,14 @@ export const pieceMasker = (known: Values): Pick<SecretMasker, "push"> => new Se
 export function maskRequest(params: ChatParams, values: Values): ChatParams {
   if (Object.keys(values).length === 0) return params;
   const { system } = params;
+  const mask = maskOf(values);
   return {
     ...params,
-    ...(system === undefined ? {} : { system: typeof system === "string" ? mask(system, values) : system.map((block) => ({ ...block, text: mask(block.text, values) })) }),
+    ...(system === undefined ? {} : { system: typeof system === "string" ? mask(system) : system.map((block) => ({ ...block, text: mask(block.text) })) }),
     messages: params.messages.map((message) => ({
       ...message,
-      content: maskContent(message.content, values),
-      ...(message.toolCalls ? { toolCalls: message.toolCalls.map((call) => ({ ...call, arguments: maskAll(call.arguments, values) as Record<string, unknown> })) } : {}),
+      content: maskContent(message.content, mask),
+      ...(message.toolCalls ? { toolCalls: message.toolCalls.map((call) => ({ ...call, arguments: maskIn(call.arguments, mask) })) } : {}),
     })),
   };
 }
@@ -68,10 +72,7 @@ export function withEgressMask(provider: LLMProvider, known: () => Values): LLMP
     stream: (params: ChatParams) => provider.stream(maskRequest(params, egressValues(known()))),
     ...(provider.embed
       ? {
-          embed: (params: EmbedParams) => {
-            const values = egressValues(known());
-            return provider.embed!({ ...params, input: params.input.map((text) => mask(text, values)) });
-          },
+          embed: (params: EmbedParams) => provider.embed!({ ...params, input: params.input.map(maskOf(egressValues(known()))) }),
         }
       : {}),
   });
@@ -83,8 +84,9 @@ export function withEgressMask(provider: LLMProvider, known: () => Values): LLMP
  * would not share.
  */
 export function maskOutbound(gateway: Gateway, known: () => Values): void {
+  const mask: Mask = (text) => maskSecrets(text, egressValues(known()), { whole: true });
   const send = gateway.send.bind(gateway);
-  gateway.send = (message) => send({ ...message, text: mask(message.text, egressValues(known())) });
+  gateway.send = (message) => send({ ...message, text: mask(message.text) });
   const edit = gateway.editMessage?.bind(gateway);
-  if (edit) gateway.editMessage = (chatId, messageId, text) => edit(chatId, messageId, mask(text, egressValues(known())));
+  if (edit) gateway.editMessage = (chatId, messageId, text) => edit(chatId, messageId, mask(text));
 }

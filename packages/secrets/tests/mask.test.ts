@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { containsSecret, maskSecrets, SecretMasker } from "../src/mask.ts";
+import { containsSecret, masking, maskSecrets, SecretMasker } from "../src/mask.ts";
 
 const env = { GITHUB_TOKEN: "ghp_abc123:xyz", NOURIDE_CREDENTIALS_DIR: "/data/credentials", PIN: "1234" };
 
@@ -240,11 +240,30 @@ describe("the credentials looked for", () => {
     expect(said("till-Zq9xW2vB7nM4", known)).toBe("[REDACTED:TILL]");
     known.TILL = "till-Aa1Bb2Cc3Dd4";
     expect(said("till-Zq9xW2vB7nM4 till-Aa1Bb2Cc3Dd4", known)).toBe("till-Zq9xW2vB7nM4 [REDACTED:TILL]");
+    delete known.TILL;
+    expect(said("till-Aa1Bb2Cc3Dd4", known)).toBe("till-Aa1Bb2Cc3Dd4");
+  });
+
+  test("a stream under way goes on when another set is asked for in between", () => {
+    const masker = new SecretMasker({ DEPLOY: KEY }, { whole: true });
+    const first = masker.push(`it is ${KEY.slice(0, 5)}`);
+    expect(said("till-Zq9xW2vB7nM4", { DEPLOY: KEY, TILL: "till-Zq9xW2vB7nM4" })).toBe("[REDACTED:TILL]");
+    expect(first + masker.push(`${KEY.slice(5)} now`) + masker.end()).toBe("it is [REDACTED:DEPLOY] now");
   });
 
   test("may be called one name for a reader their own would tell too much", () => {
     const known = { STRIPE_LIVE: KEY, TILL: `${KEY}-and-more-7Yx` };
     expect(maskSecrets(`${KEY} ${known.TILL}`, known, { whole: true, as: "secret" })).toBe("[REDACTED:secret] [REDACTED:secret]");
+  });
+
+  test("are the same for each way of asking, whichever was asked for first", () => {
+    const known = { note: "the river and the town" };
+    for (let time = 0; time < 2; time += 1) {
+      expect(said("the river", known)).toBe("the river");
+      expect(maskSecrets("the river", known)).toBe("[REDACTED:note]");
+      expect(said(known.note, known)).toBe("[REDACTED:note]");
+      expect(maskSecrets(known.note, known, { whole: true, as: "secret" })).toBe("[REDACTED:secret]");
+    }
   });
 
   test("a text made to be slow to look through is not", () => {
@@ -256,6 +275,111 @@ describe("the credentials looked for", () => {
     ] as const)
       said(text, { K: value, L: KEY });
     expect(performance.now() - began).toBeLessThan(10_000);
+  });
+});
+
+/** As many values as may be held, each by its handle. */
+const held = (count: number, valueOf: (n: number) => string) => Object.fromEntries(Array.from({ length: count }, (_, n) => [`TMP_SECRET_${String(n).padStart(12, "0")}`, valueOf(n)]));
+const took = (run: () => unknown): number => {
+  const began = performance.now();
+  run();
+  return performance.now() - began;
+};
+
+describe("values that are much alike", () => {
+  test("each is masked by its own name, and one inside another by the longer one's", () => {
+    const known = held(600, (n) => `Hunter${n}!x`);
+    known.nested = "Hunter7!x-and-more";
+    const text = Object.values(known).join(", ");
+    expect(said(text, known)).toBe(Object.keys(known).map((name) => `[REDACTED:${name}]`).join(", "));
+    expect(said("Hunter, or Hunt12!x", known)).toBe("Hunter, or Hunt12!x");
+  });
+
+  test("where the start of one is enough, as much of it goes as is there", () => {
+    // The first eight characters are the same for all: what is left of them is what tells them apart.
+    const known = Object.fromEntries(Array.from({ length: 60 }, (_, n) => [`note_${n}`, `the river ${n} and what it brings to town ${n}`]));
+    expect(maskSecrets("cut: the river 17 and what it br… the river 5", known)).toBe("cut: [REDACTED:note_17]… [REDACTED:note_5]");
+    expect(maskSecrets("the river 99 and what", known)).toBe("[REDACTED:note_9]9 and what");
+  });
+
+  test("a piece of one is known by what the others do not have", () => {
+    // More keys begin alike than are kept of what begins all of them: the ninth letter is the first of its own.
+    const letters = "ghijkmnopqrstuvwxyzGHJKLMNPQRSTUVWXYZ";
+    const known = Object.fromEntries([...letters].map((letter, n) => [`K${n}`, `a1a1a1a1${letter}7Zq9xW2vB${letter}`]));
+    for (const [name, value] of Object.entries(known)) {
+      expect(said(`x ${value.slice(1, 9)} y`, known), value).toBe(`x [REDACTED:${name}] y`);
+      expect(said(`x ${value.slice(5, 14)} y`, known), value).toBe(`x [REDACTED:${name}] y`);
+    }
+    // And where its own comes first.
+    const before = Object.fromEntries([...letters].map((letter, n) => [`K${n}`, `${letter}7a1a1a1a1a1a1${letter}`]));
+    for (const [name, value] of Object.entries(before)) expect(said(`x ${value.slice(0, 8)} y`, before), value).toBe(`x [REDACTED:${name}] y`);
+  });
+
+  test("a piece that lies on one in two ways is looked at in both", () => {
+    expect(said("1a1a1a11k-!", { K: "B1a1a1a1a11k-11B1" })).toBe("[REDACTED:K]!");
+  });
+
+  test("of ordinary ones that are only looked for whole, the longest that is there, and of two alike the first", () => {
+    const known = { short: "flour and rye", long: "flour and rye and salt", again: "flour and rye" };
+    expect(said("flour and rye; flour and rye and salt; flour and rye and s; flour and r", known)).toBe("[REDACTED:short]; [REDACTED:long]; [REDACTED:short] and s; flour and r");
+  });
+});
+
+describe("as many values as may be held", () => {
+  const MOST = 4096;
+  const alike = held(MOST, (n) => `Hunter${n}!x`);
+
+  test("are ready in a moment, and one more in none", () => {
+    expect(took(() => said("a word", alike))).toBeLessThan(3_000);
+    const known = { ...alike };
+    const more = took(() => {
+      for (let n = 0; n < 60; n += 1) {
+        known[`TMP_SECRET_FFFFFFFFFF${n + 10}`] = `Winter${n}!x`;
+        expect(said(`it is Winter${n}!x`, known)).toBe(`it is [REDACTED:TMP_SECRET_FFFFFFFFFF${n + 10}]`);
+      }
+    });
+    expect(more).toBeLessThan(2_000);
+  });
+
+  test("many texts are masked of one set that is made ready once", () => {
+    const mask = masking(alike, { whole: true });
+    expect(took(() => { for (let n = 0; n < 20_000; n += 1) mask("Good morning, how is the garden?"); })).toBeLessThan(1_000);
+    expect(mask("Hunter12!x of Hunter")).toBe("[REDACTED:TMP_SECRET_000000000012] of Hunter");
+  });
+
+  test("a text made of how they begin takes no longer for them", () => {
+    for (const start of ["Hunter", "Hunter1", "Hunter4095!"]) expect(took(() => said(start.repeat(9_000), alike)), start).toBeLessThan(2_000);
+  });
+
+  test("one letter over and over, with an end of its own", () => {
+    const known = held(400, (n) => `${"a".repeat(480)}${n}`);
+    const encoded = `${Buffer.from("a".repeat(24)).toString("base64")}!`;
+    for (const text of ["a".repeat(100_000), `${"a".repeat(479)}!`.repeat(200), `${"a".repeat(480)}1`.repeat(200), encoded.repeat(3_000)]) expect(took(() => said(text, known))).toBeLessThan(2_000);
+    // Nearly enough of one that repeats, at every place of the text and in as many ways as it repeats.
+    expect(took(() => said(`${"ab".repeat(725)}!`.repeat(69), { db_password: `${"ab".repeat(1_000)}1` }))).toBeLessThan(2_000);
+  });
+});
+
+describe("a long value that was sent in a chat", () => {
+  const words = Array.from({ length: 100 }, (_, n) => `loaf ${n} of rye`).join(", ");
+
+  test("is known by its first two hundred and fifty-six characters, and one that is kept by all of it", () => {
+    const sent = { TMP_SECRET_0123456789AB: words };
+    expect(said(`x ${words.slice(0, 300)}!`, sent)).toBe("x [REDACTED:TMP_SECRET_0123456789AB]!");
+    expect(said(`x ${words.slice(0, 255)}!`, sent)).toBe(`x ${words.slice(0, 255)}!`);
+    expect(said(`x ${words.slice(0, 300)}!`, { bakery: words })).toBe(`x ${words.slice(0, 300)}!`);
+  });
+
+  test("is known by as many out of its middle, though they look like nothing", () => {
+    const made = "Zq9xW2vB7nM4kL8pR3sT6uY1aD5fG0hJ".repeat(16) + "ab".repeat(300);
+    expect(said(`x ${"ab".repeat(128)}!`, { TMP_SECRET_0123456789AB: made })).toBe("x [REDACTED:TMP_SECRET_0123456789AB]!");
+    expect(said(`x ${"ab".repeat(127)}!`, { TMP_SECRET_0123456789AB: made })).toBe(`x ${"ab".repeat(127)}!`);
+    expect(said(`x ${"ab".repeat(128)}!`, { DEPLOY: made })).toBe(`x ${"ab".repeat(128)}!`);
+  });
+
+  test("holds up no stream that almost says it", () => {
+    const masker = new SecretMasker({ TMP_SECRET_0123456789AB: `${"a".repeat(60_000)}b` }, { whole: true });
+    expect(took(() => { for (let n = 0; n < 30; n += 1) masker.push(`${"a".repeat(59_000)}c`); })).toBeLessThan(1_500);
   });
 });
 
@@ -278,6 +402,16 @@ describe("a stream of what is no whole value", () => {
         expect(out.match(/\[REDACTED/g), `${text} at ${cut}`).toHaveLength(1);
       }
     }
+  });
+
+  test("one that is there to its end waits only where a longer one begins with it", () => {
+    const known = { short: "flour and rye", long: "flour and rye and salt", DEPLOY: KEY };
+    const masker = new SecretMasker(known, { whole: true });
+    expect(masker.push(`it is ${KEY}`)).toBe("it is [REDACTED:DEPLOY]");
+    expect(masker.push(" or flour and rye")).toBe(" or ");
+    expect(masker.push(" and salt")).toBe("[REDACTED:long]");
+    expect(masker.push(", or flour and rye")).toBe(", or ");
+    expect(masker.push(" and s!")).toBe("[REDACTED:short] and s!");
   });
 
   test("a piece split between two shows seven characters at most, and has one marker", () => {

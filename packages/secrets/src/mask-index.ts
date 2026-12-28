@@ -5,16 +5,23 @@
  * for one by one, that is a pass for each. So windows of a few characters of every form are kept under their hash, the
  * hash of the text's last few characters is rolled along it, and only where the two meet are the characters compared,
  * outwards from there as far as they agree.
+ *
+ * Anybody who may write to an agent can have thousands of values held, as much alike as they please, and a text made of
+ * them looked through. So nothing that is alike is gone through one by one: forms that begin the same are one
+ * (`mask-alike.ts`), of the windows that would do one that few forms have is kept, and a form that lies on the text in
+ * one way is compared with it once.
  */
 
-import { changesIn, type Form, tells } from "./mask-forms.ts";
+import { Alike, agreeing } from "./mask-alike.ts";
+import { type Form, tells } from "./mask-forms.ts";
 
 /** The characters of a window. Every form has as many, and every piece that is enough. */
 const WINDOW = 6;
 
-/** Shifted by this for each character, one is out of the hash once `WINDOW` more have come. */
-const SHIFT = 6;
-const mixed = (hash: number, code: number): number => (hash << SHIFT) ^ Math.imul(code, 0x9e3779b1);
+/** What a hash is multiplied by: a number of this process's own, so that nobody can write values whose hashes meet. */
+const BASE = 2 * Math.floor(Math.random() * 2 ** 31) + 1;
+/** What a character is worth in the hash when it leaves it. */
+const LEAVING = Array.from({ length: WINDOW }).reduce<number>((product) => Math.imul(product, BASE), 1);
 
 /**
  * How far before a place a form that goes on past it is looked for: the longest piece that is enough, less one, and a
@@ -24,8 +31,19 @@ export const BACK = 64;
 
 /** The same window more often than this in what is looked for tells nothing: a value with a long line of `=` in it. */
 const MOST_ALIKE = 16;
+/** One that has no more than this is as good as any. */
+const FEW_ALIKE = 3;
 
-/** The offset of an entry that stands for its form's start, where the head or the whole of it is asked for. */
+/** How many comparisons are remembered before they are let go of together. */
+const MOST_COMPARED = 50_000;
+
+/**
+ * What an entry says: its window's hash, the next entry of its bucket, what it is of, where in that it stands, and how
+ * many of its hash there are with it.
+ */
+const [HASH, NEXT, OF, OFFSET, ALIKE, ENTRY] = [0, 1, 2, 3, 4, 5];
+
+/** The offset of an entry that stands for how the forms of an `Alike` begin. */
 const START = -1;
 
 export interface Found {
@@ -37,122 +55,172 @@ export interface Found {
 }
 
 export class FormIndex {
-  /** Each bucket's newest entry, one more than its place, and each entry's next one. */
-  private buckets = new Int32Array(1024);
-  private readonly nexts: number[] = [];
-  private readonly hashes: number[] = [];
-  private readonly ofForm: number[] = [];
-  private readonly offsets: number[] = [];
-  /** The forms by their first character, for the end of a piece of a stream. */
-  private readonly byStart = new Map<number, Form[]>();
-  private readonly longest: number;
+  private readonly forms: Form[] = [];
+  /** By how they begin. */
+  private readonly starts: Alike[] = [];
+  /** Each bucket's newest entry, by its place in `entries`, whose first one is of nothing. */
+  private buckets = new Int32Array(256);
+  private entries = new Int32Array(256 * ENTRY);
+  private used = ENTRY;
+  private longest = 0;
 
-  constructor(private readonly forms: readonly Form[]) {
-    this.longest = forms.reduce((most, form) => Math.max(most, form.text.length), 0);
-    let size = 1024;
-    while (size < forms.length * 32) size *= 2;
-    this.buckets = new Int32Array(size);
-    for (const [at, form] of forms.entries()) {
-      this.put(at, START);
-      const code = form.text.charCodeAt(0);
-      const alike = this.byStart.get(code);
-      if (alike) alike.push(form);
-      else this.byStart.set(code, [form]);
-      // One window in every piece that is enough whatever it looks like, and each that changes its kind for the others.
-      const step = form.most - WINDOW + 1;
-      for (let offset = form.own; form.most > 0 && offset <= form.text.length - WINDOW; offset += 1) {
-        if ((offset - form.own) % step === 0 || (form.piece > 0 && changesIn(form.text, offset, offset + WINDOW).changes > 0)) this.put(at, offset);
-      }
+  /** More of them, each given after all before it. Whoever holds this index looks for them too from here on. */
+  add(forms: readonly Form[]): void {
+    for (const form of forms) {
+      const order = this.forms.push(form) - 1;
+      this.longest = Math.max(this.longest, form.text.length);
+      this.putStart(form, order);
+      if (form.most > 0) this.putWindows(form, order);
     }
   }
 
   private bucketOf(hash: number): number {
-    return (hash ^ (hash >>> 15)) & (this.buckets.length - 1);
+    return Math.imul(hash ^ (hash >>> 15), 0x9e3779b1) >>> (Math.clz32(this.buckets.length) + 1);
   }
 
-  private put(form: number, offset: number): void {
-    const { text } = this.forms[form]!;
-    const from = Math.max(0, offset);
-    let hash = 0;
-    for (let at = from; at < from + WINDOW; at += 1) hash = mixed(hash, text.charCodeAt(at));
-    const bucket = this.bucketOf(hash);
-    if (offset !== START) {
-      let alike = 0;
-      for (let entry = this.buckets[bucket]!; entry !== 0; entry = this.nexts[entry - 1]!) if (this.hashes[entry - 1] === hash) alike += 1;
-      if (alike >= MOST_ALIKE) return;
+  private put(hash: number, of: number, offset: number, alike: number): void {
+    if (this.used === this.entries.length) this.grow();
+    this.entries[this.used + HASH] = hash;
+    this.entries[this.used + OF] = of;
+    this.entries[this.used + OFFSET] = offset;
+    this.entries[this.used + ALIKE] = alike;
+    this.link(this.used);
+    this.used += ENTRY;
+  }
+
+  private link(entry: number): void {
+    const bucket = this.bucketOf(this.entries[entry + HASH]!);
+    this.entries[entry + NEXT] = this.buckets[bucket]!;
+    this.buckets[bucket] = entry;
+  }
+
+  /** Room for as many again, and as many buckets as there is room for entries. */
+  private grow(): void {
+    const entries = new Int32Array(this.entries.length * 2);
+    entries.set(this.entries);
+    this.entries = entries;
+    this.buckets = new Int32Array(this.buckets.length * 2);
+    for (let entry = ENTRY; entry < this.used; entry += ENTRY) this.link(entry);
+  }
+
+  private putStart(form: Form, order: number): void {
+    const hash = hashAt(form.text, 0);
+    for (let entry = this.newest(hash); entry !== 0; entry = this.nextOf(entry, hash)) {
+      const alike = this.entries[entry + OFFSET] === START ? this.starts[this.entries[entry + OF]!]! : null;
+      if (alike?.head === form.head) return alike.add(form, order);
     }
-    this.hashes.push(hash);
-    this.ofForm.push(form);
-    this.offsets.push(offset);
-    this.nexts.push(this.buckets[bucket]!);
-    this.buckets[bucket] = this.nexts.length;
+    this.put(hash, this.starts.push(new Alike(form, order)) - 1, START, 0);
+  }
+
+  /** One window in every piece that is enough: of those that would do the last, or one that fewer forms have. */
+  private putWindows({ text, own, piece, most }: Form, order: number): void {
+    const every = (piece || most) - WINDOW + 1;
+    // `from`: where the first piece begins that has none yet. `next`: all before it were too much alike.
+    for (let from = own, next = own; from + every + WINDOW - 1 <= text.length; ) {
+      let chosen = -1;
+      let hash = 0;
+      let fewest = MOST_ALIKE;
+      for (let offset = from + every - 1; offset >= next && fewest > FEW_ALIKE; offset -= 1) {
+        const one = hashAt(text, offset);
+        const alike = this.alike(one);
+        if (alike < fewest) [chosen, hash, fewest] = [offset, one, alike];
+      }
+      if (chosen !== -1) this.put(hash, order, chosen, fewest + 1);
+      [from, next] = chosen === -1 ? [from + 1, from + every] : [chosen + 1, chosen + 1];
+    }
+  }
+
+  /** The newest entry of a hash, and the next older one. */
+  private newest(hash: number): number {
+    const entry = this.buckets[this.bucketOf(hash)]!;
+    return entry === 0 || this.entries[entry + HASH] === hash ? entry : this.nextOf(entry, hash);
+  }
+  private nextOf(entry: number, hash: number): number {
+    let next = this.entries[entry + NEXT]!;
+    while (next !== 0 && this.entries[next + HASH] !== hash) next = this.entries[next + NEXT]!;
+    return next;
+  }
+
+  /** How many windows of this hash there are, but for those that begin a form: the newest of them says. */
+  private alike(hash: number): number {
+    let entry = this.newest(hash);
+    while (entry !== 0 && this.entries[entry + OFFSET] === START) entry = this.nextOf(entry, hash);
+    return entry === 0 ? 0 : this.entries[entry + ALIKE]!;
   }
 
   /** Every place in `text` that ends after `from`: by where it begins, then the longest first, then the form given first. */
   find(text: string, from: number): Found[] {
     const found: Found[] = [];
-    let begin = Math.max(0, from - BACK);
-    let hash = 0;
-    let warm = 0;
-    while (begin + warm < text.length) {
-      hash = mixed(hash, text.charCodeAt(begin + warm));
-      warm += 1;
-      if (warm < WINDOW) continue;
+    /** By form and by where it would begin in the text: up to where the two were compared. */
+    const compared = new Map<number, number>();
+    let at = Math.max(0, from - BACK);
+    let hash = hashAt(text, at);
+    while (at + WINDOW <= text.length) {
       let past = 0;
-      for (let entry = this.buckets[this.bucketOf(hash)]!; entry !== 0; entry = this.nexts[entry - 1]!) {
-        if (this.hashes[entry - 1] !== hash) continue;
-        const one = this.around(text, begin, entry - 1);
+      for (let entry = this.newest(hash); entry !== 0; entry = this.nextOf(entry, hash)) {
+        const of = this.entries[entry + OF]!;
+        const offset = this.entries[entry + OFFSET]!;
+        const one = offset === START ? this.begun(text, at, this.starts[of]!) : this.around(text, at, of, offset, compared);
         if (!one || one.end <= from) continue;
         found.push(one);
         past = Math.max(past, one.end - BACK);
       }
-      begin += 1;
-      warm -= 1;
+      at += 1;
       // Nothing between here and there can tell of more than was found.
-      if (past > begin) {
-        begin = past;
-        warm = 0;
-      }
+      if (past > at) hash = hashAt(text, (at = past));
+      else hash = rolled(hash, text.charCodeAt(at - 1), text.charCodeAt(at + WINDOW - 1));
     }
     return found.sort((a, b) => a.start - b.start || b.end - a.end || a.form - b.form);
   }
 
-  /** The form of an entry as far as `text` agrees with it around the window at `at`, where that is enough of it. */
-  private around(text: string, at: number, entry: number): Found | null {
-    const order = this.ofForm[entry]!;
+  private begun(text: string, at: number, alike: Alike): Found | null {
+    const one = alike.longest(text, at);
+    return one && { start: at, end: at + one.length, label: this.forms[one.order]!.label, form: one.order };
+  }
+
+  /** A form as far as `text` agrees with it around the window at `at`, where that is enough of it. */
+  private around(text: string, at: number, order: number, offset: number, compared: Map<number, number>): Found | null {
     const form = this.forms[order]!;
-    const offset = this.offsets[entry]!;
-    const found = (start: number, end: number): Found => ({ start, end, label: form.label, form: order });
-    if (offset === START) {
-      if (text.startsWith(form.text, at)) return found(at, at + form.text.length);
-      const length = form.head === 0 ? 0 : agreeing(text, at, form.text, 0);
-      return length > 0 && length >= form.head ? found(at, at + length) : null;
-    }
+    const lies = order * 2 ** 31 + at - offset + form.text.length;
+    if (compared.get(lies)! > at) return null;
     // Counted character by character: two texts may share a hash.
     const after = agreeing(text, at, form.text, offset);
+    if (compared.size === MOST_COMPARED) compared.clear();
+    compared.set(lies, at + after);
     let before = 0;
     while (before < offset && before < at && text.charCodeAt(at - before - 1) === form.text.charCodeAt(offset - before - 1)) before += 1;
     const counted = offset + after - Math.max(offset - before, form.own);
     const enough = counted >= form.most || (form.piece > 0 && counted >= form.piece && tells(text.slice(at + after - counted, at + after)));
-    return enough ? found(at - before, at + after) : null;
+    return enough ? { start: at - before, end: at + after, label: form.label, form: order } : null;
   }
 
-  /** The length of the longest end of `text` that is how a form begins, and not all of it. */
-  startAtEnd(text: string): number {
-    for (let at = Math.max(0, text.length - this.longest + 1); at < text.length; at += 1) {
-      const length = text.length - at;
-      for (const form of this.byStart.get(text.charCodeAt(at)) ?? []) {
-        if (length >= form.waits && length < form.text.length && agreeing(text, at, form.text, 0) === length) return length;
+  /** The length of the longest end of `text` that is how a form begins, and not all of it. `found`: what `find` found in it. */
+  startAtEnd(text: string, found: readonly Found[]): number {
+    let at = Math.max(0, text.length - this.longest + 1);
+    let hash = hashAt(text, at);
+    for (let around = 0; at + WINDOW <= text.length; at += 1) {
+      while (around < found.length && found[around]!.end - BACK <= at) around += 1;
+      const one = found[around];
+      // In a stretch that is known and over, one letter ten thousand times over, each place would be compared to its end.
+      if (one && one.start < at && one.end < text.length) hash = hashAt(text, (at = one.end - BACK));
+      for (let entry = this.newest(hash); entry !== 0; entry = this.nextOf(entry, hash)) {
+        if (this.entries[entry + OFFSET] === START && this.starts[this.entries[entry + OF]!]!.goOn(text, at)) return text.length - at;
       }
+      hash = rolled(hash, text.charCodeAt(at), text.charCodeAt(at + WINDOW));
+    }
+    for (; at < text.length; at += 1) {
+      const end = text.slice(at);
+      if (this.starts.some(({ begins, waits }) => end.length >= waits && begins.startsWith(end))) return end.length;
     }
     return 0;
   }
 }
 
-/** How many characters `text` from `at` on has in common with `form` from `offset` on. */
-function agreeing(text: string, at: number, form: string, offset: number): number {
-  const most = Math.min(text.length - at, form.length - offset);
-  let length = 0;
-  while (length < most && text.charCodeAt(at + length) === form.charCodeAt(offset + length)) length += 1;
-  return length;
+function hashAt(text: string, at: number): number {
+  let hash = 0;
+  for (let one = at; one < at + WINDOW; one += 1) hash = (Math.imul(hash, BASE) + text.charCodeAt(one)) | 0;
+  return hash;
 }
+
+/** The hash of the window one further on: `left` goes out of it and `came` is its last. */
+const rolled = (hash: number, left: number, came: number): number => (Math.imul(hash, BASE) + came - Math.imul(LEAVING, left)) | 0;

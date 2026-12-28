@@ -12,7 +12,7 @@
  * reappears — an `Authorization: Basic` header, a URL query string.
  */
 
-import { formsOf } from "./mask-forms.ts";
+import { type Form, formsOf } from "./mask-forms.ts";
 import { BACK, FormIndex } from "./mask-index.ts";
 
 /** Shorter than this and a "secret" is as likely to be a word in ordinary output as a credential. */
@@ -32,49 +32,51 @@ export interface MaskOptions {
 }
 
 export function maskSecrets(text: string, env: Record<string, string>, options: MaskOptions = {}): string {
-  if (text.length < MIN_MASKED_LENGTH) return text;
-  const masker = new SecretMasker(env, options);
-  return masker.push(text) + masker.end();
+  return text.length < MIN_MASKED_LENGTH ? text : masking(env, options)(text);
 }
 
-/** One set of credentials, ready to be looked for. `index` is null where nothing of it is. */
+/** The same for many texts and one set of credentials, which is made ready once: a request to a model is hundreds. */
+export function masking(env: Record<string, string>, options: MaskOptions = {}): (text: string) => string {
+  const index = readyFor(env, options);
+  return (text) => (index === null || text.length < MIN_MASKED_LENGTH ? text : new Scan(index).take(text, true));
+}
+
+/** One set of credentials, ready to be looked for. */
 interface Ready {
-  known: [string, string][];
+  known: Map<string, string>;
   options: MaskOptions;
-  index: FormIndex | null;
+  index: FormIndex;
 }
 
-/**
- * The last few sets: a request to a model is hundreds of texts, each masked of the same credentials. Held weakly, so one
- * that was let go is not kept by this.
- */
-const ready: WeakRef<Ready>[] = [];
+/** The last few sets, the newest first. Held weakly, so one that was let go is not kept by this. */
+let ready: WeakRef<Ready>[] = [];
 const MOST_READY = 8;
 
+/** Null where nothing of it is looked for. */
 function readyFor(env: Record<string, string>, options: MaskOptions): FormIndex | null {
-  const known = Object.entries(env);
-  const at = ready.findIndex((kept) => {
-    const one = kept.deref();
-    const alike = one && one.options.whole === options.whole && one.options.as === options.as && one.known.length === known.length;
-    return alike && one.known.every(([name, value], n) => name === known[n]![0] && value === known[n]![1]);
-  });
-  const kept = at === -1 ? undefined : ready.splice(at, 1)[0]!.deref();
-  const one = kept ?? { known, options, index: made(known, options) };
-  ready.unshift(new WeakRef(one));
-  ready.length = Math.min(ready.length, MOST_READY);
+  const known = Object.entries(env).filter(([name, value]) => !NOT_SECRET.has(name) && value.trim().length >= MIN_MASKED_LENGTH);
+  if (known.length === 0) return null;
+  // The largest there is with nothing in it that is not asked for: what is missing is added to it. A chat gives one
+  // credential after another, and making thousands ready again for each of them held up everything else.
+  let one: Ready | undefined;
+  const kept = ready.flatMap((held) => held.deref() ?? []);
+  for (const other of kept) {
+    if (other.options.whole !== options.whole || other.options.as !== options.as || other.known.size <= (one?.known.size ?? 0)) continue;
+    if (known.filter(([name, value]) => other.known.get(name) === value).length === other.known.size) one = other;
+  }
+  one ??= { known: new Map(), options, index: new FormIndex() };
+  const more = known.filter(([name]) => !one.known.has(name));
+  one.index.add(more.flatMap(([name, value]) => looksLike(name, value.trim(), options)));
+  for (const [name, value] of more) one.known.set(name, value);
+  ready = [one, ...kept.filter((other) => other !== one)].slice(0, MOST_READY).map((held) => new WeakRef(held));
   return one.index;
 }
 
-function made(known: [string, string][], { whole = false, as }: MaskOptions): FormIndex | null {
-  const forms = known.flatMap(([name, given]) => {
-    const value = given.trim();
-    if (NOT_SECRET.has(name) || value.length < MIN_MASKED_LENGTH) return [];
-    const label = `[REDACTED:${as ?? name}]`;
-    // A marker stays as it is: text is masked more than once on its way, and a value that stands in its own secret's
-    // name was masked again inside the marker, which then read `[REDACTED:[REDACTED:…]_key]`.
-    return [...formsOf(name, value, label, whole), { text: label, label, head: 0, piece: 0, most: 0, own: 0, waits: 1 }];
-  });
-  return forms.length > 0 ? new FormIndex(forms) : null;
+function looksLike(name: string, value: string, { whole = false, as }: MaskOptions): Form[] {
+  const label = `[REDACTED:${as ?? name}]`;
+  // A marker stays as it is: text is masked more than once on its way, and a value that stands in its own secret's
+  // name was masked again inside the marker, which then read `[REDACTED:[REDACTED:…]_key]`.
+  return [...formsOf(name, value, label, whole), { text: label, label, head: 0, piece: 0, most: 0, own: 0, waits: 1 }];
 }
 
 /**
@@ -96,7 +98,26 @@ function made(known: [string, string][], { whole = false, as }: MaskOptions): Fo
  * what a secret is.
  */
 export class SecretMasker {
-  private readonly index: FormIndex | null;
+  private readonly scan: Scan | null;
+
+  constructor(env: Record<string, string>, options: MaskOptions = {}) {
+    const index = readyFor(env, options);
+    this.scan = index && new Scan(index);
+  }
+
+  /** Mask what is safe to release so far. May return less than it was given; see `end`. */
+  push(text: string): string {
+    return this.scan ? this.scan.take(text, false) : text;
+  }
+
+  /** Release whatever was held back. */
+  end(): string {
+    return this.scan ? this.scan.take("", true) : "";
+  }
+}
+
+/** One text on its way through, in one piece or in many. */
+class Scan {
   /** The last characters that were decided, for what goes on from them, and then those held. */
   private kept = "";
   /** Where in `kept` the held ones begin. */
@@ -104,29 +125,18 @@ export class SecretMasker {
   /** What was decided last was masked: a marker stands right before what comes. */
   private marked = false;
 
-  constructor(env: Record<string, string>, options: MaskOptions = {}) {
-    this.index = readyFor(env, options);
-  }
+  constructor(private readonly index: FormIndex) {}
 
-  /** Mask what is safe to release so far. May return less than it was given; see `end`. */
-  push(text: string): string {
-    return this.index ? this.scan(this.index, text, false) : text;
-  }
-
-  /** Release whatever was held back. */
-  end(): string {
-    return this.index ? this.scan(this.index, "", true) : "";
-  }
-
-  private scan(index: FormIndex, text: string, final: boolean): string {
+  take(text: string, final: boolean): string {
     const buffer = this.kept + text;
+    const found = this.index.find(buffer, this.from);
     // A value starting before `limit` lies wholly inside `buffer`, so it can be decided now; one
     // starting at or after it might continue into the next chunk.
-    const limit = final ? buffer.length : Math.max(this.from, buffer.length - index.startAtEnd(buffer));
+    const limit = final ? buffer.length : Math.max(this.from, buffer.length - this.index.startAtEnd(buffer, found));
     let at = this.from;
     let out = "";
     // Earliest first; at the same place, the longest — a value containing another is replaced whole.
-    for (const { start, end, label } of index.find(buffer, at)) {
+    for (const { start, end, label } of found) {
       if (start >= limit) break;
       if (end <= at) continue;
       if (start > at) out += buffer.slice(at, start);

@@ -4,7 +4,7 @@
  * (`mask.ts`) — and the ones a person sent in a message, held for an hour under a handle (`transient.ts`).
  */
 
-export { containsSecret, maskSecrets, SecretMasker } from "./mask.ts";
+export { containsSecret, masking, maskSecrets, SecretMasker } from "./mask.ts";
 export { redact } from "./redact.ts";
 export { findSecrets } from "./scan.ts";
 export { PrintedCredentials, type PrintedKind } from "./printed.ts";

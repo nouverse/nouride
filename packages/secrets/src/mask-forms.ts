@@ -77,6 +77,14 @@ const NAMED_ELSE = /^TMP_SECRET_|(?:^|[_.-])(?:id|name|user|username|url|host|re
 /** Past this a value is a file more than a credential, and only the whole of it is looked for. */
 const MOST_FORMS = 32_000;
 
+/** A value that was sent in a chat, under its handle (`transient.ts`). */
+const SENT = /^TMP_SECRET_/;
+/**
+ * So much in common with a value that was sent is enough, whatever it looks like. What a stranger sent may be one letter
+ * ten thousand times over, and to compare all of it at each place of a text takes as long as they please.
+ */
+const MOST_OF_SENT = 256;
+
 /** The kinds of characters: small letters (any script's), capitals, digits, signs; 0 for what stands between words. */
 function kindOf(code: number): number {
   if (code >= 97 && code <= 122) return 1;
@@ -86,11 +94,11 @@ function kindOf(code: number): number {
 }
 
 /** How often `text` changes its kind, a capital that begins a word not counted, and between how many neighbours. */
-export function changesIn(text: string, from = 0, to = text.length): { changes: number; pairs: number } {
+function changesIn(text: string): { changes: number; pairs: number } {
   let last = 0;
   let changes = 0;
   let pairs = 0;
-  for (let at = from; at < to; at += 1) {
+  for (let at = 0; at < text.length; at += 1) {
     const kind = kindOf(text.charCodeAt(at));
     if (kind === 0) continue;
     if (last !== 0) pairs += 1;
@@ -180,8 +188,13 @@ function inBase64(bytes: Buffer): string[] {
  */
 export function formsOf(name: string, value: string, label: string, whole: boolean): Form[] {
   const forms = new Map<string, Form>();
+  const sent = SENT.test(name);
   const add = (texts: readonly string[], given: Partial<Form>): void => {
-    for (const text of texts) if (!forms.has(text)) forms.set(text, { text, label, head: 0, piece: 0, most: 0, own: 0, waits: 1, ...given });
+    for (const text of texts) {
+      if (forms.has(text)) continue;
+      const form = { text, label, head: 0, piece: 0, most: 0, own: 0, waits: 1, ...given };
+      forms.set(text, sent ? { ...form, head: form.head || MOST_OF_SENT, most: Math.min(form.most, MOST_OF_SENT) } : form);
+    }
   };
   const head = whole || SHARED_START.test(value) ? 0 : MIN_PARTIAL;
   if (value.length > MOST_FORMS) {
