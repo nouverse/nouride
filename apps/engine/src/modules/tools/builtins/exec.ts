@@ -366,7 +366,9 @@ export function createExecTool(options: ExecToolOptions): Tool {
       if (unpushable) return { content: `Refused: ${unpushable}.`, isError: true };
       // Masked of what its conversation holds, and of what any credential file it names holds: `cat .env` shows what
       // `read` shows, and `set -a; . ./.env` still works.
-      const held = { ...heldValues(options.heldSecrets, ctx), ...valuesForCommand(command.argv, cwd.path, process.env.HOME) };
+      const named = await valuesForCommand(command.argv, cwd.path, ctx);
+      if (named.unread) return { content: `Refused: ${named.unread}.`, isError: true };
+      const held = { ...heldValues(options.heldSecrets, ctx), ...named.values };
       // A command that prints credentials — a credential file, here or over `ssh`, or an environment — has every value
       // of its output swapped for a handle before anything keeps it (`tools/credential-output.ts`).
       const source = printedSource(command.argv);

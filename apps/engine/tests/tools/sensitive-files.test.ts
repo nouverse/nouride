@@ -7,13 +7,14 @@
 
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runAgentCommandsThrough } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { buildSystemPrompt } from "@/modules/llm/prompt/index.ts";
-import { credentialValues } from "@/modules/tools/credential-files.ts";
+import { credentialValues, valuesForCommand } from "@/modules/tools/credential-files.ts";
 import { credentialSent } from "@/modules/tools/credential-send.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { fakeAgent } from "../helpers.ts";
@@ -62,13 +63,40 @@ describe("a command that reads a credential file", () => {
   });
 
   // Read before the command runs, while everything else waits: one that never ends held the daemon for good.
-  test("a device called .env is not read on and on, and the command is told", async () => {
+  test("a device or a pipe called .env is not read on and on, and the command is told", async () => {
     rmSync(join(dir, ".env"));
     symlinkSync("/dev/zero", join(dir, ".env"));
-    await expect(run("ls -l .env")).rejects.toThrow(".env goes on without an end, so it is not read");
+    const why = "Refused: what a credential file holds is masked in what a command prints, and this one could not be read for that:";
+    expect(await run("ls -l .env")).toBe(`${why} ${dir}/.env goes on without an end, so it is not read.`);
+    rmSync(join(dir, ".env"));
+    execFileSync("mkfifo", [join(dir, ".env")]);
+    expect(await run("ls -l .env")).toBe(`${why} ${dir}/.env is a pipe and no file, so it is not read.`);
     rmSync(join(dir, ".env"));
     symlinkSync("/dev/null", join(dir, ".env"));
     expect((await run("wc -c < .env")).trim()).toBe("0");
+  });
+
+  // Root reads whatever it likes, so there is nothing to see as root.
+  test.skipIf(process.getuid?.() === 0)("one closed to everybody but its agent is read as the agent, and one closed to the agent too stops no command", async () => {
+    const at = join(dir, ".env");
+    chmodSync(at, 0);
+    // Where agents share the daemon's user, the command cannot read it either: nothing of it can come out.
+    expect(await valuesForCommand(["cat", ".env"], dir, ctx())).toEqual({ values: {} });
+    expect((await run("ls .env")).trim()).toBe(".env");
+    // A stand-in for the helper: what runs as Nouva may read what Nouva closed.
+    const opened = (agent: string) => ["/bin/sh", "-c", agent === "nouva" ? 'chmod 600 "$0"; "$@"; ended=$?; chmod 000 "$0"; exit $ended' : 'exec "$@"', at];
+    runAgentCommandsThrough({ prefix: opened, put: () => [], putUnder: () => [], getUnder: () => [] });
+    try {
+      expect(await valuesForCommand(["cat", ".env"], dir, ctx())).toEqual({ values: { ".env#1": DB_PASSWORD, ".env#2": API_TOKEN } });
+      expect(await valuesForCommand(["cat", ".env"], dir, { ...ctx(), agentId: "nox" })).toEqual({ values: {} });
+      // `~` is the agent's own folder there.
+      expect(await valuesForCommand(["cat", "~/.env"], tmpdir(), { ...ctx(), privateDir: dir })).toEqual({ values: { ".env#1": DB_PASSWORD, ".env#2": API_TOKEN } });
+      expect(await valuesForCommand(["cat", "~/.env"], tmpdir(), { ...ctx(), privateDir: dir, ownCliTool: true })).toEqual({ values: {} });
+      const out = await run(". ./.env; echo $API_TOKEN | rev");
+      expect([out.includes(API_TOKEN), out.includes([...API_TOKEN].reverse().join(""))]).toEqual([false, false]);
+    } finally {
+      runAgentCommandsThrough(null);
+    }
   });
 
   test("still uses what it holds: sourced, the values are there for the command", async () => {

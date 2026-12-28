@@ -5,7 +5,8 @@
  * the same way.
  *
  * And what an admin deletes there, deleted as that agent (`removeAsAgent`): what an agent's command made is its
- * user's, in folders the daemon's user often cannot change.
+ * user's, in folders the daemon's user often cannot change. And what its user keeps to itself, read as it
+ * (`readTextAsAgent`).
  */
 
 import { NourideError } from "@nouride/shared";
@@ -28,6 +29,21 @@ export async function writeFileAsAgent(agent: string, path: string, data: string
     const why = out.stderr.trim() || (out.timedOut ? "it took too long" : `exit ${out.exitCode}`);
     throw new NourideError("write_as_agent", `${path} could not be written as ${agent}: ${why}`, "A file could not be written.");
   }
+}
+
+/** A small file is read well inside this; one that is not is no file, and waits for somebody. */
+const READ_TIMEOUT_MS = 5_000;
+
+/**
+ * What a file holds, to `most` bytes, read as `agent`: one its user made for itself alone (`chmod 600`) the daemon may
+ * not open. Null where that user may not either, and where agents' commands run as the daemon's user, who was the one
+ * turned away.
+ */
+export async function readTextAsAgent(agent: string, path: string, most: number, timeoutMs = READ_TIMEOUT_MS): Promise<string | null> {
+  if (!agentCommandsHaveOwnUsers()) return null;
+  const out = await runCommand(["head", "-c", String(most), "--", path], { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs, maxOutputBytes: most, agent });
+  if (out.timedOut) throw new Error(`${path} was not read in time`);
+  return out.exitCode === 0 ? out.stdout : null;
 }
 
 /** A folder of many thousands of files is gone well inside this; one that is not is stuck. */

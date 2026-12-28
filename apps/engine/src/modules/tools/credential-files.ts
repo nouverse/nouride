@@ -26,7 +26,7 @@
  */
 
 import { commandSegments, looseSegments, ownSecretReached } from "@nouride/policy";
-import { basename, dirname, isAbsolute, join, linkAt, linksIn, listDir, namesIn, readTextFileSync, realPath, statFile } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, basename, dirname, isAbsolute, join, linkAt, linksIn, listDir, namesIn, readTextAsAgent, readTextFileSync, realPath, statFile } from "@nouride/runtime";
 import { clip, plural, type ToolContext } from "@nouride/shared";
 import { containsSecret, maskSecrets } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
@@ -165,20 +165,51 @@ export function credentialValues(path: string, text: string): string[] {
  * here, for the command's output to be masked of them (`exec`). The words of its command line are tried as paths, the
  * way the classifier finds one (`classifySensitivePath`): `cat .env`, `. ./.env`, `python3 -c "open('.env')"`. A file
  * that is not there, or too big to be one, gives nothing, and nor does a folder: a Python project's is often `.env`.
+ * `unread`: why the command is not run, where a file it may read is one whose values nobody here can say.
  */
-export function valuesForCommand(argv: readonly string[], cwd: string, home?: string): Record<string, string> {
+export async function valuesForCommand(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "agentId" | "privateDir" | "ownCliTool">): Promise<{ values: Record<string, string>; unread?: string }> {
   const values: Record<string, string> = {};
+  // As the command sees it: an agent with a user of its own has its own folder.
+  const home = !ctx.ownCliTool && ctx.privateDir && agentCommandsHaveOwnUsers() ? ctx.privateDir : process.env.HOME;
   // Relative to where it runs, and to wherever it `cd`s first: `cd app && cat .env` reads app's.
   const bases = [cwd, ...workingDirs(argv, cwd, home)];
   for (const word of commandWords(argv)) {
     for (const path of new Set(bases.map((base) => pathFrom(base, word, home)))) {
       const kind = credentialKind(path);
-      const file = kind === "env" || kind === "credential" ? statFile(path) : null;
-      if (!file || file.isDirectory || file.size > 256 * 1024) continue;
-      credentialValues(path, readTextFileSync(path)).forEach((value, index) => (values[`${basename(path)}#${index + 1}`] = value));
+      if (kind !== "env" && kind !== "credential") continue;
+      const file = statFile(path);
+      if (file && (file.isDirectory || file.size > LARGEST)) continue;
+      let text: string | null;
+      try {
+        text = readTextFileSync(path);
+      } catch (err) {
+        try {
+          text = await readByItself(path, file !== null, err, ctx.agentId);
+        } catch (why) {
+          return { values, unread: `what a credential file holds is masked in what a command prints, and this one could not be read for that: ${why instanceof Error ? why.message : String(why)}` };
+        }
+      }
+      if (text !== null) credentialValues(path, text).forEach((value, index) => (values[`${basename(path)}#${index + 1}`] = value));
     }
   }
-  return values;
+  return { values };
+}
+
+/** A credential file is small. What is longer is none, whatever it is called. */
+const LARGEST = 256 * 1024;
+
+/**
+ * A credential file the daemon could not read, as `err` says: read as its agent where that is a matter of rights, since
+ * `chmod 600 .env` is what every guide says to do. Null where the command cannot read it either, or nothing is there.
+ */
+async function readByItself(path: string, there: boolean, err: unknown, agent: string): Promise<string | null> {
+  const { code } = err as { code?: string };
+  if (code !== "EACCES" && code !== "EPERM") {
+    if (there) throw err;
+    return null;
+  }
+  const text = await readTextAsAgent(agent, path, LARGEST + 1);
+  return text !== null && text.length > LARGEST ? null : text;
 }
 
 /**
@@ -272,7 +303,7 @@ const fileValues = new Map<string, { stamp: string; values: string[] }>();
 /** What one of those files holds, read as a credential file whatever it is called: the directory says it is one. */
 function valuesOfFile(path: string): string[] {
   const stat = statFile(path);
-  if (!stat || stat.isDirectory || stat.size > 256 * 1024) return [];
+  if (!stat || stat.isDirectory || stat.size > LARGEST) return [];
   const stamp = `${stat.mtimeMs}:${stat.size}`;
   const cached = fileValues.get(path);
   if (cached?.stamp === stamp) return cached.values;

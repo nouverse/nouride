@@ -4,11 +4,12 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commandLine, runCommand } from "../src/process.ts";
-import { writeFileAsAgent } from "../src/process-agent-files.ts";
+import { readTextAsAgent, writeFileAsAgent } from "../src/process-agent-files.ts";
 import { agentCommandsHaveOwnUsers, agentUserBack, agentUserGone, asItsAgent, commandGroupOf, putAsAgent, runAgentCommandsThrough, trackCommand, untrackCommand } from "../src/process-agents.ts";
 
 const CLIENT = "/usr/local/lib/nouride-run/nouride-run";
@@ -98,6 +99,19 @@ test("a file written as an agent goes through the helper's put, bytes and all �
   await writeFileAsAgent("nouva", join(dir, "note.md"), "# hi\n");
   expect(readFileSync(join(dir, "note.md"), "utf-8")).toBe("# hi\n");
   await expect(writeFileAsAgent("nox", join(dir, "theirs.md"), "x")).rejects.toThrow(`${join(dir, "theirs.md")} could not be written as nox`);
+});
+
+test("a file its agent keeps to itself is read as the agent, so far and no longer than it takes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nouride-head-"));
+  writeFileSync(join(dir, "own.txt"), "for my eyes, é\n");
+  expect(await readTextAsAgent("nouva", join(dir, "own.txt"), 100)).toBeNull();
+  // A stand-in for the client: who it runs as is told by what it lets through.
+  runAgentCommandsThrough({ prefix: (agent) => ["/bin/sh", "-c", agent === "nouva" ? 'exec "$@"' : 'echo "Permission denied" >&2; exit 1', "as"], put: unused, putUnder: unused, getUnder: unused });
+  expect(await readTextAsAgent("nouva", join(dir, "own.txt"), 100)).toBe("for my eyes, é\n");
+  expect(await readTextAsAgent("nouva", join(dir, "own.txt"), 6)).toBe("for my");
+  expect([await readTextAsAgent("nox", join(dir, "own.txt"), 100), await readTextAsAgent("nouva", join(dir, "gone.txt"), 100), await readTextAsAgent("nouva", dir, 100)]).toEqual([null, null, null]);
+  expect(spawnSync("mkfifo", [join(dir, "pipe")]).status).toBe(0);
+  await expect(readTextAsAgent("nouva", join(dir, "pipe"), 100, 200)).rejects.toThrow("pipe was not read in time");
 });
 
 test("with no helper a file is written by the daemon, keeping the mode it had", async () => {
