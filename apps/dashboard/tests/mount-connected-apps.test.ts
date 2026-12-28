@@ -244,6 +244,43 @@ describe("connecting one", () => {
     });
   });
 
+  test("where a command runs as Nouride itself, running one is an admin's app's too, and says how much it is", async () => {
+    const it = daemon([connection("a", { person: "dimas", scopes: ["agents", "exec"] })]);
+    it.now.adminScopes = ["exec", "admin", "secrets"];
+    await at("/connected-apps/new?app=zed", async (host) => {
+      await says(host, "What Zed may do");
+      await unfold(host);
+      expect(said(more(host))).toContain("Run commandsOn this machine, as the agent it asks. With that it can do all that an admin can.");
+      await flip(host, "Run commands");
+      choose(host, "Acts for", "dimas");
+      await eventually(() => box(host, "Run commands").disabled, 2_000, "not for Dimas");
+      expect([box(host, "Run commands").checked, box(host, "Answer approvals").disabled]).toEqual([false, false]);
+      expect(said(more(host)).split("Only for an app that acts for an admin.").length - 1).toBe(3);
+      expect(said(more(host))).toContain("All off.");
+      press(host, "Next: set it up");
+      await says(host, "Set up Zed");
+      expect(it.now.asked[0]!.body).toMatchObject({ person: "dimas", scopes: ["agents"] });
+    });
+    // One that was given it before may not do it either, and is listed as that.
+    await at("/connected-apps", async (host) => {
+      await open(host, "Zed");
+      expect(said(row(host, "Zed"))).toContain("May doAsk your agentsAccess lasts");
+    });
+  });
+
+  test("an app that may answer approvals is said to, where asking the agents is switched on", async () => {
+    daemon([connection("a")]);
+    await at("/connected-apps/new?app=zed", async (host) => {
+      await says(host, "What needs your yes still asks you.");
+      await unfold(host);
+      await flip(host, "Answer approvals");
+      await says(host, "What needs your yes, it can answer for you.");
+      expect(said(host)).not.toContain("still asks you");
+      await flip(host, "Answer approvals");
+      await says(host, "What needs your yes still asks you.");
+    });
+  });
+
   test("an app that may do nothing, or has no agent, cannot be made", async () => {
     const it = daemon([connection("a")]);
     const next = (host: HTMLElement) => [...host.querySelectorAll("button")].find((one) => one.textContent === "Next: set it up")!;

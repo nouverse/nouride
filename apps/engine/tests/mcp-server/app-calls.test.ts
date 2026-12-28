@@ -12,7 +12,7 @@ import { directChat } from "@/modules/gateways/app.ts";
 import { SCOPES, type Scope } from "@/modules/mcp-server/scopes.ts";
 import { setDataDir } from "@/modules/tools/credential-files.ts";
 import { envelope, eventually, tempDir } from "../helpers.ts";
-import { MIRA, MIRA_CHAT, type AppBench } from "./app-bench.ts";
+import { eachItsOwnUser, MIRA, MIRA_CHAT, type AppBench } from "./app-bench.ts";
 import { CALLED, type CallsBench, callsBench, holding } from "./app-calls-bench.ts";
 
 const open: CallsBench[] = [];
@@ -56,35 +56,41 @@ describe("who may", () => {
     expect(b.gate.pending()).toEqual([]);
   });
 
-  test("settings and secrets are an admin's app's alone, by what its person is at each call", async () => {
-    const b = await start();
-    const { value } = b.connect({ scopes: ["exec", "admin", "secrets"] });
-    const names = async () => (await offered(b, value)).map((one) => one.name);
-    const only = (what: string) => refusal(`Only an app that acts for an admin may ${what}, and its owner is not one here.`);
-    const refusedBoth = async () => {
-      expect(await names()).not.toContain("nouride_run");
-      expect(await names()).not.toContain("secret_set");
-      expect(await b.call(value, "nouride_run", ASKS)).toMatchObject(only("change Nouride's settings"));
-      expect(await b.call(value, "secrets_list")).toMatchObject(only("use saved secrets"));
-      expect(await b.call(value, "secret_set", ASKS)).toMatchObject(only("use saved secrets"));
-    };
-    await refusedBoth();
-    admin(b);
-    expect(await names()).toEqual(["command_run", "nouride_run", "secrets_list", "secret_set"]);
-    expect((await b.call(value, "nouride_run", ASKS)).data.output).toContain("ran: agents");
-    // No admin any more, or one whose account is not let in: neither from the next call on.
-    b.accounts.set("usr_mira", { role: "operator" });
-    await refusedBoth();
-    b.accounts.set("usr_mira", { role: "admin", out: true });
-    expect(await b.call(value, "nouride_run", ASKS)).toMatchObject({ isError: true });
-    expect(b.kept.size).toBe(0);
-    // Somebody with no account at all is no admin either, whatever the connection was given.
-    const rios = b.connect({ person: "rio", scopes: ["admin", "secrets"] });
-    expect(await b.call(rios.value, "nouride_run", ASKS)).toMatchObject(only("change Nouride's settings"));
-  });
+  // Where a command runs as Nouride's own user it reaches what an admin does, so there it is among these.
+  for (const [install, theirs] of [["a user of its own for each agent", ["nouride_run", "secrets_list", "secret_set"]], ["one user for all", ["command_run", "nouride_run", "secrets_list", "secret_set"]]] as const) {
+    test(`what is an admin's app's alone goes by what its person is at each call, on an install with ${install}`, async () => {
+      const b = await start();
+      if (theirs.length === 3) eachItsOwnUser();
+      const { value } = b.connect({ scopes: ["exec", "admin", "secrets"] });
+      const names = async () => (await offered(b, value)).map((one) => one.name);
+      const only = (tool: string) => refusal(`Only an app that acts for an admin may ${NEEDS[tool]![1]}, and its owner is not one here.`);
+      const othersOnly = async () => {
+        expect(await names()).toEqual(Object.keys(NEEDS).filter((tool) => !(theirs as readonly string[]).includes(tool)));
+        for (const tool of theirs) expect([tool, await b.call(value, tool, ASKS)]).toEqual([tool, expect.objectContaining(only(tool))]);
+        // As anybody may who can ask the agent for it.
+        if (theirs.length === 3) expect((await b.run(value, "echo hello")).data).toMatchObject({ state: "done", output: "hello" });
+      };
+      b.accounts.set("usr_mira", { role: "operator" });
+      await othersOnly();
+      admin(b);
+      expect(await names()).toEqual(Object.keys(NEEDS));
+      expect((await b.call(value, "nouride_run", ASKS)).data.output).toContain("ran: agents");
+      expect((await b.run(value, "echo hello")).data).toMatchObject({ state: "done", output: "hello" });
+      // No admin any more, or one whose account is not let in: none of it from the next call on.
+      b.accounts.set("usr_mira", { role: "operator" });
+      await othersOnly();
+      b.accounts.set("usr_mira", { role: "admin", out: true });
+      for (const tool of Object.keys(NEEDS)) expect([tool, (await b.call(value, tool, ASKS)).isError]).toEqual([tool, true]);
+      expect(b.kept.size).toBe(0);
+      // Somebody with no account at all is no admin either, whatever the connection was given.
+      const rios = b.connect({ person: "rio", scopes: ["exec", "admin", "secrets"] });
+      for (const tool of theirs) expect([tool, await b.call(rios.value, tool, ASKS)]).toEqual([tool, expect.objectContaining(only(tool))]);
+    });
+  }
 
   test("an app of somebody who may only read runs nothing", async () => {
     const b = await start();
+    eachItsOwnUser();
     b.accounts.set("usr_mira", { role: "viewer" });
     const { value } = b.connect({ scopes: ["exec"] });
     expect(await offered(b, value)).toEqual([]);
@@ -312,6 +318,7 @@ describe("a command", () => {
 
   test("a connection made another person's finds nothing that was asked for the one before", async () => {
     const b = await start({ level: "careful", yesWithinMs: 40 });
+    eachItsOwnUser();
     const { id, value } = b.connect({ scopes: ["exec"] });
     const hers = (await b.run(value, TOUCH)).data.approval;
     b.gate.resolve(hers.id, "allow-once", MIRA_CHAT);
@@ -470,6 +477,7 @@ describe("what is saved, in a command", () => {
 
   test("is not there for one that may not, nor from the moment its person is no admin", async () => {
     const b = await start({ saves: { handed: { DEPLOY_KEY: KEY } } });
+    eachItsOwnUser();
     admin(b);
     const without = b.connect({ scopes: ["exec"] });
     expect((await b.run(without.value, length)).data.output).toBe("0");

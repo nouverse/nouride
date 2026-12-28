@@ -4,7 +4,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { McpKeyMade, McpScope, McpSignInAsked, McpTokenView } from "@nouride/wire";
+import type { McpKeyMade, McpScope, McpServerView, McpSignInAsked, McpTokenView } from "@nouride/wire";
 
 /** What a connection is given: `ttl_days` 0 never ends. */
 interface McpAccess {
@@ -15,8 +15,7 @@ interface McpAccess {
 }
 
 export const mcpServerApi = {
-  /** `outside`: this install's site for an app that comes in from the internet, where it has one. */
-  mcpServer: () => request<{ enabled: boolean; tokens: McpTokenView[]; admins: string[]; onlyLook: string[]; outside: string | null }>(`${control}/mcp-server`),
+  mcpServer: () => request<McpServerView>(`${control}/mcp-server`),
   setMcpServerEnabled: (enabled: boolean) =>
     request<{ enabled: boolean }>(`${control}/mcp-server`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled }) }),
   /** Without a `name`, it takes the one its app gives at its first call. `signs_in`: its app signs in by itself, and gets no key here. */

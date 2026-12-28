@@ -161,6 +161,27 @@ describe("an app that was let in before", () => {
     }
   });
 
+  test("starts without what only an admin's app may do here, for somebody who is none; an admin reads what a command there is", async () => {
+    for (const [person, given, words] of [
+      ["dimas", ["Ask your agents"], "Acts forDimas"],
+      ["mira", ["Ask your agents", "Run commands"], "On this machine, as the agent it asks. With that it can do all that an admin can."],
+    ] as const) {
+      const it = asking({ name: "Claude Code", host: null, before: ["b"] }, [theirs("b", person, { scopes: ["agents", "exec"] })]);
+      it.now.adminScopes = ["exec", "admin", "secrets"];
+      await at(HERE, async (host) => {
+        await says(host, "Let Claude Code in again?");
+        expect(may(host)).toEqual([...given]);
+        expect(said(host)).toContain(words);
+        press(host, "Let it in");
+        await eventually(() => went.length === 1, 2_000, "sent back");
+        expect(answered(it)).toEqual([expect.objectContaining({ person, scopes: person === "mira" ? ["agents", "exec"] : ["agents"] })]);
+      });
+      went = [];
+      lent.giveBack();
+      lent.stub(dom.location, { assign: (to: string) => void went.push(to) });
+    }
+  });
+
   test("for somebody who may only look is said to only read, beside whom it acts for", async () => {
     const it = asking({ name: "Claude Code", host: null, before: ["b"] }, [theirs("b", "dimas", { agents: ["sari"] })]);
     it.now.onlyLook.push("dimas");

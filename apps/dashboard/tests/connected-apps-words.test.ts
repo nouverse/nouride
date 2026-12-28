@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { McpScope } from "@nouride/wire";
-import { ACCESS, allowed, endOf, firstQuestion, granted, isOn, lasts, mayDo, MORE_ACCESS, switched, toTell } from "@/modules/connected-apps/lib/access";
+import { ACCESS, allowed, endOf, firstQuestion, granted, type Here, hintOf, isOn, isOpenTo, lasts, mayDo, MORE_ACCESS, switched, toTell } from "@/modules/connected-apps/lib/access";
 import { APPS, appFrom, appOf, asTitle, calledIn, markOf } from "@/modules/connected-apps/lib/apps";
 import { masked } from "@/modules/connected-apps/lib/keys";
 
@@ -15,6 +15,9 @@ const [ASK, READ, SAVE, WORK] = ACCESS as [(typeof ACCESS)[number], (typeof ACCE
 const START = MORE_ACCESS[0]!;
 /** Every scope there is, each once, as the switches have them. */
 const EVERY: McpScope[] = [...ACCESS, ...MORE_ACCESS].flatMap((access) => access.scopes);
+/** An install where each agent is a user of its own, and one where a command runs as Nouride's own. */
+const APART: Here = { admins: ["mira"], adminScopes: ["admin", "secrets"], onlyLook: [] };
+const AS_ONE: Here = { ...APART, adminScopes: ["exec", "admin", "secrets"] };
 const DAY = 86_400_000;
 const NOW = new Date(2027, 0, 10, 12).getTime();
 
@@ -32,7 +35,7 @@ describe("what an app may do, as switches", () => {
     expect(mayDo(["agents", "personas"])).toBe("Ask your agents, read who each agent is");
     expect(switched(READ, switched(READ, some, false), true)).toEqual(["memory", "personas"]);
     // The switch's own hint tells of more than such a one holds.
-    expect(allowed(["personas", "schedules", "exec"])).toEqual([
+    expect(allowed(["personas", "schedules", "exec"], APART)).toEqual([
       { label: "Read who each agent is", hint: null, trusted: false },
       { label: "Automations", hint: null, trusted: false },
       { label: "Run commands", hint: "On this machine, as the agent it asks.", trusted: true },
@@ -64,9 +67,24 @@ describe("what an app may do, as switches", () => {
     expect(switched(WORK, ["agents"], true)).toEqual(["agents", "missions", "schedules"]);
   });
 
-  test("changing settings and using saved secrets is an admin's app's alone; the rest is anybody's", () => {
-    expect(granted(EVERY, true)).toEqual(EVERY);
-    expect(EVERY.filter((scope) => !granted(EVERY, false).includes(scope))).toEqual(["admin", "secrets"]);
+  test("what the install keeps for an admin's app is nothing to anybody else's, and all the rest is theirs", () => {
+    const [run, settings] = ["Run commands", "Change settings"].map((label) => MORE_ACCESS.find((access) => access.label === label)!) as [(typeof MORE_ACCESS)[number], (typeof MORE_ACCESS)[number]];
+    for (const here of [APART, AS_ONE]) {
+      expect(granted(EVERY, "mira", here)).toEqual(EVERY);
+      expect(EVERY.filter((scope) => !granted(EVERY, "dimas", here).includes(scope))).toEqual([...here.adminScopes]);
+      expect([isOpenTo(settings, "mira", here), isOpenTo(settings, "dimas", here), isOpenTo(ASK, "dimas", here)]).toEqual([true, false, true]);
+    }
+    expect([isOpenTo(run, "dimas", APART), isOpenTo(run, "dimas", AS_ONE), isOpenTo(run, "mira", AS_ONE)]).toEqual([true, false, true]);
+  });
+
+  test("what a switch opens is said as it is with the rest that is on, and on this install", () => {
+    const said = (label: string, scopes: McpScope[], here = APART) => hintOf([...ACCESS, ...MORE_ACCESS].find((access) => access.label === label)!, scopes, here);
+    expect(said("Ask your agents", ["agents", "exec"])).toBe("Give them work and read their answers. What needs your yes still asks you.");
+    // An app that answers for its person answers what its own work asks too.
+    expect(said("Ask your agents", ["agents", "approvals"])).toBe("Give them work and read their answers. What needs your yes, it can answer for you.");
+    expect(allowed(["agents", "approvals"], APART).map(({ hint }) => hint)).toEqual(["Give them work and read their answers. What needs your yes, it can answer for you.", "It says yes in your place."]);
+    expect(said("Run commands", ["exec"])).toBe("On this machine, as the agent it asks.");
+    expect(said("Run commands", ["exec"], AS_ONE)).toBe("On this machine, as the agent it asks. With that it can do all that an admin can.");
   });
 
   test("what to tell the app is a line for each switch that is on, and none for one that is off", () => {

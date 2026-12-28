@@ -2,6 +2,8 @@
  * The bench of a connected app's own calls (`app-bench.ts`): its agents hold the real `exec`, `nouride` and
  * `secret_save`, so a command is run, a yes is waited for and a value is handed over as in a daemon. What those reach is
  * stood in for: Nouride's command line by a script that says what it was given, and what is saved by a map.
+ *
+ * Commands run here as whoever runs the tests, so Mira is an admin: on such an install running one is an admin's app's.
  */
 
 import { writeFileSync } from "node:fs";
@@ -77,6 +79,7 @@ export async function callsBench({ level = "trusted", saves = { handed: {} }, by
       }),
     deps: async (made) => ({ childEnv, ...(typeof given.deps === "function" ? await given.deps(made) : given.deps) }),
   });
+  b.accounts.set("usr_mira", { role: "admin" });
   return {
     ...b,
     kept,

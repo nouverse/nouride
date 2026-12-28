@@ -3,7 +3,7 @@
  * what its own request left there; the people and agents around it; and the ways a person works those pages.
  */
 
-import type { McpSignInAsked, McpTokenView } from "@nouride/wire";
+import type { McpServerView, McpSignInAsked, McpTokenView } from "@nouride/wire";
 import type { Borrowed } from "./borrowed-globals.ts";
 import { answer, dom, renderPage, WIRE, type MountedApp } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
@@ -33,7 +33,8 @@ interface Asked {
  * `asks`: what apps that sign in by themselves ask, by the id a browser is sent to the page with.
  */
 export function daemonOf(lent: Borrowed, tokens: McpTokenView[] = [], enabled = true) {
-  const now = { tokens, enabled, admins: ["mira"], onlyLook: [] as string[], outside: null as string | null, asks: {} as Record<string, McpSignInAsked>, refuse: null as string | null, asked: [] as Asked[], reads: 0, keys: 0 };
+  const view: McpServerView = { tokens, enabled, admins: ["mira"], adminScopes: ["admin", "secrets"], onlyLook: [], outside: null };
+  const now = { ...view, asks: {} as Record<string, McpSignInAsked>, refuse: null as string | null, asked: [] as Asked[], reads: 0, keys: 0 };
   const other = globalThis.fetch;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const made = (token: McpTokenView) => json({ token, value: token.signsIn ? null : `nmcp_EXAMPLE-${(now.keys += 1)}-not-a-real-key`, enabled: now.enabled }, 201);
@@ -52,7 +53,7 @@ export function daemonOf(lent: Borrowed, tokens: McpTokenView[] = [], enabled = 
       if (method === "GET") {
         now.reads += 1;
         if (waits) return now.asks[waits] ? json(now.asks[waits]) : over();
-        return json({ enabled: now.enabled, tokens: now.tokens, admins: now.admins, onlyLook: now.onlyLook, outside: now.outside });
+        return json({ enabled: now.enabled, tokens: now.tokens, admins: now.admins, adminScopes: now.adminScopes, onlyLook: now.onlyLook, outside: now.outside } satisfies McpServerView);
       }
       now.asked.push({ method, path, ...(body ? { body } : {}) });
       if (now.refuse) return json({ error: "refused", plain: now.refuse }, 400);

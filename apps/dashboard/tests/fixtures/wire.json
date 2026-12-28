@@ -1943,6 +1943,11 @@
     "admins": [
       "gading"
     ],
+    "adminScopes": [
+      "exec",
+      "admin",
+      "secrets"
+    ],
     "onlyLook": [],
     "outside": null
   },

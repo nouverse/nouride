@@ -10,7 +10,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check, TriangleAlert } from "lucide-react";
-import type { McpSignInAsked, McpTokenView } from "@nouride/wire";
+import type { McpServerView, McpSignInAsked, McpTokenView } from "@nouride/wire";
 import { Mascot } from "@/commons/components/brand/Mascot";
 import { HomeAppLeave } from "@/commons/components/layout/HomeAppLeave";
 import { DetailLoading } from "@/commons/components/ui/Skeleton";
@@ -25,7 +25,7 @@ import { AccessForm, fitting, isWhole, type AccessChoice } from "./components/Ac
 import { LetAppsIn } from "./components/LetAppsIn";
 import { isWaiting } from "./components/SetUp";
 import { useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
-import { allowed, LASTS, NEW_LASTS, onlyReads } from "./lib/access";
+import { allowed, LASTS, NEW_LASTS, onlyReads, type Here } from "./lib/access";
 import { appFrom, type ConnectedApp } from "./lib/apps";
 
 const quiet = "btn btn-outline border-base-content/30";
@@ -48,7 +48,7 @@ interface Start {
  * cannot say yes here themselves. The daemon finds that one by the app and the person. One that is new starts from what
  * was made for it on Connected apps and still waits, which only an app known by its site can be told to be.
  */
-function startOf({ before }: McpSignInAsked, tokens: readonly McpTokenView[], admins: readonly string[], known: ConnectedApp | null, mine: string | undefined): Start {
+function startOf({ before }: McpSignInAsked, { tokens, admins }: McpServerView, known: ConnectedApp | null, mine: string | undefined): Start {
   const was = before.flatMap((id) => tokens.filter((one) => one.id === id));
   const own = was.find((one) => one.person === mine) ?? was.find((one) => !admins.includes(one.person));
   if (own) return { from: own, again: true };
@@ -73,7 +73,7 @@ function WhoAsks({ asked: { name, host }, known }: { asked: McpSignInAsked; know
 }
 
 /** What a yes gives it, in words. */
-function Gives({ choice, person, looks, agents, onChange }: { choice: AccessChoice; person: string; /** They may only look here. */ looks: boolean; agents: string[]; onChange: () => void }) {
+function Gives({ choice, here, person, agents, onChange }: { choice: AccessChoice; here: Here; /** Whom it acts for and the agents it is with, by name. */ person: string; agents: string[]; onChange: () => void }) {
   return (
     <Card
       title="What it may do"
@@ -84,7 +84,7 @@ function Gives({ choice, person, looks, agents, onChange }: { choice: AccessChoi
       }
     >
       <ul className="space-y-3.5">
-        {allowed(choice.scopes).map(({ label, hint, trusted }) => (
+        {allowed(choice.scopes, here).map(({ label, hint, trusted }) => (
           <li key={label} className="flex items-start gap-3 text-sm" data-may>
             {trusted ? <TriangleAlert size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-warning" /> : <Check size={18} strokeWidth={3} aria-hidden="true" className="mt-0.5 shrink-0 text-success" />}
             <span className="space-y-0.5">
@@ -98,7 +98,7 @@ function Gives({ choice, person, looks, agents, onChange }: { choice: AccessChoi
         <dt className="text-base-content/65">Acts for</dt>
         <dd>
           {person}
-          {looks ? <span className="mt-0.5 block text-base-content/75">{onlyReads(person)}</span> : null}
+          {here.onlyLook.includes(choice.person) ? <span className="mt-0.5 block text-base-content/75">{onlyReads(person)}</span> : null}
         </dd>
         <dt className="text-base-content/65">With</dt>
         <dd>{listed(agents)}</dd>
@@ -112,23 +112,23 @@ function Gives({ choice, person, looks, agents, onChange }: { choice: AccessChoi
 interface AskedProps {
   id: string;
   asked: McpSignInAsked;
-  server: { enabled: boolean; tokens: McpTokenView[]; admins: string[]; onlyLook: string[] };
+  server: McpServerView;
 }
 
-function Answer({ id, asked, server: { enabled, tokens, admins, onlyLook } }: AskedProps) {
+function Answer({ id, asked, server }: AskedProps) {
   const { people, withAlso, mine, nameOf } = useActsFor();
   const { picks, pickOf } = useAgentPicks();
   const known = appFrom(asked.host);
   // A name nothing vouches for is said as the app's own word (`WhoAsks`), and not in the page's.
   const name = known?.name ?? (asked.host ? "" : asked.name);
-  const [{ from, again, ready }] = useState(() => startOf(asked, tokens, admins, known, mine));
+  const [{ from, again, ready }] = useState(() => startOf(asked, server, known, mine));
   const [made, setMade] = useState<AccessChoice | null>(null);
   const [changing, setChanging] = useState(!from && !mine);
   // One with nothing known of it starts narrow: one agent to ask, the orchestrator, for whoever reads the page. Where
   // that is nobody in People, the form is open from the start: whom it acts for is theirs to pick.
   const lasts = from ? (LASTS.find(({ days }) => days === (from.lastsDays ?? 0))?.days ?? NEW_LASTS) : NEW_LASTS;
   const agents = from?.agents.filter((one) => picks.some((pick) => pick.value === one)) ?? picks.slice(0, 1).map((pick) => pick.value);
-  const choice = made ?? fitting({ person: from?.person ?? people[0]?.key ?? "", agents, scopes: from?.scopes ?? ["agents"], days: lasts }, admins);
+  const choice = made ?? fitting({ person: from?.person ?? people[0]?.key ?? "", agents, scopes: from?.scopes ?? ["agents"], days: lasts }, server);
   const answer = useShownMutation({
     mutationFn: (allow: boolean) => {
       const { person, agents: with_, scopes, days } = choice;
@@ -152,11 +152,11 @@ function Answer({ id, asked, server: { enabled, tokens, admins, onlyLook } }: As
       </header>
       {/* What cannot be said yes to as it stands is opened to be put right. */}
       {changing || !whole ? (
-        <AccessForm choice={choice} people={withAlso(from?.person ?? "")} admins={admins} onlyLook={onlyLook} told={false} onChange={setMade} />
+        <AccessForm choice={choice} people={withAlso(from?.person ?? "")} here={server} told={false} onChange={setMade} />
       ) : (
-        <Gives choice={choice} person={nameOf(choice.person)} looks={onlyLook.includes(choice.person)} agents={choice.agents.map((one) => pickOf(one).name)} onChange={() => setChanging(true)} />
+        <Gives choice={choice} here={server} person={nameOf(choice.person)} agents={choice.agents.map((one) => pickOf(one).name)} onChange={() => setChanging(true)} />
       )}
-      {enabled ? null : (
+      {server.enabled ? null : (
         <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-warning/15 px-3.5 py-2.5 text-sm">
           <p>
             <b>All apps are paused</b>, so it cannot get in yet.

@@ -12,7 +12,7 @@ import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
 import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { Card, Field } from "@/commons/components/ui/ui";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
-import { ACCESS, granted, isOn, LASTS, MORE_ACCESS, onlyReads, switched, type Access } from "../lib/access";
+import { ACCESS, granted, hintOf, isOn, isOpenTo, LASTS, MORE_ACCESS, onlyReads, switched, type Access, type Here } from "../lib/access";
 
 export interface AccessChoice {
   person: string;
@@ -26,29 +26,28 @@ export interface AccessChoice {
 export const isWhole = (choice: AccessChoice): boolean => choice.person !== "" && choice.agents.length > 0 && choice.scopes.length > 0;
 
 /** `choice` as it can be had: what only an admin's app may do is off where it acts for somebody else. */
-export const fitting = (choice: AccessChoice, admins: readonly string[]): AccessChoice => ({ ...choice, scopes: granted(choice.scopes, admins.includes(choice.person)) });
+export const fitting = (choice: AccessChoice, here: Here): AccessChoice => ({ ...choice, scopes: granted(choice.scopes, choice.person, here) });
 
 interface Switching {
   /** Say what the app will be told of each that is on: its set-up gives that to paste. */
   told: boolean;
-  scopes: McpScope[];
-  /** The app acts for an admin. */
-  admin: boolean;
+  choice: AccessChoice;
+  here: Here;
   onSwitch: (scopes: McpScope[]) => void;
 }
 
-function Switches({ of, told, scopes, admin, onSwitch }: Switching & { of: readonly Access[] }) {
+function Switches({ of, told, choice: { scopes, person }, here, onSwitch }: Switching & { of: readonly Access[] }) {
   return (
     <ul className="divide-y divide-base-content/[0.08]">
       {of.map((access) => {
         const on = isOn(access, scopes);
-        const closed = access.admins === true && !admin;
+        const closed = !isOpenTo(access, person, here);
         return (
           <li key={access.label} className="space-y-2.5 py-4">
             <ToggleRow
               end
               label={access.label}
-              hint={closed ? "Only for an app that acts for an admin." : access.hint}
+              hint={closed ? "Only for an app that acts for an admin." : hintOf(access, scopes, here)}
               checked={on}
               disabled={closed}
               onChange={(next) => onSwitch(switched(access, scopes, next))}
@@ -70,7 +69,7 @@ function Switches({ of, told, scopes, admin, onSwitch }: Switching & { of: reado
 
 function MoreAccess(switching: Switching) {
   const [open, setOpen] = useState(false);
-  const on = MORE_ACCESS.filter((access) => isOn(access, switching.scopes)).length;
+  const on = MORE_ACCESS.filter((access) => isOn(access, switching.choice.scopes)).length;
   return (
     <Card
       title="More access"
@@ -87,18 +86,14 @@ function MoreAccess(switching: Switching) {
 export function AccessForm({
   choice,
   people,
-  admins,
-  onlyLook,
+  here,
   ends,
   told = true,
   onChange,
 }: {
   choice: AccessChoice;
   people: readonly PersonRecord[];
-  /** Who of them is an admin here, by key. */
-  admins: readonly string[];
-  /** Who of them may only look here, by key. */
-  onlyLook: readonly string[];
+  here: Here;
   /** When the access it has ends, in words, for a connection that is there. */
   ends?: string;
   told?: boolean;
@@ -106,7 +101,7 @@ export function AccessForm({
 }) {
   const { picks } = useAgentPicks();
   const never = LASTS.find(({ days }) => days === 0)!.label;
-  const switching: Switching = { told, scopes: choice.scopes, admin: admins.includes(choice.person), onSwitch: (scopes) => onChange({ ...choice, scopes }) };
+  const switching: Switching = { told, choice, here, onSwitch: (scopes) => onChange({ ...choice, scopes }) };
   return (
     <>
       <Card bodyClassName="py-1.5 sm:py-2">
@@ -117,8 +112,8 @@ export function AccessForm({
         <div className="space-y-5">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             {people.length > 0 ? (
-              <Field label="Acts for" {...(onlyLook.includes(choice.person) ? { hint: onlyReads(people.find(({ key }) => key === choice.person)?.name ?? choice.person) } : {})}>
-                <select className="select w-full rounded-xl text-sm" value={choice.person} onChange={(event) => onChange(fitting({ ...choice, person: event.target.value }, admins))}>
+              <Field label="Acts for" {...(here.onlyLook.includes(choice.person) ? { hint: onlyReads(people.find(({ key }) => key === choice.person)?.name ?? choice.person) } : {})}>
+                <select className="select w-full rounded-xl text-sm" value={choice.person} onChange={(event) => onChange(fitting({ ...choice, person: event.target.value }, here))}>
                   {people.map((person) => (
                     <option key={person.key} value={person.key}>
                       {person.name}

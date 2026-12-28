@@ -17,16 +17,22 @@
  * - `admin`: change what Nouride is: its agents, connections, people, access, skills and settings.
  * - `secrets`: use the saved secrets those agents are handed, by name, and save one.
  *
- * The last two are an admin's to do here, so they are nothing to an app of anybody else's (`ADMIN_SCOPES`).
+ * What of these is an admin's to do here is nothing to an app of anybody else's (`adminScopes`).
  *
  * Kept as a space-separated list, as OAuth writes scopes, so a future one is a word, not a column.
  */
 
+import { agentCommandsHaveOwnUsers } from "@nouride/runtime";
+
 export const SCOPES = ["agents", "missions", "missions:start", "schedules", "approvals", "memory", "memory:write", "personas", "exec", "admin", "secrets"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-/** What only an app of an admin's may be given, and may do for as long as its person is one. */
-export const ADMIN_SCOPES: readonly Scope[] = ["admin", "secrets"];
+/**
+ * What only an app of an admin's may be given, and may do for as long as its person is one. Running commands is among it
+ * where the agents' commands run as Nouride's own user: a command there can reach all that Nouride keeps, which is as
+ * much as an admin can.
+ */
+export const adminScopes = (): readonly Scope[] => (agentCommandsHaveOwnUsers() ? ["admin", "secrets"] : ["exec", "admin", "secrets"]);
 
 /** What a connection made without saying gets: asking its agents, and nothing else. */
 export const DEFAULT_SCOPES: readonly Scope[] = ["agents"];

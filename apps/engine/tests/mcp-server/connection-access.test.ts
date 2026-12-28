@@ -11,7 +11,7 @@ import type { Principal } from "@/modules/users/auth.ts";
 import { registerMcpServerRoutes } from "@/modules/web/control/routes/mcp-server.ts";
 import type { ControlApp, ControlDeps } from "@/modules/web/control/types.ts";
 import type { BenchOptions } from "../pipeline-bench.ts";
-import { type AppBench, appBench } from "./app-bench.ts";
+import { type AppBench, appBench, eachItsOwnUser } from "./app-bench.ts";
 
 const DAY = 86_400_000;
 
@@ -35,7 +35,7 @@ async function start(given: Partial<NewToken> = {}, turns: BenchOptions["turns"]
     /** A connection by its id, or with none all of them. */
     return async (method: string, path: string, body?: unknown) => {
       const response = await control.request(`/mcp-server${method === "GET" ? "" : "/tokens"}${path && `/${path}`}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }), headers: { "content-type": "application/json" } });
-      return { status: response.status, ...((await response.json()) as { token?: McpTokenView; value?: string; admins?: string[]; onlyLook?: string[]; error?: string; plain?: string }) };
+      return { status: response.status, ...((await response.json()) as { token?: McpTokenView; value?: string; admins?: string[]; adminScopes?: string[]; onlyLook?: string[]; error?: string; plain?: string }) };
     };
   };
   /** What the connection offers a key now, or the status it is turned away with. */
@@ -94,33 +94,48 @@ describe("an app for somebody whose account may only look", () => {
 });
 
 describe("what only an admin does", () => {
-  const no = { status: 400, plain: "Only an admin's app may change settings or use saved secrets. Turn those off, or pick an admin." };
+  const no = (what: string, off: "that" | "those" = "that") => ({ status: 400, plain: `Only an admin's app may ${what} here. Turn ${off} off, or pick an admin.` });
+  const [settings, secrets] = [no("change settings"), no("use saved secrets")];
 
   test("is given to an app of an admin's alone, when it is connected and when whose it is or what it may do is changed", async () => {
     const a = await start();
     const codex = { person: "mira", agents: ["nova"], label: "codex" };
     expect((await a.admin("GET", "")).admins).toEqual([]);
-    for (const scopes of [["admin"], ["agents", "secrets"], ["exec", "admin", "secrets"]]) expect(await a.admin("POST", "", { ...codex, scopes })).toMatchObject(no);
-    expect(await a.admin("PATCH", a.key.id, { scopes: ["agents", "admin"] })).toMatchObject(no);
+    expect(await a.admin("POST", "", { ...codex, scopes: ["admin"] })).toMatchObject(settings);
+    expect(await a.admin("POST", "", { ...codex, scopes: ["agents", "secrets"] })).toMatchObject(secrets);
+    expect(await a.admin("PATCH", a.key.id, { scopes: ["agents", "admin"] })).toMatchObject(settings);
     expect(a.tokens.list().map((one) => [one.label, one.scopes])).toEqual([["zed", ["agents"]]]);
-    // A command is its agent's to run, as it is when that person asks the agent for it.
-    expect(await a.admin("POST", "", { ...codex, scopes: ["exec"] })).toMatchObject({ status: 201 });
 
     a.accounts.set("usr_mira", { role: "admin" });
     expect((await a.admin("GET", "")).admins).toEqual(["mira"]);
     expect(await a.admin("POST", "", { ...codex, scopes: ["admin", "secrets"] })).toMatchObject({ status: 201, token: { scopes: ["admin", "secrets"] } });
     expect(await a.admin("PATCH", a.key.id, { scopes: ["agents", "admin"] })).toMatchObject({ status: 200, token: { scopes: ["agents", "admin"] } });
     // Rio has no account: it is made his only without what he may not do himself.
-    expect(await a.admin("PATCH", a.key.id, { person: "rio" })).toMatchObject(no);
+    expect(await a.admin("PATCH", a.key.id, { person: "rio" })).toMatchObject(settings);
     expect(a.tokens.list().find((one) => one.id === a.key.id)).toMatchObject({ person: "mira", scopes: ["agents", "admin"] });
     expect(await a.admin("PATCH", a.key.id, { person: "rio", scopes: ["agents"] })).toMatchObject({ status: 200, token: { person: "rio", scopes: ["agents"] } });
+  });
+
+  test("running commands is an admin's too where they run as Nouride itself, and its agent's to do where each is a user of its own", async () => {
+    const a = await start();
+    const codex = { person: "mira", agents: ["nova"], label: "codex" };
+    expect((await a.admin("GET", "")).adminScopes).toEqual(["exec", "admin", "secrets"]);
+    expect(await a.admin("POST", "", { ...codex, scopes: ["exec"] })).toMatchObject({ ...no("run commands"), error: "exec: only for an app that acts for an admin, and mira has no admin's account here" });
+    expect(await a.admin("POST", "", { ...codex, scopes: ["exec", "admin", "secrets"] })).toMatchObject(no("run commands, change settings, or use saved secrets", "those"));
+    expect(a.tokens.list()).toHaveLength(1);
+
+    eachItsOwnUser();
+    expect((await a.admin("GET", "")).adminScopes).toEqual(["admin", "secrets"]);
+    expect(await a.admin("POST", "", { ...codex, scopes: ["exec", "admin", "secrets"] })).toMatchObject(no("change settings or use saved secrets", "those"));
+    // As it is when that person asks the agent for it.
+    expect(await a.admin("POST", "", { ...codex, scopes: ["exec"] })).toMatchObject({ status: 201, token: { scopes: ["exec"] } });
   });
 
   test("an account that is let in no more is no admin's, and what else a connection has can still be changed", async () => {
     const a = await start({ scopes: ["agents", "secrets"] });
     a.accounts.set("usr_mira", { role: "admin", out: true });
     expect((await a.admin("GET", "")).admins).toEqual([]);
-    expect(await a.admin("PATCH", a.key.id, { scopes: ["secrets"] })).toMatchObject(no);
+    expect(await a.admin("PATCH", a.key.id, { scopes: ["secrets"] })).toMatchObject(secrets);
     expect(await a.admin("PATCH", a.key.id, { agents: ["kelana"], ttl_days: 90 })).toMatchObject({ status: 200, token: { agents: ["kelana"] } });
     expect(await a.offered(a.key.value)).not.toContain("secrets_list");
     expect((await a.operator("GET", "")).status).toBe(403);

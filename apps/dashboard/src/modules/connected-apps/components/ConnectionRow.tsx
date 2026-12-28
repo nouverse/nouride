@@ -11,7 +11,7 @@ import { ErrorNote } from "@/commons/components/ui/ui";
 import { ago } from "@/commons/lib/format";
 import { listed } from "@/commons/lib/listed";
 import { cn } from "@/commons/lib/utils";
-import { endOf, granted, hasEnded, lasts, mayDo, onlyReads } from "../lib/access";
+import { endOf, granted, hasEnded, lasts, mayDo, onlyReads, type Here } from "../lib/access";
 import { markOf } from "../lib/apps";
 import { Mark } from "./Parts";
 
@@ -25,8 +25,7 @@ export function ConnectionRow({
   token,
   person,
   agents,
-  admin,
-  looks,
+  here,
   open,
   paused,
   busy,
@@ -39,10 +38,7 @@ export function ConnectionRow({
   /** Who it acts for and the agents it is with, by name. */
   person: string;
   agents: string[];
-  /** They are an admin here, whose app may do more. */
-  admin: boolean;
-  /** They may only look here, and their app only reads. */
-  looks: boolean;
+  here: Here;
   open: boolean;
   /** No app is let in now. */
   paused: boolean;
@@ -87,7 +83,7 @@ export function ConnectionRow({
         <div className="space-y-4 px-4 pt-3.5 pb-5 sm:pr-6 sm:pl-[5.375rem]">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
             <dt className="text-base-content/65">May do</dt>
-            <dd>{looks ? onlyReads(person) : mayDo(granted(token.scopes, admin)) || "Nothing"}</dd>
+            <dd>{here.onlyLook.includes(token.person) ? onlyReads(person) : mayDo(granted(token.scopes, token.person, here)) || "Nothing"}</dd>
             <dt className="text-base-content/65">Access lasts</dt>
             <dd>{lasts(token)}</dd>
           </dl>

@@ -542,7 +542,7 @@ personas instead; one made then keeps what it had.
 | `missions`, `schedules` | Missions and automations |
 | `missions:start` | Start missions |
 | `approvals` | Answer approvals |
-| `exec` | Run commands |
+| `exec` | Run commands, for an admin's app alone where agents have no user of their own |
 | `admin` | Change settings, for an admin's app alone |
 | `secrets` | Use saved secrets, for an admin's app alone |
 

@@ -1388,7 +1388,7 @@ A connection is a key (`Authorization: Bearer nmcp_…`), made on the dashboard'
 | `memory` | Search, read and count what the person would see talking to those agents (§12.3) |
 | `memory:write` | Save a condensed conversation as a transcript filed that night |
 | `personas` | Read who each agent is: its persona files, as prompts and resources |
-| `exec` | Run commands on this machine as one of those agents: `command_run` |
+| `exec` | Run commands on this machine as one of those agents: `command_run`. For an admin's app alone where agents have no user of their own |
 | `admin` | Change this install with Nouride's own command line: `nouride_run`. For an admin's app alone |
 | `secrets` | Use what is saved by its name, and save more: `secrets_list`, `secret_set`. For an admin's app alone |
 
@@ -1442,7 +1442,7 @@ What the agent sends comes back in `files`, on the answer and on `conversation_r
 - **A command** runs in that agent's folder and never in the background: for 60 seconds unless asked for longer, and at most as long as a call is held (`max_wait_seconds`) less the ten seconds kept for a yes. An app that lets go of the call stops it. A long output is cut to its two ends. The agent's saved secrets are handed to it only where the connection has `secrets` too.
 - **Of the command line** an app runs what changes agents, connections, models, people, access, skills, connectors and settings (`mcp-server/app-commands.ts` is the list). It makes no key, answers no question, reads no conversation, and installs, updates or stops nothing.
 - **What is saved is never read.** `secrets_list` gives the secrets the connection's agents are handed: each name, its variable and what is said about it. A value the app sends, to be saved or fed to a command, is held in memory under a handle, as one sent in a chat is (§7.2), and is in no question, record or answer. Saving one is asked as a change of a secret is.
-- **An admin's app alone** has `admin` and `secrets`. That is asked when they are given and again at each call, so they end with that person's admin account.
+- **An admin's app alone** has `admin` and `secrets`, and `exec` too where the agents' commands run as the daemon's own user (`adminScopes`), since a command there can reach all that the daemon keeps. That is asked when they are given and again at each call, so they end with that person's admin account.
 
 Of one connection's calls four run or wait at a time, and sixty a minute are taken.
 

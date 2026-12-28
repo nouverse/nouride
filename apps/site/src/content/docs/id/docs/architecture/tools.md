@@ -149,9 +149,9 @@ di outputnya, jadi `cat .env` tampil seperti di `read`; `git add`, `commit` atau
 membawa file kredensial ditolak di semua tingkat approval, dengan menyebut file-nya; dan perintah yang
 mengirimnya keluar mesin ini (`scp`, upload dengan `curl`, gist) bertanya dulu, di bawah secret
 guard. Milik Nouride sendiri dijaga lebih ketat: perintah, atau baris yang diketik ke session, yang
-menyebut secret store, salinannya, atau control token ditolak di semua tingkat, dan isi store, control
-token, serta file di direktori kredensial disamarkan dari setiap hasil tool, bagaimanapun sebuah
-perintah sampai mencetaknya.
+akan membaca secret store, salinannya, kuncinya, atau control token ditolak di semua tingkat, sejak 0.8.74 juga
+kalau sebuah pola atau seluruh foldernya membawanya ikut. Isi store, control token, serta file di direktori
+kredensial disamarkan dari setiap hasil tool, bagaimanapun sebuah perintah sampai mencetaknya.
 
 `send` gak mau mengirim file kredensial, atau file teks apa pun yang memuat nilai salah satu
 secret milik agent. File yang dikirim ke platform chat berangkat apa adanya, dan gak ada yang bisa

@@ -448,8 +448,9 @@ tetap bisa meng-commit-nya sendiri. Dan perintah yang mengirim file kredensial k
 upload dengan `curl`, gist) bertanya dulu, di bawah [secret guard](#secret-guard).
 
 Secret milik Nouride sendiri dijaga lebih ketat. Perintah (atau baris yang diketik ke sebuah session)
-yang menyebut secret store, salinannya, atau control token ditolak di semua tingkat approval, termasuk
-`trusted`; gak ada yang dibutuhkan sebuah tugas di keduanya. Database, log, dan direktori kredensial gak
+yang akan membaca secret store, salinannya, kuncinya, atau control token ditolak di semua tingkat
+approval, termasuk `trusted`: lewat namanya, dan sejak 0.8.74 juga lewat pola seperti `*` atau bersama
+seluruh folder tempatnya. Gak ada yang dibutuhkan sebuah tugas di sana. Database, log, dan direktori kredensial gak
 ditolak: agent tetap bisa menelusuri riwayat dan log-nya sendiri, dan perintah tetap memakai file di
 direktori kredensial lewat path-nya. Sebagai gantinya, isi store, control token, dan file-file itu
 disamarkan dari setiap hasil tool, dan dari semua yang keluar dari daemon, bagaimanapun sebuah perintah

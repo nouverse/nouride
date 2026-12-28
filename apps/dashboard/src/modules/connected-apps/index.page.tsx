@@ -10,7 +10,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { McpTokenView } from "@nouride/wire";
+import type { McpServerView } from "@nouride/wire";
 import { DetailLoading } from "@/commons/components/ui/Skeleton";
 import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { useToast } from "@/commons/components/ui/toast";
@@ -58,7 +58,7 @@ function LetThemIn({ on }: { on: boolean }) {
   );
 }
 
-function Connections({ tokens, admins, onlyLook, on }: { tokens: McpTokenView[]; /** Who is an admin here, by key. */ admins: string[]; /** And who may only look. */ onlyLook: string[]; on: boolean }) {
+function Connections({ server }: { server: McpServerView }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -88,16 +88,15 @@ function Connections({ tokens, admins, onlyLook, on }: { tokens: McpTokenView[];
   };
   return (
     <ul className="divide-y divide-base-content/[0.08] overflow-hidden rounded-[22px] border border-base-content/[0.08] bg-base-100 shadow-soft" aria-label="Your apps">
-      {tokens.map((token) => (
+      {server.tokens.map((token) => (
         <ConnectionRow
           key={token.id}
           token={token}
           person={nameOf(token.person)}
-          admin={admins.includes(token.person)}
-          looks={onlyLook.includes(token.person)}
           agents={token.agents.map((id) => pickOf(id).name)}
+          here={server}
           open={open === token.id}
-          paused={!on}
+          paused={!server.enabled}
           busy={again.isPending || disconnect.isPending}
           error={again.variables === token.id && again.error ? again.error : disconnect.variables === token.id ? disconnect.error : null}
           onToggle={() => setOpen(open === token.id ? null : token.id)}
@@ -123,8 +122,7 @@ function ConnectedApps() {
       </>
     );
   }
-  const { enabled, tokens, admins, onlyLook } = server.data;
-  if (tokens.length === 0) {
+  if (server.data.tokens.length === 0) {
     return (
       <>
         <Head />
@@ -137,8 +135,8 @@ function ConnectedApps() {
   return (
     <>
       <Head actions={connect} />
-      <LetThemIn on={enabled} />
-      <Connections tokens={tokens} admins={admins} onlyLook={onlyLook} on={enabled} />
+      <LetThemIn on={server.data.enabled} />
+      <Connections server={server.data} />
     </>
   );
 }

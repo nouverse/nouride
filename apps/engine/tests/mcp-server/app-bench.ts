@@ -7,7 +7,7 @@
 
 import { join } from "node:path";
 import { Hono } from "hono";
-import { type HttpServer, serveHttp } from "@nouride/runtime";
+import { type HttpServer, runAgentCommandsThrough, serveHttp } from "@nouride/runtime";
 import { APP_GATEWAY_ID, createLogger, type Tool } from "@nouride/shared";
 import { TransientSecrets } from "@nouride/secrets";
 import type { UserRole } from "@nouride/wire";
@@ -305,9 +305,13 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
       for (const { agentId, chatId } of bench.sessions.list({ gateway: APP_GATEWAY_ID, limit: 50 })) bench.pipeline.cancelTurnFor(agentId, chatId);
       await bench.pipeline.idle();
       bench.dispose();
+      runAgentCommandsThrough(null);
     },
   };
 }
+
+/** From here to the bench's end, an install where each agent's commands run as a user of its own. */
+export const eachItsOwnUser = (): void => runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [], getUnder: () => [] });
 
 /** A model that answers `free` requests and keeps the next one waiting until `letGo`, or until its turn is stopped. */
 export function heldModel(free = 0): { fetch: NonNullable<BenchOptions["fetch"]>; letGo: () => void } {

@@ -426,9 +426,10 @@ add it to `.gitignore`, or stage the files you mean by name; a person can still 
 And a command that sends one off this machine (`scp`, an upload with `curl`, a gist) asks first,
 under the [secret guard](#the-secret-guard).
 
-Nouride's own secrets are held tighter. A command, or a line typed into a session, that names the
-secret store, a copy of it, or the control token is refused at every approval level, `trusted` included;
-nothing a task needs is in either. The database, the logs and the credentials directory are not
+Nouride's own secrets are held tighter. A command, or a line typed into a session, that would read the
+secret store, a copy of it, its key or the control token is refused at every approval level, `trusted`
+included: by its name, and from 0.8.74 by a pattern such as `*` or with the whole folder it is in.
+Nothing a task needs is in them. The database, the logs and the credentials directory are not
 refused: an agent still looks back through its own history and logs, and a command uses the files in
 the credentials directory by path. What the store, the control token and those files hold is masked
 out of every tool's result instead, and out of everything that leaves the daemon, however a command

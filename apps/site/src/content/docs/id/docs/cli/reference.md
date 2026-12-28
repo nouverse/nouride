@@ -554,7 +554,7 @@ membaca memori dan persona; token yang dibuat waktu itu tetap punya yang dulu di
 | `missions`, `schedules` | Missions and automations |
 | `missions:start` | Start missions |
 | `approvals` | Answer approvals |
-| `exec` | Run commands |
+| `exec` | Run commands, cuma untuk aplikasi milik admin di tempat agent gak punya user sendiri |
 | `admin` | Change settings, cuma untuk aplikasi milik admin |
 | `secrets` | Use saved secrets, cuma untuk aplikasi milik admin |
 

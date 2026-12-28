@@ -5,7 +5,7 @@
 /**
  * What a token may do: ask agents, see missions and draft one, start one, see automations, answer approvals, read
  * memory, save conversations to it, read personas; run commands as its agents, change this install's settings, use saved
- * secrets by name. The last two only where it acts for an admin.
+ * secrets by name. Which of them are an admin's app's alone, `McpServerView` says.
  */
 export type McpScope = "agents" | "missions" | "missions:start" | "schedules" | "approvals" | "memory" | "memory:write" | "personas" | "exec" | "admin" | "secrets";
 
@@ -30,6 +30,20 @@ export interface McpTokenView {
   renewing: boolean;
   /** Its app signs in by itself, and an admin says yes to it in the browser: there is no key to put in it. */
   signsIn: boolean;
+}
+
+/** All that is connected, and what is said here of the people an app can act for: each of them by their key. */
+export interface McpServerView {
+  /** Whether any app is let in now. */
+  enabled: boolean;
+  tokens: McpTokenView[];
+  admins: string[];
+  /** What an app may do only while it acts for one of `admins`. */
+  adminScopes: McpScope[];
+  /** Who may only look here, whose app then only reads. */
+  onlyLook: string[];
+  /** This install's site for an app that comes in from the internet, where it has one. */
+  outside: string | null;
 }
 
 /** An app that signs in by itself, asking to be let in: nobody but itself says that this is its name. */

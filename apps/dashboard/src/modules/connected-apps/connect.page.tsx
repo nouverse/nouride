@@ -68,13 +68,14 @@ function NewAccess({ app }: { app: ConnectedApp }) {
     },
   });
   if (loading || picking || server.isPending) return <DetailLoading cards={2} />;
+  if (!server.data) return <ErrorNote error={server.error} />;
   return (
     <>
       <WayBack to="/connected-apps/new">Another app</WayBack>
       <PageHeader title={`What ${app.id === "other" ? "the app" : app.name} may do`} />
       <Steps at={2} />
       {error ? <ErrorNote error={error} /> : null}
-      <AccessForm choice={choice} people={people} admins={server.data?.admins ?? []} onlyLook={server.data?.onlyLook ?? []} onChange={setMade} />
+      <AccessForm choice={choice} people={people} here={server.data} onChange={setMade} />
       {create.error ? <ErrorNote error={create.error} /> : null}
       <Foot>
         <button type="button" className="btn btn-primary" disabled={!isWhole(choice) || create.isPending} onClick={() => create.mutate()}>

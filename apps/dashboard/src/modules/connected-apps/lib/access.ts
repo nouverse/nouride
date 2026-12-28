@@ -4,13 +4,17 @@
  * (`modules/mcp-server/scopes.ts`).
  */
 
-import type { McpScope, McpTokenView } from "@nouride/wire";
+import type { McpScope, McpServerView, McpTokenView } from "@nouride/wire";
 import { dayOf } from "@/commons/lib/when";
 import { plural } from "@/commons/lib/format";
 
+/** What this install says of the people an app can act for, and what of an app's work is an admin's alone. */
+export type Here = Pick<McpServerView, "admins" | "adminScopes" | "onlyLook">;
+
 export interface Access {
   label: string;
-  hint: string;
+  /** What it opens; for some that depends on what else is on, or on the install. */
+  hint: string | ((scopes: readonly McpScope[], here: Here) => string);
   /** What the app is told with it, after "It will be told:"; left out where there is nothing to tell it. */
   told?: string;
   /** The same, as the app itself reads it. */
@@ -21,8 +25,6 @@ export interface Access {
   alone?: Partial<Record<McpScope, string>>;
   /** What it is no use without: turned on with it, and turned off it takes this along. */
   needs?: Access;
-  /** Only for an app that acts for an admin. */
-  admins?: true;
 }
 
 const WORK: Access = {
@@ -35,7 +37,7 @@ const WORK: Access = {
 export const ACCESS: readonly Access[] = [
   {
     label: "Ask your agents",
-    hint: "Give them work and read their answers. What needs your yes still asks you.",
+    hint: (scopes) => `Give them work and read their answers. ${scopes.includes("approvals") ? "What needs your yes, it can answer for you." : "What needs your yes still asks you."}`,
     told: "hand work to an agent when you ask for one.",
     line: "When I ask for one of my agents, give it the work with Nouride's agent_ask and tell me what it answers.", // plain-words-ok: pasted into the app, naming what it calls
     scopes: ["agents"],
@@ -62,9 +64,9 @@ export const ACCESS: readonly Access[] = [
 export const MORE_ACCESS: readonly Access[] = [
   { label: "Start missions", hint: "Without waiting for you to press Start.", scopes: ["missions:start"], needs: WORK },
   { label: "Answer approvals", hint: "It says yes in your place.", scopes: ["approvals"] },
-  { label: "Run commands", hint: "On this machine, as the agent it asks.", scopes: ["exec"] },
-  { label: "Change settings", hint: "Agents, connections, people and access.", scopes: ["admin"], admins: true },
-  { label: "Use saved secrets", hint: "By name. It never sees what is in them.", scopes: ["secrets"], admins: true },
+  { label: "Run commands", hint: (_scopes, here) => `On this machine, as the agent it asks.${here.adminScopes.includes("exec") ? " With that it can do all that an admin can." : ""}`, scopes: ["exec"] },
+  { label: "Change settings", hint: "Agents, connections, people and access.", scopes: ["admin"] },
+  { label: "Use saved secrets", hint: "By name. It never sees what is in them.", scopes: ["secrets"] },
 ];
 
 const EVERY = [...ACCESS, ...MORE_ACCESS];
@@ -79,26 +81,33 @@ export function switched(access: Access, scopes: readonly McpScope[], on: boolea
   return [...others, ...(access.needs && !isOn(access.needs, scopes) ? access.needs.scopes : []), ...access.scopes];
 }
 
-const ADMINS_ALONE = EVERY.filter((access) => access.admins).flatMap((access) => access.scopes);
+/** What an app may do of `scopes` for `person`, by their key: some of it only while they are an admin. */
+export const granted = (scopes: readonly McpScope[], person: string, { admins, adminScopes }: Here): McpScope[] => scopes.filter((scope) => admins.includes(person) || !adminScopes.includes(scope));
 
-/** What an app may do of `scopes` for the person it acts for: some of it only while they are an admin. */
-export const granted = (scopes: readonly McpScope[], admin: boolean): McpScope[] => scopes.filter((scope) => admin || !ADMINS_ALONE.includes(scope));
+/** Whether an app for `person` can be given it at all. */
+export const isOpenTo = ({ scopes }: Access, person: string, here: Here): boolean => granted(scopes, person, here).length === scopes.length;
+
+export const hintOf = ({ hint }: Access, scopes: readonly McpScope[], here: Here): string => (typeof hint === "string" ? hint : hint(scopes, here));
 
 /** Said of an app whose person may only look here: whatever it was given, it does no more. */
 export const onlyReads = (person: string): string => `The app only reads, since ${person} may only look here.`;
 
-/** Each switch that is on as it is said of a connection: by what it holds of it, where that is a part. `trusted`: only for an app a person trusts with all. */
-export function allowed(scopes: readonly McpScope[]): { label: string; hint: string | null; trusted: boolean }[] {
+/** Each switch that is on, as it is said of a connection: by what it holds of it, where that is a part. */
+function held(scopes: readonly McpScope[]): { access: Access; label: string; whole: boolean }[] {
   return EVERY.filter((access) => isOn(access, scopes)).map((access) => {
-    const held = access.scopes.filter((scope) => scopes.includes(scope));
-    const part = held.length === 1 ? access.alone?.[held[0]!] : undefined;
-    return { label: part ?? access.label, hint: part ? null : access.hint, trusted: MORE_ACCESS.includes(access) };
+    const some = access.scopes.filter((scope) => scopes.includes(scope));
+    const part = some.length === 1 ? access.alone?.[some[0]!] : undefined;
+    return { access, label: part ?? access.label, whole: part === undefined };
   });
 }
 
+/** The same with what each opens. `trusted`: only for an app a person trusts with all. */
+export const allowed = (scopes: readonly McpScope[], here: Here): { label: string; hint: string | null; trusted: boolean }[] =>
+  held(scopes).map(({ access, label, whole }) => ({ label, hint: whole ? hintOf(access, scopes, here) : null, trusted: MORE_ACCESS.includes(access) }));
+
 /** "Ask your agents, read memory, save conversations". */
 export const mayDo = (scopes: readonly McpScope[]): string =>
-  allowed(scopes)
+  held(scopes)
     .map(({ label }, at) => (at === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1)))
     .join(", ");
 

@@ -85,8 +85,10 @@ kamu:
 | **Change settings** | Mengubah agent, koneksi, orang, akses, skill, dan pengaturan |
 | **Use saved secrets** | Memakai secret yang tersimpan lewat namanya, dan menyimpan yang baru. Ia gak pernah melihat isinya |
 
-Dua yang terakhir cuma bisa diberikan ke aplikasi yang mewakili admin. Siapa pun yang mendapatkan aplikasinya, atau
-key-nya, bisa melakukan semua yang boleh dilakukan aplikasi itu.
+Dua yang terakhir cuma bisa diberikan ke aplikasi yang mewakili admin. **Run commands** juga begitu di tempat agent kamu
+[gak punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), seperti di Docker atau di Mac:
+perintah di sana bisa menjangkau yang disimpan Nouride untuk dirinya sendiri. Siapa pun yang mendapatkan aplikasinya,
+atau key-nya, bisa melakukan semua yang boleh dilakukan aplikasi itu.
 
 Yang dibaca aplikasi di sini sampai ke aplikasi itu dan ke model di belakangnya. Kalau **Read memory** menyala, itu bisa
 berarti apa pun yang diketahui agent tentang kamu.

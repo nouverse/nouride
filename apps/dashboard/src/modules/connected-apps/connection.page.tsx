@@ -15,7 +15,7 @@ import { AccessForm, fitting, isWhole, type AccessChoice } from "./components/Ac
 import { AdminsOnly, Foot, Steps } from "./components/Parts";
 import { isWaiting, SetUp } from "./components/SetUp";
 import { CONNECTED_APPS, useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
-import { endOf } from "./lib/access";
+import { endOf, type Here } from "./lib/access";
 import { appOf, asTitle, calledIn } from "./lib/apps";
 import { forgetKey } from "./lib/keys";
 
@@ -36,12 +36,12 @@ function changed(token: McpTokenView, { person, agents, scopes, days }: AccessCh
   };
 }
 
-function ChangeAccess({ token, server: { admins, onlyLook }, between }: { token: McpTokenView; /** Who is an admin here and who may only look, by key. */ server: { admins: string[]; onlyLook: string[] }; /** A step of setting it up, not a change of its own. */ between: boolean }) {
+function ChangeAccess({ token, here, between }: { token: McpTokenView; here: Here; /** A step of setting it up, not a change of its own. */ between: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { withAlso, error } = useActsFor();
-  const [choice, setChoice] = useState<AccessChoice>(() => fitting({ person: token.person, agents: token.agents, scopes: token.scopes, days: null }, admins));
+  const [choice, setChoice] = useState<AccessChoice>(() => fitting({ person: token.person, agents: token.agents, scopes: token.scopes, days: null }, here));
   const save = useShownMutation({
     mutationFn: async () => {
       const to = changed(token, choice);
@@ -60,7 +60,7 @@ function ChangeAccess({ token, server: { admins, onlyLook }, between }: { token:
       <PageHeader title={`What ${calledIn(token)} may do`} />
       {between ? <Steps at={2} /> : null}
       {error ? <ErrorNote error={error} /> : null}
-      <AccessForm choice={choice} people={withAlso(token.person)} admins={admins} onlyLook={onlyLook} ends={endOf(token)} onChange={setChoice} />
+      <AccessForm choice={choice} people={withAlso(token.person)} here={here} ends={endOf(token)} onChange={setChoice} />
       {save.error ? <ErrorNote error={save.error} /> : null}
       <Foot>
         <button type="button" className="btn btn-primary" disabled={!isWhole(choice) || save.isPending} onClick={() => save.mutate()}>
@@ -126,7 +126,7 @@ function Connection({ id, step }: { id: string; step: ConnectionStep | undefined
       />
     );
   }
-  return step === "setup" ? <SetItUp token={token} on={server.data.enabled} outside={server.data.outside} /> : <ChangeAccess key={token.id} token={token} server={server.data} between={step === "access"} />;
+  return step === "setup" ? <SetItUp token={token} on={server.data.enabled} outside={server.data.outside} /> : <ChangeAccess key={token.id} token={token} here={server.data} between={step === "access"} />;
 }
 
 export default function ConnectionPage({ id, step }: { id: string; step?: ConnectionStep | undefined }) {

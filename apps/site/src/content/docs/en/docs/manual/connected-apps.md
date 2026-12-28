@@ -81,8 +81,9 @@ dashboard, and you say yes there.
 | **Change settings** | Changes agents, connections, people, access, skills and settings |
 | **Use saved secrets** | Uses a saved secret by its name, and saves more. It never sees what is in one |
 
-The last two can be given only to an app that acts for an admin. Whoever gets hold of the app, or of its key, can do all
-that the app may.
+The last two can be given only to an app that acts for an admin. So can **Run commands** where your agents have no
+[user of their own](/en/docs/architecture/overview/#each-agent-its-own-user), as in Docker or on a Mac: a command there
+can reach what Nouride keeps for itself. Whoever gets hold of the app, or of its key, can do all that the app may.
 
 What an app reads here goes to that app and to the model behind it. With **Read memory** on, that can be anything your
 agents know about you.

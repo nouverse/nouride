@@ -143,9 +143,10 @@ A command meets the same since 0.7.17. One that reads a credential file has its 
 what it prints, so `cat .env` shows what `read` shows; a `git add`, `commit` or `push` that would carry
 one is refused at every approval level, naming the file; and one that sends one off this machine
 (`scp`, an upload with `curl`, a gist) asks first, under the secret guard. Nouride's own are held
-tighter: a command, or a line typed into a session, that names the secret store, a copy of it, or the
-control token is refused at every level, and what the store, the control token and the credentials
-directory's files hold is masked out of every tool's result, however a command came to print it.
+tighter: a command, or a line typed into a session, that would read the secret store, a copy of it, its key or
+the control token is refused at every level, from 0.8.74 also where a pattern or a whole folder takes one in. What
+the store, the control token and the credentials directory's files hold is masked out of every tool's result,
+however a command came to print it.
 
 `send` will not send a credential file, or any text file holding the value of one of the
 agent's own secrets. A file on a chat platform goes as it is, and nothing can mask it there.

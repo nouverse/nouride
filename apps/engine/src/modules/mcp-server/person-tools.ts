@@ -9,7 +9,7 @@ import type { Person } from "@nouride/shared";
 import { appNameOf } from "./app-name.ts";
 import { type AppPerson, appPerson, NO_PERSON } from "./app-person.ts";
 import type { Happened, News } from "./news.ts";
-import { ADMIN_SCOPES, type Scope } from "./scopes.ts";
+import { adminScopes, type Scope } from "./scopes.ts";
 import { type AgentSource, agentsOf, type CallHow, type CallResult, can, mayNot, namingAgents, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 
@@ -53,7 +53,7 @@ export interface PersonNews {
 
 /** The group those tools make. `reach`: what each scope brings, as the app's model is told when it connects. */
 export function personTools(tools: readonly PersonTool[], from: PersonToolSources, reach: Partial<Record<Scope, string>>, news?: PersonNews): ToolGroup {
-  const may = (token: McpToken, scope: Scope): boolean => can(token, scope) && (!ADMIN_SCOPES.includes(scope) || from.isAdmin(token));
+  const may = (token: McpToken, scope: Scope): boolean => can(token, scope) && (!adminScopes().includes(scope) || from.isAdmin(token));
   const callerOf = (token: McpToken): AppCaller | null => {
     const person = appPerson(from.people(), token);
     return person && { connection: token.id, person, agents: agentsOf(token, from.agents), app: appNameOf(token), label: token.label, may: (scope) => may(token, scope) };

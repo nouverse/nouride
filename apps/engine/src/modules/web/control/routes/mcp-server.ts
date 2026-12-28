@@ -7,11 +7,11 @@
  * once and nowhere else.
  */
 
-import type { McpKeyMade, McpSignInAsked, McpTokenView } from "@nouride/wire";
+import type { McpKeyMade, McpServerView, McpSignInAsked, McpTokenView } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { cleanAppName, labelOf } from "@/modules/mcp-server/app-name.ts";
 import { appPerson } from "@/modules/mcp-server/app-person.ts";
-import { ADMIN_SCOPES, DEFAULT_SCOPES, parseScopes } from "@/modules/mcp-server/scopes.ts";
+import { adminScopes, DEFAULT_SCOPES, parseScopes, type Scope } from "@/modules/mcp-server/scopes.ts";
 import type { Access, McpToken, NewToken } from "@/modules/mcp-server/tokens.store.ts";
 import { onThisNetwork } from "../../hook-reach.ts";
 import { publicBase } from "../../links.ts";
@@ -65,15 +65,22 @@ function accessAsked(deps: ControlDeps, { person, agents, scopes, ttl_days: days
   return asked;
 }
 
+/** What only an admin's app may do, as the page's switches say it. */
+const TO_DO: Partial<Record<Scope, string>> = { exec: "run commands", admin: "change settings", secrets: "use saved secrets" };
+
 /**
- * Why a connection may not be given these scopes for this person, or null: what changes this install, or uses what is
- * saved in it, is an admin's to do, so it is given to an app of an admin's alone. Asked again at each call, since who
- * is an admin changes (`person-tools.ts`).
+ * Why a connection may not be given these scopes for this person, or null: some are an admin's to do here
+ * (`adminScopes`), so they are given to an app of an admin's alone. Asked again at each call, since who is an admin
+ * changes (`person-tools.ts`).
  */
 function adminsAlone(deps: ControlDeps, { person, scopes }: Pick<Access, "person" | "scopes">): Refused | null {
-  const theirs = ADMIN_SCOPES.filter((scope) => scopes.includes(scope));
+  const theirs = adminScopes().filter((scope) => scopes.includes(scope));
   if (theirs.length === 0 || adminsHere(deps.users, deps.ctx.config.people).includes(person)) return null;
-  return { error: `${theirs.join(" and ")}: only for an app that acts for an admin, and ${person} has no admin's account here`, plain: "Only an admin's app may change settings or use saved secrets. Turn those off, or pick an admin." };
+  const all = new Intl.ListFormat("en", { type: "disjunction" }).format(theirs.map((scope) => TO_DO[scope] ?? scope));
+  return {
+    error: `${theirs.join(" and ")}: only for an app that acts for an admin, and ${person} has no admin's account here`,
+    plain: `Only an admin's app may ${all} here. Turn ${theirs.length === 1 ? "that" : "those"} off, or pick an admin.`,
+  };
 }
 
 /**
@@ -124,7 +131,7 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     const { mcpServer, dashboard, people } = deps.ctx.config;
     // Whose app reads and does nothing more, whatever it was given: the page says so.
     const onlyLook = people.flatMap(({ key }) => (key && !actsBy(deps, appPerson(people, { person: key })?.id) ? [key] : []));
-    return c.json({ enabled: mcpServer.enabled, tokens: deps.mcpTokens!.list(), admins: adminsHere(deps.users, people), onlyLook, outside: fromOutside(dashboard) } satisfies { enabled: boolean; tokens: McpTokenView[]; admins: string[]; onlyLook: string[]; outside: string | null });
+    return c.json({ enabled: mcpServer.enabled, tokens: deps.mcpTokens!.list(), admins: adminsHere(deps.users, people), adminScopes: [...adminScopes()], onlyLook, outside: fromOutside(dashboard) } satisfies McpServerView);
   });
 
   control.put("/mcp-server", async (c) => {
