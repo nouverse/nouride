@@ -42,7 +42,7 @@ const wide = widths(cards.length);
         <p>{line[locale]}</p>
         <div class="on">
           <a href={playPath(locale, id)}><Icon name="play" />{t.play}<span class="which">{name[locale]}</span></a>
-          <p class="best" data-best={best} hidden>{t.best} <b></b></p>
+          <p class="best" data-best-of={best} hidden>{t.best} <b></b></p>
         </div>
       </div>
     </li>
@@ -53,8 +53,9 @@ const wide = widths(cards.length);
   import { bestScore } from '../../games/shared/score.mjs';
 
   const tell = () => {
-    for (const el of document.querySelectorAll<HTMLElement>('[data-best]')) {
-      const best = bestScore(el.dataset.best!);
+    // Not `data-best`: that is a stage's own, and one may be on the same page.
+    for (const el of document.querySelectorAll<HTMLElement>('[data-best-of]')) {
+      const best = bestScore(el.dataset.bestOf!);
       el.querySelector('b')!.textContent = String(best);
       el.hidden = !best;
     }

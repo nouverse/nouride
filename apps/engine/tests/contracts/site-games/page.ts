@@ -89,12 +89,12 @@ interface Given {
   pictures: Record<string, { kept?: string }>;
 }
 
-/** The page as far as a game needs one. What it borrows of `globalThis` the test gives back. `change`: another answer of the game's, where a test wants one that takes long to come by. */
-export async function openPage(globals: Borrowed, id: string, change = (game: object) => game) {
+/** The page as far as a game needs one. What it borrows of `globalThis` the test gives back. `change`: another answer of the game's, where a test wants one that takes long to come by. `hash`: what the address ends in. */
+export async function openPage(globals: Borrowed, id: string, change = (game: object) => game, hash = "") {
   // The dashboard's tests have the one there is.
   const found = createRequire(join(ROOT, "apps/dashboard/package.json")).resolve("happy-dom");
   const dom = (await import(found)) as { Window: new (options: object) => Dom };
-  const window = new dom.Window({ url: `https://nouride.com/en/play/${id}/` });
+  const window = new dom.Window({ url: `https://nouride.com/en/play/${id}/${hash}` });
   const { document } = window;
   const { best, files, words } = await told(id);
   const { counts, acts, lasts, steers } = frontOf(id);

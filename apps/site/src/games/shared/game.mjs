@@ -43,6 +43,7 @@
  * @property {string} line     What it came to: a name in the words' `lines`.
  * @property {Record<string, number>} numbers  For that line.
  * @property {boolean} won     Played to its end, and not cut short.
+ * @property {number} [far]    How much was done of what its line speaks of, in percent, in a game that has an end.
  *
  * @typedef {{ name: string, left: number, ends: boolean }} Lasting  One of the front's `lasts`: how much of it is left, from 1 to 0, and whether it is about to end.
  *

@@ -19,6 +19,7 @@ import { createMouse } from '../../games/shared/mouse.mjs';
 import { IN_VIEW, restWhenLeft } from '../../games/shared/rest.mjs';
 import { createBest, dareLink, daredBy } from '../../games/shared/score.mjs';
 import { createSpeaker } from '../../games/shared/speaker.mjs';
+import { counted } from './counted.mjs';
 
 /** After a run a press is a press for the last moment of it, not for the next run, for this long. */
 const LAST_PRESS = 550;
@@ -64,6 +65,8 @@ export async function openStage(root, createGame) {
   let last = { score: 0, record: false, feat: '', link: '' };
   /** `coming`: seconds left for the page to be at the game, after a press on a card in the part of it there was. `over`: when the run ended. */
   const at = { coming: 0, over: 0 };
+  /** Which game, and the how many-th run of it on this page. */
+  const which = { game: root.dataset.game ?? '', run: 0 };
   let inView = true;
   /** How much of it is in the window, as the browser last said. */
   let shown = 1;
@@ -145,6 +148,8 @@ export async function openStage(root, createGame) {
     speaker.wake();
     game.begin(document.documentElement.dataset.theme === 'dark');
     at.over = 0;
+    which.run++;
+    counted('game-start', { ...which, dared: dare !== null });
     count();
     // The canvas has no size to fit before it is shown.
     become('riding');
@@ -180,8 +185,9 @@ export async function openStage(root, createGame) {
   };
 
   const finish = () => {
-    const { why, line, numbers, won } = game.ending();
+    const { why, line, numbers, won, far } = game.ending();
     const score = game.tally().score ?? 0;
+    counted('game-over', { ...which, won, score, why, line, ...(far !== undefined && { far }) });
     const record = best.keep(score);
     // Beside the score stands the best: that this is one, or how much it is where there is any.
     const beside = record ? words.record : best.now() ? `${words.best} ${best.now()}` : '';

@@ -586,6 +586,38 @@ describe("the sheet it is shared from", () => {
     await eventually(() => at.part("told").textContent === words.sheet.copied);
   });
 
+  test("the site's counter is told of what went out, and of nothing that did not", async () => {
+    let answers: () => Promise<void> = async () => {};
+    const { at, draws, save, send, faces } = await over({ canShare: () => true, share: () => answers(), clipboard: { value: { writeText: async () => {} } } });
+    const told: unknown[] = [];
+    Object.assign(at.window, { umami: { track: (...all: unknown[]) => void told.push(all) } });
+    at.part("share").click();
+    // The sheet is fetched, and its picture still to be drawn.
+    await eventually(() => faces.length === 1);
+    save.click();
+    at.part("copy-link").click();
+    await eventually(() => told.length > 0);
+    // Opening the sheet is not sharing, and there is no picture to save yet.
+    const went = (how: string) => ["game-share", { game: "air-cat", how, score: Number(at.part("total").textContent) }];
+    expect(told.splice(0)).toEqual([went("link")]);
+    await draws();
+    send.click();
+    await eventually(() => told.length > 0);
+    save.click();
+    expect(told.splice(0)).toEqual([went("sent"), went("saved")]);
+    // Closed again without sending.
+    let closed = false;
+    answers = async () => {
+      closed = true;
+      throw new DOMException("closed", "AbortError");
+    };
+    send.click();
+    await eventually(() => closed);
+    at.part("copy-link").click();
+    await eventually(() => told.length > 0);
+    expect(told).toEqual([went("link")]);
+  });
+
   test("where the picture does not come, the link is in plain sight, and the next press tries again", async () => {
     const { at, draws, state } = await over();
     at.part("share").click();

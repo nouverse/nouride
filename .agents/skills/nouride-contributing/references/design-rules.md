@@ -156,7 +156,8 @@ landing page has a chapter with all of them, the same cards as the list (`GameCa
   fetched when Play is pressed: a reader who plays nothing pays for nothing.
 - A mouse that steers is held on the stage during a run (`shared/mouse.mjs`): Escape lets it go, and the game rests.
 - It takes its keys only while it is played, stops when nobody looks, is silent until its sound is turned on, and keeps
-  the best score in the browser and nowhere else.
+  the best score in the browser and nowhere else. The site's counter is told that a run began, how it ended and that it
+  was shared (`counted.mjs`): which game and a few numbers, and nothing of who plays.
 - While it is played the companion is away (`nouride:play`), and at home when the game is over.
 - **The card after a run has one way to share it** (`ShareSheet.astro`): a picture drawn on the reader's own device, in a
   story's shape first, and the link that dares a friend. On the picture the score is the largest thing, on a clear sky

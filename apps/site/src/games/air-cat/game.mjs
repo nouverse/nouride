@@ -90,11 +90,13 @@ export function createGame({ canvas, pictures, calm, speaker }) {
     ending() {
       const won = run.mode === 'won';
       const there = run.boss && run.boss.act !== 'comes';
+      const far = Math.floor(100 * (there && run.boss ? 1 - run.boss.hp / BOSS.hp : wayTo(run)));
       return {
         why: won ? 'won' : (run.hit ?? ''),
         line: won ? (run.hearts > 1 ? 'won' : 'just') : there ? 'there' : 'way',
-        numbers: { n: run.fixed, h: run.hearts, p: Math.floor(100 * (there && run.boss ? 1 - run.boss.hp / BOSS.hp : wayTo(run))) },
+        numbers: { n: run.fixed, h: run.hearts, p: far },
         won,
+        far,
       };
     },
     async picture(on, size) {

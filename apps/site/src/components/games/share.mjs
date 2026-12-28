@@ -14,6 +14,7 @@
 
 import { drawWords, facesReady } from '../../games/shared/picture.mjs';
 import { KIND, SIZES, handOver, nameOf, saysOf } from '../../games/shared/share.mjs';
+import { counted } from './counted.mjs';
 
 /** For so long a button says that it did what it is for. */
 const SAID = 2500;
@@ -93,6 +94,12 @@ export function createSheet(root, draw, words) {
     }
   };
 
+  /** It went out, as far as the page can know. @param {'sent' | 'saved' | 'link'} how */
+  const went = (how) => counted('game-share', { game: root.dataset.game ?? '', how, score: run?.score ?? 0 });
+  const copied = () => {
+    say(words.sheet.copied);
+    went('link');
+  };
   /** Said on the button, and read out. @param {string} text */
   const say = (text) => {
     part('copy-says').textContent = text;
@@ -105,6 +112,7 @@ export function createSheet(root, draw, words) {
     if (!given || detail > 1) return;
     try {
       await navigator.share(given);
+      went('sent');
     } catch (error) {
       // Closed again without sending is no fault, and neither is a press while the device's sheet is still open.
       if (error instanceof DOMException && ['AbortError', 'InvalidStateError'].includes(error.name)) return;
@@ -113,15 +121,16 @@ export function createSheet(root, draw, words) {
       save.focus();
     }
   });
+  save.addEventListener('click', () => save.hasAttribute('href') && went('saved'));
   part('copy-link').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(run?.link ?? '');
-      say(words.sheet.copied);
+      copied();
     } catch {
       // A page that did not come over https may not write there. The link is shown and selected, and copied the old way.
       part('link').hidden = false;
       getSelection()?.selectAllChildren(part('link'));
-      if (/** @type {{ execCommand: (name: string) => boolean }} */ (/** @type {unknown} */ (document)).execCommand('copy')) say(words.sheet.copied);
+      if (/** @type {{ execCommand: (name: string) => boolean }} */ (/** @type {unknown} */ (document)).execCommand('copy')) copied();
     }
   });
   /** A press beside the sheet closes it: one that began there too, and not one that began on it. */

@@ -213,7 +213,8 @@ describe("the look of the stage", () => {
     expect(read("src/components/games/parts.css")).toMatch(/@media \(forced-colors: active\) \{\s*:where\(\.game\) \.go \{\s*border: 1px solid ButtonBorder;/);
   });
 
-  const markup = ["Stage", "Hud", "Start", "EndCard", "ShareSheet"].map((name) => /---\n[\s\S]*?\n---\n([\s\S]*?)(?:<script>|<style>|$)/.exec(read(`src/components/games/${name}.astro`))![1]!).join("\n");
+  const STAGE_IS = ["Stage", "Hud", "Acts", "Start", "EndCard", "ShareSheet"];
+  const markup = STAGE_IS.map((name) => /---\n[\s\S]*?\n---\n([\s\S]*?)(?:<script>|<style>|$)/.exec(read(`src/components/games/${name}.astro`))![1]!).join("\n");
 
   test("every part the script writes on or listens to is on the page, once", () => {
     const asked = [...new Set([...(read("src/components/games/stage.mjs") + read("src/components/games/share.mjs")).matchAll(/part\('([\w-]+)'\)/g)].map((found) => found[1]!))];
@@ -224,9 +225,11 @@ describe("the look of the stage", () => {
 
   test("a script that looks over its whole page takes none of them for its own", () => {
     const own = new Set([...markup.matchAll(/ (data-[a-z-]+)/g)].map((found) => found[1]!));
-    const others = readdirSync(join(SITE, "src"), { recursive: true, encoding: "utf8" }).filter((file) => /\.(astro|mjs|ts)$/.test(file) && !/(^|\/)games\//.test(file));
+    const others = readdirSync(join(SITE, "src"), { recursive: true, encoding: "utf8" }).filter((file) => /\.(astro|mjs|ts)$/.test(file) && !file.startsWith("games/") && !STAGE_IS.some((part) => file === `components/games/${part}.astro`));
     const looked = others.flatMap((file) => [...read(`src/${file}`).matchAll(/(?:document\s*\.querySelector(?:All)?|event\.target\.closest)(?:<\w+>)?\((['"`])(.*?)\1\)/g)].flatMap((found) => [...found[2]!.matchAll(/\[(data-[a-z-]+)/g)].map((name) => `${file}: ${name[1]}`)));
     expect(looked).toContain("components/Landing.astro: data-copy");
+    // The list of games stands on the landing page beside a stage.
+    expect(looked.some((one) => one.startsWith("components/games/GameCards.astro: "))).toBe(true);
     expect(looked.filter((one) => own.has(one.split(": ")[1]!))).toEqual([]);
   });
 });
@@ -588,6 +591,44 @@ describe("a game on its page", () => {
     at.part("pause").click();
     at.wait(3);
     expect([at.state(), lasting()!.left]).toEqual(["paused", left]);
+  });
+
+  test("the site's counter is told that a run began and how it ended, once each, and a game is played the same without it", async () => {
+    for (const id of games) {
+      const at = await openPage(globals, id);
+      const told: Array<[string, Record<string, unknown>]> = [];
+      Object.assign(at.window, { umami: { track: (what: string, about: Record<string, unknown>) => void told.push([what, about]) } });
+      for (const run of [1, 2]) {
+        at.game.start();
+        at.wait(1);
+        at.part("pause").click();
+        at.part("resume").click();
+        expect(told.splice(0)).toEqual([["game-start", { game: id, run, dared: false }]]);
+        at.wait(60);
+        expect(at.state()).toBe("over");
+        const [over, ...more] = told.splice(0);
+        expect(over).toEqual(["game-over", { game: id, run, won: false, score: Number(at.part("total").textContent), why: expect.stringMatching(/^[a-z]+$/), line: expect.stringMatching(/^[a-z]+$/), ...(id === "air-cat" && { far: expect.any(Number) }) }]);
+        expect(more).toEqual([]);
+      }
+      // Blocked, or something else in its place.
+      for (const umami of [undefined, {}, { track: () => { throw new Error("blocked"); } }]) {
+        Object.assign(at.window, { umami });
+        at.game.start();
+        expect([id, at.state()]).toEqual([id, "riding"]);
+        at.wait(60);
+        expect([id, at.state()]).toEqual([id, "over"]);
+      }
+    }
+  });
+
+  test("somebody who came by a dare is counted as that", async () => {
+    for (const [hash, dared] of [["#beat=55", true], ["#x", false]] as const) {
+      const at = await openPage(globals, "air-cat", undefined, hash);
+      const told: unknown[] = [];
+      Object.assign(at.window, { umami: { track: (_: string, about: { dared: boolean }) => void told.push(about.dared) } });
+      at.game.start();
+      expect([hash, told]).toEqual([hash, [dared]]);
+    }
   });
 
   /** Air Cat with a mouse, in a browser that holds one: `asks` counts how often it was asked to, `says` is its word on whether it does. */
