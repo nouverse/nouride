@@ -487,7 +487,7 @@ describe("where nobody is woken", () => {
     const elsewhere = await h.start("make the pictures");
     await call({ action: "stop", id: elsewhere.id }, "-100team");
     await h.settle();
-    expect(words(elsewhere)[0]!.text).toContain("was stopped by agent nova.");
+    expect(words(elsewhere)[0]!.text).toContain("was stopped by Nova.");
   });
 });
 

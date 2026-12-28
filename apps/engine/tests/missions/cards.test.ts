@@ -347,7 +347,7 @@ const MOMENTS: Moment[] = [
     },
     mark: "stopped",
     card: "✗ **The shop page**\nStopped by Sam",
-    typed: (mission) => `✗ The shop page (${short(mission)}) stopped: stopped by Sam`,
+    typed: (mission) => `✗ The shop page (${short(mission)}) stopped by Sam.`,
   },
   {
     name: "a draft dropped",
@@ -359,7 +359,7 @@ const MOMENTS: Moment[] = [
     },
     mark: "stopped",
     card: "✗ **The shop page**\nDropped by Sam",
-    typed: (mission) => `✗ The shop page (${short(mission)}) stopped: stopped by Sam`,
+    typed: (mission) => `✗ The shop page (${short(mission)}) dropped by Sam.`,
   },
   {
     name: "opened again after its end",

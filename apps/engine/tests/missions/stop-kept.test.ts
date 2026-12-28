@@ -63,7 +63,7 @@ describe("the notice of a mission that stopped", () => {
     await h.settle();
     expect(asked).toEqual([mission.id]);
     expect(h.told.at(-1)!.text).toBe(
-      `✗ fix the parser (${mission.id.slice(0, 10)}) stopped: stopped by Gading\n\nNot committed in its folder, so not on mission/${mission.id}: src/parser.ts, notes.md. The folder is removed on ${goes(h, mission.id)} with whatever is in it: have what should be kept committed before then.`,
+      `✗ fix the parser (${mission.id.slice(0, 10)}) stopped by Gading.\n\nNot committed in its folder, so not on mission/${mission.id}: src/parser.ts, notes.md. The folder is removed on ${goes(h, mission.id)} with whatever is in it: have what should be kept committed before then.`,
     );
     // It said the folder was kept while the work was there, and kept it for good.
     expect(h.told.at(-1)!.text).not.toContain("kept while");
@@ -91,7 +91,7 @@ describe("the notice of a mission that stopped", () => {
     tellEnded({ tell: async (_mission, text) => void told.push(text), leftBehind: async () => ["notes.md"], dayOf: (at) => (asked.push(at), "2026-12-09") }, ended, { why: "stopped by Gading", accepted: false, reportShown: true });
     await h.settle();
     expect(asked).toEqual([ended.endedAt! + WEEK]);
-    expect(told).toEqual([`✗ fix the parser (${mission.id.slice(0, 10)}) stopped: stopped by Gading\n\nNot committed in its folder, so not on mission/${mission.id}: notes.md. The folder is removed on 2026-12-09 with whatever is in it: have what should be kept committed before then.`]);
+    expect(told).toEqual([`✗ fix the parser (${mission.id.slice(0, 10)}) stopped by Gading.\n\nNot committed in its folder, so not on mission/${mission.id}: notes.md. The folder is removed on 2026-12-09 with whatever is in it: have what should be kept committed before then.`]);
   });
 
   test("says nothing of it where all is committed, or where it could not be read", async () => {
@@ -99,13 +99,13 @@ describe("the notice of a mission that stopped", () => {
     const one = await clean.start();
     clean.missions.stop(one.id, "Gading");
     await clean.settle();
-    expect(clean.told.at(-1)!.text).toBe(`✗ write the report (${one.id.slice(0, 10)}) stopped: stopped by Gading`);
+    expect(clean.told.at(-1)!.text).toBe(`✗ write the report (${one.id.slice(0, 10)}) stopped by Gading.`);
 
     const broken = await missionsHarness({ leftUncommitted: async () => Promise.reject(new Error("git is not there")) });
     const two = await broken.start();
     broken.missions.stop(two.id, "Gading");
     await broken.settle();
-    expect(broken.told.at(-1)!.text).toBe(`✗ write the report (${two.id.slice(0, 10)}) stopped: stopped by Gading`);
+    expect(broken.told.at(-1)!.text).toBe(`✗ write the report (${two.id.slice(0, 10)}) stopped by Gading.`);
   });
 
   test("a mission that gave up is told the same way, and a done one too, less its own results; a draft dropped is not looked at", async () => {

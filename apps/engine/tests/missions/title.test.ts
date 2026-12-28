@@ -185,7 +185,7 @@ describe("every place that names a mission to a person", () => {
     expect(said("still waiting")[0]).toStartWith(`⏰ ${name} is still waiting for you:`);
     h.missions.stop(mission.id, "Gading");
     await h.settle();
-    expect(said("stopped:").at(-1)).toBe(`✗ ${name} stopped: stopped by Gading`);
+    expect(said("stopped by").at(-1)).toBe(`✗ ${name} stopped by Gading.`);
     // None of them carries the goal as the mission's name.
     expect(h.told.filter((one) => !one.text.startsWith("▶") && one.text.includes("groups A, C and E"))).toEqual([]);
   });

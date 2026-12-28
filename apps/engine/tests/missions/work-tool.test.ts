@@ -166,7 +166,7 @@ describe("mission: an agent's own", () => {
     expect(h.store.get(theirs.id)!.status).toBe("running");
     expect((await act("nova", { action: "stop", id: own.id })).isError).toBe(false);
     expect(h.store.get(own.id)!.status).toBe("stopped");
-    expect(h.store.get(own.id)!.reason).toBe("stopped by agent nova");
+    expect(h.store.get(own.id)!.reason).toBe("stopped by Nova");
   });
 });
 

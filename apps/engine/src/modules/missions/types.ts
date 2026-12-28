@@ -197,7 +197,7 @@ export interface Mission {
   waitKind: MissionWaitKind | null;
   /** What it waits for, or why it ended. */
   reason: string | null;
-  /** Who paused it, as the other verbs name whoever acted ("Sam", "agent nova"); null unless it is paused. */
+  /** Who paused it, as the other verbs name whoever acted ("Sam", "Nova"); null unless it is paused. */
   pausedBy: string | null;
   /** The agent that paused it through `mission`, which alone may go on with it by that tool; null for a person's pause. */
   pausedByAgent: string | null;

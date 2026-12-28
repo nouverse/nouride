@@ -214,7 +214,9 @@ describe("what a person says, from every state", () => {
         if (expected.status === "done" || expected.status === "stopped") {
           // Ended: whatever turn it had is cut off, and nothing is queued after.
           expect(h.queued.length).toBe(queued);
-          expect(h.told.at(-1)!.text).toMatch(expected.status === "done" ? /^✓ .+ \(msn_[0-9a-f]{6}\) done/ : /^✗ .+ \(msn_[0-9a-f]{6}\) stopped/);
+          // One of which nothing had run is dropped, as its button says.
+          const ended = before.startedAt === null ? /^✗ .+ \(msn_[0-9a-f]{6}\) dropped by Gading\./ : /^✗ .+ \(msn_[0-9a-f]{6}\) stopped by Gading\./;
+          expect(h.told.at(-1)!.text).toMatch(expected.status === "done" ? /^✓ .+ \(msn_[0-9a-f]{6}\) done/ : ended);
         }
       });
     }

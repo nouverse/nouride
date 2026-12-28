@@ -76,13 +76,19 @@ function named(mission: Mission): string {
   return mission.id.slice(0, 10);
 }
 
+/** Who did it, as the mission's record and its notices name them. An agent's own call says "agent nova": people know it as Nova. */
+function knownAs(deps: Pick<MissionsDeps, "agents">, by: string): string {
+  const agent = /^agent (\S+)$/.exec(by)?.[1];
+  return agent ? (deps.agents.nameOf?.(agent) ?? by) : by;
+}
+
 /** `on`: the message whose button was pressed for it, which the answer to the press rewrites. */
 export function stopMission(missions: Missions, deps: MissionsDeps, id: string, by: string, on?: string): Acted {
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
   if (isFinal(mission.status)) return { refused: `Mission ${named(mission)} has already ended (${mission.status}).`, why: "ended" };
   deps.stopTurn(mission);
-  missions.end(mission, "stopped", `stopped by ${by}`, undefined, { on });
+  missions.end(mission, "stopped", `stopped by ${knownAs(deps, by)}`, undefined, { on });
   return { mission: deps.store.get(mission.id) ?? mission };
 }
 
@@ -113,10 +119,11 @@ export function pauseMission(missions: Missions, deps: MissionsDeps, id: string,
     deps.stopTurn(mission);
     for (const job of missions.jobsOf(mission)) deps.jobs?.kill(job.id, `mission ${mission.id} paused`);
   }
-  mission.pausedBy = by;
+  const who = knownAs(deps, by);
+  mission.pausedBy = who;
   mission.pausedByAgent = agent ?? null;
   log.info("a mission paused", { mission: mission.id, by, was: mission.status, ...(agent ? { agent } : {}) });
-  missions.wait(mission, "paused", `paused by ${by}`);
+  missions.wait(mission, "paused", `paused by ${who}`);
   return { mission: deps.store.get(mission.id) ?? mission };
 }
 
@@ -223,7 +230,8 @@ function goesOn(missions: Missions, deps: MissionsDeps, mission: Mission, who: S
  * repository allow. The time it was paused is in neither's hours.
  */
 function resumePaused(missions: Missions, deps: MissionsDeps, mission: Mission, by: string, note: Noting): Acted {
-  const paused = mission.pausedBy ?? "someone";
+  // To the mission's own agent, an agent is said to be one: its word is not the person's.
+  const paused = mission.pausedByAgent ? `agent ${mission.pausedByAgent}` : (mission.pausedBy ?? "someone");
   const noted = note(mission);
   mission.pausedBy = null;
   mission.pausedByAgent = null;
@@ -408,6 +416,6 @@ export function acceptOutside(missions: Missions, deps: MissionsDeps, id: string
   if (!where) return { refused: "Say where it was done: a note after the id.", why: "empty" };
   log.info("a mission closed as done outside its checks", { mission: mission.id, by });
   deps.stopTurn(mission);
-  missions.end(mission, "done", outsideReason(by, where), mission.report ? undefined : `Done outside its checks: ${where}`, { accepted: true });
+  missions.end(mission, "done", outsideReason(knownAs(deps, by), where), mission.report ? undefined : `Done outside its checks: ${where}`, { accepted: true });
   return { mission: deps.store.get(mission.id) ?? mission };
 }

@@ -103,9 +103,9 @@ describe("what reaches the chat when a mission hands back its result", () => {
   });
 
   test("the ended notice carries why, never the report", () => {
-    expect(endedNotice({ id: "msn_0123456789", title: "The invoices", status: "stopped", workdir: "/work/private/nova/missions/msn_0123456789", branch: null }, "stopped by Gading")).toBe("✗ The invoices (msn_012345) stopped: stopped by Gading");
+    expect(endedNotice({ id: "msn_0123456789", title: "The invoices", status: "stopped", startedAt: 1, workdir: "/work/private/nova/missions/msn_0123456789", branch: null }, "stopped by Gading")).toBe("✗ The invoices (msn_012345) stopped by Gading.");
     // One with no name of its own is said by its id, as every mission was.
-    expect(endedNotice({ id: "msn_0123456789", title: "", status: "stopped", workdir: "/work/private/nova/missions/msn_0123456789", branch: null }, "stopped by Gading")).toBe("✗ Mission msn_012345 stopped: stopped by Gading");
+    expect(endedNotice({ id: "msn_0123456789", title: "", status: "stopped", startedAt: 1, workdir: "/work/private/nova/missions/msn_0123456789", branch: null }, "stopped by Gading")).toBe("✗ Mission msn_012345 stopped by Gading.");
   });
 });
 

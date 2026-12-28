@@ -49,6 +49,14 @@ describe("closing a mission as done outside its checks", () => {
     expect(notice).not.toContain("checks passed");
   });
 
+  test("closed by an agent, it is named as people know it, never by its id", async () => {
+    const h = await missionsHarness();
+    const mission = await h.start("ship it", { checks: ["test -s out.md"] });
+    h.missions.acceptOutside(mission.id, "merged by hand in #31", "agent nova");
+    expect(h.store.get(mission.id)!.reason).toBe("accepted by Nova, done outside its checks: merged by hand in #31");
+    expect(h.told.at(-1)!.text).toStartWith(`✓ ship it (${mission.id.slice(0, 10)}) done (accepted by Nova, done outside its checks).`);
+  });
+
   test("keeps the report the agent wrote: the note is why it was closed, not a replacement for what was done", async () => {
     const h = await missionsHarness();
     const mission = await h.start("ship it", { checks: ["git fetch && git merge-base --is-ancestor a b"] });

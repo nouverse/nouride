@@ -604,7 +604,7 @@ describe("a person", () => {
     expect(h.stopped).toEqual([mission.id]);
     expect(h.killed).toEqual(["job_9"]);
     expect(h.store.get(mission.id)!.status).toBe("stopped");
-    expect(h.told.at(-1)!.text).toContain("stopped: stopped by Gading");
+    expect(h.told.at(-1)!.text).toContain("stopped by Gading.");
   });
 
   test("finds one by the prefix it was shown, and only when one has it", async () => {

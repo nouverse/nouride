@@ -241,14 +241,21 @@ export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "
   return [`✓ ${called(mission)} done${how ? ` (${how})` : ""}.`, note, mission.summary?.trim() ?? "", branch ? `Branch: ${branch}` : "", leftLine(mission, left.files, left.goes), `Something still missing? /mission continue ${shortId(mission.id)} <what is missing>`].filter(Boolean).join(GAP);
 }
 
+/** Who stopped it (" by Sam"), of the reason that says so and nothing else (`person.ts` `stopMission`). */
+export function stoppedBy(mission: Pick<Mission, "status">, why: string): string | undefined {
+  return mission.status === "stopped" ? /^stopped( by .+)$/.exec(why.trim())?.[1] : undefined;
+}
+
 /**
- * *Ended*, failed or stopped: why, in place of a result. A report it has follows as `report.md`. `left`: the files of
- * its folder nobody committed, with the day the folder goes. A stop cuts its turn in the middle of whatever it was
- * doing: Nix's mission was stopped with seven files staged and the notice said "stopped by agent nix" and nothing of
- * them. Said, the person knows the work is there, what it is, and until when.
+ * *Ended*, failed, stopped or, where nothing of it had run, dropped: by whom, or why, in place of a result. A report it
+ * has follows as `report.md`. `left`: the files of its folder nobody committed, with the day the folder goes. A stop
+ * cuts its turn in the middle of whatever it was doing: Nix's mission was stopped with seven files staged and the notice
+ * said "stopped by agent nix" and nothing of them. Said, the person knows the work is there, what it is, and until when.
  */
-export function endedNotice(mission: Pick<Mission, "id" | "title" | "status" | "workdir" | "branch">, why: string, left: Left = { files: [], goes: "" }): string {
-  const first = `✗ ${called(mission)} ${mission.status === "stopped" ? "stopped" : "ended"}: ${clip(why.trim(), 600)}`;
+export function endedNotice(mission: Pick<Mission, "id" | "title" | "status" | "startedAt" | "workdir" | "branch">, why: string, left: Left = { files: [], goes: "" }): string {
+  const by = stoppedBy(mission, why);
+  const verb = mission.status !== "stopped" ? "ended" : mission.startedAt === null ? "dropped" : "stopped";
+  const first = `✗ ${called(mission)} ${verb}${by ? `${by}.` : `: ${clip(why.trim(), 600)}`}`;
   return [first, leftLine(mission, left.files, left.goes)].filter(Boolean).join(GAP);
 }
 

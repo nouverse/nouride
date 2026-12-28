@@ -14,7 +14,7 @@ import { clip, cutAtWord } from "@nouride/shared";
 import { escapeMarkdown } from "@nouride/gateways";
 import type { MissionCard, MissionWaitKind, MissionWorksOn } from "@nouride/wire";
 import { retryRhythm } from "./decide.ts";
-import { called, GAP, howDone, leftLine, QUESTION_CHARS, type Left } from "./notices.ts";
+import { called, GAP, howDone, leftLine, QUESTION_CHARS, stoppedBy, type Left } from "./notices.ts";
 import { shortId } from "./page.ts";
 import type { Answered, Mission } from "./types.ts";
 import { worksOnLine } from "./works-on.ts";
@@ -185,7 +185,7 @@ export function doneCard(mission: Pick<Mission, "id" | "title" | "summary" | "re
 
 /** *Ended*, failed or stopped: why, or by whom. A draft was dropped: nothing of it ran to be stopped. */
 export function endedCard(mission: Pick<Mission, "id" | "title" | "status" | "startedAt" | "workdir" | "branch">, why: string, left: Left): Card {
-  const by = mission.status === "stopped" ? /^stopped( by .+)$/.exec(why.trim())?.[1] : undefined;
+  const by = stoppedBy(mission, why);
   const verb = mission.status === "failed" ? "Failed" : mission.startedAt === null ? "Dropped" : "Stopped";
   return { mark: mission.status === "failed" ? "failed" : "stopped", sign: "✗", title: titled(mission), state: `${verb}${by ?? ""}`, ...paragraphs(by === undefined ? sentence(clip(why.trim(), WHY_CHARS)) : "", leftLine(mission, left.files, left.goes)) };
 }

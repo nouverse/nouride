@@ -272,7 +272,7 @@ describe("where the chat draws no buttons", () => {
     const answer = await reply(it, { action: "stop", id: mission.id });
     expect(answer.content).toBe(`Draft ${mission.id.slice(0, 10)} dropped, its brief with it. Its notice says so.`);
     expect(it.h.store.get(mission.id)!.status).toBe("stopped");
-    expect(shown(it.chat).map((one) => one.text)).toEqual([`${DRAFT}${BY_REPLY}`, "✗ **The shop page**\nDropped by agent nova"]);
+    expect(shown(it.chat).map((one) => one.text)).toEqual([`${DRAFT}${BY_REPLY}`, "✗ **The shop page**\nDropped by Nova"]);
   });
 });
 
@@ -286,7 +286,7 @@ describe("a draft's one notice", () => {
     const other = await draft(dropped);
     await dropped.h.settle();
     await reply(dropped, { action: "stop", id: other.id });
-    expect(shown(dropped.chat)).toEqual([{ text: "✗ **The shop page**\nDropped by agent nova", buttons: [], links: ["Open page"] }]);
+    expect(shown(dropped.chat)).toEqual([{ text: "✗ **The shop page**\nDropped by Nova", buttons: [], links: ["Open page"] }]);
   });
 
   test("a start that is refused leaves its buttons", async () => {
