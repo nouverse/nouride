@@ -23,3 +23,13 @@ test("its person is named as they are, to the night's model and to an agent that
   expect(model.asked[0]!.user).toMatch(/\d\d:\d\d · Gading.*\nPaint the shed green\./);
   expect(await memory({ query: "shed" })).toMatch(/\d\d:\d\d · Gading.*: Paint the shed green\./);
 });
+
+test("two people's apps of one name keep their own of a session they both call the same", async () => {
+  await saves("gading", "today", "Gading's plan for the garden.");
+  expect(await saves("sam", "today", "Sam's plan for the kitchen.")).toMatchObject({ replaced: 0 });
+  expect(await saves("gading", "today", "Gading's second plan for the garden.")).toMatchObject({ replaced: 1 });
+  const kept = raw().map((episode) => [episode.participants, episode.preview]);
+  expect(kept).toHaveLength(2);
+  expect(kept).toContainEqual([["gading"], "Gading's second plan for the garden."]);
+  expect(kept).toContainEqual([["sam"], "Sam's plan for the kitchen."]);
+});

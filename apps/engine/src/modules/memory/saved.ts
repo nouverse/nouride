@@ -65,6 +65,7 @@ export async function saveConversation(
 
   const session = request.session ? slugOf(request.session) : undefined;
   const chat = { gatewayId: SAVED_GATEWAY, chatId: session ? `${request.label}:${session}` : request.label };
+  const key = memoryChatKey(chat.gatewayId, chat.chatId);
   // One instant per turn, in order: the turns are the points of a conversation, not its timing.
   const now = deps.now();
   const entries: Entry[] = turns.map((turn, n) =>
@@ -76,11 +77,11 @@ export async function saveConversation(
   // Ids chosen and written in turn with every other writer of new episodes, so two saves at once — or a
   // save while a chat is cut — never pick the same one.
   return await creatingEpisodes(deps.vault, async () => {
-    const before = session ? deps.index.episodes({ scope: { chat: `mcp:${chat.chatId}` } }, 1_000).map((episode) => episode.id) : [];
+    // Its person's own: two people's apps may share a name, and call a session the same.
+    const before = session ? deps.index.episodes({ scope: { chat: key } }, 1_000).filter((episode) => episode.participants.includes(request.person)).map((episode) => episode.id) : [];
     await deleteEpisodes(deps, before);
 
     // Into the archive as every conversation's words are, then filed: what memory reads a conversation back from.
-    const key = memoryChatKey(chat.gatewayId, chat.chatId);
     const kept = entries.map((entry, n) => {
       const row = deps.messages.append({ chat: key, gateway: chat.gatewayId, kind: "dm", day: localTime(entry.at, deps.timeZone).day, at: entry.at, sender: entry.who, agent: entry.agent, text: entry.text, source: `saved:${key}:${now}:${n}` }, ftsDoc({ body: entry.text }));
       return row === null ? entry : { ...entry, row };
