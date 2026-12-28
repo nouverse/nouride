@@ -23,6 +23,7 @@ import type { TurnResult } from "@/modules/llm/executor/types.ts";
 import { closeTurn, type ClosedTurn, type InterruptCause } from "@/modules/turns/close.ts";
 import type { TurnJournal } from "@/modules/turns/journal.store.ts";
 import { startJobFor } from "@/modules/jobs/jobs.store.ts";
+import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
 import { goalLine } from "@/modules/tools/builtins/delegate-brief.ts";
 import { agentCommandsHaveOwnUsers, ensureDir } from "@nouride/runtime";
 import { backgroundInForce, type InForce } from "@/commons/machine.ts";
@@ -649,13 +650,7 @@ export class TurnContext extends ActiveTurns {
        * different name would make it mean "…except in DMs", which is not what an operator who turned
        * it off asked for.
        */
-      peerAgents: (agentId: string) =>
-        this.deps.config.agents.mentionsEnabled
-          ? this.deps.registry
-              .enabled()
-              .map((agent) => agent.config.id)
-              .filter((id) => id !== agentId)
-          : [],
+      peerAgents: peersFrom(this.deps.registry, () => this.deps.config.agents.mentionsEnabled).peers,
       ...(this.deps.childEnv ? { childEnv: this.deps.childEnv } : {}),
       // The credentials sent in chat — read per call.
       ...(this.deps.heldSecrets ? { heldSecrets: this.deps.heldSecrets } : {}),

@@ -45,7 +45,7 @@
  * arguments and its result's words are what models know and stored transcripts hold.
  */
 
-import { clip, createLogger, type LoadedAgent, type ModelTier, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
+import { clip, createLogger, isOpenAgent, type LoadedAgent, type ModelTier, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { isHandoffError, renderHandoff, type SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import { describePeers } from "@/modules/router/agent-mentions.ts";
 import { duration } from "@/modules/jobs/wake-text.ts";
@@ -139,6 +139,11 @@ export function peersFrom(
     peers: (callerId) => (mentionsEnabled() ? registry.enabled().map((agent) => agent.config.id).filter((id) => id !== callerId) : []),
     about: (ids) => describePeers(ids, (id) => registry.get(id)),
   };
+}
+
+/** Whether an agent's turns hold `ask_agent`: its own list names it, and there is another agent to reach. */
+export function holdsAskAgent(agent: LoadedAgent | undefined, peers: readonly string[]): boolean {
+  return agent !== undefined && !isOpenAgent(agent) && agent.config.tools.enabled.includes("ask_agent") && peers.length > 0;
 }
 
 /** Who can be asked, one per line with what each is for where it is known. */

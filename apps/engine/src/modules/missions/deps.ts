@@ -54,10 +54,11 @@ export interface MissionsDeps {
   /** `[missions]`, read when it matters — a change from the dashboard reaches the next decision — the slots resolved. */
   settings: () => MissionsInForce;
   /**
-   * The agents: whether one exists, whether it is asleep, its own folder, its name as people know it (`nameOf`), and
-   * (`missionOff`) its name where its own list leaves `mission` out, so it is given none (`start.ts`).
+   * The agents: whether one exists, whether it is asleep, its own folder, its name as people know it (`nameOf`),
+   * (`missionOff`) its name where its own list leaves `mission` out, so it is given none (`start.ts`), and (`asksOthers`)
+   * whether its turns hold `ask_agent`, which its page then speaks of.
    */
-  agents: { exists(agentId: string): boolean; asleep(agentId: string): boolean; privateDir(agentId: string): string; nameOf?(agentId: string): string; missionOff?(agentId: string): string | null };
+  agents: { exists(agentId: string): boolean; asleep(agentId: string): boolean; privateDir(agentId: string): string; nameOf?(agentId: string): string; missionOff?(agentId: string): string | null; asksOthers?(agentId: string): boolean };
   /** The conversations' work notes: a mission's checklist, and the chat task it was started from (`carry.ts`). */
   notes?: NotesPort;
   /**

@@ -22,10 +22,10 @@ import { Missions } from "@/modules/missions/missions.ts";
 import { jobMissionEnd, startJobRun } from "@/modules/missions/job-runs.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { SimilarAllowed } from "@/modules/missions/similar.ts";
-import { missionOffFor } from "@/modules/missions/start.ts";
 import { gateSide } from "@/modules/missions/gate-side.ts";
 import { OptionPresses } from "@/modules/missions/options.ts";
 import { ActionPresses } from "@/modules/missions/actions.ts";
+import { missionAgents } from "./mission-agents.ts";
 import { missionLeft } from "./mission-left.ts";
 import { heardOn } from "./heard-on.ts";
 import { missionTelling } from "./mission-telling.ts";
@@ -250,13 +250,7 @@ export function buildMissions(params: {
     // Read at each decision: unset, the slots on the box are the machine's, held to the agents that are on
     // (`missions/slots.ts`). Each agent's own `per_agent` is its pack's as loaded now, so a save from its page counts.
     settings: () => inForceFor(params.config().missions, atOnceBy(params.machine), params.registry),
-    agents: {
-      exists: (agentId) => params.registry.get(agentId)?.config.enabled === true,
-      asleep: (agentId) => params.registry.isPaused(agentId),
-      privateDir: (agentId) => privateWorkspace(params.config().daemon.workspaceDir, agentId),
-      nameOf: (agentId) => params.registry.get(agentId)?.config.displayName ?? agentId,
-      missionOff: (agentId) => missionOffFor(params.registry.get(agentId)),
-    },
+    agents: missionAgents(params),
     notes: params.notes,
     // With whether each serves until it is stopped: a mission does not wait for the end of one that never ends.
     jobs: { running: (agentId) => params.jobs.runningWithService(agentId), kill: (id, why) => params.jobs.kill(id, why) },

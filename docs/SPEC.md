@@ -2404,6 +2404,9 @@ finished mission ran eighteen hours, each at a whole core.
   (`replace_check`). It is a question of its own kind: a person agrees or refuses, by a button, on the mission's page
   or with `/mission answer`, and no agent passes the word on. Agreed on a result already handed back, the new check runs
   on that result at once. The record keeps both checks and whose word it was.
+- **Stuck, it asks an agent first** (`missions/page.ts`, 0.8.74). Where its turn holds `ask_agent`, its page tells it to
+  ask another agent that may know, and its person only when that does not settle it: a person may read a question hours
+  later. What is the person's to decide goes to them directly, and an agent's answer is never their yes.
 - **Opened again** (`missions/again.ts`). A person's Continue, with what to do now, opens a mission that ended, done,
   failed or stopped, while its folder is kept (§13.5): the same folder, branch and checklist, queued for a slot like one
   that starts, the hours since its end not counted. An agent opens none.

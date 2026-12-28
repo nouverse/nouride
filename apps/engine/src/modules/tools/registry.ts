@@ -36,7 +36,7 @@ import {
 import { createSessionTool } from "@/modules/tools/builtins/sessions.ts";
 import { createDelegateTool, type DelegateToolOptions } from "@/modules/tools/builtins/delegate.ts";
 import { createAgentSearchTool, type AgentSearchOptions } from "@/modules/tools/builtins/agent-search.ts";
-import { createAskAgentTool, type AskAgentToolOptions } from "@/modules/tools/builtins/ask-agent.ts";
+import { createAskAgentTool, holdsAskAgent, type AskAgentToolOptions } from "@/modules/tools/builtins/ask-agent.ts";
 import { waitingForm, wrapBoth } from "@/modules/tools/builtins/wait-then-move.ts";
 import { createReadTool, editTool, writeTool } from "@/modules/tools/builtins/files.ts";
 import { readImagesFrom } from "@/modules/tools/builtins/read-image.ts";
@@ -549,7 +549,7 @@ export function resolveToolset(
   const backgroundHelpers = deps?.backgroundHelpers?.(agent.config.id) ?? 0;
   // An ask that runs long moves to the background (0.7.19) only where this turn may hold background work: elsewhere it
   // waits to the end, with no `background` in its schema (`waitingForm`).
-  if (peers.length > 0 && askAgent) resolved.set("ask_agent", backgroundHelpers > 0 ? askAgent : waitingForm(askAgent));
+  if (askAgent && holdsAskAgent(agent, peers)) resolved.set("ask_agent", backgroundHelpers > 0 ? askAgent : waitingForm(askAgent));
   else resolved.delete("ask_agent");
   // `agent_search` the same way: with nobody else to reach there is nobody to find.
   if (peers.length === 0) resolved.delete("agent_search");

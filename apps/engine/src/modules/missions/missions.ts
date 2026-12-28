@@ -367,7 +367,7 @@ export class Missions implements TurnShaper {
     const parked = this.deps.parked(mission);
     // Its children report to its chat, so they are among that chat's missions.
     const handedOut = this.deps.store.forChat(mission.gatewayId, mission.chatId).filter((one) => one.parentId === mission.id);
-    const text = missionPage({ mission, why: envelope.text.trim() || "continue.", plan, parked, handedOut, now: this.now(), limits: this.counts.shown(mission), freeToDelete: this.deps.freeToDelete?.(mission.agentId) === true, onCli: this.deps.runsOnCli?.(mission.agentId) === true, again: again === true, personSaid: this.deps.personSaid?.(mission) ?? null, brief: this.deps.briefOf?.(mission) ?? null });
+    const text = missionPage({ mission, why: envelope.text.trim() || "continue.", plan, parked, handedOut, now: this.now(), limits: this.counts.shown(mission), freeToDelete: this.deps.freeToDelete?.(mission.agentId) === true, asksOthers: this.deps.agents.asksOthers?.(mission.agentId) === true, onCli: this.deps.runsOnCli?.(mission.agentId) === true, again: again === true, personSaid: this.deps.personSaid?.(mission) ?? null, brief: this.deps.briefOf?.(mission) ?? null });
     // What a person told it that no turn read is on this page, in full, and so is the answer this turn starts from. Their
     // pictures go with the turn as pictures, read before they are marked read.
     const pictures = notePictures(this.deps, mission);
