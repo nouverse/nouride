@@ -9,6 +9,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { atLeast, identify, readCookie, SESSION_COOKIE, type Principal } from "@/modules/users/auth.ts";
 import { PRO_IS_OFF } from "@/modules/users/pro-off.ts";
+import { bodyOf } from "@/modules/web/body.ts";
 import { SIGN_IN_FIRST } from "@/modules/web/nouride-page.ts";
 import { crossSiteWrite } from "@/modules/web/same-origin.ts";
 import type { ControlDeps } from "./types.ts";
@@ -38,6 +39,12 @@ const PUBLIC_PATHS = new Set([
    */
   "/auth/device",
 ]);
+
+/**
+ * As much as is read of what comes to one of those, in bytes: a name with its password, or a device's token. Anybody may
+ * send it, and the daemon does nothing else while it reads a long one.
+ */
+const LONGEST_UNSIGNED = 16 * 1024;
 
 /**
  * What an account changes of itself alone, one that only looks included: its password and its name, that it is signed
@@ -73,7 +80,12 @@ export function controlGuard(deps: ControlDeps): MiddlewareHandler<{ Variables: 
       return c.json({ error: "forbidden", note: crossSite, plain: "Nouride turned this down: it came from another website. Open the dashboard at its own address, and try again." }, 403);
     }
 
-    if (PUBLIC_PATHS.has(pathOf(c))) return await next();
+    if (PUBLIC_PATHS.has(pathOf(c))) {
+      const body = await bodyOf(c.req.raw, LONGEST_UNSIGNED);
+      if (body === null) return c.json({ error: "the request is too long", plain: "That is too long to sign in with." }, 413);
+      if (body) c.req.raw = new Request(c.req.raw, { body });
+      return await next();
+    }
 
     const principal = identify({
       tokenHeader: c.req.header("x-nouride-token"),

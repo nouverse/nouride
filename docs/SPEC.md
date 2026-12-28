@@ -2681,7 +2681,7 @@ production deployment for reasons that have nothing to do with how the bridge is
 4. **Input Sanitization:** User input never directly interpolated into shell commands.
 5. **Prompt Injection Defense:** System prompt boundaries. User content clearly delimited.
 6. **WhatsApp Credential Encryption:** Baileys session stored AES-256-GCM encrypted at rest.
-7. **Dashboard Auth:** Argon2id password hashing. Rate-limited login. `SameSite=Lax` session cookies — and, since 0.7.10 (S9), a write to `/api/control` or `/llm-gateway` that the browser marks as another page's (`Sec-Fetch-Site` other than `same-origin` or `none`, or an `Origin` that is not the host addressed) is refused, a sibling subdomain included. A request with neither header is not a browser's, and goes on. The hosted gateway's own port signs nobody in once its dashboard is shown inside this one: keys only there.
+7. **Dashboard Auth:** Argon2id password hashing. Rate-limited login, and of what somebody sends there who is not signed in no more than 16 KB is read. `SameSite=Lax` session cookies — and, since 0.7.10 (S9), a write to `/api/control` or `/llm-gateway` that the browser marks as another page's (`Sec-Fetch-Site` other than `same-origin` or `none`, or an `Origin` that is not the host addressed) is refused, a sibling subdomain included. A request with neither header is not a browser's, and goes on. The hosted gateway's own port signs nobody in once its dashboard is shown inside this one: keys only there.
 
 ### 17.2 Important (Before Commercial Release)
 
