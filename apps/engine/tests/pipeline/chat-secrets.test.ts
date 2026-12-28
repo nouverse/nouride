@@ -222,6 +222,12 @@ describe("ChatSecrets", () => {
       secrets.take(message);
       expect(message.text).toMatch(/^(?:acme|other)-token-plan: ?\$TMP_SECRET_[0-9A-F]{12}$/);
     }
+    // A key known by how its maker begins it is one, however much like words the rest of it is.
+    for (const [maker, more] of [["glpat-", 20], ["AIza", 35], ["GOCSPX-", 28], ["hf_", 34]] as const) {
+      const message = from(`acme-token-plan:${maker}${"abcdefghijklmnopqrstuvwxyz".repeat(2).slice(0, more)}`);
+      secrets.take(message);
+      expect(message.text).toMatch(/^acme-token-plan:\$TMP_SECRET_[0-9A-F]{12}$/);
+    }
   });
 
   test("`/secret set` keeps what follows the name whatever it looks like — says nothing of it, and is not put back", () => {

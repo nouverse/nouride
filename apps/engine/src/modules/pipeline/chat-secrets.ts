@@ -13,7 +13,7 @@
  */
 
 import type { AgentRegistry } from "@nouride/persona";
-import { envNamesFor, findSecrets, holdsKey, type TransientSecrets } from "@nouride/secrets";
+import { envNamesFor, findSecrets, holdsKey, type SecretMatch, type TransientSecrets } from "@nouride/secrets";
 import { createLogger, type Gateway, type MessageEnvelope, type TakenSecret } from "@nouride/shared";
 import type { SecretsHookPort } from "@/modules/hooks/types.ts";
 import { secretScope, type SecretKeeping } from "@/modules/tools/held-secrets.ts";
@@ -102,8 +102,13 @@ export class ChatSecrets {
     return taken.filter((secret) => !before.has(secret.handle.slice(1)));
   }
 
-  /** A model said with its provider, which may be called anything: the `glm-5.2` of `acme-token-plan:glm-5.2` is no secret. */
-  private isModel(text: string, { start, value }: { start: number; value: string }): boolean {
+  /**
+   * A model said with its provider, which may be called anything: the `glm-5.2` of `acme-token-plan:glm-5.2` is no secret.
+   * Only what was taken for one by the word before it: a key known by its own shape is a key behind any word. A plain
+   * password said so stays, since nothing tells it from a model's name.
+   */
+  private isModel(text: string, { start, value, pattern }: SecretMatch): boolean {
+    if (pattern.tier !== "context") return false;
     const before = /([\w.-]+):$/.exec(text.slice(Math.max(0, start - LONGEST_PROVIDER), start))?.[1];
     return before !== undefined && this.isProvider(before) && !holdsKey(value, { hex: true });
   }
