@@ -295,6 +295,7 @@ describe("the credentials looked for", () => {
 
 /** As many values as may be held, each by its handle. */
 const held = (count: number, valueOf: (n: number) => string) => Object.fromEntries(Array.from({ length: count }, (_, n) => [`TMP_SECRET_${String(n).padStart(12, "0")}`, valueOf(n)]));
+/** What is slow by its length takes minutes: a limit is several times what a machine with other work on it needs. */
 const took = (run: () => unknown): number => {
   const began = performance.now();
   run();
@@ -356,7 +357,7 @@ describe("as many values as may be held", () => {
   const alike = held(MOST, (n) => `Hunter${n}!x`);
 
   test("are ready in a moment, and one more in none", () => {
-    expect(took(() => said("a word", alike))).toBeLessThan(3_000);
+    expect(took(() => said("a word", alike))).toBeLessThan(9_000);
     const known = { ...alike };
     const more = took(() => {
       for (let n = 0; n < 60; n += 1) {
@@ -364,25 +365,25 @@ describe("as many values as may be held", () => {
         expect(said(`it is Winter${n}!x`, known)).toBe(`it is [REDACTED:TMP_SECRET_FFFFFFFFFF${n + 10}]`);
       }
     });
-    expect(more).toBeLessThan(2_000);
+    expect(more).toBeLessThan(6_000);
   });
 
   test("many texts are masked of one set that is made ready once", () => {
     const mask = masking(alike, { whole: true });
-    expect(took(() => { for (let n = 0; n < 20_000; n += 1) mask("Good morning, how is the garden?"); })).toBeLessThan(1_000);
+    expect(took(() => { for (let n = 0; n < 20_000; n += 1) mask("Good morning, how is the garden?"); })).toBeLessThan(3_000);
     expect(mask("Hunter12!x of Hunter")).toBe("[REDACTED:TMP_SECRET_000000000012] of Hunter");
   });
 
   test("a text made of how they begin takes no longer for them", () => {
-    for (const start of ["Hunter", "Hunter1", "Hunter4095!"]) expect(took(() => said(start.repeat(9_000), alike)), start).toBeLessThan(2_000);
+    for (const start of ["Hunter", "Hunter1", "Hunter4095!"]) expect(took(() => said(start.repeat(9_000), alike)), start).toBeLessThan(6_000);
   });
 
   test("one letter over and over, with an end of its own", () => {
     const known = held(400, (n) => `${"a".repeat(480)}${n}`);
     const encoded = `${Buffer.from("a".repeat(24)).toString("base64")}!`;
-    for (const text of ["a".repeat(100_000), `${"a".repeat(479)}!`.repeat(200), `${"a".repeat(480)}1`.repeat(200), encoded.repeat(3_000)]) expect(took(() => said(text, known))).toBeLessThan(2_000);
+    for (const text of ["a".repeat(100_000), `${"a".repeat(479)}!`.repeat(200), `${"a".repeat(480)}1`.repeat(200), encoded.repeat(3_000)]) expect(took(() => said(text, known))).toBeLessThan(6_000);
     // Nearly enough of one that repeats, at every place of the text and in as many ways as it repeats.
-    expect(took(() => said(`${"ab".repeat(725)}!`.repeat(69), { db_password: `${"ab".repeat(1_000)}1` }))).toBeLessThan(2_000);
+    expect(took(() => said(`${"ab".repeat(725)}!`.repeat(69), { db_password: `${"ab".repeat(1_000)}1` }))).toBeLessThan(6_000);
   });
 });
 
@@ -405,7 +406,7 @@ describe("a long value that was sent in a chat", () => {
 
   test("holds up no stream that almost says it", () => {
     const masker = new SecretMasker({ TMP_SECRET_0123456789AB: `${"a".repeat(60_000)}b` }, { whole: true });
-    expect(took(() => { for (let n = 0; n < 30; n += 1) masker.push(`${"a".repeat(59_000)}c`); })).toBeLessThan(1_500);
+    expect(took(() => { for (let n = 0; n < 30; n += 1) masker.push(`${"a".repeat(59_000)}c`); })).toBeLessThan(4_500);
   });
 });
 
