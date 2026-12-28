@@ -20,7 +20,7 @@ import { type AnswerFile, fileId, filesOf, type FilesOut, handedOver, type KeptF
 import { appNameOf } from "./app-name.ts";
 import { type AppPerson, appPerson, NO_PERSON } from "./app-person.ts";
 import { type AppApproval, approvalAsked, WAITS_FOR_A_YES } from "./approval-asked.ts";
-import { LINE_ROWS, linesOf, PROGRAM_ROWS, type ProgramRow, rowsOf, type StepLine, whole } from "./conversation-steps.ts";
+import { LINE_ROWS, linesOf, maskedAnswers, type PieceMasker, PROGRAM_ROWS, type ProgramRow, rowsOf, type StepLine, whole, written } from "./conversation-steps.ts";
 import { FileLinks } from "./file-links.ts";
 import { type FilesIn, filesGiven } from "./given-files.ts";
 import type { Happened, News, Place } from "./news.ts";
@@ -65,6 +65,8 @@ export interface ConversationSources {
   files: FilesIn & FilesOut;
   /** The longest one call waits for an answer (`[mcp_server] max_wait_seconds`). */
   maxWaitSeconds: () => number;
+  /** Takes the credentials the daemon knows out of a text that comes in pieces (`commons/egress.ts`). */
+  masker: () => PieceMasker;
 }
 
 export type ConversationState = "working" | "waiting_for_approval" | "done" | "failed" | "stopped" | "interrupted";
@@ -369,7 +371,18 @@ export class AppConversations {
       return turn ? [whole(row, turn)] : [];
     });
     const turns = [...own.keys()];
-    return { steps: events ? rowsOf(mine) : linesOf(mine, newest?.id), turns, cursor: cut ? rows.at(-1)!.seq : latest, ...(cut ? { more: true as const } : {}) };
+    return { steps: events ? maskedAnswers(rowsOf(mine), (row) => this.answerBefore(row), this.from.masker) : linesOf(mine, newest?.id), turns, cursor: cut ? rows.at(-1)!.seq : latest, ...(cut ? { more: true as const } : {}) };
+  }
+
+  /** A turn's answer as the rows before this one left it. */
+  private answerBefore({ turnId, seq }: ProgramRow): string {
+    let answer = "";
+    for (let since = 0; ; ) {
+      const rows = this.from.events.list({ turnId: turnId!, kinds: ["reply"], since, limit: 1_000 }).filter((row) => row.seq < seq);
+      if (rows.length === 0) return answer;
+      for (const { from, text } of rows.map(written)) answer = answer.slice(0, from) + text;
+      since = rows.at(-1)!.seq;
+    }
   }
 
   /**

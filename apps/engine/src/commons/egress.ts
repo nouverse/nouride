@@ -13,7 +13,7 @@
  * value too short or too plain to be told from one: a stored `postgres` would take the word out of every request.
  */
 
-import { maskSecrets } from "@nouride/secrets";
+import { maskSecrets, SecretMasker } from "@nouride/secrets";
 import type { ChatParams, EmbedParams, Gateway, LLMProvider, MessageContent } from "@nouride/shared";
 
 export type Values = Record<string, string>;
@@ -40,6 +40,9 @@ export function maskAll<T>(value: T, values: Values): T {
   };
   return Object.keys(values).length === 0 ? value : (masked(value) as T);
 }
+
+/** The same for a text that goes out in pieces: an end that may be the beginning of a value waits for the piece that says so. */
+export const pieceMasker = (known: Values): Pick<SecretMasker, "push"> => new SecretMasker(egressValues(known), { whole: true });
 
 /** A model's request with every value masked: its system prompt, its messages, and the arguments of the calls in them. */
 export function maskRequest(params: ChatParams, values: Values): ChatParams {

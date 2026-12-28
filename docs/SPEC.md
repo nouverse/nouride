@@ -1423,7 +1423,7 @@ What the agent sends comes back in `files`, on the answer and on `conversation_r
 
 Of one connection's calls four run or wait at a time, and sixty a minute are taken.
 
-Every word an app is sent is masked of every credential the daemon knows; a file behind its link goes as `send` took it, which refuses one that holds a credential. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it. A file opened by its link is one too, `mcp_file`, with no word of which, and so is a stream an app opens, `mcp_stream`. A call an app makes by itself is also the agent's own row, `tool_exec`, with the app named in it.
+Every word an app is sent is masked of every credential the daemon knows, the rows of an answer as the one text they make; a file behind its link goes as `send` took it, which refuses one that holds a credential. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it. A file opened by its link is one too, `mcp_file`, with no word of which, and so is a stream an app opens, `mcp_stream`. A call an app makes by itself is also the agent's own row, `tool_exec`, with the app named in it.
 
 ## 8. Cron System
 

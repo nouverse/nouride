@@ -5,7 +5,7 @@
 
 import { type AgentRuntimeStatus, APP_GATEWAY_ID, type LoadedAgent, LOCAL_GATEWAY_ID, type Tool } from "@nouride/shared";
 import type { TransientSecrets } from "@nouride/secrets";
-import { egressValues, maskAll, type Values } from "@/commons/egress.ts";
+import { egressValues, maskAll, pieceMasker, type Values } from "@/commons/egress.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import type { AppGateway } from "@/modules/gateways/app.ts";
@@ -116,6 +116,7 @@ export function mcpSurface(deps: McpSurfaceDeps): McpSurface {
       door,
       files: appFiles(deps),
       maxWaitSeconds: () => config.mcpServer.maxWaitSeconds,
+      masker: () => pieceMasker(apps.knownSecrets()),
     }),
   });
 }

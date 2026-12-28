@@ -51,3 +51,31 @@ export function linesOf(rows: readonly EventRow[], newestTurn: string | undefine
 }
 
 export const rowsOf = (rows: readonly EventRow[]): ProgramRow[] => rows.map(({ seq, at, turnId, kind, data }) => ({ seq, at, turnId, kind, data }));
+
+/** The answer a row goes on with, where it is a row of one: where in it, and what is written there. */
+export const written = ({ data }: Pick<EventRow, "data">): { from: number; text: string } => data as { from: number; text: string };
+
+/** Takes the credentials out of a text that comes in pieces: an end that may begin one is kept for the next piece. */
+export type PieceMasker = { push(text: string): string };
+
+/**
+ * The rows of an answer, masked as the one text they make. Each holds what was written since the one before, so a
+ * credential may be cut in two between them: masked row by row it stands in neither, and is whole for whoever puts them
+ * together. Each says where it goes on in the masked text. `before`: the answer as the rows before that one left it.
+ */
+export function maskedAnswers(rows: readonly ProgramRow[], before: (row: ProgramRow) => string, masker: () => PieceMasker): ProgramRow[] {
+  let at: { turnId: string | null; raw: number; masked: number; mask: PieceMasker } | undefined;
+  return rows.map((row) => {
+    if (row.kind !== "reply") return row;
+    const { from, text } = written(row);
+    // The first of a page, one of another turn, an answer written anew: it goes on from what stands before it.
+    if (at?.turnId !== row.turnId || at.raw !== from) {
+      const mask = masker();
+      at = { turnId: row.turnId, raw: from, masked: mask.push(from > 0 ? before(row).slice(0, from) : "").length, mask };
+    }
+    const next = at.mask.push(text);
+    const masked = { ...row, data: { ...row.data, from: at.masked, text: next } };
+    at = { ...at, raw: from + text.length, masked: at.masked + next.length };
+    return masked;
+  });
+}

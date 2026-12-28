@@ -5,6 +5,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { APP_GATEWAY_ID, sessionIdFor } from "@nouride/shared";
+import { newAppChat } from "@/modules/gateways/app.ts";
 import { eventually } from "../helpers.ts";
 import { type Answer, type AppBench, appBench, heldModel, MIRA, MIRA_CHAT, turnsOf } from "./app-bench.ts";
 
@@ -435,6 +436,71 @@ describe("what is kept of it", () => {
     expect(asked.data.reply).toContain("It is ");
     expect(read.data.steps.length).toBeGreaterThan(2);
     expect(JSON.stringify([asked, read])).not.toContain(secret);
+  });
+
+  describe("wherever an answer's rows cut one in two", () => {
+    const secret = "sk-live-4f8a11c09d77e2b6";
+    /** An answer under way in a conversation of an app's, and what a program holds that reads it. */
+    const underWay = async () => {
+      const b = await start({ knownSecrets: { API_KEY: secret } });
+      const zed = b.connect();
+      const at = { agentId: "nova", gatewayId: APP_GATEWAY_ID, chatId: newAppChat(zed.id) };
+      b.bench.sessions.keepOpened(at, MIRA);
+      const begin = () => b.bench.turns.begin({ sessionId: sessionIdFor(at), ...at, senderId: MIRA, prompt: "Which key?" });
+      type Read = { cursor: number; has: string };
+      /** With what it had: each row says where it goes on, and none on the way there has a part of the credential. */
+      const readOn = async ({ cursor: since, has }: Read): Promise<Read> => {
+        const { data } = await b.call(zed.value, "conversation_read", { conversation: at.chatId, since, events: true });
+        for (const { from, text } of data.steps.filter(({ kind }) => kind === "reply").map((row) => row.data as { from: number; text: string })) {
+          has = has.slice(0, from) + text;
+          expect(has.replaceAll("[REDACTED:API_KEY]", "")).not.toMatch(/sk-live-4|4f8a/);
+        }
+        return data.more ? await readOn({ cursor: data.cursor, has }) : { cursor: data.cursor, has };
+      };
+      return { b, zed, at, turns: b.bench.turns, begin, readOn, start: { cursor: b.bench.events.latest(), has: "" } };
+    };
+
+    test("put together they are the answer without it, read a few at a time or all at once", async () => {
+      const { turns, begin, readOn, start: from } = await underWay();
+      const [turn, answer] = [begin(), `It is ${secret}, and ${secret} again.`];
+      const seen = [from];
+      // Each letter a row, as slow as an answer is ever written.
+      for (let n = 1; n <= answer.length; n += 1) {
+        turns.setReply(turn, answer.slice(0, n));
+        if (n % 7 === 0 || n === answer.length) seen.push(await readOn(seen.at(-1)!));
+      }
+      const masked = "It is [REDACTED:API_KEY], and [REDACTED:API_KEY] again.";
+      expect([seen.at(-1)!.has, (await readOn(from)).has]).toEqual([masked, masked]);
+      // Written anew, as an answer that was taken back is: wherever a program had got to, it has the new one.
+      turns.setReply(turn, `No: ${secret}!`);
+      expect(new Set(await Promise.all(seen.map(async (one) => (await readOn(one)).has)))).toEqual(new Set(["No: [REDACTED:API_KEY]!"]));
+    });
+
+    test("each answer a text of its own, also where two are written at once", async () => {
+      const { b, zed, at, turns, begin } = await underWay();
+      const [one, other] = [begin(), begin()];
+      turns.setReply(one, "It is sk-live-");
+      turns.setReply(other, "Another answer");
+      turns.setReply(one, `It is ${secret}.`);
+      const { data } = await b.call(zed.value, "conversation_read", { conversation: at.chatId, since: 0, events: true });
+      const rows = data.steps.filter(({ kind }) => kind === "reply") as unknown as { turnId: string; data: { from: number; text: string } }[];
+      expect(rows.map(({ turnId, data }) => [turnId, data])).toEqual([
+        [one, { from: 0, text: "It is " }],
+        [other, { from: 0, text: "Another answer" }],
+        [one, { from: 6, text: "[REDACTED:API_KEY]." }],
+      ]);
+    });
+
+    test("and however many rows came before", async () => {
+      const { turns, begin, readOn, start: from } = await underWay();
+      const [turn, long] = [begin(), "It is a long story. ".repeat(56)];
+      const answer = `${long}sk-live-`;
+      for (let n = 1; n <= answer.length; n += 1) turns.setReply(turn, answer.slice(0, n));
+      const had = await readOn(from);
+      expect(had.has).toBe(long);
+      turns.setReply(turn, `${long}${secret}. sk-live- is how they all begin.`);
+      expect((await readOn(had)).has).toBe(`${long}[REDACTED:API_KEY]. sk-live- is how they all begin.`);
+    });
   });
 });
 
