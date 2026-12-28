@@ -19,6 +19,7 @@ import {
   type ApprovalPreview,
   type ApprovalRequest,
   type AskedForApp,
+  asksInWords,
   clip,
   COMMAND_READ_WHOLE,
   commandAsked,
@@ -336,14 +337,31 @@ const MAX_ARGUMENT_CHARS = 300;
 /** The previews a question in a chat shows instead of the arguments: a change to a file. */
 const FILE_PREVIEWS: ReadonlySet<ApprovalPreview["kind"]> = new Set(["edit", "new_file", "overwrite"]);
 
-/** A question that says all of it itself (`saysItself`), and where it was asked when that is not here and now. */
-function itselfLines(notice: ApprovalNoticeLike): string[] {
+/** What a call would run or change, as the lines under who asks. */
+function callLines(request: ApprovalNoticeLike["request"]): string[] {
+  // A file's change by its summary — a write's size, an edit's or a persona's diff — and anything else by its
+  // parameters: a command as a terminal shows it, with the folder it runs in, which its summary leaves out. A `write`
+  // used to put the whole file in the bubble, which on a phone is a wall of text nobody reads before answering.
+  const preview = request.preview && FILE_PREVIEWS.has(request.preview.kind) ? request.preview : null;
+  if (preview) {
+    const diff = preview.kind === "edit" && preview.hunk.length > 0 ? ["```diff", ...preview.hunk.map((line) => `${line.sign} ${inBlock(line.text)}`), ...(preview.clipped ? ["… clipped"] : []), "```"] : [];
+    return ["", previewHeadline(preview), ...diff];
+  }
+  const asked = request.preview?.kind === "files" ? fileLines(request.preview) : describeParams(request);
+  return asked ? ["", "```", inBlock(asked), "```"] : [];
+}
+
+/**
+ * A question in words of its own (`asksInWords`), and where it was asked when that is not here and now. A folder's has
+ * the call that needs it under it: with the call first, a yes read as one for that file, and the folder was given.
+ */
+function wordLines(notice: ApprovalNoticeLike): string[] {
   const lines = [`⏸ ${escapeMarkdown(notice.reason)}`];
   if (notice.mission) lines.push(`Asked from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)}).`);
   if (notice.app) lines.push(`Asked ${notice.app.itself ? "by" : "for"} ${escapeMarkdown(notice.app.name)}, a connected app.`);
   if (notice.elsewhere) lines.push("It was asked in another chat, where only an admin can answer it; you are one.");
   else if (notice.kept) lines.push("It was asked before the daemon restarted, and is still open.");
-  return lines;
+  return saysItself(notice.request) ? lines : [...lines, ...callLines(notice.request)];
 }
 
 /** Any other: which tool of whose waits, what it would run or change, and why it is asked. */
@@ -360,21 +378,8 @@ function toolLines(notice: ApprovalNoticeLike, nameOf: NameOf): string[] {
       : notice.kept
         ? `⏸ ${who} is still waiting on you before running **${request.tool}**${from}. It was asked before the daemon restarted, and is still open.`
         : `⏸ ${who} is waiting on you before running **${request.tool}**${from}.`,
+    ...callLines(request),
   ];
-
-  // A file's change by its summary — a write's size, an edit's or a persona's diff — and anything else by its
-  // parameters: a command as a terminal shows it, with the folder it runs in, which its summary leaves out. A `write`
-  // used to put the whole file in the bubble, which on a phone is a wall of text nobody reads before answering.
-  const preview = request.preview && FILE_PREVIEWS.has(request.preview.kind) ? request.preview : null;
-  if (preview) {
-    lines.push("", previewHeadline(preview));
-    if (preview.kind === "edit" && preview.hunk.length > 0) {
-      lines.push("```diff", ...preview.hunk.map((line) => `${line.sign} ${inBlock(line.text)}`), ...(preview.clipped ? ["… clipped"] : []), "```");
-    }
-  } else {
-    const asked = request.preview?.kind === "files" ? fileLines(request.preview) : describeParams(request);
-    if (asked) lines.push("", "```", inBlock(asked), "```");
-  }
 
   // Free text from outside the daemon — a CLI writes its own title, which the reason carries — is escaped: an underscore
   // or a backtick in it was read as markup and turned the rest of the prompt into italics or code.
@@ -396,7 +401,8 @@ function toolLines(notice: ApprovalNoticeLike, nameOf: NameOf): string[] {
  */
 export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: boolean; nameOf?: NameOf | undefined } = {}): string {
   const { request } = notice;
-  const lines = saysItself(request) ? itselfLines(notice) : toolLines(notice, shown.nameOf ?? byItsId);
+  const inWords = asksInWords(request);
+  const lines = inWords ? wordLines(notice) : toolLines(notice, shown.nameOf ?? byItsId);
   if (notice.adminOnly && !notice.elsewhere) lines.push("Only an admin can answer this one.");
 
   // The bare form first, because it is the one a person can actually type on a phone.
@@ -411,6 +417,7 @@ export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: bo
     lines.push("", shown.buttons ? "Tap a button below, or answer it on the dashboard's Approvals." : "Answer it on the dashboard's Approvals, or in the chat it was asked in.", `id: \`${request.id}\``);
     return lines.join("\n");
   }
+  const noAlways = inWords ? "A yes here is for good, not for this one time." : "This one always asks: it cannot be granted permanently.";
   lines.push(
     "",
     shown.buttons
@@ -418,12 +425,12 @@ export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: bo
         ? notice.forJob
           ? "Tap a button below (**Always for this job** lets this job's runs send there without asking), or answer with `/approve` · `/approve always` · `/deny`"
           : "Tap a button below (**Always** stops asking for this exact command), or answer with `/approve` · `/approve always` · `/deny`"
-        : "Tap a button below, or answer with `/approve` · `/deny`\nThis one always asks: it cannot be granted permanently."
+        : `Tap a button below, or answer with \`/approve\` · \`/deny\`\n${noAlways}`
       : notice.grantable
         ? notice.forJob
           ? `\`/approve\` · \`/approve always\` to let this job's runs send there without asking · \`/deny\``
           : `\`/approve\` · \`/approve always\` to stop asking for this exact command · \`/deny\``
-        : `\`/approve\` · \`/deny\`\nThis one always asks: it cannot be granted permanently.`,
+        : `\`/approve\` · \`/deny\`\n${noAlways}`,
     `\`/approve all\` answers everything waiting`,
   );
   if (shown.buttons && notice.mission && notice.similar) {
@@ -460,7 +467,7 @@ export function approvalSettledLine(
   nameOf: NameOf = byItsId,
 ): string {
   const by = who ? ` by ${who}` : "";
-  if (saysItself(request) && request.reason) {
+  if (asksInWords(request) && request.reason) {
     const how = request.status === "approved" ? `✅ Approved${by}` : request.status === "denied" ? `🚫 Denied${by}` : request.resolvedBy === "timeout" ? "⌛ Nobody answered in time" : "⌛ No longer waiting";
     // What was asked, by its first sentence: the rest said what a yes would allow. A value in quotes is read past whole.
     return `${how}\n${escapeMarkdown(/^(?:"[^"]*"|[^"])*?[.!?](?=\s+\p{Lu}|$)/su.exec(request.reason)?.[0] ?? request.reason)}`;

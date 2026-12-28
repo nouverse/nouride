@@ -16,14 +16,14 @@ const params: ApprovalPreview = { kind: "params", json: "{}", clipped: false };
 const asked = (tool: string, hardlineClass: HardlineClass, preview: ApprovalRequest["preview"] = params): Asked => ({ tool, hardlineClass, preview });
 
 describe("a question in words of its own", () => {
-  test("a setting by its key and a copy of what is another's say all of it", () => {
-    for (const one of [asked("nouride", "setting"), asked("nouride", "admin-setting"), { tool: "nouride", hardlineClass: "setting" } as Asked, asked("agent_copy", "agent-copy")]) {
+  test("a setting by its key, a copy of what is another's and a folder asked for by name say all of it", () => {
+    for (const one of [asked("nouride", "setting"), asked("nouride", "admin-setting"), { tool: "nouride", hardlineClass: "setting" } as Asked, asked("agent_copy", "agent-copy"), asked("folder", "folder")]) {
       expect([saysItself(one), asksInWords(one)]).toEqual([true, true]);
     }
   });
 
   test("a folder is asked for in words, and the call it is asked for stands beside them", () => {
-    for (const one of [asked("read", "folder", files), asked("folder", "folder")]) expect([saysItself(one), asksInWords(one)]).toEqual([false, true]);
+    for (const one of [asked("read", "folder", files), asked("write", "folder")]) expect([saysItself(one), asksInWords(one)]).toEqual([false, true]);
   });
 
   test("a command is answered by reading it, whatever it is asked under", () => {

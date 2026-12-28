@@ -6,7 +6,7 @@
  */
 
 import { escapeMarkdown } from "@nouride/gateways";
-import { type ApprovalDecision, type ApprovalRequest } from "@nouride/shared";
+import { type ApprovalDecision, type ApprovalRequest, asksInWords } from "@nouride/shared";
 import { adminOnly, adminOnlyChanges, adminOnlyNotice, mayAnswer as answerable } from "@/modules/tools/approval-answerers.ts";
 import type { Answerer } from "@/modules/tools/approval.ts";
 import type { HookContext, HookResult } from "./types.ts";
@@ -286,8 +286,9 @@ export async function answerApproval(
 
   // The downgrade is reported rather than swallowed. Someone who typed `always` and got a
   // one-time approval has to know, or they will be surprised at the next prompt and conclude the
-  // feature is broken.
-  if (decision === "allow-always" && request.grantable === false) {
+  // feature is broken. What a question in words of its own gives stays, so there an `always` is no more than a yes.
+  const always = decision === "allow-always" && !asksInWords(request);
+  if (always && request.grantable === false) {
     return {
       handled: true,
       reply:
@@ -298,7 +299,7 @@ export async function answerApproval(
   return {
     handled: true,
     reply:
-      decision === "allow-always"
+      always
         ? `Approved \`${id}\`, and I will not ask again for that exact command. \`/grants\` to review.`
         : `Approved \`${id}\`.`,
   };

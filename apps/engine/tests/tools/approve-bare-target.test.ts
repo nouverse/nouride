@@ -80,6 +80,21 @@ describe("one request waiting", () => {
   });
 });
 
+describe("an `/approve always` that no standing yes can be given for", () => {
+  const typed = async (over: Partial<ApprovalRequest>) => {
+    const { hookCtx } = ctx([request({ grantable: false, ...over })]);
+    return (await answerApproval({ ...hookCtx, deps: { ...hookCtx.deps, isAdmin: () => true } }, "allow-always")).reply;
+  };
+
+  test("says that it was once, for a command that is asked about each time", async () => {
+    expect(await typed({ hardlineClass: "force-push" })).toStartWith("Approved `apr_1`, but only this once.");
+  });
+
+  test("is a yes like any other where what it gives stays: a folder, a copy, a setting", async () => {
+    for (const over of [{ tool: "write", hardlineClass: "folder" }, { tool: "agent_copy", hardlineClass: "agent-copy" }, { tool: "nouride", hardlineClass: "setting" }] as const) expect(await typed(over)).toBe("Approved `apr_1`.");
+  });
+});
+
 describe("two requests waiting, one on screen", () => {
   const two = () => [
     request({ id: "apr_1", agentId: "nouva", tool: "exec" }),

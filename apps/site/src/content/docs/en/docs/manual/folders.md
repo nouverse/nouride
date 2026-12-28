@@ -38,11 +38,12 @@ for the folder (the repository's root when the path is inside one), never one pe
 
 > Nouva asks to read and write /home/you/projects.
 
-**Allow** gives the folders the question names and nothing else, and the agent goes on with what it was doing. **Deny** is remembered for the conversation: it is
-not asked again there. The question comes wherever approvals reach you: the buttons in the chat, the dashboard's
-approvals, a mission's page. It is asked at every approval level, `trusted` too, and only an admin answers it,
-because an agent asking for a folder widens its own reach. An admin adding one from the card or the CLI is not asked
-again.
+**Allow** (**Approve** in a chat) gives the folders the question names and nothing else, and the agent goes on with
+what it was doing. It is for good: the folder is on the card from then on, and **Remove** takes it back. **Deny** is
+remembered for the conversation: it is not asked again there. The question comes wherever approvals reach you: the
+buttons in the chat, the dashboard's approvals, a mission's page. It is asked at every approval level, `trusted` too,
+and only an admin answers it, because an agent asking for a folder widens its own reach. An admin adding one from the
+card or the CLI is not asked again.
 
 ## What a folder given changes
 

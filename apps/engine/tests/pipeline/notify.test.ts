@@ -358,6 +358,49 @@ describe("a command that names another agent's private folder, asked under the c
   });
 });
 
+describe("a folder an agent asks for, by a call that was refused there", () => {
+  const reason = "Wren asks to read and write /srv/shelf.";
+  const request = { id: "apr_5", agentId: "wren", tool: "write", params: { path: "/srv/shelf/list.txt", content: "maple" }, preview: { kind: "new_file", path: "/srv/shelf/list.txt", lines: 1, bytes: 6 }, hardlineClass: "folder" } as const;
+  const asked = (more: Partial<Parameters<typeof approvalPrompt>[0]> = {}, buttons = false) => approvalPrompt({ request, grantable: false, adminOnly: true, reason, ...more }, { buttons, nameOf: () => "Wren" });
+
+  test("the folder is asked for first, and the file stands under it: a yes is for the folder, and for good", () => {
+    expect(asked({}, true)).toBe(
+      [
+        "⏸ Wren asks to read and write /srv/shelf.",
+        "",
+        "/srv/shelf/list.txt · new file · 1 line, 6B",
+        "Only an admin can answer this one.",
+        "",
+        "Tap a button below, or answer with `/approve` · `/deny`",
+        "A yes here is for good, not for this one time.",
+        "`/approve all` answers everything waiting",
+        "id: `apr_5`",
+      ].join("\n"),
+    );
+    expect(asked()).toContain("\n`/approve` · `/deny`\nA yes here is for good, not for this one time.\n");
+    const paths = ["/srv/shelf/list.txt"];
+    const files = { ...request, tool: "read", params: { paths }, preview: { kind: "files" as const, paths, clipped: false } };
+    expect(asked({ request: files })).toContain("/srv/shelf.\n\n```\n/srv/shelf/list.txt\n```\n");
+  });
+
+  test("whose work it is for stands between the two, and where it was asked", () => {
+    expect(asked({ app: { name: "Garden notes" } })).toContain("/srv/shelf.\nAsked for Garden notes, a connected app.\n\n/srv/shelf/list.txt · new file");
+    expect(asked({ elsewhere: true })).toContain("you are one.\n\n/srv/shelf/list.txt · new file");
+  });
+
+  test("asked for by name, its question is all of it", () => {
+    const byName = { ...request, tool: "folder", params: { path: "/srv/shelf", access: "write" }, preview: { kind: "params", json: '{"path":"/srv/shelf","access":"write"}', clipped: false } } as const;
+    expect(asked({ request: byName }).split("\n").slice(0, 3)).toEqual(["⏸ Wren asks to read and write /srv/shelf.", "Only an admin can answer this one.", ""]);
+    expect(asked({ request: byName })).not.toContain('"access"');
+  });
+
+  test("settled, it says the folder was given or was not, and not that a tool may run", () => {
+    const settled = (more: Partial<Parameters<typeof approvalSettledLine>[0]>) => approvalSettledLine({ ...request, reason, grantable: false, status: "approved", decision: "allow-once", ...more }, "Mira", false, () => "Wren");
+    expect(settled({})).toBe("✅ Approved by Mira\nWren asks to read and write /srv/shelf.");
+    expect(settled({ status: "denied", decision: "deny" })).toBe("🚫 Denied by Mira\nWren asks to read and write /srv/shelf.");
+  });
+});
+
 describe("a question that says all of it itself: a setting an agent asks to change", () => {
   const reason = 'nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder", now. What it sets: What stands under its name. It applies once Nouride is restarted.';
   const params = { args: ["config", "set", "look.title", "Builder", "--agent", "nix"] };
@@ -369,7 +412,7 @@ describe("a question that says all of it itself: a setting an agent asks to chan
       expect(text.split("\n")[0]).toBe('⏸ nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder", now. What it sets: What stands under its name. It applies once Nouride is restarted.');
       expect(text).not.toMatch(/"args"|config set|Why I am asking/);
       expect(text.includes("Only an admin can answer this one.")).toBe(hardlineClass === "admin-setting");
-      expect(text).toContain("`/approve` · `/deny`");
+      expect(text).toContain("`/approve` · `/deny`\nA yes here is for good, not for this one time.");
     }
   });
 

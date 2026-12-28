@@ -13,14 +13,18 @@ import type { ApprovalRequest } from "./types/tool.ts";
  * new one. Asked in those words alone: the tool's name and its arguments beside them tell a person nothing more. A
  * command that names another agent's private folder, or changes a setting past the `nouride` tool, is asked under the
  * same class, and is answered by reading the command; so is a command of that tool's that is no setting by its key (a
- * connector added, somebody let in), which comes with the command to show.
+ * connector added, somebody let in), which comes with the command to show. A folder asked for by name (`folder`) is one
+ * too: its arguments are the folder its question names.
  */
 export function saysItself({ tool, hardlineClass, preview }: Pick<ApprovalRequest, "tool" | "hardlineClass" | "preview">): boolean {
   const byItsKey = tool === "nouride" && preview?.kind !== "command";
-  return (tool === "agent_copy" && hardlineClass === "agent-copy") || (byItsKey && (hardlineClass === "setting" || hardlineClass === "admin-setting"));
+  return (tool === "agent_copy" && hardlineClass === "agent-copy") || (tool === "folder" && hardlineClass === "folder") || (byItsKey && (hardlineClass === "setting" || hardlineClass === "admin-setting"));
 }
 
-/** Whether its reason is the question: one of those, or a folder asked for, which the call shows one file of. */
+/**
+ * Whether its reason is the question: one of those, or a folder asked for, which the call shows one file of. What a yes
+ * to one gives stays: the folder is the agent's from then on, the copy is made, the setting is changed.
+ */
 export const asksInWords = (request: Pick<ApprovalRequest, "tool" | "hardlineClass" | "preview">): boolean =>
   saysItself(request) || (request.hardlineClass === "folder" && request.preview?.kind !== "command");
 

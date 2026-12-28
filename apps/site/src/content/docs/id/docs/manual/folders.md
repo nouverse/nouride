@@ -38,12 +38,12 @@ pertanyaan, untuk foldernya (root repository kalau path-nya ada di dalam salah s
 
 > Nouva asks to read and write /home/you/projects.
 
-**Allow** memberikan folder yang disebut pertanyaannya dan gak lebih, dan agent melanjutkan apa yang tadi
-dikerjakannya. **Deny** diingat selama percakapan:
-gak ditanyakan lagi di sana. Pertanyaannya datang ke mana pun approval menjangkau kamu: tombol di chat, approval di
-dashboard, halaman sebuah mission. Ia ditanyakan di setiap level approval, `trusted` juga, dan cuma admin yang
-menjawabnya, karena agent yang meminta folder sedang memperluas jangkauannya sendiri. Admin yang menambahkan satu
-dari card atau CLI gak ditanya lagi.
+**Allow** (**Approve** di chat) memberikan folder yang disebut pertanyaannya dan gak lebih, dan agent melanjutkan apa
+yang tadi dikerjakannya. Berlakunya seterusnya: folder itu ada di card sejak saat itu, dan **Remove** mengambilnya
+kembali. **Deny** diingat selama percakapan: gak ditanyakan lagi di sana. Pertanyaannya datang ke mana pun approval
+menjangkau kamu: tombol di chat, approval di dashboard, halaman sebuah mission. Ia ditanyakan di setiap level approval,
+`trusted` juga, dan cuma admin yang menjawabnya, karena agent yang meminta folder sedang memperluas jangkauannya
+sendiri. Admin yang menambahkan satu dari card atau CLI gak ditanya lagi.
 
 ## Apa yang berubah saat folder diberikan
 
