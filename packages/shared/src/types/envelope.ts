@@ -270,6 +270,11 @@ export interface MessageEnvelope {
    */
   page?: OpenPage;
   /**
+   * The folder its sender's editor had open as they wrote it, one the agent works in (`nouride acp`), so "this project"
+   * has something to point at. Said as the page is, on this message (`folderNote` there).
+   */
+  openFolder?: string;
+  /**
    * What its sender had open beside the chat as they wrote it: an artifact's page, a file of the conversation, or a
    * mission's page, so the agent knows what "this" is. The sender's browser's own claim: the engine looks the thing up
    * before a word of it is said, on this message, in the place of the conversation's active artifact (`openNote` in

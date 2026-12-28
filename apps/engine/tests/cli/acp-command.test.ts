@@ -120,7 +120,7 @@ async function house({ own = {}, ...options }: BenchOptions & { own?: Record<str
   const uploads = new UploadStore(join(dataDir, "uploads"), { onlyCopies: () => new Set() });
   const deps = { local, pipeline, registry, sessions, turns, events, uploads, audit, approvals: gate, reach, streams: new OpenStreams(), turnInspector: new TurnInspector(db), ctx: { config, logger: createLogger("house") } } as unknown as ControlDeps;
   for (const register of [registerApprovalRoutes, registerChatRoutes, registerConversationRoutes, registerEventRoutes, registerTurnRoutes]) register(control, deps);
-  control.get("/status", (c) => c.json({ orchestrator: "nouva", agents: [{ id: "nouva", displayName: "Nouva", workspaceRoots: [{ path: "/work/projects", exists: true }] }] }));
+  control.get("/status", (c) => c.json({ orchestrator: "nouva", agents: [{ id: "nouva", displayName: "Nouva", ownFolders: ["/box/shared", "/box/private/nouva"], workspaceRoots: [{ path: "/work/projects", exists: true }] }, { id: "nero", displayName: "Nero", ownFolders: ["/box/shared", "/box/private/nero"], workspaceRoots: [{ path: "/", exists: true }] }] }));
   const app = new Hono();
   app.get("/health", (c) => c.json({ install: "test" }));
   app.route("/api/control", control as never);
@@ -147,16 +147,32 @@ async function begun(h: House, { agent, daemon = h.daemon, ...options }: EditorO
 const turnsOf = (h: House, chatId: string) => h.bench.turns.forChat(LOCAL_GATEWAY_ID, chatId);
 
 describe("a session", () => {
+  test("has its agent told which folder is open, with each message and in none of the person's words", async () => {
+    const h = await house({ turns: [{ text: "Here." }, { text: "Still here." }] });
+    const { client, session, prompt } = await begun(h);
+    await prompt(session, "What is this project?");
+    await client.loadSession(session, "/box/shared/site");
+    await prompt(session, "And this one?");
+    const asked = h.bench.requests.map((request) => JSON.stringify(request.messages.at(-1)));
+    expect(asked[0]).toContain("(Written in an editor on this machine, with this folder open: /work/projects/app)");
+    expect(asked[1]).toContain("(Written in an editor on this machine, with this folder open: /box/shared/site)");
+    expect(turnsOf(h, session).map(({ prompt: words }) => words)).toEqual(["What is this project?", "And this one?"]);
+  });
+
   test("is in a folder the agent works in, or is refused, naming the fix", async () => {
     const h = await house();
     const { client, session } = await begun(h);
     expect(session).toStartWith("acp-");
-    expect((await client.newSession("/work/projects")).sessionId).not.toBe(session);
-    for (const folder of ["/work", "/work/projects-old", "/work/projects/../elsewhere"]) {
-      await expect(client.newSession(folder)).rejects.toThrow("is not a folder Nouva works in (its roots: /work/projects). Add it to [workspace] roots in its pack's config.toml");
+    const opened = [session];
+    for (const folder of ["/work/projects", "/box/shared/site", "/box/private/nouva"]) opened.push((await client.newSession(folder)).sessionId);
+    expect(new Set(opened).size).toBe(4);
+    for (const [folder, typed] of [["/work", "/work"], ["/work/projects-old", "/work/projects-old"], ["/box/private/nova", "/box/private/nova"], ["/work/projects/../my things", "'/work/my things'"]] as const) {
+      await expect(client.newSession(folder)).rejects.toThrow(`is not a folder Nouva works in. Open one of these: /box/shared, /box/private/nouva, /work/projects. Or let Nouva in there: nouride agent folder add nouva ${typed}`);
       await expect(client.loadSession(session, folder)).rejects.toThrow("is not a folder Nouva works in");
     }
     await expect(begun(h, { agent: "nobody" })).rejects.toThrow('no agent "nobody" on this daemon');
+    // One let in everywhere, by its pack.
+    expect((await begun(h, { agent: "nero" })).session).toStartWith("acp-");
   });
 
   test("opened again, by another start of the adapter, it is told whole and goes on", async () => {

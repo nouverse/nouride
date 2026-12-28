@@ -9,7 +9,7 @@ import { tierEffort, tierModel, type ExternalAgentConfig, type LoadedAgent, type
 import { isRetentionScope } from "@/modules/config/settings/memory.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { folderReach } from "@nouride/runtime";
-import { PINS_MAX } from "@nouride/persona";
+import { PINS_MAX, privateWorkspace, sharedWorkspace } from "@nouride/persona";
 import { groupAdvisories, readAdvisories } from "@/boot/advisories.ts";
 import type { AdvisoryLine, AgentExternal, AgentSummary, RetentionScope, StatusPayload } from "@nouride/wire";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -269,6 +269,8 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
         ...(agent.config.external ? { external: externalOf(deps, agent, agent.config.external) } : {}),
         // Its cat in Nouride Office (0.8.1): the parts its pack picks; the page fills the rest from its id.
         ...(agent.config.look ? { look: agent.config.look } : {}),
+        // Where it works in any case, so an editor opened there is let in (`nouride acp`).
+        ownFolders: [sharedWorkspace(deps.ctx.config.daemon.workspaceDir), privateWorkspace(deps.ctx.config.daemon.workspaceDir, agent.config.id)],
         // Resolved and checked, so `doctor` can report a root that does not exist. A missing root is
         // silent at every other layer: the agent starts, the tools work, and every path inside it is
         // simply refused — which reads as the agent being broken rather than the config being wrong.

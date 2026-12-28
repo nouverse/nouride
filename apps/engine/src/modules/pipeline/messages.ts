@@ -18,6 +18,7 @@ import {
   commandAsked,
   fileOf,
   type ImageRefPart,
+  joinLines,
   type MessageContent,
   type MessageEnvelope,
   messageText,
@@ -245,12 +246,13 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
 
   // An edit is of one message: the several a burst became are not an edit of it. And the page is where the person is
   // now, which is the newest message's: an earlier one's would name a page they have left. So is what the panel beside
-  // the chat has open: closed since, it is not said.
-  const { edit: _edit, page: _page, open: _open, ...rest } = base;
+  // the chat has open, closed since and not said, and the folder their editor has.
+  const { edit: _edit, page: _page, open: _open, openFolder: _openFolder, ...rest } = base;
   return {
     ...rest,
     ...(next.page ? { page: next.page } : {}),
     ...(next.open ? { open: next.open } : {}),
+    ...(next.openFolder ? { openFolder: next.openFolder } : {}),
     id: next.id,
     mergedIds: [...(base.mergedIds ?? []), base.id],
     timestamp: next.timestamp,
@@ -305,6 +307,14 @@ export function pageNote(page: OpenPage | undefined): string | null {
   const subject = page.subject ? part(page.subject, PAGE_NOTE_MAX.subject) : "";
   const named = [part(page.title, PAGE_NOTE_MAX.title), subject ? `"${subject}"` : ""].filter(Boolean);
   return `(Written from the dashboard, with this page open: ${[...named, `at ${path}`].join(", ")}.)`;
+}
+
+/**
+ * The folder open in the editor a message was written in (`MessageEnvelope.openFolder`), on the message as a page is.
+ * Whole, neither cut nor made inert: a path with a sign less is another folder's.
+ */
+export function folderNote(folder: string | undefined): string | null {
+  return folder ? `(Written in an editor on this machine, with this folder open: ${joinLines(folder)})` : null;
 }
 
 /**

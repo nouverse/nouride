@@ -5,12 +5,12 @@
  * A session is a conversation on the local connection, chat `acp-<uuid>`; a prompt is `POST /message`, which answers
  * once the agent is done. What the turn does is read off the chat's event stream meanwhile, and what the stream had not
  * brought by the answer is read after it. The editor's files and terminal are not borrowed: the agent works in its own
- * folders, and a session whose folder is none of them is refused, naming the fix.
+ * folders. It is told which of them the editor has open, and a session in any other is refused, naming the fix.
  */
 
 import { AcpError, INTERNAL_ERROR, INVALID_PARAMS, type PermissionOption, RESOURCE_NOT_FOUND, type SessionChannel } from "@nouride/acp";
 import type { ApprovalsResponse, Client, MessageResponse, StatusResponse, TurnInspection } from "@nouride/cli-kit";
-import { resolve } from "@nouride/runtime";
+import { resolve, typedLine } from "@nouride/runtime";
 import { LOCAL_GATEWAY_ID } from "@nouride/shared";
 import type { UploadedFile } from "@nouride/wire";
 import { readFrames } from "../commands/events.ts";
@@ -36,24 +36,24 @@ const PAGE = 500;
 const MOST_PICTURE = 3 * 1024 * 1024;
 
 export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string }): Door {
-  const sessions = new Map<string, Telling>();
+  const sessions = new Map<string, { telling: Telling; folder: string }>();
   const named = agent ? { agent } : {};
 
   /**
-   * A session's folder is one the agent works in: its roots are the truth, not the editor's. The agent named, or the
-   * orchestrator, which answers the local connection when none is.
+   * The folder a session is in, held to one the agent works in: its own list is the truth, not the editor's. The agent
+   * named, or the orchestrator, which answers the local connection when none is.
    */
-  async function refuseOutsideRoots(cwd: string): Promise<void> {
+  async function itsFolder(cwd: string): Promise<string> {
     const status = await daemon.softGet<StatusResponse>("/status");
     const id = agent ?? status.orchestrator;
     const found = status.agents.find((entry) => entry.id === id);
     if (!found) throw new AcpError(INVALID_PARAMS, agent ? `no agent "${agent}" on this daemon` : "this daemon has no orchestrator to answer the editor: run nouride acp --agent <id>");
     const folder = resolve(cwd);
-    const roots = found.workspaceRoots.map((root) => resolve(root.path));
-    if (roots.some((root) => folder === root || folder.startsWith(`${root}/`))) return;
+    const folders = [...found.ownFolders, ...found.workspaceRoots.map((root) => root.path)].map((path) => resolve(path));
+    if (folders.some((one) => `${folder}/`.startsWith(one === "/" ? one : `${one}/`))) return folder;
     throw new AcpError(
       INVALID_PARAMS,
-      `${folder} is not a folder ${found.displayName} works in${roots.length ? ` (its roots: ${roots.join(", ")})` : ""}. Add it to [workspace] roots in its pack's config.toml`,
+      `${folder} is not a folder ${found.displayName} works in. Open one of these: ${folders.join(", ")}. Or let ${found.displayName} in there: ${typedLine(["nouride", "agent", "folder", "add", found.id, folder])}`,
     );
   }
 
@@ -129,12 +129,11 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
 
   return {
     async open(session, cwd) {
-      await refuseOutsideRoots(cwd);
-      sessions.set(session, new Telling());
+      sessions.set(session, { telling: new Telling(), folder: await itsFolder(cwd) });
     },
 
     async again(session, cwd, channel) {
-      await refuseOutsideRoots(cwd);
+      const folder = await itsFolder(cwd);
       const told: Row[] = [];
       const files: SentFile[] = [];
       for await (const page of pages(session, 0)) {
@@ -145,13 +144,12 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
       }
       if (told.length === 0) throw new AcpError(RESOURCE_NOT_FOUND, `Session not found: ${session}`, { sessionId: session });
       const here = new Telling();
-      sessions.set(session, here);
+      sessions.set(session, { telling: here, folder });
       await here.history(told, channel, files);
     },
 
     async prompt({ session, blocks, channel, signal }: Prompt) {
-      const here = sessions.get(session) ?? new Telling();
-      sessions.set(session, here);
+      const { telling: here, folder } = sessions.get(session)!;
       const { text, files } = await messageOf(blocks, { linked: false });
       const attachments = await uploaded(files);
       const { latest } = await daemon.softGet<{ latest: number }>(`/events?${events(session, { limit: "1" })}`);
@@ -169,7 +167,7 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
       const stream = following(() => daemon.open(`/events/stream?${events(session, { since: String(here.seen ?? 0) })}`), take);
       let answer: MessageResponse;
       try {
-        answer = await daemon.softPost<MessageResponse>("/message", { text, chatId: session, ...named, ...(attachments.length > 0 ? { attachments } : {}) });
+        answer = await daemon.softPost<MessageResponse>("/message", { text, chatId: session, openFolder: folder, ...named, ...(attachments.length > 0 ? { attachments } : {}) });
       } finally {
         signal.removeEventListener("abort", stop);
         for (const end of over) end();

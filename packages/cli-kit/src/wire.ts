@@ -82,7 +82,9 @@ export interface StatusResponse {
     /** The same, for how long a reply may go without a step, in seconds. */
     maxTurnSeconds: number | null;
     skills: string[];
-    /** Its folders beside its own; `readOnly` for one it only reads. */
+    /** Where it works with nobody having let it in: the folder every agent shares, and the one that is its alone. */
+    ownFolders: string[];
+    /** Its folders beside those; `readOnly` for one it only reads. */
     workspaceRoots: { path: string; exists: boolean; readOnly?: boolean }[];
     /**
      * An external agent's coding CLI and profile (0.8.1), with the CLI's name, the model its pack sets (null: the CLI's

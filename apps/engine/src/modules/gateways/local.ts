@@ -64,6 +64,8 @@ export interface LocalTurnRequest {
   answers?: Answered;
   /** The dashboard page it was written from: see `MessageEnvelope.page`. */
   page?: OpenPage;
+  /** The folder open in the editor it was written in: see `MessageEnvelope.openFolder`. */
+  openFolder?: string;
   /** What the panel beside the chat had open as it was written: see `MessageEnvelope.open`. */
   open?: OpenInPane;
 }
@@ -237,6 +239,7 @@ export class LocalGateway implements Gateway {
         : {}),
       ...(request.answers ? replying(request.answers) : {}),
       ...(request.page ? { page: request.page } : {}),
+      ...(request.openFolder ? { openFolder: request.openFolder } : {}),
       ...(request.open ? { open: request.open } : {}),
       raw: { via: "dev endpoint" },
     };

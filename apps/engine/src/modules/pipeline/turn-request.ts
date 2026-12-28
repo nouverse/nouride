@@ -16,7 +16,7 @@ import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { isSystemEvent, peerSender } from "./deps.ts";
 import { editedQuestionNote, isEdit } from "./edit-rules.ts";
-import { arrivingQuestion, composeContent, composeQuestion, handleTools, outsideOf, pageNotes, secretsNote, threadOpenerNote, turnReminders } from "./messages.ts";
+import { arrivingQuestion, composeContent, composeQuestion, folderNote, handleTools, outsideOf, pageNotes, secretsNote, threadOpenerNote, turnReminders } from "./messages.ts";
 import { missionQuestions } from "./mission-questions.ts";
 import { openMission } from "./open-mission.ts";
 import { OWN_WORDS } from "./own-words-wake.ts";
@@ -260,6 +260,8 @@ export function turnRequest(
       // The dashboard page the person had open as they wrote, where the message says one, and the dashboard's pages
       // where this conversation does not hold them yet (`pageNotes`).
       ...pageNotes(envelope.page, turn.history),
+      // Or the folder their editor has open, where they wrote in one.
+      ...[folderNote(envelope.openFolder)].filter((note): note is string => note !== null),
       // What "this one" is: that mission (`open-mission.ts`), else what the panel beside the chat has open, else the
       // artifact this conversation points at, where it points at one still there (`active-artifact.ts`).
       ...(mission?.said ?? [shownNote(ctx.deps, { agentId: agent.config.id, sessionId: session.id }, envelope)].filter((note): note is string => note !== null)),

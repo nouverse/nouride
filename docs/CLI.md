@@ -678,7 +678,8 @@ Whoever runs the app is an admin here:
 { "agent_servers": { "Nouride": { "type": "custom", "command": "nouride", "args": ["acp", "--agent", "nouva"] } } }
 ```
 
-The agent works in its own folders, so a session opened in a folder that is none of its roots is refused, naming `[workspace] roots` in its pack.
+The agent works in its own folders and is told which one the app has open.
+A session in any other folder is refused, with the `nouride agent folder add` that lets the agent in there.
 Without `--agent`, the orchestrator answers.
 
 **A Nouride anywhere**, with the key of a connection made on its Connected apps page (`docs/SPEC.md` §7.7):

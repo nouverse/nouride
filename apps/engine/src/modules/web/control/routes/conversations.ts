@@ -249,6 +249,7 @@ export function registerConversationRoutes(control: ControlApp, deps: ControlDep
     const body = json as LocalTurnRequest;
     // The daemon's own sender is its events', which pass a pack's allowlist and every rate limit: not the token's to borrow.
     if (body.senderId === SYSTEM_SENDER) return c.json({ error: `${SYSTEM_SENDER} is the daemon's own sender. Name another` }, 400);
+    if (body.openFolder !== undefined && typeof body.openFolder !== "string") return c.json({ error: "`openFolder` is a path" }, 400);
     // Text or attachments: the same rule the platform adapters use. A `nouride chat` that can only
     // send text could not exercise the attachment path at all, which is how that path stayed broken.
     const attachments = parseAttachments(body.attachments);

@@ -1429,6 +1429,10 @@
           "install": ""
         },
         "skills": [],
+        "ownFolders": [
+          "/srv/nouride/data/workspace/shared",
+          "/srv/nouride/data/workspace/private/nouva"
+        ],
         "workspaceRoots": []
       }
     ],

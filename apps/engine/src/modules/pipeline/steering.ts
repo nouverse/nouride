@@ -23,7 +23,7 @@ import { formatDuration } from "@/modules/hooks/format.ts";
 import { AN_AGENTS_WORD } from "@/modules/missions/types.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { isEdit, steerEditHeader } from "./edit-rules.ts";
-import { inert, pageNote, secretsNote, type HandleTools } from "./messages.ts";
+import { folderNote, inert, pageNote, secretsNote, type HandleTools } from "./messages.ts";
 import { withQuotedContext } from "./quoted.ts";
 import type { ActiveTurn } from "./turn-context.ts";
 
@@ -262,10 +262,10 @@ export function steerMessage(
   const who = envelopes[0]?.senderName?.trim() || "The person";
   // With what its handles stand for in front, and the message it replies to, as a turn's own question has them
   // (`secretsNote`, `withQuotedContext`): "I mean you yourself", sent as a reply to the progress line, says nothing alone.
-  // And after it the dashboard page it was written from, as a turn's question carries it (`pageNote`): no turn of its
-  // own begins for it, so here is the one place it can be said.
+  // And after it the dashboard page it was written from, or the folder its editor had open, as a turn's question carries
+  // them (`pageNote`, `folderNote`): no turn of its own begins for it, so here is the one place they can be said.
   const words = (envelope: MessageEnvelope) =>
-    [secretsNote(envelope.secrets, options), withQuotedContext(envelope, unaddressed(envelope.text, ...names).trim()), pageNote(envelope.page)].filter(Boolean).join("\n\n");
+    [secretsNote(envelope.secrets, options), withQuotedContext(envelope, unaddressed(envelope.text, ...names).trim()), pageNote(envelope.page), folderNote(envelope.openFolder)].filter(Boolean).join("\n\n");
   const plain = envelopes.filter((envelope) => !isEdit(envelope) && !isTell(envelope));
   const told = envelopes.filter(isTell).map((envelope) => `[${toldHeader(envelope)}]\n${envelope.text.trim()}`);
   // What the agent already told them (`steer-reply.ts`) — a guess, written in a second or two before this step read the
