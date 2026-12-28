@@ -35,10 +35,10 @@ import type { McpToken, McpTokenPort } from "@/modules/mcp-server/tokens.store.t
 import { askedAt } from "../asked-at.ts";
 import { disposition, fileResponse } from "../control/file-response.ts";
 import type { OpenStreams } from "../control/streams.ts";
-import { Allowance, LONGEST_WORDS, weigh } from "./allowance.ts";
+import { Allowance, costOf, LONGEST_WORDS, wordsIn } from "./allowance.ts";
 import { type Client, Clients, newSession, underWay } from "./clients.ts";
 import { heardWhileItRuns, listening, listsNow, progressTokenOf } from "./listening.ts";
-import { answered, fail, longestRequest, type Message, ok, readRequest, type Reply, unspoken } from "./rpc.ts";
+import { answered, type Came, fail, longestRequest, type Message, ok, readRequest, type Reply, unspoken } from "./rpc.ts";
 import { challenge } from "./sign-in.ts";
 import { readsStreams } from "./stream.ts";
 
@@ -187,12 +187,14 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
     }
     /** The connection as it stands when it is asked, which may be long after this request came. */
     const stillHeld = () => (deps.config.mcpServer.enabled ? deps.tokens.opens(bearer, now()) : null);
-    const tooMuch = (count: number): Response | null => {
-      const seconds = allowance.spend(token.id, count);
+    const pays = allowance.begun(token.id);
+    const tooMuch = (owed: number): Response | null => {
+      const seconds = pays(owed);
       if (seconds === null) return null;
       if (noted.check({ token: token.id }).ok) log.warn("a connected app sends more than a minute takes", { token_id: token.id, label: token.label });
       return c.json(fail(null, -32000, `This app sent too much in a minute. Try again in ${seconds} ${plural(seconds, "second")}.`), 429, { "retry-after": String(seconds) });
     };
+    // Whatever comes of it, it is one.
     const over = tooMuch(1);
     if (over) return over;
     // A call may wait for an agent's answer longer than an idle connection is kept (`[mcp_server] max_wait_seconds`),
@@ -210,12 +212,15 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
       return listening(client, token, { clients, surface: deps.surface, gone: signal, stillHeld, untilStopped, everyMs: deps.everyMs?.stream });
     }
 
-    const asked = await readRequest(c, longestRequest(deps.config.attachments.maxSizeMb));
+    let came: Came = { bytes: 0, parts: 0 };
+    const asked = await readRequest(c, longestRequest(deps.config.attachments.maxSizeMb), (so) => {
+      came = so;
+      return tooMuch(costOf(came));
+    });
     if (asked instanceof Response) return asked;
-    const { words, counts } = weigh(asked);
+    const words = wordsIn(asked);
     if (words > LONGEST_WORDS) return c.json(fail(null, -32600, `Beside its files, a request holds ${LONGEST_WORDS} characters at most. Send this in parts.`), 413);
-    // The first of them was counted as it came.
-    const more = tooMuch(counts - 1);
+    const more = tooMuch(costOf(came, asked.messages.length, words));
     if (more) return more;
     keepOpen();
 

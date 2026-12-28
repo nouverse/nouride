@@ -8,6 +8,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { addLogSink } from "@nouride/shared";
+import { Allowance } from "@/modules/web/mcp/allowance.ts";
 import { longestRequest, readRequest } from "@/modules/web/mcp/rpc.ts";
 import { type AppBench, appBench } from "./app-bench.ts";
 import { listens } from "./app-listener.ts";
@@ -39,6 +40,21 @@ const filesTaken = (b: AppBench) =>
     .map((one) => statSync(join(one.parentPath, one.name)).size)
     .sort((a, z) => a - z);
 const asks = (more: object) => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "agent_ask", arguments: { agent: "nova", message: "Read it", wait: 0, ...more } } });
+
+/** One request of a connection's that has come so far and no further, until it ends or its sender goes away. */
+function begun(b: AppBench, value: string, headers: Record<string, string> = {}) {
+  const { readable, writable } = new TransformStream<Uint8Array>();
+  const writer = writable.getWriter();
+  // Let go of in the middle, it takes no more.
+  writer.closed.catch(() => {});
+  const answer = b.door.request("/mcp", { method: "POST", headers: { authorization: `Bearer ${value}`, ...headers }, body: readable, duplex: "half" } as RequestInit);
+  return {
+    answer,
+    sends: async (bytes: number) => void (await Promise.race([answer, writer.write(new Uint8Array(bytes).fill(0x20)).catch(() => {})])),
+    ends: async () => (await writer.close(), (await answer).status),
+    leaves: async () => (await writer.abort(new DOMException("The connection was closed.", "AbortError")), (await answer).status),
+  };
+}
 
 /** What `readRequest` makes of a body that comes in these pieces, for an install where one may be `longest` bytes. */
 async function reading(pieces: readonly string[], longest = 1024 * 1024): Promise<{ status: number; messages?: number; why?: string; read: number }> {
@@ -118,6 +134,27 @@ describe("one request", () => {
     expect(await why(await post(b, value, within(`{${Array.from({ length: 100_001 }, (_, i) => `"${i}":1`).join(",")}}`)))).toEqual([413, words]);
     // Near it, it is only a strange request.
     expect((await post(b, value, within(`[${Array(99_000).fill("1").join(",")}]`))).status).toBe(200);
+  });
+
+  test("goes sixty-four levels deep: one that goes deeper takes long to write out again, and is let go of unread", async () => {
+    const no = { status: 400, why: "In a request, at most 64 lists and objects stand in each other." };
+    // Two of them are the request itself and its `params`.
+    const within = (value: string) => JSON.stringify({ ...PING, params: { x: 0 } }).replace('"x":0', `"x":${value}`);
+    const lists = (deep: number) => "[".repeat(deep) + "]".repeat(deep);
+    const objects = (deep: number) => `${'{"a":'.repeat(deep)}1${"}".repeat(deep)}`;
+    for (const nested of [lists, objects, (deep: number) => `[${objects(deep - 1)}]`]) {
+      expect(await reading([within(nested(62))])).toMatchObject({ status: 200, messages: 1 });
+      expect(await reading([within(nested(63))])).toMatchObject(no);
+    }
+    const cut = within(lists(63));
+    expect(await reading([cut.slice(0, 80), cut.slice(80)])).toMatchObject(no);
+    // Side by side is not in each other, and what stands in words is neither.
+    expect(await reading([within(`[${Array(1_000).fill(lists(60)).join(",")}]`)])).toMatchObject({ status: 200, messages: 1 });
+    expect(await reading([within(JSON.stringify(lists(1_000)))])).toMatchObject({ status: 200, messages: 1 });
+
+    const deep = await reading([within('"').slice(0, -2), "x".repeat(600_000), '","y":', ...Array.from({ length: 90 }, () => "[".repeat(1_000))], 4 * 1024 * 1024);
+    expect(deep).toMatchObject(no);
+    expect(deep.read).toBeLessThan(8);
   });
 
   test("what stands in words is no part of that: a table sent as text goes through whole", async () => {
@@ -223,9 +260,57 @@ describe("a minute", () => {
     };
     // One, and one more for each ten thousand characters.
     expect(await sent(words.value, JSON.stringify({ ...PING, params: { x: "x".repeat(400_000) } }))).toBe(14);
-    // One, and one more for each two million: these are two.
+    // One, and one more for each million: these are three.
     const file = JSON.stringify({ ...PING, params: { arguments: { files: [{ name: "a.bin", data: "QUJD".repeat(600_000) }] } } });
-    expect(await sent(files.value, file)).toBe(300);
+    expect(await sent(files.value, file)).toBe(200);
+  });
+
+  /** What is left of a new connection's minute after one request that came with its length said, or without. */
+  async function leftAfter(b: AppBench, body: string | ReadableStream<Uint8Array>): Promise<[number, number]> {
+    const { value } = b.connect();
+    const { status } = await post(b, value, body);
+    const fifty = JSON.stringify(Array(50).fill(PING));
+    for (let sent = 0; sent < 11; sent++) expect((await post(b, value, fifty)).status).toBe(200);
+    let left = 550;
+    while ((await post(b, value, JSON.stringify(PING))).status === 200) left += 1;
+    return [status, left];
+  }
+
+  test("is used up by what is refused as well: that was read too", async () => {
+    const b = await start();
+    const [long, many] = ["x".repeat(2_900_000), `[${Array(99_000).fill("1").join(",")}]`];
+    expect(await leftAfter(b, "nonsense")).toEqual([400, 599]);
+    // A million more bytes are one more, and so are two thousand names and values.
+    expect(await leftAfter(b, long)).toEqual([400, 597]);
+    expect(await leftAfter(b, new Blob([long]).stream())).toEqual([400, 597]);
+    expect(await leftAfter(b, asks({ message: long }))).toEqual([413, 597]);
+    expect(await leftAfter(b, many)).toEqual([400, 550]);
+    // Nothing of it is read where it says that it is too long.
+    expect(await leftAfter(b, long + long)).toEqual([413, 599]);
+  });
+
+  test("with too little of it left for a request, none of that is read, or no more than there is left for", async () => {
+    const b = await start();
+    const { value } = b.connect();
+    const fifty = JSON.stringify(Array(50).fill(PING));
+    for (let sent = 0; sent < 11; sent++) await post(b, value, fifty);
+    for (let sent = 0; sent < 47; sent++) await post(b, value, JSON.stringify(PING));
+
+    // Three are left, and it says that it takes four. The one it was in any case is gone.
+    const says = begun(b, value, { "content-length": "3100000" });
+    expect(await why(await says.answer)).toEqual([429, TOO_MUCH(1)]);
+    // Two are left: one for its being there, and one for its first million bytes.
+    const comes = begun(b, value);
+    for (let sent = 0; sent < 19; sent++) await comes.sends(100_000);
+    expect((await listens(b, value)).status).toBe(429);
+    await comes.sends(100_000);
+    expect(await why(await comes.answer)).toEqual([429, TOO_MUCH(1)]);
+  });
+
+  test("what a request was refused for is not taken, and is owed still", () => {
+    const allowance = new Allowance(() => START);
+    const owes = allowance.begun("mine");
+    expect([owes(599), owes(700), owes(600), allowance.begun("mine")(1)]).toEqual([null, 10, null, 1]);
   });
 
   test("a log that says so has one line of it, and names the connection", async () => {

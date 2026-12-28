@@ -4,8 +4,8 @@
  *
  * The daemon does one thing at a time: while it reads a request, every chat, mission and page waits. How long a request is
  * says little of how long that takes. One made of nothing but `{}` takes a hundred times what a file of its length does,
- * and thirty times the memory. So what it is made of is counted as it comes, and one that holds too much is let go of
- * before any of it is parsed.
+ * and thirty times the memory, and one of lists in lists takes a second to write out again. So what it is made of is
+ * counted as it comes, and one that holds too much is let go of before any of it is parsed.
  */
 
 import type { Context } from "hono";
@@ -30,6 +30,8 @@ export const fail = (id: Message["id"], code: number, message: string): Reply =>
 const MOST_MESSAGES = 50;
 /** Names and values in one request: a table a model writes has thousands. */
 const MOST_PARTS = 100_000;
+/** How deep lists and objects stand in each other: what a tool takes ends after a few. */
+const MOST_LEVELS = 64;
 
 const INVALID = -32600;
 
@@ -43,6 +45,13 @@ export interface Asked {
   length: number;
 }
 
+/** What has come of a request so far. */
+export interface Came {
+  bytes: number;
+  /** Names and values. */
+  parts: number;
+}
+
 /**
  * The refusal of a client that says it negotiated a version this server does not speak, as it says on every request after
  * `initialize`. One that says none is from before the header, and is answered as ever.
@@ -53,35 +62,57 @@ export function unspoken(c: Context): Response | null {
   return c.json(fail(null, INVALID, `unsupported MCP-Protocol-Version "${version}": this server speaks ${MCP_PROTOCOL_VERSIONS.join(", ")}`), 400);
 }
 
-const [QUOTE, BACKSLASH, COMMA, BRACKET, BRACE] = [0x22, 0x5c, 0x2c, 0x5b, 0x7b];
+const [QUOTE, BACKSLASH, COMMA, BRACKET, BRACE, BRACKET_END, BRACE_END] = [0x22, 0x5c, 0x2c, 0x5b, 0x7b, 0x5d, 0x7d];
 
-/** How many names and values a JSON text has so far, as its pieces come: a comma or an opening stands before each. */
-function counting(): (piece: Uint8Array) => number {
-  let parts = 0;
+/**
+ * What a JSON text is made of so far, as its pieces come: a comma or an opening stands before each name and value.
+ * `deepest`: the most lists and objects that stood in each other.
+ */
+function counting(): (piece: Uint8Array) => Came & { deepest: number } {
+  let [bytes, parts, level, deepest] = [0, 0, 0, 0];
   let quoted = false;
   let escaped = false;
   return (piece) => {
+    bytes += piece.length;
     for (let at = 0; at < piece.length; at++) {
       const byte = piece[at];
       if (escaped) escaped = false;
       else if (byte === QUOTE) quoted = !quoted;
       else if (quoted) escaped = byte === BACKSLASH;
-      else if (byte === COMMA || byte === BRACKET || byte === BRACE) parts++;
+      else if (byte === COMMA) parts++;
+      else if (byte === BRACKET || byte === BRACE) {
+        parts++;
+        if (++level > deepest) deepest = level;
+      } else if (byte === BRACKET_END || byte === BRACE_END) level--;
     }
-    return parts;
+    return { bytes, parts, deepest };
   };
 }
 
-/** What one POST asks, or the answer that says why it is not looked into. `longest`: how long one may be here, in bytes. */
-export async function readRequest(c: Context, longest: number): Promise<Asked | Response> {
+/**
+ * What one POST asks, or the answer that says why it is not looked into. `longest`: how long one may be here, in bytes.
+ * `takesOn` is asked with all that has come before more of it is read, and first with how long the request says it is.
+ */
+export async function readRequest(c: Context, longest: number, takesOn: (came: Came) => Response | null = () => null): Promise<Asked | Response> {
   const refused = unspoken(c);
   if (refused) return refused;
   const no = (status: 400 | 413, why: string, code = INVALID): Response => c.json(fail(null, code, why), status);
+  const tooLong = () => no(413, `A request holds ${formatBytes(longest)} at most, files in base64 included. Send this in parts.`);
 
+  const says = Number(c.req.header("content-length") ?? 0);
+  if (says > longest) return tooLong();
   const count = counting();
-  let parts = 0;
-  const text = await bodyOf(c.req.raw, longest, (piece) => (parts = count(piece)) <= MOST_PARTS);
-  if (text === null) return no(413, `A request holds ${parts > MOST_PARTS ? `${MOST_PARTS} values at most` : `${formatBytes(longest)} at most, files in base64 included`}. Send this in parts.`);
+  const over = (piece: Uint8Array): Response | null => {
+    const came = count(piece);
+    if (came.parts > MOST_PARTS) return no(413, `A request holds ${MOST_PARTS} values at most. Send this in parts.`);
+    if (came.deepest > MOST_LEVELS) return no(400, `In a request, at most ${MOST_LEVELS} lists and objects stand in each other.`);
+    return takesOn(came);
+  };
+  let stopped = takesOn({ bytes: says, parts: 0 }) as Response | null;
+  if (stopped !== null) return stopped;
+  const text = await bodyOf(c.req.raw, longest, (piece) => (stopped = over(piece)) === null);
+  if (stopped) return stopped;
+  if (text === null) return tooLong();
 
   let body: unknown;
   try {
