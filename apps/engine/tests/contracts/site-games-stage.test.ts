@@ -546,7 +546,109 @@ describe("a game on its page", () => {
     }
   });
 
-  test("where a mouse is where the player goes, no arrow lies over it while it is played, and only then", () => {
+  /** Air Cat with a mouse, in a browser that holds one: `asks` counts how often it was asked to, `says` is its word on whether it does. */
+  async function withMouse(says: { yes: boolean; fine?: boolean } = { yes: true }) {
+    const spots: Array<[string, { id: number; x: number; y: number; mouse: boolean }]> = [];
+    const at = await openPage(globals, "air-cat", (game) => {
+      const { point } = game as { point: (...how: (typeof spots)[number]) => void };
+      return { ...game, point: (...how: (typeof spots)[number]) => (spots.push(how), point(...how)) };
+    });
+    globals.borrow({ matchMedia: () => ({ matches: says.fine ?? true }) });
+    const later: Array<() => void> = [];
+    globals.borrow({ setTimeout: (what: () => void) => later.push(what), clearTimeout: (which: number | undefined) => void (which && (later[which - 1] = () => {})) });
+    const doc = at.document as unknown as { pointerLockElement: El | null; exitPointerLock: () => void } & El;
+    const changed = (on: El | null, what = "pointerlockchange") => {
+      Object.defineProperty(doc, "pointerLockElement", { configurable: true, value: on });
+      doc.dispatchEvent(new at.window.Event(what));
+    };
+    const stage = at.part("stage");
+    let asks = 0;
+    Object.assign(stage, { requestPointerLock: async () => (asks++, changed(says.yes ? stage : null, says.yes ? undefined : "pointerlockerror")) });
+    doc.exitPointerLock = () => changed(null);
+    const move = (movementX: number, movementY: number) => {
+      for (const kind of ["pointermove", "mousemove"]) stage.dispatchEvent(Object.assign(new at.window.PointerEvent(kind, { bubbles: true, pointerType: "mouse", clientX: 5000, clientY: 5000 }), { movementX, movementY }));
+    };
+    return { ...at, move, spots, later, letGo: () => changed(null), isHeld: () => doc.pointerLockElement === stage, asks: () => asks };
+  }
+
+  test("a mouse that steers is held on the stage while it is played, and pulls the player along however far it goes", async () => {
+    const at = await withMouse();
+    expect([at.isHeld(), at.asks()]).toEqual([false, 0]);
+    at.game.start();
+    expect([at.state(), at.isHeld(), at.asks()]).toEqual(["riding", true, 1]);
+    at.move(30, -12);
+    at.move(4000, 5);
+    // Told as a finger's way, and nothing of where the page thinks it is.
+    expect(at.spots).toEqual([["down", { id: -1, x: 0, y: 0, mouse: false }], ["move", { id: -1, x: 30, y: -12, mouse: false }], ["move", { id: -1, x: 4030, y: -7, mouse: false }]]);
+    // It is on none of the stage's buttons: its own does what the first of them does.
+    at.wait(1 / 60);
+    const bombs = at.count("bombs");
+    at.press(at.part("stage"));
+    at.wait(1 / 60);
+    expect([at.count("bombs"), at.spots.length]).toEqual([bombs - 1, 3]);
+  });
+
+  test("Escape lets the mouse go and the game rests; whatever else ends the play lets it go too", async () => {
+    const at = await withMouse();
+    at.game.start();
+    // The browser has that key for itself then, and says only that the mouse is free.
+    at.letGo();
+    expect(at.state()).toBe("paused");
+    at.part("resume").click();
+    expect([at.state(), at.isHeld()]).toEqual(["riding", true]);
+    const ends: Record<string, () => void> = {
+      "the key for a pause": () => void at.key("KeyP"),
+      "another window": () => void at.window.dispatchEvent(new at.window.Event("blur")),
+      "scrolled away": () => (at.seen(0.2), at.seen(1)),
+    };
+    for (const [how, end] of Object.entries(ends)) {
+      end();
+      expect([how, at.state(), at.isHeld()]).toEqual([how, "paused", false]);
+      at.part("resume").click();
+    }
+    // Nobody steers: the card has a mouse to press it with.
+    at.wait(60);
+    expect([at.state(), at.isHeld()]).toEqual(["over", false]);
+    at.part("again").click();
+    expect([at.state(), at.isHeld()]).toEqual(["riding", true]);
+  });
+
+  test("a browser that does not hold it just after Escape is asked once more, and by a press on the stage", async () => {
+    const says = { yes: false };
+    const at = await withMouse(says);
+    at.game.start();
+    expect([at.state(), at.isHeld(), at.asks(), at.later.length]).toEqual(["riding", false, 1, 1]);
+    // Once, and not for ever where it never will.
+    at.later[0]!();
+    expect([at.asks(), at.later.length]).toEqual([2, 1]);
+    const bombs = at.count("bombs");
+    says.yes = true;
+    at.press(at.part("stage"));
+    at.wait(1 / 60);
+    expect([at.isHeld(), at.asks(), at.count("bombs")]).toEqual([true, 3, bombs]);
+    // Paused meanwhile, it is left alone.
+    at.key("KeyP");
+    says.yes = false;
+    at.part("resume").click();
+    at.key("KeyP");
+    at.later.at(-1)!();
+    expect([at.state(), at.asks()]).toEqual(["paused", 4]);
+  });
+
+  test("a phone has no mouse to hold, and a game that is not steered lets it be", async () => {
+    const phone = await withMouse({ yes: true, fine: false });
+    phone.game.start();
+    expect([phone.state(), phone.asks()]).toEqual(["riding", 0]);
+    const at = await page();
+    let asks = 0;
+    globals.borrow({ matchMedia: () => ({ matches: true }) });
+    Object.assign(at.part("stage"), { requestPointerLock: () => asks++ });
+    at.game.start();
+    at.tap();
+    expect([at.state(), asks]).toEqual(["riding", 0]);
+  });
+
+  test("where a mouse steers the player, no arrow lies over it while it is played, and only then", () => {
     expect(read(STAGE)).toContain("data-steers={front.steers}");
     expect(read(STAGE).match(/[^\n]*\{\n {4}cursor: none;/g)).toEqual(["  .game[data-state='riding'][data-steers] .stage {\n    cursor: none;"]);
     expect(games.filter((id) => /\n {2}steers: true,/.test(read(`src/games/${id}/front.mjs`)))).toEqual(["air-cat"]);

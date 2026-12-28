@@ -60,12 +60,13 @@ interface Words {
 interface Front {
   counts: Array<{ name: string }>;
   acts: Array<{ name: string; count: string; key: string }>;
+  steers: boolean;
 }
-/** What a game's front says it counts, and what there is for a thumb. Read from its text: what a build makes of the pictures it names is not there. */
+/** What a game's front says it counts, what there is for a thumb, and whether a mouse steers it. Read from its text: what a build makes of the pictures it names is not there. */
 export const frontOf = (id: string): Front => {
   const text = read(`src/games/${id}/front.mjs`);
   const list = (name: string) => new Function(`return ${new RegExp(`\\n {2}${name}: (\\[.*\\]),`).exec(text)![1]!}`)() as never;
-  return { counts: list("counts"), acts: list("acts") };
+  return { counts: list("counts"), acts: list("acts"), steers: /\n {2}steers: true,/.test(text) };
 };
 
 /** What the page tells the script, as `Stage.astro` puts it on the element. */
@@ -95,11 +96,11 @@ export async function openPage(globals: Borrowed, id: string, change = (game: ob
   const window = new dom.Window({ url: `https://nouride.com/en/play/${id}/` });
   const { document } = window;
   const { best, files, words } = await told(id);
-  const { counts, acts } = frontOf(id);
+  const { counts, acts, steers } = frontOf(id);
   const part = (name: string) => root.querySelector(`[data-${name}]`)!;
   const { SIZES } = (await import(join(SITE, "src/games/shared/share.mjs"))) as { SIZES: Array<{ id: string }> };
   const sizes = SIZES.map((size, i) => `<input type="radio" name="size" value="${size.id}"${i ? "" : " checked"}>`).join("");
-  document.body.innerHTML = `<a href="#x">elsewhere</a><div data-game="${id}" data-state="idle" data-page="/en/play/${id}/" data-best="${best}">${markup(ON_STAGE)}<dialog data-sheet data-state="drawing">${sizes}${markup(ON_SHEET)}</dialog>${[{ name: "score" }, ...counts].map(({ name }) => `<b data-count="${name}"></b>`).join("")}${acts.map(({ name, count }) => `<button data-act="${name}"><b data-count="${count}"></b></button>`).join("")}</div>`;
+  document.body.innerHTML = `<a href="#x">elsewhere</a><div data-game="${id}" data-state="idle" data-page="/en/play/${id}/" data-best="${best}"${steers ? " data-steers" : ""}>${markup(ON_STAGE)}<dialog data-sheet data-state="drawing">${sizes}${markup(ON_SHEET)}</dialog>${[{ name: "score" }, ...counts].map(({ name }) => `<b data-count="${name}"></b>`).join("")}${acts.map(({ name, count }) => `<button data-act="${name}"><b data-count="${count}"></b></button>`).join("")}</div>`;
   const root = document.querySelector("[data-game]")!;
   Object.assign(root.dataset, { words: JSON.stringify(words), files: JSON.stringify(files) });
   const knows: Record<string | symbol, unknown> = { createLinearGradient: () => ({ addColorStop() {} }), measureText: () => ({ width: 100, actualBoundingBoxAscent: 70 }) };

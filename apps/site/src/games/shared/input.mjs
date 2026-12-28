@@ -17,8 +17,9 @@
  * @param {(name: string, on: boolean) => void} how.act
  * @param {(what: Touch, spot: Spot) => void} how.point
  * @param {() => void} how.pause   Escape and P.
+ * @param {ReturnType<typeof import('./mouse.mjs').createMouse>} [how.mouse]  Of a game it steers.
  */
-export function listen({ root, stage, buttons, playing, keys, act, point, pause }) {
+export function listen({ root, stage, buttons, playing, keys, act, point, pause, mouse }) {
   /** The game's keys that are still down. When a card comes meanwhile its button has the focus, and a key coming up there would press it. @type {Set<string>} */
   const held = new Set();
 
@@ -55,11 +56,17 @@ export function listen({ root, stage, buttons, playing, keys, act, point, pause 
   stage.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || !playing()) return;
     event.preventDefault();
-    point('down', spotOf(event));
+    if (event.pointerType !== 'mouse' || !mouse) point('down', spotOf(event));
+    // Free, a press on the stage has it held. Held, it reaches no button there, so its own does what one of them does.
+    else if (!mouse.isHeld()) mouse.take();
+    else if (keys.Mouse) {
+      act(keys.Mouse, true);
+      act(keys.Mouse, false);
+    }
   });
   // A finger that slides off the stage is still the one that came down on it.
   window.addEventListener('pointermove', (event) => {
-    if (playing()) point('move', spotOf(event));
+    if (playing() && !(event.pointerType === 'mouse' && mouse?.isHeld())) point('move', spotOf(event));
   });
   for (const end of /** @type {const} */ (['pointerup', 'pointercancel'])) window.addEventListener(end, (event) => point('up', spotOf(event)));
   // A long press is a part of the game, not a menu.

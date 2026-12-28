@@ -15,6 +15,7 @@
 
 import { listen } from '../../games/shared/input.mjs';
 import { createLoop } from '../../games/shared/loop.mjs';
+import { createMouse } from '../../games/shared/mouse.mjs';
 import { IN_VIEW, restWhenLeft } from '../../games/shared/rest.mjs';
 import { createBest, dareLink, daredBy } from '../../games/shared/score.mjs';
 import { createSpeaker } from '../../games/shared/speaker.mjs';
@@ -113,6 +114,7 @@ export async function openStage(root, createGame) {
     become('riding');
     stage.focus({ preventScroll: true });
     loop.go(breath);
+    mouse?.take();
   };
 
   /** The whole stage into the window, and out from under the page's header. @param {ScrollBehavior} [behavior] */
@@ -149,6 +151,7 @@ export async function openStage(root, createGame) {
     at.coming = 0;
     game.letGo();
     become('paused');
+    mouse?.free();
     if (stays) part('resume').focus({ preventScroll: true });
   };
   const resume = () => {
@@ -182,6 +185,7 @@ export async function openStage(root, createGame) {
     part('top').hidden = false;
     write(part('live'), [`${words.score} ${score}.`, record ? beside : beside && `${beside}.`, result, against].filter(Boolean).join(' '));
     become('over');
+    mouse?.free();
     if (root.contains(document.activeElement)) part('again').focus({ preventScroll: true });
   };
 
@@ -206,7 +210,8 @@ export async function openStage(root, createGame) {
     }
   };
 
-  listen({ root, stage, buttons: deeds, playing, keys: game.keys, act: game.act, point: game.point, pause: () => pause() });
+  const mouse = root.dataset.steers === undefined ? undefined : createMouse({ stage, playing, point: game.point, pause: () => pause() });
+  listen({ root, stage, buttons: deeds, playing, keys: game.keys, act: game.act, point: game.point, pause: () => pause(), mouse });
   restWhenLeft({
     root,
     stage,

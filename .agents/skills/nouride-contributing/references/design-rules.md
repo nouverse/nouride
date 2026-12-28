@@ -136,7 +136,8 @@ on the landing page and in the docs. It has a home, and it leaves it only when i
 
 **The games** (`apps/site/src/games/`, on a page through `components/games/Stage.astro`) are about the same cat on the
 same scooter. `/play/` lists them, and each has a page of its own under it. Special Delivery is a section of the landing
-page too, and on the page of an address that leads nowhere (`Lost.astro`), which helps the reader on first.
+page too, and on the page of an address that leads nowhere (`Lost.astro`), which helps the reader on first. Under it the
+landing page has a chapter with all of them, the same cards as the list (`GameCards.astro`).
 
 - A game has a folder of its own, and is an entry in `games/catalog.mjs`: its rules and level, its scene, sounds, first
   picture and words. What more than one game uses is in `games/shared/`, which knows none of them by name. What the page
@@ -150,6 +151,7 @@ page too, and on the page of an address that leads nowhere (`Lost.astro`), which
   the cat throws puts them right, with a tick, and a cat that has had enough sits down or comes down on a parachute.
 - **What is there before anybody plays is the game's own first frame**, drawn at build time (`poster.mjs`). The game is
   fetched when Play is pressed: a reader who plays nothing pays for nothing.
+- A mouse that steers is held on the stage during a run (`shared/mouse.mjs`): Escape lets it go, and the game rests.
 - It takes its keys only while it is played, stops when nobody looks, is silent until its sound is turned on, and keeps
   the best score in the browser and nowhere else.
 - While it is played the companion is away (`nouride:play`), and at home when the game is over.

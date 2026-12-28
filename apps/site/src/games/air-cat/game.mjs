@@ -33,7 +33,7 @@ export function createGame({ canvas, pictures, calm, speaker }) {
 
   return {
     long: STEP,
-    keys: { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'bomb' },
+    keys: { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'bomb', Mouse: 'bomb' },
     begin(isDark) {
       run = newRun();
       run.mode = 'flying';
@@ -61,7 +61,7 @@ export function createGame({ canvas, pictures, calm, speaker }) {
         if (isOn) bomb(run);
       } else run.held[/** @type {keyof typeof run.held} */ (name)] = isOn;
     },
-    // A finger pulls the cat along from wherever it came down, so it never covers it; when it is lifted, the next one goes on from where that is. A mouse is where the cat goes.
+    // A finger pulls the cat along from wherever it came down, so it never covers it; when it is lifted, the next one goes on from where that is. So does a mouse that is held; a free one is where the cat goes.
     point(what, { id, x, y, mouse }) {
       if (mouse) {
         const inside = x >= 0 && y >= 0 && x <= canvas.clientWidth && y <= canvas.clientHeight;

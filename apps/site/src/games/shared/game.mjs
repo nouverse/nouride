@@ -32,7 +32,7 @@
  * @property {Record<string, Picture>} pictures    Fetched with the game.
  * @property {ReadonlyArray<{ name: string, icon: string }>} counts  Beside the score.
  * @property {ReadonlyArray<{ name: string, icon: string, count: string, key: string }>} acts  Buttons on the stage, for a thumb: each with a number of the tally on it, and the key that does the same.
- * @property {boolean} [steers]  A mouse is where the player goes: no arrow is drawn over it.
+ * @property {boolean} [steers]  A mouse steers the player: it is held on the stage during a run (`shared/mouse.mjs`), and no arrow is drawn.
  *
  * @typedef {'riding' | 'ending' | 'still'} State  Under way; over, with something still to be seen; over, and nothing moves any more.
  *
@@ -53,7 +53,7 @@
  *
  * @typedef {object} Game
  * @property {number} long     One of its steps, in seconds.
- * @property {Readonly<Record<string, string>>} keys  What a key does (`act`), by its place on the keyboard.
+ * @property {Readonly<Record<string, string>>} keys  What a key does (`act`), by its place on the keyboard; and `Mouse`, what its button does in a game it steers.
  * @property {(dark: boolean) => void} begin          A new run, on a light page or on a dark one.
  * @property {() => void} step
  * @property {(seconds: number, now: number, owed: number) => void} frame  Draws it, and is heard: seconds since the last frame, the time, and what is left of a step.

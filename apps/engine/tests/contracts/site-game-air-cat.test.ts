@@ -888,6 +888,8 @@ describe("in the hand", () => {
     const words = (await import(join(GAME, "words.mjs"))) as Record<"en" | "id", { how: { mouse: string; finger: string }; stage: string }>;
     for (const [{ how, stage }, itself] of [[words.en, "the cat throws by itself"], [words.id, "lemparnya otomatis"]] as const) {
       for (const said of [how.mouse, how.finger, stage]) expect(said.toLowerCase()).toContain(itself);
+      // The mouse is held during a run: how to have it back is said before.
+      expect(how.mouse).toContain("Esc");
     }
   });
 
