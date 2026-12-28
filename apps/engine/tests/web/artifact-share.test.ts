@@ -622,6 +622,31 @@ describe("a link with a password", () => {
     expect(await (await it.open(`${GUEST_PATH}/${id}`, { cookie: "nouride_visit=zzzzzzzz" + "A".repeat(43) })).text()).toContain("This page has a password");
   });
 
+  test("what is sent in a password's place is read no further than a password is long, and one that breaks off is not checked", async () => {
+    const it = setup();
+    const id = await it.made({ password: "bread-and-butter" });
+    let read = 0;
+    const inPieces = (piece: string, pieces: number, last?: Error) =>
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (read === pieces) return last ? controller.error(last) : controller.close();
+          read += 1;
+          controller.enqueue(new TextEncoder().encode(piece));
+        },
+      });
+    const send = async (body: ReadableStream<Uint8Array>) => {
+      read = 0;
+      return (await it.guest.request(`http://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body, duplex: "half" } as RequestInit)).status;
+    };
+    expect(await send(inPieces("password=bread-and-butter", 1))).toBe(303);
+    expect(await send(inPieces("x".repeat(500), 1_000))).toBe(404);
+    expect(read).toBeLessThan(10);
+    expect(await send(inPieces("password=bread", 1, new DOMException("The connection was closed.", "AbortError")))).toBe(404);
+    // Neither counted as a wrong one.
+    expect((await it.give(id, "bread")).status).toBe(403);
+    expect(it.waited).toEqual([]);
+  });
+
   test("a wrong password slows that link's next check, longer each time and never past four seconds; the right one clears it", async () => {
     const it = setup();
     const [id, other] = [await it.made({ password: "bread-and-butter" }), await it.made({ password: "bread-and-butter" })];

@@ -128,6 +128,39 @@ describe("what it refuses", () => {
 
     expect(response.status).toBe(413);
   });
+
+  /** A body sent in pieces, which says nothing of how long it is: `n` pieces of 64 KB, and what became of the rest. */
+  const inPieces = (n: number, last?: Error) => {
+    const sent = { pieces: 0 };
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent.pieces === n) return last ? controller.error(last) : controller.close();
+        sent.pieces += 1;
+        controller.enqueue(new Uint8Array(64 * 1024).fill(120));
+      },
+    });
+    return { sent, init: { body, duplex: "half" } as RequestInit };
+  };
+
+  test("what comes in pieces is read as far as the cap and no further", async () => {
+    const job = store.create(input());
+    const { sent, init } = inPieces(1_000);
+
+    expect((await post(`/hooks/${job.webhookToken}`, init)).status).toBe(413);
+    expect(sent.pieces).toBeLessThan(25);
+    expect(runs).toEqual([]);
+
+    expect((await post(`/hooks/${job.webhookToken}`, inPieces(16).init)).status).toBe(202);
+    expect(runs.map((run) => run.trigger?.body?.length)).toEqual([1024 * 1024]);
+  });
+
+  test("a delivery that broke off in the middle starts nothing: the job would run on half of it, or on none", async () => {
+    const job = store.create(input());
+    const { init } = inPieces(2, new DOMException("The connection was closed.", "AbortError"));
+
+    expect((await post(`/hooks/${job.webhookToken}`, init)).status).toBe(400);
+    expect(runs).toEqual([]);
+  });
 });
 
 describe("what it does", () => {

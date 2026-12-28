@@ -28,6 +28,7 @@ import { DRAWN, GONE_PAGE, GUEST_PATH, passwordPage, shellPage, shellPolicy } fr
 import { guestSources } from "./artifact-guest-sources.ts";
 import { markdownPage, notDrawnPage, tablePage, wordsPolicy } from "./artifact-guest-words.ts";
 import { pageKind, type PageKind } from "./artifact-pages.ts";
+import { bodyOf } from "./body.ts";
 import { folderSources } from "./control/artifact-policy.ts";
 import { PAGE_MAX, partsOf, restOf, serveFile, type Folder } from "./control/artifact-folder.ts";
 import type { ArtifactShareStore, ShareRow } from "./control/artifact-share.store.ts";
@@ -275,9 +276,9 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
   app.post(`${GUEST_PATH}/:id`, async (c) => {
     // Where the form came from is not asked: it carries no session, only the password in its body, and a browser sends
     // this page's own form with `Origin: null` (the page's referrer policy), as it would another site's hidden one.
-    if (!(c.req.header("content-type") ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded") || Number(c.req.header("content-length") ?? 0) > 1024) return gone();
-    const body = await c.req.text().catch(() => "");
-    if (body.length > 1024) return gone();
+    if (!(c.req.header("content-type") ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded")) return gone();
+    const body = await bodyOf(c.req.raw, 1024);
+    if (typeof body !== "string") return gone();
     const row = liveOf(c.req.param("id"));
     if (!row) return gone();
     const here = `${GUEST_PATH}/${row.id}`;

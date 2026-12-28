@@ -32,6 +32,7 @@ import { createLogger } from "@nouride/shared";
 import { rateLimiter, retryAfterSeconds } from "@nouride/rate-limit";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
 import type { CronScheduler } from "@/modules/cron/scheduler.ts";
+import { bodyOf } from "./body.ts";
 import { TEST_HEADER, type HookTests } from "./hook-reach.ts";
 import { publicBase } from "./links.ts";
 
@@ -134,9 +135,13 @@ export function mountHooks(app: Hono, deps: HooksDeps): void {
       );
     }
 
-    const body = await readBody(c.req.raw);
+    const body = await bodyOf(c.req.raw, MAX_BODY_BYTES);
     if (body === null) {
       return c.json({ error: `the body is larger than the ${MAX_BODY_BYTES} byte limit` }, 413);
+    }
+    if (body === undefined) {
+      log.warn("webhook refused: its sender went away before all of it came", { job: job.id });
+      return c.json({ error: "the body did not come whole" }, 400);
     }
 
     /**
@@ -189,19 +194,4 @@ export function mountHooks(app: Hono, deps: HooksDeps): void {
 
     return c.json({ job: job.id, accepted: true }, 202);
   });
-}
-
-/**
- * The body as text, or null when it is over the cap.
- *
- * Checked against `content-length` first and then against what actually arrived, because the header
- * is written by the caller and a request that lies about its length is exactly the request this cap
- * exists for.
- */
-async function readBody(request: Request): Promise<string | null> {
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return null;
-
-  const text = await request.text().catch(() => "");
-  return text.length > MAX_BODY_BYTES ? null : text;
 }

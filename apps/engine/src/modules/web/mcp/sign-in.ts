@@ -19,7 +19,7 @@ import type { AppSignIn, TurnedDown } from "@/modules/mcp-server/sign-in.ts";
 import { askedAt } from "../asked-at.ts";
 import { dashboardLink, pagePath } from "../links.ts";
 import { nouridePage } from "../nouride-page.ts";
-import { bodyOf } from "./body.ts";
+import { bodyOf } from "../body.ts";
 
 const log = createLogger("web.mcp");
 
@@ -136,7 +136,7 @@ export function mountSignIn(app: Hono, { config, signIn, now }: SignInRoutes): v
       if (text === null) return refuse(c, TOO_LONG, 413);
       let body: unknown;
       try {
-        body = JSON.parse(text);
+        body = JSON.parse(text ?? "");
       } catch {
         return refuse(c, { error: "invalid_client_metadata", why: "the body is not JSON" });
       }

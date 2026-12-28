@@ -12,7 +12,7 @@ import type { Context } from "hono";
 import { formatBytes } from "@nouride/shared";
 import { MCP_PROTOCOL_VERSIONS } from "@nouride/mcp";
 import type { Say } from "@/modules/mcp-server/tool-group.ts";
-import { bodyOf } from "./body.ts";
+import { bodyOf } from "../body.ts";
 
 export interface Message {
   jsonrpc?: string;
@@ -113,6 +113,7 @@ export async function readRequest(c: Context, longest: number, takesOn: (came: C
   const text = await bodyOf(c.req.raw, longest, (piece) => (stopped = over(piece)) === null);
   if (stopped) return stopped;
   if (text === null) return tooLong();
+  if (text === undefined) return no(400, "parse error", -32700);
 
   let body: unknown;
   try {
