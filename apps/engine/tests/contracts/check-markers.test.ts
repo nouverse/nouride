@@ -83,6 +83,11 @@ describe("the comments it reads", () => {
     expect(comments(source, true).map((comment) => comment.text)).toEqual(["// one", "/* two */", "// three"]);
   });
 
+  test("an apostrophe in JSX text hides no comment on its own line, and one that opens a string still does", () => {
+    const source = "const a = { tell: <>in the app's own folder.</> }; // one\nconst b = <p title='// not one'>its owners' list</p>; // two\n";
+    expect(comments(source, true).map((comment) => comment.text)).toEqual(["// one", "// two"]);
+  });
+
   test("taken out, the comments leave the code and its lines as they were", () => {
     const source = "const a = 1; // one\n/* two\n   lines */\nconst b = 2;\n";
     const code = withoutComments(source);
