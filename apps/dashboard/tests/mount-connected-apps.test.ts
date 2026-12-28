@@ -1,14 +1,14 @@
 /**
  * Connected apps, clicked through as a person does it: the list, connecting one in its three steps, changing what one
- * may do, setting it up again and disconnecting it. The daemon's side is kept here while a test runs (`daemon`), so what
- * the page then shows is what its own request left there.
+ * may do, setting it up again and disconnecting it.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { McpTokenView } from "@nouride/wire";
 import { forgetKey } from "@/modules/connected-apps/lib/keys";
 import { borrowedGlobals } from "./borrowed-globals.ts";
-import { answer, buttons, dom, dropdown, press, renderPage, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
+import { at, box, choose, clipboardOf, connection, daemonOf, DAY, flip, follow, main, more, ok, said, says, step, ticked, toasts, unfold } from "./connected-apps-bench.ts";
+import { buttons, dom, dropdown, press, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -19,121 +19,19 @@ afterEach(() => {
   for (const id of ["a", "fresh"]) forgetKey(id);
 });
 
-const DAY = 86_400_000;
-const ok = (body: unknown) => ({ status: 200, body });
-const agent = (id: string, displayName: string) => ({ id, displayName, enabled: true, state: "ready", provider: "ollama", model: "m", tools: [], approvals: "careful" });
-/** Mira, who reads the page, Dimas, and somebody with a name here and no account of any kind. */
-const AROUND = {
-  "/people": ok({ people: [{ key: "dimas", name: "Dimas", ids: ["telegram:555"] }, { key: "mira", name: "Mira", ids: ["web:usr_1"] }, { key: "tamu", name: "Tamu" }] }),
-  "/people/me": ok({ person: { key: "mira", name: "Mira", ids: ["web:usr_1"] } }),
-  "/status": ok({ ...(WIRE["/status"] as object), agents: [agent("nova", "Nova"), agent("kelana", "Kelana"), agent("sari", "Sari")] }),
-};
-const connection = (id: string, more: Partial<McpTokenView> = {}): McpTokenView => ({
-  id, person: "mira", agents: ["nova"], scopes: ["agents"], label: id, app: "zed", name: "Zed",
-  createdAt: Date.now() - DAY, lastUsedAt: Date.now() - 5 * 60_000, expiresAt: Date.now() + 80 * DAY, lastsDays: 90, renewing: false, ...more,
-});
+const daemon = (tokens: McpTokenView[] = [], enabled = true) => daemonOf(lent, tokens, enabled);
+const clipboard = (works = true) => clipboardOf(lent, works);
 
-interface Asked {
-  method: string;
-  path: string;
-  body?: unknown;
-}
-
-/** The daemon's side: what it holds, what was asked of it, and a refusal for the next change where a test wants one. */
-function daemon(tokens: McpTokenView[] = [], enabled = true) {
-  const now = { tokens, enabled, admins: ["mira"], refuse: null as string | null, asked: [] as Asked[], reads: 0, keys: 0 };
-  const other = globalThis.fetch;
-  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  const made = (token: McpTokenView) => json({ token, value: `nmcp_EXAMPLE-${(now.keys += 1)}-not-a-real-key`, enabled: now.enabled }, 201);
-  const put = (id: string, to: Partial<McpTokenView>) => {
-    now.tokens = now.tokens.map((one) => (one.id === id ? { ...one, ...to } : one));
-    return now.tokens.find((one) => one.id === id)!;
-  };
-  lent.borrow({
-    fetch: (async (input: RequestInfo, init?: RequestInit) => {
-      const path = new URL(String(typeof input === "string" ? input : (input as Request).url), "http://localhost").pathname.replace(/^\/api\/control/, "");
-      if (!path.startsWith("/mcp-server")) return other(input, init);
-      const method = init?.method ?? "GET";
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
-      if (method === "GET") {
-        now.reads += 1;
-        return json({ enabled: now.enabled, tokens: now.tokens, admins: now.admins });
-      }
-      now.asked.push({ method, path, ...(body ? { body } : {}) });
-      if (now.refuse) return json({ error: "refused", plain: now.refuse }, 400);
-      if (method === "PUT") return json({ enabled: (now.enabled = body!.enabled as boolean) });
-      const [, id = "", key] = /^\/mcp-server\/tokens(?:\/([^/]+))?(\/key)?$/.exec(path)!;
-      const days = body?.ttl_days as number | undefined;
-      const lasting = days === undefined ? {} : { lastsDays: days || null, expiresAt: days ? Date.now() + days * DAY : null };
-      if (method === "POST" && !id) {
-        const { ttl_days: _, ...access } = body!;
-        const token = connection("fresh", { name: null, lastUsedAt: null, ...access, ...lasting });
-        now.tokens = [...now.tokens, token];
-        return made(token);
-      }
-      if (key) return made(put(id, { renewing: true }));
-      if (method === "PATCH") return json({ token: put(id, { ...(body as Partial<McpTokenView>), ...lasting }) });
-      now.tokens = now.tokens.filter((one) => one.id !== id);
-      return json({ id, revoked: true });
-    }) as unknown,
-  });
-  return { ...now, now, calls: (id: string) => void put(id, { lastUsedAt: Date.now(), renewing: false }) };
-}
-
-/** What the page put on the clipboard, or that the browser would not take it. */
-function clipboard(works = true): string[] {
-  const copied: string[] = [];
-  const writeText = async (text: string) => {
-    if (!works) throw new Error("not allowed");
-    copied.push(text);
-  };
-  lent.stub(dom.navigator, { get clipboard() { return { writeText }; } });
-  lent.stub(dom, { get isSecureContext() { return true; } });
-  return copied;
-}
-
-const said = (host: HTMLElement) => host.textContent?.replace(/\s+/g, " ") ?? "";
-const says = (host: HTMLElement, words: string) => eventually(() => said(host).includes(words), 3_000, `"${words}"`);
-const toasts = (host: HTMLElement) => [...host.querySelectorAll('[role="status"], [role="alert"]')].map((one) => said(one as HTMLElement)).join(" | ");
 /** The apps drawn as in use now: a green dot, which no app has while they are all paused. */
 const inUse = (host: HTMLElement) => rows(host).filter((one) => one.querySelector(".bg-success") !== null).length;
 /** How often the page asks for the connections again, in milliseconds; none while nothing is waited for. */
 const looksAgain = (app: MountedApp) => app.queryClient.getQueryCache().find({ queryKey: ["mcp-server"] })!.observers.map((one) => one.options.refetchInterval);
-const follow = (host: HTMLElement, words: string) => ([...host.querySelectorAll("a")].find((one) => one.textContent?.trim().endsWith(words)) as HTMLElement).click();
 const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-connection]")];
 const row = (host: HTMLElement, name: string) => rows(host).find((one) => said(one).includes(name))!;
 const open = async (host: HTMLElement, name: string) => {
   await eventually(() => row(host, name) !== undefined, 3_000, name);
   row(host, name).querySelector("button")!.click();
   await eventually(() => said(row(host, name)).includes("Access lasts"), 2_000, `${name} opened`);
-};
-const box = (host: HTMLElement, label: string) => [...host.querySelectorAll("label")].find((one) => said(one).startsWith(label))!.querySelector("input")!;
-const choose = (host: HTMLElement, label: string, value: string) => {
-  const select = [...host.querySelectorAll("label, div")].find((one) => said(one as HTMLElement).startsWith(label) && one.querySelector("select"))!.querySelectorAll("select");
-  const field = [...select].find((one) => [...one.options].some((option) => option.value === value))!;
-  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
-  field.dispatchEvent(new (dom as unknown as { Event: typeof Event }).Event("change", { bubbles: true }));
-};
-/** The card of what only a trusted app is given, by its own title. */
-const more = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("section")].find((one) => said(one).startsWith("More access"))!;
-const unfold = async (host: HTMLElement) => {
-  more(host).querySelector("button")!.click();
-  await eventually(() => more(host).querySelectorAll("input").length > 0, 2_000, "More access opened");
-};
-const flip = async (host: HTMLElement, label: string) => {
-  const was = box(host, label).checked;
-  box(host, label).click();
-  await eventually(() => box(host, label).checked !== was, 2_000, `${label} switched`);
-};
-/** The page's main buttons: one at most, in whatever state it is. */
-const main = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>(".btn-primary")].map((one) => one.textContent?.trim());
-const step = (host: HTMLElement, number: number) => host.querySelector<HTMLElement>(`[data-step="${number}"]`)!;
-const ticked = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-step]")].filter((one) => one.dataset.done).map((one) => Number(one.dataset.step));
-
-/** The page at `path`, with the people and agents around it, given to `walk` once it is there. */
-const at = (path: string, walk: (host: HTMLElement, app: MountedApp) => Promise<void>, around: Parameters<typeof answer>[0] = {}) => {
-  answer({ ...AROUND, ...around });
-  return renderPage(path, walk);
 };
 
 describe("the list", () => {
@@ -310,12 +208,12 @@ describe("connecting one", () => {
       await unfold(host);
       const labels = ["Start missions", "Answer approvals", "Run commands", "Change settings", "Use saved secrets"];
       expect(labels.map((label) => [box(host, label).checked, box(host, label).disabled])).toEqual(labels.map(() => [false, false]));
-      expect(said(host)).not.toContain("Whoever gets hold of this app's key");
+      expect(said(host)).not.toContain("Whoever gets hold of this app");
       // Starting them is no use to an app that cannot see them.
       await flip(host, "Start missions");
       await eventually(() => box(host, "Missions and automations").checked, 2_000, "missions seen with it");
       expect(said(more(host))).toContain("1 on. For an app you trust with your whole Nouride.");
-      expect(said(more(host))).toEndWith("Whoever gets hold of this app's key can do this too.");
+      expect(said(more(host))).toEndWith("Whoever gets hold of this app, or its key, can do this too.");
       await flip(host, "Run commands");
       await flip(host, "Use saved secrets");
       more(host).querySelector("button")!.click();
@@ -469,6 +367,79 @@ describe("connecting one", () => {
       await says(host, "The browser did not copy it. Select it here and copy it yourself.");
       expect(said(step(host, 1))).toContain("Bearer nmcp_EXAMPLE-1-not-a-real-key");
       expect(ticked(host)).toEqual([]);
+    });
+  });
+});
+
+describe("an app that signs in by itself", () => {
+  /** Whether this page was opened over https, at `origin`. */
+  const openedAt = (origin: string) => lent.stub(dom.location, { get origin() { return origin; }, get protocol() { return new URL(origin).protocol; } });
+
+  test("is given this Nouride's address alone, and its yes is asked for when it comes back", async () => {
+    const it = daemon([connection("a")]);
+    it.now.outside = "https://nouride.example";
+    const copied = clipboard();
+    await at("/connected-apps/new", async (host) => {
+      await says(host, "Which app do you want to connect?");
+      host.querySelector<HTMLElement>('a[href*="app=chatgpt"]')!.click();
+      await says(host, "What ChatGPT may do");
+      press(host, "Next: set it up");
+      await says(host, "Set up ChatGPT");
+      expect(it.now.asked).toEqual([{ method: "POST", path: "/mcp-server/tokens", body: { person: "mira", agents: ["nova"], scopes: ["agents"], ttl_days: 90, app: "chatgpt", name: "ChatGPT", signs_in: true } }]);
+      expect(said(step(host, 1))).toContain("https://nouride.example/mcp");
+      expect(said(step(host, 1))).toContain("No key to paste: ChatGPT brings you back here to say yes.");
+      expect(said(host)).not.toMatch(/nmcp_|Make a new key|shown this one time/);
+      expect([ticked(host), main(host)]).toEqual([[], ["Copy"]]);
+      step(host, 1).querySelector("button")!.click();
+      await eventually(() => ticked(host).length === 1, 2_000, "its first step done");
+      expect(copied).toEqual(["https://nouride.example/mcp"]);
+      expect(said(step(host, 3))).toContain("Waiting for the first call");
+      it.calls("fresh");
+      await says(host, "ChatGPT is connected");
+    });
+  });
+
+  test("is told of no address where the internet has none for this server, and of the one it gets by itself", async () => {
+    const it = daemon([connection("fresh", { app: "claude", name: "Claude", signsIn: true, lastUsedAt: null })]);
+    clipboard();
+    await at("/connected-apps/fresh?step=setup", async (host) => {
+      await says(host, "Claude comes in from the internet, and this server has no public address yet.");
+      expect(step(host, 1).querySelector("a")!.getAttribute("href")).toStartWith("https://nouride.com/docs/");
+      expect([step(host, 1).querySelectorAll("button").length, said(step(host, 1)).includes("/mcp")]).toEqual([0, false]);
+      it.now.outside = "https://nouride.example";
+      await says(host, "https://nouride.example/mcp");
+    });
+  });
+
+  test("comes by this page's own address where that is one it can sign in to, and by the internet's where there is one", async () => {
+    const it = daemon([connection("fresh", { app: "claude", name: "Claude", signsIn: true, lastUsedAt: null })]);
+    openedAt("https://agents.example");
+    await at("/connected-apps/fresh?step=setup", async (host) => {
+      await says(host, "https://agents.example/mcp");
+      it.now.outside = "https://nouride.example";
+      await says(host, "https://nouride.example/mcp");
+      expect(said(step(host, 1))).not.toContain("https://agents.example");
+    });
+  });
+
+  test("set up again it gets no key: it goes on as it is until it has signed in again", async () => {
+    const it = daemon([connection("a", { app: "chatgpt", name: "ChatGPT", signsIn: true }), connection("b", { app: "other", name: "Claude Code", signsIn: true })]);
+    clipboard();
+    await at("/connected-apps", async (host, app) => {
+      // One on the reader's own computer comes to this device's own address; one that lives on the internet cannot.
+      for (const [id, name, words] of [["b", "Claude Code", `In the app, add Nouride by this address and sign in from there.${dom.location.origin}/mcp`], ["a", "ChatGPT", "ChatGPT comes in from the internet"]] as const) {
+        await open(host, name);
+        press(host, "Set it up again");
+        await says(host, `Set up ${name}`);
+        expect(it.now.asked.at(-1)).toEqual({ method: "POST", path: `/mcp-server/tokens/${id}/key`, body: {} });
+        expect(said(step(host, 1))).toContain(words);
+        expect(said(host)).not.toMatch(/nmcp_|null|Make a new key/);
+        expect(said(step(host, 3))).toContain("Waiting for the first call");
+        it.calls(id);
+        await says(host, `${name} is connected`);
+        press(host, "Done");
+        await eventually(() => app.location() === "/connected-apps", 2_000, "the list");
+      }
     });
   });
 });

@@ -40,7 +40,7 @@ function ChangeAccess({ token, admins, between }: { token: McpTokenView; /** Who
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { people, nameOf, error } = useActsFor();
+  const { withAlso, error } = useActsFor();
   const [choice, setChoice] = useState<AccessChoice>(() => fitting({ person: token.person, agents: token.agents, scopes: token.scopes, days: null }, admins));
   const save = useShownMutation({
     mutationFn: async () => {
@@ -54,15 +54,13 @@ function ChangeAccess({ token, admins, between }: { token: McpTokenView; /** Who
       return navigate({ to: "/connected-apps" });
     },
   });
-  // Whom it acts for is shown whoever that is: also somebody who has no account any more.
-  const known = people.some((person) => person.key === token.person) ? people : [{ key: token.person, name: nameOf(token.person) }, ...people];
   return (
     <>
       <WayBack to={between ? "/connected-apps/new" : "/connected-apps"}>{between ? "Another app" : "Connected apps"}</WayBack>
       <PageHeader title={`What ${calledIn(token)} may do`} />
       {between ? <Steps at={2} /> : null}
       {error ? <ErrorNote error={error} /> : null}
-      <AccessForm choice={choice} people={known} admins={admins} ends={endOf(token)} onChange={setChoice} />
+      <AccessForm choice={choice} people={withAlso(token.person)} admins={admins} ends={endOf(token)} onChange={setChoice} />
       {save.error ? <ErrorNote error={save.error} /> : null}
       <Foot>
         <button type="button" className="btn btn-primary" disabled={!isWhole(choice) || save.isPending} onClick={() => save.mutate()}>
@@ -73,7 +71,7 @@ function ChangeAccess({ token, admins, between }: { token: McpTokenView; /** Who
   );
 }
 
-function SetItUp({ token, on }: { token: McpTokenView; on: boolean }) {
+function SetItUp({ token, on, outside }: { token: McpTokenView; on: boolean; outside: string | null }) {
   const navigate = useNavigate();
   const toast = useToast();
   const name = calledIn(token);
@@ -85,7 +83,7 @@ function SetItUp({ token, on }: { token: McpTokenView; on: boolean }) {
       </WayBack>
       <PageHeader title={`Set up ${name}`} />
       <Steps at={3} />
-      <SetUp token={token} app={appOf(token.app)} on={on} />
+      <SetUp token={token} app={appOf(token.app)} on={on} outside={outside} />
       <Foot>
         <button
           type="button"
@@ -128,7 +126,7 @@ function Connection({ id, step }: { id: string; step: ConnectionStep | undefined
       />
     );
   }
-  return step === "setup" ? <SetItUp token={token} on={server.data.enabled} /> : <ChangeAccess key={token.id} token={token} admins={server.data.admins} between={step === "access"} />;
+  return step === "setup" ? <SetItUp token={token} on={server.data.enabled} outside={server.data.outside} /> : <ChangeAccess key={token.id} token={token} admins={server.data.admins} between={step === "access"} />;
 }
 
 export default function ConnectionPage({ id, step }: { id: string; step?: ConnectionStep | undefined }) {

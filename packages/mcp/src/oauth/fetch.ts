@@ -91,6 +91,7 @@ export function secureEndpoint(value: unknown, what: string): string {
   return url.href;
 }
 
-function isLoopback(host: string): boolean {
+/** Whether a host, as `URL.hostname` writes it, is this very computer. */
+export function isLoopback(host: string): boolean {
   return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(host);
 }

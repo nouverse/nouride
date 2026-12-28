@@ -102,6 +102,7 @@ import quotedMessages from "./migrations/119_quoted_messages.sql" with { type: "
 import appConnections from "./migrations/120_app_connections.sql" with { type: "text" };
 import appKeyAgain from "./migrations/121_app_key_again.sql" with { type: "text" };
 import missionByApp from "./migrations/122_mission_by_app.sql" with { type: "text" };
+import appSignIn from "./migrations/123_app_sign_in.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -176,6 +177,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 120, name: "120_app_connections.sql", sql: appConnections },
   { version: 121, name: "121_app_key_again.sql", sql: appKeyAgain },
   { version: 122, name: "122_mission_by_app.sql", sql: missionByApp },
+  { version: 123, name: "123_app_sign_in.sql", sql: appSignIn },
 ];
 
 /**

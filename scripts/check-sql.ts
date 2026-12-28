@@ -277,6 +277,8 @@ export const SCANS_ALLOWED: Record<string, string> = {
   sign_ins: "one row per agent and account it is signed in to at a site, and place it has that in, a handful; the Secrets page and `agent_copy` list them whole",
   cron_jobs: "a handful of jobs; only the gateway rename tool's LIKE reads it whole, once, by hand",
   mcp_tokens: "one row per MCP client a person connected — a handful, listed whole",
+  mcp_clients: "the apps that said who they are: two hundred at most that nobody let in, and the handful somebody did",
+  mcp_access: "the keys of an hour of the apps that sign in, a few for each, the ended ones taken out at every new one",
   user_sessions: "dashboard sign-ins, swept on expiry; deleting a user reaches it through the foreign key",
   turn_journal: "holds only the turns in flight — emptied at every settle — and is read whole once, at boot",
   sqlite_sequence: "SQLite's own table: one row per AUTOINCREMENT table, two of them — `latest()` reads the stream's",

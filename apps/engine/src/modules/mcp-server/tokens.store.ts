@@ -1,6 +1,7 @@
 /**
  * Tokens for Nouride's MCP server (`mcp_tokens` in `069_baseline.sql`), each one app a person connected. The value is
- * made here, shown once, and only its hash kept; a request is matched by hashing what it carries.
+ * made here, shown once, and only its hash kept; a request is matched by hashing what it carries. An app that signs in
+ * by itself is one among them, opened by short keys of its own (`sign-in.store.ts`).
  */
 
 import { randomBytes, sha256Text, type SqliteDb } from "@nouride/runtime";
@@ -25,8 +26,10 @@ export interface McpToken {
   /** When it stops working, and how many days it was given; both null for one that never does. */
   expiresAt: number | null;
   lastsDays: number | null;
-  /** It was given a new key that no call has carried yet: until one does, the key before it still works. */
+  /** It is being set up again: until a call carries its new key, or its app has signed in anew, what the app holds still works. */
   renewing: boolean;
+  /** Its app signs in by itself: there is no key for anybody to put in it. */
+  signsIn: boolean;
 }
 
 interface Row {
@@ -42,6 +45,7 @@ interface Row {
   expires_at: number | null;
   lasts_days: number | null;
   next_hash: string | null;
+  signs_in: number;
 }
 
 const toToken = (row: Row): McpToken => ({
@@ -57,9 +61,10 @@ const toToken = (row: Row): McpToken => ({
   expiresAt: row.expires_at,
   lastsDays: row.lasts_days,
   renewing: row.next_hash !== null,
+  signsIn: row.signs_in === 1,
 });
 
-const COLUMNS = "id, person, agents, scopes, label, app, name, created_at, last_used_at, expires_at, lasts_days, next_hash";
+const COLUMNS = "id, person, agents, scopes, label, app, name, created_at, last_used_at, expires_at, lasts_days, next_hash, signs_in";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const endOf = (from: number, days: number | null): number | null => (days === null ? null : from + days * DAY_MS);
@@ -86,8 +91,17 @@ export class McpTokenStore {
 
   /** A new token; `value` is the only time it exists outside the client that holds it. */
   create(input: NewToken): { token: McpToken; value: string } {
-    const id = randomBytes(6).toString("hex");
     const value = newValue();
+    return { token: this.insert(input, value, false), value };
+  }
+
+  /** A connection for an app that signs in by itself: it opens to nobody until the app has. */
+  awaiting(input: NewToken): McpToken {
+    return this.insert(input, newValue(), true);
+  }
+
+  private insert(input: NewToken, value: string, signsIn: boolean): McpToken {
+    const id = randomBytes(6).toString("hex");
     const row: Row = {
       id,
       person: input.person,
@@ -101,11 +115,12 @@ export class McpTokenStore {
       expires_at: endOf(input.now, input.lastsDays),
       lasts_days: input.lastsDays,
       next_hash: null,
+      signs_in: signsIn ? 1 : 0,
     };
     this.db
-      .prepare("INSERT INTO mcp_tokens (id, token_hash, person, agents, scopes, label, app, name, created_at, expires_at, lasts_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, sha256Text(value), row.person, row.agents, row.scopes, row.label, row.app, row.name, row.created_at, row.expires_at, row.lasts_days);
-    return { token: toToken(row), value };
+      .prepare("INSERT INTO mcp_tokens (id, token_hash, person, agents, scopes, label, app, name, created_at, expires_at, lasts_days, signs_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, sha256Text(value), row.person, row.agents, row.scopes, row.label, row.app, row.name, row.created_at, row.expires_at, row.lasts_days, row.signs_in);
+    return toToken(row);
   }
 
   /**
@@ -123,15 +138,21 @@ export class McpTokenStore {
   }
 
   /**
-   * A new key for a connection that is there, which then lasts as long again as it was given. The key its app holds goes
-   * on until the new one is first used, so to look at how an app is set up breaks nothing; one past its time is not
-   * brought back by it. Null for one that is not there.
+   * A connection set up again: a new key for it, and it lasts as long again as it was given. The key its app holds goes on
+   * until the new one is first used, so to look at how an app is set up breaks nothing; one past its time is not brought
+   * back by it. For an app that signs in by itself there is no key to give, and a yes says how long: it only waits to be
+   * signed in to again. Null for one that is not there.
    */
-  renew(id: string, now: number): { token: McpToken; value: string } | null {
+  renew(id: string, now: number): { token: McpToken; value: string | null } | null {
     const was = this.live(id);
     if (!was) return null;
     const value = newValue();
     const hash = sha256Text(value);
+    if (was.signsIn) {
+      // Nobody is given it, so nothing is ever opened by it.
+      this.db.prepare("UPDATE mcp_tokens SET next_hash = ? WHERE id = ?").run(hash, id);
+      return { token: this.live(id)!, value: null };
+    }
     const ended = was.expiresAt !== null && was.expiresAt <= now;
     this.db
       .prepare("UPDATE mcp_tokens SET next_hash = ?, token_hash = COALESCE(?, token_hash), expires_at = ? WHERE id = ?")
@@ -158,11 +179,13 @@ export class McpTokenStore {
   use(value: string, now: number): McpToken | null {
     const row = this.opened(value, now);
     if (!row) return null;
-    const hash = sha256Text(value);
     // A key made again, at its first use: the one before it opens nothing from here on.
-    const waiting = row.next_hash === hash ? null : row.next_hash;
-    this.db.prepare("UPDATE mcp_tokens SET last_used_at = ?, token_hash = ?, next_hash = ? WHERE id = ?").run(now, hash, waiting, row.id);
-    return toToken({ ...row, last_used_at: now, next_hash: waiting });
+    if (row.next_hash === sha256Text(value)) {
+      this.db.prepare("UPDATE mcp_tokens SET token_hash = next_hash, next_hash = NULL WHERE id = ?").run(row.id);
+      row.next_hash = null;
+    }
+    this.db.prepare("UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?").run(now, row.id);
+    return toToken({ ...row, last_used_at: now });
   }
 
   /** The connection a key opens now, which is no use of it: asked for a stream that was opened with it and goes on. */
@@ -176,8 +199,12 @@ export class McpTokenStore {
     const hash = sha256Text(value);
     return (
       this.db
-        .prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE (token_hash = ? OR next_hash = ?) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`)
-        .get(hash, hash, now) ?? null
+        .prepare<Row>(
+          `SELECT ${COLUMNS} FROM mcp_tokens
+           WHERE (token_hash = ? OR next_hash = ? OR id = (SELECT connection FROM mcp_access WHERE hash = ? AND expires_at > ?))
+             AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
+        )
+        .get(hash, hash, hash, now, now) ?? null
     );
   }
 

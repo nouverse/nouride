@@ -20,6 +20,8 @@ import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
 import type { SecretEntry } from "@/modules/config/settings/secrets.ts";
 import { AppGateway, askedForApp } from "@/modules/gateways/app.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
+import { AppSignInStore } from "@/modules/mcp-server/sign-in.store.ts";
+import { AppSignIn } from "@/modules/mcp-server/sign-in.ts";
 import { McpTokenStore, type NewToken } from "@/modules/mcp-server/tokens.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import type { Mission } from "@/modules/missions/types.ts";
@@ -33,6 +35,7 @@ import type { UserRecord, UsersPort } from "@/modules/users/users.store.ts";
 import { OpenStreams } from "@/modules/web/control/streams.ts";
 import { UploadStore } from "@/modules/web/control/uploads.ts";
 import { type McpDeps, mountMcp } from "@/modules/web/mcp/index.ts";
+import { mountSignIn } from "@/modules/web/mcp/sign-in.ts";
 import { FakeGateway } from "../helpers.ts";
 import { type Bench, type BenchOptions, pipelineBench } from "../pipeline-bench.ts";
 
@@ -110,6 +113,10 @@ export interface AppBench {
   bench: Bench;
   url: string;
   tokens: McpTokenStore;
+  /** The apps that sign in by themselves, and an admin's answer to each. */
+  signIn: AppSignIn;
+  /** The daemon's clock. */
+  now: () => number;
   gate: SqliteApprovalGate;
   /** The commands an agent was allowed for good. */
   grants: GrantStore;
@@ -214,6 +221,7 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
   bench.pipeline.setTools(new Map([["probe", probe], ["look", look], ...(options.tools?.({ bench, held, audit, gate, grants }) ?? [])]));
   bench.pipeline.attach();
 
+  const clock = options.now ? { now: options.now } : {};
   const reach = new ApprovalReach();
   const accounts = new Map<string, Account>([[MIRA.slice("web:".length), { role: "operator" }]]);
   const users: AppBench["users"] = {
@@ -241,11 +249,14 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     approvals: gate,
     reach,
     users,
-    ...(options.now ? { now: options.now } : {}),
+    ...clock,
   });
+  const signIn = new AppSignIn({ store: new AppSignInStore(bench.db), tokens, audit, ...clock });
   const app = new Hono();
-  mountMcp(app, { config: bench.config, tokens, surface, audit, version: "test", streams, ...(options.everyMs ? { everyMs: options.everyMs } : {}), ...(options.now ? { now: options.now } : {}) });
-  const server: HttpServer = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request) });
+  mountMcp(app, { config: bench.config, tokens, surface, audit, version: "test", streams, ...(options.everyMs ? { everyMs: options.everyMs } : {}), ...clock });
+  mountSignIn(app, { config: bench.config, signIn, ...clock });
+  // Who asks is this computer, unless a test says it is somebody else.
+  const server: HttpServer = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request, { clientAddress: request.headers.get("x-test-from") ?? "127.0.0.1" }) });
   const url = `http://127.0.0.1:${server.port}/mcp`;
 
   const rpc: AppBench["rpc"] = async (value, method, params = {}, init = {}) => {
@@ -261,6 +272,8 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     bench,
     url,
     tokens,
+    signIn,
+    now: options.now ?? Date.now,
     gate,
     grants,
     audit,

@@ -55,13 +55,13 @@ function NewAccess({ app }: { app: ConnectedApp }) {
     mutationFn: async () => {
       const { person, agents, scopes, days } = choice;
       const first = server.data?.tokens.length === 0;
-      const answer = await api.createMcpToken({ person, agents, scopes, ttl_days: days ?? NEW_LASTS, app: app.id, ...(app.id === "other" ? {} : { name: app.name }) });
+      const answer = await api.createMcpToken({ person, agents, scopes, ttl_days: days ?? NEW_LASTS, app: app.id, ...(app.id === "other" ? {} : { name: app.name }), ...(app.signsInFrom ? { signs_in: true } : {}) });
       // The first app connected is let in with it. Where that fails, its set-up says that apps are paused and offers it.
       if (first && !answer.enabled) await api.setMcpServerEnabled(true).catch(() => null);
       return answer;
     },
     onSuccess: async ({ token, value }) => {
-      keepKey(token.id, value);
+      if (value !== null) keepKey(token.id, value);
       await queryClient.invalidateQueries({ queryKey: CONNECTED_APPS });
       // In this step's place: a step back is which app, not a second connection.
       await navigate({ to: "/connected-apps/$id", params: { id: token.id }, search: { step: "setup" }, replace: true });

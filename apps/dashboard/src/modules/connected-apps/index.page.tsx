@@ -68,7 +68,7 @@ function Connections({ tokens, admins, on }: { tokens: McpTokenView[]; /** Who i
   const again = useMutation({
     mutationFn: (id: string) => api.renewMcpToken(id),
     onSuccess: async ({ token, value }) => {
-      keepKey(token.id, value);
+      if (value !== null) keepKey(token.id, value);
       await queryClient.invalidateQueries({ queryKey: CONNECTED_APPS });
       await navigate({ to: "/connected-apps/$id", params: { id: token.id }, search: { step: "setup" } });
     },

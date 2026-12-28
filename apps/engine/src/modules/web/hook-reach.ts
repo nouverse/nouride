@@ -74,7 +74,7 @@ export function hookReach(dashboard: DashboardAddress, job: Pick<Job, "webhookTo
  * `localhost`, mDNS's `.local`, `.home.arpa` (RFC 8375), `.internal`, a router's `.lan`, a name with no dot.
  * A public-looking name that resolves to a private address is found by the test, not here.
  */
-function onThisNetwork(hostname: string): boolean {
+export function onThisNetwork(hostname: string): boolean {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (/^[\d.]+$/.test(host) || host.includes(":")) return classifyAddress(host) !== "public";
   if (!host.includes(".")) return true;

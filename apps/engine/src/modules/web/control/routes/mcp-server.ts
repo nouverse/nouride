@@ -1,17 +1,19 @@
 /**
  * Nouride as an MCP server (`modules/mcp-server`, served at `/mcp`): switched on and off, and its
- * tokens made, listed, changed, given a new key and revoked.
+ * tokens made, listed, changed, given a new key and revoked; and an app that signs in by itself let in or not.
  *
  * An admin's, all of it: a token is a new way into what is kept about a person. It is made for a
  * person with a key, for agents that exist, with the scopes it names, and its value is in the answer
  * once and nowhere else.
  */
 
-import type { McpKeyMade, McpTokenView } from "@nouride/wire";
+import type { McpKeyMade, McpSignInAsked, McpTokenView } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { cleanAppName, labelOf } from "@/modules/mcp-server/app-name.ts";
 import { ADMIN_SCOPES, DEFAULT_SCOPES, parseScopes } from "@/modules/mcp-server/scopes.ts";
-import type { Access, McpToken } from "@/modules/mcp-server/tokens.store.ts";
+import type { Access, McpToken, NewToken } from "@/modules/mcp-server/tokens.store.ts";
+import { onThisNetwork } from "../../hook-reach.ts";
+import { publicBase } from "../../links.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { INCOMPLETE, NOT_RUNNING, NOT_SAVED, NO_SETTINGS } from "../plain.ts";
@@ -73,7 +75,36 @@ function adminsAlone(deps: ControlDeps, { person, scopes }: Pick<Access, "person
   return { error: `${theirs.join(" and ")}: only for an app that acts for an admin, and ${person} has no admin's account here`, plain: "Only an admin's app may change settings or use saved secrets. Turn those off, or pick an admin." };
 }
 
+/**
+ * A connection as a request asks for it. Named by the card it is connected from, or by the label of a key made on the
+ * command line. With neither it takes the name its app gives at its first call.
+ */
+function connectionAsked(deps: ControlDeps, body: Record<string, unknown> | null): Omit<NewToken, "now"> | Refused {
+  const access = accessAsked(deps, { ...UNSAID, ...body });
+  if ("error" in access) return access;
+  const given = typeof body?.label === "string" ? body.label : null;
+  const name = (typeof body?.name === "string" ? cleanAppName(body.name) : "") || given;
+  const app = typeof body?.app === "string" ? body.app : null;
+  if (app !== null && !SLUG.test(app)) return { error: "app is the card it is connected from, as a slug", plain: INCOMPLETE };
+  const label = given ?? labelOf(name ?? "");
+  if (!SLUG.test(label)) return { error: "label is the client's name as a slug: zed, codex, claude_code", plain: "The app's name takes small letters, digits and underscores, like zed or codex." };
+  // Every part of it was said: by the request, or for it (`UNSAID`).
+  const whole = access as Access;
+  return adminsAlone(deps, whole) ?? { ...whole, label, app, name };
+}
+
 const notThere = (id: string): Refused => ({ error: `no live token ${id}`, plain: "This app is not connected any more. Reload the page." });
+/** It was answered already, waited too long, or the daemon started anew since. */
+const OVER: Refused = { error: "no sign-in waits under that id", plain: "This is over. Go back to the app and start again there." };
+
+/**
+ * This install's site for an app that comes in from the internet, as ChatGPT and Claude do: `[dashboard] public_url`'s,
+ * where that is one the internet can reach and an app may sign in to. Null where it is not.
+ */
+function fromOutside(dashboard: { publicUrl: string }): string | null {
+  const url = URL.parse(publicBase(dashboard));
+  return url?.protocol === "https:" && !onThisNetwork(url.hostname) ? url.origin : null;
+}
 
 /** A token's access as the audit log keeps it: whole, so one row says what it could do from then on. */
 const accessOf = ({ id, person, agents, scopes, label, expiresAt }: McpToken) => ({ id, person, agents, scopes, label, expires_at: expiresAt });
@@ -89,7 +120,8 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
   control.get("/mcp-server", (c) => {
     const no = refusal(c.get("principal"));
     if (no) return c.json({ error: no[0], plain: no[2] }, no[1]);
-    return c.json({ enabled: deps.ctx.config.mcpServer.enabled, tokens: deps.mcpTokens!.list(), admins: adminsHere(deps.users, deps.ctx.config.people) } satisfies { enabled: boolean; tokens: McpTokenView[]; admins: string[] });
+    const { mcpServer, dashboard, people } = deps.ctx.config;
+    return c.json({ enabled: mcpServer.enabled, tokens: deps.mcpTokens!.list(), admins: adminsHere(deps.users, people), outside: fromOutside(dashboard) } satisfies { enabled: boolean; tokens: McpTokenView[]; admins: string[]; outside: string | null });
   });
 
   control.put("/mcp-server", async (c) => {
@@ -109,24 +141,44 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     const no = refusal(principal);
     if (no) return c.json({ error: no[0], plain: no[2] }, no[1]);
     const body = await jsonBody(c);
-    const access = accessAsked(deps, { ...UNSAID, ...body });
-    if ("error" in access) return c.json(access, 400);
-    // Named by the card it is connected from, or by the label of a key made on the command line. With neither it takes the
-    // name its app gives at its first call.
-    const given = typeof body?.label === "string" ? body.label : null;
-    const name = (typeof body?.name === "string" ? cleanAppName(body.name) : "") || given;
-    const app = typeof body?.app === "string" ? body.app : null;
-    if (app !== null && !SLUG.test(app)) return c.json({ error: "app is the card it is connected from, as a slug", plain: INCOMPLETE }, 400);
-    const label = given ?? labelOf(name ?? "");
-    if (!SLUG.test(label)) return c.json({ error: "label is the client's name as a slug: zed, codex, claude_code", plain: "The app's name takes small letters, digits and underscores, like zed or codex." }, 400);
-
-    // Every part of it was said: by the request, or for it (`UNSAID`).
-    const whole = access as Access;
-    const not = adminsAlone(deps, whole);
-    if (not) return c.json(not, 400);
-    const made = deps.mcpTokens!.create({ ...whole, label, app, name, now: Date.now() });
+    const asked = connectionAsked(deps, body);
+    if ("error" in asked) return c.json(asked, 400);
+    const input = { ...asked, now: Date.now() };
+    // For an app that signs in by itself it is made before the app asks, so what an admin says yes to then is settled.
+    const made = body?.signs_in === true ? { token: deps.mcpTokens!.awaiting(input), value: null } : deps.mcpTokens!.create(input);
     deps.audit?.record({ action: "mcp_token_created", actor: principal.actor, details: accessOf(made.token) });
     return c.json({ ...made, enabled: deps.ctx.config.mcpServer.enabled } satisfies McpKeyMade, 201);
+  });
+
+  /** What an app asks that signs in by itself, for the page where an admin says yes or no. */
+  control.get("/mcp-server/sign-ins/:id", (c) => {
+    const no = refusal(c.get("principal"));
+    if (no) return c.json({ error: no[0], plain: no[2] }, no[1]);
+    const asked = deps.appSignIn?.asked(c.req.param("id"));
+    if (!asked) return c.json(OVER, 404);
+    return c.json(asked satisfies McpSignInAsked);
+  });
+
+  /** The answer, and where the browser takes it. A yes says all of what the app may do, as a key's making does. */
+  control.post("/mcp-server/sign-ins/:id", async (c) => {
+    const principal = c.get("principal");
+    const no = refusal(principal);
+    if (no) return c.json({ error: no[0], plain: no[2] }, no[1]);
+    const id = c.req.param("id");
+    const body = await jsonBody(c);
+    if (typeof body?.allow !== "boolean") return c.json({ error: "allow must be true or false", plain: INCOMPLETE }, 400);
+    if (!body.allow) {
+      const refused = deps.appSignIn?.answer(id, null, principal.actor);
+      return refused ? c.json(refused satisfies { to: string }) : c.json(OVER, 404);
+    }
+    const asked = connectionAsked(deps, body);
+    if ("error" in asked) return c.json(asked, 400);
+    const { person, agents, scopes, lastsDays, app = null, name = null } = asked;
+    const connection = typeof body.connection === "string" ? body.connection : undefined;
+    // One with a key of its own is not signed in to: whoever holds that key would lose it for another app's.
+    if (connection && !deps.mcpTokens!.list().some((one) => one.id === connection && one.signsIn)) return c.json(notThere(connection), 404);
+    const allowed = deps.appSignIn?.answer(id, { access: { person, agents, scopes, lastsDays }, ...(connection ? { connection } : {}), app, name, by: principal.actor }, principal.actor);
+    return allowed ? c.json(allowed satisfies { to: string }) : c.json(OVER, 404);
   });
 
   /** What a connection may do, changed where it stands: the app keeps its key, and its next call is held to it. */
@@ -148,7 +200,7 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     return c.json({ token } satisfies { token: McpTokenView });
   });
 
-  /** A new key for it. The one its app holds works until this one is first used (`McpTokenStore.renew`). */
+  /** Set up again, with a new key where it has one. What its app holds works until that is first used (`McpTokenStore.renew`). */
   control.post("/mcp-server/tokens/:id/key", (c) => {
     const principal = c.get("principal");
     const no = refusal(principal);

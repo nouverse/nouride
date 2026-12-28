@@ -26,13 +26,26 @@ export interface McpTokenView {
   /** When it stops working, and how many days it was given: both null for one that never does. */
   expiresAt: number | null;
   lastsDays: number | null;
-  /** It was given a new key that no call has carried yet. The key before it works until one does. */
+  /** It is being set up again: given a new key that no call has carried yet, or not signed in to anew. What its app holds works until then. */
   renewing: boolean;
+  /** Its app signs in by itself, and an admin says yes to it in the browser: there is no key to put in it. */
+  signsIn: boolean;
 }
 
-/** A connection with a key made for it, whose `value` is in this answer and in none after it. `enabled`: whether any app is let in now. */
+/** An app that signs in by itself, asking to be let in: nobody but itself says that this is its name. */
+export interface McpSignInAsked {
+  /** Empty where it gave none. */
+  name: string;
+  /** The site its answer goes to; null for a program on the reader's own computer. */
+  host: string | null;
+  /** The connections it was let in to before, by their ids, the newest first. */
+  before: string[];
+}
+
+/** A connection with what its app is given: a key, whose `value` is in this answer and in none after it, or none (`signsIn`). */
 export interface McpKeyMade {
   token: McpTokenView;
-  value: string;
+  value: string | null;
+  /** Whether any app is let in now. */
   enabled: boolean;
 }

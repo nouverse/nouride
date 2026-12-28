@@ -1,8 +1,8 @@
 /**
  * Migration 120 (`app` and `name` on `mcp_tokens`) on a database as the release before it left it (schema 119): every
  * key comes through as it was, still opens the door with the scopes it had, and is listed under the name it was made
- * with. A key made from then on without a name takes the one its app gives. And migration 121 (`next_hash` and
- * `lasts_days`), on keys as 120 left them.
+ * with. A key made from then on without a name takes the one its app gives. And migrations 121 (`next_hash` and
+ * `lasts_days`) and 123 (an app that signs in by itself), on keys as the one before each left them.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { removePath, sha256Text } from "@nouride/runtime";
 import { openAndMigrate } from "@/db/index.ts";
 import { MIGRATIONS } from "@/db/migrations.ts";
+import { AppSignInStore } from "@/modules/mcp-server/sign-in.store.ts";
 import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { tempDir } from "../helpers.ts";
 
@@ -91,8 +92,46 @@ describe("upgrading a database from before a connection could be given a new key
       const again = tokens.renew("aaaaaaaaaaaa", made + 89 * DAY)!;
       expect(again.token).toMatchObject({ expiresAt: made + 179 * DAY, renewing: true });
       expect(tokens.use("nmcp_quarter", made + 100 * DAY)?.id).toBe("aaaaaaaaaaaa");
-      expect(tokens.use(again.value, made + 100 * DAY)).toMatchObject({ id: "aaaaaaaaaaaa", renewing: false });
+      expect(tokens.use(again.value!, made + 100 * DAY)).toMatchObject({ id: "aaaaaaaaaaaa", renewing: false });
       expect(tokens.use("nmcp_quarter", made + 100 * DAY)).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("upgrading a database from before an app could sign in by itself", () => {
+  test("takes every key for what it is, with its app put to it by hand, and lets another app sign in beside them", async () => {
+    const dir = tempDir("app-sign-in-upgrade");
+    dirs.push(dir);
+    const path = join(dir, "nouride.db");
+    const HOUR = 3_600_000;
+
+    const old = await openAndMigrate(path, MIGRATIONS.filter((one) => one.version <= 122));
+    expect(old.userVersion()).toBe(122);
+    const insert = old.prepare("INSERT INTO mcp_tokens (id, token_hash, next_hash, person, agents, scopes, label, name, created_at) VALUES (?, ?, ?, 'mira', 'nova', 'agents', 'zed', 'Zed', ?)");
+    const made = 1_700_000_000_000;
+    insert.run("aaaaaaaaaaaa", sha256Text("nmcp_kept"), null, made);
+    insert.run("bbbbbbbbbbbb", sha256Text("nmcp_before"), sha256Text("nmcp_after"), made + 1);
+    const before = old.prepare<Record<string, unknown>>("SELECT * FROM mcp_tokens ORDER BY created_at").all();
+    old.close();
+
+    const db = await openAndMigrate(path);
+    try {
+      expect(MIGRATIONS.find((one) => one.version === 123)?.name).toBe("123_app_sign_in.sql");
+      const rows = db.prepare<Record<string, unknown>>("SELECT * FROM mcp_tokens ORDER BY created_at").all();
+      expect(rows.map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => column in before[0]!)))).toEqual(before);
+      const [tokens, signIns] = [new McpTokenStore(db), new AppSignInStore(db)];
+      expect(tokens.list().map((one) => [one.id, one.signsIn, one.renewing])).toEqual([["aaaaaaaaaaaa", false, false], ["bbbbbbbbbbbb", false, true]]);
+      expect([tokens.use("nmcp_kept", made + 2)?.id, tokens.use("nmcp_before", made + 2)?.id, tokens.use("nmcp_after", made + 2)?.id, tokens.use("nmcp_before", made + 3)]).toEqual(["aaaaaaaaaaaa", "bbbbbbbbbbbb", "bbbbbbbbbbbb", null]);
+
+      const client = signIns.register({ name: "ChatGPT", redirects: ["https://app.example.com/back"] }, made);
+      // None of those from before is taken for one it signed in to.
+      expect(signIns.connectionOf(client.id, "mira")).toBeNull();
+      const { id } = tokens.awaiting({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "chatgpt", now: made + 5, lastsDays: null });
+      const keys = signIns.signIn(id, client.id, made + 5);
+      expect([tokens.use(keys.opens, made + 4 + HOUR)?.id, tokens.use(keys.opens, made + 5 + HOUR)]).toEqual([id, null]);
+      expect(tokens.list().map((one) => [one.id, one.signsIn])).toEqual([["aaaaaaaaaaaa", false], ["bbbbbbbbbbbb", false], [id, true]]);
     } finally {
       db.close();
     }

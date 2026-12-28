@@ -17,6 +17,7 @@ import type { McpServerStatus } from "@/modules/tools/mcp.ts";
 import type { McpToolRow } from "@/modules/tools/mcp-tools.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import type { MemoryPass } from "@/boot/memory-pass.ts";
+import type { AppSignIn } from "@/modules/mcp-server/sign-in.ts";
 import type { McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import type { Hono } from "hono";
 import type { CommandRuns, LoadedAgent, Skill } from "@nouride/shared";
@@ -145,6 +146,8 @@ export interface ControlDeps {
   autoApprove?: AutoApprovePort;
   /** Tokens for Nouride's MCP server (`/mcp`). */
   mcpTokens?: McpTokenPort;
+  /** The apps that ask to be let in there by themselves, and an admin's answer to each. */
+  appSignIn?: Pick<AppSignIn, "asked" | "answer">;
   /** What is remembered about people. Absent in harnesses without it, and the memory routes answer 501. */
   memory?: Memory;
   /** Memory's nightly pass: run on demand, reported on, and the model call forgetting someone needs. Absent where it is not scheduled. */

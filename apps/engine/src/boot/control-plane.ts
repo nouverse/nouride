@@ -86,7 +86,10 @@ import { mountArtifactGuest } from "@/modules/web/artifact-guest.ts";
 import { startShares } from "@/modules/web/control/artifact-share-start.ts";
 import { HookTests } from "@/modules/web/hook-reach.ts";
 import type { ProposalCards } from "@/modules/cron/proposal-cards.ts";
+import { AppSignInStore } from "@/modules/mcp-server/sign-in.store.ts";
+import { AppSignIn } from "@/modules/mcp-server/sign-in.ts";
 import { mountMcp } from "@/modules/web/mcp/index.ts";
+import { mountSignIn } from "@/modules/web/mcp/sign-in.ts";
 import { mountAgentMcp } from "@/modules/web/mcp/agent.ts";
 import type { McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import { VERSION } from "@/commons/version.ts";
@@ -273,6 +276,8 @@ export async function startControlPlane(deps: {
   const source = configSource;
   // The webhook tests in flight: sent from the Webhooks page through the public address, counted by the hook route.
   const hookTests = new HookTests();
+  // The apps that sign in by themselves: they ask on `/mcp`'s side, and an admin answers on the dashboard's.
+  const appSignIn = new AppSignIn({ store: new AppSignInStore(db), tokens: mcpTokens, audit });
 
   const controlToken = config.control.enabled
     ? await ensureControlToken(config.daemon.dataDir)
@@ -423,6 +428,7 @@ export async function startControlPlane(deps: {
               events,
               streams,
               mcpTokens,
+              appSignIn,
               chatEvents,
               rooms,
               roomPins: new RoomPinStore(db),
@@ -462,6 +468,7 @@ export async function startControlPlane(deps: {
         version: VERSION,
         surface: mcpSurface({ ...deps, memory: deps.memory, users, settings }),
       });
+      mountSignIn(app, { config, signIn: appSignIn });
       // An external agent's CLI, during its turn: the agent's own tools, not a client's (`web/mcp/agent.ts`).
       if (deps.externalAgents) mountAgentMcp(app, { lent: deps.externalAgents.lent, version: VERSION });
     },

@@ -7,8 +7,8 @@ import { describe, expect, test } from "bun:test";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { McpScope } from "@nouride/wire";
-import { ACCESS, endOf, firstQuestion, granted, isOn, lasts, mayDo, MORE_ACCESS, switched, toTell } from "@/modules/connected-apps/lib/access";
-import { APPS, appOf, asTitle, calledIn, markOf } from "@/modules/connected-apps/lib/apps";
+import { ACCESS, allowed, endOf, firstQuestion, granted, isOn, lasts, mayDo, MORE_ACCESS, switched, toTell } from "@/modules/connected-apps/lib/access";
+import { APPS, appFrom, appOf, asTitle, calledIn, markOf } from "@/modules/connected-apps/lib/apps";
 import { masked } from "@/modules/connected-apps/lib/keys";
 
 const [ASK, READ, SAVE, WORK] = ACCESS as [(typeof ACCESS)[number], (typeof ACCESS)[number], (typeof ACCESS)[number], (typeof ACCESS)[number]];
@@ -31,6 +31,12 @@ describe("what an app may do, as switches", () => {
     expect(mayDo(some)).toBe("Read who each agent is");
     expect(mayDo(["agents", "personas"])).toBe("Ask your agents, read who each agent is");
     expect(switched(READ, switched(READ, some, false), true)).toEqual(["memory", "personas"]);
+    // The switch's own hint tells of more than such a one holds.
+    expect(allowed(["personas", "schedules", "exec"])).toEqual([
+      { label: "Read who each agent is", hint: null, trusted: false },
+      { label: "Automations", hint: null, trusted: false },
+      { label: "Run commands", hint: "On this machine, as the agent it asks.", trusted: true },
+    ]);
   });
 
   test("said in one line, in the order of the switches, whatever order it was given in", () => {
@@ -116,18 +122,23 @@ describe("the apps", () => {
   };
 
   test("which there are, in the order they are offered, with any other last", () => {
-    expect(APPS.map((app) => app.name)).toEqual(["Zed", "T3 Code", "Orca", "OpenBot", "Hermes", "OpenClaw", "Another app"]);
+    expect(APPS.map((app) => app.name)).toEqual(["ChatGPT", "Claude", "Zed", "T3 Code", "Orca", "OpenBot", "Hermes", "OpenClaw", "Another app"]);
     expect(new Set(APPS.map((app) => app.id)).size).toBe(APPS.length);
     expect(new Set(APPS.map((app) => app.mark)).size).toBe(APPS.length);
   });
 
-  test("each is given the address and the key, once each and whole", () => {
+  test("each is given the address and the key, once each and whole; one that signs in by itself the address alone", () => {
     for (const app of APPS) {
       const all = [app.paste(ADDRESS, KEY)].flat().map((one) => (typeof one === "string" ? one : one.text)).join("\n");
-      expect([app.name, all.split(ADDRESS).length - 1, all.split(KEY).length - 1]).toEqual([app.name, 1, 1]);
-      expect(app.how.length).toBeGreaterThan(10);
-      expect(renderToStaticMarkup(createElement(Fragment, null, app.tell)).length).toBeGreaterThan(10);
+      expect([app.name, all.split(ADDRESS).length - 1, all.split(KEY).length - 1]).toEqual([app.name, 1, app.signsInFrom ? 0 : 1]);
+      for (const words of [app.how, app.tell]) expect(renderToStaticMarkup(createElement(Fragment, null, words)).length).toBeGreaterThan(10);
     }
+    expect(APPS.filter((app) => app.signsInFrom).map((app) => app.name)).toEqual(["ChatGPT", "Claude"]);
+  });
+
+  test("one that signs in is known by the site its answer goes to, and by nothing that only looks like it", () => {
+    expect(["chatgpt.com", "claude.ai", "claude.com"].map((site) => appFrom(site)?.name)).toEqual(["ChatGPT", "Claude", "Claude"]);
+    for (const site of [null, "", "chatgpt.com.app.example", "www.chatgpt.com", "chatgpt.com:8443", "CHATGPT.COM", "xn--chatgt-9jb.com", "claude.example"]) expect([site, appFrom(site)]).toEqual([site, null]);
   });
 
   test("in the shape its app reads: settings that parse, a command on one line, or each field apart", () => {

@@ -20,6 +20,8 @@ interface TokenView {
   lastUsedAt: number | null;
   /** Absent from a daemon before 0.7.9; null never expires. */
   expiresAt?: number | null;
+  /** Its app signs in by itself, and has no token anybody was shown. */
+  signsIn?: boolean;
 }
 
 const USAGE =
@@ -39,7 +41,7 @@ function expiry(token: TokenView): string {
 
 function printToken(token: TokenView): void {
   const used = token.lastUsedAt ? `used ${new Date(token.lastUsedAt).toLocaleString()}` : "never used";
-  say(`${BOLD}${token.id}${RESET}  ${token.name ?? token.label}  ${token.person} → ${token.agents.join(", ")}  ${DIM}${token.scopes.join(" ")} · ${used}${expiry(token)}${RESET}`);
+  say(`${BOLD}${token.id}${RESET}  ${token.name ?? token.label}  ${token.person} → ${token.agents.join(", ")}  ${DIM}${token.scopes.join(" ")} · ${token.signsIn ? "signs in by itself · " : ""}${used}${expiry(token)}${RESET}`);
 }
 
 export async function mcpServerCommand(client: Client, args: string[]): Promise<void> {

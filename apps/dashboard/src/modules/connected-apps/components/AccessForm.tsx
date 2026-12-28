@@ -29,13 +29,15 @@ export const isWhole = (choice: AccessChoice): boolean => choice.person !== "" &
 export const fitting = (choice: AccessChoice, admins: readonly string[]): AccessChoice => ({ ...choice, scopes: granted(choice.scopes, admins.includes(choice.person)) });
 
 interface Switching {
+  /** Say what the app will be told of each that is on: its set-up gives that to paste. */
+  told: boolean;
   scopes: McpScope[];
   /** The app acts for an admin. */
   admin: boolean;
   onSwitch: (scopes: McpScope[]) => void;
 }
 
-function Switches({ of, scopes, admin, onSwitch }: Switching & { of: readonly Access[] }) {
+function Switches({ of, told, scopes, admin, onSwitch }: Switching & { of: readonly Access[] }) {
   return (
     <ul className="divide-y divide-base-content/[0.08]">
       {of.map((access) => {
@@ -51,7 +53,7 @@ function Switches({ of, scopes, admin, onSwitch }: Switching & { of: readonly Ac
               disabled={closed}
               onChange={(next) => onSwitch(switched(access, scopes, next))}
             />
-            {on && access.told ? (
+            {told && on && access.told ? (
               <p className="flex items-start gap-2.5 rounded-xl bg-secondary/10 px-3.5 py-2.5 text-sm leading-relaxed" data-told>
                 <MessageSquare size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-secondary" />
                 <span>
@@ -77,7 +79,7 @@ function MoreAccess(switching: Switching) {
       bodyClassName="py-1.5 sm:py-2"
     >
       <Switches of={MORE_ACCESS} {...switching} />
-      {on > 0 ? <p className="mb-2.5 rounded-xl bg-warning/15 px-3.5 py-2.5 text-sm leading-relaxed">Whoever gets hold of this app's key can do this too.</p> : null}
+      {on > 0 ? <p className="mb-2.5 rounded-xl bg-warning/15 px-3.5 py-2.5 text-sm leading-relaxed">Whoever gets hold of this app, or its key, can do this too.</p> : null}
     </Card>
   );
 }
@@ -87,6 +89,7 @@ export function AccessForm({
   people,
   admins,
   ends,
+  told = true,
   onChange,
 }: {
   choice: AccessChoice;
@@ -95,11 +98,12 @@ export function AccessForm({
   admins: readonly string[];
   /** When the access it has ends, in words, for a connection that is there. */
   ends?: string;
+  told?: boolean;
   onChange: (next: AccessChoice) => void;
 }) {
   const { picks } = useAgentPicks();
   const never = LASTS.find(({ days }) => days === 0)!.label;
-  const switching: Switching = { scopes: choice.scopes, admin: admins.includes(choice.person), onSwitch: (scopes) => onChange({ ...choice, scopes }) };
+  const switching: Switching = { told, scopes: choice.scopes, admin: admins.includes(choice.person), onSwitch: (scopes) => onChange({ ...choice, scopes }) };
   return (
     <>
       <Card bodyClassName="py-1.5 sm:py-2">

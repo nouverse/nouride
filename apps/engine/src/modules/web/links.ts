@@ -18,6 +18,8 @@ export type DashboardPage =
   | { kind: "skills" }
   | { kind: "people" }
   | { kind: "mcp-install"; name: string; agent: string }
+  /** Where an admin says yes or no to an app that asks to be let in, by the id of what it asked. */
+  | { kind: "app-sign-in"; id: string }
   /** A file of the workspace in the Workspace tab that shows it: an agent's own, or the Agents menu's. `path` as a files view writes one. */
   | { kind: "workspace-file"; agentId: string | null; path: string }
   /** An artifact's own page (`artifact-pages.ts`), by its path in its agent's folder; full screen from a conversation. */
@@ -57,6 +59,8 @@ function pathOf(page: DashboardPage): string {
       return "/people";
     case "mcp-install":
       return `/mcp?install=${at(page.name)}&agent=${at(page.agent)}`;
+    case "app-sign-in":
+      return `/let-in?asked=${at(page.id)}`;
     case "artifact":
       return `/artifacts/${at(page.agentId)}/${page.path.split("/").map(at).join("/")}${page.from ? `?from=${at(page.from)}` : ""}`;
     case "workspace-file":

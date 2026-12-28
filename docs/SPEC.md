@@ -1364,7 +1364,7 @@ A read still verifies the path and re-fetches rather than trusting it, because a
 ### 7.7 Connected Apps (Nouride as an MCP server)
 
 With `[mcp_server] enabled`, `/mcp` serves this install to other apps: Claude Code, an editor, any MCP client. Off, the address answers 404.
-A connection is a key (`Authorization: Bearer nmcp_…`), made on the dashboard's Connected apps page or with `nouride mcp-server token create`, and shown once; only its hash is kept. It belongs to one person, names the agents it reaches and its **scopes**, and by default ends after 90 days. All of it is asked of the connection as it stands at each call: a key revoked, expired, or left without an agent or a scope is refused from the next call on.
+A connection is a key (`Authorization: Bearer nmcp_…`), made on the dashboard's Connected apps page or with `nouride mcp-server token create`, and shown once; or its app signs in by itself (below). Only hashes are kept. It belongs to one person, names the agents it reaches and its **scopes**, and by default ends after 90 days. All of it is asked of the connection as it stands at each call: a key revoked, expired, or left without an agent or a scope is refused from the next call on.
 
 | Scope | What it lets the app do |
 |---|---|
@@ -1385,6 +1385,16 @@ A key made without naming scopes has `agents` alone.
 **Never more than its person may.** An app acts by its person's dashboard account where they have one. While that account may only read, or is let in no more, only the tools that read are offered, and the rest are refused, whatever the scopes say.
 
 **Changed where it stands.** An admin changes whom a connection acts for, its agents, its scopes and its end (`PATCH /mcp-server/tokens/:id`, only what is named); the app keeps its key, and its next call is held to the change. A new key for the same connection (`POST /mcp-server/tokens/:id/key`) lasts as long again as the connection was given. The one before works until the new one is first used, so an app is never cut off by being set up again; where the connection's time is over, the ended key stays out from the start. Revoking ends both at once.
+
+**Signed in to.** An app that speaks OAuth 2.1 is given the address alone. It sends its person's browser here, an admin says yes on the dashboard, and what comes of it is a connection like every other, listed, changed and revoked the same way.
+
+- **Where.** The 401 of `/mcp` names `/.well-known/oauth-protected-resource/mcp`, and that `/.well-known/oauth-authorization-server`. An app says who it is at `POST /oauth/register`, sends the browser to `GET /oauth/authorize`, which takes it on to the dashboard, and has its keys from `POST /oauth/token`; `POST /oauth/revoke` gives them back. These and `/mcp` are all that has to be open to an app somewhere else, since the page of the yes opens at `[dashboard] public_url`. Over plain http there is no signing in but on this machine itself (`localhost`): an app elsewhere is given a key.
+- **An app is known by where its answer goes.** Anybody may register, under any name, and ask. So nothing is sent there before an admin has read it. The page names that site, says the app's name as its own word unless the site is one of an app it knows (ChatGPT, Claude), and asks for a yes only from whoever started it. What the app wished for (`scope`) has no say: the admin picks the person, the agents, the scopes and the days. An app nothing is known of starts with one agent to ask.
+- **What is refused.** PKCE with S256 is required, `resource` is this address, and a person is sent back only to an address the app registered: https, or http on `localhost`, letter by letter but for the port of a program on their own computer. A request that asks for something else ends on a page of Nouride's, which sends nobody on by itself. A question waits ten minutes for its yes and a code two for its app, in memory, so a restart has them begin again.
+- **Its keys are short.** One opens `/mcp` for an hour, the other renews it and is good once. Brought a second time, it disconnects the app, as a code does: one of the two who had it is not the app. For 30 seconds the same answer is given again, to an app that lost it. No key outlives its connection, and each call is held to the connection as it stands, as with every other.
+- **Signed in again,** an app goes on with its own connection for the same person, and gets one of its own for another. Set up again, such a connection gets no key and no more time: it waits to be signed in to, and what its app holds works until then.
+
+From one address 20 apps register in an hour, 60 questions are asked in a quarter of one and 120 keys in a minute. An app nobody let in is forgotten after a week, and 200 of those are kept at most.
 
 **Asking an agent.** A message goes into the pipeline on a connection of its own, `web:app`, as any person's does: queued, steered, gated, journaled and metered like every turn. What is different is held there, not in the tools:
 

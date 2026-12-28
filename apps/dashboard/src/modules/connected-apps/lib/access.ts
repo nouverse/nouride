@@ -84,14 +84,20 @@ const ADMINS_ALONE = EVERY.filter((access) => access.admins).flatMap((access) =>
 /** What an app may do of `scopes` for the person it acts for: some of it only while they are an admin. */
 export const granted = (scopes: readonly McpScope[], admin: boolean): McpScope[] => scopes.filter((scope) => admin || !ADMINS_ALONE.includes(scope));
 
-/** "Ask your agents, read memory, save conversations". */
-export function mayDo(scopes: readonly McpScope[]): string {
-  const said = EVERY.filter((access) => isOn(access, scopes)).map((access) => {
+/** Each switch that is on as it is said of a connection: by what it holds of it, where that is a part. `trusted`: only for an app a person trusts with all. */
+export function allowed(scopes: readonly McpScope[]): { label: string; hint: string | null; trusted: boolean }[] {
+  return EVERY.filter((access) => isOn(access, scopes)).map((access) => {
     const held = access.scopes.filter((scope) => scopes.includes(scope));
-    return (held.length === 1 && access.alone?.[held[0]!]) || access.label;
+    const part = held.length === 1 ? access.alone?.[held[0]!] : undefined;
+    return { label: part ?? access.label, hint: part ? null : access.hint, trusted: MORE_ACCESS.includes(access) };
   });
-  return said.map((words, at) => (at === 0 ? words : words.charAt(0).toLowerCase() + words.slice(1))).join(", ");
 }
+
+/** "Ask your agents, read memory, save conversations". */
+export const mayDo = (scopes: readonly McpScope[]): string =>
+  allowed(scopes)
+    .map(({ label }, at) => (at === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1)))
+    .join(", ");
 
 /** What to paste into the app's own instructions: a line for each switch that is on and has one. */
 export const toTell = (scopes: readonly McpScope[]): string[] => EVERY.flatMap((access) => (access.line && isOn(access, scopes) ? [access.line] : []));

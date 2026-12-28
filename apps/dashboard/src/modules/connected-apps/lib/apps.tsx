@@ -19,9 +19,14 @@ export interface ConnectedApp {
   /** Two letters where a logo would be. */
   mark: string;
   kind: string;
-  how: string;
+  how: ReactNode;
   /** What is pasted there: one text with the address and the key in it, or each apart. */
   paste: (address: string, key: string) => string | Piece[];
+  /**
+   * For an app that comes in from the internet and signs in by itself: the sites it is sent back to once it is let in.
+   * It is given the address alone.
+   */
+  signsInFrom?: readonly string[];
   /** Where the lines that tell it when to use Nouride go. */
   tell: ReactNode;
 }
@@ -30,6 +35,34 @@ const json = (value: unknown): string => JSON.stringify(value, null, 2);
 const bearer = (key: string): string => `Bearer ${key}`;
 
 export const APPS: readonly ConnectedApp[] = [
+  {
+    id: "chatgpt",
+    name: "ChatGPT",
+    mark: "GP",
+    kind: "web and phone",
+    how: (
+      <>
+        On chatgpt.com, open <b>Plugins</b>, press the plus and choose <b>Add custom MCP server</b>. Paste this as its <b>Server URL</b> and pick <b>OAuth</b>. {/* plain-words-ok: what ChatGPT's own page calls it */}
+      </>
+    ),
+    paste: (url) => url,
+    signsInFrom: ["chatgpt.com"],
+    tell: <>Paste it in <b>Settings, Personalization, Custom instructions</b>.</>,
+  },
+  {
+    id: "claude",
+    name: "Claude",
+    mark: "Cl",
+    kind: "web, desktop, phone",
+    how: (
+      <>
+        In Claude, open <b>Customize</b>, then <b>Connectors</b>. Choose <b>Add</b>, then <b>Add custom connector</b>, and paste this.
+      </>
+    ),
+    paste: (url) => url,
+    signsInFrom: ["claude.ai", "claude.com"],
+    tell: <>Paste it in <b>Settings, Your Claude, Instructions</b>.</>,
+  },
   {
     id: "zed",
     name: "Zed",
@@ -113,6 +146,9 @@ const OTHER = APPS.at(-1)!;
 
 /** The app a connection was made for; one made on the command line, or for an app no longer here, is another app. */
 export const appOf = (id: string | null | undefined): ConnectedApp => APPS.find((app) => app.id === id) ?? OTHER;
+
+/** The app that is sent back to `site`, as its card has it; null where that is none of theirs. */
+export const appFrom = (site: string | null): ConnectedApp | null => APPS.find((app) => site !== null && app.signsInFrom?.includes(site)) ?? null;
 
 /** A connection as its page calls it. One that has not said its name yet is "the app". */
 export const calledIn = (token: Pick<McpTokenView, "name">): string => token.name ?? "the app";

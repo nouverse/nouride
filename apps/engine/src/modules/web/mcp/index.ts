@@ -14,6 +14,9 @@
  *
  * `GET /mcp?file=…` is one file an agent sent an app, by the link its answer gave (`mcp-server/file-links.ts`): at this
  * address and no other, so whoever puts a proxy in front lets one path through. It takes no token: the link is one.
+ *
+ * An app that can sign in by itself is told where at its first call without a token (`sign-in.ts`), and comes back with
+ * one that is good for an hour.
  */
 
 import type { Context, Hono } from "hono";
@@ -30,6 +33,7 @@ import { disposition, fileResponse } from "../control/file-response.ts";
 import type { OpenStreams } from "../control/streams.ts";
 import { type Client, Clients, newSession, underWay } from "./clients.ts";
 import { heardWhileItRuns, listening, listsNow, progressTokenOf } from "./listening.ts";
+import { challenge } from "./sign-in.ts";
 import { readsStreams } from "./stream.ts";
 
 const log = createLogger("web.mcp");
@@ -175,7 +179,10 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
 
     const bearer = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
     const token = bearer ? deps.tokens.use(bearer, now()) : null;
-    if (!token) return c.json({ error: "a Nouride MCP token is required. Create one with nouride mcp-server token create" }, 401, { "www-authenticate": 'Bearer realm="nouride"' });
+    if (!token) {
+      const asks = challenge(c.req.raw, deps.config.dashboard.publicUrl, bearer ? "with one" : "with none");
+      return c.json({ error: "a Nouride MCP token is required. Create one with nouride mcp-server token create" }, 401, { "www-authenticate": asks });
+    }
     // A call may wait for an agent's answer longer than an idle connection is kept (`[mcp_server] max_wait_seconds`),
     // and a stream is open for as long as its client listens.
     (c.env as { keepOpen?: (seconds: number) => void } | undefined)?.keepOpen?.(0);

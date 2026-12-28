@@ -1369,8 +1369,9 @@ that holds `__` or ends in `_`, is refused when the library loads, naming the en
 ### `nouride mcp-server`
 
 Nouride as an MCP server, for other apps: Claude Code, an editor. They ask this install's agents, and read its
-memory and personas, at `POST /mcp`, with a token. Not `nouride mcp`, which is the other direction:
-the MCP servers an agent here uses.
+memory and personas, at `POST /mcp`, with a token. An app that signs in by itself, as ChatGPT and Claude do, is let
+in on the dashboard instead; the list says which those are. Not `nouride mcp`, which is the other direction: the MCP
+servers an agent here uses.
 
 ```
 nouride mcp-server                               # on or off, and the tokens

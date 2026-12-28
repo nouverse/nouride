@@ -668,7 +668,7 @@ describe("an end to it", () => {
   const ENDS: Record<string, (b: AppBench, app: { id: string }, clock: { now: number }) => unknown> = {
     "taken back": (b, app) => b.tokens.revoke(app.id, Date.now()),
     "past its time": (_b, _app, clock) => (clock.now += 2 * DAY),
-    "made again, the new one in use": (b, app) => b.tokens.use(b.tokens.renew(app.id, Date.now())!.value, Date.now()),
+    "made again, the new one in use": (b, app) => b.tokens.use(b.tokens.renew(app.id, Date.now())!.value!, Date.now()),
     "the server turned off": (b) => (b.bench.config.mcpServer.enabled = false),
   };
   for (const [what, happens] of Object.entries(ENDS)) {

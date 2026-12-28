@@ -10,13 +10,14 @@ import type { McpTokenView } from "@nouride/wire";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
-import { useSaved } from "@/commons/hooks/use-saved";
 import { api } from "@/commons/lib/api";
+import { DOCS_URL } from "@/commons/lib/docs";
 import { cn } from "@/commons/lib/utils";
 import { CONNECTED_APPS } from "../hooks/use-connected-apps";
 import { firstQuestion, hasEnded, toTell } from "../lib/access";
 import { asTitle, calledIn, type ConnectedApp, type Piece } from "../lib/apps";
 import { keepKey, keyOf, masked } from "../lib/keys";
+import { LetAppsIn } from "./LetAppsIn";
 
 /** Nothing has called with the key it was given last. */
 export const isWaiting = (token: McpTokenView): boolean => token.lastUsedAt === null || token.renewing;
@@ -95,7 +96,7 @@ function ConnectIt({ token, app, on }: { token: McpTokenView; app: ConnectedApp;
   const again = useMutation({
     mutationFn: () => api.renewMcpToken(token.id),
     onSuccess: async ({ value }) => {
-      keepKey(token.id, value);
+      if (value !== null) keepKey(token.id, value);
       setKey(value);
       await queryClient.invalidateQueries({ queryKey: CONNECTED_APPS });
     },
@@ -139,18 +140,47 @@ function ConnectIt({ token, app, on }: { token: McpTokenView; app: ConnectedApp;
   );
 }
 
+/**
+ * The site an app that signs in by itself finds this Nouride at: the one the internet reaches it by, else the one this
+ * page is read at, where that is one an app may sign in to. An app somewhere else cannot come to this device's own.
+ */
+function siteFor(app: ConnectedApp, outside: string | null): string | null {
+  const here = app.signsInFrom ? window.location.protocol === "https:" : window.isSecureContext;
+  return outside ?? (here ? window.location.origin : null);
+}
+
+/** What connects an app that signs in by itself: the address, and an admin's yes when it brings them here. */
+function PointItHere({ token, app, on, outside }: { token: McpTokenView; app: ConnectedApp; on: boolean; outside: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const waiting = isWaiting(token);
+  const name = calledIn(token);
+  const site = siteFor(app, outside);
+  if (!site) {
+    return (
+      <Step number={1} done={!waiting} title="Connect it">
+        <p role="note" className="rounded-xl bg-warning/15 px-3.5 py-2.5 text-sm leading-relaxed">
+          {asTitle(name)} comes in from the internet, and this server has no public address yet. Whoever runs the server can set one.{" "}
+          <a className="link" href={`${DOCS_URL}/docs/manual/schedule/#reaching-a-webhook-from-the-internet`} target="_blank" rel="noreferrer">
+            How
+          </a>
+        </p>
+      </Step>
+    );
+  }
+  const address = `${site}/mcp`;
+  return (
+    <Step number={1} done={!waiting || copied} title="Connect it">
+      <p className="text-sm leading-relaxed text-base-content/75">{app.signsInFrom ? app.how : "In the app, add Nouride by this address and sign in from there."}</p>
+      <Paste text={address} main={on && waiting && !copied} note={`No key to paste: ${name} brings you back here to say yes.`} onCopied={(ok) => ok && setCopied(true)}>
+        {address}
+      </Paste>
+    </Step>
+  );
+}
+
 /** Its first call, waited for: what lets it in, where all apps are paused, or what to ask it. */
 function FirstCall({ number, token, on }: { number: number; token: McpTokenView; on: boolean }) {
-  const queryClient = useQueryClient();
   const { pickOf } = useAgentPicks();
-  const saved = useSaved();
-  const letIn = useMutation({
-    mutationFn: () => api.setMcpServerEnabled(true),
-    onSuccess: (answer) => {
-      saved(answer, "Connected apps are let in");
-      return queryClient.invalidateQueries({ queryKey: CONNECTED_APPS });
-    },
-  });
   const name = calledIn(token);
   if (!on) {
     const paused = (
@@ -160,10 +190,7 @@ function FirstCall({ number, token, on }: { number: number; token: McpTokenView;
     );
     return (
       <Step number={number} done={false} title={paused}>
-        <button type="button" className={small(true)} disabled={letIn.isPending} onClick={() => letIn.mutate()}>
-          Let connected apps in
-        </button>
-        {letIn.error ? <ErrorNote error={letIn.error} /> : null}
+        <LetAppsIn className={small(true)} />
       </Step>
     );
   }
@@ -183,13 +210,13 @@ function FirstCall({ number, token, on }: { number: number; token: McpTokenView;
   );
 }
 
-export function SetUp({ token, app, on }: { token: McpTokenView; app: ConnectedApp; on: boolean }) {
+export function SetUp({ token, app, on, outside }: { token: McpTokenView; app: ConnectedApp; on: boolean; /** This install's site as the internet reaches it. */ outside: string | null }) {
   const [told, setTold] = useState(false);
   const lines = toTell(token.scopes);
   return (
     <Card>
       <ol className="divide-y divide-base-content/[0.08]">
-        <ConnectIt token={token} app={app} on={on} />
+        {token.signsIn ? <PointItHere token={token} app={app} on={on} outside={outside} /> : <ConnectIt token={token} app={app} on={on} />}
         {lines.length > 0 ? (
           <Step number={2} done={told} title="Tell it when to use Nouride">
             <p className="text-sm leading-relaxed text-base-content/75">{app.tell}</p>

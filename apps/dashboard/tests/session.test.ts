@@ -68,6 +68,8 @@ describe("signing in keeps the page a link opened", () => {
   test("signed out, a page goes to the login form with itself, its search with it, as `next`; Overview needs none", () => {
     expect(redirectFor(null, finished, "/missions/msn_x", "?tab=1")).toBe(`/login?next=${encodeURIComponent("/missions/msn_x?tab=1")}`);
     expect(redirectFor(null, finished, "/schedule", "?job=job_1")).toBe(`/login?next=${encodeURIComponent("/schedule?job=job_1")}`);
+    // An app sent the browser here with what it asks: signing in on the way loses nothing of it.
+    expect(redirectFor(null, finished, "/let-in", "?asked=0f")).toBe(`/login?next=${encodeURIComponent("/let-in?asked=0f")}`);
     expect(redirectFor(null, finished, "/")).toBe("/login");
   });
 

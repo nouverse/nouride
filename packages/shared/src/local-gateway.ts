@@ -22,6 +22,9 @@ export const APP_GATEWAY_ID = "web:app";
 /** What a connected app's key begins with: by it a program tells one from the daemon's own token. */
 export const APP_KEY = "nmcp_";
 
+/** What renews the short keys of an app that signs in by itself. It opens nothing by itself. */
+export const APP_RENEWS = "nmcr_";
+
 /** Where a program that hears how its call goes finds the steps themselves, in what it is told (MCP's `_meta`). */
 export const STEPS_HEARD = "com.nouride/steps";
 

@@ -1931,12 +1931,14 @@
         "lastUsedAt": null,
         "expiresAt": null,
         "lastsDays": null,
-        "renewing": false
+        "renewing": false,
+        "signsIn": false
       }
     ],
     "admins": [
       "gading"
-    ]
+    ],
+    "outside": null
   },
   "/mcp/library": {
     "servers": [

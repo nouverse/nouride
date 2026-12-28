@@ -22,10 +22,15 @@ test("by the name it was given or gave itself; before either, and from a daemon 
     { ...TOKEN, id: "mct_1", name: "Claude Code", label: "claude_code" },
     { ...TOKEN, id: "mct_2", name: null },
     { ...TOKEN, id: "mct_3", label: "zed" },
+    { ...TOKEN, id: "mct_4", name: "ChatGPT", signsIn: true },
+    { ...TOKEN, id: "mct_5", name: "Zed", signsIn: false },
   ]);
   expect(lines).toEqual([
     "mct_1  Claude Code  mira → nova, kelana  agents · never used · never expires",
     "mct_2  app  mira → nova, kelana  agents · never used · never expires",
     "mct_3  zed  mira → nova, kelana  agents · never used · never expires",
+    // No key was ever shown for it, so there is none to look for.
+    "mct_4  ChatGPT  mira → nova, kelana  agents · signs in by itself · never used · never expires",
+    "mct_5  Zed  mira → nova, kelana  agents · never used · never expires",
   ]);
 });

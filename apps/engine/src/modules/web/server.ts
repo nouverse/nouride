@@ -107,7 +107,7 @@ export interface WebDeps {
   mountHooks?: (app: Hono) => void;
   /** `/s/artifacts/<id>` — a guest link to a copy of an artifact (`artifact-guest.ts`). Outside `/api` for the reason hooks are. */
   mountArtifactGuest?: (app: Hono) => void;
-  /** `POST /mcp` — memory for other tools, by its own tokens. Outside `/api` for the reason hooks are. */
+  /** `/mcp` and the addresses an app signs in to it by: Nouride for other apps, by tokens of their own. Outside `/api` for the reason hooks are. */
   mountMcp?: (app: Hono) => void;
   /**
    * `/llm-gateway/*` — the bundled gateway's dashboard, shown as a page of this one. Only on a build
@@ -380,7 +380,7 @@ export function bindWebServer(config: GlobalConfig, startedAt: number, progress:
 }
 
 /** Paths whose callers read JSON: everything but a page gets the `{ error, note }` a client knows how to print. */
-const API_PATHS = /^\/(api|hooks|mcp)(\/|$)/;
+const API_PATHS = /^\/(api|hooks|mcp|oauth|\.well-known)(\/|$)/;
 
 /**
  * What a request gets while the daemon starts. `Retry-After` on all of it: each is a "not yet", never a "no".
