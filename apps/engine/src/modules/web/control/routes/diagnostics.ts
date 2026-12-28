@@ -269,7 +269,7 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
         ...(agent.config.external ? { external: externalOf(deps, agent, agent.config.external) } : {}),
         // Its cat in Nouride Office (0.8.1): the parts its pack picks; the page fills the rest from its id.
         ...(agent.config.look ? { look: agent.config.look } : {}),
-        // Where it works in any case, so an editor opened there is let in (`nouride acp`).
+        // Where it works in any case: an editor's file that is in there is the agent's own to read, and is not sent along (`nouride acp`).
         ownFolders: [sharedWorkspace(deps.ctx.config.daemon.workspaceDir), privateWorkspace(deps.ctx.config.daemon.workspaceDir, agent.config.id)],
         // Resolved and checked, so `doctor` can report a root that does not exist. A missing root is
         // silent at every other layer: the agent starts, the tools work, and every path inside it is
