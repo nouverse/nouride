@@ -5,6 +5,7 @@
 
 import { clip } from "@nouride/shared";
 import type { EventRow } from "@/modules/events/events.store.ts";
+import type { TurnRecord } from "@/modules/turns/turns.store.ts";
 
 const STEPS = ["tool", "tool_done", "note", "waiting", "steer", "steer_reply", "retry", "compact"];
 /** The rows the lines are read from: `turn` holds an earlier turn's answer, `unstep` says which steps were taken back. */
@@ -24,6 +25,14 @@ export interface StepLine {
 
 /** A row as the event contract has it, without where it was: every row of a conversation is that conversation's. */
 export type ProgramRow = Pick<EventRow, "seq" | "at" | "turnId" | "kind" | "data">;
+
+/** A turn's own rows hold the beginning of a long message, answer or error, and no more: all of it is in its record. */
+export function whole(row: EventRow, turn: TurnRecord): EventRow {
+  if (row.kind !== "turn") return row;
+  const { truncated, cut, ...data } = row.data;
+  const all = { prompt: turn.prompt, reply: turn.reply, error: turn.error };
+  return { ...row, data: { ...data, ...Object.fromEntries(Object.entries(all).filter(([key]) => key in data)) } };
+}
 
 /**
  * Lines for a model. Left out: a helper's own steps inside a call, which the call's line stands for, and a step taken

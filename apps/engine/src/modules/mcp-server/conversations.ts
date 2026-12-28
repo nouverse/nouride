@@ -20,7 +20,7 @@ import { type AnswerFile, fileId, filesOf, type FilesOut, handedOver, type KeptF
 import { appNameOf } from "./app-name.ts";
 import { type AppPerson, appPerson, NO_PERSON } from "./app-person.ts";
 import { type AppApproval, approvalAsked, WAITS_FOR_A_YES } from "./approval-asked.ts";
-import { LINE_ROWS, linesOf, PROGRAM_ROWS, type ProgramRow, rowsOf, type StepLine } from "./conversation-steps.ts";
+import { LINE_ROWS, linesOf, PROGRAM_ROWS, type ProgramRow, rowsOf, type StepLine, whole } from "./conversation-steps.ts";
 import { FileLinks } from "./file-links.ts";
 import { type FilesIn, filesGiven } from "./given-files.ts";
 import type { Happened, News, Place } from "./news.ts";
@@ -359,13 +359,16 @@ export class AppConversations {
     const cut = since !== undefined && read.length > limit;
     const rows = cut ? read.slice(0, limit) : read;
     // A helper's turn, or an asked agent's, runs in the chat it works for and is no turn of its conversation.
-    const own = new Map<string, boolean>();
-    const mine = rows.filter(({ turnId }) => {
-      if (turnId === null) return false;
-      if (!own.has(turnId)) own.set(turnId, !isDelegated(this.from.turns.get(turnId)?.cause));
-      return own.get(turnId);
+    const own = new Map<string, TurnRecord>();
+    for (const id of new Set(rows.map((row) => row.turnId))) {
+      const turn = id === null ? null : this.from.turns.get(id);
+      if (turn && !isDelegated(turn.cause)) own.set(turn.id, turn);
+    }
+    const mine = rows.flatMap((row) => {
+      const turn = own.get(row.turnId ?? "");
+      return turn ? [whole(row, turn)] : [];
     });
-    const turns = [...own].flatMap(([id, its]) => (its ? [id] : []));
+    const turns = [...own.keys()];
     return { steps: events ? rowsOf(mine) : linesOf(mine, newest?.id), turns, cursor: cut ? rows.at(-1)!.seq : latest, ...(cut ? { more: true as const } : {}) };
   }
 

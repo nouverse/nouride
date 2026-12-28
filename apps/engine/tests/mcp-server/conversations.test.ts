@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { APP_GATEWAY_ID } from "@nouride/shared";
+import { APP_GATEWAY_ID, sessionIdFor } from "@nouride/shared";
 import { eventually } from "../helpers.ts";
 import { type Answer, type AppBench, appBench, heldModel, MIRA, MIRA_CHAT, turnsOf } from "./app-bench.ts";
 
@@ -131,6 +131,24 @@ describe("following the work", () => {
     expect(pages).toBeGreaterThan(1);
     expect(seen).toHaveLength(30);
     expect(new Set(seen).size).toBe(30);
+  });
+
+  test("a long message, answer and error are read whole, by a program and in the line an earlier answer is", async () => {
+    const [asks, says, fails] = [`Read this: ${"one word after another, ".repeat(200)}and done.`, `${"A line of a long answer.\n".repeat(400)}The end.`, `It broke: ${"again, ".repeat(300)}and so on.`];
+    const b = await start({ turns: [{ text: says }, { text: "You are welcome." }] });
+    const { value } = b.connect();
+    const { conversation, cursor } = (await b.call(value, "agent_ask", { agent: "nova", message: asks })).data;
+    await b.call(value, "conversation_send", { conversation, message: "Thanks" });
+    const at = { agentId: "nova", gatewayId: APP_GATEWAY_ID, chatId: conversation };
+    b.bench.turns.finish(b.bench.turns.begin({ sessionId: sessionIdFor(at), ...at, senderId: MIRA, prompt: "More" }), { status: "failed", error: fails });
+    const read = async (how: object) => (await b.call(value, "conversation_read", { conversation, since: cursor, ...how })).data.steps;
+    const turn = (await read({ events: true })).filter((row) => row.kind === "turn").map(({ data }) => data);
+    expect(turn.map((data) => data.phase)).toEqual(["start", "end", "start", "end", "start", "end"]);
+    expect([turn[0]!.prompt, turn[1]!.reply, turn[1]!.replyChars, turn[5]!.error]).toEqual([asks, says, says.length, fails]);
+    expect(turn.map((data) => ["prompt", "reply", "error"].filter((key) => key in data))).toEqual([["prompt"], ["reply"], ["prompt"], ["reply"], ["prompt"], ["error"]]);
+    // Whole, and not said to be cut.
+    expect(turn.some((data) => "cut" in data || "truncated" in data)).toBe(false);
+    expect((await read({})).filter((line) => line.kind === "answer").map((line) => line.text)).toEqual([says, "You are welcome."]);
   });
 
   test("a program is given the event stream's own rows, and told of each step as it comes", async () => {
