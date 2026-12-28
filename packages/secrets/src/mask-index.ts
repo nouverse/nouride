@@ -33,6 +33,8 @@ export const BACK = 64;
 const MOST_ALIKE = 16;
 /** One that has no more than this is as good as any. */
 const FEW_ALIKE = 3;
+/** There is one at every so many characters at least, however many are enough: a stream sees early what may become a piece. */
+const OFTEN = 17;
 
 /** How many comparisons are remembered before they are let go of together. */
 const MOST_COMPARED = 50_000;
@@ -52,6 +54,12 @@ export interface Found {
   label: string;
   /** Which form it is, in the order they were given. */
   form: number;
+}
+
+/** What stands in a text, and where a piece begins that is not enough yet and goes on at its end: its length where none does. */
+export interface Seen {
+  found: Found[];
+  goesOn: number;
 }
 
 export class FormIndex {
@@ -114,7 +122,7 @@ export class FormIndex {
 
   /** One window in every piece that is enough: of those that would do the last, or one that fewer forms have. */
   private putWindows({ text, own, piece, most }: Form, order: number): void {
-    const every = (piece || most) - WINDOW + 1;
+    const every = Math.min((piece || most) - WINDOW + 1, OFTEN);
     // `from`: where the first piece begins that has none yet. `next`: all before it were too much alike.
     for (let from = own, next = own; from + every + WINDOW - 1 <= text.length; ) {
       let chosen = -1;
@@ -149,28 +157,32 @@ export class FormIndex {
   }
 
   /** Every place in `text` that ends after `from`: by where it begins, then the longest first, then the form given first. */
-  find(text: string, from: number): Found[] {
+  find(text: string, from: number): Seen {
     const found: Found[] = [];
+    let goesOn = text.length;
     /** By form and by where it would begin in the text: up to where the two were compared. */
     const compared = new Map<number, number>();
     let at = Math.max(0, from - BACK);
     let hash = hashAt(text, at);
+    /** A stretch that is known: where it was found, and where it ends. */
+    let [since, until] = [0, 0];
     while (at + WINDOW <= text.length) {
-      let past = 0;
       for (let entry = this.newest(hash); entry !== 0; entry = this.nextOf(entry, hash)) {
         const of = this.entries[entry + OF]!;
         const offset = this.entries[entry + OFFSET]!;
         const one = offset === START ? this.begun(text, at, this.starts[of]!) : this.around(text, at, of, offset, compared);
-        if (!one || one.end <= from) continue;
+        if (typeof one === "number") goesOn = Math.min(goesOn, one);
+        if (one === null || typeof one === "number" || one.end <= from) continue;
         found.push(one);
-        past = Math.max(past, one.end - BACK);
+        if (at >= until) since = at;
+        until = Math.max(until, one.end);
       }
       at += 1;
-      // Nothing between here and there can tell of more than was found.
-      if (past > at) hash = hashAt(text, (at = past));
+      // What begins before such a stretch has a window within its first places, and what goes on after it near its end.
+      if (at >= since + OFTEN && at < until - BACK) hash = hashAt(text, (at = until - BACK));
       else hash = rolled(hash, text.charCodeAt(at - 1), text.charCodeAt(at + WINDOW - 1));
     }
-    return found.sort((a, b) => a.start - b.start || b.end - a.end || a.form - b.form);
+    return { found: found.sort((a, b) => a.start - b.start || b.end - a.end || a.form - b.form), goesOn };
   }
 
   private begun(text: string, at: number, alike: Alike): Found | null {
@@ -178,8 +190,11 @@ export class FormIndex {
     return one && { start: at, end: at + one.length, label: this.forms[one.order]!.label, form: one.order };
   }
 
-  /** A form as far as `text` agrees with it around the window at `at`, where that is enough of it. */
-  private around(text: string, at: number, order: number, offset: number, compared: Map<number, number>): Found | null {
+  /**
+   * A form as far as `text` agrees with it around the window at `at`, where that is enough of it. Where it is not and the
+   * text ends in the middle of the form, only where it begins: what comes next may make it enough.
+   */
+  private around(text: string, at: number, order: number, offset: number, compared: Map<number, number>): Found | number | null {
     const form = this.forms[order]!;
     const lies = order * 2 ** 31 + at - offset + form.text.length;
     if (compared.get(lies)! > at) return null;
@@ -191,7 +206,8 @@ export class FormIndex {
     while (before < offset && before < at && text.charCodeAt(at - before - 1) === form.text.charCodeAt(offset - before - 1)) before += 1;
     const counted = offset + after - Math.max(offset - before, form.own);
     const enough = counted >= form.most || (form.piece > 0 && counted >= form.piece && tells(text.slice(at + after - counted, at + after)));
-    return enough ? { start: at - before, end: at + after, label: form.label, form: order } : null;
+    if (enough) return { start: at - before, end: at + after, label: form.label, form: order };
+    return at + after === text.length && offset + after < form.text.length ? at - before : null;
   }
 
   /** The length of the longest end of `text` that is how a form begins, and not all of it. `found`: what `find` found in it. */

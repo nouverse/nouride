@@ -91,8 +91,9 @@ function looksLike(name: string, value: string, { whole = false, as }: MaskOptio
  * start of a value is held back until the next chunk says whether the rest follows; `end` releases
  * what is left. Only a real partial match is held, not a fixed window: holding the last N characters
  * of every chunk delayed a short stderr line until the stream ended, and it landed in the spooled log
- * after output that had been printed long after it. Nothing is held for a piece out of a value's middle, which any letter
- * may begin: a few characters of it at a chunk's end are out before it is one, and it is masked from there on.
+ * after output that had been printed long after it. A piece out of a value's middle is held as well once it can be told
+ * for one. Any letter may begin it, so a few of its own characters are out by then: seven at most, eleven of a value in
+ * hex digits, and twenty-one where it is encoded, which stand for fewer.
  *
  * One scanner for both paths, so the streamed file and the in-memory result cannot disagree about
  * what a secret is.
@@ -129,10 +130,10 @@ class Scan {
 
   take(text: string, final: boolean): string {
     const buffer = this.kept + text;
-    const found = this.index.find(buffer, this.from);
+    const { found, goesOn } = this.index.find(buffer, this.from);
     // A value starting before `limit` lies wholly inside `buffer`, so it can be decided now; one
     // starting at or after it might continue into the next chunk.
-    const limit = final ? buffer.length : Math.max(this.from, buffer.length - this.index.startAtEnd(buffer, found));
+    const limit = final ? buffer.length : Math.max(this.from, Math.min(goesOn, buffer.length - this.index.startAtEnd(buffer, found)));
     let at = this.from;
     let out = "";
     // Earliest first; at the same place, the longest — a value containing another is replaced whole.

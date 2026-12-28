@@ -325,6 +325,17 @@ describe("values that are much alike", () => {
   });
 });
 
+describe("a value that begins right before another", () => {
+  test("goes from its own first letter on, however much of the text is the other's", () => {
+    // Written down in hex, where the middle of one lies on all but the end of the other.
+    const loaf = "a-loaf-of-rye-with-caraway-and-then-another-one-of-spelt-and-of-honey-for-the-afternoon";
+    const known = { first: loaf, next: `me-${loaf.slice(0, 40)}` };
+    const hex = (text: string) => Buffer.from(text).toString("hex");
+    for (const letters of ["-", "e-", "me-"])
+      for (const before of ["x", "This is what the till had printed at the end of the day:"]) expect(said(`${before} ${hex(letters + loaf)} y`, known)).toBe(`${before} [REDACTED:next] y`);
+  });
+});
+
 describe("as many values as may be held", () => {
   const MOST = 4096;
   const alike = held(MOST, (n) => `Hunter${n}!x`);
@@ -384,6 +395,7 @@ describe("a long value that was sent in a chat", () => {
 });
 
 describe("a stream of what is no whole value", () => {
+  const letterByLetter = (text: string) => Array.from({ length: text.length }, (_, n) => n + 1);
   const streamed = (text: string, cuts: number[], known: Record<string, string> = { DEPLOY: KEY }) => {
     const masker = new SecretMasker(known, { whole: true });
     let out = "";
@@ -420,6 +432,28 @@ describe("a stream of what is no whole value", () => {
       const out = streamed(text, [cut]);
       expect(out, `at ${cut}`).toMatch(/^x .{0,7}\[REDACTED:DEPLOY\] y$/);
     }
-    expect(streamed(text, Array.from({ length: text.length }, (_, n) => n + 1))).toMatch(/^x .{0,7}\[REDACTED:DEPLOY\] y$/);
+    expect(streamed(text, letterByLetter(text))).toMatch(/^x .{0,7}\[REDACTED:DEPLOY\] y$/);
+  });
+
+  test("a piece that reads like words where it begins waits until it is told for what it is, or is none any more", () => {
+    const known = { DEPLOY: "Zq9xW2vBsaladandsoupandbread7nM4kL8pR3sTu" };
+    const text = "x andsoupandbread7nM4kL8pR3sTu y";
+    expect(said(text, known)).toBe("x [REDACTED:DEPLOY] y");
+    expect(streamed(text, letterByLetter(text), known)).toMatch(/^x [a-z]{0,7}\[REDACTED:DEPLOY\] y$/);
+    for (const other of ["andsoupandbreadcrumbs", "andsoupandbrea", "breadandsoupandsalad"]) expect(streamed(`x ${other} y`, letterByLetter(other), known)).toBe(`x ${other} y`);
+    // What waited is out as soon as it is none, and not only at the end. What cannot become one does not wait.
+    const masker = new SecretMasker(known, { whole: true });
+    expect(["x andsoup", "andbread", "crumbs, andsoup, 8pR3sTu"].map((piece) => masker.push(piece))).toEqual(["x ", "", "andsoupandbreadcrumbs, andsoup, 8pR3sTu"]);
+  });
+
+  test("a piece of an ordinary one, encoded, shows twenty-one characters at most", () => {
+    const known = { note: "the river and the town, and what the one brings the other in spring" };
+    const [base64, hex] = [Buffer.from(known.note).toString("base64"), Buffer.from(known.note).toString("hex")];
+    for (const form of [base64, hex, hex.replace(/..(?=.)/g, "$& ")])
+      for (let from = 4; from < 24; from += 1) {
+        const text = form.slice(from);
+        expect(said(text, known), text).toBe("[REDACTED:note]");
+        expect(streamed(text, letterByLetter(text), known), text).toMatch(/^.{0,21}\[REDACTED:note\]$/);
+      }
   });
 });
