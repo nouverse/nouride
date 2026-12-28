@@ -1937,7 +1937,8 @@
         "expiresAt": null,
         "lastsDays": null,
         "renewing": false,
-        "signsIn": false
+        "signsIn": false,
+        "standing": "acts"
       }
     ],
     "admins": [
@@ -1948,7 +1949,7 @@
       "admin",
       "secrets"
     ],
-    "onlyLook": [],
+    "stands": {},
     "outside": null
   },
   "/mcp/library": {

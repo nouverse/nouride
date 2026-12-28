@@ -100,7 +100,7 @@ describe("a permission of its own for each", () => {
       expect(await b.call(value, tool, args)).toMatchObject(refusal("The account of the person this app acts for may only read here, so nothing is sent or changed for them."));
     }
     b.bench.config.people = [];
-    expect(await b.call(value, "missions_list")).toMatchObject(refusal("The person this app asks for has no account in Nouride any more. Connect the app again."));
+    expect(await b.call(value, "missions_list")).toMatchObject(refusal("The account this app was connected under is not its person's any more, so the app reads and does nothing here. An admin can set it up again on Nouride's Connected apps page."));
     expect(h.store.open()).toHaveLength(1);
   });
 });

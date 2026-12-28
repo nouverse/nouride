@@ -1532,6 +1532,7 @@ nouride users reset                # every dashboard account and sign-in removed
 It empties the account table, so the daemon's next start creates the first admin again and prints its password, as a first start does — or takes `INITIAL_ADMIN_USERNAME` and `INITIAL_ADMIN_PASSWORD` from the install's `.env` when both are set.
 Local, like `db restore`: it refuses while a daemon runs on this data directory, which also keeps it from an agent, whose commands run only while the daemon does.
 It snapshots the database first, records a `users_reset` audit row, and names the snapshot, which `nouride db restore` puts back, and each account it removed with its role and `web:<id>` — a People entry that named one needs that line changed, because the new admin is a new id.
+An app connected under an account that is gone does nothing until an admin sets it up again on **Connected apps** (since 0.8.74).
 With no account there is nothing to do, and it says so; with no database it fails, since the first start has not run.
 A bare `nouride users` is its help.
 

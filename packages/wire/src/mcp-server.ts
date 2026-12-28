@@ -9,6 +9,12 @@
  */
 export type McpScope = "agents" | "missions" | "missions:start" | "schedules" | "approvals" | "memory" | "memory:write" | "personas" | "exec" | "admin" | "secrets";
 
+/**
+ * What a connected app does for the person it acts for, by their account here: `acts` as far as it is allowed, `reads`
+ * and no more, as that account may, or nothing: while the account is not let in (`out`), and once it is `gone`.
+ */
+export type McpStanding = "acts" | "reads" | "out" | "gone";
+
 export interface McpTokenView {
   id: string;
   /** The `[[people]]` key it belongs to. */
@@ -31,6 +37,7 @@ export interface McpTokenView {
   renewing?: boolean;
   /** Its app signs in by itself, and an admin says yes to it in the browser: there is no key to put in it. */
   signsIn?: boolean;
+  standing?: McpStanding;
 }
 
 /** All that is connected, and what is said here of the people an app can act for: each of them by their key. */
@@ -42,8 +49,8 @@ export interface McpServerView {
   admins?: string[];
   /** What an app may do only while it acts for one of `admins`. */
   adminScopes?: McpScope[];
-  /** Who may only look here, whose app then only reads. */
-  onlyLook?: string[];
+  /** How an app connected for them now would stand, of those for whom it would do less than it is allowed. */
+  stands?: Record<string, McpStanding>;
   /** This install's site for an app that comes in from the internet, where it has one. */
   outside?: string | null;
 }

@@ -10,7 +10,7 @@ import { ErrorNote } from "@/commons/components/ui/ui";
 import { ago } from "@/commons/lib/format";
 import { listed } from "@/commons/lib/listed";
 import { cn } from "@/commons/lib/utils";
-import { endOf, granted, hasEnded, lasts, mayDo, onlyReads, type Here } from "../lib/access";
+import { endOf, granted, hasEnded, heldBack, lasts, mayDo, type Here } from "../lib/access";
 import { markOf } from "../lib/apps";
 import type { Connection } from "../lib/connections";
 import { Mark } from "./Parts";
@@ -18,6 +18,7 @@ import { Mark } from "./Parts";
 /** What the row says of its use, and whether it is in use at all. */
 function usedWords(token: Connection): { said: string; live: boolean } {
   if (hasEnded(token)) return { said: endOf(token), live: false };
+  if (token.standing === "out" || token.standing === "gone") return { said: "Stopped", live: false };
   return token.lastUsedAt === null ? { said: "Not used yet", live: false } : { said: `Used ${ago(token.lastUsedAt)}`, live: true };
 }
 
@@ -83,7 +84,7 @@ export function ConnectionRow({
         <div className="space-y-4 px-4 pt-3.5 pb-5 sm:pr-6 sm:pl-[5.375rem]">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
             <dt className="text-base-content/65">May do</dt>
-            <dd>{here.onlyLook.includes(token.person) ? onlyReads(person) : mayDo(granted(token.scopes, token.person, here)) || "Nothing"}</dd>
+            <dd>{heldBack(token.standing, person) ?? (mayDo(granted(token.scopes, token.person, here)) || "Nothing")}</dd>
             <dt className="text-base-content/65">Access lasts</dt>
             <dd>{lasts(token)}</dd>
           </dl>

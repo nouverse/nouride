@@ -12,7 +12,7 @@ import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
 import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { Card, Field } from "@/commons/components/ui/ui";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
-import { ACCESS, granted, hintOf, isOn, isOpenTo, LASTS, MORE_ACCESS, onlyReads, switched, type Access, type Here } from "../lib/access";
+import { ACCESS, granted, heldBack, hintOf, isOn, isOpenTo, LASTS, MORE_ACCESS, switched, type Access, type Here } from "../lib/access";
 
 export interface AccessChoice {
   person: string;
@@ -101,6 +101,7 @@ export function AccessForm({
 }) {
   const { picks } = useAgentPicks();
   const never = LASTS.find(({ days }) => days === 0)!.label;
+  const short = heldBack(here.stands[choice.person], people.find(({ key }) => key === choice.person)?.name ?? choice.person);
   const switching: Switching = { told, choice, here, onSwitch: (scopes) => onChange({ ...choice, scopes }) };
   return (
     <>
@@ -112,7 +113,7 @@ export function AccessForm({
         <div className="space-y-5">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             {people.length > 0 ? (
-              <Field label="Acts for" {...(here.onlyLook.includes(choice.person) ? { hint: onlyReads(people.find(({ key }) => key === choice.person)?.name ?? choice.person) } : {})}>
+              <Field label="Acts for" {...(short ? { hint: short } : {})}>
                 <select className="select w-full rounded-xl text-sm" value={choice.person} onChange={(event) => onChange(fitting({ ...choice, person: event.target.value }, here))}>
                   {people.map((person) => (
                     <option key={person.key} value={person.key}>

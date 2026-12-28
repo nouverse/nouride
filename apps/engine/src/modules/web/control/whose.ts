@@ -21,6 +21,7 @@
  */
 
 import { ownerIdentity, type Job, type Person } from "@nouride/shared";
+import type { McpStanding } from "@nouride/wire";
 import { chatPlace } from "@/modules/chat-events/room-messages.store.ts";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
 import { deliveryTarget } from "@/modules/cron/addressing.ts";
@@ -332,11 +333,17 @@ export function actorInChat(deps: { users?: Pick<UsersPort, "byId" | "comesIn"> 
 }
 
 /**
- * Whether an app may do more than read for somebody who acts by this account: as they may on the dashboard, where it is
- * one of its accounts. Somebody known by a chat alone acts there as they are.
+ * How far an app goes for the person it acts for, by the dashboard account it acts by (`McpToken.account`): as far as they
+ * do there. Somebody known by a chat alone acts there as they are. One whose account was taken off them, or removed, is
+ * let in by no other account of theirs, which may be allowed more.
  */
-export function actsBy(deps: Parameters<typeof actorInChat>[0], account: string | undefined): boolean {
-  return !account?.startsWith("web:") || actorInChat(deps, { gatewayId: LOCAL_GATEWAY_ID, senderId: account.slice("web:".length) }).acts;
+export function standingOf({ users, ctx }: Parameters<typeof actorInChat>[0], { person: key, account }: { person: string; account: string | null }): McpStanding {
+  const person = ctx.config.people.find((one) => one.key === key);
+  if (person && account === null) return "acts";
+  const user = person && account && idsOf(person).includes(account) ? users?.byId(account.slice("web:".length)) : null;
+  if (!user) return "gone";
+  if (!users!.comesIn(user)) return "out";
+  return actorOf({ kind: "user", actor: user.username, role: user.role, user }, ctx.config.people).acts ? "acts" : "reads";
 }
 
 /**

@@ -97,6 +97,8 @@ berarti apa pun yang diketahui agent tentang kamu.
 
 - **Ia mewakili satu orang.** Ia melihat misi, automation, dan approval milik orang itu, dengan agent yang kamu pilih,
   dan bukan milik orang lain. Kalau orang itu cuma boleh melihat-lihat di dashboard, aplikasinya cuma bisa membaca.
+  Kalau akunnya dihapus, aplikasinya ikut diputus, dan selama orang itu gak bisa sign in di sini, aplikasinya
+  **Stopped**: gak membaca dan gak melakukan apa-apa. Tekan aplikasinya di daftar untuk melihat sebabnya.
 - **Percakapannya sendiri.** Ia membaca percakapan yang ia mulai dan gak ada yang lain. Kamu menemukannya di
   **History** agent itu, dengan nama aplikasinya.
 - **Yang butuh izin kamu ditanyakan ke kamu,** di chat kamu dan di **Work**, dengan nama aplikasinya, dan aplikasinya

@@ -254,7 +254,7 @@ export default function UsersPage() {
                           onClick={async () => {
                             const yes = await ask({
                               title: `Delete user ${user.username}?`,
-                              body: "They can no longer sign in to the dashboard, and their sessions end. The person they are linked to in People stays.",
+                              body: "They can no longer sign in to the dashboard, their sessions end and their connected apps are disconnected. The person they are linked to in People stays.",
                               confirmLabel: "Delete",
                             });
                             if (yes) remove.mutate(user.id);

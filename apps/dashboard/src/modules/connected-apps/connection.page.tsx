@@ -25,11 +25,11 @@ export const isConnectionStep = (value: unknown): value is ConnectionStep => val
 
 const FOLLOW_MS = 2_000;
 
-/** The parts of `choice` that are not as the connection has them. */
+/** The parts of `choice` that are not as the connection has them. One whose account is gone is said anew for its person. */
 function changed(token: Connected, { person, agents, scopes, days }: AccessChoice): Parameters<typeof api.changeMcpToken>[1] {
   const same = (one: readonly string[], other: readonly string[]) => one.length === other.length && one.every((item) => other.includes(item));
   return {
-    ...(person === token.person ? {} : { person }),
+    ...(person === token.person && token.standing !== "gone" ? {} : { person }),
     ...(same(agents, token.agents) ? {} : { agents }),
     ...(same(scopes, token.scopes) ? {} : { scopes }),
     ...(days === null ? {} : { ttl_days: days }),

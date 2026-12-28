@@ -55,7 +55,7 @@ beforeEach(async () => {
       { when: "rendang", answer: { summary: "Sam minta resep rendang." } },
     ]).ask,
   );
-  tokens = new McpTokenStore(h.db);
+  tokens = new McpTokenStore(h.db, () => null);
 
   // Audited as the daemon's are: `buildTools` wraps every built-in before the surface is handed them.
   audit = new AuditLog(h.db, () => 1);
@@ -67,7 +67,7 @@ beforeEach(async () => {
   const app = (door = new Hono());
   // Asking an agent is `conversations.test.ts`'s, on a pipeline; here no token may.
   const conversations = {} as AppConversations;
-  mountMcp(app, { config: serverConfig, tokens, audit, version: "0.6.0", surface: createSurface({ memory: h.memory, tools, agents: { get: (id) => agents.get(id) }, conversations, people: () => [], missions: null, schedules: null, approvals: {} as AppApprovals, calls: { maxWaitSeconds: 90 } as AppCalls, happenings: () => () => {}, acts: () => true, isAdmin: () => false, mask: (value) => maskAll(value, { ROUTER_KEY: SECRET }) }) });
+  mountMcp(app, { config: serverConfig, tokens, audit, version: "0.6.0", surface: createSurface({ memory: h.memory, tools, agents: { get: (id) => agents.get(id) }, conversations, people: () => [], missions: null, schedules: null, approvals: {} as AppApprovals, calls: { maxWaitSeconds: 90 } as AppCalls, happenings: () => () => {}, standing: () => "acts", isAdmin: () => false, mask: (value) => maskAll(value, { ROUTER_KEY: SECRET }) }) });
   server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request) });
   url = `http://127.0.0.1:${server.port}/mcp`;
 });

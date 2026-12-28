@@ -1394,7 +1394,7 @@ A connection is a key (`Authorization: Bearer nmcp_…`), made on the dashboard'
 
 A key made without naming scopes has `agents` alone.
 
-**Never more than its person may.** An app acts by its person's dashboard account where they have one. While that account may only read, or is let in no more, only the tools that read are offered, and the rest are refused, whatever the scopes say.
+**Never more than its person may.** An app acts by one dashboard account: the one its person had when an admin connected it, changed it or set it up again, or, where they had none, the one they have at its next call. While that account may only read, only the tools that read are offered, and the rest are refused, whatever the scopes say. While it is let in no more, and once it is not that person's any more, the app is offered nothing, told nothing and refused everything, in words that say why. Neither another account of theirs nor a chat of theirs takes its place, since that one may be allowed more. Removing an account disconnects the apps that act by it. An app for somebody known by a chat alone does as they do there.
 
 **Changed where it stands.** An admin changes whom a connection acts for, its agents, its scopes and its end (`PATCH /mcp-server/tokens/:id`, only what is named); the app keeps its key, and its next call is held to the change. A new key for the same connection (`POST /mcp-server/tokens/:id/key`) lasts as long again as the connection was given. The one before works until the new one is first used, so an app is never cut off by being set up again; where the connection's time is over, the ended key stays out from the start. Revoking ends both at once.
 
@@ -2867,7 +2867,7 @@ SQLite is the database, not a stand-in for a portable one (TD-015): stores may u
 | Rooms | `chat_messages`, `chat_rooms`, `chat_members`, `chat_events` (a room's timeline), `chat_attachments` (§7.6) |
 | Tools and approvals | `approvals`, `exec_grants` and `tool_grants` (standing permissions), `auto_approve` (a person's approval level), `jobs` (background commands) |
 | Scheduling | `cron_jobs`, `cron_runs` |
-| Access and accounts | `sender_access` (pairing), `users`, `user_sessions`, `agent_pins` (the agents each account pinned, in its order), `mcp_tokens` (the apps a person connected: each key's hash and the hash of one made to follow it, person, agents, scopes, how long it was given, and the name it is listed under, §7.7) |
+| Access and accounts | `sender_access` (pairing), `users`, `user_sessions`, `agent_pins` (the agents each account pinned, in its order), `mcp_tokens` (the apps a person connected: each key's hash and the hash of one made to follow it, person and the account of theirs it acts by, agents, scopes, how long it was given, and the name it is listed under, §7.7) |
 | Sign-ins at sites | `sign_ins` (which agent is signed in where, and which of them a yes joined, §7.2) |
 | Memory index — a cache of the vault, rebuilt from it | `memory_episodes`, `memory_episode_agents`, `memory_episode_people`, `memory_episode_tags`, `memory_episode_related`, `memory_facts`, `memory_files`, `memory_groups`, `memory_tag_aliases`, `memory_fts` (FTS5) and `memory_fts_items` |
 | Memory state — not cache | `memory_attempts`, `memory_changes`, `memory_pass_runs`, `memory_vectors` |

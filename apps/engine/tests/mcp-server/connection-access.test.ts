@@ -35,7 +35,7 @@ async function start(given: Partial<NewToken> = {}, turns: BenchOptions["turns"]
     /** A connection by its id, or with none all of them. */
     return async (method: string, path: string, body?: unknown) => {
       const response = await control.request(`/mcp-server${method === "GET" ? "" : "/tokens"}${path && `/${path}`}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }), headers: { "content-type": "application/json" } });
-      return { status: response.status, ...((await response.json()) as { token?: McpTokenView; value?: string; admins?: string[]; adminScopes?: string[]; onlyLook?: string[]; error?: string; plain?: string }) };
+      return { status: response.status, ...((await response.json()) as { token?: McpTokenView; tokens?: McpTokenView[]; value?: string; admins?: string[]; adminScopes?: string[]; stands?: Record<string, string>; error?: string; plain?: string }) };
     };
   };
   /** What the connection offers a key now, or the status it is turned away with. */
@@ -75,21 +75,32 @@ describe("an app that has no key that works", () => {
   });
 });
 
-describe("an app for somebody whose account may only look", () => {
-  test("is said to only read for as long as that is so, and offered nothing else", async () => {
+describe("how far an app goes for its person", () => {
+  test("is said on the page for each app, and before one is made for each person, as their account stands", async () => {
     const a = await start({ scopes: ["agents", "exec"] });
-    const page = async () => (await a.admin("GET", "")).onlyLook;
-    // Rio has no account here, and does in his chat what he does there.
-    expect(await page()).toEqual([]);
+    const page = async () => (({ stands, tokens }) => [stands, tokens!.map((one) => one.standing)])(await a.admin("GET", ""));
+    // Rio has no account here, and an app does for him what he does in his chat.
+    expect(await page()).toEqual([{}, ["acts"]]);
     expect(await a.offered(a.key.value)).toContain("agent_ask");
-    for (const account of [{ role: "viewer" }, { role: "admin", out: true }, null] as const) {
-      if (account) a.accounts.set("usr_mira", account);
-      else a.accounts.delete("usr_mira");
-      expect([account, await page()]).toEqual([account, ["mira"]]);
-      expect(await a.offered(a.key.value)).toEqual(["agents_list", "conversation_read", "conversations_list"]);
-    }
+    a.accounts.set("usr_mira", { role: "viewer" });
+    expect(await page()).toEqual([{ mira: "reads" }, ["reads"]]);
+    expect(await a.offered(a.key.value)).toEqual(["agents_list", "conversation_read", "conversations_list"]);
+    a.accounts.set("usr_mira", { role: "admin", out: true });
+    expect(await page()).toEqual([{ mira: "out" }, ["out"]]);
+    expect(await a.offered(a.key.value)).toEqual([]);
+    // One made for her from here on would go by her chat. This one had her account.
+    a.accounts.delete("usr_mira");
+    expect(await page()).toEqual([{}, ["gone"]]);
+    expect(await a.offered(a.key.value)).toEqual([]);
     a.accounts.set("usr_mira", { role: "operator" });
-    expect(await page()).toEqual([]);
+    expect(await page()).toEqual([{}, ["acts"]]);
+  });
+
+  test("and the page is told how it stands, never by which account", async () => {
+    const a = await start();
+    const answers = [await a.admin("GET", ""), await a.admin("PATCH", a.key.id, { ttl_days: 30 }), await a.admin("POST", `${a.key.id}/key`), await a.admin("POST", "", { person: "mira", agents: ["nova"], label: "codex" })];
+    for (const { tokens, token, status } of answers) expect([status < 300, (token ?? tokens![0]!).standing]).toEqual([true, "acts"]);
+    expect(JSON.stringify(answers)).not.toContain("usr_mira");
   });
 });
 

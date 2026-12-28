@@ -51,13 +51,13 @@ function surfaceAsServed() {
     approvals: {} as AppApprovals,
     calls: { has: () => true, maxWaitSeconds: structuredClone(DEFAULT_CONFIG).mcpServer.maxWaitSeconds } as unknown as AppCalls,
     happenings: () => () => {},
-    acts: () => true,
+    standing: () => "acts",
     isAdmin: () => true,
     mask: (value) => value,
   });
 }
 
-const token = (scopes: Scope[]): McpToken => ({ id: "tok", person: "gading", agents: ["nouva", "nix"], scopes, label: "zed", app: null, name: "Zed", createdAt: 1, lastUsedAt: null, expiresAt: null, lastsDays: null, renewing: false, signsIn: false });
+const token = (scopes: Scope[]): McpToken => ({ id: "tok", person: "gading", account: null, agents: ["nouva", "nix"], scopes, label: "zed", app: null, name: "Zed", createdAt: 1, lastUsedAt: null, expiresAt: null, lastsDays: null, renewing: false, signsIn: false });
 
 /** What each set of scopes is offered: every scope alone, then all of them. */
 function served(): Record<string, unknown> {

@@ -132,7 +132,7 @@ async function install(over: { account?: ControlDeps["agentAccounts"]; folders?:
     missions,
     cron: { store: cron, scheduler: {} as never, timezone: "Asia/Jakarta" },
     rooms,
-    mcpTokens: new McpTokenStore(db),
+    mcpTokens: new McpTokenStore(db, () => null),
     shares: new ArtifactShareStore({ db, dataDir }),
     jobs: {
       running: (agentId: string) => (running.get(agentId) ?? []).map((id) => ({ id })),
@@ -416,7 +416,7 @@ describe("deleting an agent", () => {
 
   test("a token another tool reaches Nouride with keeps its other agents and loses this one", async () => {
     const i = await install();
-    const tokens = new McpTokenStore(i.bench.db);
+    const tokens = new McpTokenStore(i.bench.db, () => null);
     const both = tokens.create({ person: "gading", agents: ["nouva", "rex", "milo"], scopes: ["memory"], label: "zed", now: NOW, lastsDays: null }).token;
     const alone = tokens.create({ person: "gading", agents: ["rex"], scopes: ["memory"], label: "cursor", now: NOW, lastsDays: null }).token;
     // An agent whose id starts the same is not this one.

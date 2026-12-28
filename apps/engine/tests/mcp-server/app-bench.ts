@@ -7,7 +7,7 @@
 
 import { join } from "node:path";
 import { Hono } from "hono";
-import { type HttpServer, runAgentCommandsThrough, serveHttp } from "@nouride/runtime";
+import { type HttpServer, runAgentCommandsThrough, serveHttp, type SqliteDb } from "@nouride/runtime";
 import { APP_GATEWAY_ID, createLogger, type Tool } from "@nouride/shared";
 import { TransientSecrets } from "@nouride/secrets";
 import type { UserRole } from "@nouride/wire";
@@ -20,6 +20,7 @@ import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
 import type { SecretEntry } from "@/modules/config/settings/secrets.ts";
 import { AppGateway, askedForApp } from "@/modules/gateways/app.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
+import { accountOf } from "@/modules/mcp-server/app-person.ts";
 import { AppSignInStore } from "@/modules/mcp-server/sign-in.store.ts";
 import { AppSignIn } from "@/modules/mcp-server/sign-in.ts";
 import { McpTokenStore, type NewToken } from "@/modules/mcp-server/tokens.store.ts";
@@ -158,6 +159,8 @@ type AppBenchOptions = BenchOptions &
     /** How often a call that waits and an idle stream say something, where a test is not to wait as long as a client does. */
     everyMs?: McpDeps["everyMs"];
     now?: () => number;
+    /** The dashboard accounts as the daemon keeps them, in place of `accounts`. */
+    users?: (db: SqliteDb) => AppBench["users"];
     /** The tools the agents' packs may name beside `probe` and `look`. */
     tools?: (made: { bench: Bench; held: TransientSecrets; audit: AuditLog; gate: SqliteApprovalGate; grants: GrantStore }) => Iterable<readonly [string, Tool]>;
   };
@@ -177,6 +180,11 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
   const questions = new Heard<{ id: string; gatewayId: string; chatId: string }>(log, "not heard");
   const missionChanges = new Heard<Mission>(log, "not heard");
   const streams = new OpenStreams();
+  const accounts = new Map<string, Account>([[MIRA.slice("web:".length), { role: "operator" }]]);
+  let users: AppBench["users"] = {
+    byId: (id) => (accounts.has(id) ? ({ id, username: id.replace("usr_", ""), role: accounts.get(id)!.role } as UserRecord) : null),
+    comesIn: ({ id }) => accounts.get(id)?.out !== true,
+  };
   const bench = await pipelineBench({
     agents: ["nova", "kelana"],
     agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["probe", "look"]\n',
@@ -198,7 +206,8 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
       const { db, gateways, turns, sessions, config } = made;
       audit = new AuditLog(db);
       chatEvents = new ChatEventStore(db);
-      tokens = new McpTokenStore(db);
+      if (options.users) users = options.users(db);
+      tokens = new McpTokenStore(db, (person) => accountOf(config.people, person, (id) => users.byId(id) !== null));
       appPeople = { gateways, turns, people: () => config.people, openerOfChat: (gatewayId, chatId) => sessions.openerOfChat(gatewayId, chatId), ownChat: (gatewayId, account) => ownChatOf({ sessions }, gatewayId, account) };
       const askedIn = askedForApps(appPeople);
       const prompts = new ApprovalPrompts({
@@ -223,11 +232,6 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
 
   const clock = options.now ? { now: options.now } : {};
   const reach = new ApprovalReach();
-  const accounts = new Map<string, Account>([[MIRA.slice("web:".length), { role: "operator" }]]);
-  const users: AppBench["users"] = {
-    byId: (id) => (accounts.has(id) ? ({ id, username: id.replace("usr_", ""), role: accounts.get(id)!.role } as UserRecord) : null),
-    comesIn: ({ id }) => accounts.get(id)?.out !== true,
-  };
   const surface = mcpSurface({
     config: bench.config,
     uploads: new UploadStore(join(bench.dataDir, "uploads"), { onlyCopies: () => new Set() }),

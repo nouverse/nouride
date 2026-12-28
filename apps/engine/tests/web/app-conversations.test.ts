@@ -41,7 +41,7 @@ async function house() {
   cleanup.push(() => db.close());
   const sessions = new SessionStore(db);
   const turns = turnStore(db);
-  const mcpTokens = new McpTokenStore(db);
+  const mcpTokens = new McpTokenStore(db, () => null);
   const requests: { id: string; gateway: string; chatId: string; agentId: string; tool: string }[] = [];
   const app = new Hono<{ Variables: { principal: unknown } }>();
   app.use("*", async (c, next) => {

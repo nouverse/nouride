@@ -184,7 +184,7 @@ describe("an app that was let in before", () => {
 
   test("for somebody who may only look is said to only read, beside whom it acts for", async () => {
     const it = asking({ name: "Claude Code", host: null, before: ["b"] }, [theirs("b", "dimas", { agents: ["sari"] })]);
-    it.now.onlyLook.push("dimas");
+    it.now.stands.dimas = "reads";
     await at(HERE, async (host) => {
       await says(host, "Let Claude Code in again?");
       expect(said(host)).toContain("Acts forDimasThe app only reads, since Dimas may only look here.With");

@@ -420,6 +420,8 @@ describe("who may open one", () => {
     ["another person's now", (b, id) => void b.tokens.change(id, { person: "rio" }, Date.now())],
     ["without that agent", (b, id) => void b.tokens.change(id, { agents: ["kelana"] }, Date.now())],
     ["not to ask agents any more", (b, id) => void b.tokens.change(id, { scopes: ["memory"] }, Date.now())],
+    ["by an account let in no more", (b) => void b.accounts.set("usr_mira", { role: "operator", out: true })],
+    ["by an account that is gone", (b) => b.accounts.clear()],
     ["of a server that is off", (b) => void (b.bench.config.mcpServer.enabled = false)],
   ])("by its link: a connection %s opens nothing at the next press", async (_, change) => {
     const { b, zed, link } = await answered();

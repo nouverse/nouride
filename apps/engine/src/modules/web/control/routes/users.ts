@@ -124,6 +124,8 @@ export function registerUserRoutes(control: ControlApp, deps: ControlDeps): void
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
 
     const id = c.req.param("id");
+    // The apps that act by it go with it, whatever else their person has here: read before it is gone.
+    const theirs = deps.mcpTokens?.list().filter((app) => app.account === accountIdentity(id)) ?? [];
     const result = deps.users.delete(id, principal.actor, principal.user?.id);
     if (!result.ok) {
       const plain =
@@ -133,6 +135,9 @@ export function registerUserRoutes(control: ControlApp, deps: ControlDeps): void
             ? "This is the only admin. Make another account an admin first."
             : "That account is not there any more. Reload the page.";
       return c.json({ error: result.reason, plain }, 400);
+    }
+    for (const app of theirs) {
+      if (deps.mcpTokens!.revoke(app.id, Date.now())) deps.audit?.record({ action: "mcp_token_revoked", actor: principal.actor, details: { id: app.id, person: app.person, why: "their account was removed" } });
     }
     // The account's `web:<id>` off the person it was linked to: it named an account that no longer exists.
     const unlinked = await deps.settings?.unlinkIdentity({ identity: accountIdentity(id), actor: principal.actor });

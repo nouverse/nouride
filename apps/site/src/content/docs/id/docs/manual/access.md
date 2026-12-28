@@ -505,7 +505,8 @@ setiap percakapan, dan menyapa orang kedua yang mengirim pesan dengan nama orang
 Siapa yang boleh masuk ke dashboard adalah pertanyaan berbeda dari siapa yang boleh mengirim pesan ke
 bot. Akun dan peran ada di **Users**, khusus admin. Lebih dari satu akun ada di [Nouride Pro](/id/docs/deployment/pro/).
 Gak ada yang bisa menghapus akunnya sendiri, dan admin terakhir gak bisa diturunkan, karena itu akan
-mengunci instance ini dari manajemen akun.
+mengunci instance ini dari manajemen akun. Menghapus sebuah akun mengakhiri sesinya dan, sejak 0.8.74, memutus
+[aplikasi yang tersambung](/id/docs/manual/connected-apps/) lewat akun itu.
 
 Yang dilihat sebuah akun adalah miliknya sendiri: [chat](/id/docs/manual/dashboard/#chat)-nya,
 [automation](/id/docs/manual/schedule/#automation-ini-milik-siapa)-nya dan [misi](/id/docs/manual/missions/#memantaunya)-nya.

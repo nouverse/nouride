@@ -10,7 +10,6 @@
 import type { McpKeyMade, McpServerView, McpSignInAsked, McpTokenView } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { cleanAppName, labelOf } from "@/modules/mcp-server/app-name.ts";
-import { appPerson } from "@/modules/mcp-server/app-person.ts";
 import { adminScopes, DEFAULT_SCOPES, parseScopes, type Scope } from "@/modules/mcp-server/scopes.ts";
 import type { Access, McpToken, NewToken } from "@/modules/mcp-server/tokens.store.ts";
 import { onThisNetwork } from "../../hook-reach.ts";
@@ -18,7 +17,7 @@ import { publicBase } from "../../links.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { INCOMPLETE, NOT_RUNNING, NOT_SAVED, NO_SETTINGS } from "../plain.ts";
-import { actsBy, adminsHere } from "../whose.ts";
+import { adminsHere, standingOf } from "../whose.ts";
 
 /** What a client is called in its notes' source — `mcp:zed` — and a card of the dashboard's: a path segment, so a slug. */
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -114,6 +113,9 @@ function fromOutside(dashboard: { publicUrl: string }): string | null {
   return url?.protocol === "https:" && !onThisNetwork(url.hostname) ? url.origin : null;
 }
 
+/** A connection as its page has it: how it stands by its person's account, and not which account that is. */
+const viewOf = (deps: ControlDeps, { account, ...token }: McpToken): McpTokenView => ({ ...token, standing: standingOf(deps, { person: token.person, account }) });
+
 /** A token's access as the audit log keeps it: whole, so one row says what it could do from then on. */
 const accessOf = ({ id, person, agents, scopes, label, expiresAt }: McpToken) => ({ id, person, agents, scopes, label, expires_at: expiresAt });
 
@@ -129,9 +131,17 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     const no = refusal(c.get("principal"));
     if (no) return c.json({ error: no[0], plain: no[2] }, no[1]);
     const { mcpServer, dashboard, people } = deps.ctx.config;
-    // Whose app reads and does nothing more, whatever it was given: the page says so.
-    const onlyLook = people.flatMap(({ key }) => (key && !actsBy(deps, appPerson(people, { person: key })?.id) ? [key] : []));
-    return c.json({ enabled: mcpServer.enabled, tokens: deps.mcpTokens!.list(), admins: adminsHere(deps.users, people), adminScopes: [...adminScopes()], onlyLook, outside: fromOutside(dashboard) } satisfies McpServerView);
+    const tokens = deps.mcpTokens!;
+    // Whose app would do less than it is given: the page says so before one is made.
+    const standing = people.map(({ key }) => [key, standingOf(deps, { person: key, account: tokens.accountOf(key) })] as const);
+    return c.json({
+      enabled: mcpServer.enabled,
+      tokens: tokens.list().map((token) => viewOf(deps, token)),
+      admins: adminsHere(deps.users, people),
+      adminScopes: [...adminScopes()],
+      stands: Object.fromEntries(standing.filter(([, how]) => how !== "acts")),
+      outside: fromOutside(dashboard),
+    } satisfies McpServerView);
   });
 
   control.put("/mcp-server", async (c) => {
@@ -157,7 +167,7 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     // For an app that signs in by itself it is made before the app asks, so what an admin says yes to then is settled.
     const made = body?.signs_in === true ? { token: deps.mcpTokens!.awaiting(input), value: null } : deps.mcpTokens!.create(input);
     deps.audit?.record({ action: "mcp_token_created", actor: principal.actor, details: accessOf(made.token) });
-    return c.json({ ...made, enabled: deps.ctx.config.mcpServer.enabled } satisfies McpKeyMade, 201);
+    return c.json({ token: viewOf(deps, made.token), value: made.value, enabled: deps.ctx.config.mcpServer.enabled } satisfies McpKeyMade, 201);
   });
 
   /** What an app asks that signs in by itself, for the page where an admin says yes or no. */
@@ -207,7 +217,7 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     if (not) return c.json(not, 400);
     const token = deps.mcpTokens!.change(id, access, Date.now())!;
     deps.audit?.record({ action: "mcp_token_changed", actor: principal.actor, details: accessOf(token) });
-    return c.json({ token } satisfies { token: McpTokenView });
+    return c.json({ token: viewOf(deps, token) } satisfies { token: McpTokenView });
   });
 
   /** Set up again, with a new key where it has one. What its app holds works until that is first used (`McpTokenStore.renew`). */
@@ -218,7 +228,7 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     const made = deps.mcpTokens!.renew(c.req.param("id"), Date.now());
     if (!made) return c.json(notThere(c.req.param("id")), 404);
     deps.audit?.record({ action: "mcp_token_renewed", actor: principal.actor, details: accessOf(made.token) });
-    return c.json({ ...made, enabled: deps.ctx.config.mcpServer.enabled } satisfies McpKeyMade, 201);
+    return c.json({ token: viewOf(deps, made.token), value: made.value, enabled: deps.ctx.config.mcpServer.enabled } satisfies McpKeyMade, 201);
   });
 
   control.delete("/mcp-server/tokens/:id", (c) => {

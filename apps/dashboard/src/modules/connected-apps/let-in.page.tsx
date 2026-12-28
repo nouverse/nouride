@@ -25,7 +25,7 @@ import { AccessForm, fitting, isWhole, type AccessChoice } from "./components/Ac
 import { LetAppsIn } from "./components/LetAppsIn";
 import { isWaiting } from "./components/SetUp";
 import { useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
-import { allowed, LASTS, NEW_LASTS, onlyReads, type Here } from "./lib/access";
+import { allowed, heldBack, LASTS, NEW_LASTS, type Here } from "./lib/access";
 import { appFrom, type ConnectedApp } from "./lib/apps";
 import type { Connection, Connections } from "./lib/connections";
 
@@ -75,6 +75,7 @@ function WhoAsks({ asked: { name, host }, known }: { asked: McpSignInAsked; know
 
 /** What a yes gives it, in words. */
 function Gives({ choice, here, person, agents, onChange }: { choice: AccessChoice; here: Here; /** Whom it acts for and the agents it is with, by name. */ person: string; agents: string[]; onChange: () => void }) {
+  const short = heldBack(here.stands[choice.person], person);
   return (
     <Card
       title="What it may do"
@@ -99,7 +100,7 @@ function Gives({ choice, here, person, agents, onChange }: { choice: AccessChoic
         <dt className="text-base-content/65">Acts for</dt>
         <dd>
           {person}
-          {here.onlyLook.includes(choice.person) ? <span className="mt-0.5 block text-base-content/75">{onlyReads(person)}</span> : null}
+          {short ? <span className="mt-0.5 block text-base-content/75">{short}</span> : null}
         </dd>
         <dt className="text-base-content/65">With</dt>
         <dd>{listed(agents)}</dd>

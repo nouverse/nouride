@@ -13,6 +13,11 @@ export interface McpToken {
   id: string;
   /** The `[[people]]` key it belongs to: memory is what this person would see. */
   person: string;
+  /**
+   * The dashboard account of theirs it acts by, as People writes one, and by no other of theirs once that is gone. Null
+   * for whoever has none, and is known here by a chat or by name alone.
+   */
+  account: string | null;
   agents: string[];
   scopes: Scope[];
   /** The client — `claude_code`, `zed` — and where its notes say they came from. */
@@ -35,6 +40,7 @@ export interface McpToken {
 interface Row {
   id: string;
   person: string;
+  account: string | null;
   agents: string;
   scopes: string;
   label: string;
@@ -48,23 +54,7 @@ interface Row {
   signs_in: number;
 }
 
-const toToken = (row: Row): McpToken => ({
-  id: row.id,
-  person: row.person,
-  agents: row.agents.split(",").filter(Boolean),
-  scopes: scopesFromColumn(row.scopes),
-  label: row.label,
-  app: row.app,
-  name: row.name,
-  createdAt: row.created_at,
-  lastUsedAt: row.last_used_at,
-  expiresAt: row.expires_at,
-  lastsDays: row.lasts_days,
-  renewing: row.next_hash !== null,
-  signsIn: row.signs_in === 1,
-});
-
-const COLUMNS = "id, person, agents, scopes, label, app, name, created_at, last_used_at, expires_at, lasts_days, next_hash, signs_in";
+const COLUMNS = "id, person, account, agents, scopes, label, app, name, created_at, last_used_at, expires_at, lasts_days, next_hash, signs_in";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const endOf = (from: number, days: number | null): number | null => (days === null ? null : from + days * DAY_MS);
@@ -87,7 +77,31 @@ export interface NewToken extends Access {
 }
 
 export class McpTokenStore {
-  constructor(private readonly db: SqliteDb) {}
+  constructor(
+    private readonly db: SqliteDb,
+    /** The dashboard account somebody in People has now, by their key (`app-person.ts`). */
+    readonly accountOf: (person: string) => string | null,
+  ) {}
+
+  /** As the row says it. One with no account yet goes by the one its person has now. */
+  private read(row: Row): McpToken {
+    return {
+      id: row.id,
+      person: row.person,
+      account: row.account ?? this.accountOf(row.person),
+      agents: row.agents.split(",").filter(Boolean),
+      scopes: scopesFromColumn(row.scopes),
+      label: row.label,
+      app: row.app,
+      name: row.name,
+      createdAt: row.created_at,
+      lastUsedAt: row.last_used_at,
+      expiresAt: row.expires_at,
+      lastsDays: row.lasts_days,
+      renewing: row.next_hash !== null,
+      signsIn: row.signs_in === 1,
+    };
+  }
 
   /** A new token; `value` is the only time it exists outside the client that holds it. */
   create(input: NewToken): { token: McpToken; value: string } {
@@ -105,6 +119,7 @@ export class McpTokenStore {
     const row: Row = {
       id,
       person: input.person,
+      account: this.accountOf(input.person),
       agents: input.agents.join(","),
       scopes: scopesToColumn(input.scopes),
       label: input.label,
@@ -118,45 +133,46 @@ export class McpTokenStore {
       signs_in: signsIn ? 1 : 0,
     };
     this.db
-      .prepare("INSERT INTO mcp_tokens (id, token_hash, person, agents, scopes, label, app, name, created_at, expires_at, lasts_days, signs_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, sha256Text(value), row.person, row.agents, row.scopes, row.label, row.app, row.name, row.created_at, row.expires_at, row.lasts_days, row.signs_in);
-    return toToken(row);
+      .prepare("INSERT INTO mcp_tokens (id, token_hash, person, account, agents, scopes, label, app, name, created_at, expires_at, lasts_days, signs_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, sha256Text(value), row.person, row.account, row.agents, row.scopes, row.label, row.app, row.name, row.created_at, row.expires_at, row.lasts_days, row.signs_in);
+    return this.read(row);
   }
 
   /**
    * Whose a connection is, what it may do and how long it lasts from now, changed where it stands: its app keeps its key,
-   * and its next call is held to what is said here. Null for one that is not there.
+   * and its next call is held to what is said here, by the account its person has now. Null for one that is not there.
    */
   change(id: string, to: Partial<Access>, now: number): McpToken | null {
     const was = this.live(id);
     if (!was) return null;
     const next = { ...was, ...to, ...(to.lastsDays === undefined ? {} : { expiresAt: endOf(now, to.lastsDays) }) };
     this.db
-      .prepare("UPDATE mcp_tokens SET person = ?, agents = ?, scopes = ?, lasts_days = ?, expires_at = ? WHERE id = ?")
-      .run(next.person, next.agents.join(","), scopesToColumn(next.scopes), next.lastsDays, next.expiresAt, id);
+      .prepare("UPDATE mcp_tokens SET person = ?, account = ?, agents = ?, scopes = ?, lasts_days = ?, expires_at = ? WHERE id = ?")
+      .run(next.person, this.accountOf(next.person), next.agents.join(","), scopesToColumn(next.scopes), next.lastsDays, next.expiresAt, id);
     return this.live(id);
   }
 
   /**
-   * A connection set up again: a new key for it, and it lasts as long again as it was given. The key its app holds goes on
-   * until the new one is first used, so to look at how an app is set up breaks nothing; one past its time is not brought
-   * back by it. For an app that signs in by itself there is no key to give, and a yes says how long: it only waits to be
-   * signed in to again. Null for one that is not there.
+   * A connection set up again: a new key for it, and it lasts as long again as it was given, by the account its person has
+   * now. The key its app holds goes on until the new one is first used, so to look at how an app is set up breaks nothing;
+   * one past its time is not brought back by it. For an app that signs in by itself there is no key to give, and a yes says
+   * how long: it only waits to be signed in to again. Null for one that is not there.
    */
   renew(id: string, now: number): { token: McpToken; value: string | null } | null {
     const was = this.live(id);
     if (!was) return null;
     const value = newValue();
     const hash = sha256Text(value);
+    const account = this.accountOf(was.person);
     if (was.signsIn) {
       // Nobody is given it, so nothing is ever opened by it.
-      this.db.prepare("UPDATE mcp_tokens SET next_hash = ? WHERE id = ?").run(hash, id);
+      this.db.prepare("UPDATE mcp_tokens SET next_hash = ?, account = ? WHERE id = ?").run(hash, account, id);
       return { token: this.live(id)!, value: null };
     }
     const ended = was.expiresAt !== null && was.expiresAt <= now;
     this.db
-      .prepare("UPDATE mcp_tokens SET next_hash = ?, token_hash = COALESCE(?, token_hash), expires_at = ? WHERE id = ?")
-      .run(hash, ended ? hash : null, endOf(now, was.lastsDays), id);
+      .prepare("UPDATE mcp_tokens SET next_hash = ?, token_hash = COALESCE(?, token_hash), expires_at = ?, account = ? WHERE id = ?")
+      .run(hash, ended ? hash : null, endOf(now, was.lastsDays), account, id);
     return { token: this.live(id)!, value };
   }
 
@@ -184,14 +200,16 @@ export class McpTokenStore {
       this.db.prepare("UPDATE mcp_tokens SET token_hash = next_hash, next_hash = NULL WHERE id = ?").run(row.id);
       row.next_hash = null;
     }
-    this.db.prepare("UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?").run(now, row.id);
-    return toToken({ ...row, last_used_at: now });
+    // One with no account yet is held to the one its person has now, from this call on.
+    const account = row.account ?? this.accountOf(row.person);
+    this.db.prepare("UPDATE mcp_tokens SET last_used_at = ?, account = ? WHERE id = ?").run(now, account, row.id);
+    return this.read({ ...row, account, last_used_at: now });
   }
 
   /** The connection a key opens now, which is no use of it: asked for a stream that was opened with it and goes on. */
   opens(value: string, now: number): McpToken | null {
     const row = this.opened(value, now);
-    return row ? toToken(row) : null;
+    return row ? this.read(row) : null;
   }
 
   private opened(value: string, now: number): Row | null {
@@ -211,7 +229,7 @@ export class McpTokenStore {
   /** One that was not taken back, past its time or not. */
   private live(id: string): McpToken | null {
     const row = this.db.prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE id = ? AND revoked_at IS NULL`).get(id);
-    return row ? toToken(row) : null;
+    return row ? this.read(row) : null;
   }
 
   /** A connection by its id, for something it was given before: null once it was taken back or its time is over. */
@@ -221,7 +239,7 @@ export class McpTokenStore {
   }
 
   list(): McpToken[] {
-    return this.db.prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE revoked_at IS NULL ORDER BY created_at`).all().map(toToken);
+    return this.db.prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE revoked_at IS NULL ORDER BY created_at`).all().map((row) => this.read(row));
   }
 
   revoke(id: string, now: number): boolean {

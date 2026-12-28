@@ -91,7 +91,9 @@ agents know about you.
 ## What holds for every app
 
 - **It acts for one person.** It sees the missions, the automations and the approvals of that person, with the agents
-  you picked, and of nobody else. Where that person may only look around on the dashboard, their app only reads.
+  you picked, and of nobody else. Where that person may only look around on the dashboard, their app only reads. When
+  their account is removed the app is disconnected, and while they cannot sign in here it is **Stopped**: it reads
+  nothing and does nothing. Press it on the list to see why.
 - **It has conversations of its own.** It reads the ones it began and no other. You find them in the agent's
   **History**, under the app's name.
 - **What needs your yes asks you,** in your chat and on **Work**, with the app's name on it, and the app is told that it

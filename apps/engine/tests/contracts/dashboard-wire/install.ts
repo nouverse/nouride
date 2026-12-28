@@ -23,6 +23,7 @@ import { AuditLog } from "@/commons/audit.store.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import { SettingsService } from "@/modules/config/settings/index.ts";
 import { createLicenseService, Licenses } from "@/modules/license/index.ts";
+import { accountOf } from "@/modules/mcp-server/app-person.ts";
 import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { CronStore, type JobInput } from "@/modules/cron/cron.store.ts";
 import { Quiet } from "@/modules/cron/quiet.ts";
@@ -478,7 +479,7 @@ export async function wireAnswers(): Promise<Record<string, unknown>> {
     const gading = config.people.find((person) => person.key === "gading")!;
     gading.ids = [...(gading.ids ?? []), `web:${tester.id}`];
     const cookie = `${SESSION_COOKIE}=${users.startSession(tester.id).token}`;
-    const mcpTokens = new McpTokenStore(db);
+    const mcpTokens = new McpTokenStore(db, (person) => accountOf(config.people, person, (id) => users.byId(id) !== null));
     const token = mcpTokens.create({ person: "gading", agents: ["nouva"], scopes: ["agents", "memory"], label: "zed", app: "zed", name: "Zed", now: INSTANT, lastsDays: null }).token;
 
     const notes = await workNotes(dataDir);

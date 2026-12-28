@@ -16,9 +16,9 @@ export type Connections = Required<Omit<McpServerView, "tokens">> & {
 export const wholeOf = ({ tokens, ...server }: McpServerView): Connections => ({
   admins: [],
   adminScopes: [],
-  onlyLook: [],
+  stands: {},
   outside: null,
   ...server,
   older: server.adminScopes === undefined,
-  tokens: tokens.map((token) => ({ app: null, name: token.label, expiresAt: null, lastsDays: null, renewing: false, signsIn: false, ...token })),
+  tokens: tokens.map((token) => ({ app: null, name: token.label, expiresAt: null, lastsDays: null, renewing: false, signsIn: false, standing: "acts", ...token })),
 });

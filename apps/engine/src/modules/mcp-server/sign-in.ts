@@ -85,6 +85,8 @@ interface Request {
 interface Code extends Pick<Request, "redirect" | "challenge" | "until"> {
   client: string;
   yes: Yes;
+  /** The account its person had then: the yes was for that one. */
+  account: string | null;
   /** The connection it was used for. */
   used?: string;
 }
@@ -140,7 +142,7 @@ function makeRoom(held: Map<string, { until: number }>, now: number): void {
 
 export interface AppSignInDeps {
   store: AppSignInStore;
-  tokens: Pick<McpTokenPort, "awaiting" | "change" | "working" | "revoke">;
+  tokens: Pick<McpTokenPort, "accountOf" | "awaiting" | "change" | "working" | "revoke">;
   audit: Pick<AuditPort, "record">;
   now?: () => number;
 }
@@ -218,7 +220,7 @@ export class AppSignIn {
     const code = base64Url(randomBytes(32));
     const now = this.now();
     makeRoom(this.codes, now);
-    this.codes.set(sha256Text(code), { client: client.id, redirect, challenge, yes, until: now + CODE_MS });
+    this.codes.set(sha256Text(code), { client: client.id, redirect, challenge, yes, account: this.deps.tokens.accountOf(person), until: now + CODE_MS });
     return { to: backTo(redirect, { code, state, iss: address }) };
   }
 
@@ -254,6 +256,8 @@ export class AppSignIn {
     const redirect = said(form, "redirect_uri");
     if (redirect !== undefined && redirect !== code.redirect) return no("invalid_grant", "redirect_uri is not the one the code was sent to");
     if (!provenBy(code.challenge, said(form, "code_verifier"))) return no("invalid_grant", "code_verifier does not fit the code_challenge");
+    // That account was removed since, or taken off its person: no other of theirs was said yes to.
+    if (this.deps.tokens.accountOf(code.yes.access.person) !== code.account) return over;
 
     const connection = this.connectionFor(client, code.yes, now);
     if (!connection) return over;

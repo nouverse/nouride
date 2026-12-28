@@ -9,10 +9,8 @@ import { egressValues, maskAll, pieceMasker, type Values } from "@/commons/egres
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import type { AppGateway } from "@/modules/gateways/app.ts";
-import { appPerson } from "@/modules/mcp-server/app-person.ts";
 import { type AgentWork, AppConversations } from "@/modules/mcp-server/conversations.ts";
 import { createSurface, type McpSurface } from "@/modules/mcp-server/surface.ts";
-import type { McpToken } from "@/modules/mcp-server/tokens.store.ts";
 import { WorkDoor } from "@/modules/mcp-server/work-door.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { inboxId, type InboxPort } from "@/modules/pipeline/inbox.store.ts";
@@ -22,7 +20,7 @@ import { describePeers } from "@/modules/router/agent-mentions.ts";
 import type { AppPlace } from "@/modules/tools/app-place.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
-import { actsBy, adminsHere } from "@/modules/web/control/whose.ts";
+import { adminsHere, standingOf } from "@/modules/web/control/whose.ts";
 import { appCalls, type AppCallsDeps } from "./app-calls.ts";
 import { appFiles, type AppFilesDeps } from "./app-files.ts";
 import { appNews, type AppNewsSources } from "./app-news.ts";
@@ -79,7 +77,6 @@ export function mcpSurface(deps: McpSurfaceDeps): McpSurface {
     background: (agentId, chatId) => pipeline.runningHere(agentId, APP_GATEWAY_ID, chatId).rows.length,
     watched: () => deps.reach.notePoll(),
   };
-  const acts = (token: McpToken): boolean => actsBy({ users: deps.users, ctx: { config } }, appPerson(config.people, token)?.id);
   const people = () => config.people;
   const takesFrom = (agentId: string, senderId: string) => pipeline.takesFrom(agentId, { gatewayId: APP_GATEWAY_ID, senderId });
   const notTaken: AppWorkDeps["notTaken"] = ({ person }, agentId) =>
@@ -94,7 +91,7 @@ export function mcpSurface(deps: McpSurfaceDeps): McpSurface {
   });
   return createSurface({
     happenings: appNews({ events: deps.events, missions: deps.missions, onQuestion: apps.onQuestion, onMission: apps.onMission }),
-    acts,
+    standing: (token) => standingOf({ users: deps.users, ctx: { config } }, token),
     people,
     isAdmin: ({ person }) => adminsHere(deps.users, config.people).includes(person),
     ...appWork({ ...deps, placeFor: apps.placeFor, notTaken }),

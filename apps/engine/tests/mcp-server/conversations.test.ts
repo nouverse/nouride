@@ -318,10 +318,10 @@ describe("whose conversation it is", () => {
     const { data } = await b.call(zed.value, "agent_ask", { agent: "nova", message: "Hi" });
     const read = () => b.call(zed.value, "conversation_read", { conversation: data.conversation });
     expect((await read()).isError).toBe(false);
-    b.bench.db.prepare("UPDATE mcp_tokens SET agents = 'kelana' WHERE id = ?").run(zed.id);
+    b.tokens.change(zed.id, { agents: ["kelana"] }, Date.now());
     notHere(await read());
     expect((await b.call(zed.value, "conversations_list")).data.conversations).toEqual([]);
-    b.bench.db.prepare("UPDATE mcp_tokens SET agents = 'nova', person = 'rio' WHERE id = ?").run(zed.id);
+    b.tokens.change(zed.id, { agents: ["nova"], person: "rio" }, Date.now());
     notHere(await read());
     expect((await b.call(zed.value, "conversations_list")).data.conversations).toEqual([]);
   });
@@ -375,10 +375,10 @@ describe("a conversation under an id of the app's own", () => {
     expect((await ask("nova")).data.agent).toBe("nova");
     expect(await ask("kelana")).toMatchObject({ isError: true, text: "That conversation is with nova. Begin another for kelana." });
     // Without nova the app no longer reaches it, and another agent does not take its place.
-    b.bench.db.prepare("UPDATE mcp_tokens SET agents = 'kelana' WHERE id = ?").run(zed.id);
+    b.tokens.change(zed.id, { agents: ["kelana"] }, Date.now());
     expect(await ask("kelana")).toMatchObject({ isError: true, text: NOT_HERE });
     // Another person's now: what was said there was said to somebody else.
-    b.bench.db.prepare("UPDATE mcp_tokens SET agents = 'nova', person = 'rio' WHERE id = ?").run(zed.id);
+    b.tokens.change(zed.id, { agents: ["nova"], person: "rio" }, Date.now());
     expect(await ask("nova")).toMatchObject({ isError: true, text: NOT_HERE });
     expect(b.bench.requests).toHaveLength(1);
   });
@@ -455,14 +455,14 @@ describe("what an app is refused before its message goes anywhere", () => {
     expect((await ask(b, codex.value)).isError).toBe(false);
   });
 
-  test("for somebody with no account left in People", async () => {
-    const b = await start({ turns: [{ text: "Hello." }] });
-    const { value } = b.connect({ person: "gone" });
-    expect(await ask(b, value)).toMatchObject({ isError: true, text: expect.stringContaining("has no account in Nouride any more") });
+  test("for somebody People knows by name alone, or does not know", async () => {
+    const b = await start({ turns: [{ text: "Hello." }], configure: (config) => void config.people.push({ key: "sam", name: "Sam" }) });
+    expect(await ask(b, b.connect({ person: "sam" }).value)).toMatchObject({ isError: true, text: expect.stringContaining("has no account in Nouride any more") });
+    expect(await ask(b, b.connect({ person: "gone" }).value)).toMatchObject({ isError: true, text: expect.stringContaining("The account this app was connected under is not its person's any more") });
   });
 });
 
-describe("for a person whose own account may only read, or is let in no more", () => {
+describe("for a person whose own account may only read", () => {
   const WRITES = ["agent_ask", "conversation_send", "conversation_stop", "memory_save_conversation"];
 
   test("an app does no more than they may there: what sends or changes is not offered, and is refused", async () => {
@@ -473,17 +473,14 @@ describe("for a person whose own account may only read, or is let in no more", (
     expect(await offered()).toEqual(expect.arrayContaining(WRITES));
     const { data } = await b.call(value, "agent_ask", { agent: "nova", message: "What time is it?" });
 
-    for (const account of [{ role: "viewer" }, { role: "admin", out: true }, null] as const) {
-      if (account) b.accounts.set("usr_mira", account);
-      else b.accounts.clear();
-      expect(await offered()).toEqual(["agents_list", "conversation_read", "conversations_list"]);
-      expect(await told()).toContain("may only read here");
-      for (const tool of WRITES) {
-        expect(await b.call(value, tool, { agent: "nova", message: "Hi", conversation: data.conversation, turns: [] })).toMatchObject({ isError: true, text: expect.stringContaining("may only read here, so nothing is sent or changed for them") });
-      }
-      // What it had started is still theirs to read.
-      expect((await b.call(value, "conversation_read", { conversation: data.conversation })).data.reply).toBe("It is noon.");
+    b.accounts.set("usr_mira", { role: "viewer" });
+    expect(await offered()).toEqual(["agents_list", "conversation_read", "conversations_list"]);
+    expect(await told()).toContain("may only read here");
+    for (const tool of WRITES) {
+      expect(await b.call(value, tool, { agent: "nova", message: "Hi", conversation: data.conversation, turns: [] })).toMatchObject({ isError: true, text: expect.stringContaining("may only read here, so nothing is sent or changed for them") });
     }
+    // What it had started is still theirs to read.
+    expect((await b.call(value, "conversation_read", { conversation: data.conversation })).data.reply).toBe("It is noon.");
     expect(b.bench.requests).toHaveLength(1);
     b.accounts.set("usr_mira", { role: "operator" });
     expect(await offered()).toEqual(expect.arrayContaining(WRITES));

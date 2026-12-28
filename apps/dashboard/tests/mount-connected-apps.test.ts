@@ -516,8 +516,8 @@ describe("one that is connected", () => {
   });
 
   test("one for somebody who may only look is said to only read, in the list and where it is changed", async () => {
-    const it = daemon([connection("a", { person: "dimas", scopes: ["agents", "exec"] })]);
-    it.now.onlyLook.push("dimas");
+    const it = daemon([connection("a", { person: "dimas", scopes: ["agents", "exec"], standing: "reads" })]);
+    it.now.stands.dimas = "reads";
     const words = "The app only reads, since Dimas may only look here.";
     await at("/connected-apps", async (host) => {
       await open(host, "Zed");
@@ -537,6 +537,32 @@ describe("one that is connected", () => {
       expect(said(host)).not.toContain("only reads");
       choose(host, "Acts for", "dimas");
       await says(host, words);
+    });
+  });
+
+  test("one that does nothing now is stopped in the list, and says why: its person is kept out, or has that account no more", async () => {
+    const lit = (host: HTMLElement, name: string) => row(host, name).querySelector(".rounded-full")!.className.includes("bg-success");
+    const it = daemon([connection("a", { person: "dimas", standing: "out" }), connection("b", { name: "Codex", app: "other", standing: "gone" }), connection("c", { name: "Hermes", app: "hermes" })]);
+    it.now.stands.dimas = "out";
+    await at("/connected-apps", async (host, app) => {
+      await says(host, "Hermes");
+      expect(["Zed", "Codex", "Hermes"].map((name) => [said(row(host, name)).includes("Stopped"), lit(host, name)])).toEqual([[true, false], [true, false], [false, true]]);
+      await open(host, "Zed");
+      expect(said(row(host, "Zed"))).toContain("May doThe app does nothing while Dimas can't sign in here.Access lasts");
+      await open(host, "Codex");
+      expect(said(row(host, "Codex"))).toContain("May doThe app does nothing, since the account it used is no longer Mira's. Set it up again.Access lasts");
+      follow(host, "Change access");
+      await says(host, "What Codex may do");
+      // It is hers from here on by the account she has now, and nothing holds that one back.
+      expect(said(host)).not.toContain("The app does nothing");
+      press(host, "Save");
+      await eventually(() => app.location() === "/connected-apps", 3_000, "the list");
+      expect(it.now.asked).toEqual([{ method: "PATCH", path: "/mcp-server/tokens/b", body: { person: "mira" } }]);
+    });
+    await at("/connected-apps/new?app=zed", async (host) => {
+      await says(host, "What Zed may do");
+      choose(host, "Acts for", "dimas");
+      await says(host, "The app does nothing while Dimas can't sign in here.");
     });
   });
 

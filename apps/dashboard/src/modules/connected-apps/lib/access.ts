@@ -4,13 +4,13 @@
  * (`modules/mcp-server/scopes.ts`).
  */
 
-import type { McpScope } from "@nouride/wire";
+import type { McpScope, McpStanding } from "@nouride/wire";
 import { dayOf } from "@/commons/lib/when";
 import { plural } from "@/commons/lib/format";
 import type { Connection, Connections } from "./connections";
 
 /** What this install says of the people an app can act for, and what of an app's work is an admin's alone. */
-export type Here = Pick<Connections, "admins" | "adminScopes" | "onlyLook">;
+export type Here = Pick<Connections, "admins" | "adminScopes" | "stands">;
 
 export interface Access {
   label: string;
@@ -94,8 +94,13 @@ export const isOpenTo = ({ scopes }: Access, person: string, here: Here): boolea
 
 export const hintOf = ({ hint }: Access, scopes: readonly McpScope[], here: Here): string => (typeof hint === "string" ? hint : hint(scopes, here));
 
-/** Said of an app whose person may only look here: whatever it was given, it does no more. */
-export const onlyReads = (person: string): string => `The app only reads, since ${person} may only look here.`;
+/** Said of an app that does less than it was given, by how its person's account stands; null where it does all of it. */
+export function heldBack(standing: McpStanding | undefined, person: string): string | null {
+  if (standing === "reads") return `The app only reads, since ${person} may only look here.`;
+  if (standing === "out") return `The app does nothing while ${person} can't sign in here.`;
+  if (standing === "gone") return `The app does nothing, since the account it used is no longer ${person}'s. Set it up again.`;
+  return null;
+}
 
 /** Each switch that is on, as it is said of a connection: by what it holds of it, where that is a part. */
 function held(scopes: readonly McpScope[]): { access: Access; label: string; whole: boolean }[] {

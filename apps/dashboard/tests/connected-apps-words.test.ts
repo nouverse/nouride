@@ -16,7 +16,7 @@ const START = MORE_ACCESS[0]!;
 /** Every scope there is, each once, as the switches have them. */
 const EVERY: McpScope[] = [...ACCESS, ...MORE_ACCESS].flatMap((access) => access.scopes);
 /** An install where each agent is a user of its own, and one where a command runs as Nouride's own. */
-const APART: Here = { admins: ["mira"], adminScopes: ["admin", "secrets"], onlyLook: [] };
+const APART: Here = { admins: ["mira"], adminScopes: ["admin", "secrets"], stands: {} };
 const AS_ONE: Here = { ...APART, adminScopes: ["exec", "admin", "secrets"] };
 const DAY = 86_400_000;
 const NOW = new Date(2027, 0, 10, 12).getTime();
