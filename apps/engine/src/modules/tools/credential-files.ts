@@ -164,7 +164,7 @@ export function credentialValues(path: string, text: string): string[] {
  * Every value of every credential file a command names, by a label that says where it came from (`.env#1`) — read
  * here, for the command's output to be masked of them (`exec`). The words of its command line are tried as paths, the
  * way the classifier finds one (`classifySensitivePath`): `cat .env`, `. ./.env`, `python3 -c "open('.env')"`. A file
- * that is not there, or too big to be one, gives nothing.
+ * that is not there, or too big to be one, gives nothing, and nor does a folder: a Python project's is often `.env`.
  */
 export function valuesForCommand(argv: readonly string[], cwd: string, home?: string): Record<string, string> {
   const values: Record<string, string> = {};
@@ -173,8 +173,8 @@ export function valuesForCommand(argv: readonly string[], cwd: string, home?: st
   for (const word of commandWords(argv)) {
     for (const path of new Set(bases.map((base) => pathFrom(base, word, home)))) {
       const kind = credentialKind(path);
-      const size = kind === "env" || kind === "credential" ? statFile(path)?.size : undefined;
-      if (size === undefined || size > 256 * 1024) continue;
+      const file = kind === "env" || kind === "credential" ? statFile(path) : null;
+      if (!file || file.isDirectory || file.size > 256 * 1024) continue;
       credentialValues(path, readTextFileSync(path)).forEach((value, index) => (values[`${basename(path)}#${index + 1}`] = value));
     }
   }

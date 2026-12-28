@@ -54,6 +54,13 @@ describe("a command that reads a credential file", () => {
     expect(await run("cd app && cat .env")).not.toContain("Yy8xW7vU6tS5rQ4p-app-only");
   });
 
+  test("a folder by that name is none, and the command that names it runs", async () => {
+    rmSync(join(dir, ".env"));
+    mkdirSync(join(dir, ".env", "bin"), { recursive: true });
+    expect((await run("ls .env")).trim()).toBe("bin");
+    expect((await run("rm -r .env && ls -A")).trim()).toBe(".env.example\nREADME.md");
+  });
+
   test("still uses what it holds: sourced, the values are there for the command", async () => {
     expect((await run(`set -a; . ./.env; set +a; printf %s "$DB_PASSWORD" | wc -c`)).trim()).toBe(String(DB_PASSWORD.length));
   });
