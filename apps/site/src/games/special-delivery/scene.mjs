@@ -6,7 +6,7 @@
  *
  * @typedef {import('./rules.mjs').Run} Run
  * @typedef {import('../shared/view.mjs').View} View
- * @typedef {Record<'ride' | 'air' | 'tumble' | 'things', CanvasImageSource>} Pictures
+ * @typedef {Record<'ride' | 'air' | 'tumble' | 'things', HTMLImageElement | ImageBitmap>} Pictures
  * @typedef {{ x: number, y: number, vx: number, vy: number, left: number, life: number, text?: string }} Bit  A puff of dust or a number floating up.
  */
 
