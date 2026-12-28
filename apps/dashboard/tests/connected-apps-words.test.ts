@@ -148,7 +148,7 @@ describe("the apps", () => {
     expect(pasted("t3-code")).toEqual({ Address: ADDRESS, Header: "Authorization", "Its value": `Bearer ${KEY}` });
     expect(pasted("openbot")).toEqual({ Address: ADDRESS, Header: "Authorization", "Its value": `Bearer ${KEY}` });
     expect(pasted("hermes")).toEqual({ Command: `hermes mcp add nouride --url ${ADDRESS}`, Key: KEY });
-    expect((pasted("openclaw") as string).replace(/\\\n\s*/g, "")).toBe(`openclaw mcp add nouride --url ${ADDRESS} --transport streamable-http --header "Authorization=Bearer ${KEY}"`);
+    expect((pasted("openclaw") as string).replace(/\\\n\s*/g, "")).toBe(`openclaw mcp add nouride --url ${ADDRESS} --transport streamable-http --no-probe --header "Authorization=Bearer ${KEY}"`);
     expect(pasted("other")).toEqual({ Address: ADDRESS, Key: KEY });
   });
 

@@ -153,7 +153,7 @@ describe("connecting one", () => {
       expect([ticked(host), main(host), looksAgain(app)]).toEqual([[], ["Copy"], [2_000]]);
       step(host, 1).querySelector("button")!.click();
       await eventually(() => ticked(host).length === 1, 2_000, "its first step done");
-      expect(copied).toEqual([`openclaw mcp add nouride --url ${dom.location.origin}/mcp \\\n  --transport streamable-http \\\n  --header "Authorization=Bearer ${key}"`]);
+      expect(copied).toEqual([`openclaw mcp add nouride --url ${dom.location.origin}/mcp \\\n  --transport streamable-http --no-probe \\\n  --header "Authorization=Bearer ${key}"`]);
       step(host, 2).querySelector("button")!.click();
       await eventually(() => ticked(host).length === 2, 2_000, "its second step done");
       expect(copied[1]).toStartWith("When I ask for one of my agents");

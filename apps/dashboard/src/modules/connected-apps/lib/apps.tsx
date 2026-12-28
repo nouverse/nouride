@@ -125,8 +125,9 @@ export const APPS: readonly ConnectedApp[] = [
     mark: "OC",
     kind: "personal agent",
     how: "Run this in a terminal where OpenClaw is installed.",
-    paste: (url, key) => `openclaw mcp add nouride --url ${url} \\\n  --transport streamable-http \\\n  --header "Authorization=${bearer(key)}"`, // plain-words-ok: a command to paste
-    tell: <>Add it to <b>AGENTS.md</b>, in OpenClaw's own folder.</>, // plain-words-ok: the file by the name OpenClaw gives it
+    // Without `--no-probe` it is refused while OpenClaw's gateway runs, which is most of the time.
+    paste: (url, key) => `openclaw mcp add nouride --url ${url} \\\n  --transport streamable-http --no-probe \\\n  --header "Authorization=${bearer(key)}"`, // plain-words-ok: a command to paste
+    tell: <>Add it to <b>AGENTS.md</b>, in OpenClaw's workspace folder.</>, // plain-words-ok: the file by the name OpenClaw gives it
   },
   {
     id: "other",
