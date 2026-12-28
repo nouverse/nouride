@@ -47,7 +47,7 @@
  *
  * @typedef {{ name: string, left: number, ends: boolean }} Lasting  One of the front's `lasts`: how much of it is left, from 1 to 0, and whether it is about to end.
  *
- * @typedef {'down' | 'move' | 'up'} Touch
+ * @typedef {'down' | 'move' | 'up'} Touch  Where an `up` was says nothing: one the browser took away has no place.
  * @typedef {{ id: number, x: number, y: number, mouse: boolean }} Spot  A pointer on the stage, in pixels from its corner.
  *
  * @typedef {object} Given  What a game is given to live on.

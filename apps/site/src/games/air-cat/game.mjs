@@ -71,10 +71,14 @@ export function createGame({ canvas, pictures, calm, speaker }) {
         if (what !== 'up' && inside) aimAt(run, x / view.scale + view.left, y / view.scale + view.top);
         return;
       }
+      // Where it was lifted steers nothing: a finger the browser takes away for itself comes up in the page's corner, wherever it was.
+      if (what === 'up') {
+        fingers.delete(id);
+        return;
+      }
       const was = fingers.get(id);
       if (was && fingers.keys().next().value === id) steer(run, (x - was.x) / view.scale, (y - was.y) / view.scale);
-      if (what === 'up') fingers.delete(id);
-      else if (was || what === 'down') fingers.set(id, { x, y });
+      if (was || what === 'down') fingers.set(id, { x, y });
     },
     letGo() {
       fingers.clear();
