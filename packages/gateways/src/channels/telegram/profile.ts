@@ -15,7 +15,7 @@ const TELEGRAM_PROFILE: ProfileLimits = { name: { min: 1, max: 64, without: [], 
 
 /** grammY types a signal as its Node shim's; at run time it only listens for "abort", as on any signal. */
 type Signal = Parameters<Api["getMe"]>[0];
-const within = (ms: number) => AbortSignal.timeout(ms) as Signal;
+export const within = (ms: number) => AbortSignal.timeout(ms) as Signal;
 
 /** The picture's id, or nothing: for a bot with no picture, and where Telegram does not let this one read its own. */
 async function pictureId({ api, botInfo }: Bot, signal: Signal): Promise<{ pictureId?: string }> {

@@ -29,7 +29,7 @@ import { toTelegramHtml } from "./html.ts";
 import { sendTelegramAlbum, telegramAlbumRun } from "./album.ts";
 import { foldChatId, telegramEdit, telegramEnvelope, telegramRoomTitle, topicNameOf, TopicNames } from "./envelope.ts";
 import { inlineKeyboard, NO_BUTTONS, refusedLinkButton, telegramPress } from "./presses.ts";
-import { readTelegramProfile, writeTelegramProfile } from "./profile.ts";
+import { readTelegramProfile, within, writeTelegramProfile } from "./profile.ts";
 import { CutPause, sayingWhyItWaits, untilStarted } from "./waits.ts";
 
 /** Telegram rejects anything longer; we split rather than let the send fail. */
@@ -82,6 +82,15 @@ const POLL_TIMEOUT_SECONDS = 50;
  * thirty seconds beside it — two requests a minute per bot, at idle, to learn what the last poll already said.
  */
 export const POLL_PROVES_ALIVE_MS = 2 * POLL_TIMEOUT_SECONDS * 1000;
+
+/**
+ * How long a stop waits for Telegram to hear how far was read.
+ *
+ * `bot.stop()` ends with one more `getUpdates`, which says so. Unanswered, it held a shutdown for the whole time a
+ * shutdown has: the daemon was gone half a minute and its clean ending was skipped. Going without the answer costs
+ * little: the last messages come once more after the restart, and the engine's inbox answers each once.
+ */
+const LAST_POLL_MS = 3_000;
 
 /**
  * How long to wait before re-polling after a 409.
@@ -191,8 +200,9 @@ export class TelegramGateway extends BaseGateway {
     });
     this.lastPollAt = 0;
     // Every `getUpdates` that answers, empty or not, is the platform saying the connection works — see `alive`.
+    // The loop's own each carry a signal. The one that does not is the last, from `bot.stop()`, and gets an end here.
     bot.api.config.use(async (prev, method, payload, signal) => {
-      const result = await prev(method, payload, signal);
+      const result = await prev(method, payload, method === "getUpdates" ? (signal ?? within(LAST_POLL_MS)) : signal);
       if (method === "getUpdates" && this.bot === bot) this.lastPollAt = Date.now();
       return result;
     });
@@ -346,9 +356,9 @@ export class TelegramGateway extends BaseGateway {
       // so the next poll does not start beside one that is still open.
       await bot.stop();
     } catch (err) {
-      // grammY throws when the bot is not running, which is the ordinary case here: the poll usually
-      // ended by rejecting, and that rejection is what brought us to a teardown in the first place.
-      this.log.debug("bot was already stopped", { error: String(err) });
+      // The bot has stopped all the same. Telegram did not hear how far was read: it could not be reached, or did not
+      // answer within `LAST_POLL_MS`.
+      this.log.debug("stopped without Telegram hearing how far was read", { error: String(err) });
     }
   }
 
