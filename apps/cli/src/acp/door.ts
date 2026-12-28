@@ -5,6 +5,7 @@
  */
 
 import { AcpError, type ContentBlock, RESOURCE_NOT_FOUND, type SessionChannel, type Speaker, type StopReason } from "@nouride/acp";
+import { fenced, literal } from "./prompt.ts";
 
 /** One prompt, while it is answered. */
 export interface Prompt {
@@ -26,6 +27,22 @@ export const trouble = (what: unknown): void => void process.stderr.write(`nouri
 export function notFound(session: string, other?: { its: string; asked: string }): AcpError {
   const why = other ? ` with ${other.asked}. It is with ${other.its}: start a new one` : "";
   return new AcpError(RESOURCE_NOT_FOUND, `Session not found: ${session}${why}`, { sessionId: session });
+}
+
+/** A call that needs a yes: its tool, what it is about, and the question where the call does not say what a yes gives. */
+export interface Asking {
+  tool: string;
+  what?: string;
+  question?: string;
+}
+
+/** Such a call as the app's own prompt names it. */
+export const callAsked = ({ tool, what }: Asking): string => (what ? `${tool}: ${what}` : tool);
+
+/** One the app is not to answer for its person, in the answer: what it is, and where they do. */
+export function waitsForYou({ tool, what, question }: Asking, where: string): string {
+  if (question) return `Waiting for your yes in Nouride. ${literal(question)} ${where}`;
+  return `Waiting for your yes in Nouride, to use ${tool}.${what ? `\n\n${fenced(what)}\n\n` : " "}${where}`;
 }
 
 export interface Door {

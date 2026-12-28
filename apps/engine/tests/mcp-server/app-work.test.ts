@@ -503,6 +503,15 @@ describe("what waits for a yes", () => {
     expect((await b.call(value, "approval_answer", { approval: push.id, answer: "allow" })).isError).toBe(false);
   });
 
+  test("one that asks for more than its call shows is told in its own words", async () => {
+    const { b } = await start();
+    const { value } = b.connect({ scopes: ["approvals"] });
+    opened(b);
+    const folder = asks(b, { tool: "read", hardlineClass: "folder", params: { path: "/home/peb/photos/a.jpg" }, preview: { kind: "files", paths: ["/home/peb/photos/a.jpg"], clipped: false }, reason: "Nova asks to read /home/peb/photos." });
+    const [shown] = (await b.call(value, "approvals_list")).data.approvals as unknown[];
+    expect(shown).toEqual({ id: folder.id, agent: "nova", tool: "read", what: "/home/peb/photos/a.jpg", question: "Nova asks to read /home/peb/photos.", asked: expect.any(String), only_they_answer: true });
+  });
+
   test("an answer is `allow` or `deny`: never always, never anything else", async () => {
     const { b } = await start();
     const { value } = b.connect({ scopes: ["approvals"] });

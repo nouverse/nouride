@@ -126,6 +126,9 @@ function nameIn(uri: string): string {
 
 const decoded = (data: string): Uint8Array => new Uint8Array(Buffer.from(data, "base64"));
 
+/** Words from elsewhere among an answer's own, none of them read as its markup. */
+export const literal = (text: string): string => text.replace(/[\\`*_~[\]<>|]/g, "\\$&");
+
 /** A text set apart, by a fence longer than any it holds. */
 export function fenced(text: string): string {
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));

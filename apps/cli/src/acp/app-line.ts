@@ -81,7 +81,7 @@ export class AppLine {
   /** Why a call failed, for the person at the editor, who set this up and has to put it right. */
   private said(err: unknown): Error {
     const { url } = this.to;
-    if (err instanceof McpAuthRequiredError) return new Error("This key opens nothing any more. Make a new one on Nouride's Connected apps page, and give it to this editor as NOURIDE_TOKEN.");
+    if (err instanceof McpAuthRequiredError) return new Error("This key opens nothing any more. Make a new one on Nouride's Connected apps page, and give it to this app as NOURIDE_TOKEN.");
     if (!(err instanceof McpError)) return err instanceof Error ? err : new Error(String(err));
     if (err.status === 404) return new Error(`There is no Nouride at ${url}, or its connected apps are switched off there.`);
     const later = err.unanswered || err.status === 408 || err.status === 429 || (err.status ?? 0) >= 500;

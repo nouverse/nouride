@@ -29,7 +29,7 @@ const MB = 1024 * 1024;
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0xff, 0xfe, 1, 2]);
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 
-/** Two that ask first: a command, and a change of the install's settings, which only a person says yes to. */
+/** Three that ask first: a command, and a change of the install's settings and a folder, which only a person says yes to. */
 const exec: Tool = {
   requiresApproval: true,
   definition: { name: "exec", description: "Runs a command.", parameters: { type: "object", properties: { command: { type: "string" } } } },
@@ -43,17 +43,25 @@ const settings: Tool = {
   execute: async () => ({ content: "changed", isError: false }),
 };
 
+const read: Tool = {
+  requiresApproval: true,
+  definition: { name: "read", description: "Reads a file.", parameters: { type: "object", properties: { path: { type: "string" } } } },
+  gate: () => ({ action: "ask", grantable: false, reason: "Nova asks to read /home/peb/my_photos.", hardlineClass: "folder" }),
+  execute: async ({ path }) => ({ content: `read ${String(path)}`, isError: false }),
+};
+
 type Options = NonNullable<Parameters<typeof appBench>[0]>;
 
 /** A daemon whose agents hold what an editor is shown the work of; `own`: files of nova's to send. */
 async function start({ own = {}, ...options }: Options & { own?: Record<string, string | Uint8Array> } = {}): Promise<AppBench> {
   const made = await appBench({
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send", "look", "probe", "exec", "settings", "ask_choice"]\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send", "look", "probe", "exec", "read", "settings", "ask_choice"]\n',
     deps: ({ dataDir }) => ({ attachments: new AttachmentStore({ rootDir: join(dataDir, "attachments"), maxBytes: 8 * MB }) }),
     tools: ({ bench }) => [
       ["send", createSendTool({ send: (ctx, file) => bench.pipeline.sendAttachment(ctx, file), sendTogether: (ctx, files) => bench.pipeline.sendAttachment(ctx, files), maxBytes: 8 * MB })],
       ["ask_choice", createAskChoiceTool({ ask: (ctx, question, choices) => bench.pipeline.askChoice(ctx, question, choices) })],
       ["exec", exec],
+      ["read", read],
       ["settings", settings],
     ],
     ...options,
@@ -158,7 +166,7 @@ describe("who answers", () => {
     const gone = b.connect();
     const one = await begun(b, gone.value);
     b.tokens.revoke(gone.id, Date.now());
-    const DEAD = "This key opens nothing any more. Make a new one on Nouride's Connected apps page, and give it to this editor as NOURIDE_TOKEN.";
+    const DEAD = "This key opens nothing any more. Make a new one on Nouride's Connected apps page, and give it to this app as NOURIDE_TOKEN.";
     await expect(begun(b, gone.value)).rejects.toThrow(DEAD);
     // In the middle of a session as well: nothing goes on under a key that was taken back.
     await expect(one.prompt(one.session, "Are you there?")).rejects.toThrow(DEAD);
@@ -212,7 +220,7 @@ describe("a call that needs a yes", () => {
   });
 
   test("without the permission, or where no app may answer, the answer says where to", async () => {
-    const b = await start({ turns: [use("exec", { command: "rm -r build" }), { text: "Gone." }, use("settings", {}, "c2"), { text: "Changed." }] });
+    const b = await start({ turns: [use("exec", { command: "rm -r build" }), { text: "Gone." }, use("settings", {}, "c2"), { text: "Changed." }, use("read", { path: "/home/peb/my_photos/a.jpg" }, "c3"), { text: "A cat." }] });
     const may = async (scopes: ("agents" | "approvals")[], words: string) => {
       const one = await begun(b, b.connect({ scopes }).value, { answer: () => ({ outcome: "selected", optionId: "allow" }) });
       const prompting = one.prompt(one.session, words);
@@ -224,6 +232,7 @@ describe("a call that needs a yes", () => {
     };
     expect(await may(["agents"], "Clean up")).toBe("Waiting for your yes in Nouride, to use exec.\n\n```\nrm -r build\n```\n\nAnswer it in your chat there, or on the dashboard.\n\nGone.");
     expect(await may(["agents", "approvals"], "Change it")).toBe("Waiting for your yes in Nouride, to use settings. Answer it in your chat there, or on the dashboard.\n\nChanged.");
+    expect(await may(["agents", "approvals"], "What is in it?")).toBe("Waiting for your yes in Nouride. Nova asks to read /home/peb/my\\_photos. Answer it in your chat there, or on the dashboard.\n\nA cat.");
   });
 });
 

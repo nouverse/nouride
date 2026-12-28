@@ -10,11 +10,12 @@
 
 import { AcpError, INTERNAL_ERROR, INVALID_PARAMS, type PermissionOption, type SessionChannel } from "@nouride/acp";
 import type { ApprovalsResponse, Client, MessageResponse, StatusResponse, TurnInspection } from "@nouride/cli-kit";
+import { askedAtEveryLevel } from "@nouride/policy";
 import { resolve, typedLine } from "@nouride/runtime";
-import { LOCAL_GATEWAY_ID } from "@nouride/shared";
+import { adminOnly, askedAbout, asksInWords, LOCAL_GATEWAY_ID } from "@nouride/shared";
 import type { UploadedFile } from "@nouride/wire";
 import { readFrames } from "../commands/events.ts";
-import { type Door, notFound, type Prompt, trouble } from "./door.ts";
+import { type Asking, callAsked, type Door, notFound, type Prompt, trouble, waitsForYou } from "./door.ts";
 import { messageOf, type PromptFile, within } from "./prompt.ts";
 import { DRAWN, type Picture, type Row, type SentFile, Telling } from "./telling.ts";
 import type { WaitingCall } from "./updates.ts";
@@ -121,19 +122,27 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
     return kept.files.map(({ path, name, mimeType }) => ({ path, mimeType, filename: name }));
   }
 
-  /** Put a parked call to the person at the editor, with Nouride's decisions as their options: it keeps no standing no. */
-  async function askEditor(waiting: WaitingCall, channel: SessionChannel): Promise<void> {
+  /**
+   * Put a parked call to the person at the editor, with Nouride's decisions as their options: it keeps no standing no.
+   * Never what every level of approvals asks a person, or only an admin answers: an app may be set to say yes to all it
+   * is asked, with nobody reading it, as a connected one may (`mcp-server/approval-asked.ts`). They answer it elsewhere.
+   */
+  async function askEditor(waiting: WaitingCall, here: Telling, channel: SessionChannel): Promise<void> {
     const listed = await daemon.softGet<ApprovalsResponse>("/approvals").catch(() => null);
-    const pending = listed?.pending.find((entry) => entry.id === waiting.approvalId);
+    const request = listed?.pending.find((entry) => entry.id === waiting.approvalId);
     // Answered in the meantime, on the dashboard or in a chat.
-    if (listed && !pending) return;
+    if (listed && !request) return;
+    const asked: Asking = { tool: request?.tool ?? waiting.name ?? "a tool", what: request ? askedAbout(request) : "", ...(request?.reason && asksInWords(request) ? { question: request.reason } : {}) };
+    // One that could not be looked at may be such a one.
+    if (!request || adminOnly(request) || askedAtEveryLevel(request.hardlineClass)) return await here.aside(waitsForYou(asked, "Answer it on the dashboard, or with `nouride approvals`."), channel);
     const options: PermissionOption[] = [
       { optionId: "allow-once", name: "Allow once", kind: "allow_once" },
       // Offered only where it would remember something: an always on a call that cannot be granted runs once.
-      ...(pending?.grantable ? [{ optionId: "allow-always", name: "Always allow", kind: "allow_always" as const }] : []),
+      ...(request.grantable ? [{ optionId: "allow-always", name: "Always allow", kind: "allow_always" as const }] : []),
       { optionId: "deny", name: "Deny", kind: "reject_once" },
     ];
-    const outcome = await channel.requestPermission({ toolCallId: waiting.callId ?? waiting.approvalId, title: waiting.text, ...(pending ? { rawInput: pending.params } : {}) }, options);
+    const why = request.reason ? { content: [{ type: "content" as const, content: { type: "text" as const, text: request.reason } }] } : {};
+    const outcome = await channel.requestPermission({ toolCallId: waiting.callId ?? waiting.approvalId, title: callAsked(asked), rawInput: request.params, ...why }, options);
     // Closed without an answer, or the prompt ended: left pending, it expires as a denial.
     if (outcome.outcome === "selected" && options.some(({ optionId }) => optionId === outcome.optionId)) await daemon.softPost(`/approvals/${waiting.approvalId}/${outcome.optionId}`);
   }
@@ -174,7 +183,7 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
       here.asked(latest);
       const take = async (row: Row): Promise<void> => {
         const told = await whole(row);
-        for (const waiting of await here.rows([told.row], channel, told.files)) void askEditor(waiting, channel).catch(trouble);
+        for (const waiting of await here.rows([told.row], channel, told.files)) void askEditor(waiting, here, channel).catch(trouble);
       };
 
       const over = [repeated(() => daemon.softGet("/approvals"), WATCH_MS)];

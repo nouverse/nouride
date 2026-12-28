@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ContentBlock } from "@nouride/acp";
-import { fenced, messageOf } from "../src/acp/prompt.ts";
+import { fenced, literal, messageOf } from "../src/acp/prompt.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "nouride-acp-prompt-"));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
@@ -31,6 +31,10 @@ describe("the words", () => {
     expect(files).toEqual([]);
     expect(words).toBe(`Look at this\n\n/code/a.ts${AWAY}:\n\`\`\`\nconst a = 1;\n\`\`\`\n\na file:\n\`\`\`\`\na\n\`\`\`\nb\n\`\`\`\n\`\`\`\`\n\nand say why`);
     expect(fenced("one ````` two")).toBe("``````\none ````` two\n``````");
+  });
+
+  test("said among an answer's own, none of them is read as its markup", () => {
+    expect(literal("read /home/peb/__my_photos__/[2026] *new*, `a` <b> ~~c~~ a|b \\d.")).toBe("read /home/peb/\\_\\_my\\_photos\\_\\_/\\[2026\\] \\*new\\*, \\`a\\` \\<b\\> \\~\\~c\\~\\~ a\\|b \\\\d.");
   });
 
   test("a kind of block of a later day is passed over", async () => {

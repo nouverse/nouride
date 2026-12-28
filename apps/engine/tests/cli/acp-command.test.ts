@@ -13,7 +13,7 @@ import { RESOURCE_NOT_FOUND } from "@nouride/acp";
 import { connectTo } from "@nouride/cli-kit";
 import { privateWorkspace } from "@nouride/persona";
 import { serveHttp } from "@nouride/runtime";
-import { createLogger, LOCAL_GATEWAY_ID, sessionIdFor, type Tool } from "@nouride/shared";
+import { createLogger, type HardlineClass, LOCAL_GATEWAY_ID, sessionIdFor, type Tool } from "@nouride/shared";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { AttachmentStore } from "@/modules/attachments/store.ts";
 import { LocalGateway } from "@/modules/gateways/local.ts";
@@ -57,6 +57,9 @@ interface House {
   watched: boolean[];
 }
 
+/** The commands no app answers: one only an admin does, and one that is asked at every level of approvals. */
+const THEIRS: Readonly<Record<string, HardlineClass>> = { sudo: "system-packages", nohup: "unwatched" };
+
 /** This machine's daemon: nouva works in /work/projects and holds what an editor is shown the work of. */
 async function house({ own = {}, ...options }: BenchOptions & { own?: Record<string, string | Uint8Array> } = {}): Promise<House> {
   const local = new LocalGateway();
@@ -67,7 +70,7 @@ async function house({ own = {}, ...options }: BenchOptions & { own?: Record<str
   let audit!: AuditLog;
   const bench = await pipelineBench({
     agents: ["nouva"],
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send", "look", "exec", "settings", "ask_choice"]\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send", "look", "exec", "read", "settings", "ask_choice"]\n',
     maxAttempts: 1,
     gateways: [local],
     ...options,
@@ -91,8 +94,19 @@ async function house({ own = {}, ...options }: BenchOptions & { own?: Record<str
   const exec: Tool = {
     requiresApproval: true,
     definition: { name: "exec", description: "Runs a command.", parameters: { type: "object", properties: { command: { type: "string" } } } },
-    gate: () => (watched.push(reach.hasWatcher()), { action: "ask", grantable: true, reason: "it deletes" }),
+    gate: ({ command }) => {
+      watched.push(reach.hasWatcher());
+      const hardlineClass = THEIRS[String(command).split(" ")[0]!];
+      return { action: "ask", reason: "it deletes", grantable: !hardlineClass, ...(hardlineClass ? { hardlineClass } : {}) };
+    },
     execute: async ({ command }) => ({ content: `ran ${String(command)}`, isError: false }),
+  };
+  /** Refused at a folder, it asks for that folder. */
+  const read: Tool = {
+    requiresApproval: true,
+    definition: { name: "read", description: "Reads a file.", parameters: { type: "object", properties: { path: { type: "string" } } } },
+    gate: () => ({ action: "ask", grantable: false, hardlineClass: "folder", reason: "Nouva asks to read /home/peb/my_photos." }),
+    execute: async ({ path }) => ({ content: `read ${String(path)}`, isError: false }),
   };
   /** What no standing yes covers. */
   const settings: Tool = { ...exec, definition: { ...exec.definition, name: "settings" }, gate: () => ({ action: "ask", grantable: false, reason: "it changes a setting" }) };
@@ -100,6 +114,7 @@ async function house({ own = {}, ...options }: BenchOptions & { own?: Record<str
     new Map([
       ["look", look],
       ["exec", exec],
+      ["read", read],
       ["settings", settings],
       ["send", createSendTool({ send: (ctx, file) => bench.pipeline.sendAttachment(ctx, file), sendTogether: (ctx, files) => bench.pipeline.sendAttachment(ctx, files), maxBytes: 8 * MB })],
       ["ask_choice", createAskChoiceTool({ ask: (ctx, question, choices) => bench.pipeline.askChoice(ctx, question, choices) })],
@@ -389,7 +404,9 @@ describe("a call that needs a yes", () => {
     const answers = ["allow-once", "allow-always", "deny"];
     const { session, prompt, asked } = await begun(h, { answer: () => ({ outcome: "selected", optionId: answers.shift()! }) });
     for (const command of commands) expect((await prompt(session, `Run ${command}`)).ended).toBe("end_turn");
-    expect(asked.map(({ toolCall }) => [toolCall.toolCallId, toolCall.rawInput])).toEqual(commands.map((command, n) => [`c${n}`, { command }]));
+    expect(asked.map(({ toolCall }) => toolCall)).toEqual(
+      commands.map((command, n) => ({ toolCallId: `c${n}`, title: `exec: ${command}`, rawInput: { command }, content: [{ type: "content", content: { type: "text", text: "it deletes" } }] })),
+    );
     expect(asked[0]!.options.map(({ kind }) => kind)).toEqual(["allow_once", "allow_always", "reject_once"]);
     const told = JSON.stringify(h.bench.requests);
     for (const command of ["rm a", "rm b"]) expect(told).toContain(`ran ${command}`);
@@ -403,6 +420,38 @@ describe("a call that needs a yes", () => {
     const { session, prompt, asked } = await begun(h, { answer: () => ({ outcome: "selected", optionId: "allow-once" }) });
     expect(answer((await prompt(session, "Change it")).shown)).toBe("Changed.");
     expect(asked[0]!.options.map(({ kind }) => kind)).toEqual(["allow_once", "reject_once"]);
+  });
+
+  describe("which an app may not answer, since one may be set to say yes to all it is asked", () => {
+    /** What the answer says while it waits, and after somebody allowed it on the dashboard. */
+    const waits = async (h: House, words: string, daemon = h.daemon): Promise<string> => {
+      const one = await begun(h, { daemon, answer: () => ({ outcome: "selected", optionId: "allow-once" }) });
+      const prompting = one.prompt(one.session, words);
+      await eventually(() => answer(one.shown).includes("your yes"));
+      const [waiting, ...more] = h.gate.pending();
+      expect([one.asked, more]).toEqual([[], []]);
+      h.gate.resolve(waiting!.id, "allow-once", "somebody");
+      const { shown } = await prompting;
+      expect(one.asked).toEqual([]);
+      return answer(shown);
+    };
+
+    test("a folder, in its question's own words; this machine's packages and what nobody would watch, by their command", async () => {
+      const h = await house({ turns: [use("read", { path: "/home/peb/my_photos/a.jpg" }), { text: "A cat." }, use("exec", { command: "sudo apt install jq" }, "c2"), { text: "Installed." }, use("exec", { command: "nohup ./sync" }, "c3"), { text: "Off it goes." }] });
+      expect(await waits(h, "What is in it?")).toBe("Waiting for your yes in Nouride. Nouva asks to read /home/peb/my\\_photos. Answer it on the dashboard, or with `nouride approvals`.\n\nA cat.");
+      expect(await waits(h, "Install it")).toBe("Waiting for your yes in Nouride, to use exec.\n\n```\nsudo apt install jq\n```\n\nAnswer it on the dashboard, or with `nouride approvals`.\n\nInstalled.");
+      expect(await waits(h, "Start it")).toContain("```\nnohup ./sync\n```");
+      expect(h.settled).toEqual(["allow-once", "allow-once", "allow-once"]);
+    });
+
+    test("one that cannot be looked at, for it may be such a one", async () => {
+      const h = await house({ turns: [use("exec", { command: "rm a" }), { text: "Done." }] });
+      const softGet = async <T>(where: string): Promise<T> => {
+        if (where === "/approvals") throw new Error("out of reach");
+        return await h.daemon.softGet<T>(where);
+      };
+      expect(await waits(h, "Run it", { ...h.daemon, softGet })).toBe("Waiting for your yes in Nouride, to use exec. Answer it on the dashboard, or with `nouride approvals`.\n\nDone.");
+    });
   });
 
   test("answered elsewhere before the editor was asked, it is not put there any more", async () => {

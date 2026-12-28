@@ -37,6 +37,7 @@ export * from "./local-gateway.ts";
 export * from "./agent-command.ts";
 export * from "./agent-status.ts";
 export * from "./approval-admin.ts";
+export * from "./approval-question.ts";
 export * from "./machine-groups.ts";
 export * from "./mcp-limits.ts";
 export * from "./turn-causes.ts";

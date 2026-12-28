@@ -4,7 +4,7 @@
  */
 
 import { askedAtEveryLevel } from "@nouride/policy";
-import { adminOnly, type ApprovalRequest, commandAsked, previewHeadline } from "@nouride/shared";
+import { adminOnly, type ApprovalRequest, askedAbout, asksInWords } from "@nouride/shared";
 import { isDirectChat } from "@/modules/gateways/app.ts";
 
 /** Said on a call that waits for one, to a client that hears how its calls go. */
@@ -16,6 +16,8 @@ export interface AppApproval {
   tool: string;
   /** The command, the file or what else is asked for; absent where the tool's name says it all. */
   what?: string;
+  /** The question whole, where the call does not say what a yes gives: a folder, a setting, a copy of what is another's. */
+  question?: string;
   why?: string;
   asked: string;
   /** No app answers it, whatever else it may do: a person does. */
@@ -29,15 +31,13 @@ export interface AppApproval {
 export const theirsAlone = (request: ApprovalRequest): boolean => adminOnly(request) || askedAtEveryLevel(request.hardlineClass) || isDirectChat(request.chatId);
 
 export function approvalAsked(request: ApprovalRequest): AppApproval {
-  const about = commandAsked(request) ?? (request.preview ? previewHeadline(request.preview) : "");
-  // A call with nothing in it is all said by its tool's name.
-  const what = about === "{}" ? "" : about;
+  const what = askedAbout(request);
   return {
     id: request.id,
     agent: request.agentId,
     tool: request.tool,
     ...(what ? { what } : {}),
-    ...(request.reason ? { why: request.reason } : {}),
+    ...(request.reason ? { [asksInWords(request) ? "question" : "why"]: request.reason } : {}),
     asked: new Date(request.requestedAt).toISOString(),
     ...(theirsAlone(request) ? { only_they_answer: true as const } : {}),
   };

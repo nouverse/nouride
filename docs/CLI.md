@@ -714,6 +714,10 @@ In both, a session is a conversation of its own, and what a turn does arrives as
 | Files the agent sends | A link for somebody signed in on the dashboard, and pictures drawn | A link of an hour that needs no sign-in, and pictures drawn |
 | A connection that drops | The prompt fails | Taken up again for two minutes, while the agent works on |
 
+Some questions the app is never asked, whichever way it came: a folder, a setting, who an agent is, this machine's packages, and the rest of what only an admin answers or every approval level asks (`docs/SPEC.md` §17.4).
+An app may be set to allow all it is asked, and would say yes with nobody reading.
+The answer says what is asked instead, and where to answer it.
+
 Calling a prompt off stops the agent.
 A session opened again shows what was asked, done and answered in it, and goes on with the agent it was begun with.
 Where `--agent` names another by then, the app is told there is no such session, and begins a new one.

@@ -28,6 +28,7 @@ import {
   type MessageButton,
   type MessageLink,
   previewHeadline,
+  saysItself,
   writtenOut,
 } from "@nouride/shared";
 import { escapeMarkdown } from "@nouride/gateways";
@@ -330,21 +331,7 @@ const MAX_ARGUMENT_CHARS = 300;
 /** The previews a question in a chat shows instead of the arguments: a change to a file. */
 const FILE_PREVIEWS: ReadonlySet<ApprovalPreview["kind"]> = new Set(["edit", "new_file", "overwrite"]);
 
-/**
- * The questions that say all of it themselves: who asks, for what of whose, and what a yes allows ("Nestor asks for a
- * copy of Nouva's sign-in to x.com (@nouride_ai). With it …"), and a setting, with whose it is, its value now and the
- * new one. Asked in those words alone: the tool's name and its arguments beside them tell a person nothing more. A
- * command that names another agent's private folder, or changes a setting past the `nouride` tool, is asked under the
- * same class, and is answered by reading the command; so is a command of that tool's that is no setting by its key (a
- * connector added, somebody let in), which comes with the command to show.
- */
-function saysItself(request: Pick<ApprovalRequest, "tool" | "hardlineClass" | "preview">): boolean {
-  const { tool, hardlineClass } = request;
-  const byItsKey = tool === "nouride" && request.preview?.kind !== "command";
-  return (tool === "agent_copy" && hardlineClass === "agent-copy") || (byItsKey && (hardlineClass === "setting" || hardlineClass === "admin-setting"));
-}
-
-/** Such a question, and where it was asked when that is not here and now. */
+/** A question that says all of it itself (`saysItself`), and where it was asked when that is not here and now. */
 function itselfLines(notice: ApprovalNoticeLike): string[] {
   const lines = [`⏸ ${escapeMarkdown(notice.reason)}`];
   if (notice.mission) lines.push(`Asked from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)}).`);

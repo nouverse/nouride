@@ -9,16 +9,14 @@
 
 import { AcpError, INTERNAL_ERROR, INVALID_PARAMS, type PermissionOption, type SessionChannel, type StopReason } from "@nouride/acp";
 import { type AppLine, Lost, Refused } from "./app-line.ts";
-import { type Door, notFound, type Prompt, trouble } from "./door.ts";
-import { fenced, messageOf } from "./prompt.ts";
+import { type Asking, callAsked, type Door, notFound, type Prompt, trouble, waitsForYou } from "./door.ts";
+import { messageOf } from "./prompt.ts";
 import { DRAWN, type Row, type SentFile, Telling } from "./telling.ts";
 import type { WaitingCall } from "./updates.ts";
 
 /** A question an agent put to the person, as an app is told it. */
-interface Asked {
+interface Asked extends Asking {
   id: string;
-  tool: string;
-  what?: string;
   why?: string;
   only_they_answer?: true;
 }
@@ -142,12 +140,11 @@ export function appDoor({ line, agent: wanted, patience }: { line: AppLine; agen
   }
 
   /** Put a question to the person at the editor where this key may answer for them; otherwise say where they answer it. */
-  async function ask({ id, tool, what, why, only_they_answer: theirs }: Asked, here: Session, channel: SessionChannel): Promise<void> {
-    if (theirs || !(await line.tools()).includes("approval_answer")) {
-      return await here.telling.aside(`Waiting for your yes in Nouride, to use ${tool}.${what ? `\n\n${fenced(what)}\n\n` : " "}Answer it in your chat there, or on the dashboard.`, channel);
-    }
+  async function ask(asked: Asked, here: Session, channel: SessionChannel): Promise<void> {
+    const { id, why } = asked;
+    if (asked.only_they_answer || !(await line.tools()).includes("approval_answer")) return await here.telling.aside(waitsForYou(asked, "Answer it in your chat there, or on the dashboard."), channel);
     const toolCallId = here.waiting.get(id)?.callId ?? id;
-    const outcome = await channel.requestPermission({ toolCallId, title: what ? `${tool}: ${what}` : tool, ...(why ? { content: [{ type: "content", content: { type: "text", text: why } }] } : {}) }, OPTIONS);
+    const outcome = await channel.requestPermission({ toolCallId, title: callAsked(asked), ...(why ? { content: [{ type: "content", content: { type: "text", text: why } }] } : {}) }, OPTIONS);
     // Closed without an answer: it is asked in Nouride too, and waits there.
     if (outcome.outcome === "selected") await line.call("approval_answer", { approval: id, answer: outcome.optionId });
   }
