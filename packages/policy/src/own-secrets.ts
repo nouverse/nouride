@@ -47,6 +47,8 @@ const SERVICE_KEY = "/etc/nouride/nouride.env";
 const DEFAULT_LAYOUT = /^.*?\/\.nouride(?=\/|$)/i;
 /** As much as is read of one command, in letters of the paths it names. */
 const MOST_READ = 32_000_000;
+/** However short a path is, it takes as long as one of so many letters. */
+const PATH_READS = 160;
 /** As much as its variables may add to it. */
 const MOST_ADDED = 1_000_000;
 
@@ -113,7 +115,7 @@ export function ownSecretReached(argv: readonly string[], cwd: string, own: OwnS
     for (const { word, place } of paths(command, run, does, walk)) {
       unsaid ||= !asText && UNSAID.test(word);
       for (const { said: path, opened } of asText ? [place] : [place, ...linked(place, own.forApp && (does === "takes all" || does === "finds"))]) {
-        read += path.length;
+        read += Math.max(path.length, PATH_READS);
         if (read > MOST_READ) return { path, how: "unread" };
         const there = leads(path, asText) ?? (opened === path ? null : leads(opened, asText));
         if (there === "one") return { path, how: "is" };

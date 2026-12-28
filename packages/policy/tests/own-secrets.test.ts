@@ -397,6 +397,8 @@ describe("a command made to be long to read", () => {
     const began = performance.now();
     expect(how(`cat ${Array.from({ length: 12_000 }, (_, i) => `d${i}/*y`).join(" ")}`, { ...OWN, links: { ...crowded, among: () => names } })).toBe("unread");
     expect(performance.now() - began).toBeLessThan(1_500);
+    // Short paths take their time too: an `ln` reads its words from one another's folders.
+    expect([300, 2_500].map((many) => how("ln -s a b c d e f g;".repeat(many)))).toEqual(["nothing", "unread"]);
     expect([how(`cd /${"a/".repeat(500)} && cat ${words("x", 40_000)}`), how(`cd /${"a/".repeat(500)} && cat ${words("x", 400)}`)]).toEqual(["unread", "nothing"]);
   });
 });
