@@ -327,18 +327,33 @@ describe("a session opened again", () => {
     expect(turns(b)).toHaveLength(4);
   });
 
-  test("goes on with the agent it was with, whichever is the connection's first or named since", async () => {
+  test("goes on with the agent it was with, whichever is the connection's first", async () => {
     const b = await start({ turns: [{ text: "Here." }] });
     const { value } = b.connect({ agents: ["nova", "kelana"] });
     const first = await begun(b, value, { agent: "kelana" });
     await first.prompt(first.session, "Hello");
-    for (const named of [{}, { agent: "nova" }]) {
+    for (const named of [{}, { agent: "kelana" }]) {
       const next = zed(b, value, named);
       await next.client.initialize();
       await next.client.loadSession(first.session, "/home/somebody/code");
       expect(answer((await next.prompt(first.session, "And now?")).shown)).toBe("Here.");
     }
     expect(turns(b).map(({ agentId }) => agentId)).toEqual(["kelana", "kelana", "kelana"]);
+  });
+
+  test("is not found by an app that names another agent since, so that it begins one with that agent", async () => {
+    const b = await start({ turns: [{ text: "Here." }] });
+    const { value } = b.connect({ agents: ["nova", "kelana"] });
+    const first = await begun(b, value, { agent: "kelana" });
+    await first.prompt(first.session, "Hello");
+    const next = zed(b, value, { agent: "nova" });
+    await next.client.initialize();
+    await expect(next.client.loadSession(first.session, "/home/somebody/code")).rejects.toMatchObject({
+      code: RESOURCE_NOT_FOUND,
+      data: { sessionId: first.session },
+      message: expect.stringContaining(`Session not found: ${first.session} with nova. It is with kelana: start a new one`),
+    });
+    expect(next.told).toEqual([]);
   });
 
   test("one that is not there, and another connection's, are both not found", async () => {

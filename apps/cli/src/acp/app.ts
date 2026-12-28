@@ -7,9 +7,9 @@
  * the work goes on without anybody reading it.
  */
 
-import { AcpError, INTERNAL_ERROR, INVALID_PARAMS, type PermissionOption, RESOURCE_NOT_FOUND, type SessionChannel, type StopReason } from "@nouride/acp";
+import { AcpError, INTERNAL_ERROR, INVALID_PARAMS, type PermissionOption, type SessionChannel, type StopReason } from "@nouride/acp";
 import { type AppLine, Lost, Refused } from "./app-line.ts";
-import { type Door, type Prompt, trouble } from "./door.ts";
+import { type Door, notFound, type Prompt, trouble } from "./door.ts";
 import { fenced, messageOf } from "./prompt.ts";
 import { DRAWN, type Row, type SentFile, Telling } from "./telling.ts";
 import type { WaitingCall } from "./updates.ts";
@@ -191,8 +191,9 @@ export function appDoor({ line, agent: wanted, patience }: { line: AppLine; agen
         try {
           ({ data: now } = await line.call<Standing>("conversation_read", { conversation: session, since: now?.cursor ?? 0, events: true }));
         } catch (err) {
-          throw err instanceof Refused ? new AcpError(RESOURCE_NOT_FOUND, `Session not found: ${session}`, { sessionId: session }) : err;
+          throw err instanceof Refused ? notFound(session) : err;
         }
+        if (wanted && now.agent !== wanted) throw notFound(session, { its: now.agent, asked: wanted });
         rows.push(...now.steps);
         files.push(...sent(session, now.files));
       } while (now.more);

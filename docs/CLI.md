@@ -714,7 +714,8 @@ In both, a session is a conversation of its own, and what a turn does arrives as
 | A connection that drops | The prompt fails | Taken up again for two minutes, while the agent works on |
 
 Calling a prompt off stops the agent.
-A session opened again shows what was asked, done and answered in it.
+A session opened again shows what was asked, done and answered in it, and goes on with the agent it was begun with.
+Where `--agent` names another by then, the app is told there is no such session, and begins a new one.
 The app's own files and terminal are not borrowed: the agent runs in the daemon as always, with its workspace, sandbox, approvals and audit.
 
 ### `nouride provider` · `nouride secret`

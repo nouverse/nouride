@@ -160,9 +160,10 @@ describe("a session", () => {
   });
 
   test("is in a folder the agent works in, or is refused, naming the fix", async () => {
-    const h = await house();
-    const { client, session } = await begun(h);
+    const h = await house({ turns: [{ text: "Here." }] });
+    const { client, session, prompt } = await begun(h);
     expect(session).toStartWith("acp-");
+    await prompt(session, "Hello");
     const opened = [session];
     for (const folder of ["/work/projects", "/box/shared/site", "/box/private/nouva"]) opened.push((await client.newSession(folder)).sessionId);
     expect(new Set(opened).size).toBe(4);
@@ -198,6 +199,39 @@ describe("a session", () => {
     expect(lines).toHaveLength(11);
     // Told of once: a prompt after it brings its own answer alone.
     expect(answer((await next.prompt(first.session, "And now?")).shown)).toBe("Go on.");
+  });
+
+  test("opened again it is its own agent's, whoever answers by now, and not found by an editor that names another", async () => {
+    const h = await house({ agents: ["nouva", "nero"], turns: [{ text: "Here." }] });
+    const first = await begun(h, { agent: "nero" });
+    // The oldest there is of it may be a turn it handed to another agent: what came before is swept after a time.
+    const handOn = (chatId: string) => h.bench.turns.finish(h.bench.turns.begin({ agentId: "nouva", gatewayId: LOCAL_GATEWAY_ID, chatId, sessionId: `ses_${chatId}`, prompt: "Count them", cause: { via: "ask_agent" } }), { status: "done", reply: "Three." });
+    handOn(first.session);
+    await first.prompt(first.session, "Hello");
+    // No agent named, and in a folder the orchestrator has no part in: a new one here would be refused.
+    const next = editor(controlDoor({ daemon: h.daemon }));
+    await next.client.initialize();
+    await next.client.loadSession(first.session, "/elsewhere");
+    expect(answer((await next.prompt(first.session, "And now?")).shown)).toBe("Here.");
+    expect(turnsOf(h, first.session).map(({ agentId }) => agentId)).toEqual(["nero", "nero"]);
+
+    const other = editor(controlDoor({ daemon: h.daemon, agent: "nouva" }));
+    await other.client.initialize();
+    await expect(other.client.loadSession(first.session, "/work/projects")).rejects.toMatchObject({
+      code: RESOURCE_NOT_FOUND,
+      data: { sessionId: first.session },
+      message: expect.stringContaining(`Session not found: ${first.session} with nouva. It is with nero: start a new one`),
+    });
+    expect(other.told).toEqual([]);
+
+    // Where that is all there is left of one, it is the agent's that the editor names.
+    const { session: old } = await begun(h, { agent: "nero" });
+    handOn(old);
+    const again = editor(controlDoor({ daemon: h.daemon, agent: "nero" }));
+    await again.client.initialize();
+    await again.client.loadSession(old, "/elsewhere");
+    await again.prompt(old, "Hello");
+    expect(turnsOf(h, old).map(({ agentId }) => agentId)).toEqual(["nero"]);
   });
 
   test("longer than one answer holds, it is read to its end", async () => {
