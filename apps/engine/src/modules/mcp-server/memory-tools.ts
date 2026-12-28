@@ -10,7 +10,7 @@
 
 import type { GatewayName, LoadedAgent, Tool, ToolContext, ToolDefinition } from "@nouride/shared";
 import { isDocumentId, SAVED_MAX_CHARS, type Memory, type SavedTurn } from "@/modules/memory/index.ts";
-import { agentAsked, agentsOf, can, readsOnly, refused, withAgent, type AgentSource, type CallResult, type OfferedTool, type ToolGroup } from "./tool-group.ts";
+import { agentAsked, agentsOf, can, mayNot, readsOnly, refused, withAgent, type AgentSource, type CallResult, type OfferedTool, type ToolGroup } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 
 /** The agents' tools that are offered, all of them reads. */
@@ -120,7 +120,7 @@ export function memoryTools(deps: MemoryToolsSources): ToolGroup {
   }
 
   async function read(token: McpToken, agent: LoadedAgent, name: ReadTool, args: Record<string, unknown>): Promise<CallResult> {
-    if (!can(token, "memory")) return refused("This token may not read memory.");
+    if (!can(token, "memory")) return mayNot("read memory");
     // What is not offered is not taken by name either.
     const given = Object.fromEntries(Object.entries(args).filter(([key]) => PARAMETERS[name].includes(key)));
     const tool = deps.tools.get(name);
@@ -132,7 +132,7 @@ export function memoryTools(deps: MemoryToolsSources): ToolGroup {
     const conversation = name === "memory" && typeof given.id === "string" && given.id.trim() !== "MEMORY.md" && !isDocumentId(given.id) ? given.id.trim() : "";
     if (conversation) {
       const episode = await deps.memory.read({ agentId: agent.config.id, gatewayId: ctx.gatewayId, senderId: ctx.senderId, chatId: ctx.chatId, chatType: "dm" }, conversation);
-      if ("refused" in episode || !episode.episode.agents.some((id) => agents.includes(id))) return refused(`No conversation "${conversation}" this token may read.`);
+      if ("refused" in episode || !episode.episode.agents.some((id) => agents.includes(id))) return refused(`There is no conversation "${conversation}" that this app may read.`);
     }
     const asked = Array.isArray(given.agents) ? given.agents.filter((id): id is string => typeof id === "string" && agents.includes(id)) : [];
     const result = await tool.execute({ ...given, agents: asked.length ? asked : agents }, ctx);
@@ -140,7 +140,7 @@ export function memoryTools(deps: MemoryToolsSources): ToolGroup {
   }
 
   async function save(token: McpToken, agent: LoadedAgent, args: Record<string, unknown>): Promise<CallResult> {
-    if (!can(token, "memory:write")) return refused("This token may not write.");
+    if (!can(token, "memory:write")) return mayNot("save to memory");
     const turns = turnsOf(args.turns);
     if (!turns) return refused("`turns` is a list of {role: user or assistant, text}.");
     const result = await deps.memory.saveConversation({

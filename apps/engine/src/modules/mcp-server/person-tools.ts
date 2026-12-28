@@ -10,7 +10,7 @@ import { appNameOf } from "./app-name.ts";
 import { type AppPerson, appPerson, NO_PERSON } from "./app-person.ts";
 import type { Happened, News } from "./news.ts";
 import { ADMIN_SCOPES, type Scope } from "./scopes.ts";
-import { type AgentSource, agentsOf, type CallHow, type CallResult, can, namingAgents, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
+import { type AgentSource, agentsOf, type CallHow, type CallResult, can, mayNot, namingAgents, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 
 /** Who asks through a connection, and for whom. */
@@ -73,7 +73,7 @@ export function personTools(tools: readonly PersonTool[], from: PersonToolSource
     async call(token, name, args, how) {
       const tool = tools.find((one) => one.name === name);
       if (!tool) return null;
-      if (!can(token, tool.scope)) return refused(`This app may not ${tool.without}. Its owner can allow it on Nouride's Connected apps page.`);
+      if (!can(token, tool.scope)) return mayNot(tool.without);
       if (!may(token, tool.scope)) return refused(`Only an app that acts for an admin may ${tool.without}, and its owner is not one here.`);
       const caller = callerOf(token);
       return caller ? await tool.run(caller, args, how) : refused(NO_PERSON);

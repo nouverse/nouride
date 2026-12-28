@@ -199,7 +199,7 @@ describe("Gading's token, through Nouride's own MCP client", () => {
     const search = await rpc(token, "tools/call", { name: "memory", arguments: { query: "bali", agents: ["nouva", "nix"] } });
     expect(JSON.stringify(search.result)).toContain("a trip to Bali");
     expect(JSON.stringify(search.result)).not.toContain("Nix hears about Bali");
-    expect((await rpc(token, "tools/call", { name: "memory", arguments: { id: "2026-09-25-1000-nix" } })).result).toMatchObject({ isError: true });
+    expect((await rpc(token, "tools/call", { name: "memory", arguments: { id: "2026-09-25-1000-nix" } })).result).toMatchObject({ isError: true, content: [{ text: 'There is no conversation "2026-09-25-1000-nix" that this app may read.' }] });
     expect((await rpc(token, "tools/call", { name: "memory", arguments: { query: "bali", agent: "nero" } })).result).toMatchObject({ isError: true });
   });
 
@@ -306,6 +306,8 @@ describe("scopes: what a token does not name is neither offered nor answered", (
     const text = JSON.stringify((await rpc(make("gading", ["personas"]), "initialize")).result);
     expect(text).toContain("who each agent is");
     expect(text).not.toContain("past conversations");
+    // With nothing switched on, where that is changed.
+    expect((await rpc(make("gading", []), "initialize")).result!.instructions).toStartWith("Nouride, for nouva: nothing yet: its owner allows it on Nouride's Connected apps page. ");
   });
 });
 
@@ -390,7 +392,7 @@ describe("making tokens", () => {
         return { ok: true, restartRequired: false };
       },
     };
-    registerMcpServerRoutes(hono as never, { mcpTokens: tokens, settings, ctx: { config: { ...h.config, get mcpServer() { return serverConfig.mcpServer; } } }, registry: { get: (id: string) => (id === "nouva" ? {} : undefined) }, audit: { record: () => {} } } as never);
+    registerMcpServerRoutes(hono as never, { mcpTokens: tokens, settings, ctx: { config: { ...h.config, dashboard: serverConfig.dashboard, get mcpServer() { return serverConfig.mcpServer; } } }, registry: { get: (id: string) => (id === "nouva" ? {} : undefined) }, audit: { record: () => {} } } as never);
     return hono;
   }
   const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
@@ -405,6 +407,7 @@ describe("making tokens", () => {
     const { value, token } = (await made.json()) as { value: string; token: { id: string } };
     expect(value).toStartWith("nmcp_");
     const listed = await (await app("admin").request("/mcp-server")).text();
+    expect(listed).toContain(token.id);
     expect(listed).not.toContain(value);
     expect((await app("admin").request(`/mcp-server/tokens/${token.id}`, { method: "DELETE" })).status).toBe(200);
     expect((await app("admin").request(`/mcp-server/tokens/${token.id}`, { method: "DELETE" })).status).toBe(404);

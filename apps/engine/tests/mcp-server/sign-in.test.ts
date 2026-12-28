@@ -6,6 +6,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { authorizationRequest, discoverOAuth, exchangeCode, McpAuthRequiredError, McpClient, oauthAuth, OAuthLoginRequiredError, type OAuthTokens, refreshTokens, registerClient, streamableHttpTransport } from "@nouride/mcp";
+import { addLogSink } from "@nouride/shared";
 import { AppSignInStore } from "@/modules/mcp-server/sign-in.store.ts";
 import { type AppBench, appBench } from "./app-bench.ts";
 import { appAt, BACK, broughtBack, challengeOf, letIn, newVerifier, signedIn, yes } from "./sign-in-app.ts";
@@ -13,6 +14,10 @@ import { appAt, BACK, broughtBack, challengeOf, letIn, newVerifier, signedIn, ye
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+
+/** What the log says was wrong with each sign-in turned down, the newest last. */
+const turnedDown: { error?: unknown; why?: unknown }[] = [];
+addLogSink(({ message, data }) => void (message === "an app's sign-in was turned down" && turnedDown.push(data ?? {})));
 
 let b: AppBench | undefined;
 /** How far the daemon's clock is ahead of this one. */
@@ -262,15 +267,17 @@ describe("what an app asks", () => {
     for (const redirect_uri of others) {
       const { status, location, page } = await app.asks(client, { redirect_uri });
       expect([redirect_uri, status, location]).toEqual([redirect_uri, 400, null]);
-      // Nobody is offered a way to an address the app never named.
-      expect(page).toContain("redirect_uri is not one this app registered");
+      // Nobody is offered a way to an address the app never named. What was wrong is for its maker, in the log.
+      expect(turnedDown.pop()).toMatchObject({ error: "invalid_request", why: expect.stringContaining("redirect_uri is not one this app registered") });
+      expect(page).toContain("It asked for something Nouride does not give.");
+      expect(page).not.toContain("redirect_uri");
       expect(page).not.toContain("Back to");
     }
     // Named twice, it could be read as either.
     expect(await app.asks(client, {}, `&redirect_uri=${encodeURIComponent(BACK)}`)).toMatchObject({ status: 400, location: null });
   });
 
-  test("is turned down on a page that says why, with the way back to the app for the person to take or not", async () => {
+  test("is turned down on a page in plain words, with the way back to the app, which is told why, for the person to take or not", async () => {
     const { bench } = await start();
     const app = appAt(b!);
     const { client_id: client } = await app.registers();
@@ -293,15 +300,18 @@ describe("what an app asks", () => {
     for (const [said, error, why] of refused) {
       const { status, location, page } = await app.asks(client, said);
       expect([said, status, location]).toEqual([said, 400, null]);
-      expect(page).toContain(why);
+      expect(turnedDown.pop()).toMatchObject({ error, why: expect.stringContaining(why) });
+      expect(/<main class="card">(.*)<\/main>/.exec(page)![1]!.replace(/<a .*/, "")).toBe("<h1>This app cannot come in</h1><p>It asked for something Nouride does not give. Start again in the app. If that does not help, connect it with a key.</p>");
       const back = /<a class="go" href="([^"]+)" rel="noreferrer">Back to 127\.0\.0\.1:43117<\/a>/.exec(page)![1]!.replaceAll("&#38;", "&");
       expect(broughtBack(back)).toEqual({ error, error_description: expect.stringContaining(why), state: "its-own", iss: site });
     }
     for (const said of [{}, { resource: `${site}/mcp` }, { resource: `${site}/mcp/` }, { resource: site }, { resource: `${site}/` }]) expect([said, (await app.asks(client, said)).status]).toEqual([said, 303]);
     // One of several places it wants to be let in to is not this one.
     expect((await app.asks(client, { resource: `${site}/mcp` }, "&resource=https://elsewhere.example.com/mcp")).status).toBe(400);
-    expect((await app.asks(client, { state: "s".repeat(4_001) })).page).toContain("state is said once");
-    expect((await app.asks(client, {}, "&state=another")).page).toContain("state is said once");
+    for (const [said, more] of [[{ state: "s".repeat(4_001) }, ""], [{}, "&state=another"]] as const) {
+      expect((await app.asks(client, said, more)).status).toBe(400);
+      expect(turnedDown.pop()!.why).toContain("state is said once");
+    }
     expect(bench.db.prepare("SELECT * FROM mcp_tokens").all()).toEqual([]);
   });
 

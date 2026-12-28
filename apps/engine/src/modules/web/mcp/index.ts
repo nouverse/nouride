@@ -38,6 +38,10 @@ import { readsStreams } from "./stream.ts";
 
 const log = createLogger("web.mcp");
 
+/** Said to whoever comes without a key that works. Most apps show it to their person as it is. */
+const NO_KEY = "This app has no key to this Nouride. Connect it on Nouride's Connected apps page.";
+const NOT_CONNECTED = "This app is not connected to this Nouride any more, or its key is not whole. Connect it again on Nouride's Connected apps page.";
+
 /** At most this many streams of one connection at a time: its clients keep one each. */
 const MOST_STREAMS = 32;
 
@@ -181,7 +185,7 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
     const token = bearer ? deps.tokens.use(bearer, now()) : null;
     if (!token) {
       const asks = challenge(c.req.raw, deps.config.dashboard.publicUrl, bearer ? "with one" : "with none");
-      return c.json({ error: "a Nouride MCP token is required. Create one with nouride mcp-server token create" }, 401, { "www-authenticate": asks });
+      return c.json({ error: bearer ? NOT_CONNECTED : NO_KEY }, 401, { "www-authenticate": asks });
     }
     // A call may wait for an agent's answer longer than an idle connection is kept (`[mcp_server] max_wait_seconds`),
     // and a stream is open for as long as its client listens.

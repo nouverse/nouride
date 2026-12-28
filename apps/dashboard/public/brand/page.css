@@ -19,7 +19,6 @@ h1 { margin: 0 0 6px; font: 500 22px/1.25 Fredoka, system-ui, sans-serif; letter
 p { margin: 0 0 16px; color: var(--muted); }
 p:last-child { margin-bottom: 0; }
 .wrong { color: var(--error); font-weight: 600; }
-.why { font-size: 13px; overflow-wrap: anywhere; }
 label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
 input { width: 100%; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--field); color: var(--ink); font: inherit; }
 input:focus { outline: 2px solid var(--lavender); outline-offset: 1px; }

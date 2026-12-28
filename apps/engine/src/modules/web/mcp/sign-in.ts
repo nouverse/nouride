@@ -12,13 +12,15 @@
  */
 
 import type { Context, Hono } from "hono";
-import type { GlobalConfig } from "@nouride/shared";
+import { createLogger, type GlobalConfig } from "@nouride/shared";
 import { isLoopback } from "@nouride/mcp";
 import { rateLimiter, retryAfterSeconds } from "@nouride/rate-limit";
 import type { AppSignIn, TurnedDown } from "@/modules/mcp-server/sign-in.ts";
 import { askedAt } from "../asked-at.ts";
 import { dashboardLink, pagePath } from "../links.ts";
 import { nouridePage } from "../nouride-page.ts";
+
+const log = createLogger("web.mcp");
 
 const RESOURCE = "/.well-known/oauth-protected-resource";
 
@@ -65,19 +67,21 @@ const TOO_OFTEN = "There were too many tries from this address. Wait a few minut
 const escaped = (words: string): string => words.replace(/[&<>"']/g, (one) => `&#${one.charCodeAt(0)};`);
 
 /** What a person sees whose app cannot come in. `back` is written out, and theirs to press or not. */
-function noWayIn(words: string, { why, back }: { why?: string; back?: string } = {}): string {
+function noWayIn(words: string, back?: string): string {
   const on = back ? `<a class="go" href="${escaped(back)}" rel="noreferrer">Back to ${escaped(new URL(back).host)}</a>` : "";
-  return nouridePage({ title: "This app cannot come in", pose: "security", body: `<h1>This app cannot come in</h1><p>${words}</p>${why ? `<p class="why">${escaped(why)}</p>` : ""}${on}` });
+  return nouridePage({ title: "This app cannot come in", pose: "security", body: `<h1>This app cannot come in</h1><p>${words}</p>${on}` });
 }
 
-/** The same for one that asked for what it cannot have. */
-const turnedDownPage = ({ error, why, back }: TurnedDown & { back?: string }): string =>
-  noWayIn(
+/** The same for one that asked for what it cannot have. What was wrong with it is its maker's to read: the app is told on the way back, and the log says it. */
+function turnedDownPage({ error, why, back }: TurnedDown & { back?: string }): string {
+  log.info("an app's sign-in was turned down", { error, why });
+  return noWayIn(
     error === "invalid_client"
       ? "Nouride does not know this app any more. Take Nouride out of the app, add it there again, and sign in."
       : "It asked for something Nouride does not give. Start again in the app. If that does not help, connect it with a key.",
-    { why, ...(back ? { back } : {}) },
+    back,
   );
+}
 
 export function mountSignIn(app: Hono, { config, signIn, now }: SignInRoutes): void {
   const clock = now ? { now } : {};

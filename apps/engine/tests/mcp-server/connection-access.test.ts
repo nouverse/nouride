@@ -35,7 +35,7 @@ async function start(given: Partial<NewToken> = {}, turns: BenchOptions["turns"]
     /** A connection by its id, or with none all of them. */
     return async (method: string, path: string, body?: unknown) => {
       const response = await control.request(`/mcp-server${method === "GET" ? "" : "/tokens"}${path && `/${path}`}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }), headers: { "content-type": "application/json" } });
-      return { status: response.status, ...((await response.json()) as { token?: McpTokenView; value?: string; admins?: string[]; error?: string; plain?: string }) };
+      return { status: response.status, ...((await response.json()) as { token?: McpTokenView; value?: string; admins?: string[]; onlyLook?: string[]; error?: string; plain?: string }) };
     };
   };
   /** What the connection offers a key now, or the status it is turned away with. */
@@ -49,6 +49,31 @@ async function start(given: Partial<NewToken> = {}, turns: BenchOptions["turns"]
   };
   return { ...bench, key, admin: routes("admin"), operator: routes("operator"), offered, rows, shown: () => bench.tokens.list()[0]! };
 }
+
+describe("an app that has no key that works", () => {
+  test("is told in words for its person: connect it, or connect it again", async () => {
+    const { url, tokens, key: { id, value } } = await start();
+    const said = async (headers: Record<string, string>) => {
+      const response = await fetch(url, { method: "POST", headers, body: "{}" });
+      return [response.status, ((await response.json()) as { error: string }).error];
+    };
+    expect(await said({})).toEqual([401, "This app has no key to this Nouride. Connect it on Nouride's Connected apps page."]);
+    expect(await said({ authorization: "Basic abc" })).toEqual([401, "This app has no key to this Nouride. Connect it on Nouride's Connected apps page."]);
+    tokens.revoke(id, Date.now());
+    for (const key of [value, "nmcp_nothing", value.slice(0, -1)]) {
+      expect([key, ...(await said({ authorization: `Bearer ${key}` }))]).toEqual([key, 401, "This app is not connected to this Nouride any more, or its key is not whole. Connect it again on Nouride's Connected apps page."]);
+    }
+  });
+
+  test("and one that was not given what it calls, where its person can allow it", async () => {
+    const { call, key: { value } } = await start({ scopes: ["agents"] });
+    const lacks = (what: string) => ({ isError: true, text: `This app may not ${what}. Its owner can allow it on Nouride's Connected apps page.` });
+    expect(await call(value, "memory", { query: "x" })).toMatchObject(lacks("read memory"));
+    expect(await call(value, "memory_save_conversation", { turns: [] })).toMatchObject(lacks("save to memory"));
+    expect(await call(value, "persona_read", { file: "soul" })).toMatchObject(lacks("read who your agents are"));
+    expect(await call(value, "persona_read", { file: "soul", agent: "kelana" })).toMatchObject({ isError: true, text: "This app may read nova." });
+  });
+});
 
 describe("what only an admin does", () => {
   const no = { status: 400, plain: "Only an admin's app may change settings or use saved secrets. Turn those off, or pick an admin." };

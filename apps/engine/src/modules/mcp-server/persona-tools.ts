@@ -5,7 +5,7 @@
  */
 
 import type { LoadedAgent } from "@nouride/shared";
-import { agentAsked, agentsOf, can, readsOnly, refused, withAgent, type AgentSource, type ToolGroup } from "./tool-group.ts";
+import { agentAsked, agentsOf, can, mayNot, readsOnly, refused, withAgent, type AgentSource, type ToolGroup } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 
 const FILES = { identity: "IDENTITY.md", soul: "SOUL.md", agents: "AGENTS.md", memory: "MEMORY.md" } as const;
@@ -46,7 +46,7 @@ export function personaTools(from: AgentSource): ToolGroup & PersonaPages {
       if (name !== "persona_read") return null;
       const agent = agentAsked(token, args, from);
       if (!agent) return readsOnly(token, from);
-      if (!can(token, "personas")) return refused("This token may not read personas.");
+      if (!can(token, "personas")) return mayNot("read who your agents are");
       const text = typeof args.file === "string" && Object.hasOwn(FILES, args.file) ? textOf(agent, args.file as PersonaFile) : null;
       return text === null ? refused(`file is one of ${files.join(", ")}.`) : { text, isError: false };
     },
