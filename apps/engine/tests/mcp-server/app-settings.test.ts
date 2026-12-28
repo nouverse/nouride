@@ -88,7 +88,7 @@ describe("Nouride's command line", () => {
     expect(b.gate.pending()).toEqual([]);
 
     const { approval } = (await change("nouva")).data;
-    expect(approval).toMatchObject({ agent: "nouva", tool: "nouride", why: expect.stringMatching(/^nouva asks to change a setting of this install: missions\.max_running, from 3 to 2\./) });
+    expect(approval).toMatchObject({ agent: "nouva", tool: "nouride", question: expect.stringMatching(/^nouva asks to change a setting of this install: missions\.max_running, from 3 to 2\./) });
     await eventually(() => b.chat.sent.length === 1);
     expect(b.chat.sent[0]).toMatchObject({ chatId: MIRA_CHAT, text: expect.stringContaining("\nAsked by Zed, a connected app.") });
     b.gate.resolve(approval.id, "allow-once", MIRA_CHAT);
