@@ -33,8 +33,8 @@ export const AFTER_RESTART = "Nothing more can be written there before then: end
 /** And at another agent's private folder, which is never given: what of it can be had. */
 const COPY_INSTEAD = "For a copy of a file there, or of that agent's sign-in to a site, ask with `agent_copy`.";
 
-/** What an agent is told once its folders are given: the call is made again, and gated as any call is. */
-const GO_ON = "Make the same call again to go on.";
+/** What an agent is told once its folders are given: the call it asked with is still to be made, and is gated as any call is. */
+const GO_ON = "This call has not run yet: make it again now.";
 
 type FolderWant = { path: string; access: FolderAccess };
 export type FolderQuestion = { folders: { folder: string; access: FolderAccess }[]; reason: string };

@@ -131,7 +131,7 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     expect(skipsApproval("trusted", "folder")).toBe(false);
     expect(adminOnly({ hardlineClass: "folder" })).toBe(true);
     expect(granted).toEqual([`nix ${project}`]);
-    expect(result).toEqual({ content: `Nix can read and write ${project}. Make the same call again to go on.`, isError: false });
+    expect(result).toEqual({ content: `Nix can read and write ${project}. This call has not run yet: make it again now.`, isError: false });
     // The yes gave the folder and nothing else: the write is the next call's, gated as any is.
     expect(existsSync(join(project, "notes.md"))).toBe(false);
     expect(pack()).toContain(`roots = ["${project}"]`);
@@ -146,7 +146,7 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     const { result, asked } = await call("read", { path: join(project, "a.txt") });
     expect(asked[0]?.reason).toBe(`Nix asks to read ${project}.`);
     expect(granted).toEqual([`nix ${project} read`]);
-    expect(result.content).toBe(`Nix can read ${project}. Make the same call again to go on.`);
+    expect(result.content).toBe(`Nix can read ${project}. This call has not run yet: make it again now.`);
     expect(pack()).toContain(`read_only_roots = ["${project}"]`);
     expect((await call("read", { path: join(project, "a.txt") })).result.content).toContain("hello");
   });
@@ -158,7 +158,7 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     const { result, asked } = await call("read", { paths: [join(project, "a.txt"), join(photos, "b.jpg"), join(project, "c.txt")] });
     expect(asked.map((one) => one.reason)).toEqual([`Nix asks to read ${project} and ${photos}.`]);
     expect(granted).toEqual([`nix ${project} read`, `nix ${photos} read`]);
-    expect(result.content).toBe(`Nix can read ${project}. Nix can read ${photos}. Make the same call again to go on.`);
+    expect(result.content).toBe(`Nix can read ${project}. Nix can read ${photos}. This call has not run yet: make it again now.`);
     const mixed = await call("write", { path: join(root, "people", "peb", "other", "x.md"), content: "x" });
     expect(mixed.asked).toHaveLength(1);
     expect(mixed.asked[0]?.reason).toBe(`Nix asks to read and write ${project}.`);
@@ -205,7 +205,7 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     await tool.beforeGate!(args, ctx);
     expect(tool.fixedList!(args, ctx)).toEqual({ class: "folder", reason: `Nix asks to read and write ${project}.` });
     answers.set("apr_1", { agentId: "nix", status: "approved", hardlineClass: "folder", reason: `Nix asks to read and write ${project}.` });
-    expect(await tool.execute(args, { ...ctx, approved: { id: "apr_1" } })).toEqual({ content: `Nix can read and write ${project}. Make the same call again to go on.`, isError: false });
+    expect(await tool.execute(args, { ...ctx, approved: { id: "apr_1" } })).toEqual({ content: `Nix can read and write ${project}. This call has not run yet: make it again now.`, isError: false });
     expect(ran).toEqual([]);
     // Given, the call made again meets the tool's own question.
     expect(tool.fixedList!(args, ctx)).toEqual({ class: "config", reason: "writes a config" });
