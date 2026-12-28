@@ -129,7 +129,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
     <>
       <div className="flex shrink-0 flex-col gap-2.5 px-4 pb-2">
         <div className="flex items-center gap-2">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search by name or what was asked" label={`Search ${agentName}'s conversations`} className="w-full min-w-0 flex-1" />
+          <SearchInput value={search} onChange={setSearch} placeholder="Search chats" label={`Search ${agentName}'s conversations`} className="w-full min-w-0 flex-1" />
           {canPick ? <PeopleFilter value={whose} onChange={setWhose} /> : null}
         </div>
       </div>

@@ -46,6 +46,15 @@ async function choose(title: string, what: string) {
   item(what)!.click();
 }
 
+test("History's search says what it searches in two words, which fit beside the pick of whose chats these are", async () => {
+  answer(listing([]));
+  await renderPage("/chat/ses_1", async (host) => {
+    await history(host);
+    const field = drawer().querySelector("input")!;
+    expect([field.placeholder, field.getAttribute("aria-label")]).toEqual(["Search chats", "Search Nouva's conversations"]);
+  });
+});
+
 describe("a conversation pinned in History", () => {
   test("is first under Pinned, one older than the list's first page too, and not again under its day", async () => {
     answer(listing([OLD, DISK]));
