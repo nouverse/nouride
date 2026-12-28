@@ -151,7 +151,9 @@ export async function request<T>(path: string, init?: CustomRequestInit): Promis
       throw new ApiError(res.status, body.plain, undefined, [body.error, body.note].filter(Boolean).join("\n"), server);
     }
     if (body.error) throw new ApiError(res.status, body.error, body.note);
-    throw new ApiError(res.status, "the server could not do that", body.note, `${path} answered ${res.status}`);
+    // What is too long for one request is turned down before any route sees it, by the server or a proxy, with no word why.
+    const said = res.status === 413 ? "That is too much to send at once. Send fewer files, or smaller ones." : "the server could not do that";
+    throw new ApiError(res.status, said, body.note, `${path} answered ${res.status}`);
   }
   return (await res.json()) as T;
 }

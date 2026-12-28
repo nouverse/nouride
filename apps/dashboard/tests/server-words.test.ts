@@ -67,6 +67,15 @@ describe("what the client makes of a refusal", () => {
     expect(failureWords(silent)).toEqual({ said: "the server could not do that", detail: "/api/control/memory/embed answered 500" });
   });
 
+  test("files that are too much for one request, which the server or a proxy turns down with no word why", async () => {
+    expect(failureWords(await refusal(413, {}))).toEqual({ said: "That is too much to send at once. Send fewer files, or smaller ones.", detail: "/api/control/memory/embed answered 413" });
+    // As a proxy says it, in a page of its own.
+    globalThis.fetch = (async () => new Response("<html><h1>413 Request Entity Too Large</h1></html>", { status: 413, headers: { "content-type": "text/html" } })) as unknown as typeof fetch;
+    await expect(request("/api/control/chat/upload", { method: "POST", body: new FormData() })).rejects.toThrow("Send fewer files, or smaller ones.");
+    // A route that says why is heard.
+    expect((await refusal(413, { error: "clip.mp4 is 60.0 MB, over the 50 MB limit" })).message).toBe("clip.mp4 is 60.0 MB, over the 50 MB limit");
+  });
+
   test("code that tells one refusal from another reads the route's own words, not the page's", () => {
     const words = "the authorization server https://github.com/login/oauth offers no dynamic client registration, so logging in to it needs a client id: …";
     const plain = new ApiError(400, "Signing in to this connector could not start. Check its settings, and try again.", undefined, words, { error: words });
