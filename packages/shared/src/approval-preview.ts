@@ -15,6 +15,7 @@
  */
 
 import { formatBytes } from "./bytes.ts";
+import { plural } from "./text.ts";
 
 export type ApprovalPreview =
   /** A file that does not exist yet. Nothing is at risk but disk space, so stats are enough. */
@@ -253,17 +254,18 @@ function filesNamed(params: Record<string, unknown>): string[] {
  * message with the id and the commands to answer — but they must not differ in what the change *is*.
  */
 export function previewHeadline(preview: ApprovalPreview): string {
+  const long = (lines: number): string => `${lines} ${plural(lines, "line")}`;
   switch (preview.kind) {
     case "new_file":
-      return `${preview.path} · new file · ${preview.lines} lines, ${formatBytes(preview.bytes)}`;
+      return `${preview.path} · new file · ${long(preview.lines)}, ${formatBytes(preview.bytes)}`;
     case "overwrite": {
       // A negative old line count means it was not counted — a file too large to read just to produce a
       // cosmetic number. Bytes alone then, rather than a plausible-looking line count nobody measured.
       const was =
         preview.wasLines < 0
           ? formatBytes(preview.wasBytes)
-          : `${preview.wasLines} lines (${formatBytes(preview.wasBytes)})`;
-      return `${preview.path} · replaces ${was} with ${preview.lines} lines (${formatBytes(preview.bytes)})`;
+          : `${long(preview.wasLines)} (${formatBytes(preview.wasBytes)})`;
+      return `${preview.path} · replaces ${was} with ${long(preview.lines)} (${formatBytes(preview.bytes)})`;
     }
     case "edit":
       return `${preview.path} · +${preview.added} −${preview.removed}`;

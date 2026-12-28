@@ -6,7 +6,7 @@
 import { Check, X } from "lucide-react";
 import type { ApprovalDecision, ApprovalPreview, ApprovalRequest } from "@nouride/wire";
 import { DiffCounts, DiffView } from "@/commons/components/ui/DiffView";
-import { formatBytes } from "@/commons/lib/format";
+import { formatBytes, plural } from "@/commons/lib/format";
 import { cn } from "@/commons/lib/utils";
 
 /** The command whole, from the call: its summary holds what a chat has room for. Antigravity calls it `CommandLine`. */
@@ -31,7 +31,7 @@ export function Preview({ preview, params }: { preview?: ApprovalPreview; params
         <div className="bg-base-200/70 border border-base-content/10 rounded-xl p-3 text-sm">
           <span className="font-mono font-semibold text-primary">{preview.path}</span>
           <span className="text-base-content/65">
-            {" "}· new file · {preview.lines} lines, {formatBytes(preview.bytes)}
+            {" "}· new file · {plural(preview.lines, "line")}, {formatBytes(preview.bytes)}
           </span>
         </div>
       );
@@ -41,10 +41,11 @@ export function Preview({ preview, params }: { preview?: ApprovalPreview; params
         <div className="bg-base-200/70 border border-warning/30 rounded-xl p-3 text-sm space-y-1">
           <div className="font-mono font-semibold text-base-content">{preview.path}</div>
           <div className="text-warning font-medium">
-            replaces {preview.wasLines} lines ({formatBytes(preview.wasBytes)})
+            {/* Below none: too large a file to count the lines of, and its size alone says what would be lost. */}
+            replaces {preview.wasLines < 0 ? formatBytes(preview.wasBytes) : `${plural(preview.wasLines, "line")} (${formatBytes(preview.wasBytes)})`}
           </div>
           <div className="text-base-content/65">
-            with {preview.lines} lines ({formatBytes(preview.bytes)})
+            with {plural(preview.lines, "line")} ({formatBytes(preview.bytes)})
           </div>
         </div>
       );

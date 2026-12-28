@@ -29,6 +29,15 @@ test("a command that names another agent's private folder is shown as the comman
   expect(text(drawn({ ...asked, tool: "agent_copy" }))).not.toContain(command);
 });
 
+test("a file to write is said by its size: one line as one line, and the lines of one too large to count left out", () => {
+  const asked = (preview: ApprovalRequest["preview"]) => text(drawn({ ...request, tool: "write", params: {}, reason: "it writes a file", ...(preview ? { preview } : {}) }));
+  expect(asked({ kind: "new_file", path: "a.txt", lines: 1, bytes: 6 })).toContain("a.txt · new file · 1 line, 6");
+  expect(asked({ kind: "new_file", path: "a.txt", lines: 2, bytes: 6 })).toContain("a.txt · new file · 2 lines, 6");
+  const replaced = asked({ kind: "overwrite", path: "a.txt", lines: 1, bytes: 6, wasLines: 40, wasBytes: 2048 });
+  expect(replaced).toMatch(/replaces 40 lines \(2(\.0)? ?KB\)with 1 line \(6 ?B\)/);
+  expect(asked({ kind: "overwrite", path: "dump.sql", lines: 3, bytes: 6, wasLines: -1, wasBytes: 2 * 1024 ** 3 })).toMatch(/replaces 2(\.0)? ?GBwith 3 lines/);
+});
+
 test("a setting an agent asks to change is its question and what it sets, with no command line and no tool's name", () => {
   const why = 'nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder". What it sets: What stands under its name.';
   const params = { args: ["config", "set", "look.title", "Builder", "--agent", "nix"] };
