@@ -147,6 +147,21 @@ describe("the look of the stage", () => {
     }
   });
 
+  test("the town's strips are left out of that: each is drawn at its own size, and as wide as the stage", async () => {
+    const [seen, kept]: [string[], string[]] = [[], []];
+    const pen = {
+      imageSmoothingQuality: "medium", createLinearGradient: () => ({ addColorStop() {} }),
+      save: () => void kept.push(pen.imageSmoothingQuality), restore: () => void (pen.imageSmoothingQuality = kept.pop()!),
+      drawImage: () => void seen.push(pen.imageSmoothingQuality),
+    };
+    globals.borrow({ document: { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) } });
+    const { createBackdrop } = (await import(join(SITE, "src/games/shared/backdrop.mjs"))) as { createBackdrop: (pen: object, strips: object[]) => { fit: (k: number) => void; pass: (dark: number, distance: number, box: object) => void } };
+    const behind = createBackdrop(pen, [{ length: 100, tall: 50, pace: 1, paint() {} }]);
+    behind.fit(1);
+    behind.pass(0.5, 30, { left: 0, w: 200 });
+    expect([seen.length, [...new Set(seen)], pen.imageSmoothingQuality]).toEqual([6, ["low"], "medium"]);
+  });
+
   test("it has room in every window, on each page, and is never too low for its card", () => {
     const [stage, own] = [read(STAGE), read("src/components/games/GamePage.astro")];
     /** What a stylesheet's length is in a window, in pixels. */

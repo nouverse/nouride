@@ -89,12 +89,16 @@ export function createBackdrop(pen, strips) {
 
     /** What goes by, as far as somebody is by now. @param {number} dark @param {number} distance @param {{ left: number, w: number }} box */
     pass(dark, distance, { left, w }) {
+      pen.save();
+      // Each is drawn at its own size: there is nothing to smooth in it, and as wide as the stage it would cost a frame.
+      pen.imageSmoothingQuality = 'low';
       for (const { day, night, length, pace, tall } of sheets) {
         const from = left - ((((distance * pace) % length) + length) % length);
         both(pen, dark, (_, isNight) => {
           for (let x = from; x < left + w; x += length) pen.drawImage(isNight ? night : day, x, -tall, length, tall + UNDER);
         });
       }
+      pen.restore();
     },
   };
 }
