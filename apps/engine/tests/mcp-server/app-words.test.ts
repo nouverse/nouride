@@ -102,13 +102,11 @@ describe("whose words they are", () => {
     }
   });
 
-  test("an agent that takes messages from some people alone takes them from their app, by any account of theirs", async () => {
-    const only = (entry: string) => ({ id: "kelana", configToml: `[llm]\nprovider = "test"\n\n[security]\nsender_allowlist = ["${entry}"]\n` });
-    // The connection was made with her dashboard account; the list names her Telegram, in each form it may be written in.
-    for (const entry of [`telegram:${MIRA_CHAT}`, `telegram:main:${MIRA_CHAT}`, MIRA_CHAT, MIRA]) {
-      const b = await start({ turns: [{ text: "Welcome." }], agents: ["nova", only(entry)] });
-      expect((await b.call(b.connect({ agents: ["kelana"] }).value, "agent_ask", { agent: "kelana", message: "Hi" })).data).toMatchObject({ state: "done", reply: "Welcome." });
-    }
+  // The connection was made with her dashboard account; the list names her Telegram, in each form it may be written in.
+  test.each([`telegram:${MIRA_CHAT}`, `telegram:main:${MIRA_CHAT}`, MIRA_CHAT, MIRA])("an agent that takes messages from some people alone takes them from their app, by any account of theirs: %s", async (entry) => {
+    const only = { id: "kelana", configToml: `[llm]\nprovider = "test"\n\n[security]\nsender_allowlist = ["${entry}"]\n` };
+    const b = await start({ turns: [{ text: "Welcome." }], agents: ["nova", only] });
+    expect((await b.call(b.connect({ agents: ["kelana"] }).value, "agent_ask", { agent: "kelana", message: "Hi" })).data).toMatchObject({ state: "done", reply: "Welcome." });
   });
 });
 
