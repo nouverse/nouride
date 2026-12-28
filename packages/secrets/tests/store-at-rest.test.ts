@@ -102,6 +102,17 @@ describe("where the key is", () => {
     expect(exists(layout.keptKey)).toBe(false);
   });
 
+  test("the variable, where root's file is there: said as that file, which is what the service read it from", async () => {
+    const system = join(root, "etc", "nouride", "nouride.env");
+    const looks = { ...layout, envFiles: [system] };
+    const env = { NOURIDE_ENCRYPTION_KEY: KEY_A };
+    await (await SecretStore.open(dataDir, env, { layout: looks })).set("nougate", "value");
+    expect((await SecretStore.open(dataDir, env, { layout: looks })).lock().key).toEqual({ where: "the environment", level: "outside" });
+    mkdirSync(join(root, "etc", "nouride"), { recursive: true });
+    writeFileSync(system, "# root's\n");
+    expect((await SecretStore.open(dataDir, env, { layout: looks })).lock().key).toEqual({ where: system, level: "outside" });
+  });
+
   test("none given and an install .env it can write: a line there, said as the install's", async () => {
     writeFileSync(layout.installEnv as string, "HOST=127.0.0.1\nPORT=18254", { mode: 0o600 });
     const store = await SecretStore.open(dataDir, {}, { layout });
