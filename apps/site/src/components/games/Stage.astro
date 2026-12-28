@@ -16,6 +16,8 @@ import type { Front } from '../../games/shared/game.mjs';
 import { posterStyle } from '../../games/shared/poster.mjs';
 import { gamesCopy } from '../../i18n/games.mjs';
 import Acts from './Acts.astro';
+import Answers from './Answers.astro';
+import Card from './Card.astro';
 import EndCard from './EndCard.astro';
 import Hud from './Hud.astro';
 import ShareSheet from './ShareSheet.astro';
@@ -38,12 +40,13 @@ const own = front.words[lang];
 const t = gamesCopy(locale);
 
 /** The words the script says, and no others. */
-const { score, best, play, failed, loading, record, beaten, stands, dared, beat } = t;
+const { score, best, play, failed, record, beaten, stands, dared, beat } = t;
 const { copy, copied, hint } = t.sheet;
-const words = { score, best, play, failed, loading, record, beaten, stands, dared, beat, sheet: { copy, copied, hint }, name, lines: own.lines, why: own.why, dareText: own.dare };
+const words = { score, best, play, failed, loading: own.loading ?? t.loading, record, beaten, stands, dared, beat, sheet: { copy, copied, hint }, name, lines: own.lines, why: own.why, dareText: own.dare };
 const files = Object.fromEntries(Object.entries(front.pictures).map(([key, picture]) => [key, picture.src]));
 const { wide, tall, longest } = front.view;
 const { picture, at } = front.waits;
+const { answers } = front;
 ---
 
 <style is:inline set:html={posterStyle}></style>
@@ -60,22 +63,27 @@ const { picture, at } = front.waits;
   data-words={JSON.stringify(words)}
   data-files={JSON.stringify(files)}
   data-steers={front.steers}
+  data-asked={answers && ''}
+  data-locale={lang}
 >
   <div class="stage" data-stage tabindex="-1" role="application" aria-label={own.stage}>
     <div class="poster">
       <Fragment set:html={front.poster} />
       <img class="waits" src={picture.src} alt="" width={picture.width} height={picture.height} style={at} loading="lazy" />
+      {front.before && <Fragment set:html={front.before} />}
     </div>
     <canvas aria-hidden="true"></canvas>
+    {answers && <Card answers={answers} names={own.answers ?? {}} />}
   </div>
   <Hud t={t} counts={front.counts} names={own.counts} lasts={front.lasts} called={own.lasts} />
   <Acts acts={front.acts} names={own.acts} />
+  {answers && <Answers answers={answers} names={own.answers ?? {}} />}
   <Start t={t} how={own.how} waits={front.waits} />
   <div class="sheet at-rest">
     <p class="said">{t.paused}</p>
     <button type="button" class="go" data-resume>{own.resume}</button>
   </div>
-  <EndCard t={t} next={next && { name: next.name[lang], href: playPath(lang, next.id) }} />
+  <EndCard t={t} next={next && { name: next.name[lang], href: playPath(lang, next.id) }} tells={Boolean(answers)} />
   <ShareSheet t={t} id={id} />
   <p class="only-read" aria-live="polite" data-live></p>
 </div>
@@ -84,7 +92,7 @@ const { picture, at } = front.waits;
   import type { Game, Given } from '../../games/shared/game.mjs';
   import { bestScore, daredBy } from '../../games/shared/score.mjs';
 
-  const games = import.meta.glob<{ createGame: (given: Given) => Game }>('../../games/*/game.mjs');
+  const games = import.meta.glob<{ createGame: (given: Given) => Game | Promise<Game> }>('../../games/*/game.mjs');
 
   for (const root of document.querySelectorAll<HTMLElement>('[data-game]')) {
     const part = (name: string) => root.querySelector<HTMLElement>(`[data-${name}]`)!;

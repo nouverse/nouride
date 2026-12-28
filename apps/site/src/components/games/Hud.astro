@@ -114,6 +114,12 @@ const { t, counts, names, lasts, called } = Astro.props;
       display: none;
     }
   }
+  /* Nor has a low one where the card of a game that asks stands in the middle of it. */
+  @container (max-height: 23.9rem) and (max-width: 52rem) {
+    :global(.game[data-asked]:is([data-state='riding'], [data-state='paused'])) .top {
+      display: none;
+    }
+  }
   /* The narrowest there are: a phone that is folded, or a very small one. */
   @container (max-width: 21rem) {
     .hud {

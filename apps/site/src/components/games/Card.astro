@@ -1,0 +1,240 @@
+---
+/**
+ * The card of a game that asks: who asks, what for, and how long there is to answer. It lies on the stage, over the
+ * canvas, so what is on it is the page's own text: sharp at any size, and as large as the reader set it. The script
+ * writes on it (`card.mjs`) and moves it as the game says.
+ *
+ * There is always a blank one under it: the next, and what the game's own figure looks over while the first is away.
+ */
+
+import type { Front } from '../../games/shared/game.mjs';
+
+interface Props {
+  answers: NonNullable<Front['answers']>;
+  /** What each of them is called. */
+  names: Record<string, string>;
+}
+
+const { answers, names } = Astro.props;
+---
+
+<div class="pile" data-pile aria-hidden="true">
+  <div class="paper under"></div>
+  <div class="paper" data-paper>
+    <div class="time"><i></i></div>
+    <p class="top"><span data-who></span><span class="nth" data-nth></span></p>
+    <p class="what" data-what></p>
+    <p class="small" data-small></p>
+    {answers.map(({ name }, i) => <span class:list={['stamp', i ? 'right' : 'left']}>{names[name]}</span>)}
+  </div>
+</div>
+
+<style>
+  /* The stage of such a game is higher than the others are: a card, and over it whoever asks. */
+  :global(.game[data-asked][data-game]) {
+    --well: clamp(27rem, 40vw, 32rem);
+    --foot: 5.5rem;
+    --paper-wide: min(100% - 2rem, clamp(23rem, 35cqw, 27rem));
+    --paper-high: clamp(13.75rem, 19cqw, 14.5rem);
+  }
+  @media (max-width: 47.99rem) and (orientation: portrait) {
+    :global(main > .game[data-asked]) {
+      --tall: clamp(26.5rem, 100svh - 21rem, 30rem);
+    }
+  }
+  /* A finger that goes up or down on such a stage moves the page as ever. The card is pulled to the sides, and there it is the game's. */
+  :global(.game[data-asked][data-state='riding']) {
+    touch-action: pan-y pinch-zoom;
+  }
+
+  /* So high at the least: in large type a long card grows upwards, and is never cut. */
+  .pile {
+    position: absolute;
+    inset: auto 0 var(--foot);
+    display: none;
+    width: var(--paper-wide);
+    min-height: var(--paper-high);
+    margin-inline: auto;
+    touch-action: none;
+  }
+  :global(.game:is([data-state='riding'], [data-state='paused'])) .pile {
+    display: grid;
+  }
+  /* Paper, and white by night too: it is the lightest thing in a dark office. */
+  .paper {
+    position: relative;
+    padding: 0.9rem 1.15rem 1rem;
+    border-radius: 1.375rem;
+    background: #fffdfa;
+    color: #221e2e;
+    box-shadow: 0 1px 3px rgb(40 30 60 / 0.12), 0 12px 30px rgb(40 30 60 / 0.2);
+    cursor: grab;
+  }
+  .paper.under {
+    position: absolute;
+    inset: 0.3rem 0.35rem -0.45rem;
+    background: #ece5f7;
+  }
+  .paper[data-paper] {
+    transform: translateX(calc(var(--x, 0) * 1px)) rotate(calc(var(--turn, 0) * 1deg));
+    opacity: var(--seen, 1);
+    will-change: transform, opacity;
+  }
+  .paper[data-held] {
+    cursor: grabbing;
+  }
+  .time {
+    height: 0.5rem;
+    margin-bottom: 0.65rem;
+    border-radius: 999px;
+    background: #ece7f3;
+    overflow: hidden;
+  }
+  .time i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #7fcdb4;
+    transform: scaleX(var(--left, 1));
+    transform-origin: left;
+    will-change: transform;
+  }
+  .paper[data-ends] .time i {
+    background: #f08a6c;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    color: #5e48b0;
+    font-weight: 700;
+    font-size: 0.875rem;
+  }
+  .nth {
+    color: #5d576a;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .paper .what {
+    margin-top: 0.3rem;
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-size: clamp(1.5rem, 2.3cqw, 1.75rem);
+    line-height: 1.18;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .paper .small {
+    margin-top: 0.4rem;
+    color: #3a3546;
+    font-weight: 500;
+    font-size: clamp(1.0625rem, 1.5cqw, 1.1875rem);
+    line-height: 1.35;
+    text-wrap: pretty;
+  }
+  /* What came of a mistake: another paper, with nothing left to decide on it. */
+  :global(.game[data-tells]) .paper[data-paper] {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    background: #fff2ee;
+    box-shadow: inset 0 0 0 2px #f08a6c, 0 12px 30px rgb(40 30 60 / 0.2);
+    text-align: center;
+  }
+  :global(.game[data-tells]) .paper :is(.time, .nth, .stamp) {
+    display: none;
+  }
+  :global(.game[data-tells]) .paper .top {
+    color: #ad001f;
+    font-size: 0.9375rem;
+    text-wrap: balance;
+  }
+  /* The answer it is pulled to, on the side it leaves behind, and under the words: they are read to the end. */
+  .stamp {
+    position: absolute;
+    bottom: 0.6rem;
+    padding: 0 0.6rem;
+    border: 3px solid;
+    border-radius: 0.6rem;
+    background: #fffdfa;
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-size: 1.375rem;
+    line-height: 1.35;
+  }
+  .stamp.right {
+    left: 1rem;
+    color: #096550;
+    rotate: -5deg;
+    opacity: clamp(0, var(--leans, 0), 1);
+  }
+  .stamp.left {
+    right: 1rem;
+    color: #ad001f;
+    rotate: 5deg;
+    opacity: clamp(0, -1 * var(--leans, 0), 1);
+  }
+  /* Nobody thinks a card over while the clock stands: its words are away, and the pause is said in their place. */
+  :global(.game[data-state='paused']) .paper[data-paper] > * {
+    visibility: hidden;
+  }
+  :global(.game[data-asked] .sheet.at-rest) {
+    align-content: safe end;
+    padding-bottom: calc(var(--foot) + var(--paper-high) / 2 - 2.9rem);
+  }
+
+  /* A stage too low for a card with somebody over it: the card in the middle, and an answer in either corner. */
+  @container (max-height: 23.9rem) and (min-width: 34rem) {
+    .pile {
+      inset-block: 0.75rem 1.2rem;
+      width: min(100% - 19rem, 23rem);
+      min-height: 0;
+    }
+    :global(.game[data-asked] .sheet.at-rest) {
+      align-content: safe center;
+      padding-bottom: 1rem;
+    }
+  }
+  /* Low and narrow: all of it closer together. */
+  @container (max-height: 25.9rem) and (max-width: 33.99rem) {
+    :global(.game[data-asked] > *) {
+      --foot: 4.5rem;
+      --paper-high: 11.25rem;
+    }
+    .paper {
+      padding: 0.7rem 0.95rem;
+    }
+    .time {
+      margin-bottom: 0.45rem;
+    }
+    .paper .what {
+      font-size: 1.3125rem;
+    }
+    .paper .small {
+      font-size: 1rem;
+    }
+    .paper .stamp {
+      bottom: 0.3rem;
+      border-width: 2px;
+      font-size: 1rem;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pile {
+      animation: pile-comes 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+  @keyframes pile-comes {
+    from { opacity: 0; translate: 0 2.5rem; }
+    to { opacity: 1; translate: none; }
+  }
+  @media (forced-colors: active) {
+    .paper {
+      border: 1px solid CanvasText;
+    }
+    .time i {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+</style>

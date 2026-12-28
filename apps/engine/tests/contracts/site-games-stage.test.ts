@@ -187,6 +187,19 @@ describe("the look of the stage", () => {
     }
   });
 
+  // It is put together from lines, some of them repeated: one that is cut loses what stands after it.
+  test("a game's first picture is whole: whatever is opened in it is closed again", async () => {
+    for (const id of games) {
+      const { poster, before = "" } = (await import(join(SITE, `src/games/${id}/poster.mjs`))) as { poster: string; before?: string };
+      const open: string[] = [];
+      for (const [, ends, name, alone] of `${poster}${before}`.matchAll(/<(\/?)(\w+)[^>]*?(\/?)>/g)) {
+        if (ends) expect([id, open.pop()]).toEqual([id, name]);
+        else if (!alone) open.push(name!);
+      }
+      expect([id, open, poster.split("<svg").length > 1]).toEqual([id, [], true]);
+    }
+  });
+
   test("what has no room over it is scrolled to, and none of it is out of reach", () => {
     const sheet = /\n:where\(\.game\) \.sheet \{\n {2}position: absolute;([^}]*)\}/.exec(read("src/components/games/parts.css"))![1]!;
     expect(sheet).toContain("  overflow: auto;\n  align-content: safe center;\n");
@@ -213,11 +226,12 @@ describe("the look of the stage", () => {
     expect(read("src/components/games/parts.css")).toMatch(/@media \(forced-colors: active\) \{\s*:where\(\.game\) \.go \{\s*border: 1px solid ButtonBorder;/);
   });
 
-  const STAGE_IS = ["Stage", "Hud", "Acts", "Start", "EndCard", "ShareSheet"];
+  const STAGE_IS = ["Stage", "Card", "Answers", "Hud", "Acts", "Start", "EndCard", "ShareSheet"];
   const markup = STAGE_IS.map((name) => /---\n[\s\S]*?\n---\n([\s\S]*?)(?:<script>|<style>|$)/.exec(read(`src/components/games/${name}.astro`))![1]!).join("\n");
 
   test("every part the script writes on or listens to is on the page, once", () => {
-    const asked = [...new Set([...(read("src/components/games/stage.mjs") + read("src/components/games/share.mjs")).matchAll(/part\('([\w-]+)'\)/g)].map((found) => found[1]!))];
+    const scripts = ["stage", "card", "share"].map((name) => read(`src/components/games/${name}.mjs`)).join("");
+    const asked = [...new Set([...scripts.matchAll(/part\('([\w-]+)'\)/g)].map((found) => found[1]!))];
     expect(asked.length).toBeGreaterThan(8);
     for (const name of [...asked, ...PARTS]) expect([name, markup.match(new RegExp(` data-${name}(?=[\\s>=])`, "g"))?.length]).toEqual([name, 1]);
     expect(PARTS.filter((name) => !asked.includes(name))).toEqual([]);

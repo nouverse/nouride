@@ -19,17 +19,20 @@ const colours = /** @type {Colour[]} */ (Object.keys(DAY));
 /** Every colour by its name. */
 export const NAMED = /** @type {Paint} */ (Object.fromEntries(colours.map((name) => [name, `var(--play-${name})`])));
 
-/** A strip as far as the widest stage shows it. @param {Strip} strip @param {number} longest @param {boolean} [night] */
-export function painted({ length, paint }, longest, night = false) {
+/** @param {Strip} strip @param {number} longest @param {boolean} night */
+const linesOf = ({ paint }, longest, night) => {
   const { brush, lines } = svgBrush(longest);
   paint(brush, NAMED, night);
-  const whole = lines.join('');
-  // A strip that is shorter than the widest stage comes again.
-  return length < longest ? `${whole}<g transform="translate(${length})">${whole}</g>` : whole;
-}
+  return lines;
+};
+/** A strip that is shorter than the widest stage comes again. @param {readonly string[]} lines @param {Strip} strip @param {number} longest */
+const again = (lines, { length }, longest) => `${lines.join('')}${length < longest ? `<g transform="translate(${length})">${lines.join('')}</g>` : ''}`;
 
-/** The stars alone: they are the hills' strip by night, and nothing else of it is another by night but its colours. @param {number} longest */
-export const stars = (longest) => `<g class="play-stars">${painted(HILLS, longest, true).slice(0, -painted(HILLS, longest).length)}</g>`;
+/** A strip as far as the widest stage shows it. @param {Strip} strip @param {number} longest */
+export const painted = (strip, longest) => again(linesOf(strip, longest, false), strip, longest);
+
+/** The stars alone: they come first in the hills' strip by night, and nothing else of it is another by night but its colours. @param {number} longest */
+export const stars = (longest) => `<g class="play-stars">${again(linesOf(HILLS, longest, true).slice(0, -linesOf(HILLS, longest, false).length), HILLS, longest)}</g>`;
 
 /** A layer that stands as the canvas does: the view whole, more where there is room, held to one side and one end. @param {View} view @param {'xMinYMin' | 'xMinYMax' | 'xMidYMin' | 'xMidYMax' | 'xMaxYMin' | 'xMaxYMax'} held @param {string} inside @param {string} [lower]  By how much, in CSS, where the game's world does not begin at the stage's edge. */
 export const layer = ({ left, top, wide, tall }, held, inside, lower) =>

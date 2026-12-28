@@ -1,0 +1,97 @@
+---
+/**
+ * The two answers under the card of a game that asks, for whoever would rather press than pull; and what is read out to
+ * a reader who does not see the card.
+ */
+
+import type { Front } from '../../games/shared/game.mjs';
+import Icon from './Icon.astro';
+
+interface Props {
+  answers: NonNullable<Front['answers']>;
+  /** What each of them is called. */
+  names: Record<string, string>;
+}
+
+const { answers, names } = Astro.props;
+/** A key as it is written on a keyboard. */
+const signs: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→' };
+---
+
+<div class="answers">
+  {answers.map(({ name, icon, key }, i) => (
+    <button type="button" class:list={['go', i ? 'right' : 'left']} data-answer={name} title={`${names[name]} (${signs[key] ?? key})`}>
+      <Icon name={icon} />{names[name]}
+    </button>
+  ))}
+</div>
+<p class="only-read" aria-live="assertive" data-heard></p>
+
+<style>
+  .answers {
+    position: absolute;
+    inset: auto 0 0.85rem;
+    display: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    width: var(--paper-wide);
+    margin-inline: auto;
+  }
+  :global(.game:is([data-state='riding'], [data-state='paused'])) .answers {
+    display: grid;
+  }
+  :global(.game[data-state='paused']) .answers {
+    visibility: hidden;
+  }
+  .answers .go {
+    min-height: 3.5rem;
+    padding-inline: 0.75rem;
+    box-shadow: 0 6px 16px rgb(40 30 60 / 0.16);
+    font-size: 1.0625rem;
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+  }
+  .answers .left {
+    background: var(--nr-fill-red);
+  }
+  .answers .right {
+    background: var(--nr-fill-mint);
+  }
+  .answers :global(.icon) {
+    width: 1.35rem;
+    height: 1.35rem;
+    stroke-width: 2.8;
+  }
+  /* There is nothing to answer while it is told what came of a mistake: either of them goes on. */
+  :global(.game[data-tells]) .answers .go {
+    opacity: 0.45;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .answers .left:hover {
+      background: color-mix(in oklab, var(--nr-fill-red) 86%, #ffffff);
+    }
+    .answers .right:hover {
+      background: color-mix(in oklab, var(--nr-fill-mint) 86%, #ffffff);
+    }
+  }
+  @container (max-height: 23.9rem) and (min-width: 34rem) {
+    .answers {
+      inset-inline: 0.75rem;
+      bottom: 0.75rem;
+      grid-template-columns: 8rem 8rem;
+      justify-content: space-between;
+      width: auto;
+      pointer-events: none;
+    }
+    .answers .go {
+      pointer-events: auto;
+    }
+  }
+  @container (max-height: 25.9rem) and (max-width: 33.99rem) {
+    .answers {
+      bottom: 0.7rem;
+    }
+    .answers .go {
+      min-height: 3.1rem;
+    }
+  }
+</style>
