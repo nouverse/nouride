@@ -66,7 +66,7 @@
     "lint:cli": "bun run scripts/check-cli-help.ts",
     "lint:public": "bun run scripts/check-public.ts",
     "lint:pointers": "bun run scripts/check-pointers.ts",
-    "lint:site": "bun run --cwd apps/site astro check",
+    "lint:site": "bun run --cwd apps/site check",
     "symbolize": "bun run scripts/symbolize.ts",
     "mutate:helper": "bun run scripts/mutate-helper.ts",
     "dev:gateway": "sh scripts/dev-gateway.sh"

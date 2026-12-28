@@ -64,13 +64,13 @@ export function publicProjects(root: string): string[] {
  * the gap stays in view.
  *
  * `apps/site` is Astro's: its pages import `astro:content` and the other `astro:*` modules, whose types `astro sync`
- * writes into a `.astro/` directory a clone does not have. `bun run lint:site` (`astro check`) typechecks them, in
+ * writes into a `.astro/` directory a clone does not have. `bun run lint:site` (`astro-check`) typechecks them, in
  * `verify` and CI rather than the commit hook: it syncs the content collections first, about half a minute of CPU,
  * which would add a quarter to every commit for pages most commits do not touch. Its build scripts are ordinary Bun
  * code and a project of their own, `apps/site/scripts`, which is checked here.
  */
 export const NOT_FOR_TSC: Readonly<Record<string, string>> = {
-  "apps/site": "its pages are typechecked by `bun run lint:site` (astro check), in verify and CI; its scripts are apps/site/scripts",
+  "apps/site": "its pages are typechecked by `bun run lint:site` (astro-check), in verify and CI; its scripts are apps/site/scripts",
 };
 
 /**
