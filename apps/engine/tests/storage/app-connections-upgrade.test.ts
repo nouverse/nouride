@@ -172,6 +172,15 @@ describe("upgrading a database from before an app was held to one account", () =
       expect(tokens.list().map((one) => one.account)).toEqual(["web:usr_1", "web:usr_2", "web:usr_3"]);
       expect([tokens.use("nmcp_calls", 11)?.account, tokens.opens("nmcp_silent", 11)?.account, tokens.use("nmcp_chat", 11)?.account]).toEqual(["web:usr_1", "web:usr_2", "web:usr_3"]);
       expect(rows().map((row) => row.account)).toEqual(["web:usr_1", null, "web:usr_3"]);
+
+      // As a daemon starts, one that has not called takes its own too, so what comes after takes nothing from it unseen.
+      const [nobodys, takenBack, rios] = ["nobody", "mira", "rio"].map((person, at) => tokens.create({ person, agents: ["nova"], scopes: ["agents"], label: "zed", now: 4 + at, lastsDays: null }).token.id);
+      tokens.revoke(takenBack!, 11);
+      db.prepare("UPDATE mcp_tokens SET account = NULL WHERE id IN (?, ?, ?)").run(nobodys!, takenBack!, rios!);
+      tokens.settleAccounts();
+      expect(rows().map((row) => row.account)).toEqual(["web:usr_1", "web:usr_2", "web:usr_3", null, null, "web:usr_3"]);
+      delete has.mira;
+      expect(tokens.use("nmcp_silent", 12)?.account).toBe("web:usr_2");
     } finally {
       db.close();
     }

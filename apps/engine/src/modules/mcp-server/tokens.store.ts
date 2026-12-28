@@ -176,6 +176,16 @@ export class McpTokenStore {
     return { token: this.live(id)!, value };
   }
 
+  /**
+   * As the daemon starts, each connection with no account yet takes the one its person has: used since or not, it stops
+   * once that one is taken off them. One from before its account was written down has none until then.
+   */
+  settleAccounts(): void {
+    for (const { id, person } of this.db.prepare<Pick<Row, "id" | "person">>("SELECT id, person FROM mcp_tokens WHERE account IS NULL AND revoked_at IS NULL").all()) {
+      this.db.prepare("UPDATE mcp_tokens SET account = ? WHERE id = ?").run(this.accountOf(person), id);
+    }
+  }
+
   /** The name an app gave itself, for a connection that has none yet; one a person gave it is kept. */
   named(id: string, name: string, label: string): void {
     this.db.prepare("UPDATE mcp_tokens SET name = ?, label = ? WHERE id = ? AND name IS NULL").run(name, label, id);
@@ -200,7 +210,7 @@ export class McpTokenStore {
       this.db.prepare("UPDATE mcp_tokens SET token_hash = next_hash, next_hash = NULL WHERE id = ?").run(row.id);
       row.next_hash = null;
     }
-    // One with no account yet is held to the one its person has now, from this call on.
+    // One whose person had no account until now is held to the one they have, from this call on.
     const account = row.account ?? this.accountOf(row.person);
     this.db.prepare("UPDATE mcp_tokens SET last_used_at = ?, account = ? WHERE id = ?").run(now, account, row.id);
     return this.read({ ...row, account, last_used_at: now });

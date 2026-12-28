@@ -361,6 +361,7 @@ export async function startControlPlane(deps: {
       log.warn("could not give each account its person", { error: String(err) }),
     );
   }
+  mcpTokens.settleAccounts();
 
   const shares = startShares({ db, dataDir: config.daemon.dataDir }, { agentThere: (agent) => registry.get(agent) !== undefined, timers: ctx.backgroundTimers, secrets, audit });
   deps.web?.serve(ctx, {
