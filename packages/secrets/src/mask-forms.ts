@@ -46,7 +46,7 @@ const MIN_PARTIAL_HEX = 12;
 
 /** Bytes of an ordinary value that are enough where it is encoded: what any tool prints on one line of base64 or hex. */
 const ENCODED_LINE = 30;
-/** The same where the bytes stand apart, as `od` and `xxd` print them. */
+/** The same where the bytes stand apart, as `od`, `xxd` and `openssl` print them. */
 const SPACED_LINE = 16;
 
 /**
@@ -231,8 +231,9 @@ export function formsOf(name: string, value: string, label: string, whole: boole
   const [padded, forUrls, ...inside] = inBase64(bytes);
   add([padded!, forUrls!], { head, most: Math.ceil((enough * 4) / 3) });
   add(inside, { most: Math.ceil((enough * 4) / 3), waits: 4 });
+  const spaced = (between: string): string => hex.replace(/..(?=.)/g, `$&${between}`);
   add([hex, hex.toUpperCase()], { most: enough * 2, waits: 4 });
-  add([hex.replace(/..(?=.)/g, "$& ")], { most: apart * 3 - 1, waits: 4 });
+  add([spaced(" "), spaced(":"), spaced(":").toUpperCase()], { most: apart * 3 - 1, waits: 4 });
   add([hex.replace(/.{4}(?=.)/g, "$& ")], { most: apart * 2.5 - 1, waits: 4 });
 
   if (!random) {

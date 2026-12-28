@@ -139,9 +139,11 @@ describe("what a value is written down as", () => {
         }
   });
 
-  test("hex, in small letters and capitals, in one run and as `od` and `xxd` print it", () => {
-    expect(said(`it is ${hex}.`)).toBe("it is [REDACTED:DEPLOY].");
-    expect(said(`it is ${hex.toUpperCase()}.`)).toBe("it is [REDACTED:DEPLOY].");
+  test("hex, in small letters and capitals, in one run and as `od`, `xxd` and `openssl` print it", () => {
+    for (const way of [hex, spaced(hex, 1).replaceAll(" ", ":")])
+      for (const text of [way, way.toUpperCase()]) expect(said(`it is ${text}.`)).toBe("it is [REDACTED:DEPLOY].");
+    const lines = spaced(hex, 1).replaceAll(" ", ":").replace(/(?:..:){15}/g, "$&\n    ");
+    expect(said(lines)).toBe("[REDACTED:DEPLOY]\n    [REDACTED:DEPLOY]");
     const od = [KEY.slice(0, 16), KEY.slice(16)].map((line) => ` ${spaced(Buffer.from(line).toString("hex"), 1)}\n`).join("");
     expect(said(od).replaceAll(" ", "")).toBe("[REDACTED:DEPLOY]\n[REDACTED:DEPLOY]\n");
     const xxd = [KEY.slice(0, 16), KEY.slice(16)].map((line, n) => `000000${n}0: ${spaced(Buffer.from(line).toString("hex"), 2)}  ${line}\n`).join("");
