@@ -11,12 +11,13 @@
  * What holds a game to its page is the stage's, the same for every one (`site-games-stage.test.ts`).
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { ROOT, SITE, read } from "./site-games/page.ts";
+import { MAY_TAKE, ROOT, SITE, read } from "./site-games/page.ts";
 
+setDefaultTimeout(MAY_TAKE);
 const GAME = join(SITE, "src/games/special-delivery");
 
 type Box = { x: number; y: number; w: number; h: number };

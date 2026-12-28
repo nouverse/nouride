@@ -10,14 +10,15 @@
  * What holds a game to its page is the stage's, the same for every one (`site-games-stage.test.ts`).
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
 import { aimAt, BODY, bomb, type Boss, BOSS, BOUNDS, dart, type Dart, FIELD, FOES, GAME, type Goods, GROUND, HEARTS, inOpenSky, LANES, LASH, lashes, LEVEL, newRun, placeField, play, put, ROWS, rules, type Run, type Spot, START, step, STEP, STEPS, STORM, told, warning, WARNS, type Weapon, WEAPONS } from "./site-games/air-cat.ts";
 import { drawnIn } from "./site-games/cut.ts";
-import { SITE, read } from "./site-games/page.ts";
+import { MAY_TAKE, SITE, read } from "./site-games/page.ts";
 
+setDefaultTimeout(MAY_TAKE);
 const globals = borrowedGlobals();
 afterEach(() => globals.giveBack());
 

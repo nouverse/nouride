@@ -5,13 +5,15 @@
  * somewhere else, and that an address given away before the games had pages of their own still leads where it did.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ts from "typescript";
-import { SITE, read } from "./site-games/page.ts";
+import { MAY_TAKE, SITE, read } from "./site-games/page.ts";
+
+setDefaultTimeout(MAY_TAKE);
 
 interface Catalog {
   GAMES: ReadonlyArray<{ id: string; picture: string }>;

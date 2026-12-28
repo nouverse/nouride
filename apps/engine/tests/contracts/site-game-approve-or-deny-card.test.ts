@@ -7,11 +7,12 @@
  * wave away what came of it. Whoever does not see the card hears it, once.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
-import { type El, SITE, frontOf, openPage, read } from "./site-games/page.ts";
+import { type El, MAY_TAKE, SITE, frontOf, openPage, read } from "./site-games/page.ts";
 
+setDefaultTimeout(MAY_TAKE);
 const globals = borrowedGlobals();
 afterEach(() => globals.giveBack());
 const GAME = "src/games/approve-or-deny";

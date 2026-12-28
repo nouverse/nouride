@@ -7,11 +7,13 @@
  * somebody asks for it.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join, posix } from "node:path";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
 import { eventually } from "../wait.ts";
-import { type El, SITE, openPage, read } from "./site-games/page.ts";
+import { type El, MAY_TAKE, SITE, openPage, read } from "./site-games/page.ts";
+
+setDefaultTimeout(MAY_TAKE);
 
 type Box = { x: number; y: number; w: number; h: number };
 type Size = { id: string; width: number; height: number; read: { from: number; to: number }; score: { from: number; to: number }; box: Box; light: { x: number; y: number }; sticker?: Box };
@@ -316,8 +318,8 @@ describe("the picture of a finished run", () => {
     }
   });
 
-  test("shows a shift with what came of its last mistake on a paper beside the cat, every word of it, and one without a mistake with the cat alone", async () => {
-    const [{ lost, clean }, { ended }] = [await worked(), await load<Still>("games/approve-or-deny/picture.mjs")];
+  test("shows a shift without a mistake with the cat alone, and a sun that is whole or clearly cut", async () => {
+    const [{ clean }, { ended }] = [await worked(), await load<Still>("games/approve-or-deny/picture.mjs")];
     for (const size of SIZES) {
       const { all, own } = await paintedOn("approve-or-deny", size, ended(clean, 0, SAYS));
       expect([size.id, own.map(({ name }) => name), all.filter(({ text }) => text)]).toEqual([size.id, ["glad"], []]);
@@ -328,29 +330,31 @@ describe("the picture of a finished run", () => {
       expect([size.id, [sun!.top, size.width - sun!.right].map((room) => room > 8 || room < -16)]).toEqual([size.id, [true, true]]);
       expect([size.id, ...stands(size, own[0]!)]).toEqual([size.id, ...WELL]);
     }
-    for (const locale of LANGUAGES) {
-      const { deck, says } = await load<Cards>(`games/approve-or-deny/cards.${locale}.mjs`);
-      // Every card, and in each size those with the most to say.
-      const long = ({ ask, oops }: Card) => ask.length + oops.length;
-      const most = Math.max(...deck.map(long)) - 6;
-      for (const [place, card] of deck.entries()) {
-        const slips = [{ card: place, answer: !card.ok }, ...(place < says.late.length ? [{ card: place, answer: null }] : [])];
-        for (const mistake of slips) {
-          const how = mistake.answer === null ? "late" : mistake.answer ? "approved" : "denied";
-          for (const size of long(card) > most ? SIZES : SIZES.slice(0, 1)) {
-            const { all, own } = await paintedOn("approve-or-deny", size, ended({ ...lost, deck, answer: mistake.answer, mistake }, 0, says));
-            const [cat, paper] = [own[0]!, all.find(({ name }) => name === "#fff2ee")!];
-            const words = all.filter(({ text }) => text !== undefined);
-            const which = [locale, size.id, card.ask, how];
-            expect([which, words.map(({ text }) => text).join(" ")]).toEqual([which, `${says.did[how]}: ${card.ask} ${how === "late" ? says.late[place] : card.oops}`]);
-            // On the paper with an edge around them, one line under the other, and no smaller than what is read on a phone.
-            const k = (paper.right - paper.left) / 237;
-            const out = words.filter(({ left, right, top, bottom }) => left < paper.left + 8 * k || right > paper.right - 8 * k || top < paper.top + 6 * k || bottom > paper.bottom - 6 * k);
-            const over = words.slice(1).filter(({ top }, i) => top < words[i]!.bottom - 1);
-            expect([which, out, over, words.filter(({ top, bottom }) => (bottom - top) / 0.96 < 33)]).toEqual([which, [], [], []]);
-            // Whole in the picture, and not over the cat's face.
-            expect([which, own.length, paper.left > (cat.left + cat.right) / 2 + 0.2 * (cat.right - cat.left), ...stands(size, paper)]).toEqual([which, 1, true, ...WELL]);
-          }
+  });
+
+  test.each(LANGUAGES)("shows a shift with what came of its last mistake on a paper beside the cat, every word of it: each card in %s", async (locale) => {
+    const [{ lost }, { ended }] = [await worked(), await load<Still>("games/approve-or-deny/picture.mjs")];
+    const { deck, says } = await load<Cards>(`games/approve-or-deny/cards.${locale}.mjs`);
+    // Every card, and in each size those with the most to say.
+    const long = ({ ask, oops }: Card) => ask.length + oops.length;
+    const most = Math.max(...deck.map(long)) - 6;
+    for (const [place, card] of deck.entries()) {
+      const slips = [{ card: place, answer: !card.ok }, ...(place < says.late.length ? [{ card: place, answer: null }] : [])];
+      for (const mistake of slips) {
+        const how = mistake.answer === null ? "late" : mistake.answer ? "approved" : "denied";
+        for (const size of long(card) > most ? SIZES : SIZES.slice(0, 1)) {
+          const { all, own } = await paintedOn("approve-or-deny", size, ended({ ...lost, deck, answer: mistake.answer, mistake }, 0, says));
+          const [cat, paper] = [own[0]!, all.find(({ name }) => name === "#fff2ee")!];
+          const words = all.filter(({ text }) => text !== undefined);
+          const which = [size.id, card.ask, how];
+          expect([which, words.map(({ text }) => text).join(" ")]).toEqual([which, `${says.did[how]}: ${card.ask} ${how === "late" ? says.late[place] : card.oops}`]);
+          // On the paper with an edge around them, one line under the other, and no smaller than what is read on a phone.
+          const k = (paper.right - paper.left) / 237;
+          const out = words.filter(({ left, right, top, bottom }) => left < paper.left + 8 * k || right > paper.right - 8 * k || top < paper.top + 6 * k || bottom > paper.bottom - 6 * k);
+          const over = words.slice(1).filter(({ top }, i) => top < words[i]!.bottom - 1);
+          expect([which, out, over, words.filter(({ top, bottom }) => (bottom - top) / 0.96 < 33)]).toEqual([which, [], [], []]);
+          // Whole in the picture, and not over the cat's face.
+          expect([which, own.length, paper.left > (cat.left + cat.right) / 2 + 0.2 * (cat.right - cat.left), ...stands(size, paper)]).toEqual([which, 1, true, ...WELL]);
         }
       }
     }
@@ -432,17 +436,15 @@ describe("the picture of a finished run", () => {
     }
   });
 
-  test("is as dark as it is where the run ended, for what is written on it", async () => {
-    for (const { id } of GAMES) {
-      const at = await openPage(globals, id);
-      for (const theme of ["light", "dark"]) {
-        at.document.querySelector("html")!.dataset.theme = theme;
-        at.game.start();
-        at.wait(60);
-        expect([id, at.state()]).toEqual([id, "over"]);
-        const dark = await at.played().picture(at.root.querySelector("canvas")!, SIZES[0]!);
-        expect([id, theme, dark > 0.5]).toEqual([id, theme, theme === "dark"]);
-      }
+  test.each(GAMES.map(({ id }) => id))("is as dark as it is where the run of %s ended, for what is written on it", async (id) => {
+    const at = await openPage(globals, id);
+    for (const theme of ["light", "dark"]) {
+      at.document.querySelector("html")!.dataset.theme = theme;
+      at.game.start();
+      at.wait(60);
+      expect([theme, at.state()]).toEqual([theme, "over"]);
+      const dark = await at.played().picture(at.root.querySelector("canvas")!, SIZES[0]!);
+      expect([theme, dark > 0.5]).toEqual([theme, theme === "dark"]);
     }
   });
 });

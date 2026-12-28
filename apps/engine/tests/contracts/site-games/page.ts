@@ -15,6 +15,13 @@ export const ROOT = join(import.meta.dir, "../../../../..");
 export const SITE = join(ROOT, "apps/site");
 export const read = (file: string): string => readFileSync(join(SITE, file), "utf8");
 
+/**
+ * How long a test of the games may take, in milliseconds. Several play whole runs, or paint every card there is: a
+ * second or two on a machine with room, and over twenty on one that gives them a tenth of its time, as a command run in
+ * the background gets beside others. A plain `bun test` allows five, and called them failed there.
+ */
+export const MAY_TAKE = 60_000;
+
 /** The parts of the stage by their `data-` names, those that stand in the sheet a run is shared from, those there are where a game asks on a card, and which of them all are something else than words. */
 const ON_STAGE = "stage said total result against record share best-score top live again resume pause sound".split(" ");
 const ON_SHEET = "sheet-title picture send save copy-link copy-says refused link hint told".split(" ");

@@ -3,13 +3,14 @@
  * `sounds.mjs`): the cat that asks and what it does with the answer, the servers a mistake burns, and the night.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
 import { drawnIn } from "./site-games/cut.ts";
-import { SITE } from "./site-games/page.ts";
+import { MAY_TAKE, SITE } from "./site-games/page.ts";
 
+setDefaultTimeout(MAY_TAKE);
 const globals = borrowedGlobals();
 afterEach(() => globals.giveBack());
 const load = async <T>(file: string) => (await import(join(SITE, "src/games", file))) as T;

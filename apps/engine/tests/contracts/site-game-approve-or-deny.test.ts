@@ -11,10 +11,11 @@
  * What the cards say is held by `site-game-approve-or-deny-cards.test.ts`.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
-import { SITE } from "./site-games/page.ts";
+import { MAY_TAKE, SITE } from "./site-games/page.ts";
 
+setDefaultTimeout(MAY_TAKE);
 const GAME = join(SITE, "src/games/approve-or-deny");
 
 interface Card {
