@@ -121,6 +121,52 @@ describe("findSecrets", () => {
   });
 });
 
+describe("a text made to be slow to look through", () => {
+  /** The quicker of two goes, for a machine that was busy during the first; what is slow is not tried twice. */
+  const took = (look: () => unknown): number => {
+    const once = () => {
+      const began = performance.now();
+      look();
+      return performance.now() - began;
+    };
+    const first = once();
+    return first < 200 || first > 2_000 ? first : Math.min(first, once());
+  };
+
+  /** What a rule looks for, whole, cut short, and up to the credential, in a row or with a long run of something after it. */
+  const madeOf = (rule: (typeof SECRET_PATTERNS)[number], size: number): string[] => {
+    const pieces = rule.examples.flatMap(({ text, value }) => [text, text.slice(0, -1), text.slice(0, text.indexOf(value)), text.slice(0, 24), value.slice(0, 8)]).filter(Boolean);
+    const fill = (unit: string) => unit.repeat(Math.ceil(size / unit.length));
+    return pieces.flatMap((piece) => [fill(piece), fill(`${piece} `), ...["a", "a-", "a.", " ", "\n"].map((run) => piece + fill(run))]);
+  };
+
+  // From short to long, and no further than the first that is slow: what grows with the square or the cube of a text's
+  // length is seen at a length where it still ends.
+  const SIZES = [2_000, 8_000, 32_000, 128_000, 400_000];
+
+  test("is not: no rule goes over what it has read again and again", () => {
+    const slow: string[] = [];
+    for (const rule of SECRET_PATTERNS) {
+      const text = SIZES.flatMap((size) => madeOf(rule, size)).find((made) => took(() => made.match(rule.pattern)) > 200);
+      if (text) slow.push(`${rule.id}: ${text.length} characters of ${JSON.stringify(text.slice(0, 40))}`);
+    }
+    expect(slow).toEqual([]);
+  });
+
+  test("is not, whatever it repeats", () => {
+    const units = ["a", "A", "1", "-", " ", "\n", ".", ":", "=", "/", "'", '"', "%", "a.", "a-", "A-", "a ", "a=", "a:", "a1", "%41", "://", "X-Key-", "X-Key: ", "token=", "Bearer ", "http://a:", "eyJ"];
+    const slow = SIZES.flatMap((size) => units.map((unit) => unit.repeat(size / unit.length))).find((text) => took(() => findSecrets(text, "eager")) > 1_000);
+    expect(slow?.slice(0, 40)).toBeUndefined();
+  });
+
+  test("is not with a credential in every word", () => {
+    const text = Array.from({ length: 40_000 }, (_, n) => `password=Hunter${n}!x`).join(" ");
+    let found = 0;
+    expect(took(() => (found = findSecrets(text, "ingress").length))).toBeLessThan(1_500);
+    expect(found).toBe(40_000);
+  });
+});
+
 describe("what a value named as a secret has to look like", () => {
   test("a credential", () => {
     for (const value of ["Hunter2024!", "a8f5f167f44f4964e6c998dee827110c", "Rumah#2024", "p4ss-w0rd", "123e4567-e89b-12d3-a456-426614174000", "Zq9xW2vB_nM4kL8p"]) {

@@ -55,10 +55,10 @@ export class ChatSecrets {
     const scope = secretScope(envelope);
     const before = new Set(Object.keys(this.held.valuesFor(scope)));
     const original: MessageEnvelope = { ...envelope, raw: null };
-    const taken: TakenSecret[] = [];
+    const byHandle = new Map<string, TakenSecret>();
     const hold = (value: string, label: string) => {
       const handle = this.held.hold(value, { scope, label, from: envelope.senderId });
-      if (!taken.some((secret) => secret.handle === handle)) taken.push({ handle, label });
+      if (!byHandle.has(handle)) byHandle.set(handle, { handle, label });
       return handle;
     };
     const swap = (text: string) => {
@@ -75,10 +75,12 @@ export class ChatSecrets {
     const keep = KEEP.exec(envelope.text);
     if (keep && !HANDLE.test(keep[2]!)) envelope.text = keep[1]! + hold(keep[2]!, "a secret to keep");
     if (envelope.quotedText) envelope.quotedText = swap(envelope.quotedText);
+    const taken = [...byHandle.values()];
     if (taken.length === 0) return [];
 
     const known = envelope.secrets ?? [];
-    envelope.secrets = [...known, ...taken.filter((secret) => !known.some((had) => had.handle === secret.handle))];
+    const had = new Set(known.map((secret) => secret.handle));
+    envelope.secrets = [...known, ...taken.filter((secret) => !had.has(secret.handle))];
     // The platform's own object still says it. Nothing reads it past the adapter, and the inbox never kept it — but
     // nothing is left holding it either.
     envelope.raw = null;

@@ -60,8 +60,11 @@ export function findSecrets(text: string, mode: ScanMode): SecretMatch[] {
 
   candidates.sort((a, b) => RANK[a.pattern.tier] - RANK[b.pattern.tier] || b.end - b.start - (a.end - a.start) || a.order - b.order || a.start - b.start);
   const taken: SecretMatch[] = [];
+  /** Each character a rule has taken. */
+  const claimed = new Uint8Array(candidates.length > 0 ? text.length : 0);
   for (const { order: _order, ...match } of candidates) {
-    if (taken.some((held) => match.start < held.end && held.start < match.end)) continue;
+    if (claimed.subarray(match.start, match.end).includes(1)) continue;
+    claimed.fill(1, match.start, match.end);
     taken.push(match);
   }
   return taken.sort((a, b) => a.start - b.start);

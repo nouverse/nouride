@@ -36,7 +36,10 @@ export interface HeldSecret {
 }
 
 export class TransientSecrets {
+  /** By handle, the longest held first. */
   private readonly held = new Map<string, HeldSecret>();
+  /** Each conversation's own, the longest held first: a value's handle, by the value. */
+  private readonly scopes = new Map<string, Map<string, string>>();
   private readonly ttlMs: number;
   private readonly max: number;
   private readonly now: () => number;
@@ -46,6 +49,7 @@ export class TransientSecrets {
     // A ceiling, as every table the daemon keeps in memory has: a chat that pastes keys all day holds the newest. 4096,
     // not the 256 it was: a printed credential file holds every value of it (`printed.ts`), and a few 40-line `.env`s
     // across a few chats would have pushed out the handles an agent was in the middle of using. A few hundred KB at most.
+    // Past it the conversation that holds the most gives up its oldest, so a flood in one takes nothing from the others.
     this.max = options.max ?? 4096;
     this.now = options.now ?? Date.now;
   }
@@ -57,18 +61,19 @@ export class TransientSecrets {
   hold(value: string, meta: { scope: string; label: string; from: string }): string {
     this.sweep();
     const at = this.now();
-    for (const secret of this.held.values()) {
-      if (secret.scope === meta.scope && secret.value === value) {
-        this.held.delete(secret.name);
-        this.held.set(secret.name, { ...secret, at });
-        return `$${secret.name}`;
-      }
+    const before = this.held.get(this.scopes.get(meta.scope)?.get(value) ?? "");
+    let name = before?.name ?? `TMP_SECRET_${randomHex(6).toUpperCase()}`;
+    while (!before && this.held.has(name)) name = `TMP_SECRET_${randomHex(6).toUpperCase()}`;
+    // Oldest first: a Map keeps the order things were set in, so a refreshed one is set anew, and is last.
+    if (before) this.forget(before);
+    this.held.set(name, before ? { ...before, at } : { name, value, label: meta.label, scope: meta.scope, from: meta.from, at });
+    const own = this.scopes.get(meta.scope) ?? new Map<string, string>();
+    this.scopes.set(meta.scope, own.set(value, name));
+    if (this.held.size > this.max) {
+      let most = this.scopes.values().next().value!;
+      for (const one of this.scopes.values()) if (one.size > most.size) most = one;
+      this.forget(this.held.get(most.values().next().value!)!);
     }
-    let name = `TMP_SECRET_${randomHex(6).toUpperCase()}`;
-    while (this.held.has(name)) name = `TMP_SECRET_${randomHex(6).toUpperCase()}`;
-    this.held.set(name, { name, value, label: meta.label, scope: meta.scope, from: meta.from, at });
-    // Oldest first: a Map keeps the order things were set in, and `hold` sets a refreshed one last.
-    while (this.held.size > this.max) this.held.delete(this.held.keys().next().value!);
     return `$${name}`;
   }
 
@@ -81,7 +86,8 @@ export class TransientSecrets {
 
   /** Forget a handle: saved for good, or not a secret after all. */
   release(handle: string): void {
-    this.held.delete(handle.replace(/^\$/, ""));
+    const secret = this.held.get(handle.replace(/^\$/, ""));
+    if (secret) this.forget(secret);
   }
 
   /** What `scope` holds, without the values: each handle, what it looked like, and when it goes. */
@@ -104,8 +110,16 @@ export class TransientSecrets {
 
   private sweep(): void {
     const expired = this.now() - this.ttlMs;
-    for (const [name, secret] of this.held) {
-      if (secret.at <= expired) this.held.delete(name);
+    for (const secret of this.held.values()) {
+      if (secret.at > expired) return;
+      this.forget(secret);
     }
+  }
+
+  private forget({ name, scope, value }: HeldSecret): void {
+    this.held.delete(name);
+    const own = this.scopes.get(scope);
+    own?.delete(value);
+    if (own?.size === 0) this.scopes.delete(scope);
   }
 }

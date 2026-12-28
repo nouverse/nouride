@@ -233,6 +233,18 @@ describe("ChatSecrets", () => {
     expect(secrets.putBack({ gatewayId: "telegram:nouva", chatId: "814", senderId: "u1" })).toEqual([]);
   });
 
+  test("a credential said twice in one message is one, called what it was first, and one the message came with is not added", () => {
+    const secrets = new ChatSecrets(new TransientSecrets());
+    const key = "Zq9xW2vB7nM4kL8p";
+    const message = from(`X-Api-Key: ${key}\npassword: ${key}`);
+    const taken = secrets.take(message);
+    expect(taken.map((secret) => secret.label)).toEqual(["an API key in a header"]);
+    expect(message.text).toBe(`X-Api-Key: ${taken[0]!.handle}\npassword: ${taken[0]!.handle}`);
+    const again = from(`password: ${key}`, { secrets: taken });
+    secrets.take(again);
+    expect(again.secrets).toEqual(taken);
+  });
+
   test("only the person who sent it can put it back, and by handle", () => {
     const secrets = new ChatSecrets(new TransientSecrets());
     const first = secrets.take(from(`one ${TOKEN}`, { id: "a" }))[0]!;

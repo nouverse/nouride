@@ -23,6 +23,10 @@
  * each row to its own. The examples are built at run time (`sample`): a token spelled out in the source is one a
  * secret scanner flags, whether or not it was ever real. Patterns are a vendor's documented format or one seen in the
  * wild — never a guess, since a guessed prefix is a word somebody will type.
+ *
+ * Anybody who may write to an agent has these rules read what they wrote, however long. So no rule looks at a character
+ * more often than a fixed number of times: what repeats before a rule's fixed part has a most, and what lies between a
+ * key's two ends stops at the next key's beginning.
  */
 
 export type SecretTier = "certain" | "context" | "eager";
@@ -128,7 +132,7 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     redactAs: "private-key",
     // To its END line or, pasted cut short, to the end of its base64.
     pattern:
-      /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:\s*[A-Za-z0-9+/]{16,}={0,2})+)/g,
+      /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN )[\s\S])*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:\s*[A-Za-z0-9+/]{16,}={0,2})+)/g,
     examples: [
       whole(`-----BEGIN OPENSSH PRIVATE KEY-----\n${sample("b3BlbnNzaC1rZXktdjE", 51)}\n-----END OPENSSH PRIVATE KEY-----`),
       whole(`-----BEGIN RSA PRIVATE KEY-----\n${sample("MIIEow", 58)}\n${sample("", 64)}\n-----END RSA PRIVATE KEY-----`),
@@ -142,7 +146,7 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     label: "a PuTTY private key",
     tier: "certain",
     redactAs: "private-key",
-    pattern: /PuTTY-User-Key-File-\d+: [\s\S]*?Private-MAC: [a-f0-9]{40,}/g,
+    pattern: /PuTTY-User-Key-File-\d+: (?:(?!PuTTY-User-Key-File-)[\s\S])*?Private-MAC: [a-f0-9]{40,}/g,
     examples: [whole(`PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\nPrivate-Lines: 1\n${sample("AAAAI", 43)}\nPrivate-MAC: ${sample("", 64, HEX)}`)],
   },
   {
@@ -312,7 +316,7 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     tier: "certain",
     redactAs: "url-credentials",
     // The host and the user stay — they are usually the point. Only the password goes.
-    pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:(?<value>[^\s/@]+)@/gi,
+    pattern: /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s/@:]+:(?<value>[^\s/@]+)@/gi,
     examples: [within("postgres://app:", sample("", 16), "@db.internal:5432/app"), within("https://deploy:", sample("", 12), "@git.example.com/repo.git")],
     nearMisses: ["https://example.com/path?q=1", "mailto:someone@example.com", "ssh://git@github.com/org/repo.git", "http://localhost:8080/@admin"],
   },
@@ -334,7 +338,7 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     label: "an API key in a header",
     tier: "context",
     redactAs: "bearer-token",
-    pattern: new RegExp(`\\b(?:Authorization|X-[A-Za-z-]*(?:Key|Token|Secret|Auth)[A-Za-z-]*)\\s*:\\s*(?:[A-Za-z]+\\s+)?(?<value>${HEADER_CHAR}{12,})`, "gi"),
+    pattern: new RegExp(`\\b(?:Authorization|X-(?=[A-Za-z-]{0,60}(?:Key|Token|Secret|Auth))[A-Za-z-]{2,80})\\s*:\\s*(?:[A-Za-z]+\\s+)?(?<value>${HEADER_CHAR}{12,})`, "gi"),
     accept: plausibleSecret,
     examples: [within("curl -H 'X-Api-Key: ", sample("", 32), "'"), within("Authorization: Token ", sample("", 40)), within("X-Api-Key: ", `${sample("", 10)}%2F${sample("", 10)}`)],
     nearMisses: ["Authorization: required for every request", "X-Api-Key: <your key here>", "X-Auth-Note: uptime-was-99%-in-november"],
