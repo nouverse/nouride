@@ -213,7 +213,8 @@ describe("the look of the stage", () => {
     expect(read("src/components/games/parts.css")).toMatch(/@media \(forced-colors: active\) \{\s*:where\(\.game\) \.go \{\s*border: 1px solid ButtonBorder;/);
   });
 
-  const markup = ["Stage", "Hud", "Start", "EndCard", "ShareSheet"].map((name) => /---\n[\s\S]*?\n---\n([\s\S]*?)(?:<script>|<style>|$)/.exec(read(`src/components/games/${name}.astro`))![1]!).join("\n");
+  const STAGE_IS = ["Stage", "Hud", "Acts", "Start", "EndCard", "ShareSheet"];
+  const markup = STAGE_IS.map((name) => /---\n[\s\S]*?\n---\n([\s\S]*?)(?:<script>|<style>|$)/.exec(read(`src/components/games/${name}.astro`))![1]!).join("\n");
 
   test("every part the script writes on or listens to is on the page, once", () => {
     const asked = [...new Set([...(read("src/components/games/stage.mjs") + read("src/components/games/share.mjs")).matchAll(/part\('([\w-]+)'\)/g)].map((found) => found[1]!))];
@@ -224,9 +225,11 @@ describe("the look of the stage", () => {
 
   test("a script that looks over its whole page takes none of them for its own", () => {
     const own = new Set([...markup.matchAll(/ (data-[a-z-]+)/g)].map((found) => found[1]!));
-    const others = readdirSync(join(SITE, "src"), { recursive: true, encoding: "utf8" }).filter((file) => /\.(astro|mjs|ts)$/.test(file) && !/(^|\/)games\//.test(file));
+    const others = readdirSync(join(SITE, "src"), { recursive: true, encoding: "utf8" }).filter((file) => /\.(astro|mjs|ts)$/.test(file) && !file.startsWith("games/") && !STAGE_IS.some((part) => file === `components/games/${part}.astro`));
     const looked = others.flatMap((file) => [...read(`src/${file}`).matchAll(/(?:document\s*\.querySelector(?:All)?|event\.target\.closest)(?:<\w+>)?\((['"`])(.*?)\1\)/g)].flatMap((found) => [...found[2]!.matchAll(/\[(data-[a-z-]+)/g)].map((name) => `${file}: ${name[1]}`)));
     expect(looked).toContain("components/Landing.astro: data-copy");
+    // The list of games stands on the landing page beside a stage.
+    expect(looked.some((one) => one.startsWith("components/games/GameCards.astro: "))).toBe(true);
     expect(looked.filter((one) => own.has(one.split(": ")[1]!))).toEqual([]);
   });
 });

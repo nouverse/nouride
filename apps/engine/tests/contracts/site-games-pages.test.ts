@@ -121,7 +121,7 @@ describe("this browser's best score on the list", () => {
     const kept: Record<string, number> = { one: 148 };
     const cards = ["one", "other"].map((best) => {
       const number = { textContent: "" };
-      return { dataset: { best }, hidden: true, number, querySelector: () => number };
+      return { dataset: { bestOf: best }, hidden: true, number, querySelector: () => number };
     });
     const heard: Array<() => void> = [];
     new Function("bestScore", "document", "addEventListener", ts.transpile(script))((key: string) => kept[key] ?? 0, { querySelectorAll: () => cards }, (what: string, hear: () => void) => what === "pageshow" && heard.push(hear));
