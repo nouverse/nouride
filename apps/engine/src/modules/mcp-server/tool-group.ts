@@ -4,6 +4,7 @@
  */
 
 import type { LoadedAgent, ToolDefinition } from "@nouride/shared";
+import type { Happened, News } from "./news.ts";
 import type { Scope } from "./scopes.ts";
 import type { McpToken } from "./tokens.store.ts";
 
@@ -22,6 +23,8 @@ export interface CallHow {
   signal: AbortSignal;
   /** The address the client reached this server by: a link to something here is one it can open. */
   address: string;
+  /** Tell the client what goes on while its call waits. Absent for one that did not ask to hear it. */
+  say?: (line: string) => void;
 }
 
 /** A tool as a client is offered it. `readOnly`: a call changes nothing, so a client need not ask its person first. */
@@ -36,6 +39,8 @@ export interface ToolGroup {
   call(token: McpToken, name: string, args: Record<string, unknown>, how: CallHow): Promise<CallResult | null>;
   /** What the token reaches here, as the client's model is told it when it connects. */
   reach(token: McpToken): string[];
+  /** What the token is told of something that just happened, or null where that is not for it to know. */
+  news?(token: McpToken, happened: Happened): News | null;
 }
 
 /** The agents as the groups read them: one by its id, where it is loaded. */

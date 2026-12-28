@@ -25,10 +25,11 @@ import type { UsersPort } from "@/modules/users/users.store.ts";
 import { actorInChat, adminsHere } from "@/modules/web/control/whose.ts";
 import { appCalls, type AppCallsDeps } from "./app-calls.ts";
 import { appFiles, type AppFilesDeps } from "./app-files.ts";
+import { appNews, type AppNewsSources } from "./app-news.ts";
 import { appWork, type AppWorkDeps } from "./app-work.ts";
 
-/** Where an app's messages go in, and what the inbox says became of them: the turn machine's (`boot/turn-machine.ts`). */
-export interface AppDoor {
+/** Where an app's messages go in, what the inbox says became of them, and what it may hear of: the turn machine's (`boot/turn-machine.ts`). */
+export interface AppDoor extends AppNewsSources {
   gateway: AppGateway;
   inbox: InboxPort;
   /** Every credential the daemon knows, for what an app reads to be masked of as what a chat is sent is. */
@@ -94,6 +95,7 @@ export function mcpSurface(deps: McpSurfaceDeps): McpSurface {
     messagesPerMinute: () => config.security.rateLimit.messagesPerMinute,
   });
   return createSurface({
+    happenings: appNews({ events: deps.events, missions: deps.missions, onQuestion: apps.onQuestion, onMission: apps.onMission }),
     acts,
     people,
     isAdmin: ({ person }) => adminsHere(deps.users, config.people).includes(person),

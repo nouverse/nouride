@@ -8,6 +8,7 @@
 import type { Person } from "@nouride/shared";
 import { appNameOf } from "./app-name.ts";
 import { type AppPerson, appPerson, NO_PERSON } from "./app-person.ts";
+import type { Happened, News } from "./news.ts";
 import { ADMIN_SCOPES, type Scope } from "./scopes.ts";
 import { type AgentSource, agentsOf, type CallHow, type CallResult, can, namingAgents, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
@@ -44,9 +45,19 @@ export interface PersonToolSources {
   isAdmin: (token: McpToken) => boolean;
 }
 
+/** What a scope lets an app be told as it happens. */
+export interface PersonNews {
+  scope: Scope;
+  tell(caller: AppCaller, happened: Happened): News | null;
+}
+
 /** The group those tools make. `reach`: what each scope brings, as the app's model is told when it connects. */
-export function personTools(tools: readonly PersonTool[], from: PersonToolSources, reach: Partial<Record<Scope, string>>): ToolGroup {
+export function personTools(tools: readonly PersonTool[], from: PersonToolSources, reach: Partial<Record<Scope, string>>, news?: PersonNews): ToolGroup {
   const may = (token: McpToken, scope: Scope): boolean => can(token, scope) && (!ADMIN_SCOPES.includes(scope) || from.isAdmin(token));
+  const callerOf = (token: McpToken): AppCaller | null => {
+    const person = appPerson(from.people(), token);
+    return person && { connection: token.id, person, agents: agentsOf(token, from.agents), app: appNameOf(token), label: token.label, may: (scope) => may(token, scope) };
+  };
   return {
     reach: (token) => Object.entries(reach).flatMap(([scope, said]) => (may(token, scope as Scope) ? [said] : [])),
 
@@ -64,9 +75,13 @@ export function personTools(tools: readonly PersonTool[], from: PersonToolSource
       if (!tool) return null;
       if (!can(token, tool.scope)) return refused(`This app may not ${tool.without}. Its owner can allow it on Nouride's Connected apps page.`);
       if (!may(token, tool.scope)) return refused(`Only an app that acts for an admin may ${tool.without}, and its owner is not one here.`);
-      const person = appPerson(from.people(), token);
-      if (!person) return refused(NO_PERSON);
-      return await tool.run({ connection: token.id, person, agents: agentsOf(token, from.agents), app: appNameOf(token), label: token.label, may: (scope) => may(token, scope) }, args, how);
+      const caller = callerOf(token);
+      return caller ? await tool.run(caller, args, how) : refused(NO_PERSON);
+    },
+
+    news(token, happened) {
+      const caller = news && may(token, news.scope) ? callerOf(token) : null;
+      return caller && news!.tell(caller, happened);
     },
   };
 }

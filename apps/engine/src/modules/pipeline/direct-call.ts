@@ -29,6 +29,8 @@ export interface DirectCall {
   /** The longest it waits for its person's yes. */
   approvalWaitMs: number;
   signal: AbortSignal;
+  /** Told while it is under way: that it waits for that yes, and the lines it prints. */
+  heard?: (what: "waiting" | "output", line: string) => void;
 }
 
 export interface DirectAnswer {
@@ -47,7 +49,7 @@ export function agentHas(ctx: TurnContext, agentId: string, tool: DirectCall["to
 
 /** The call made and what it gave, or null where the agent does not have that tool. */
 export async function directCall(ctx: TurnContext, call: DirectCall): Promise<DirectAnswer | null> {
-  const { agent, chatId, person, app } = call;
+  const { agent, chatId, person, app, heard } = call;
   const toolset = toolsetOf(ctx, agent);
   if (!toolset.get(call.tool)) return null;
   const agentId = agent.config.id;
@@ -69,6 +71,7 @@ export async function directCall(ctx: TurnContext, call: DirectCall): Promise<Di
     binDir: join(dirname(config.daemon.dataDir), "bin"),
     sharedTools: (id) => sharedToolsKeeper(config.daemon.orchestrator ? ctx.deps.registry.get(config.daemon.orchestrator) : undefined, id),
     ...(ctx.deps.stoppedCallGraceMs === undefined ? {} : { stoppedCallGraceMs: ctx.deps.stoppedCallGraceMs }),
+    ...(heard ? { onActivity: (kind, line) => (kind === "waiting" || kind === "output" ? heard(kind, line) : undefined) } : {}),
   });
   const result = await caller.run(
     {

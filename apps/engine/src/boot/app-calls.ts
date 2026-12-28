@@ -10,7 +10,7 @@ import { APP_GATEWAY_ID, type LoadedAgent } from "@nouride/shared";
 import { envNamesFor, type TransientSecrets } from "@nouride/secrets";
 import type { SettingsService } from "@/modules/config/settings/index.ts";
 import { directChat } from "@/modules/gateways/app.ts";
-import { approvalAsked } from "@/modules/mcp-server/approval-asked.ts";
+import { approvalAsked, WAITS_FOR_A_YES } from "@/modules/mcp-server/approval-asked.ts";
 import type { AppCalls } from "@/modules/mcp-server/direct-tools.ts";
 import type { AppCaller } from "@/modules/mcp-server/person-tools.ts";
 import type { WorkDoor } from "@/modules/mcp-server/work-door.ts";
@@ -39,7 +39,7 @@ export function appCalls(deps: AppCallsDeps): AppCalls {
     has: (agentId, tool) => deps.pipeline.agentHas(agentId, tool),
     refusal: ({ connection, person }, agentId) => deps.door.refusal(connection, person, agentId, { answers: false }),
 
-    async make(caller, { agentId, tool, args, approvalWaitMs, signal }) {
+    async make(caller, { agentId, tool, args, approvalWaitMs, signal, say }) {
       const { person } = caller;
       const place = placeOf(caller);
       // Whose the place is, before anything is asked in it: a question there goes to that person's own chat and page.
@@ -58,6 +58,7 @@ export function appCalls(deps: AppCallsDeps): AppCalls {
           args,
           approvalWaitMs,
           signal,
+          ...(say ? { heard: (what, line) => say(what === "waiting" ? WAITS_FOR_A_YES : line) } : {}),
         }));
       if (!made) return { result: { content: "That agent cannot do this any more. Look at your tools again.", isError: true }, waits: null };
       if (made.leftOpen === null) return { result: made.result, waits: null };

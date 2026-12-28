@@ -67,7 +67,7 @@ beforeEach(async () => {
   const app = (door = new Hono());
   // Asking an agent is `conversations.test.ts`'s, on a pipeline; here no token may.
   const conversations = {} as AppConversations;
-  mountMcp(app, { config: serverConfig, tokens, audit, version: "0.6.0", surface: createSurface({ memory: h.memory, tools, agents: { get: (id) => agents.get(id) }, conversations, people: () => [], missions: null, schedules: null, approvals: {} as AppApprovals, calls: { maxWaitSeconds: 90 } as AppCalls, acts: () => true, isAdmin: () => false, mask: (value) => maskAll(value, { ROUTER_KEY: SECRET }) }) });
+  mountMcp(app, { config: serverConfig, tokens, audit, version: "0.6.0", surface: createSurface({ memory: h.memory, tools, agents: { get: (id) => agents.get(id) }, conversations, people: () => [], missions: null, schedules: null, approvals: {} as AppApprovals, calls: { maxWaitSeconds: 90 } as AppCalls, happenings: () => () => {}, acts: () => true, isAdmin: () => false, mask: (value) => maskAll(value, { ROUTER_KEY: SECRET }) }) });
   server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request) });
   url = `http://127.0.0.1:${server.port}/mcp`;
 });
@@ -125,7 +125,7 @@ describe("what a call through it leaves behind", () => {
 });
 
 describe("the door", () => {
-  test("off is absent; only POST; no token or a revoked one is a 401", async () => {
+  test("off is absent; a page asked for is a 405; no token or a revoked one is a 401", async () => {
     const value = make("gading");
     expect((await fetch(url, { method: "GET" })).status).toBe(405);
     expect((await fetch(url, { method: "POST", body: "{}" })).status).toBe(401);
@@ -314,6 +314,20 @@ describe("the protocol", () => {
    * What `initialize` answers. It sent back whatever string a client asked for, as though agreed — `2099-01-01`
    * included — and 2024-11-05 to a client that asked for none.
    */
+  test("initialize says that lists may change and that what happens is told, and gives each client a session of its own", async () => {
+    const [value, connect] = [make("gading"), { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) }];
+    const sessions: (string | null)[] = [];
+    for (let n = 0; n < 2; n += 1) {
+      const response = await fetch(url, { ...connect, headers: { authorization: `Bearer ${value}` } });
+      sessions.push(response.headers.get("mcp-session-id"));
+      expect(((await response.json()) as { result: { capabilities: object } }).result.capabilities).toEqual({ tools: { listChanged: true }, prompts: { listChanged: true }, resources: { listChanged: true }, logging: {} });
+    }
+    expect(sessions[0]).toMatch(/^mcp_[0-9a-f]{20}$/);
+    expect(sessions[1]).not.toBe(sessions[0]);
+    // No other answer names one: a client keeps the one it was given.
+    expect((await fetch(url, { method: "POST", headers: { authorization: `Bearer ${value}`, "mcp-session-id": sessions[0]! }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) })).headers.has("mcp-session-id")).toBe(false);
+  });
+
   test("initialize answers a version it speaks with that version, and anything else with the newest", async () => {
     const token = make("gading");
     const answered = async (protocolVersion?: unknown) => (await rpc(token, "initialize", protocolVersion === undefined ? {} : { protocolVersion })).result?.protocolVersion;

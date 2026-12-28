@@ -97,6 +97,9 @@ export function agentTools(conversations: AppConversations, from: AgentSource): 
       return TOOLS.map((tool) => (tool.name === "agent_ask" ? ask(tool) : tool));
     },
 
+    // A question of its own conversations is told with the rest of them where it may answer (`approval-tools.ts`).
+    news: (token, happened) => (can(token, "agents") && !(happened.kind === "question" && can(token, "approvals")) ? conversations.news(token, happened) : null),
+
     async call(token, name, args, how) {
       if (!NAMES.has(name)) return null;
       if (!can(token, "agents")) return refused("This app may not ask agents.");

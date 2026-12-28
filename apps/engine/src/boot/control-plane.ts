@@ -458,6 +458,7 @@ export async function startControlPlane(deps: {
         config,
         audit,
         tokens: mcpTokens,
+        streams,
         version: VERSION,
         surface: mcpSurface({ ...deps, memory: deps.memory, users, settings }),
       });

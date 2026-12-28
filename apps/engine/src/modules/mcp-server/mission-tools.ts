@@ -95,6 +95,13 @@ function standing(one: Mission): { waits_for?: string; why?: string } {
   return one.status === "waiting" && one.waitKind ? { waits_for: WAITS_FOR[one.waitKind], ...why } : why;
 }
 
+/** How it stands, in a sentence after its name. */
+function sentence(one: Mission): string {
+  const state = stateOf(one);
+  if (state === "waiting") return `waits for ${standing(one).waits_for}`;
+  return { draft: "is a draft, for its owner to start", queued: "waits its turn", working: "is at work", checking: "says it is done, and is being checked", paused: "is paused", done: "is done", failed: "failed", stopped: "was stopped" }[state];
+}
+
 /** What it asks its person and has no answer to yet. */
 function question(one: Mission): { question?: { text: string; choices: string[] } } {
   const open = openQuestion(one);
@@ -229,10 +236,23 @@ export function missionTools(missions: AppMissions, from: PersonToolSources): To
       },
     },
   ];
-  return personTools(tools, from, {
-    missions: "the missions of those agents, and drafting one, which its owner starts (`mission_draft`)",
-    "missions:start": "starting a draft for its owner (`mission_start`)",
-  });
+  return personTools(
+    tools,
+    from,
+    {
+      missions: "the missions of those agents, and drafting one, which its owner starts (`mission_draft`)",
+      "missions:start": "starting a draft for its owner (`mission_start`)",
+    },
+    {
+      scope: "missions",
+      tell: (caller, happened) => {
+        const one = happened.kind === "mission" ? missions.find(caller, happened.id) : null;
+        if (!one) return null;
+        const needsSomebody = one.status === "failed" || (one.status === "waiting" && one.waitKind !== "retry");
+        return { level: needsSomebody ? "notice" : "info", data: { event: "mission", text: `The mission "${one.title}" ${sentence(one)}.`, ...named(one), ...standing(one), ...page(caller, one) } };
+      },
+    },
+  );
 }
 
 /** A draft as the call wrote it, or what is missing from it. What makes a mission no mission is the missions' own to say. */

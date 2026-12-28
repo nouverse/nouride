@@ -39,7 +39,10 @@ export interface AppCalls {
   /** Why an agent takes no call of this app's now; null where it does, which is then counted. */
   refusal(caller: AppCaller, agentId: string): string | null;
   /** The call made as that agent. `waits`: the question it was left waiting on. */
-  make(caller: AppCaller, call: { agentId: string; tool: DirectTool; args: Record<string, unknown>; approvalWaitMs: number; signal: AbortSignal }): Promise<{ result: ToolResult; waits: AppApproval | null }>;
+  make(
+    caller: AppCaller,
+    call: { agentId: string; tool: DirectTool; args: Record<string, unknown>; approvalWaitMs: number } & Pick<CallHow, "signal" | "say">,
+  ): Promise<{ result: ToolResult; waits: AppApproval | null }>;
   /** A value the app sent, held for its calls: the handle that stands for it from here on. */
   hold(caller: AppCaller, value: string): string;
   /** The saved secrets the connection's agents are handed. */
@@ -97,7 +100,8 @@ export function directTools(calls: AppCalls, from: PersonToolSources): ToolGroup
     if (already >= MOST_AT_ONCE) return refused(`${MOST_AT_ONCE} calls of this app are under way already. Make this one once one of them has ended.`);
     under.set(caller.connection, already + 1);
     try {
-      const { result, waits } = await calls.make(caller, { agentId, tool, args: args(), approvalWaitMs: longest - runMs, signal: how.signal });
+      const { signal, say } = how;
+      const { result, waits } = await calls.make(caller, { agentId, tool, args: args(), approvalWaitMs: longest - runMs, signal, ...(say ? { say } : {}) });
       return waits ? answered({ agent: agentId, state: "waiting_for_approval", approval: waits, next: AGAIN }) : ended(agentId, result);
     } finally {
       const left = (under.get(caller.connection) ?? 1) - 1;

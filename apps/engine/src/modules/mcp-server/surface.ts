@@ -16,10 +16,11 @@ import { type AppApprovals, approvalTools } from "./approval-tools.ts";
 import { type AppCalls, directTools } from "./direct-tools.ts";
 import { type MemoryToolsSources, memoryTools } from "./memory-tools.ts";
 import { type AppMissions, missionTools } from "./mission-tools.ts";
+import type { Happened, Happenings, News } from "./news.ts";
 import { type PersonaPages, personaTools } from "./persona-tools.ts";
 import type { PersonToolSources } from "./person-tools.ts";
 import { type AppSchedules, scheduleTools } from "./schedule-tools.ts";
-import { agentsOf, type CallHow, type CallResult, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
+import { agentsOf, type CallHow, type CallResult, can, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 
 export interface SurfaceDeps extends MemoryToolsSources, PersonToolSources {
@@ -32,6 +33,8 @@ export interface SurfaceDeps extends MemoryToolsSources, PersonToolSources {
   calls: AppCalls;
   /** Whether the person a connection acts for may change anything here: not with an account that may only read. */
   acts: (token: McpToken) => boolean;
+  /** What happens here that an app may be told of as it does. */
+  happenings: Happenings;
   /** What an app is handed, masked of every credential the daemon knows, as what a chat is sent is (`commons/egress.ts`). */
   mask: <T>(value: T) => T;
 }
@@ -79,14 +82,37 @@ export function createSurface(deps: SurfaceDeps) {
     async call(token: McpToken, name: string, args: Record<string, unknown>, how: CallHow): Promise<CallResult> {
       const asked = toolsOf(token).find((tool) => tool.name === name);
       if (asked && !asked.readOnly && !deps.acts(token)) return refused(READS_ONLY);
+      const { say } = how;
+      const heard = say ? { ...how, say: (line: string) => say(deps.mask(line)) } : how;
       for (const group of groups) {
-        const answer = await group.call(token, name, args, how);
+        const answer = await group.call(token, name, args, heard);
         if (!answer) continue;
         const { part, ...said } = answer;
         // The bytes of a picture or a program go as they are, as they do into a chat: only words can be masked.
         return { ...deps.mask(said), ...(part ? { part: part.type === "text" ? deps.mask(part) : part } : {}) };
       }
       return refused(`No tool ${name}.`);
+    },
+
+    /** Hear of everything that happens here an app may be told of; `news` says what of it is for one of them. */
+    hear: deps.happenings,
+
+    /**
+     * What the token is told of something that just happened: by the first of its permissions that lets it know. Nothing
+     * where a call of its waits for that very thing, which is that call's to say.
+     */
+    news(token: McpToken, happened: Happened): News | null {
+      if (happened.kind !== "mission" && deps.conversations.awaited(token, happened.at)) return null;
+      for (const group of groups) {
+        const news = group.news?.(token, happened);
+        if (news) return deps.mask(news);
+      }
+      return null;
+    },
+
+    /** An app that keeps listening is somebody there to be asked, where a question would be told to it. */
+    listens(token: McpToken): void {
+      if (can(token, "agents") || can(token, "approvals")) deps.approvals.watched();
     },
 
     /** The file one of its links opens (`file-links.ts`), with the connection it was given to: `connection` finds that one while it works. */

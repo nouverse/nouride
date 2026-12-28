@@ -19,10 +19,11 @@ import type { TurnRecord, TurnsPort } from "@/modules/turns/turns.store.ts";
 import { type AnswerFile, fileId, filesOf, type FilesOut, handedOver, type KeptFile, keptFile, namedFile } from "./answer-files.ts";
 import { appNameOf } from "./app-name.ts";
 import { type AppPerson, appPerson, NO_PERSON } from "./app-person.ts";
-import { type AppApproval, approvalAsked } from "./approval-asked.ts";
+import { type AppApproval, approvalAsked, WAITS_FOR_A_YES } from "./approval-asked.ts";
 import { LINE_ROWS, linesOf, PROGRAM_ROWS, type ProgramRow, rowsOf, type StepLine } from "./conversation-steps.ts";
 import { FileLinks } from "./file-links.ts";
 import { type FilesIn, filesGiven } from "./given-files.ts";
+import type { Happened, News, Place } from "./news.ts";
 import { agentNamed, agentsOf, type AgentSource, answered, type CallHow, type CallResult, can, refused } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 import type { WorkDoor } from "./work-door.ts";
@@ -116,8 +117,8 @@ const ROWS_A_READ = 200;
 const sessionOf = ({ agentId, chatId }: At): string => sessionIdFor({ agentId, gatewayId: APP_GATEWAY_ID, chatId });
 
 export class AppConversations {
-  /** How many calls of each connection wait now. */
-  private readonly waits = new Map<string, number>();
+  /** The calls that wait now: whose each is, and in which conversation. */
+  private readonly waits = new Set<{ connection: string; chatId: string }>();
   /** The questions each connection was told of, while they are asked: each ends a wait once. */
   private readonly told = new Map<string, Set<string>>();
   private readonly links = new FileLinks();
@@ -213,6 +214,30 @@ export class AppConversations {
           return { conversation: row.chatId, agent: row.agentId, state, ...(about ? { about: about.replace(/\s+/g, " ").trim().slice(0, 120) } : {}), updated: new Date(row.updatedAt).toISOString() };
         }),
     });
+  }
+
+  /** What a connection is told when a turn in a conversation of its ended, or a question came up in one. */
+  news(token: McpToken, happened: Happened): News | null {
+    if (happened.kind === "mission" || !isAppChat(happened.at)) return null;
+    const at = this.find(token, happened.at.chatId);
+    if (!at) return null;
+    const name = this.from.agents.get(at.agentId)?.config.displayName || at.agentId;
+    if (happened.kind === "question") {
+      const asked = this.asked(at).find(({ id }) => id === happened.id);
+      return asked ? { level: "notice", data: { event: "approval", text: `${name} waits for its owner's yes.`, approval: { ...approvalAsked(asked), conversation: at.chatId } } } : null;
+    }
+    const turn = this.from.turns.get(happened.turn);
+    // A helper's turn, or an asked agent's, ends in the chat it works for and answers nobody there.
+    if (!turn || isDelegated(turn.cause)) return null;
+    const { state: ended, question } = endOf(turn);
+    // How the conversation stands, which is at work again where one more message waited behind that turn.
+    const { conversation, agent, state } = this.standing(at);
+    return { level: ended === "done" ? "info" : "warning", data: { event: "conversation", text: `${name} ${question ? "asks something back" : ENDED[ended]}.`, conversation, agent, state } };
+  }
+
+  /** Whether a call of the connection's waits in that conversation now: it ends with whatever comes of it. */
+  awaited(token: McpToken, { chatId }: Place): boolean {
+    return [...this.waits].some((one) => one.connection === token.id && one.chatId === chatId);
   }
 
   private personOf(token: McpToken): AppPerson | null {
@@ -344,26 +369,40 @@ export class AppConversations {
     return { steps: events ? rowsOf(mine) : linesOf(mine, newest?.id), turns, cursor: cut ? rows.at(-1)!.seq : latest, ...(cut ? { more: true as const } : {}) };
   }
 
-  /** Wait until `enough`, a question this connection was not told of, or the time asked for: at most the config's. */
-  private async wait(token: McpToken, at: At, how: { waitSeconds: number; signal: AbortSignal }, enough: () => boolean): Promise<void> {
+  /**
+   * Wait until `enough`, a question this connection was not told of, or the time asked for: at most the config's. The
+   * client hears each new step of the agent's meanwhile, where it asked to (`CallHow.say`).
+   */
+  private async wait(token: McpToken, at: At, how: CallHow & { waitSeconds: number }, enough: () => boolean): Promise<void> {
     // Told of a question by this call, waiting for it or not.
     this.from.work.watched();
-    const waiting = this.waits.get(token.id) ?? 0;
     const ms = Math.min(how.waitSeconds, this.from.maxWaitSeconds()) * 1_000;
-    if (ms <= 0 || waiting >= MOST_WAITS) return;
+    if (ms <= 0 || [...this.waits].filter((one) => one.connection === token.id).length >= MOST_WAITS) return;
     const untold = () => this.asked(at).some((request) => !this.told.get(token.id)?.has(request.id));
-    this.waits.set(token.id, waiting + 1);
+    let said: string | null = null;
+    const meanwhile = () => {
+      const now = how.say ? this.doing(at) : null;
+      if (now && now !== said) how.say!((said = now));
+    };
+    const mine = { connection: token.id, chatId: at.chatId };
+    this.waits.add(mine);
     try {
-      await this.until(at.chatId, () => enough() || untold(), ms, how.signal);
+      await this.until(at.chatId, () => enough() || untold(), ms, how.signal, meanwhile);
     } finally {
-      const left = (this.waits.get(token.id) ?? 1) - 1;
-      if (left > 0) this.waits.set(token.id, left);
-      else this.waits.delete(token.id);
+      this.waits.delete(mine);
     }
   }
 
+  /** What the agent is at, in a line: that it waits for a yes, or the step it began last. Null before its first. */
+  private doing(at: At): string | null {
+    const { now, turn } = this.look(at);
+    if (now.approvals) return WAITS_FOR_A_YES;
+    const steps = turn ? linesOf(this.from.events.list({ turnId: turn.id, kinds: LINE_ROWS, limit: LINES_A_READ, newest: true }), turn.id) : [];
+    return steps.findLast(({ kind }) => kind !== "tool_done")?.text ?? null;
+  }
+
   /** Resolves once `ended`, the time is over or the client is gone. Looked at as rows come, and each second. */
-  private async until(chatId: string, ended: () => boolean, ms: number, signal: AbortSignal): Promise<void> {
+  private async until(chatId: string, ended: () => boolean, ms: number, signal: AbortSignal, meanwhile?: () => void): Promise<void> {
     if (signal.aborted || ended()) return;
     await new Promise<void>((resolve) => {
       let soon: ReturnType<typeof setTimeout> | undefined;
@@ -379,6 +418,7 @@ export class AppConversations {
         soon = undefined;
         this.from.work.watched();
         if (ended()) stop();
+        else meanwhile?.();
       });
       const unsubscribe = this.from.events.subscribe({ gatewayId: APP_GATEWAY_ID, chatId }, () => {
         soon ??= setTimeout(look, GATHER_MS);
@@ -390,10 +430,20 @@ export class AppConversations {
   }
 }
 
+type Ended = Exclude<ConversationState, "working" | "waiting_for_approval">;
+
+/** A turn's end, as an app that listens is told it. */
+const ENDED: Record<Ended, string> = {
+  done: "is done",
+  failed: "could not finish",
+  stopped: "was stopped",
+  interrupted: "was cut off before it finished",
+};
+
 const atRest = (now: Standing): boolean => now.state !== "working" && now.state !== "waiting_for_approval";
 
 /** How a turn that ended left its conversation. */
-function endOf(turn: TurnRecord): Pick<Standing, "state" | "reply" | "error" | "question"> {
+function endOf(turn: TurnRecord): Pick<Standing, "reply" | "error" | "question"> & { state: Ended } {
   const said = turn.reply ? { reply: turn.reply } : {};
   switch (turn.status) {
     case "cancelled":

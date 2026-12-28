@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { APP_GATEWAY_ID } from "@nouride/shared";
 import { eventually } from "../helpers.ts";
-import { type Answer, type AppBench, appBench, MIRA, MIRA_CHAT, turnsOf } from "./app-bench.ts";
+import { type Answer, type AppBench, appBench, heldModel, MIRA, MIRA_CHAT, turnsOf } from "./app-bench.ts";
 
 const open: AppBench[] = [];
 const start = async (...given: Parameters<typeof appBench>): Promise<AppBench> => {
@@ -19,19 +19,6 @@ afterEach(async () => {
 });
 
 const use = (name: string, args: object, id = "c1") => ({ toolCalls: [{ id, name, args }] });
-
-/** A model that answers `free` requests and keeps the next one waiting until `letGo`. */
-function kept(free = 0) {
-  let letGo = () => {};
-  const held = new Promise<void>((resolve) => (letGo = resolve));
-  let asked = 0;
-  const fetch: NonNullable<Parameters<typeof appBench>[0]>["fetch"] = (scripted) =>
-    (async (...request: Parameters<typeof globalThis.fetch>) => {
-      if (asked++ >= free) await held;
-      return await scripted(...request);
-    }) as typeof globalThis.fetch;
-  return { fetch, letGo: () => letGo() };
-}
 
 describe("an agent asked by an app", () => {
   test("answers in a conversation of its own, as a turn of the person whose app it is", async () => {
@@ -85,7 +72,7 @@ describe("an agent asked by an app", () => {
   });
 
   test("still at work when the wait is over: the app is told so, and reads the answer later", async () => {
-    const { fetch, letGo } = kept();
+    const { fetch, letGo } = heldModel();
     const b = await start({ turns: [{ text: "Done at last." }], fetch });
     const { value } = b.connect();
     const asked = await b.call(value, "agent_ask", { agent: "nova", message: "Build it", wait: 0 });
@@ -167,7 +154,7 @@ describe("following the work", () => {
   });
 
   test("a read waits for the answer only where it is told to, and for less where any step will do", async () => {
-    const { fetch, letGo } = kept(1);
+    const { fetch, letGo } = heldModel(1);
     const b = await start({ turns: [use("look", { at: "the sea" }), { text: "Calm." }], fetch });
     const { value } = b.connect();
     const { data } = await b.call(value, "agent_ask", { agent: "nova", message: "Look out", wait: 0 });
@@ -184,7 +171,7 @@ describe("following the work", () => {
   });
 
   test("a client that lets go of its request costs the agent's work nothing", async () => {
-    const { fetch, letGo } = kept();
+    const { fetch, letGo } = heldModel();
     const b = await start({ turns: [{ text: "Finished anyway." }], fetch });
     const { value } = b.connect();
     const gone = new AbortController();

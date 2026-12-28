@@ -28,6 +28,11 @@ export interface AppApprovals {
 const theirsAlone = (request: ApprovalRequest): boolean => adminOnly(request) || askedAtEveryLevel(request.hardlineClass) || isDirectChat(request.chatId);
 
 export function approvalTools(approvals: AppApprovals, from: PersonToolSources): ToolGroup {
+  const row = (caller: AppCaller) => (request: ApprovalRequest) => ({
+    ...approvalAsked(request),
+    ...(isAppChat({ gatewayId: request.gateway }) && !isDirectChat(request.chatId) && connectionOf(request.chatId) === caller.connection ? { conversation: request.chatId } : {}),
+    ...(theirsAlone(request) ? { only_they_answer: true } : {}),
+  });
   return personTools(
     [
       {
@@ -41,11 +46,7 @@ export function approvalTools(approvals: AppApprovals, from: PersonToolSources):
         readOnly: true,
         run: (caller) => {
           approvals.watched();
-          const { rows, more } = firstOf(approvals.pending(caller), (request) => ({
-            ...approvalAsked(request),
-            ...(isAppChat({ gatewayId: request.gateway }) && !isDirectChat(request.chatId) && connectionOf(request.chatId) === caller.connection ? { conversation: request.chatId } : {}),
-            ...(theirsAlone(request) ? { only_they_answer: true } : {}),
-          }));
+          const { rows, more } = firstOf(approvals.pending(caller), row(caller));
           return answered({ approvals: rows, ...(more ? { more } : {}) });
         },
       },
@@ -72,5 +73,14 @@ export function approvalTools(approvals: AppApprovals, from: PersonToolSources):
     ],
     from,
     { approvals: "what waits for a yes, and answering it for its person (`approval_answer`)" },
+    {
+      scope: "approvals",
+      tell: (caller, happened) => {
+        const request = happened.kind === "question" ? approvals.pending(caller).find(({ id }) => id === happened.id) : undefined;
+        // One a call of its own waits on is that call's to say.
+        if (!request || (isDirectChat(request.chatId) && connectionOf(request.chatId) === caller.connection)) return null;
+        return { level: "notice", data: { event: "approval", text: `${from.agents.get(request.agentId)?.config.displayName || request.agentId} waits for its owner's yes.`, approval: row(caller)(request) } };
+      },
+    },
   );
 }

@@ -182,6 +182,17 @@ describe("a new key for a connection", () => {
     for (const value of [a.key.value, again.value!]) expect(kept).not.toContain(value.slice(5));
   });
 
+  test("asking whom a key stands for, as an open stream does, is no use of it", async () => {
+    const a = await start();
+    const next = a.tokens.renew(a.key.id, Date.now())!.value;
+    for (const value of [a.key.value, next, a.key.value]) expect(a.tokens.opens(value, Date.now())).toMatchObject({ id: a.key.id, person: "mira" });
+    expect(a.shown().lastUsedAt).toBeNull();
+    a.tokens.use(next, Date.now());
+    expect([a.key.value, next, "nmcp_wrong", ""].map((value) => a.tokens.opens(value, Date.now())?.id)).toEqual([undefined, a.key.id, undefined, undefined]);
+    a.tokens.revoke(a.key.id, Date.now());
+    expect(a.tokens.opens(next, Date.now())).toBeNull();
+  });
+
   test("only the last one made counts", async () => {
     const a = await start();
     const first = (await a.admin("POST", `${a.key.id}/key`)).value!;

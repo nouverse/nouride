@@ -1362,7 +1362,7 @@ A read still verifies the path and re-fetches rather than trusting it, because a
 
 ### 7.7 Connected Apps (Nouride as an MCP server)
 
-With `[mcp_server] enabled`, `POST /mcp` serves this install to other apps: Claude Code, an editor, any MCP client. Off, the address answers 404.
+With `[mcp_server] enabled`, `/mcp` serves this install to other apps: Claude Code, an editor, any MCP client. Off, the address answers 404.
 A connection is a key (`Authorization: Bearer nmcp_…`), made on the dashboard's Connected apps page or with `nouride mcp-server token create`, and shown once; only its hash is kept. It belongs to one person, names the agents it reaches and its **scopes**, and by default ends after 90 days. All of it is asked of the connection as it stands at each call: a key revoked, expired, or left without an agent or a scope is refused from the next call on.
 
 | Scope | What it lets the app do |
@@ -1394,6 +1394,15 @@ A key made without naming scopes has `agents` alone.
 
 A call waits for the answer as long as it asked to, at most `[mcp_server] max_wait_seconds` (90; `0` never waits), and the work goes on without it. `conversation_read` gives how the conversation stands (`working`, `waiting_for_approval`, `done`, `failed`, `stopped`, `interrupted`), the answer, and the steps since a `cursor`: as short lines for a model, or with `events` as the event stream's own rows (docs/contracts) for a program. A question ends a connection's wait once. Messages are counted per connection against `messages_per_minute`.
 
+**Heard as it happens.** An app that reads streams need not ask again and again.
+
+- **While a call waits.** One whose client gave it a `progressToken` and accepts `text/event-stream` is answered on a stream: each step the agent begins, that a question waits, the lines a command prints, all as MCP's progress and something at least every ten seconds, then the answer. Every other call is answered whole, as JSON.
+- **Between its calls.** `GET /mcp` is the stream a client keeps open. It is told that a turn ended in a conversation of the app's, that a question waits for the person, and that a mission stands otherwise, each as `notifications/message` with the data a read has (`info`, `notice` where a person is needed, `warning` where a turn came to nothing; `logging/setLevel` says the least a client wants). And it is told when it may use something else than before (`list_changed`). What a call of the app's own waits for is that call's to say.
+- **Never more than a read.** Each scope decides on what it lets an app be told. Whom the key stands for is asked again each time there is something to tell, and every 15 seconds: a key revoked, expired or replaced, or the server switched off, ends the stream with nothing told in between. Nothing is numbered or sent again: a client that was away reads how things stand.
+- **A session** (`Mcp-Session-Id`, given at `initialize`) says which of an app's clients a request is from, and no more. It lets nobody in and none is refused, one from before a restart included. A client hears on its newest stream alone, and calls off only its own calls (`notifications/cancelled`), which get no answer then: the wait ends, the agent works on, and a command of the app's own is stopped.
+
+A connection has 32 streams open at most. One counts as somebody there to be asked, for an app with `agents` or `approvals`.
+
 **Files both ways.** `agent_ask` and `conversation_send` take `files`, ten at most: each its words (`text`), its bytes in base64 (`data`), or the address it lies at (`url`), which the daemon fetches behind the same SSRF guard as `web_fetch`. One file is held to `[attachments] max_size_mb`, as from any chat. Where one of them cannot be had nothing is sent, and the app is told which and why; nothing is fetched for a message that would be refused anyway. They are the conversation's files from there on, read once the agent is done with what it is at, and a sound among them is a recording, never the person's own voice.
 
 What the agent sends comes back in `files`, on the answer and on `conversation_read`: each file's id, name, type and size, what was said of it, and a `link`. The link is this same address, `GET /mcp?file=…`, and takes no key: whoever has it opens that one file, for an hour, always as a download. It is signed with a key made at each start and is held to its connection at every use, so it ends as well with a restart, with the connection, and with what lets the connection read that conversation. `conversation_read` with `file` hands one over in the answer itself: a picture to see, words up to 100,000 characters, any other file up to 3 MB. A page of an artifact also has its dashboard `page`, for a person with an account. A copy that is kept no more is named still, as `gone`.
@@ -1414,7 +1423,7 @@ What the agent sends comes back in `files`, on the answer and on `conversation_r
 
 Of one connection's calls four run or wait at a time, and sixty a minute are taken.
 
-Every word an app is sent is masked of every credential the daemon knows; a file behind its link goes as `send` took it, which refuses one that holds a credential. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it. A file opened by its link is one too, `mcp_file`, with no word of which. One an app makes by itself is also the agent's own row, `tool_exec`, with the app named in it.
+Every word an app is sent is masked of every credential the daemon knows; a file behind its link goes as `send` took it, which refuses one that holds a credential. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it. A file opened by its link is one too, `mcp_file`, with no word of which, and so is a stream an app opens, `mcp_stream`. A call an app makes by itself is also the agent's own row, `tool_exec`, with the app named in it.
 
 ## 8. Cron System
 

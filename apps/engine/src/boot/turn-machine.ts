@@ -16,6 +16,7 @@ import { createLogger, type Gateway, type GlobalConfig, isOpenAgent } from "@nou
 import { VERSION } from "@/commons/version.ts";
 import { onBox, type DaemonContext } from "@/commons/context.ts";
 import { alertCooldownsState, groupsToldPeopleState, spendAlertsState } from "@/commons/daemon-state.ts";
+import { Heard } from "@/commons/heard.ts";
 import { Notifier } from "@/commons/notify.ts";
 import type { BoxBusy } from "@/commons/box-load.ts";
 import { boxFull } from "@/commons/box-full.ts";
@@ -243,6 +244,8 @@ export function buildTurnParts(
   const proposals = buildProposals({ cron, notifier, registry, timezone: () => config.daemon.timezone, people: () => config.people, pipeline: input.pipeline, linkFor, forApp, scripts: scriptFacts(registry, input.pipeline), liveEdits });
   // Whether anyone could answer an approval now: a chat connected, or a client that just asked for them (`reachability.ts`).
   const reach = new ApprovalReach();
+  // Who else hears that a question was put to a person: the apps that listen (`app-news.ts`).
+  const questions = new Heard<{ id: string; gatewayId: string; chatId: string }>(log, "a question put to a person was not heard");
   const approvals = new SqliteApprovalGate({
     db,
     timeoutMs: config.security.approvalTimeoutMs,
@@ -266,7 +269,10 @@ export function buildTurnParts(
       ),
     // Into the conversation the turn belongs to, under the asking agent's own name — `approval-prompts.ts` says why. One
     // question at a time in the chat it is put to, a mission's and an app's as well (`askedIn`); the one shown says how many wait.
-    onRequest: (notice) => void prompts.post(notice),
+    onRequest: (notice) => {
+      void prompts.post(notice);
+      questions.tell({ id: notice.request.id, gatewayId: notice.gatewayId, chatId: notice.request.chatId });
+    },
     onBehind: (id, behind) => prompts.behind(id, behind),
     askedIn,
     onSettled: (request, settlement) => prompts.settled(request, settlement),
@@ -286,7 +292,7 @@ export function buildTurnParts(
       input.pipeline().resumeAfterApproval(request, decision, by);
     },
   });
-  return { linkFor, missions, apps, placeForApp: (owner: string, app: string) => placeFor(appPeople, owner, app), notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
+  return { linkFor, missions, apps, placeForApp: (owner: string, app: string) => placeFor(appPeople, owner, app), onQuestion: questions.on.bind(questions), notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
 }
 
 /** What a room keeps of its own: who answers what tags nobody there, whether its agent is told who comes and goes, its name. */

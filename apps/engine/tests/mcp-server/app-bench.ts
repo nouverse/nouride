@@ -8,12 +8,13 @@
 import { join } from "node:path";
 import { Hono } from "hono";
 import { type HttpServer, serveHttp } from "@nouride/runtime";
-import { APP_GATEWAY_ID, type Tool } from "@nouride/shared";
+import { APP_GATEWAY_ID, createLogger, type Tool } from "@nouride/shared";
 import { TransientSecrets } from "@nouride/secrets";
 import type { UserRole } from "@nouride/wire";
 import { mcpSurface, type McpSurfaceDeps } from "@/boot/mcp-surface.ts";
 import { type AppPersonSources, askedForApps, placeFor } from "@/boot/person-chat.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
+import { Heard } from "@/commons/heard.ts";
 import { Notifier } from "@/commons/notify.ts";
 import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
 import type { SecretEntry } from "@/modules/config/settings/secrets.ts";
@@ -21,6 +22,7 @@ import { AppGateway, askedForApp } from "@/modules/gateways/app.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { McpTokenStore, type NewToken } from "@/modules/mcp-server/tokens.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
+import type { Mission } from "@/modules/missions/types.ts";
 import { ownChatOf } from "@/modules/pipeline/known-rooms.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
@@ -28,8 +30,9 @@ import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { GrantStore } from "@/modules/tools/grants.store.ts";
 import { ApprovalReach } from "@/modules/tools/reachability.ts";
 import type { UserRecord, UsersPort } from "@/modules/users/users.store.ts";
+import { OpenStreams } from "@/modules/web/control/streams.ts";
 import { UploadStore } from "@/modules/web/control/uploads.ts";
-import { mountMcp } from "@/modules/web/mcp/index.ts";
+import { type McpDeps, mountMcp } from "@/modules/web/mcp/index.ts";
 import { FakeGateway } from "../helpers.ts";
 import { type Bench, type BenchOptions, pipelineBench } from "../pipeline-bench.ts";
 
@@ -125,6 +128,10 @@ export interface AppBench {
   accounts: Map<string, Account>;
   /** The same accounts, as the daemon reads them. */
   users: Pick<UsersPort, "byId" | "comesIn">;
+  /** The streams open on the daemon, as its stop ends them. */
+  streams: OpenStreams;
+  /** Said as the missions say it: one of them changed. */
+  missionChanged: (mission: Mission) => void;
   /** A connection of Mira's to nova, that may ask agents, unless said otherwise. */
   connect: (given?: Partial<NewToken>) => { id: string; value: string };
   rpc: (value: string, method: string, params?: unknown, init?: RequestInit) => Promise<{ status: number; result?: Record<string, unknown>; error?: { message: string } }>;
@@ -141,6 +148,9 @@ type AppBenchOptions = BenchOptions &
     saved?: SecretEntry[];
     /** How long a call waits for its yes, where a test is not to wait as long as a person is given. */
     yesWithinMs?: number;
+    /** How often a call that waits and an idle stream say something, where a test is not to wait as long as a client does. */
+    everyMs?: McpDeps["everyMs"];
+    now?: () => number;
     /** The tools the agents' packs may name beside `probe` and `look`. */
     tools?: (made: { bench: Bench; held: TransientSecrets; audit: AuditLog; gate: SqliteApprovalGate; grants: GrantStore }) => Iterable<readonly [string, Tool]>;
   };
@@ -156,6 +166,10 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
   let chatEvents!: ChatEventStore;
   let tokens!: McpTokenStore;
   let appPeople!: AppPersonSources;
+  const log = createLogger("app-bench");
+  const questions = new Heard<{ id: string; gatewayId: string; chatId: string }>(log, "not heard");
+  const missionChanges = new Heard<Mission>(log, "not heard");
+  const streams = new OpenStreams();
   const bench = await pipelineBench({
     agents: ["nova", "kelana"],
     agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["probe", "look"]\n',
@@ -190,7 +204,7 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
         appOf: (request) => askedForApp(request, (connection) => tokens.nameOf(connection)),
       });
       grants = new GrantStore(db);
-      gate = new SqliteApprovalGate({ db, audit, grants, timeoutMs: 60_000, askedIn, onRequest: (notice) => void prompts.post(notice), onSettled: (request, settlement) => prompts.settled(request, settlement) });
+      gate = new SqliteApprovalGate({ db, audit, grants, timeoutMs: 60_000, askedIn, onRequest: (notice) => (void prompts.post(notice), questions.tell({ id: notice.request.id, gatewayId: notice.gatewayId, chatId: notice.request.chatId })), onSettled: (request, settlement) => prompts.settled(request, settlement) });
       routePresses(gateways.values(), [prompts]);
       const given = typeof options.deps === "function" ? await options.deps(made) : options.deps;
       const request = (ask: ApprovalAsk) => (waits.push(ask.waitMs), gate.request(options.yesWithinMs === undefined ? ask : { ...ask, waitMs: options.yesWithinMs }));
@@ -213,7 +227,7 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     registry: bench.registry,
     memory: {} as Memory,
     builtinTools: new Map(),
-    apps: { gateway: apps, inbox: bench.inbox, knownSecrets: () => ({ ...options.knownSecrets, ...held.values() }), held, placeFor: (...of) => placeFor(appPeople, ...of) },
+    apps: { gateway: apps, inbox: bench.inbox, knownSecrets: () => ({ ...options.knownSecrets, ...held.values() }), held, placeFor: (...of) => placeFor(appPeople, ...of), onQuestion: (hear) => questions.on(hear), onMission: (hear) => missionChanges.on(hear) },
     settings: { secretInventory: () => options.saved ?? [] },
     audit,
     missions: options.missions,
@@ -229,7 +243,7 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     users,
   });
   const app = new Hono();
-  mountMcp(app, { config: bench.config, tokens, surface, audit, version: "test" });
+  mountMcp(app, { config: bench.config, tokens, surface, audit, version: "test", streams, ...(options.everyMs ? { everyMs: options.everyMs } : {}), ...(options.now ? { now: options.now } : {}) });
   const server: HttpServer = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request) });
   const url = `http://127.0.0.1:${server.port}/mcp`;
 
@@ -257,6 +271,8 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     reach,
     accounts,
     users,
+    streams,
+    missionChanged: (mission) => missionChanges.tell(mission),
     connect: (given = {}) => {
       const { token, value } = tokens.create({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "zed", name: "Zed", now: Date.now(), lastsDays: null, ...given });
       return { id: token.id, value };
@@ -276,6 +292,23 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
       await bench.pipeline.idle();
       bench.dispose();
     },
+  };
+}
+
+/** A model that answers `free` requests and keeps the next one waiting until `letGo`, or until its turn is stopped. */
+export function heldModel(free = 0): { fetch: NonNullable<BenchOptions["fetch"]>; letGo: () => void } {
+  const { promise: held, resolve: letGo } = Promise.withResolvers<void>();
+  let asked = 0;
+  return {
+    letGo,
+    fetch: (scripted) =>
+      (async (...request: Parameters<typeof globalThis.fetch>) => {
+        const { signal } = request[1] ?? {};
+        const stopped = new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve()));
+        if (asked++ >= free) await Promise.race([held, stopped]);
+        signal?.throwIfAborted();
+        return await scripted(...request);
+      }) as typeof globalThis.fetch,
   };
 }
 

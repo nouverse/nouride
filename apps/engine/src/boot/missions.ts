@@ -11,6 +11,7 @@ import { privateWorkspace, sharedWorkspace, type AgentRegistry } from "@nouride/
 import { sessionIdFor, type SessionKey } from "@nouride/shared";
 import { deliveryPorts } from "./mission-delivery.ts";
 import { givenFilePorts, noteFilePorts, ownFolderPorts } from "./mission-folders.ts";
+import { Heard } from "@/commons/heard.ts";
 import type { Notifier } from "@/commons/notify.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
@@ -240,11 +241,11 @@ export function buildMissions(params: {
     };
   };
 
-  /** Who else hears a mission change: the scheduler, for a job's step that waits for one. Named once it exists. */
-  let heard: ((mission: Mission) => void) | undefined;
+  /** Who else hears a mission change: the scheduler, for a job's step that waits for one, and the apps that listen. */
+  const changes = new Heard<Mission>(log, "a mission's change was not heard");
   const missions = new Missions({
     store,
-    changed: (mission) => heard?.(mission),
+    changed: (mission) => changes.tell(mission),
     ...(params.jobAllowed ? { jobAllowed: params.jobAllowed } : {}),
     // Read at each decision: unset, the slots on the box are the machine's, held to the agents that are on
     // (`missions/slots.ts`). Each agent's own `per_agent` is its pack's as loaded now, so a save from its page counts.
@@ -413,8 +414,8 @@ export function buildMissions(params: {
     tools: missionTools(missions, params, () => late),
     /** A `mission` job's run (0.8.0): the scheduler's `startMission`. */
     runJob: (job: Job, body: string | undefined) => startJobRun({ missions, store }, job, body),
-    /** Told each time a mission changes status. */
-    watch: (watcher: (mission: Mission) => void) => void (heard = watcher),
+    /** Told each time a mission changes, until the function this returns is called. */
+    watch: (watcher: (mission: Mission) => void) => changes.on(watcher),
     /** How a mission stands, for a job's step that waits for it (`missions/job-runs.ts`). */
     endOf: (id: string) => jobMissionEnd(store, id),
     /** Presses on a mission's buttons (0.8.7): a question's options (`missions/options.ts`), Accept/Continue/Stop (`actions.ts`). */

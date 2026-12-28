@@ -5,6 +5,9 @@
 
 import { type ApprovalRequest, commandAsked, previewHeadline } from "@nouride/shared";
 
+/** Said on a call that waits for one, to a client that hears how its calls go. */
+export const WAITS_FOR_A_YES = "Waiting for its owner's yes.";
+
 export interface AppApproval {
   id: string;
   agent: string;

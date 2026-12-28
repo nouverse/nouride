@@ -156,16 +156,29 @@ export class McpTokenStore {
    * remembered to revoke it.
    */
   use(value: string, now: number): McpToken | null {
-    if (!value.startsWith("nmcp_")) return null;
-    const hash = sha256Text(value);
-    const row = this.db
-      .prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE (token_hash = ? OR next_hash = ?) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`)
-      .get(hash, hash, now);
+    const row = this.opened(value, now);
     if (!row) return null;
+    const hash = sha256Text(value);
     // A key made again, at its first use: the one before it opens nothing from here on.
     const waiting = row.next_hash === hash ? null : row.next_hash;
     this.db.prepare("UPDATE mcp_tokens SET last_used_at = ?, token_hash = ?, next_hash = ? WHERE id = ?").run(now, hash, waiting, row.id);
     return toToken({ ...row, last_used_at: now, next_hash: waiting });
+  }
+
+  /** The connection a key opens now, which is no use of it: asked for a stream that was opened with it and goes on. */
+  opens(value: string, now: number): McpToken | null {
+    const row = this.opened(value, now);
+    return row ? toToken(row) : null;
+  }
+
+  private opened(value: string, now: number): Row | null {
+    if (!value.startsWith("nmcp_")) return null;
+    const hash = sha256Text(value);
+    return (
+      this.db
+        .prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE (token_hash = ? OR next_hash = ?) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`)
+        .get(hash, hash, now) ?? null
+    );
   }
 
   /** One that was not taken back, past its time or not. */

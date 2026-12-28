@@ -50,6 +50,7 @@ function surfaceAsServed() {
     schedules: {} as AppSchedules,
     approvals: {} as AppApprovals,
     calls: { has: () => true, maxWaitSeconds: structuredClone(DEFAULT_CONFIG).mcpServer.maxWaitSeconds } as unknown as AppCalls,
+    happenings: () => () => {},
     acts: () => true,
     isAdmin: () => true,
     mask: (value) => value,
