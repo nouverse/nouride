@@ -11,10 +11,14 @@ import { STEPS_HEARD } from "@nouride/shared";
 const CALL_MS = 120_000;
 
 /** Nouride answered, and will not do it: its own words. */
-export class Refused extends Error {}
+export class Refused extends Error {
+  override name = "Refused";
+}
 
 /** No answer came, or none of Nouride's own. The same call may go through in a moment. */
-export class Lost extends Error {}
+export class Lost extends Error {
+  override name = "Lost";
+}
 
 export interface CallHow {
   /** The rows of the work, as they are written. */
