@@ -241,6 +241,7 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     approvals: gate,
     reach,
     users,
+    ...(options.now ? { now: options.now } : {}),
   });
   const app = new Hono();
   mountMcp(app, { config: bench.config, tokens, surface, audit, version: "test", streams, ...(options.everyMs ? { everyMs: options.everyMs } : {}), ...(options.now ? { now: options.now } : {}) });

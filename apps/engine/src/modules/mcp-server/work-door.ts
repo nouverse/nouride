@@ -4,7 +4,7 @@
  * person may send (`[security.rate_limit] messages_per_minute`), and as many calls as a program at work makes.
  */
 
-import type { AgentStatus } from "@nouride/shared";
+import { type AgentStatus, plural } from "@nouride/shared";
 import { rateLimiter, type RateLimiter, retryAfterSeconds } from "@nouride/rate-limit";
 import type { AppPerson } from "./app-person.ts";
 import type { AgentSource } from "./tool-group.ts";
@@ -18,6 +18,8 @@ export interface WorkDoorSources {
   /** Whether its list of who may write to it has this person. */
   takesFrom(agentId: string, senderId: string): boolean;
   messagesPerMinute: () => number;
+  /** The clock the minutes are counted by: a test moves its own. */
+  now?: () => number;
 }
 
 /** A call uses no model, so it is not held to the messages' number; one that is made in a loop with no end is stopped here. */
@@ -25,9 +27,15 @@ const CALLS_PER_MINUTE = 60;
 
 export class WorkDoor {
   private messages: RateLimiter<"token"> | undefined;
-  private readonly calls = rateLimiter([{ by: "token", limit: CALLS_PER_MINUTE, window: "1m" }]);
+  private readonly calls: RateLimiter<"token">;
 
-  constructor(private readonly from: WorkDoorSources) {}
+  constructor(private readonly from: WorkDoorSources) {
+    this.calls = this.perMinute(CALLS_PER_MINUTE);
+  }
+
+  private perMinute(limit: number): RateLimiter<"token"> {
+    return rateLimiter([{ by: "token", limit, window: "1m" }], { now: this.from.now ?? Date.now });
+  }
 
   /**
    * Why it would not take it, or null where it does, which is then counted. `answers`: the agent has to answer, so what
@@ -39,8 +47,10 @@ export class WorkDoor {
     if (unavailable && (answers || this.from.off(agentId))) return `${name} cannot work now: ${unavailable}.`;
     if (activity === "asleep") return `${name} is asleep, and takes no work until a person wakes it.`;
     if (!this.from.takesFrom(agentId, person.id)) return `${name} does not take messages from ${person.name}.`;
-    const counted = answers ? (this.messages ??= rateLimiter([{ by: "token", limit: this.from.messagesPerMinute(), window: "1m" }])) : this.calls;
+    const counted = answers ? (this.messages ??= this.perMinute(this.from.messagesPerMinute())) : this.calls;
     const verdict = counted.check({ token: connection });
-    return verdict.ok ? null : `Too many ${answers ? "messages" : "calls"} in a minute from this app. Try again in ${retryAfterSeconds(verdict)} seconds.`;
+    if (verdict.ok) return null;
+    const seconds = retryAfterSeconds(verdict);
+    return `Too many ${answers ? "messages" : "calls"} in a minute from this app. Try again in ${seconds} ${plural(seconds, "second")}.`;
   }
 }

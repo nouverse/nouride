@@ -338,18 +338,21 @@ describe("a command", () => {
   });
 
   test("has a number a minute of its own, beside the messages the connection may send", async () => {
-    const b = await start({ turns: [{ text: "Hello." }], configure: (config) => void (config.security.rateLimit.messagesPerMinute = 1) });
+    let now = Date.now();
+    const b = await start({ now: () => now, turns: [{ text: "Hello." }], configure: (config) => void (config.security.rateLimit.messagesPerMinute = 1) });
     const { value } = b.connect({ scopes: ["agents", "exec"] });
     const ask = () => b.call(value, "agent_ask", { agent: "nova", message: "Hello", wait: 20 });
     for (let made = 0; made < 60; made += 4) {
       const ran = await Promise.all([1, 2, 3, 4].map(() => b.run(value, "echo hello")));
       expect(ran.map(({ data }) => data.state)).toEqual(["done", "done", "done", "done"]);
     }
-    expect(await b.run(value, "echo hello")).toMatchObject({ isError: true, text: expect.stringMatching(/^Too many calls in a minute from this app\. Try again in \d+ seconds\.$/) });
+    expect(await b.run(value, "echo hello")).toMatchObject({ isError: true, text: "Too many calls in a minute from this app. Try again in 1 second." });
     // Its one message is still to be sent, and no call was taken from another connection.
     expect((await ask()).data.state).toBe("done");
     expect((await ask()).text).toStartWith("Too many messages in a minute from this app.");
     expect((await b.run(b.connect({ scopes: ["exec"] }).value, "echo hello")).data.state).toBe("done");
+    now += 1_000;
+    expect((await b.run(value, "echo hello")).data.state).toBe("done");
   });
 
   test("is stopped at its time, with what it had printed and what to do about it", async () => {

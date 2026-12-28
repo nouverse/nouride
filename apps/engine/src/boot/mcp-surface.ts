@@ -55,6 +55,8 @@ export interface McpSurfaceDeps extends Omit<AppWorkDeps, "placeFor" | "notTaken
   chatEvents: ChatEventsPort;
   /** The dashboard's accounts, for what an app's person may do. */
   users: Pick<UsersPort, "byId" | "comesIn"> | undefined;
+  /** The clock an app's calls in a minute are counted by: a test moves its own. */
+  now?: () => number;
 }
 
 export function mcpSurface(deps: McpSurfaceDeps): McpSurface {
@@ -93,6 +95,7 @@ export function mcpSurface(deps: McpSurfaceDeps): McpSurface {
     off: (agentId) => registry.get(agentId)?.config.enabled !== true || registry.status(agentId) === "error",
     takesFrom,
     messagesPerMinute: () => config.security.rateLimit.messagesPerMinute,
+    ...(deps.now ? { now: deps.now } : {}),
   });
   return createSurface({
     happenings: appNews({ events: deps.events, missions: deps.missions, onQuestion: apps.onQuestion, onMission: apps.onMission }),
