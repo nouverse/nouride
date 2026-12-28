@@ -146,6 +146,17 @@ The rest of the dashboard can stay closed to the internet. These are the address
 /oauth/revoke
 ```
 
+Let through exactly these, each one whole. A rule for everything that begins with `/mcp` also lets through
+`/mcp/../dashboard`, and that is your dashboard. For Cloudflare Tunnel, this in its `config.yml` does it:
+
+```yaml
+ingress:
+  - hostname: nouride.example.com
+    path: '^/(mcp|\.well-known/oauth-(protected-resource(/mcp)?|authorization-server)|oauth/(register|authorize|token|revoke))$'
+    service: http://localhost:@@PORT@@
+  - service: http_status:404
+```
+
 The page where you say yes opens at `public_url`, so that has to be an address your own browser reaches. It may be your
 address at home: then connect the app from home, and type the public address, with `/mcp` at its end, into the app
 yourself.

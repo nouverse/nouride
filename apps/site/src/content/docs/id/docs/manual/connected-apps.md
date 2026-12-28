@@ -154,6 +154,17 @@ Bagian dashboard yang lain boleh tetap tertutup dari internet. Ini semua alamat 
 /oauth/revoke
 ```
 
+Loloskan persis alamat-alamat ini, masing-masing utuh. Aturan untuk semua yang diawali `/mcp` juga meloloskan
+`/mcp/../dashboard`, dan itu dashboard kamu. Untuk Cloudflare Tunnel, ini isi `config.yml`-nya:
+
+```yaml
+ingress:
+  - hostname: nouride.example.com
+    path: '^/(mcp|\.well-known/oauth-(protected-resource(/mcp)?|authorization-server)|oauth/(register|authorize|token|revoke))$'
+    service: http://localhost:@@PORT@@
+  - service: http_status:404
+```
+
 Halaman tempat kamu mengizinkannya terbuka di `public_url`, jadi alamat itu harus bisa dijangkau browser kamu sendiri.
 Boleh juga alamat di rumah: hubungkan aplikasinya dari rumah, dan ketik sendiri alamat publiknya, dengan `/mcp` di
 ujungnya, di aplikasi itu.
