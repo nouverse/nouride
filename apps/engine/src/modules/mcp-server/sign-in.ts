@@ -41,6 +41,8 @@ export interface TurnedDown {
   why: string;
 }
 const no = (error: string, why: string): TurnedDown => ({ error, why });
+/** An app shows it to the person who began the sign-in, who need not be the admin that answered. */
+const SAID_NO = "the answer on Nouride's page was No";
 
 /** What an admin is shown of an app that asks. */
 export interface SignInAsked {
@@ -209,7 +211,7 @@ export class AppSignIn {
     const asked = { client: client.id, name: client.name, to: new URL(redirect).host };
     if (!yes) {
       this.deps.audit.record({ action: "mcp_sign_in_refused", actor: by, details: asked });
-      return { to: backTo(redirect, { error: "access_denied", state, iss: address }) };
+      return { to: backTo(redirect, { error: "access_denied", error_description: SAID_NO, state, iss: address }) };
     }
     const { person, agents, scopes, lastsDays } = yes.access;
     this.deps.audit.record({ action: "mcp_sign_in_allowed", actor: by, details: { ...asked, person, agents, scopes, lasts_days: lastsDays, ...(yes.connection ? { id: yes.connection } : {}) } });

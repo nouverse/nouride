@@ -104,7 +104,7 @@ describe("what an app asks", () => {
     const a = await start();
     const id = await a.asks();
     const refused = await a.admin(`sign-ins/${id}`, { allow: false });
-    expect(broughtBack(refused.to!)).toMatchObject({ error: "access_denied", state: "its-own" });
+    expect(broughtBack(refused.to!)).toMatchObject({ error: "access_denied", error_description: "the answer on Nouride's page was No", state: "its-own" });
     expect(await a.admin(`sign-ins/${id}`)).toMatchObject(OVER);
     expect(a.tokens.list()).toEqual([]);
     expect(a.rows("mcp_sign_in_refused")).toHaveLength(1);

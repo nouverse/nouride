@@ -340,7 +340,7 @@ describe("what an app asks", () => {
     expect(signIn.asked("0".repeat(32))).toBeNull();
 
     const [first, second] = [(await app.asks(client)).id!, (await app.asks(client)).id!];
-    expect(broughtBack(signIn.answer(first, null, "mira")!.to)).toEqual({ error: "access_denied", state: "its-own", iss: new URL(b!.url).origin });
+    expect(broughtBack(signIn.answer(first, null, "mira")!.to)).toEqual({ error: "access_denied", error_description: "the answer on Nouride's page was No", state: "its-own", iss: new URL(b!.url).origin });
     expect([signIn.asked(first), signIn.answer(first, yes(), "mira")]).toEqual([null, null]);
     ahead = 10 * MINUTE - 5_000;
     expect(signIn.asked(second)).not.toBeNull();
@@ -370,7 +370,7 @@ describe("what an app asks", () => {
     const { client_id: client } = await app.registers();
     const state = 'a&b=c#d "é" +%20';
     expect(broughtBack(signIn.answer((await app.asks(client, { state })).id!, yes(), "mira")!.to)).toMatchObject({ state });
-    expect(broughtBack(signIn.answer((await app.asks(client, { state: undefined })).id!, null, "mira")!.to)).toEqual({ error: "access_denied", iss: new URL(b!.url).origin });
+    expect(broughtBack(signIn.answer((await app.asks(client, { state: undefined })).id!, null, "mira")!.to)).toEqual({ error: "access_denied", error_description: "the answer on Nouride's page was No", iss: new URL(b!.url).origin });
   });
 
   test("piles up to sixty-four at once, and the oldest makes room; sixty in a quarter of an hour from one address", async () => {
