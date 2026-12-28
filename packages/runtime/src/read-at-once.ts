@@ -6,7 +6,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
 function opened<T>(path: string, read: (fd: number) => T): T {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
@@ -82,6 +82,21 @@ export function readPlainTextFile(path: string, maxBytes: number): string | null
 export function sha256File(path: string): string | null {
   try {
     return opened(path, (fd) => createHash("sha256").update(readFileSync(fd)).digest("hex"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * How long a file is, and what the system says of it, which is another after a write (but for two within a few
+ * milliseconds) and which only the system sets: it stands for the contents of one that is too long to read. Null for
+ * what is no file.
+ */
+export function fileStamp(path: string): { size: number; stamp: string } | null {
+  try {
+    const file = statSync(path, { bigint: true });
+    if (!file.isFile()) return null;
+    return { size: Number(file.size), stamp: [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(":") };
   } catch {
     return null;
   }

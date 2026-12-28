@@ -6,7 +6,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execGrantKey, looseSegments } from "@nouride/policy";
@@ -69,6 +69,28 @@ describe("the files a command runs", () => {
   test("what is no file is nothing to bind, and is not waited for: a pipe", () => {
     expect(spawnSync("mkfifo", [join(cwd, "pipe")]).status).toBe(0);
     for (const line of ["./pipe", "bash pipe", "./sub"]) expect(bound(["bash", "-lc", line])).toEqual({ key: expect.any(String), digest: {}, pinned: false });
+  });
+
+  test("a program too long to read is known by its stamp: the same as long as nobody writes to it", () => {
+    const [long, other] = [join(cwd, "long"), join(cwd, "other")];
+    for (const [path, mb] of [[long, 60], [other, 8]] as const) {
+      writeFileSync(path, "#!/bin/sh\n");
+      truncateSync(path, mb * 1024 * 1024);
+    }
+    const contents = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
+    const digest = (line: string) => bound(["bash", "-lc", line]).digest.fileSha256;
+    // Each is short enough by itself.
+    expect([digest("./long"), digest("./other")]).toEqual([contents(long), contents(other)]);
+    const both = digest("./long; ./other");
+    // One that was read is not read again, and takes nothing more.
+    expect(digest("./long; ./long; ./deploy.sh")).toBe(sha([contents(long), contents(long), sha("echo deploy\n")].join("\n")));
+    expect(both).not.toBe(sha([contents(long), contents(other)].join("\n")));
+    expect(digest("./long; ./other")).toBe(both);
+    appendFileSync(other, "rm -r build\n");
+    truncateSync(other, 8 * 1024 * 1024);
+    expect(digest("./long; ./other")).not.toBe(both);
+    truncateSync(long, 65 * 1024 * 1024);
+    expect(digest("./long")).not.toBe(contents(long));
   });
 
   test("the secrets a command is handed are in its key, and only when there are any", () => {

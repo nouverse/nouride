@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readBytesSync, readPlainTextFile, readTextFileSync, sha256File } from "../src/read-at-once.ts";
+import { fileStamp, readBytesSync, readPlainTextFile, readTextFileSync, sha256File } from "../src/read-at-once.ts";
+import { eventually } from "./wait.ts";
 
 describe("a file that is read while everything else waits", () => {
   let dir = "";
@@ -43,6 +44,23 @@ describe("a file that is read while everything else waits", () => {
     } finally {
       late.kill("SIGKILL");
     }
+  });
+
+  test("one too long for that is known by its stamp, which is another after a write, whatever time it is given", async () => {
+    const at = join(dir, "notes.md");
+    const old = new Date(1_700_000_000_000);
+    utimesSync(at, old, old);
+    const before = fileStamp(at)!;
+    expect([before.size, fileStamp(at), fileStamp(join(dir, "link.md"))]).toEqual([11, before, before]);
+    // As long as before, and as old by its own word. The system's clock for files moves on every few milliseconds.
+    await eventually(() => {
+      writeFileSync(at, "another li\n");
+      utimesSync(at, old, old);
+      return fileStamp(at)!.stamp !== before.stamp;
+    });
+    expect([fileStamp(at)!.size, statSync(at).mtimeMs]).toEqual([11, old.getTime()]);
+    expect(spawnSync("mkfifo", [join(dir, "pipe")]).status).toBe(0);
+    expect([dir, join(dir, "pipe"), join(dir, "missing.md")].map(fileStamp)).toEqual([null, null, null]);
   });
 
   // Their length is not known before they are read: the system says none.

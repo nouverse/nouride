@@ -11,8 +11,11 @@
  * key stored when the operator answers `allow-always`; two computations would drift into a grant that never matches.
  */
 
-import { join, resolveWithin, sha256File, sha256Text } from "@nouride/runtime";
+import { fileStamp, join, resolveWithin, sha256File, sha256Text } from "@nouride/runtime";
 import { commandSegments, execGrantKey, executedFileArgIndex, looseSegments } from "@nouride/policy";
+
+/** So much of the files one command runs is read, since everything else waits for it. */
+const MOST_READ = 64 * 1024 * 1024;
 
 /**
  * The grant key, the digest that went into it, and whether every file the command runs is in it.
@@ -26,7 +29,8 @@ import { commandSegments, execGrantKey, executedFileArgIndex, looseSegments } fr
  * relative paths unbound.
  *
  * The digest of one file is that file's sha256, as a grant has recorded since script grants began, so a
- * `bash deploy.sh` grant made before still matches; of several, the sha256 of their list.
+ * `bash deploy.sh` grant made before still matches; of several, the sha256 of their list. A program too long to read
+ * is known by its stamp in place of its contents, which is another after every write to it.
  */
 export function grantBinding(
   argv: readonly string[],
@@ -50,10 +54,23 @@ export function grantBinding(
     }
     return null;
   };
+  /** What each file holds, looked at once however often the command runs it. */
+  const known = new Map<string, string | null>();
+  let left = MOST_READ;
+  const digestOf = (path: string): string | null => {
+    let digest = known.get(path);
+    if (digest === undefined) {
+      const file = fileStamp(path);
+      const isRead = file !== null && file.size <= left;
+      if (isRead) left -= file.size;
+      known.set(path, (digest = isRead ? sha256File(path) : file && sha256Text(file.stamp)));
+    }
+    return digest;
+  };
   const shas: string[] = [];
   let pinned = true;
   const bind = (path: string | null) => {
-    const sha = path ? sha256File(path) : null;
+    const sha = path ? digestOf(path) : null;
     if (sha) shas.push(sha);
     else pinned = false;
   };
