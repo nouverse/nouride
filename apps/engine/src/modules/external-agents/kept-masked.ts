@@ -7,8 +7,9 @@
  * which the turn's record, the event stream and the conversation kept as they came. The chat was sent them masked
  * (`commons/egress.ts`), and what was kept was not.
  *
- * Whole values, and only those worth masking in a conversation, as what leaves the daemon is masked of them
- * (`egressValues`): a CLI's words are a conversation, where the start of a stored value is too often an ordinary word.
+ * Never by the first characters of a value alone, and only those worth masking in a conversation, as what leaves the
+ * daemon is masked of them (`egressValues`): a CLI's words are a conversation, where the start of a stored value is too
+ * often an ordinary word.
  */
 
 import { maskSecrets, SecretMasker } from "@nouride/secrets";

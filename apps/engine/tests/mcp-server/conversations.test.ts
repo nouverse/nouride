@@ -523,6 +523,17 @@ describe("what is kept of it", () => {
     expect(JSON.stringify([asked, read])).not.toContain(secret);
   });
 
+  test("written down another way too: in base64 with a name before it, and without its first letter", async () => {
+    const secret = "Zq8-the/key+that=is~saved-91";
+    const signIn = Buffer.from(`u:${secret}`).toString("base64");
+    const b = await start({ turns: [{ text: `Here: ${signIn} and ${secret.slice(1)}.` }], knownSecrets: { API_KEY: secret } });
+    const { value } = b.connect();
+    const asked = await b.call(value, "agent_ask", { agent: "nova", message: "Which key?" });
+    expect(asked.data.reply).toBe("Here: dTp[REDACTED:API_KEY] and [REDACTED:API_KEY].");
+    const read = await b.call(value, "conversation_read", { conversation: asked.data.conversation, events: true });
+    expect(JSON.stringify([asked, read])).not.toMatch(/q8-the|OFp0|ZXkr/);
+  });
+
   describe("wherever an answer's rows cut one in two", () => {
     const secret = "sk-live-4f8a11c09d77e2b6";
     /** An answer under way in a conversation of an app's, and what a program holds that reads it. */

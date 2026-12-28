@@ -79,7 +79,7 @@ dashboard, and you say yes there.
 | **Answer approvals** | Says yes or no in your place, one question at a time |
 | **Run commands** | Runs commands on Nouride's machine, as the agent it names and under that agent's approval level |
 | **Change settings** | Changes agents, connections, people, access, skills and settings |
-| **Use saved secrets** | Uses a saved secret by its name, and saves more. It never sees what is in one |
+| **Use saved secrets** | Uses a saved secret by its name, and saves more. What is in one is blanked out of what it reads |
 
 The last two can be given only to an app that acts for an admin. So can **Run commands** where your agents have no
 [user of their own](/en/docs/architecture/overview/#each-agent-its-own-user), as in Docker or on a Mac: a command there
@@ -99,7 +99,9 @@ agents know about you.
   [asks at every level](/en/docs/manual/approvals/#the-fixed-list) and what the app's own commands ask stays yours.
 - **What it writes is not taken as your word.** Nothing in it is a command such as `/approve`, and what an agent would
   remember because of it waits for your yes.
-- **A secret's value is never given to it.** Where one would stand in an answer, it is blanked out.
+- **What is in a secret is blanked out.** Where it stands in an answer, whole, encoded or a good part of it, the app
+  reads its name instead. That catches a slip, and it is no wall: a command that is handed a secret can be made to print
+  it backwards. Turn on **Run commands** and **Use saved secrets** together only for an app you would hand the secrets.
 - **It is on record.** Each call is a line in the [audit log](/en/docs/manual/approvals/#the-audit-log), with the app
   and the tool it used.
 

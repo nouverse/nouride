@@ -383,7 +383,12 @@ twit_auth_token = ["*"]                                            # semua perin
 
 Model gak pernah melihat nilainya, jadi gak ada yang mendarat di prompt, di hasil tool, atau di
 transkrip. Kalau sebuah perintah tetap mencetaknya, ia kembali sebagai `[REDACTED:TWIT_AUTH_TOKEN]`,
-begitu juga kalau yang dicetak cuma beberapa karakter pertamanya. Berlaku per agent. Secret yang
+begitu juga kalau yang dicetak cuma beberapa karakter pertamanya. Sejak 0.8.74 begitu juga bagian lain dari sebuah
+key yang cukup panjang, dan nilainya yang di-encode: di base64, seperti header `Authorization: Basic` yang
+ditampilkan `curl -v`, di hex, dan di URL. Itu menangkap keteledoran. Perintah yang sengaja ditulis untuk
+mencetaknya terbalik tetap bisa.
+
+Berlaku per agent. Secret yang
 disimpan dari chat sebuah agent (lewat `secret_save` milik agent, atau `/secret set` dari admin)
 ditambahkan ke pack agent itu sebagai `<nama> = ["*"]`, jadi langsung bisa dipakai; persempit barisnya
 ke perintah yang butuh. Nama yang sudah diikat di pack dibiarkan seperti adanya.

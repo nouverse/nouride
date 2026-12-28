@@ -220,9 +220,8 @@ included — without asking, as every secret was before 0.7.4. The old list form
 names the table.
 
 The value never enters the prompt, and if a command prints it anyway, tool results and background-job
-wake-ups show `[REDACTED:GITHUB_TOKEN]` instead — its base64 and URL-encoded forms too, and its first
-characters when a command prints only part of it. Output is masked with every secret the agent holds,
-whichever command printed it. File-shaped credentials go in the credentials directory, reached as
+wake-ups show `[REDACTED:GITHUB_TOKEN]` instead, also where it is encoded or printed in part. Output is
+masked with every secret the agent holds, whichever command printed it. File-shaped credentials go in the credentials directory, reached as
 `$NOURIDE_CREDENTIALS_DIR`.
 
 ### `nouride start`

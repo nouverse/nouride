@@ -567,8 +567,8 @@ perlu kamu tahu:
 - Policy halaman gak mengatur WebRTC milik browser. Diukur di Chromium, halaman masih bisa membuat peer connection ke
   server yang disebutnya. Jadi pagarnya kuat untuk kesalahan yang jujur dan kebanyakan halaman jahat, dan bukan bukti
   bahwa gak ada satu byte pun yang bisa keluar.
-- Secret yang tersimpan disembunyikan di tempat nilainya persis muncul di kata-kata halaman. Itu bukan batas: nilai yang
-  di-encode atau dipecah lolos. Jangan taruh secret di artifact.
+- Secret yang tersimpan disembunyikan di kata-kata halaman, sejak 0.8.74 juga yang di-encode (base64, hex, URL-escaped).
+  Itu bukan batas: nilai yang dipecah kecil-kecil atau ditulis terbalik lolos. Jangan taruh secret di artifact.
 
 Kalau folder artifact punya `sources.json`, bar menampilkan **Sources**, dengan jumlah file data. Ia membuka panel di
 samping halaman (di bawahnya di ponsel) dengan dua tab. **Files** mendaftar tiap file data dengan jumlah baris, kolom,
@@ -640,10 +640,10 @@ Pemeriksaan secret tersimpan itu menangkap keteledoran, bukan orang yang sengaja
 dengan cara lain (dipecah dua, dikompres, encoding lain) gak ketemu. Baca dulu apa yang ikut sebelum kamu share.
 
 Secret yang disimpan setelah link-nya dibuat dicari di salinan setiap link yang masih aktif saat secret itu disimpan,
-dan sekali lagi tiap daemon mulai. Di file teks salinan itu nilainya diganti `[REDACTED:secret]`, tanda yang dashboard
-tampilkan ke kamu tapi tanpa nama secret-nya, dan link-nya tetap bisa dibuka. Link yang salinannya memuat nilai itu di
-tempat yang gak bisa diganti (base64, hex, atau file yang bukan teks) di-revoke, karena link seperti itu sekarang gak
-akan bisa dibuat; audit log menyebut artifact-nya. File artifact-nya sendiri gak diubah.
+dan sekali lagi tiap daemon mulai. Di file teks salinan itu nilainya diganti `[REDACTED:secret]`, sejak 0.8.74 juga yang
+di-encode. Itu tanda yang dashboard tampilkan ke kamu, tapi tanpa nama secret-nya, dan link-nya tetap bisa dibuka. Link
+yang salinannya memuat nilai itu di tempat yang gak bisa diganti, yaitu file yang bukan teks, di-revoke, karena link
+seperti itu sekarang gak akan bisa dibuat; audit log menyebut artifact-nya. File artifact-nya sendiri gak diubah.
 
 Kalau banyak tamu membuka halaman di saat yang sama, sebuah file atau password bisa dijawab "try again in a moment":
 server cuma menahan sejumlah tertentu untuk tamu sekaligus.

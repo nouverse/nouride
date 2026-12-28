@@ -20,6 +20,8 @@ const known = { nougate: KEY };
 describe("what is worth masking in a conversation", () => {
   test("a credential is; a value too short, or a plain word somebody stored, is not", () => {
     expect(egressValues({ nougate: KEY, pin: "1234567", wifi: "postgres", phrase: "correct-horse-battery" })).toEqual({ nougate: KEY, phrase: "correct-horse-battery" });
+    // Letters alone, but as many as no word has: what a mail account gives an app to sign in with.
+    expect(egressValues({ mail: "qhzkwpyvmtrbxjdf", place: "Internationally" })).toEqual({ mail: "qhzkwpyvmtrbxjdf" });
   });
 });
 
@@ -45,6 +47,9 @@ describe("a model's request", () => {
   test("keeps the start of a value: a conversation is not a command's output", () => {
     const masked = maskRequest({ model: "m", messages: [{ role: "user", content: `keys look like ${KEY.slice(0, 12)}…` }] }, egressValues(known));
     expect(masked.messages[0]!.content).toBe(`keys look like ${KEY.slice(0, 12)}…`);
+    // What is the key's alone is not kept: eight characters after what every key of its maker begins with.
+    const more = maskRequest({ model: "m", messages: [{ role: "user", content: `it ends in ${KEY.slice(-12)}` }] }, egressValues(known));
+    expect(more.messages[0]!.content).toBe("it ends in [REDACTED:nougate]");
   });
 
   test("goes out masked from a provider the registry hands over — the first request as much as the next", async () => {

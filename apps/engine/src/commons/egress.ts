@@ -8,9 +8,10 @@
  * pasted into a chat before 0.7.17 and still in its history, one written into a memory file or a skill, one a path
  * nobody thought of handed back.
  *
- * Whole values only. `exec`'s masker takes the start of a value as well, because a command printing `${KEY:0:10}` is a
- * leak; here the text is a conversation, where the start of a stored value is too often an ordinary word. And not a
- * value too short or too plain to be told from one: a stored `postgres` would take the word out of every request.
+ * Whole, or a piece of one a program made up. `exec`'s masker takes the start of any value, because a command printing
+ * `${KEY:0:10}` is a leak; here the text is a conversation, where the start of a stored value is too often an ordinary
+ * word. And not a value too short or too plain to be told from one: a stored `postgres` would take the word out of every
+ * request.
  */
 
 import { maskSecrets, SecretMasker } from "@nouride/secrets";
@@ -18,9 +19,9 @@ import type { ChatParams, EmbedParams, Gateway, LLMProvider, MessageContent } fr
 
 export type Values = Record<string, string>;
 
-/** The values worth masking in a conversation: eight characters or more, and not a plain word. */
+/** The values worth masking in a conversation: eight characters or more, and not a plain word. A mail account's password for an app is sixteen letters. */
 export function egressValues(known: Values): Values {
-  return Object.fromEntries(Object.entries(known).filter(([, value]) => value.length >= 8 && !/^[A-Za-z]+$/.test(value)));
+  return Object.fromEntries(Object.entries(known).filter(([, value]) => value.length >= 8 && !/^[A-Za-z]{8,15}$/.test(value)));
 }
 
 const mask = (text: string, values: Values) => maskSecrets(text, values, { whole: true });

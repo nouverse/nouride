@@ -85,6 +85,8 @@ describe("what an app may do, as switches", () => {
     expect(allowed(["agents", "approvals"], APART).map(({ hint }) => hint)).toEqual(["Give them work and read their answers. What needs your yes, it can answer for you.", "It says yes in your place."]);
     expect(said("Run commands", ["exec"])).toBe("On this machine, as the agent it asks.");
     expect(said("Run commands", ["exec"], AS_ONE)).toBe("On this machine, as the agent it asks. With that it can do all that an admin can.");
+    expect(said("Use saved secrets", ["agents", "secrets"])).toBe("By name. What is in them is blanked out of what it reads.");
+    expect(said("Use saved secrets", ["exec", "secrets"])).toBe("By name. What is in them is blanked out of what it reads, but a command it runs can still give one away.");
   });
 
   test("what to tell the app is a line for each switch that is on, and none for one that is off", () => {

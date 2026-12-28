@@ -66,7 +66,11 @@ export const MORE_ACCESS: readonly Access[] = [
   { label: "Answer approvals", hint: "It says yes in your place.", scopes: ["approvals"] },
   { label: "Run commands", hint: (_scopes, here) => `On this machine, as the agent it asks.${here.adminScopes.includes("exec") ? " With that it can do all that an admin can." : ""}`, scopes: ["exec"] },
   { label: "Change settings", hint: "Agents, connections, people and access.", scopes: ["admin"] },
-  { label: "Use saved secrets", hint: "By name. It never sees what is in them.", scopes: ["secrets"] },
+  {
+    label: "Use saved secrets",
+    hint: (scopes) => `By name. What is in them is blanked out of what it reads${scopes.includes("exec") ? ", but a command it runs can still give one away" : ""}.`,
+    scopes: ["secrets"],
+  },
 ];
 
 const EVERY = [...ACCESS, ...MORE_ACCESS];

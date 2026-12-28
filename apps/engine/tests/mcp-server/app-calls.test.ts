@@ -475,6 +475,21 @@ describe("what is saved, in a command", () => {
     expect(printed.text).not.toContain(KEY);
   });
 
+  test("nor written down as a command may write it: in part, in another's words, in base64, in hex, as a link has it", async () => {
+    const made = "Zq8-the/key+that=is~saved-91";
+    const b = await start({ saves: { handed: { DEPLOY_KEY: made } }, knownSecrets: { DEPLOY_KEY: made } });
+    const { value } = b.connect({ scopes: ["exec", "secrets"] });
+    const ways: Record<string, string> = {
+      'echo "${DEPLOY_KEY:1}"': "[REDACTED:DEPLOY_KEY]",
+      'echo "${DEPLOY_KEY:0:14}"; echo "${DEPLOY_KEY:14}"': "[REDACTED:DEPLOY_KEY]\n[REDACTED:DEPLOY_KEY]",
+      // As a sign-in by name and password goes over the wire, and as `curl -v` prints it.
+      'printf "u:%s" "$DEPLOY_KEY" | base64 -w0': "dTp[REDACTED:DEPLOY_KEY]",
+      'printf %s "$DEPLOY_KEY" | od -An -tx1 | tr -d " \\n"': "[REDACTED:DEPLOY_KEY]",
+      [`${process.execPath} -e 'console.log(encodeURIComponent(process.env.DEPLOY_KEY).toLowerCase().replace("zq8", "Zq8"))'`]: "[REDACTED:DEPLOY_KEY]",
+    };
+    for (const [command, output] of Object.entries(ways)) expect((await b.run(value, command)).data.output, command).toBe(output);
+  });
+
   test("is not there for one that may not, nor from the moment its person is no admin", async () => {
     const b = await start({ saves: { handed: { DEPLOY_KEY: KEY } } });
     eachItsOwnUser();

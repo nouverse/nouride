@@ -222,10 +222,8 @@ const UNNAMED = "secret";
  */
 function wordsHidden(bytes: Uint8Array, known: Record<string, string>): Buffer | null {
   try {
-    let words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    // The longest first: a value that holds another whole is hidden whole, not around the other's mark.
-    for (const value of Object.values(known).sort((a, b) => b.length - a.length)) words = maskSecrets(words, { [UNNAMED]: value }, { whole: true });
-    return Buffer.from(words);
+    const words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return Buffer.from(maskSecrets(words, known, { whole: true, as: UNNAMED }));
   } catch {
     return null;
   }

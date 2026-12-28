@@ -128,7 +128,10 @@ The other half of the same idea is `exec_secrets`: secret names whose values arr
 process as environment variables at the moment the command runs, and never in the prompt. If a
 command prints one anyway, every tool result is masked before the model sees it: the value, its
 base64 and URL-encoded forms, and its first eight characters, so a print that stops short is caught
-too. It reads `[REDACTED:NAME]`.
+too. It reads `[REDACTED:NAME]`. From 0.8.74 the value is found in hex and in JSON as well, in base64 wherever
+it stands in what was encoded, and by any eight characters of a key that a program made up. Eight characters of a
+name, a host or a passphrase are ordinary words, so those go whole, or by the most of one that is saved under a
+name such as `db_password`. A command written to print a value backwards gets past all of it.
 [Approvals & permissions →](/en/docs/manual/approvals/#secrets-an-agent-may-spend-but-never-read)
 
 ## Credential files in a project

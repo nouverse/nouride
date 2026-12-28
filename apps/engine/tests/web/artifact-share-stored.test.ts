@@ -67,10 +67,28 @@ describe("a secret stored after a link was made", () => {
     expect(JSON.stringify(audited)).not.toContain(id);
   });
 
-  test("where the value cannot be hidden, encoded or in a file that is no text, the link is revoked; a link that never held it is left alone", async () => {
+  test("a value written down another way is hidden there too, and the link stays", async () => {
+    const ways: Record<string, [string, string, string]> = {
+      hex: ["data/orders.csv", `item\n${Buffer.from(CODE).toString("hex")}`, "item\n[REDACTED:secret]"],
+      "base64 after one byte": ["lib/app.js", `atob("${Buffer.from(`:${CODE}`).toString("base64")}")`, 'atob("Om[REDACTED:secret]'],
+    };
+    for (const [way, [file, written, hidden]] of Object.entries(ways)) {
+      const secrets = await SecretStore.open(mkdtempSync(join(root, "store-")), {});
+      const it = setup({ secrets });
+      const was = readFileSync(join(folder, file), "utf8");
+      writeFileSync(join(folder, file), written);
+      const id = await it.made();
+      expect(readFileSync(join(it.shares.copyDir(id), file), "utf8"), way).toBe(written);
+      await secrets.set("TILL_CODE", CODE);
+      expect(readFileSync(join(it.shares.copyDir(id), file), "utf8"), way).toStartWith(hidden);
+      expect(it.shares.live(id)?.id, way).toBe(id);
+      it.shares.revoke(id, "the test");
+      writeFileSync(join(folder, file), was);
+    }
+  });
+
+  test("where the value cannot be hidden, in a file that is no text, the link is revoked; a link that never held it is left alone", async () => {
     const ways: Record<string, [string, string | Buffer]> = {
-      hex: ["data/orders.csv", Buffer.from(CODE).toString("hex")],
-      "base64 after one byte": ["lib/app.js", `atob("${Buffer.from(`:${CODE}`).toString("base64")}")`],
       "inside bytes that are no text": ["data/orders.csv", Buffer.concat([Buffer.from([0, 255, 137, 80]), Buffer.from(CODE), Buffer.from([0, 1])])],
       "in a picture": ["lib/logo.png", Buffer.concat([Buffer.from([137, 80, 78, 71]), Buffer.from(CODE)])],
     };

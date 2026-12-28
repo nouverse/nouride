@@ -133,7 +133,11 @@ Sisi lain dari gagasan yang sama adalah `exec_secrets`: nama secret yang nilainy
 sebagai variabel lingkungan saat perintah dijalankan, dan gak pernah di prompt. Kalau sebuah perintah
 tetap mencetaknya, setiap hasil tool disamarkan sebelum dilihat model: nilainya, bentuk base64 dan
 URL-encoded-nya, dan delapan karakter pertamanya, jadi cetakan yang berhenti di tengah juga ketahuan.
-Hasilnya terbaca `[REDACTED:NAME]`.
+Hasilnya terbaca `[REDACTED:NAME]`. Sejak 0.8.74 nilainya juga ditemukan di hex dan di JSON, di base64 di mana pun
+letaknya dalam yang di-encode, dan dari delapan karakter mana pun dari key buatan program. Delapan karakter dari
+sebuah nama, host, atau passphrase adalah kata biasa, jadi yang seperti itu disamarkan utuh, atau dari sebagian besarnya
+kalau disimpan dengan nama seperti `db_password`. Perintah yang sengaja ditulis untuk mencetak nilainya terbalik lolos
+dari semua itu.
 [Approval & izin →](/id/docs/manual/approvals/#secret-yang-boleh-dipakai-agent-tapi-gak-pernah-dibacanya)
 
 ## File kredensial di dalam proyek

@@ -365,7 +365,11 @@ twit_auth_token = ["*"]                                            # every comma
 
 The model never sees the value, so nothing lands in the prompt, the tool result or the transcript. If
 a command prints it anyway, it comes back as `[REDACTED:TWIT_AUTH_TOKEN]`, and so does a print of only
-its first few characters. It is per agent. A secret kept from an agent's chat (the agent's
+its first few characters. From 0.8.74 so does any longer part of a key, and the value encoded: in base64, as the
+`Authorization: Basic` header that `curl -v` shows, in hex, and in a URL. That catches a slip. A command
+written to print it backwards still does.
+
+It is per agent. A secret kept from an agent's chat (the agent's
 `secret_save`, or an admin's `/secret set`) is added to that agent's pack as `<name> = ["*"]`, so it
 works at once; narrow the line to the commands that need it. A name the pack already binds is left as
 it is.

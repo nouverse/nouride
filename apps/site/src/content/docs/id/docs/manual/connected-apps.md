@@ -83,7 +83,7 @@ kamu:
 | **Answer approvals** | Menjawab ya atau tidak atas nama kamu, satu pertanyaan sekali jalan |
 | **Run commands** | Menjalankan perintah di mesin Nouride, sebagai agent yang disebutnya dan di tingkat approval agent itu |
 | **Change settings** | Mengubah agent, koneksi, orang, akses, skill, dan pengaturan |
-| **Use saved secrets** | Memakai secret yang tersimpan lewat namanya, dan menyimpan yang baru. Ia gak pernah melihat isinya |
+| **Use saved secrets** | Memakai secret yang tersimpan lewat namanya, dan menyimpan yang baru. Isinya dikosongkan dari yang dibaca aplikasi |
 
 Dua yang terakhir cuma bisa diberikan ke aplikasi yang mewakili admin. **Run commands** juga begitu di tempat agent kamu
 [gak punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), seperti di Docker atau di Mac:
@@ -105,7 +105,10 @@ berarti apa pun yang diketahui agent tentang kamu.
   perintah aplikasi itu sendiri tetap kamu yang jawab.
 - **Tulisannya gak dianggap kata-katamu.** Isinya gak pernah jadi perintah seperti `/approve`, dan apa yang mau diingat
   agent gara-gara tulisan itu menunggu izin kamu.
-- **Isi secret gak pernah diberikan.** Kalau ada di sebuah jawaban, bagian itu dikosongkan.
+- **Isi secret dikosongkan.** Kalau ada di sebuah jawaban, utuh, di-encode, atau sebagian besarnya, aplikasinya cuma
+  membaca nama secret-nya. Itu menangkap keteledoran dan bukan tembok: perintah yang diberi sebuah secret bisa dibuat
+  mencetaknya terbalik. Nyalakan **Run commands** dan **Use saved secrets** bersamaan cuma untuk aplikasi yang memang
+  mau kamu beri secret-nya.
 - **Semuanya tercatat.** Tiap panggilan jadi satu baris di [audit log](/id/docs/manual/approvals/#audit-log), dengan
   nama aplikasinya dan tool yang dipakainya.
 

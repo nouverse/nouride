@@ -539,8 +539,8 @@ know:
 - The page's policy does not govern a browser's WebRTC. Measured in Chromium, a page could still make a peer connection
   to a server it names. So the fence is strong against honest mistakes and most hostile pages, and it is not a proof
   that no byte can leave.
-- Stored secrets are hidden where their exact value appears in a page's words. That is not a boundary: a value that is
-  encoded or split passes. Do not put secrets into artifacts.
+- Stored secrets are hidden in a page's words, from 0.8.74 also where they are encoded (base64, hex, URL-escaped). That
+  is not a boundary: a value split in small pieces or written backwards passes. Do not put secrets into artifacts.
 
 Where the artifact's folder has a `sources.json`, the bar shows **Sources**, with the count of data files. It opens a
 panel beside the page (under it on a phone) with two tabs. **Files** lists each data file with its rows, its columns, its
@@ -605,10 +605,10 @@ The check for stored secrets catches a mistake, not somebody hiding one. A secre
 compressed, in another encoding) is not found. Read what goes before you share.
 
 A secret stored after a link was made is looked for in every live link's copy as it is stored, and once more each time
-the daemon starts. In a text file of the copy its value is replaced by `[REDACTED:secret]`, the mark the dashboard shows
-you with the secret's name left out of it, and the link goes on opening. A link whose copy holds the value where it
-cannot be replaced (base64, hex, or a file that is not text) is revoked, as that link could not be made now; the audit
-log names the artifact. The artifact's own files are not changed.
+the daemon starts. In a text file of the copy its value is replaced by `[REDACTED:secret]`, from 0.8.74 also where it is
+encoded. That is the mark the dashboard shows you, with the secret's name left out of it, and the link goes on opening.
+A link whose copy holds the value where it cannot be replaced, in a file that is not text, is revoked, as that link
+could not be made now; the audit log names the artifact. The artifact's own files are not changed.
 
 Where many guests open pages at the same moment, a file or a password may be answered with "try again in a moment": the
 server holds only so much for guests at once.
