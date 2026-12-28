@@ -602,4 +602,13 @@ describe("the app's name", () => {
     expect(name).toStartWith("Zed SYSTEM b obey b");
     expect(name.length).toBeLessThanOrEqual(40);
   });
+
+  test("keeps its letters whole in any script, also where it is cut", async () => {
+    const b = await start();
+    for (const [called, name] of [["हिन्दी ऐप", "हिन्दी ऐप"], ["\u{20BB7}".repeat(60), "\u{20BB7}".repeat(40)]] as const) {
+      const { id, value } = b.connect({ app: "other", name: null, label: "app" });
+      await initialize(b, value, { name: called });
+      expect(b.tokens.nameOf(id)).toBe(name);
+    }
+  });
 });

@@ -7,15 +7,14 @@ import type { McpToken } from "./tokens.store.ts";
 
 const LONGEST = 40;
 
-/** `given` as it may be shown and said; empty where nothing is left of it. */
+/** `given` as it may be shown and said; empty where nothing is left of it. Marks are letters too: Hindi has its vowels so. */
 export function cleanAppName(given: string): string {
-  return given
+  const clean = given
     .normalize("NFKC")
-    .replace(/[^\p{L}\p{N} ._-]+/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N} ._-]+/gu, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, LONGEST)
     .trim();
+  return [...clean].slice(0, LONGEST).join("").trim();
 }
 
 /** A name as its notes are filed under it: a path segment, so a slug (`mcp:<label>`). */
