@@ -22,6 +22,17 @@ test("each says why it waits, and one an app wrote says that", async () => {
   });
 });
 
+test("on a phone its words have the row's whole width, with the two answers under them", async () => {
+  answer({ "/memory/proposals": { status: 200, body: { proposals: [proposal("p1", "app", "The door code is 0000.")] } } });
+  await renderPage("/memories?tab=proposals", async (host) => {
+    await eventually(() => host.textContent!.includes("The door code is 0000."), 3_000, "what waits");
+    const row = [...host.querySelectorAll("li")].find((one) => one.querySelector(".badge"))!;
+    // A column on a phone, side by side from there up.
+    expect([...row.classList]).toEqual(expect.arrayContaining(["flex-col", "sm:flex-row"]));
+    expect([...row.lastElementChild!.querySelectorAll("button")].map((button) => button.textContent!.trim())).toEqual(["Apply", "Dismiss"]);
+  });
+});
+
 test("with nothing waiting, it says what would", async () => {
   answer({ "/memory/proposals": { status: 200, body: { proposals: [] } } });
   await renderPage("/memories?tab=proposals", async (host) => {

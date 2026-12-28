@@ -73,7 +73,7 @@ export function ProposalsTab({ editable }: { editable: boolean }) {
         <ListCard title={`${list.length} waiting`}>
           <ul className="divide-y divide-base-content/[0.06]">
             {list.map((proposal) => (
-              <li key={proposal.id} className="flex items-start justify-between gap-3 py-3">
+              <li key={proposal.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                 <div className="min-w-0 space-y-1">
                   <Change proposal={proposal} />
                   <p className="text-base-content/65 flex flex-wrap gap-x-2 text-xs">
