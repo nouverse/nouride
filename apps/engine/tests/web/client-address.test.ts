@@ -43,6 +43,22 @@ describe("clientAddress", () => {
   test("no peer is no address", () => {
     expect(clientAddress(null, "203.0.113.5", proxy)).toBeNull();
   });
+
+  test("an IPv6 address is counted with its whole network: whoever has one there has all the others", () => {
+    const counted = (address: string) => clientAddress(address, null, proxy);
+    const theirs = counted("2001:db8:1:2::1");
+    for (const another of ["2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:DB8:0001:2:a:b:c:d", "2001:db8:1:2:0:0:0:9%eth0"]) expect([another, counted(another)]).toEqual([another, theirs]);
+    for (const other of ["2001:db8:1:3::1", "2001:db8:2:2::1", "2001:db8:1::2:1", "::1", "2001:db8::1:2:0:0:1"]) expect([other, counted(other)]).not.toEqual([other, theirs]);
+    // Through a proxy too, whose own address is still the one it is named by.
+    expect(clientAddress("fd00::1", "2001:db8:1:2::77", trustedSet(["fd00::1"]))).toBe(theirs);
+    expect(clientAddress("fd00::2", "2001:db8:1:2::77", trustedSet(["fd00::1"]))).not.toBe(theirs);
+  });
+
+  test("an IPv4 address is counted alone, also where a socket for both kinds writes it as an IPv6 one", () => {
+    const forms = ["203.0.113.5", "::ffff:203.0.113.5", "::ffff:cb00:7105"].map((address) => clientAddress(address, null, proxy));
+    expect(forms).toEqual(["203.0.113.5", "203.0.113.5", "203.0.113.5"]);
+    expect(clientAddress("::ffff:203.0.113.6", null, proxy)).toBe("203.0.113.6");
+  });
 });
 
 describe("the server", () => {
@@ -56,6 +72,7 @@ describe("the server", () => {
     const config = parseConfig({ dashboard: { trusted_proxies: trusted } });
     config.dashboard.host = "127.0.0.1";
     config.dashboard.port = 0;
+    await web?.server.stop(true);
     web = bindWebServer(config, Date.now(), { phase: "ready" });
     web.serve(
       { config, db: { walSizeBytes: () => 0 }, gateways: new Map(), startedAt: Date.now(), configSource: null, status: "ready", agentCount: 0, providerErrors: new Map(), backgroundTimers: [] } as never,
@@ -72,6 +89,11 @@ describe("the server", () => {
 
   test("a request through a trusted proxy is the address the proxy names; the socket stays the peer", async () => {
     expect(await seen(["127.0.0.1"], "203.0.113.5")).toEqual({ client: "203.0.113.5", peer: "127.0.0.1" });
+  });
+
+  test("what is counted of an IPv6 address is its network", async () => {
+    expect(await seen(["127.0.0.1"], "2001:db8:1:2::5")).toEqual(await seen(["127.0.0.1"], "2001:db8:1:2::6"));
+    expect((await seen(["127.0.0.1"], "2001:db8:1:2::5")).client).not.toBe((await seen(["127.0.0.1"], "2001:db8:1:3::5")).client);
   });
 
   test("with no proxy trusted the header is not read", async () => {

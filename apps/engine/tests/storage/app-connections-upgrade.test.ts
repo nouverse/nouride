@@ -126,7 +126,7 @@ describe("upgrading a database from before an app could sign in by itself", () =
       expect(tokens.list().map((one) => [one.id, one.signsIn, one.renewing])).toEqual([["aaaaaaaaaaaa", false, false], ["bbbbbbbbbbbb", false, true]]);
       expect([tokens.use("nmcp_kept", made + 2)?.id, tokens.use("nmcp_before", made + 2)?.id, tokens.use("nmcp_after", made + 2)?.id, tokens.use("nmcp_before", made + 3)]).toEqual(["aaaaaaaaaaaa", "bbbbbbbbbbbb", "bbbbbbbbbbbb", null]);
 
-      const client = signIns.register({ name: "ChatGPT", redirects: ["https://app.example.com/back"] }, made);
+      const client = signIns.register({ name: "ChatGPT", redirects: ["https://app.example.com/back"] }, made, []);
       // None of those from before is taken for one it signed in to.
       expect(signIns.connectionOf(client.id, "mira")).toBeNull();
       const { id } = tokens.awaiting({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "chatgpt", now: made + 5, lastsDays: null });

@@ -10,11 +10,22 @@
  *
  * Behind a proxy that is not trusted, every request comes from the proxy's address: everybody shares one allowance,
  * and a stranger's wrong guesses make the owner wait.
+ *
+ * Of an IPv6 address the network is counted, its first half (/64): whoever has one address there has all the others to
+ * come from, so one by one no limit would ever be met.
  */
 
 import { isIP } from "@nouride/runtime";
+import { canonicalAddress } from "@/modules/tools/url-safety.ts";
 
 export function clientAddress(peer: string | null, forwardedFor: string | null | undefined, trusted: ReadonlySet<string>): string | null {
+  const asker = askedBy(peer, forwardedFor, trusted);
+  if (asker === null) return null;
+  const address = canonicalAddress(asker);
+  return isIP(address) === 6 ? `${address.split(":").slice(0, 4).join(":")}::/64` : address;
+}
+
+function askedBy(peer: string | null, forwardedFor: string | null | undefined, trusted: ReadonlySet<string>): string | null {
   if (peer === null || trusted.size === 0 || !trusted.has(plain(peer)) || !forwardedFor) return peer;
   const hops = forwardedFor.split(",").map((hop) => plain(hop.trim()));
   for (let at = hops.length - 1; at >= 0; at -= 1) {

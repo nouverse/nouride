@@ -221,7 +221,7 @@ describe("an app that says who it is", () => {
   test("is forgotten after a week if nobody let it in, and of more than two hundred of those the oldest goes first", async () => {
     const { bench } = await start();
     const store = new AppSignInStore(bench.db);
-    const register = (name: string, now: number) => store.register({ name, redirects: [BACK] }, now).id;
+    const register = (name: string, now: number) => store.register({ name, redirects: [BACK] }, now, []).id;
     const known = (ids: string[]) => ids.map((id) => store.client(id)?.name ?? null);
     const [letInOnce, old] = [register("let in", 1_000), register("old", 1_001)];
     store.signIn(b!.tokens.awaiting({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "app", now: 1_000, lastsDays: null }).id, letInOnce, 1_002);
@@ -234,6 +234,31 @@ describe("an app that says who it is", () => {
     expect(known([letInOnce, young])).toEqual(["let in", "young"]);
     register("the last", 1_002 + 7 * DAY);
     expect(known([letInOnce, young])).toEqual(["let in", null]);
+  });
+
+  test("is not forgotten while its person is asked about it, however many others come, nor before it had its keys", async () => {
+    const { signIn } = await start();
+    const others = (count: number) => {
+      for (let n = 0; n < count; n++) expect(signIn.register({ redirect_uris: [BACK] })).toHaveProperty("id");
+    };
+    const app = appAt(b!);
+    const [asking, silent] = [(await app.registers()).client_id, (await app.registers()).client_id];
+    // A week old, and its person comes only now.
+    ahead = 7 * DAY;
+    const verifier = newVerifier();
+    const { id } = await app.asks(asking, { code_challenge: challengeOf(verifier) });
+    others(201);
+    expect((await app.asks(silent)).status).toBe(400);
+    const { code } = broughtBack(signIn.answer(id!, yes(), "mira")!.to);
+    others(201);
+    const grant = { grant_type: "authorization_code", client_id: asking, code: code!, code_verifier: verifier, redirect_uri: BACK };
+    expect(await app.comes(grant)).toMatchObject({ status: 200 });
+    // One nobody answered is an app like the others again once its time is over.
+    const { client_id: left } = await app.registers();
+    await app.asks(left);
+    ahead = 7 * DAY + 11 * MINUTE;
+    others(200);
+    expect((await app.asks(left)).status).toBe(400);
   });
 
   test("is turned away past twenty an hour from one address, and nobody else is for it", async () => {
@@ -373,16 +398,51 @@ describe("what an app asks", () => {
     expect(broughtBack(signIn.answer((await app.asks(client, { state: undefined })).id!, null, "mira")!.to)).toEqual({ error: "access_denied", error_description: "the answer on Nouride's page was No", iss: new URL(b!.url).origin });
   });
 
-  test("piles up to sixty-four at once, and the oldest makes room; sixty in a quarter of an hour from one address", async () => {
-    const { signIn } = await start();
-    const one = appAt(b!, { "x-test-from": "203.0.113.7" });
+  test("is sixty times in a quarter of an hour from one address, and nobody else is turned away for it", async () => {
+    await start();
+    const [one, other] = [appAt(b!, { "x-test-from": "203.0.113.7" }), appAt(b!, { "x-test-from": "203.0.113.8" })];
     const { client_id: client } = await one.registers();
-    const query = new URLSearchParams({ response_type: "code", client_id: client, redirect_uri: BACK, code_challenge: challengeOf(newVerifier()), code_challenge_method: "S256" });
-    const ids = Array.from({ length: 65 }, () => (signIn.ask(query, new URL(b!.url).origin) as { id: string }).id);
-    expect(ids.map((id) => signIn.asked(id) !== null)).toEqual([false, ...Array.from({ length: 64 }, () => true)]);
-
     for (let n = 0; n < 60; n++) expect((await one.asks(client)).status).toBe(303);
     expect(await one.asks(client)).toMatchObject({ status: 429, location: null, page: expect.stringContaining("There were too many tries from this address.") });
-    expect((await appAt(b!, { "x-test-from": "203.0.113.8" }).asks(client)).status).toBe(303);
+    expect((await other.asks(client)).status).toBe(303);
+  });
+
+  test("waits for its yes, whatever nine others send who ask as often as they may", async () => {
+    const { signIn } = await start();
+    const app = appAt(b!);
+    const { client_id: client } = await app.registers();
+    const { id } = await app.asks(client);
+    const flood = Array.from({ length: 9 }, async (_, n) => {
+      const one = appAt(b!, { "x-test-from": `203.0.113.${n}` });
+      return await Promise.all(Array.from({ length: 60 }, async () => (await one.asks(client)).id));
+    });
+    const ids = (await Promise.all(flood)).flat();
+    expect(ids.filter((one) => one === null)).toEqual([]);
+    expect(ids.filter((one) => signIn.asked(one!) !== null)).toHaveLength(499);
+    expect(signIn.asked(id!)).not.toBeNull();
+  });
+
+  test("piles up to five hundred at once, and past that whoever has the most there makes room", async () => {
+    const { signIn } = await start();
+    const { client_id: client } = await appAt(b!).registers();
+    const query = new URLSearchParams({ response_type: "code", client_id: client, redirect_uri: BACK, code_challenge: challengeOf(newVerifier()), code_challenge_method: "S256" });
+    const ask = (from: string) => (signIn.ask(query, new URL(b!.url).origin, from) as { id: string }).id;
+    const wait = (ids: string[]) => ids.map((id) => signIn.asked(id) !== null);
+
+    const first = ask("a person's");
+    const flood = Array.from({ length: 499 }, () => ask("one address"));
+    expect(wait([first, ...flood])).not.toContain(false);
+    const last = ask("somebody else's");
+    expect(wait([first, last, ...flood])).toEqual([true, true, false, ...Array.from({ length: 498 }, () => true)]);
+
+    // What is over takes nobody's place: of a crowd that all asked once, and two who came twice since, the crowd's goes.
+    ahead = 11 * MINUTE;
+    const crowd = Array.from({ length: 498 }, (_, n) => ask(`one of many ${n}`));
+    ahead += 9 * MINUTE;
+    const twice = [ask("a person's"), ask("a person's")];
+    expect(wait([...crowd, ...twice])).not.toContain(false);
+    ahead += 2 * MINUTE;
+    ask("somebody else's");
+    expect(wait(twice)).toEqual([true, true]);
   });
 });

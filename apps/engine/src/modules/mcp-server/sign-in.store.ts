@@ -44,13 +44,16 @@ const familyOf = (value: string): string | null =>
 export class AppSignInStore {
   constructor(private readonly db: SqliteDb) {}
 
-  /** An app that says who it is. The oldest that nobody let in make room for it. */
-  register({ name, redirects }: Omit<AppClient, "id">, now: number): AppClient {
+  /** An app that says who it is. The oldest that nobody let in make room for it, but for those that sign in now. */
+  register({ name, redirects }: Omit<AppClient, "id">, now: number, signingIn: readonly string[]): AppClient {
     const id = randomHex(16);
-    this.db.prepare("DELETE FROM mcp_clients WHERE allowed_at IS NULL AND created_at <= ?").run(now - NOT_LET_IN_MS);
+    const kept = JSON.stringify(signingIn);
+    this.db.prepare("DELETE FROM mcp_clients WHERE allowed_at IS NULL AND id NOT IN (SELECT value FROM json_each(?)) AND created_at <= ?").run(kept, now - NOT_LET_IN_MS);
     this.db
-      .prepare("DELETE FROM mcp_clients WHERE id IN (SELECT id FROM mcp_clients WHERE allowed_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)")
-      .run(MOST_NOT_LET_IN - 1);
+      .prepare(
+        "DELETE FROM mcp_clients WHERE id IN (SELECT id FROM mcp_clients WHERE allowed_at IS NULL AND id NOT IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)",
+      )
+      .run(kept, MOST_NOT_LET_IN - 1);
     this.db.prepare("INSERT INTO mcp_clients (id, name, redirects, created_at) VALUES (?, ?, ?, ?)").run(id, name, JSON.stringify(redirects), now);
     return { id, name, redirects };
   }

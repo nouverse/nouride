@@ -86,7 +86,7 @@ export function mountSignIn(app: Hono, { config, signIn, now }: SignInRoutes): v
    * An address of the sign-in's: there only while apps are let in, and at a site one may sign in to. Programs read why it
    * is not as JSON; the person whose browser was sent here (`ask`) has a page.
    */
-  const at = (paths: string[], answer: (c: Context, site: string) => Response | Promise<Response>, by?: keyof typeof limits) => {
+  const at = (paths: string[], answer: (c: Context, site: string, from: string) => Response | Promise<Response>, by?: keyof typeof limits) => {
     const away = (c: Context, status: 404 | 429, error: string, words: string, headers: Record<string, string> = {}) => {
       const said = { "cache-control": "no-store", ...headers };
       return by === "ask" ? c.html(noWayIn(words), status, said) : c.json({ error, error_description: words }, status, said);
@@ -95,9 +95,10 @@ export function mountSignIn(app: Hono, { config, signIn, now }: SignInRoutes): v
       if (!config.mcpServer.enabled) return by === "ask" ? away(c, 404, "not_found", PAUSED) : nothing(c);
       const site = siteOf(c.req.raw, config.dashboard.publicUrl);
       if (!site) return away(c, 404, "not_found", NOT_HERE);
-      const verdict = by && limits[by].check({ ip: (c.env as { clientAddress?: string | null } | undefined)?.clientAddress ?? "unknown" });
+      const from = (c.env as { clientAddress?: string | null } | undefined)?.clientAddress ?? "unknown";
+      const verdict = by && limits[by].check({ ip: from });
       if (verdict && !verdict.ok) return away(c, 429, "temporarily_unavailable", TOO_OFTEN, { "retry-after": String(retryAfterSeconds(verdict)) });
-      return await answer(c, site);
+      return await answer(c, site, from);
     };
     for (const path of paths) {
       if (by === undefined || by === "ask") app.get(path, answers);
@@ -153,8 +154,8 @@ export function mountSignIn(app: Hono, { config, signIn, now }: SignInRoutes): v
 
   at(
     ["/oauth/authorize"],
-    (c, site) => {
-      const asked = signIn.ask(new URL(c.req.url).searchParams, site);
+    (c, site, from) => {
+      const asked = signIn.ask(new URL(c.req.url).searchParams, site, from);
       if ("error" in asked) return c.html(turnedDownPage(asked), 400, { "cache-control": "no-store" });
       const page = { kind: "app-sign-in", id: asked.id } as const;
       // The dashboard has an address of its own, which need not be open to wherever the app is. On this computer, by a

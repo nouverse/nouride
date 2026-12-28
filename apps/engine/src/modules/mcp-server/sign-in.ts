@@ -28,8 +28,8 @@ const CODE_MS = 2 * 60_000;
 const USED_MS = 10 * 60_000;
 /** An app whose answer was lost asks again at once, and gets the same one. After that, a key that was used is used. */
 const LOST_MS = 30_000;
-/** What waits here at once, at most: past it the oldest goes. */
-const MOST = 64;
+/** What waits here at once, at most (`makeRoom`). */
+const MOST = 500;
 const MOST_REDIRECTS = 10;
 const LONGEST_REDIRECT = 2_000;
 /** What an app may have carried back to it, to know its own request by. */
@@ -73,7 +73,11 @@ export interface Issued {
 }
 
 interface Request {
-  client: AppClient;
+  client: string;
+  /** What that app calls itself. */
+  name: string;
+  /** Whom it came from, as the limits of its address count them. */
+  from: string;
   redirect: string;
   state: string | undefined;
   challenge: string;
@@ -82,8 +86,7 @@ interface Request {
   until: number;
 }
 
-interface Code extends Pick<Request, "redirect" | "challenge" | "until"> {
-  client: string;
+interface Code extends Pick<Request, "client" | "redirect" | "challenge" | "until"> {
   yes: Yes;
   /** The account its person had then: the yes was for that one. */
   account: string | null;
@@ -134,10 +137,15 @@ function backTo(redirect: string, answer: Record<string, string | undefined>): s
   return `${redirect}${redirect.includes("?") ? "&" : "?"}${params}`;
 }
 
-/** Room for one more in `held`: what is over goes, and past the most of them the oldest. */
-function makeRoom(held: Map<string, { until: number }>, now: number): void {
+/**
+ * Room for one more in `held`: what is over goes, and past the most of them the oldest of whoever has the most there
+ * (`whose`). So however much one of them sends, it is their own that makes room for it.
+ */
+function makeRoom<One extends { until: number }>(held: Map<string, One>, now: number, whose: (one: One) => string): void {
   for (const [key, { until }] of held) if (until <= now) held.delete(key);
-  while (held.size >= MOST) held.delete(held.keys().next().value!);
+  if (held.size < MOST) return;
+  const [most] = [...Map.groupBy(held, ([, one]) => whose(one)).values()].sort((one, other) => other.length - one.length);
+  held.delete(most![0]![0]);
 }
 
 export interface AppSignInDeps {
@@ -165,14 +173,17 @@ export class AppSignIn {
     if (redirects.length === 0 || redirects.length > MOST_REDIRECTS || !redirects.every(redirectOf)) {
       return no("invalid_redirect_uri", `redirect_uris takes 1 to ${MOST_REDIRECTS} addresses, each https, or http on localhost, with no fragment`);
     }
-    return this.deps.store.register({ name: typeof name === "string" ? registeredName(name) : "", redirects: redirects as string[] }, this.now());
+    const now = this.now();
+    const signingIn = [...this.requests.values(), ...this.codes.values()].filter(({ until }) => until > now).map(({ client }) => client);
+    return this.deps.store.register({ name: typeof name === "string" ? registeredName(name) : "", redirects: redirects as string[] }, now, signingIn);
   }
 
   /**
-   * What an app asks when it sends its person here, at `address`: under what id an admin finds it, or why it was turned
-   * down. `back` is where the app would be told so, for the person to go there or not.
+   * What an app asks when it sends its person here, at `address` and from an address of their own (`from`): under what id
+   * an admin finds it, or why it was turned down. `back` is where the app would be told so, for the person to go there or
+   * not.
    */
-  ask(query: URLSearchParams, address: string): { id: string } | (TurnedDown & { back?: string }) {
+  ask(query: URLSearchParams, address: string, from: string): { id: string } | (TurnedDown & { back?: string }) {
     const client = this.deps.store.client(said(query, "client_id") ?? "");
     if (!client) return no("invalid_client", "client_id names no app that is registered here: register again");
     const redirect = said(query, "redirect_uri") ?? "";
@@ -189,10 +200,10 @@ export class AppSignIn {
     if (!isForHere(query, address)) return refused("invalid_target", `resource is ${address}/mcp`);
 
     const now = this.now();
-    makeRoom(this.requests, now);
+    makeRoom(this.requests, now, (one) => one.from);
     // A word, never a number: what reads an address takes digits alone for one, and would lose some of them.
     const id = `s${randomHex(16)}`;
-    this.requests.set(id, { client, redirect, state, challenge, address, until: now + ASKED_MS });
+    this.requests.set(id, { client: client.id, name: client.name, from, redirect, state, challenge, address, until: now + ASKED_MS });
     return { id };
   }
 
@@ -201,7 +212,7 @@ export class AppSignIn {
     const request = this.waiting(id);
     if (!request) return null;
     const { hostname, host } = new URL(request.redirect);
-    return { name: request.client.name, host: isLoopback(hostname) ? null : host, before: this.deps.store.connectionsOf(request.client.id) };
+    return { name: request.name, host: isLoopback(hostname) ? null : host, before: this.deps.store.connectionsOf(request.client) };
   }
 
   /** An admin's yes, or their no (null): where the browser goes with it. Null for what is over, or was answered. */
@@ -209,8 +220,8 @@ export class AppSignIn {
     const request = this.waiting(id);
     if (!request) return null;
     this.requests.delete(id);
-    const { client, redirect, state, challenge, address } = request;
-    const asked = { client: client.id, name: client.name, to: new URL(redirect).host };
+    const { client, name, redirect, state, challenge, address } = request;
+    const asked = { client, name, to: new URL(redirect).host };
     if (!yes) {
       this.deps.audit.record({ action: "mcp_sign_in_refused", actor: by, details: asked });
       return { to: backTo(redirect, { error: "access_denied", error_description: SAID_NO, state, iss: address }) };
@@ -219,8 +230,8 @@ export class AppSignIn {
     this.deps.audit.record({ action: "mcp_sign_in_allowed", actor: by, details: { ...asked, person, agents, scopes, lasts_days: lastsDays, ...(yes.connection ? { id: yes.connection } : {}) } });
     const code = base64Url(randomBytes(32));
     const now = this.now();
-    makeRoom(this.codes, now);
-    this.codes.set(sha256Text(code), { client: client.id, redirect, challenge, yes, account: this.deps.tokens.accountOf(person), until: now + CODE_MS });
+    makeRoom(this.codes, now, (one) => one.client);
+    this.codes.set(sha256Text(code), { client, redirect, challenge, yes, account: this.deps.tokens.accountOf(person), until: now + CODE_MS });
     return { to: backTo(redirect, { code, state, iss: address }) };
   }
 
@@ -287,7 +298,7 @@ export class AppSignIn {
     const renewed = this.deps.store.renew(value, client, now);
     if (!renewed) return no("invalid_grant", "this refresh token is not good any more, or was never this app's: sign in again");
     if ("usedBefore" in renewed) return this.usedAgain(renewed.usedBefore, "refresh_token");
-    makeRoom(this.answered, now);
+    makeRoom(this.answered, now, (one) => one.connection);
     this.answered.set(sha256Text(value), { client, ...renewed, until: now + LOST_MS });
     return this.issued(renewed.connection, renewed.keys, now);
   }

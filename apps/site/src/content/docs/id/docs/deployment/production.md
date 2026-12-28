@@ -234,6 +234,9 @@ trusted_proxies = ["10.0.0.5"]    # alamat yang dipakai proxy untuk konek ke Nou
 Proxy-nya harus menambahkan alamat client ke `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`;
 Caddy dan Traefik melakukannya sendiri). Yang dibaca cuma alamat yang ditulis proxy, bukan yang dikirim client.
 
+Sejak 0.8.74 alamat IPv6 dihitung bareng seluruh jaringannya (`/64`), karena satu komputer bisa memakai alamat mana pun
+di jaringan itu.
+
 ## Menjalankan ulang installer setelah update
 
 `nouride update` mengganti binary, dashboard, dan skill. Ia gak pernah menyentuh unit, launcher, atau

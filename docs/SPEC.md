@@ -1406,7 +1406,7 @@ A key made without naming scopes has `agents` alone.
 - **Its keys are short.** One opens `/mcp` for an hour, the other renews it and is good once. Brought a second time, it disconnects the app, as a code does: one of the two who had it is not the app. For 30 seconds the same answer is given again, to an app that lost it. No key outlives its connection, and each call is held to the connection as it stands, as with every other.
 - **Signed in again,** an app goes on with its own connection for the same person, and gets one of its own for another. Set up again, such a connection gets no key and no more time: it waits to be signed in to, and what its app holds works until then.
 
-From one address 20 apps register in an hour, 60 questions are asked in a quarter of one and 120 keys in a minute. An app nobody let in is forgotten after a week, and 200 of those are kept at most.
+From one address 20 apps register in an hour, 60 questions are asked in a quarter of one and 120 keys in a minute. 500 questions wait at once, and past that the oldest from whichever address has the most there goes, so a flood from one ends nobody else's sign-in. An app nobody let in is forgotten after a week, and 200 of those are kept at most, beside the ones that are signing in.
 
 **Asking an agent.** A message goes into the pipeline on a connection of its own, `web:app`, as any person's does: queued, steered, gated, journaled and metered like every turn. What is different is held there, not in the tools:
 
@@ -1947,7 +1947,8 @@ The stored conversation is capped by `[security] max_conversation_turns` (200), 
 - The cookie is `SameSite=Lax`, so a cross-site form cannot carry a session into a state-changing request
 - Rate limiting: 30 sign-in attempts per address and 10 per account in 15 minutes; a successful sign-in is refunded.
   The address is the socket's, or behind a proxy named in `[dashboard] trusted_proxies` the one its
-  `X-Forwarded-For` ends with past the trusted proxies. Every brake on a caller is `@nouride/rate-limit`'s
+  `X-Forwarded-For` ends with past the trusted proxies. An IPv6 address counts with its network (/64), whose
+  addresses one caller has all of. Every brake on a caller is `@nouride/rate-limit`'s
 - First boot: generate random admin password, print to stdout once
 - All dashboard API routes behind auth middleware; the CLI's control token (`data/.control-token`) counts as an admin
 

@@ -97,6 +97,20 @@ describe("the code that tells an app of its yes", () => {
     expect(connected()).toHaveLength(1);
   });
 
+  test("waits for its own app, however many others are let in meanwhile", async () => {
+    const { signIn } = await start();
+    const { app, client, grant } = await letIn(b!);
+    const other = (await app.registers()).client_id;
+    const query = new URLSearchParams({ response_type: "code", client_id: other, redirect_uri: BACK, code_challenge: "a".repeat(43), code_challenge_method: "S256" });
+    const others = Array.from({ length: 500 }, () => {
+      const { id } = signIn.ask(query, new URL(b!.url).origin, "203.0.113.7") as { id: string };
+      return broughtBack(signIn.answer(id, yes(), "mira")!.to).code!;
+    });
+    expect(new Set(others).size).toBe(500);
+    expect(await app.comes(grant)).toMatchObject({ status: 200 });
+    expect(client).not.toBe(other);
+  });
+
   test("brought twice, was somebody else's once: the connection it made is over for both", async () => {
     await start();
     const { app, grant, keys, id } = await signedIn(b!);
@@ -181,6 +195,19 @@ describe("the key that renews it", () => {
     expect(await opens(first.access_token)).toContain("agent_ask");
     b!.tokens.revoke(b!.tokens.list()[0]!.id, b!.now());
     expect(await renews(app, client, keys.refresh_token)).toMatchObject(OVER);
+  });
+
+  test("brought again by an app whose answer was lost, whatever another app renews meanwhile", async () => {
+    const { signIn } = await start();
+    const [one, busy] = [await signedIn(b!), await signedIn(b!, { said: yes({ access: { person: "rio" } }) })];
+    const first = await renews(one.app, one.client, one.keys.refresh_token);
+    let renewed = busy.keys.refresh_token;
+    for (let n = 0; n < 500; n++) {
+      const form = new URLSearchParams({ grant_type: "refresh_token", client_id: busy.client, refresh_token: renewed });
+      renewed = (signIn.keysFor(form, new URL(b!.url).origin) as { refresh_token: string }).refresh_token;
+    }
+    expect(await renews(one.app, one.client, one.keys.refresh_token)).toMatchObject({ status: 200, access_token: first.access_token, refresh_token: first.refresh_token });
+    expect(connected()).toHaveLength(2);
   });
 
   test("brought again later, was somebody else's once: the connection is over for both", async () => {
