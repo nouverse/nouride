@@ -51,6 +51,17 @@ describe("the files a command runs", () => {
     expect(bound(["bash", "-lc", "cd sub && /bin/echo built"])).toMatchObject({ digest: {}, pinned: true });
   });
 
+  test("a cd is followed as far as a path can go, and no further: one that only goes down took seconds", () => {
+    const from = (line: string) => bound(["bash", "-lc", `${line} bash deploy.sh`]).digest;
+    const deployed = { fileSha256: sha("echo deploy\n") };
+    expect([500, 2_000].map((many) => from("cd sub;".repeat(many) + "cd ..;".repeat(many)))).toEqual([deployed, {}]);
+    // An absolute one says it all again.
+    expect(from(`${"cd sub;".repeat(2_000)} cd ${cwd};`)).toEqual(deployed);
+    const began = performance.now();
+    bound(["bash", "-lc", "cd a;".repeat(25_000)]);
+    expect(performance.now() - began).toBeLessThan(1_500);
+  });
+
   test("a line the strict reader gives up on is read loosely for its files, and never counts as pinned", () => {
     // `./deploy.sh` is no literal program name to the reader that decides what may run.
     expect(bound(["bash", "-lc", "./deploy.sh && echo done"])).toMatchObject({ digest: { fileSha256: sha("echo deploy\n") }, pinned: false });

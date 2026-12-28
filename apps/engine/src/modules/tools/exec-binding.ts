@@ -16,6 +16,8 @@ import { commandSegments, execGrantKey, executedFileArgIndex, looseSegments } fr
 
 /** So much of the files one command runs is read, since everything else waits for it. */
 const MOST_READ = 64 * 1024 * 1024;
+/** No system opens a longer path. A `cd` is followed no further, so a line that only goes down is read in no time. */
+const LONGEST_PATH = 4_096;
 
 /**
  * The grant key, the digest that went into it, and whether every file the command runs is in it.
@@ -91,10 +93,10 @@ export function grantBinding(
   return { key: execGrantKey({ agentId, cwd, argv, ...digest, secrets }), digest, pinned };
 }
 
-/** Where a `cd` leaves the segments after it: the directory it names, or null for one this cannot know — `cd`, `cd -`, `cd ~`, `cd $X`. */
+/** Where a `cd` leaves the segments after it: the directory it names, or null for one this cannot know — `cd`, `cd -`, `cd ~`, `cd $X` — or nobody can go to. */
 function movedTo(dir: string | null, segment: readonly string[]): string | null {
   const to = segment[1];
   if (segment.length !== 2 || !to || /^[-~$]/.test(to)) return null;
-  if (to.startsWith("/")) return to;
-  return dir === null ? null : join(dir, to);
+  const at = to.startsWith("/") ? to : dir === null ? null : join(dir, to);
+  return at !== null && at.length <= LONGEST_PATH ? at : null;
 }
