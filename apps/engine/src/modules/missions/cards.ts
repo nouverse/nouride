@@ -1,5 +1,5 @@
 /**
- * A mission's notices as cards: its title, how it stands, what it says, and Open.
+ * A mission's notices as cards: its title, how it stands, what it says, and the way to its page.
  *
  * What a chat was sent was written to be answered by typing: the mission's id, its goal whole, the commands that take
  * the id, its brief and its report as files under it. Where the mission's page opens from that chat all of it is there,
@@ -41,6 +41,8 @@ const inWords = (buttons: boolean): string => (buttons ? "Tap an answer, or repl
 /** What only its page can take, where the chat draws no buttons. */
 const onItsPage = (buttons: boolean): string => (buttons ? "" : "Answer it on its page.");
 const agreeThere = (buttons: boolean): string => (buttons ? "" : "Agree or refuse on its page.");
+/** A draft's, where nothing under it can be tapped: its agent passes the person's word on. */
+const startOrDrop = (buttons: boolean): string => (buttons ? "" : "Reply here to start it or drop it.");
 
 const paragraphs = (...parts: (string | null | undefined)[]): Pick<MissionCard, "words"> => {
   const words = parts.map((part) => part?.trim() ?? "").filter(Boolean).join(GAP);
@@ -63,13 +65,13 @@ export function cardKept(mission: Pick<Mission, "id" | "title">, card: Pick<Card
   return [`${card.sign} ${called(mission)}: ${sentence(card.state)}`, card.words ?? ""].filter(Boolean).join(GAP);
 }
 
-/** A draft, or one that changed: what it is about, and that nothing runs yet. Its start is on the page, where all of it is read first. */
+/** A draft, or one that changed: what it is about, and that nothing runs yet. All of it is read on its page. */
 export function draftCard(mission: Pick<Mission, "id" | "title" | "goal" | "gist" | "agentId" | "byAgent" | "byApp">, nameOf: (agentId: string) => string, changed: readonly string[] = []): Card {
   const other = mission.byAgent && mission.byAgent !== mission.agentId ? ` by ${nameOf(mission.byAgent)} for ${nameOf(mission.agentId)}` : "";
   // The app is named: its person reads this in their own chat, where they asked for nothing.
   const app = mission.byApp ? `${other ? "," : ""} from ${mission.byApp}` : "";
   const state = changed.length > 0 ? `Draft changed: ${changed.join(", ")}. Not started` : `Draft${other}${app}, not started`;
-  return { mark: "draft", sign: "📝", title: titled(mission), state, ...paragraphs(aboutIt(mission)) };
+  return { mark: "draft", sign: "📝", title: titled(mission), state, ...paragraphs(aboutIt(mission)), answer: startOrDrop };
 }
 
 /** A draft's change alone, for a chat whose card of it cannot be rewritten: what it is about was said when it was made, unless that is what changed (`retold`). */

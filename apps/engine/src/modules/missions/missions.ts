@@ -33,7 +33,7 @@ import { bringing, notePictures, type CameWith, type GivenToNote, type NotKept }
 import { markRead, readAtStart, tellMission, type TellAnswer } from "./tell.ts";
 import { MissionStore } from "./missions.store.ts";
 import { missionOpen, type MissionOpen, type OpenedBy } from "./open-note.ts";
-import { pageOpens } from "./telling.ts";
+import { draftAnswered, pageOpens, type DraftAnswered } from "./telling.ts";
 import { announceDraft, behindNow, editDraft, type DraftEdited } from "./draft-edit.ts";
 import { briefPath, ownLimits, type DraftChange, type DraftEditor } from "./drafts.ts";
 import { tellEnded, tellGoesOn, tellQueued, tellWait } from "./results.ts";
@@ -552,8 +552,9 @@ export class Missions implements TurnShaper {
 
   // ── What a person says — `person.ts` ──────────────────────────────────────
 
-  stop(id: string, by: string): Acted {
-    return stopMission(this, this.deps, id, by);
+  /** `on`: the message whose button was pressed for it. */
+  stop(id: string, by: string, on?: string): Acted {
+    return stopMission(this, this.deps, id, by, on);
   }
 
   /** Paused until someone says to go on (`person.ts` `pauseMission`); `agent` where an agent's `mission` tool did it. */
@@ -639,6 +640,11 @@ export class Missions implements TurnShaper {
   /** Whether a mission's page opens from a chat (`telling.ts`): its notices there are cards, and a draft's says its summary. */
   opensFrom(chat: Pick<Mission, "gatewayId" | "chatId" | "startedBy">): boolean {
     return pageOpens(this.deps, { id: "", ...chat });
+  }
+
+  /** How its person starts or drops a draft from its chat (`telling.ts`): what its agent is told of the notice there. */
+  draftAnswered(mission: Pick<Mission, "id" | "agentId" | "gatewayId" | "chatId" | "startedBy">): DraftAnswered {
+    return draftAnswered(this.deps, mission);
   }
 
   /** A draft changed before it starts (`draft-edit.ts`): by its agent from its chat, or a person on the dashboard. */
@@ -764,7 +770,8 @@ export class Missions implements TurnShaper {
     this.counts.warnNear(mission, this.now(), unsettled);
   }
 
-  end(mission: Mission, status: "done" | "failed" | "stopped", why?: string, report?: string, accepted = false): void {
+  /** `accepted`: a person took it as it is. `on`: the message whose button they pressed to stop it. */
+  end(mission: Mission, status: "done" | "failed" | "stopped", why?: string, report?: string, { accepted = false, on }: { accepted?: boolean; on?: string | undefined } = {}): void {
     const now = this.now();
     // Its report went with the wait for an accept this end closes: one report reaches the chat once.
     const reportShown = mission.status === "waiting" && mission.waitKind === "accept";
@@ -794,7 +801,7 @@ export class Missions implements TurnShaper {
     // A draft dropped — never started — takes its folder with it: its brief, and nothing else was ever written there.
     if (mission.startedAt === null) void this.deps.remove?.(mission).catch((err: unknown) => log.warn("a dropped draft's folder could not be removed", { mission: mission.id, error: String(err) }));
     log.info("mission ended", { mission: mission.id, status, turns: mission.turnsUsed, tokens: mission.tokensUsed, reason: why });
-    const { told, handed } = tellEnded(this.deps, mission, { why, accepted, reportShown });
+    const { told, handed } = tellEnded(this.deps, mission, { why, accepted, reportShown, on });
     this.endsTold.set(mission.id, told);
     void told.finally(() => this.endsTold.delete(mission.id)).catch(() => undefined);
     this.words.after(mission, handed);

@@ -786,7 +786,7 @@ with **Continue** and **Stop**, and its card opens the automation. Memory propos
 ## Links from a chat
 
 Asked about a mission, an automation or an approval, an agent gives you the link to its page here, and what a mission
-tells its chat is a card with **Open**, which leads to the mission's page (0.8.73). Links are built from
+tells its chat is a card with **Open page**, which leads to the mission's page (0.8.73). Links are built from
 `[dashboard] public_url`, the address the dashboard is reached at from outside. Without it a chat app gets none, since a
 `localhost` address opens nothing on a phone: a mission writes its news out there, with its brief and its report as
 files. An artifact's guest links are built from it too.

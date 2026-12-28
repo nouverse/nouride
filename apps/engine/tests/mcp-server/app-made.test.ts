@@ -15,6 +15,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { ProposalCards } from "@/modules/cron/proposal-cards.ts";
 import { newAppChat } from "@/modules/gateways/app.ts";
+import type { MissionsDeps } from "@/modules/missions/deps.ts";
 import type { AppPlace, PlaceForApp } from "@/modules/tools/app-place.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { createScheduleTool } from "@/modules/tools/builtins/schedule.ts";
@@ -89,9 +90,20 @@ describe("a mission drafted for an app", () => {
     await h.settle();
     const [draft] = h.store.open();
     expect(h.told.find((one) => one.mission === draft!.id)!.text).toContain("Draft from Claude Code, not started");
-    expect(answer.content).toContain("as a card with Open, which leads to its page");
-    // An app has no card to press Open on: it is handed the page.
+    expect(answer.content).toContain("Its notice went to its person's own chat, as a card with Start it, Drop it and Open page, and is not in this conversation.");
+    // An app has no card to open it from: it is handed the page.
     expect(answer.content).toContain("Page: https://");
+  });
+
+  test("what it says of that chat is what is drawn there", async () => {
+    const said = async (draws: boolean, pageOf: MissionsDeps["pageOf"]) => {
+      const h = await missionsHarness({ pageOf, ports: { drawsButtons: () => draws } });
+      const { chat } = createMissionTools(h.missions, { forApp: placed(hers), linkFor: link });
+      return (await chat.execute({ ...DRAFT, summary: "One sheet with every invoice of June." }, inApp())).content;
+    };
+    expect(await said(false, () => ({ link: "https://agents.example.com/x" }))).toContain("own chat, as a card that they answer there with a reply, and is not");
+    expect(await said(false, () => null)).toContain("own chat, with the commands that start it and drop it, and is not");
+    expect(await said(true, () => ({}))).toContain("own chat, as a card with Open, which leads to its page, and is not");
   });
 
   test("with no chat of theirs, it waits on the Missions page alone, and the agent says so", async () => {

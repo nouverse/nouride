@@ -2425,11 +2425,16 @@ finished mission ran eighteen hours, each at a whole core.
   that starts, the hours since its end not counted. An agent opens none.
 - **What the chat is told** (`missions/cards.ts`, `boot/mission-telling.ts`). Where the mission's page opens from that
   chat (the dashboard's own chat always; a chat app where `[dashboard] public_url` is set and, in a direct chat, the
-  person holds an account), a notice is a card: the title, how it stands, a few lines, Open, and the buttons that answer
-  it. Anywhere else it is written out, with the commands that answer it and with `BRIEF.md` and `report.md` as files. A
-  draft's card says the brief as the agent told it for the person (`summary`). The dashboard opens the page beside the
-  chat (`?pane=mission:<id>`). In a room it goes out on the connection of the mission's own agent; in a one-to-one chat
-  on the one that chat is with, whichever agent works on it (`heardOn`), and so do its files and its approvals.
+  person holds an account), a notice is a card: the title, how it stands, a few lines, the buttons that answer it, and
+  **Open page** on a row under them. Anywhere else it is written out, with the commands that answer it and with
+  `BRIEF.md` and `report.md` as files. The dashboard draws the card with **Open**, which opens the page beside the chat
+  (`?pane=mission:<id>`). In a room it goes out on the connection of the mission's own agent; in a one-to-one chat on the
+  one that chat is with, whichever agent works on it (`heardOn`), and so do its files and its approvals.
+- **A draft's notice** (`missions/draft-notices.ts`) says the brief as the agent told it for the person (`summary`), and
+  has **Start it** and **Drop it**. Where the chat draws no buttons it says that a reply does it, which the agent passes
+  on (`mission` `run`, `stop`); on the dashboard both are on the page. It is one message: rewritten where it stands when
+  the draft changes, and when it is started or dropped, from wherever that was. A chat that rewrites nothing gets a line
+  for each. Which message it is, is kept in memory: a card from before a restart keeps its buttons until one is pressed.
 - **Its agent's own word** (`missions/word.ts`). As a mission ends or comes to wait on its person, the agent they talk
   with in that chat is woken once, with the result and the report before it, to say it in their language: one turn of
   its model for each such moment. It is owed on the mission's record until that turn starts, for six hours at most, so a

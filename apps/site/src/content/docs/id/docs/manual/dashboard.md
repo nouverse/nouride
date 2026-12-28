@@ -829,7 +829,7 @@ automation itu. Memory proposals tampil sebagai angka di tab *Proposals*.
 ## Link dari chat
 
 Saat ditanya soal misi, automation, atau approval, agent memberimu link ke halamannya di sini, dan yang disampaikan
-sebuah misi ke chat-nya adalah kartu dengan **Open**, yang membawamu ke halaman misi itu (0.8.73). Link dibangun dari
+sebuah misi ke chat-nya adalah kartu dengan **Open page**, yang membawamu ke halaman misi itu (0.8.73). Link dibangun dari
 `[dashboard] public_url`, alamat dashboard dari luar. Tanpa itu aplikasi chat tidak mendapat link, karena alamat
 `localhost` tidak bisa dibuka dari HP: di sana misi menuliskan kabarnya, dengan brief dan laporannya sebagai file. Link
 tamu sebuah artifact juga dibangun darinya.

@@ -50,7 +50,7 @@ export const THEIR_TURN = "in the turn their own message started, not from a mis
 const FOR_THEM = {
   tell: { what: "tell it something", command: "/mission tell where the mission reports" },
   answer: { what: "answer it", command: "/mission answer where the mission reports" },
-  run: { what: "start it", command: "Start it on its page, or /mission accept where the draft is" },
+  run: { what: "start it", command: "Start it, under its notice or on its page, or /mission accept where the draft is" },
 } as const;
 
 /** The person whose words these are, as the mission's record keeps them, or why they may not be passed on to it. */

@@ -68,7 +68,7 @@ function wordText(mission: Mission, to: To): string {
   const back = isFinal(mission.status) || mission.waitKind === "accept" ? handedBack(mission, REPORT_CHARS) : [];
   const over = isFinal(mission.status);
   const stands = over ? ended(mission, to) : waits(mission, mission.waitKind!, to);
-  const notice = to.onPage ? "a card with Open, which leads to its page, where all of it is read" : `in words${over && mission.report?.trim() ? ", with its report as a file" : ""}`;
+  const notice = to.onPage ? "a card that opens its page, where all of it is read" : `in words${over && mission.report?.trim() ? ", with its report as a file" : ""}`;
   // A run that came out as every other is no news to who set it up; the notice says it ran.
   const routine = mission.jobId && mission.status === "done" ? "it is a run of an automation that came out as it always does and leaves them nothing to know or do, or if " : "";
   return [

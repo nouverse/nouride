@@ -161,7 +161,7 @@ export function buildMissions(params: {
   notes: NotesPort;
   jobs: JobsPort;
   approvals: () => Pick<ApprovalGate, "pending" | "expireAll"> & Pick<SqliteApprovalGate, "recentlySettledForChat" | "settled" | "get">;
-  notifier: Pick<Notifier, "ask" | "edit" | "settle" | "fitsOne">;
+  notifier: Pick<Notifier, "ask" | "edit" | "settle" | "fitsOne" | "drawsButtons">;
   chatEvents: Pick<ChatEventsPort, "record">;
   /** Where an ended mission is remembered — one episode, from its report. */
   memory?: Pick<Memory, "saveConversation">;
@@ -200,7 +200,7 @@ export function buildMissions(params: {
   /** What *Approve similar from this mission* allowed, per open mission (0.8.7, `missions/similar.ts`). */
   const similar = new SimilarAllowed();
   /** The chat a mission reports to, on the connection it is heard on there. */
-  const reportsTo = (mission: Mission) => ({ gatewayId: late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? mission.gatewayId, chatId: mission.chatId });
+  const reportsTo = (mission: Pick<Mission, "agentId" | "gatewayId" | "chatId">) => ({ gatewayId: late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? mission.gatewayId, chatId: mission.chatId });
   const { forget, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, reportsTo, linkFor: params.linkFor, wake: (...woken) => late?.wakeForMission(...woken) });
   const gateway = new MissionGateway();
   let late: MissionsLate | undefined;

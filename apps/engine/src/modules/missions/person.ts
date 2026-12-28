@@ -10,6 +10,7 @@ import { openQuestion } from "./asking.ts";
 import { carryWait } from "./carry.ts";
 import { answerChange } from "./check-change.ts";
 import { limitsNear, raisedLimits } from "./decide.ts";
+import { draftStarted } from "./draft-edit.ts";
 import { outsideReason } from "./notices.ts";
 import { missionOffRefusal } from "./start.ts";
 import type { Missions } from "./missions.ts";
@@ -57,8 +58,8 @@ export type Refused = { refused: string; why: RefusedWhy } | ReturnType<typeof t
  */
 export type Acted = { mission: Mission; said?: string; where?: TellWhere; masked?: true } | Refused;
 
-/** Who said it, in a chat: their id on the connection they said it on. Absent from the dashboard and the CLI. */
-export type Sayer = { gatewayId: string; senderId: string };
+/** Who said it, in a chat: their id on the connection they said it on, and the message whose button they pressed. Absent from the dashboard and the CLI. */
+export type Sayer = { gatewayId: string; senderId: string; on?: string };
 
 /** With a person's "go on": what they want of the turn it starts, what came with that, and who the chat says speaks. */
 export interface GoingOn extends CameWith {
@@ -75,12 +76,13 @@ function named(mission: Mission): string {
   return mission.id.slice(0, 10);
 }
 
-export function stopMission(missions: Missions, deps: MissionsDeps, id: string, by: string): Acted {
+/** `on`: the message whose button was pressed for it, which the answer to the press rewrites. */
+export function stopMission(missions: Missions, deps: MissionsDeps, id: string, by: string, on?: string): Acted {
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
   if (isFinal(mission.status)) return { refused: `Mission ${named(mission)} has already ended (${mission.status}).`, why: "ended" };
   deps.stopTurn(mission);
-  missions.end(mission, "stopped", `stopped by ${by}`);
+  missions.end(mission, "stopped", `stopped by ${by}`, undefined, { on });
   return { mission: deps.store.get(mission.id) ?? mission };
 }
 
@@ -349,7 +351,7 @@ export function acceptMission(missions: Missions, deps: MissionsDeps, id: string
     log.info("a mission accepted as it stands", { mission: mission.id, by, wait: mission.waitKind });
     deps.stopTurn(mission);
     const why = mission.checks.length > 0 ? `accepted by ${by} as it stood, without its checks passing` : `accepted by ${by} as it stood`;
-    missions.end(mission, "done", why, undefined, true);
+    missions.end(mission, "done", why, undefined, { accepted: true });
     return { mission: deps.store.get(mission.id) ?? mission };
   }
   if (mission.startedAt === null) {
@@ -370,10 +372,11 @@ export function acceptMission(missions: Missions, deps: MissionsDeps, id: string
     mission.status = "queued";
     deps.store.save(mission);
     deps.changed?.(mission);
+    void draftStarted(deps, mission, by, as?.on);
     missions.schedule();
     return { mission: deps.store.get(mission.id) ?? mission };
   }
-  missions.end(mission, "done", undefined, undefined, true);
+  missions.end(mission, "done", undefined, undefined, { accepted: true });
   return { mission: deps.store.get(mission.id) ?? mission };
 }
 
@@ -405,6 +408,6 @@ export function acceptOutside(missions: Missions, deps: MissionsDeps, id: string
   if (!where) return { refused: "Say where it was done: a note after the id.", why: "empty" };
   log.info("a mission closed as done outside its checks", { mission: mission.id, by });
   deps.stopTurn(mission);
-  missions.end(mission, "done", outsideReason(by, where), mission.report ? undefined : `Done outside its checks: ${where}`, true);
+  missions.end(mission, "done", outsideReason(by, where), mission.report ? undefined : `Done outside its checks: ${where}`, { accepted: true });
   return { mission: deps.store.get(mission.id) ?? mission };
 }

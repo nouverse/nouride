@@ -175,6 +175,11 @@ export class Notifier {
     }
   }
 
+  /** Whether what is asked on this connection carries its buttons (`Gateway.buttons`): where not, it is answered in words. */
+  drawsButtons({ gatewayId }: Pick<ChatTarget, "gatewayId">): boolean {
+    return this.options.gateways.get(gatewayId)?.buttons === true;
+  }
+
   /** Whether `text` is one message on this connection (`Gateway.maxMessageChars`): a rewrite of one cannot become two. */
   fitsOne(target: ChatTarget, text: string): boolean {
     const most = this.options.gateways.get(target.gatewayId)?.maxMessageChars;

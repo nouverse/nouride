@@ -84,6 +84,15 @@ const DONE: Record<Verb, string> = { accept: "accepted", continue: "told to go o
 /** The sign its title wears once pressed, as the notice of the same news has it. */
 const SIGNS: Record<Verb, string> = { accept: "✓", continue: "▶", stop: "✗" };
 
+/** What a press did, and the sign that goes with it: one that has not run is started or dropped, as its buttons say. */
+function whatItDid(mission: Pick<Mission, "startedAt" | "waitKind">, verb: Verb): { what: string; sign: string } {
+  const neverRan = mission.startedAt === null;
+  if (neverRan && verb === "stop") return { what: "dropped", sign: SIGNS.stop };
+  // One paused while it was queued goes back into the queue.
+  if (neverRan && mission.waitKind !== "paused") return { what: "started", sign: SIGNS.continue };
+  return { what: DONE[verb], sign: SIGNS[verb] };
+}
+
 /** A mission's words after a press, as a card's state starts: with a capital. */
 const stated = (words: string): string => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 
@@ -111,10 +120,10 @@ export class ActionPresses {
       return { notice: `${name} has moved on (${now}), so this button no longer applies.`, ...settledIn(page, `${name}: ${moved}.`, pressedCard(mission, "▶", stated(moved))) };
     }
     const who = press.senderName || press.senderId;
-    const as = { gatewayId: press.gatewayId, senderId: press.senderId };
-    const acted = verb === "accept" ? this.deps.missions.accept(mission.id, who, as) : verb === "continue" ? this.deps.missions.continueMission(mission.id, inChat(who, press), { as }) : this.deps.missions.stop(mission.id, who);
+    const { what, sign } = whatItDid(mission, verb);
+    const as = { gatewayId: press.gatewayId, senderId: press.senderId, on: press.messageId };
+    const acted = verb === "accept" ? this.deps.missions.accept(mission.id, who, as) : verb === "continue" ? this.deps.missions.continueMission(mission.id, inChat(who, press), { as }) : this.deps.missions.stop(mission.id, who, press.messageId);
     if ("refused" in acted) return { notice: acted.refused };
-    const what = verb === "accept" && mission.startedAt === null ? "started" : DONE[verb];
-    return { notice: `${name} ${what}.`, ...settledIn(page, `${name}: ${what} by ${who}.`, pressedCard(mission, what === "started" ? "▶" : SIGNS[verb], `${stated(what)} by ${who}`)) };
+    return { notice: `${name} ${what}.`, ...settledIn(page, `${name}: ${what} by ${who}.`, pressedCard(mission, sign, `${stated(what)} by ${who}`)) };
   }
 }

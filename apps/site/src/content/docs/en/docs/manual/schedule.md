@@ -193,11 +193,11 @@ go on to a step that tells you about it.
 
 **A mission left as a draft** (0.8.46). Under the plus, pick **Draft a mission**, which stands beside **Start a
 mission**; or in a mission's step, set **When the run gets here** to **Leave it in the Backlog as a draft**. The run
-then starts nothing: the mission is put in your Backlog, the automation's chat gets the draft's card with **Open**, and
-the run goes on to the next step at once, handed one line that says a mission was drafted. The mission runs when you
-press **Start it** on its page, however much later. Change its goal, its checks or its limits there first if you like,
-as with any [draft](/en/docs/manual/missions/#starting-one). A chat its page cannot be opened from gets the draft written
-out, with **Start it** and **Drop it** under it. Its box on the canvas reads **Draft a mission**.
+then starts nothing: the mission is put in your Backlog, the automation's chat gets the draft's card, and the run
+goes on to the next step at once, handed one line that says a mission was drafted. The mission runs when you press
+**Start it**, on that card or on its page, however much later. Change its goal, its checks or its limits on the page
+first if you like, as with any [draft](/en/docs/manual/missions/#starting-one). Its box on the canvas reads **Draft a
+mission**.
 
 One draft of an automation waits at a time. A run that reaches the step while the last draft has not been started or
 dropped stops there, and its page says which draft it is waiting on, so an automation that runs every hour does not

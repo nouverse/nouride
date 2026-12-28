@@ -398,7 +398,7 @@ describe("D5 — `work` start: a draft started on the person's word", () => {
     const { mission } = await draft();
     // No rule of its page here: a word from another chat starts nothing, the drafter's own included.
     const away = await work.execute({ action: "run", id: mission!.id, text: "go" }, person({ chatId: "web-1" }));
-    expect(away.content).toBe("Nothing was started. Who is speaking cannot be told here. The person can use Start it on its page, or /mission accept where the draft is.");
+    expect(away.content).toBe("Nothing was started. Who is speaking cannot be told here. The person can use Start it, under its notice or on its page, or /mission accept where the draft is.");
     expect(h.store.get(mission!.id)!.status).toBe("waiting");
     expect((await work.execute({ action: "run", id: mission!.id, text: "go" }, person())).isError).toBe(false);
   });

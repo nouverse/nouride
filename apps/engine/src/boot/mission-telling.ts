@@ -22,18 +22,18 @@ interface Where {
 }
 
 export interface MissionTellingParts {
-  notifier: Pick<Notifier, "ask" | "edit" | "settle" | "fitsOne">;
+  notifier: Pick<Notifier, "ask" | "edit" | "settle" | "fitsOne" | "drawsButtons">;
   chatEvents: Pick<ChatEventsPort, "record">;
   /** The chat a mission reports to, on the connection it is heard on there (`heardOn`). */
-  reportsTo: (mission: Mission) => Where;
+  reportsTo: (mission: Pick<Mission, "agentId" | "gatewayId" | "chatId">) => Where;
   /** Dashboard links for a chat (`web/links.ts`). Absent: none goes anywhere. */
   linkFor?: LinkFor | undefined;
   /** An agent woken in a chat once it is free there (`WakeUps.wakeForMission`). */
   wake: Pipeline["wakeForMission"];
 }
 
-export interface MissionTelling extends Required<Pick<MissionsDeps, "tell" | "tellDraft" | "progress" | "pageOf" | "word">> {
-  /** The messages kept to be rewritten where they stand, let go: the mission started, or ended. */
+export interface MissionTelling extends Required<Pick<MissionsDeps, "tell" | "tellDraft" | "draftOver" | "drawsButtons" | "progress" | "pageOf" | "word">> {
+  /** Its progress message, kept to be rewritten where it stands, let go: the mission ended. */
   forget: (missionId: string) => void;
 }
 
@@ -50,7 +50,7 @@ export function missionTelling({ notifier, chatEvents, reportsTo, linkFor, wake 
     send: async (to, text) => (await send(to, { text }))?.ids.at(-1),
     edit: (to, messageId, text) => notifier.edit(to, messageId, text),
   });
-  /** Each draft's one notice: rewritten in place when it changes, where its chat can and the text is still one message. */
+  /** Each draft's one notice: rewritten in place when it changes or is over, where its chat can and the text is still one message. */
   const drafts = new DraftNotices({
     ask: send,
     // Not one grown past a single message: an edit cuts what does not fit, where a send parts it.
@@ -58,7 +58,6 @@ export function missionTelling({ notifier, chatEvents, reportsTo, linkFor, wake 
       const text = wordsOf(said, buttons);
       return notifier.fitsOne(to, text) && (await notifier.settle(to, messageId, text, said.buttons ?? [], openLink(said.link)));
     },
-    say: send,
   });
   return {
     // Where the chat is the dashboard's, nothing waits on what is sent: the conversation's events are what it shows.
@@ -73,6 +72,13 @@ export function missionTelling({ notifier, chatEvents, reportsTo, linkFor, wake 
       // The dashboard's conversation keeps the draft whole once, and each change as its line.
       keep(mission, line ?? whole);
     },
+    draftOver: async (mission, said, { on, alone }) => {
+      const shown = await drafts.over(mission.id, said, on);
+      if (!alone) return;
+      if (!shown) await send(reportsTo(mission), said);
+      keep(mission, said);
+    },
+    drawsButtons: (mission) => notifier.drawsButtons({ gatewayId: reportsTo(mission).gatewayId }),
     progress: async (mission, text) => {
       await progressed.say(mission.id, reportsTo(mission), text);
       keep(mission, { text }, true);
@@ -87,12 +93,10 @@ export function missionTelling({ notifier, chatEvents, reportsTo, linkFor, wake 
     // Its starter is who a DM's link is for: the person it reports to. The dashboard's own chat needs no address: it is
     // where the page is.
     pageOf: (mission) => {
+      if (mission.gatewayId === LOCAL_GATEWAY_ID) return {};
       const link = linkFor?.({ gatewayId: mission.gatewayId, chatId: mission.chatId, senderId: mission.startedBy }, { kind: "mission", id: mission.id });
-      return link ? { link } : mission.gatewayId === LOCAL_GATEWAY_ID ? {} : null;
+      return link ? { link } : null;
     },
-    forget: (missionId) => {
-      progressed.forget(missionId);
-      drafts.forget(missionId);
-    },
+    forget: (missionId) => progressed.forget(missionId),
   };
 }

@@ -24,12 +24,16 @@ Draft, not started
 
 The RFC is brought up to your answers of today, section by section, with a line in each on what changed.
 
-[Open]
+[Start it] [Drop it]
+[Open page]
 ```
 
-**Open** leads to the mission's page, where its goal, its brief, its checks and who signs it off are read, and where
-**Start it** is. In the dashboard's chat the page opens beside the conversation, as an artifact does; in a chat app it
-opens in your browser. What the card says is the agent's own summary of the brief, in your language.
+What the card says is the agent's own summary of the brief, in your language. **Start it** starts it, **Drop it** throws
+it away, and the card then says which, and by whom (0.8.74). **Open page** leads to the mission's page in your browser,
+where its goal, its brief, its checks and who signs it off are read, and where it can be started as well. A chat that
+draws no buttons (WhatsApp) has the page's address on the card, and says to reply there: "start it" or "drop it" in your
+own words, which the agent passes on. In the dashboard's chat the card has **Open** alone: the page opens beside the
+conversation, as an artifact does, with **Start it** on it.
 
 A chat app the page cannot be opened from (no public address is set, or you hold no dashboard account:
 [Links from a chat](/en/docs/manual/dashboard/#links-from-a-chat)) gets the notice in words, with the commands that
@@ -65,9 +69,10 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   changes the draft, whose notice then says what changed; or change it on the mission's page in the dashboard. Once it
   runs, its goal stays as it is, and its checks unless you agree to
   [a better one](#a-check-that-is-wrong).
-- **Start it** on its page, with the button under a notice in words, with `/mission accept <id>`, or by telling the
-  agent to go: it passes your words on, and they are kept with the start. **Drop it** removes it, with its folder, and so does
-  **Delete** on its page: a draft goes at once, since nothing of it has run.
+- **Start it** with the button under its notice, on its page, with `/mission accept <id>`, or by telling the agent to
+  go: it passes your words on, and they are kept with the start. **Drop it** removes it, with its folder, and so does
+  **Delete** on its page: a draft goes at once, since nothing of it has run. In a group, the one who asked for it and
+  the admins can press them.
 - **Who signs it off** is in the draft: its checks, and after them a reviewer, unless the agent left that out because
   you follow the work in the chat. One with no checks always has the reviewer. You can change it in the draft
   ([Done means checked](#done-means-checked)).
@@ -77,9 +82,9 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   your [limits](#limits). Change them by telling the agent, or in the draft's form on its page.
 - A draft nobody starts stays in the board's Backlog until someone starts or drops it, however long that is: a draft
   never expires. It is not counted among what needs you, and you are not reminded of it.
-- **A draft's notice is one message.** When the agent changes the draft, that message is rewritten where it stands,
-  what is under it kept, in a chat app that can rewrite one (Telegram, Discord). Elsewhere one line says what changed.
-  It used to be sent whole again at each change.
+- **A draft's notice is one message.** When the agent changes the draft, that message is rewritten where it stands, its
+  buttons kept, in a chat app that can rewrite one (Telegram, Discord); started or dropped anywhere else, it says so
+  there too. Elsewhere one line says what changed. It used to be sent whole again at each change.
 
 Said "do it now, I'm off to sleep"? Every mission an agent starts is a draft first (0.8.40): it drafts it and says so,
 and you start it, or tell it to go and it starts its draft on your word. What it had written down about the task, and
@@ -118,8 +123,8 @@ waits for your yes.
 
 ## What you hear
 
-The chat stays quiet. What a mission says there is a card (0.8.73): its name, how it stands, a few words, and **Open**,
-which leads to its page. It says:
+The chat stays quiet. What a mission says there is a card (0.8.73): its name, how it stands, a few words, and **Open
+page** (**Open** in the dashboard's chat), which leads to its page. It says:
 
 - that it **started**, with the model it works on (0.8.62), and what it is about where you read no draft of it;
 - that it **needs you** (an approval, a question, a limit reached), with a button for each option of a question, or for

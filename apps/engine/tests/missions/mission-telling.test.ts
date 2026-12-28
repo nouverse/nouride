@@ -7,13 +7,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
-import type { Gateway } from "@nouride/shared";
+import type { ButtonPress, Gateway, GatewayName, ToolContext } from "@nouride/shared";
 import { missionTelling } from "@/boot/mission-telling.ts";
 import { Notifier } from "@/commons/notify.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
 import { formatMissionNotices } from "@/modules/chat-events/format.ts";
 import { LOCAL_GATEWAY_ID, LocalGateway } from "@/modules/gateways/local.ts";
+import { ActionPresses } from "@/modules/missions/actions.ts";
+import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { linksFor } from "@/modules/web/links.ts";
 import { FakeGateway, tempDir } from "../helpers.ts";
 import { missionsHarness } from "./harness.ts";
@@ -26,10 +28,24 @@ afterEach(() => {
   for (const close of opened.splice(0).reverse()) close();
 });
 
-/** The missions told through the daemon's wiring. `publicUrl`: the dashboard's address, "" for none; `edits`: the chat rewrites a message. */
-async function daemon({ publicUrl = BASE, edits = true, account = true, speaksOn = (_agentId, gatewayId) => gatewayId }: { publicUrl?: string; edits?: boolean; account?: boolean; /** The connection an agent speaks on in a chat, as `Pipeline.voiceGatewayId` says it. */ speaksOn?: (agentId: string, gatewayId: string) => string } = {}) {
-  const chat: FakeGateway = edits ? new FakeGateway("telegram:nova") : new (class extends FakeGateway { override async settleButtons(): Promise<boolean> { return false; } })("telegram:nova");
-  chat.buttons = true;
+interface Chat {
+  /** The dashboard's address, "" for none. */
+  publicUrl?: string;
+  platform?: GatewayName;
+  /** The chat rewrites a message. */
+  edits?: boolean;
+  /** The chat draws buttons under one. */
+  draws?: boolean;
+  account?: boolean;
+  /** The connection an agent speaks on in a chat, as `Pipeline.voiceGatewayId` says it. */
+  speaksOn?: (agentId: string, gatewayId: string) => string;
+  options?: Parameters<typeof missionsHarness>[0];
+}
+
+/** The missions told through the daemon's wiring, to one chat app. */
+async function daemon({ publicUrl = BASE, platform = "telegram", edits = true, draws = true, account = true, speaksOn = (_agentId, gatewayId) => gatewayId, options = {} }: Chat = {}) {
+  const chat: FakeGateway = edits ? new FakeGateway(`${platform}:nova`, platform) : new (class extends FakeGateway { override async settleButtons(): Promise<boolean> { return false; } })(`${platform}:nova`, platform);
+  chat.buttons = draws;
   const local = new LocalGateway();
   const dataDir = tempDir("mission-telling");
   const db = await openAndMigrate(join(dataDir, "t.db"));
@@ -39,7 +55,7 @@ async function daemon({ publicUrl = BASE, edits = true, account = true, speaksOn
   let at = 0;
   /** Who was woken to speak of a mission, where, whose work it tells of, and what with. */
   const woken: { agentId: string; gatewayId: string; chatId: string; by: string; text: string | undefined }[] = [];
-  const { forget, ...ports } = missionTelling({
+  const wired = () => missionTelling({
     notifier,
     // A moment for each, as a mission's notices have: two in one millisecond have no order of their own.
     chatEvents: { record: (event) => events.record({ ...event, at: (at += 1) }) },
@@ -48,19 +64,42 @@ async function daemon({ publicUrl = BASE, edits = true, account = true, speaksOn
     // The daemon's own rule for a link: an address, and a person who holds an account (the dashboard's chat always does).
     linkFor: linksFor({ dashboard: () => ({ publicUrl }), hasAccount: (who) => account || who.gatewayId === LOCAL_GATEWAY_ID, chatTypeOf: () => "dm" }),
   });
-  const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, ports });
+  let telling = wired();
+  /** The daemon starts again: what was said is in the chat, and nothing in memory says which message is whose. */
+  const restart = () => void (telling = wired());
+  const { forget, ...ports }: ReturnType<typeof wired> = {
+    tell: (...said) => telling.tell(...said),
+    tellDraft: (...said) => telling.tellDraft(...said),
+    draftOver: (...said) => telling.draftOver(...said),
+    drawsButtons: (mission) => telling.drawsButtons(mission),
+    progress: (...said) => telling.progress(...said),
+    pageOf: (mission) => telling.pageOf(mission),
+    word: (...said) => telling.word(...said),
+    forget: (missionId) => telling.forget(missionId),
+  };
+  const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, ...options, ports });
+  // As boot routes a press on a mission's button: 777 is an admin.
+  const presses = new ActionPresses({ missions: h.missions, isAdmin: (who) => who.senderId === "777", pageOf: ports.pageOf });
+  chat.onPress((press) => presses.press(press));
+  /** Somebody presses a button under a message of the chat, the newest with buttons unless `at` says which. */
+  const press = async (label: string, { at = chat.sent.findLastIndex((one) => one.buttons), ...who }: Partial<ButtonPress> & { at?: number } = {}) => {
+    const { data } = chat.sent[at]!.buttons!.find((button) => button.label === label)!;
+    const answer = await chat.press({ chatId: "8142", chatType: "dm", messageId: `${chat.id}#${at + 1}`, data, senderId: "8142", senderName: "Sam", ...who });
+    await h.settle();
+    return answer;
+  };
   /** What the dashboard's conversation of a chat holds, oldest first. */
   const kept = (gatewayId: string, chatId = "8142") => events.toldByMissions({ gatewayId, chatId, agentId: "nova", after: 0, before: 1_000, limit: 50 });
-  return { h, chat, kept, forget, ports, woken };
+  return { h, chat, kept, forget, ports, woken, press, restart };
 }
 
 describe("a mission's notice in a chat app", () => {
-  test("is its card in words, its buttons, and Open; the dashboard keeps the card, and its agent reads it with the id", async () => {
+  test("is its card in words, its buttons, and Open page; the dashboard keeps the card, and its agent reads it with the id", async () => {
     const { h, chat, kept } = await daemon();
     const mission = await h.start("Put the product on the shop.", { title: TITLE });
     h.turn(mission, {}, () => void h.missions.ask(mission.id, { question: "Which picture first?", options: ["the front", "the box"] }));
     await h.settle();
-    const open = [{ label: "Open", url: `${BASE}/dashboard/missions/${mission.id}` }];
+    const open = [{ label: "Open page", url: `${BASE}/dashboard/missions/${mission.id}` }];
     expect(chat.sent).toHaveLength(2);
     expect(chat.sent[0]).toMatchObject({ text: "▶ **The shop page**\nStarted", links: open });
     expect(chat.sent[1]).toMatchObject({ text: "❓ **The shop page**\nAsks you\n\nWhich picture first?\n\nA) the front\nB) the box\n\nTap an answer, or reply to this in your own words.", links: open });
@@ -90,29 +129,239 @@ describe("a mission's notice in a chat app", () => {
 });
 
 describe("in the dashboard's own chat", () => {
-  test("it is the card with or without an address: the page is where the chat is", async () => {
+  test("it is the card with or without an address: the page is where the chat is, and a draft is started there", async () => {
     for (const publicUrl of [BASE, ""]) {
-      const { h, kept } = await daemon({ publicUrl });
+      const { h, kept, ports } = await daemon({ publicUrl });
       const mission = await h.start("Put the product on the shop.", { title: TITLE, gatewayId: LOCAL_GATEWAY_ID, chatId: "room-1", byAgent: "nova", proposed: true });
       await h.settle();
       const [event] = kept(LOCAL_GATEWAY_ID, "room-1");
       expect(event).toMatchObject({ text: `📝 The shop page (${mission.id.slice(0, 10)}): Draft, not started.\n\nPut the product on the shop.`, details: { card: { mark: "draft" } } });
       // Its brief and its start are on its page, and nothing under the card says otherwise.
       expect(h.briefsSent).toEqual([]);
+      expect([ports.pageOf(mission), h.missions.draftAnswered(mission)]).toEqual([{}, "page"]);
+      h.missions.stop(mission.id, "Mira");
+      await h.settle();
+      expect(kept(LOCAL_GATEWAY_ID, "room-1").map((one) => one.details!.card)).toEqual([
+        { mark: "draft", title: TITLE, state: "Draft, not started", words: "Put the product on the shop." },
+        { mark: "stopped", title: TITLE, state: "Dropped by Mira" },
+      ]);
     }
   });
 });
 
+/** A draft its agent made, told in the chat it was made in; `extra` as a start takes it. */
+const draft = ({ h, chat }: Pick<Awaited<ReturnType<typeof daemon>>, "h" | "chat">, extra: Record<string, unknown> = {}) => h.start("Put the product on the shop.", { title: TITLE, byAgent: "nova", proposed: true, gatewayId: chat.id, ...extra });
+/** A message as it stands in the chat: its words, what can be pressed under it, and what is on the row under that. */
+const shown = (chat: FakeGateway) => chat.sent.map((one) => ({ text: one.text, buttons: (one.buttons ?? []).map((button) => button.label), links: (one.links ?? []).map((link) => link.label) }));
+const DRAFT = "📝 **The shop page**\nDraft, not started\n\nPut the product on the shop.";
+const TO_PRESS = ["Start it", "Drop it"];
+/** How each card the dashboard's conversation keeps says it stands. */
+const states = (events: readonly { details?: Record<string, unknown> | null | undefined }[]) => events.map((event) => (event.details!.card as { state: string }).state);
+
+for (const platform of ["telegram", "discord"] as const) {
+  describe(`a draft's card on ${platform}`, () => {
+    test("has Start it and Drop it under it, and the way to its page; pressed, it says Started and still opens the page", async () => {
+      const it = await daemon({ platform });
+      const mission = await draft(it);
+      await it.h.settle();
+      expect(shown(it.chat)).toEqual([{ text: DRAFT, buttons: TO_PRESS, links: ["Open page"] }]);
+      expect(it.chat.sent[0]!.links![0]!.url).toBe(`${BASE}/dashboard/missions/${mission.id}`);
+      expect(await it.press("Start it")).toMatchObject({ notice: `The shop page (${mission.id.slice(0, 10)}) started.` });
+      expect(it.h.store.get(mission.id)!.status).toBe("running");
+      expect(it.chat.settled).toHaveLength(1);
+      expect(shown(it.chat)).toEqual([
+        { text: "▶ **The shop page**\nStarted by Sam", buttons: [], links: ["Open page"] },
+        { text: "▶ **The shop page**\nStarted", buttons: [], links: ["Open page"] },
+      ]);
+      // Its conversation on the dashboard keeps the draft and that it started, each once.
+      expect(states(it.kept(it.chat.id))).toEqual(["Draft, not started", "Started"]);
+    });
+
+    test("dropped from it, it says so in place, and nothing else is sent", async () => {
+      const it = await daemon({ platform });
+      const mission = await draft(it);
+      await it.h.settle();
+      expect(await it.press("Drop it")).toMatchObject({ notice: `The shop page (${mission.id.slice(0, 10)}) dropped.` });
+      expect(it.h.store.get(mission.id)!.status).toBe("stopped");
+      expect(shown(it.chat)).toEqual([{ text: "✗ **The shop page**\nDropped by Sam", buttons: [], links: ["Open page"] }]);
+      // Rewritten by the answer to the press, and not a second time beside it.
+      expect(it.chat.settled).toHaveLength(1);
+      expect(states(it.kept(it.chat.id))).toEqual(["Draft, not started", "Dropped by Sam"]);
+    });
+
+    test("changed, it is rewritten with its buttons, and is started from there", async () => {
+      const it = await daemon({ platform });
+      const mission = await draft(it);
+      await it.h.missions.edit(mission.id, { goal: "Put both products on the shop." }, {});
+      await it.h.settle();
+      expect(shown(it.chat)).toEqual([{ text: "📝 **The shop page**\nDraft changed: goal. Not started\n\nPut both products on the shop.", buttons: TO_PRESS, links: ["Open page"] }]);
+      await it.press("Start it");
+      expect(it.h.store.get(mission.id)!.status).toBe("running");
+      expect(shown(it.chat)[0]).toEqual({ text: "▶ **The shop page**\nStarted by Sam", buttons: [], links: ["Open page"] });
+    });
+
+    test("started or dropped on its page, it loses its buttons and says by whom", async () => {
+      const started = await daemon({ platform });
+      const one = await draft(started);
+      started.h.missions.accept(one.id, "Mira");
+      await started.h.settle();
+      expect(shown(started.chat)[0]).toEqual({ text: "▶ **The shop page**\nStarted by Mira", buttons: [], links: ["Open page"] });
+
+      const dropped = await daemon({ platform });
+      const other = await draft(dropped);
+      await dropped.h.settle();
+      dropped.h.missions.stop(other.id, "Mira");
+      await dropped.h.settle();
+      expect(shown(dropped.chat)).toEqual([{ text: "✗ **The shop page**\nDropped by Mira", buttons: [], links: ["Open page"] }]);
+      expect(states(dropped.kept(dropped.chat.id))).toEqual(["Draft, not started", "Dropped by Mira"]);
+    });
+
+    test("in a room, somebody else's press is refused and the card stays; its starter's and an admin's are taken", async () => {
+      const room = { chatId: "-100team", chatType: "group" as const };
+      for (const [senderId, taken] of [["555", false], ["8142", true], ["777", true]] as const) {
+        const it = await daemon({ platform });
+        const mission = await draft(it, { chatId: room.chatId });
+        await it.h.settle();
+        const before = shown(it.chat);
+        const answer = await it.press("Drop it", { ...room, senderId, senderName: "Lena" });
+        expect([senderId, it.h.store.get(mission.id)!.status]).toEqual([senderId, taken ? "stopped" : "waiting"]);
+        if (taken) expect(shown(it.chat)[0]!.text).toBe("✗ **The shop page**\nDropped by Lena");
+        else expect([answer, shown(it.chat)]).toEqual([{ notice: "Only the person who started this mission, or an admin, can answer it." }, before]);
+      }
+    });
+  });
+}
+
+/** The one an agent talks to in the chat its draft is in, passed on in the turn their own message started. */
+async function reply(it: Awaited<ReturnType<typeof daemon>>, args: Record<string, unknown>) {
+  const tools = createMissionTools(it.h.missions, { speaker: () => ({ name: "Sam", admin: false }), mayNot: () => null });
+  const answer = await tools.chat.execute(args, { agentId: "nova", gatewayId: it.chat.id, chatId: "8142", chatType: "dm", senderId: "8142" } as ToolContext);
+  await it.h.settle();
+  return answer;
+}
+
+describe("where the chat draws no buttons", () => {
+  const plain = () => daemon({ platform: "whatsapp", draws: false, edits: false });
+  const BY_REPLY = "\n\nReply here to start it or drop it.";
+
+  test("the card says a reply starts it or drops it, and so does the line at a change", async () => {
+    const it = await plain();
+    const mission = await draft(it);
+    await it.h.missions.edit(mission.id, { checks: ["true"] }, {});
+    await it.h.settle();
+    expect(it.h.missions.draftAnswered(mission)).toBe("reply");
+    expect(shown(it.chat)).toEqual([
+      { text: `${DRAFT}${BY_REPLY}`, buttons: [], links: ["Open page"] },
+      { text: `📝 **The shop page**\nDraft changed: checks \\(1\\). Not started${BY_REPLY}`, buttons: [], links: ["Open page"] },
+    ]);
+  });
+
+  test("a plain reply starts it, and the chat hears that it did", async () => {
+    const it = await plain();
+    const mission = await draft(it);
+    const answer = await reply(it, { action: "run", id: mission.id, text: "ok gas" });
+    expect(answer.isError).toBe(false);
+    expect(it.h.store.get(mission.id)!.status).toBe("running");
+    expect(shown(it.chat).map((one) => one.text)).toEqual([`${DRAFT}${BY_REPLY}`, "▶ **The shop page**\nStarted"]);
+  });
+
+  test("a plain reply drops it, and the chat hears that it did, once", async () => {
+    const it = await plain();
+    const mission = await draft(it);
+    await it.h.settle();
+    const answer = await reply(it, { action: "stop", id: mission.id });
+    expect(answer.content).toBe(`Draft ${mission.id.slice(0, 10)} dropped, its brief with it. Its notice says so.`);
+    expect(it.h.store.get(mission.id)!.status).toBe("stopped");
+    expect(shown(it.chat).map((one) => one.text)).toEqual([`${DRAFT}${BY_REPLY}`, "✗ **The shop page**\nDropped by agent nova"]);
+  });
+});
+
 describe("a draft's one notice", () => {
-  const draft = (h: Awaited<ReturnType<typeof daemon>>["h"]) => h.start("Put the product on the shop.", { title: TITLE, byAgent: "nova", proposed: true });
+  test("a reply in a chat with buttons settles the card as a press does", async () => {
+    const started = await daemon();
+    const one = await draft(started);
+    await reply(started, { action: "run", id: one.id, text: "ok gas" });
+    expect(shown(started.chat)[0]).toEqual({ text: "▶ **The shop page**\nStarted by Sam", buttons: [], links: ["Open page"] });
+    const dropped = await daemon();
+    const other = await draft(dropped);
+    await dropped.h.settle();
+    await reply(dropped, { action: "stop", id: other.id });
+    expect(shown(dropped.chat)).toEqual([{ text: "✗ **The shop page**\nDropped by agent nova", buttons: [], links: ["Open page"] }]);
+  });
+
+  test("a start that is refused leaves its buttons", async () => {
+    const it = await daemon();
+    const mission = await draft(it);
+    await it.h.settle();
+    it.h.missionOff.add("nova");
+    const answer = await it.press("Start it");
+    expect(answer.settled).toBeUndefined();
+    expect(answer.notice).toContain("Nova");
+    expect(it.h.store.get(mission.id)!.startedAt).toBeNull();
+    expect(shown(it.chat)).toEqual([{ text: DRAFT, buttons: TO_PRESS, links: ["Open page"] }]);
+  });
+
+  test("dropped while its folder is being made, its chat is told that and never asked to start it", async () => {
+    let written = () => {};
+    const it = await daemon({ options: { briefWritten: () => new Promise((resolve) => (written = resolve)) } });
+    const starting = draft(it, { brief: "Read the catalogue first." });
+    await it.h.settle();
+    const [mission] = it.h.store.open();
+    it.h.missions.stop(mission!.id, "Mira");
+    written();
+    await starting;
+    await it.h.settle();
+    expect(shown(it.chat)).toEqual([{ text: "✗ **The shop page**\nDropped by Mira", buttons: [], links: ["Open page"] }]);
+  });
+
+  test("after a restart an old card still starts it, and a change since is on a line of its own with the buttons", async () => {
+    const it = await daemon();
+    const mission = await draft(it);
+    await it.h.settle();
+    it.restart();
+    await it.h.missions.edit(mission.id, { goal: "Put both products on the shop." }, {});
+    await it.h.settle();
+    const line = { text: "📝 **The shop page**\nDraft changed: goal. Not started\n\nPut both products on the shop.", buttons: TO_PRESS, links: ["Open page"] };
+    expect(shown(it.chat)).toEqual([{ text: DRAFT, buttons: TO_PRESS, links: ["Open page"] }, line]);
+    // That line is what is rewritten from then on.
+    await it.h.missions.edit(mission.id, { goal: "Put every product on the shop." }, {});
+    await it.h.settle();
+    expect(shown(it.chat)).toEqual([{ text: DRAFT, buttons: TO_PRESS, links: ["Open page"] }, { ...line, text: line.text.replace("both products", "every product") }]);
+    await it.press("Start it", { at: 0 });
+    const started = { text: "▶ **The shop page**\nStarted by Sam", buttons: [], links: ["Open page"] };
+    expect(shown(it.chat).slice(0, 2)).toEqual([started, started]);
+  });
+
+  test("after a restart an old card still drops it, and that is said on it alone", async () => {
+    const it = await daemon();
+    const mission = await draft(it);
+    await it.h.settle();
+    it.restart();
+    await it.press("Drop it");
+    expect(it.h.store.get(mission.id)!.status).toBe("stopped");
+    expect(shown(it.chat)).toEqual([{ text: "✗ **The shop page**\nDropped by Sam", buttons: [], links: ["Open page"] }]);
+  });
+
+  test("a card nothing knows of any more says it has moved on, once it is pressed", async () => {
+    const it = await daemon();
+    const mission = await draft(it);
+    await it.h.settle();
+    it.restart();
+    it.h.missions.accept(mission.id, "Mira");
+    await it.h.settle();
+    expect(shown(it.chat)[0]!.buttons).toEqual(TO_PRESS);
+    await it.press("Drop it", { at: 0 });
+    expect(it.h.store.get(mission.id)!.status).toBe("running");
+    expect(shown(it.chat)[0]).toEqual({ text: "▶ **The shop page**\nMoved on before this was answered \\(running\\)", buttons: [], links: ["Open page"] });
+  });
 
   test("is rewritten where it stands when the draft changes, still opening its page; each change is kept as its own line", async () => {
     const { h, chat, kept } = await daemon();
-    const mission = await draft(h);
+    const mission = await draft({ h, chat });
     await h.missions.edit(mission.id, { goal: "Put both products on the shop." }, {});
     await h.settle();
     expect(chat.sent).toHaveLength(1);
-    expect(chat.sent[0]).toMatchObject({ text: "📝 **The shop page**\nDraft changed: goal. Not started\n\nPut both products on the shop.", links: [{ label: "Open" }] });
+    expect(chat.sent[0]).toMatchObject({ text: "📝 **The shop page**\nDraft changed: goal. Not started\n\nPut both products on the shop.", links: [{ label: "Open page" }] });
     // What it is about is in the card already there: a change that leaves it says itself alone.
     await h.missions.edit(mission.id, { checks: ["true"] }, {});
     await h.settle();
@@ -124,9 +373,9 @@ describe("a draft's one notice", () => {
     ]);
   });
 
-  test("where the chat rewrites nothing, or the message is not known any more, the change is a line of its own", async () => {
+  test("where the chat rewrites nothing, the change is a line of its own", async () => {
     const plain = await daemon({ edits: false });
-    const one = await draft(plain.h);
+    const one = await draft(plain);
     await plain.h.missions.edit(one.id, { checks: ["true"] }, {});
     // What it is about, told anew: the card above still says the old one, so the line says it.
     await plain.h.missions.edit(one.id, { goal: "Put both products on the shop." }, {});
@@ -136,24 +385,22 @@ describe("a draft's one notice", () => {
       "📝 **The shop page**\nDraft changed: checks \\(1\\). Not started",
       "📝 **The shop page**\nDraft changed: goal. Not started\n\nPut both products on the shop.",
     ]);
-
-    const gone = await daemon();
-    const other = await draft(gone.h);
-    gone.forget(other.id);
-    await gone.h.missions.edit(other.id, { goal: "Put both products on the shop." }, {});
-    await gone.h.settle();
-    expect(gone.chat.sent).toHaveLength(2);
+    // Each says how the draft stands now, so it is started from any of them.
+    expect(shown(plain.chat).map((sent) => sent.buttons)).toEqual([TO_PRESS, TO_PRESS, TO_PRESS]);
   });
 
   test("in words, its buttons go with it and stay under it when it is rewritten", async () => {
-    const { h, chat } = await daemon({ publicUrl: "" });
-    const mission = await draft(h);
+    const { h, chat, press } = await daemon({ publicUrl: "" });
+    const mission = await draft({ h, chat });
     const labels = () => chat.sent[0]!.buttons!.map((button) => button.label);
     expect([labels(), chat.sent[0]!.text.endsWith("\nOr tap a button below.")]).toEqual([["Start it", "Drop it"], true]);
     await h.missions.edit(mission.id, { goal: "Put both products on the shop." }, {});
     await h.settle();
     expect(chat.sent.filter((one) => one.buttons)).toHaveLength(1);
     expect([labels(), chat.sent[0]!.text.startsWith("✎ Draft"), chat.sent[0]!.text.endsWith("\nOr tap a button below.")]).toEqual([["Start it", "Drop it"], true, true]);
+    // Pressed, the notice is one line of what was done, as it was.
+    await press("Drop it");
+    expect(shown(chat)).toEqual([{ text: `The shop page (${mission.id.slice(0, 10)}): dropped by Sam.`, buttons: [], links: [] }]);
   });
 });
 

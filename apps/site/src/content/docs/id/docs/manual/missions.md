@@ -26,12 +26,16 @@ Draft, not started
 
 RFC-nya disesuaikan dengan jawabanmu hari ini, bagian per bagian, dengan satu baris di tiap bagian tentang yang berubah.
 
-[Open]
+[Start it] [Drop it]
+[Open page]
 ```
 
-**Open** membuka halaman misinya: goal, brief, cek dan siapa yang mengesahkannya dibaca di sana, dan **Start it** juga ada
-di sana. Di chat dashboard halaman itu terbuka di samping percakapan, seperti artifact; di aplikasi chat ia terbuka di
-browser. Isi kartunya ringkasan brief dari agent, dalam bahasamu.
+Isi kartunya ringkasan brief dari agent, dalam bahasamu. **Start it** memulainya, **Drop it** membuangnya, dan kartunya
+lalu bilang yang mana, dan oleh siapa (0.8.74). **Open page** membuka halaman misinya di browser: goal, brief, cek dan
+siapa yang mengesahkannya dibaca di sana, dan misinya juga bisa dimulai dari sana. Di chat yang tidak menggambar tombol
+(WhatsApp), kartunya memuat alamat halaman itu dan minta dibalas di situ: bilang "mulai" atau "buang" dengan
+kata-katamu sendiri, dan agent meneruskannya. Di chat dashboard kartunya cuma punya **Open**: halamannya terbuka di
+samping percakapan, seperti artifact, dengan **Start it** di sana.
 
 Aplikasi chat yang tidak bisa membuka halaman itu (alamat publiknya belum diatur, atau kamu tidak punya akun dashboard:
 [Link dari chat](/id/docs/manual/dashboard/#link-dari-chat)) mendapat notifikasi dalam kata-kata, dengan perintah untuk
@@ -66,9 +70,10 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
 - **Ubah dulu** kalau belum pas: bilang ke agent ("cek-nya cuma grep, tambahkan yang menjalankan test") dan ia mengubah
   draft-nya, lalu notifikasinya bilang apa yang berubah; atau ubah di halaman misi di dashboard. Setelah jalan, goal-nya
   tetap, dan cek-nya juga, kecuali kamu setuju dengan [cek yang lebih benar](#cek-yang-salah).
-- **Mulai** di halamannya, dengan tombol di bawah notifikasi yang berupa kata-kata, dengan `/mission accept <id>`, atau
-  dengan bilang ke agent untuk jalan; ia meneruskan kata-katamu, dan kata-kata itu disimpan bersama mulainya. **Drop it** membuangnya, beserta
-  foldernya, begitu juga **Delete** di halamannya: draft langsung hilang, karena belum ada yang dijalankan.
+- **Mulai** dengan tombol di bawah notifikasinya, di halamannya, dengan `/mission accept <id>`, atau dengan bilang ke
+  agent untuk jalan; ia meneruskan kata-katamu, dan kata-kata itu disimpan bersama mulainya. **Drop it** membuangnya,
+  beserta foldernya, begitu juga **Delete** di halamannya: draft langsung hilang, karena belum ada yang dijalankan. Di
+  grup, yang bisa menekannya adalah yang memintanya dan admin.
 - **Siapa yang mengesahkan** tertulis di draft: cek-nya, lalu pemeriksa, kecuali agent tidak memakainya karena kamu
   mengikuti kerjanya di chat. Misi tanpa cek selalu memakai pemeriksa. Itu bisa kamu ubah di draft
   ([Selesai berarti sudah dicek](#selesai-berarti-sudah-dicek)).
@@ -79,9 +84,10 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   halamannya.
 - Draft yang tidak dimulai siapa pun tetap ada di Backlog papan, sampai ada yang memulai atau membuangnya, berapa pun
   lamanya: draft tidak pernah kedaluwarsa. Ia tidak dihitung sebagai yang butuh kamu, dan kamu tidak diingatkan soal itu.
-- **Notice sebuah draft itu satu pesan.** Kalau agent mengubah draft-nya, pesan itu ditulis ulang di tempatnya,
-  yang ada di bawahnya tetap, di aplikasi chat yang bisa menulis ulang pesan (Telegram, Discord). Di tempat lain satu baris
-  bilang apa yang berubah. Dulu seluruh draft dikirim lagi tiap kali berubah.
+- **Notifikasi sebuah draft itu satu pesan.** Kalau agent mengubah draft-nya, pesan itu ditulis ulang di tempatnya,
+  tombolnya tetap ada, di aplikasi chat yang bisa menulis ulang pesan (Telegram, Discord); kalau misinya dimulai atau
+  dibuang dari tempat lain, pesan itu juga bilang begitu. Di tempat lain satu baris bilang apa yang berubah. Dulu seluruh
+  draft dikirim lagi tiap kali berubah.
 
 Bilang "kerjain sekarang, gw tidur dulu"? Setiap misi yang dimulai agent selalu jadi draft dulu (0.8.40): ia membuat
 draft-nya dan bilang begitu, lalu kamu yang memulainya, atau kamu suruh jalan dan ia memulai draft-nya atas kata-katamu.
@@ -123,7 +129,7 @@ draft, dan menunggu "ya" dari kamu.
 ## Yang kamu dengar
 
 Chat tetap sepi. Yang dikabarkan misi di sana berupa kartu (0.8.73): namanya, bagaimana keadaannya, beberapa kata, dan
-**Open** yang membuka halamannya. Ia bilang:
+**Open page** (**Open** di chat dashboard) yang membuka halamannya. Ia bilang:
 
 - bahwa ia **mulai**, dengan model yang ia pakai (0.8.62), dan tentang apa misinya kalau kamu belum membaca draft-nya;
 - bahwa ia **butuh kamu** (approval, pertanyaan, batas yang tercapai), dengan satu tombol per pilihan di pertanyaannya,

@@ -1,9 +1,10 @@
 /**
  * What an agent is told of the mission it drafted or started: how it stands, what its person has of it, and what is
  * left to say. What the person has differs from one chat to another (`missions/telling.ts`): where the mission's page
- * opens, a card with its summary, and the brief, the limits and the start on that page; elsewhere the notice in words
- * with its buttons, and the brief under it as a file. An agent told of buttons that are not there sends its person
- * looking for them. And one an app asked for is told in its person's own chat (`app-place.ts`), never in the app's.
+ * opens, a card with its summary, and the brief and the limits on that page; elsewhere the notice in words, and the
+ * brief under it as a file. Either has Start it and Drop it under it where the chat draws buttons. An agent told of
+ * buttons that are not there sends its person looking for them. And one an app asked for is told in its person's own
+ * chat (`app-place.ts`), never in the app's.
  */
 
 import { LOCAL_GATEWAY_ID, type ToolContext, type ToolResult } from "@nouride/shared";
@@ -12,6 +13,7 @@ import { MISSIONS_PAGE_CHAT } from "@/modules/missions/gateway.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
 import type { StartRequest } from "@/modules/missions/start.ts";
+import type { DraftAnswered } from "@/modules/missions/telling.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import type { AppPlace } from "@/modules/tools/app-place.ts";
 import { refused } from "./mission-claims.ts";
@@ -59,24 +61,41 @@ function briefOfDraft(missions: Missions, mission: Mission, failed: string | nul
     : `\nIts brief: ${brief.path}. The person was sent it as ${BRIEF_FILE} under the notice: do not paste it into the chat as well. Change it before it starts with \`edit\`, and they are sent it again.`;
 }
 
+/** What a draft's card has besides its title and its summary, by how it is answered there, and how it is started. */
+const ON_THE_CARD: Record<DraftAnswered, { has: string; starts: string }> = {
+  page: { has: "and Open, which leads to its page", starts: 'Start it on that page, or their "go" passed on with action "run"' },
+  buttons: { has: "Start it and Drop it, and Open page, which leads to its page", starts: 'their tap, Start it on that page, or their "go" passed on with action "run"' },
+  reply: {
+    has: "and the address of its page. This chat draws no buttons, so the card says that a reply here starts it or drops it",
+    starts: 'their "go" passed on with action "run", or Start it on that page. Where they say to drop it, that is action "stop"',
+  },
+};
+
 /** The notice of a draft in the chat it was made in, and how its person starts it from there. */
-function noticeHere(id: string, onPage: boolean): string {
+function noticeHere(id: string, onPage: boolean, answered: DraftAnswered): string {
+  const card = ON_THE_CARD[answered];
+  const drawn = answered === "reply" ? "in words, with the commands that start it and drop it: this chat draws no buttons" : "with Start it and Drop it";
   return onPage
-    ? `Its notice is in this chat as a card: its title, your summary, and Open, which leads to its page. Nothing runs until the person starts it: Start it on that page, ` +
-        `or their "go" passed on with action "run". Change it before then with action "edit". ` +
+    ? `Its notice is in this chat as a card: its title, your summary, ${card.has}. Nothing runs until the person starts it: ${card.starts}. Change it before then with action "edit". ` +
         `Say in a line or two that it is drafted and how it will be judged done, and not what the card says already; do not do the work here as well.`
-    : `Its notice is in this chat with Start it and Drop it. Nothing runs until the person starts it: their tap, /mission accept ${id}, the dashboard, ` +
+    : `Its notice is in this chat ${drawn}. Nothing runs until the person starts it: ${answered === "reply" ? "" : "their tap, "}/mission accept ${id}, the dashboard, ` +
         `or their "go" passed on with action "run". Change it before then with action "edit". ` +
         `Tell the person what you drafted and how it will be judged done; do not do the work here as well.`;
+}
+
+/** The notice of a draft an app asked for, as it stands in its person's own chat. */
+function noticeThere(onPage: boolean, answered: DraftAnswered): string {
+  if (!onPage) return answered === "reply" ? "with the commands that start it and drop it" : "with Start it and Drop it";
+  return { page: "as a card with Open, which leads to its page", buttons: "as a card with Start it, Drop it and Open page", reply: "as a card that they answer there with a reply" }[answered];
 }
 
 /**
  * Where the notice of a draft an app asked for went, and what the agent answers that app. Told "in this chat", it sent
  * the app to a card that is not there; and the app's "go" is not its person's.
  */
-function noticeForApp({ app, chat }: AppPlace, onPage: boolean): string {
+function noticeForApp({ app, chat }: AppPlace, onPage: boolean, answered: DraftAnswered): string {
   const where = chat
-    ? `Its notice went to its person's own chat, ${onPage ? "as a card with Open, which leads to its page" : "with Start it and Drop it"}, and is not in this conversation.`
+    ? `Its notice went to its person's own chat, ${noticeThere(onPage, answered)}, and is not in this conversation.`
     : "Its person has no chat connected, so nothing was sent: it waits in the Backlog of the Missions page on their dashboard.";
   return (
     `${where} Nothing runs until they start it themselves: what ${app} writes is not their yes, so never start it from here. Change it before then with action "edit". ` +
@@ -90,7 +109,8 @@ function ofDraft(missions: Missions, mission: Mission, briefFailed: string | nul
   // What was taken of the limits it named, as the person reads them.
   const own = missions.ownLimits(mission);
   const limits = own ? `\n${own}. The person sees this ${onPage ? "on its page" : "in its notice"}.` : "";
-  const notice = app ? noticeForApp(app, onPage) : noticeHere(id, onPage);
+  const answered = missions.draftAnswered(mission);
+  const notice = app ? noticeForApp(app, onPage, answered) : noticeHere(id, onPage, answered);
   return `Drafted mission ${id}, "${mission.title}": ${mission.goal}\nDone when ${doneWhen(mission)}; signed off by ${signedOffBy(mission)}.${briefOfDraft(missions, mission, briefFailed, onPage)}${limits}${pageLine}\n${notice}`;
 }
 
@@ -110,8 +130,8 @@ export function started(missions: Missions, result: ReturnType<Missions["start"]
   // of work ended with two owners. Starting it separately is still the agent's call.
   const beside = missions.sameRepository(mission);
   const reminder = beside.length > 0 ? `\n${beside.map((one) => shortId(one.id)).join(", ")} ${beside.length === 1 ? "is" : "are"} still running in this repo; make it a sub-mission, or start separately? If it belongs to that work, stop this one (action "stop") and hand it out from there.` : "";
-  // A draft's card has Open over the agent's words: handed the address as well, it wrote it out under the card. An app
-  // has no card, and hands its person the page.
+  // A draft's card opens its page over the agent's words: handed the address as well, it wrote it out under the card. An
+  // app has no card, and hands its person the page.
   const page = missions.opensFrom(mission) && !app ? null : pageOf?.(mission.id);
   const said = isDraft(mission) ? ofDraft(missions, mission, briefFailed, page ? `\nPage: ${page}` : "", app) : ofStart(missions, mission, result.queued, briefFailed);
   return { content: `${said}${reminder}`, isError: false };

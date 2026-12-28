@@ -94,6 +94,14 @@ export interface MissionsDeps {
    */
   tellDraft?: (mission: Mission, whole: Said, line: Said | null) => Promise<void>;
   /**
+   * One that had not started is started or dropped: its notice as a draft says so in place of its buttons, where the
+   * chat can rewrite one. `on`: the message it was pressed on, which the answer to the press rewrites. `alone`: said as
+   * a message of its own where no notice says it, as an end is; a start has a notice of its own. Absent: `tell`.
+   */
+  draftOver?: (mission: Mission, said: Said, how: { on?: string; alone: boolean }) => Promise<void>;
+  /** Whether the chat it reports to draws buttons under what it is sent. Absent: it does. */
+  drawsButtons?: (mission: Pick<Mission, "agentId" | "gatewayId" | "chatId">) => boolean;
+  /**
    * A progress line (0.8.7): where the chat can edit what it was sent, the mission's one progress message is rewritten
    * rather than a new one sent each time. Absent: `tell`.
    */
@@ -258,7 +266,8 @@ export interface MissionsDeps {
   goalBriefOf?: (mission: Mission) => string | null;
   /**
    * Its page, where it opens from the chat the mission reports to: with its address for a chat app a link may go into
-   * (`web/links.ts`), and without need of one in the dashboard's own chat. Null where it does not open from there.
+   * (`web/links.ts`), and with none in the dashboard's own chat, whose card has its own way in. Null where it does not
+   * open from there.
    */
   pageOf?: (mission: Pick<Mission, "id" | "gatewayId" | "chatId" | "startedBy">) => { link?: string } | null;
   /** Its report sent to its chat as `report.md` (0.8.11): null once sent, else why it was not. */

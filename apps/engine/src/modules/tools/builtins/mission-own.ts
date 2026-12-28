@@ -200,11 +200,12 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
       case "stop": {
         const mission = ownMission(id, ctx);
         if (!("id" in mission)) return mission;
+        const draft = isDraft(mission);
         const acted = deps.missions.stop(mission.id, by);
         if ("refused" in acted) return refused(acted.refused);
         // This turn says it: the agent is not woken after it to say it again.
         deps.missions.words.saidIn(mission.id, ctx);
-        return ok(`Mission ${shortId(mission.id)} stopped.`);
+        return ok(draft ? `Draft ${shortId(mission.id)} dropped, its brief with it. Its notice says so.` : `Mission ${shortId(mission.id)} stopped.`);
       }
       case "pause":
       case "resume":

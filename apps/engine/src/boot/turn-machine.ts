@@ -119,7 +119,7 @@ export function buildTurnParts(
   });
   // Long work an agent finishes alone (0.8.0): built before the pipeline, which shapes their turns — `boot/missions.ts`.
   const missions = buildMissions({
-    db, config: input.contextConfig, machine: input.machine, registry, notes: stores.notes, jobs: stores.jobs, approvals: () => approvals, notifier: { ask: (...asked) => notifier.ask(...asked), edit: (...edited) => notifier.edit(...edited), settle: (...settled) => notifier.settle(...settled), fitsOne: (to, text) => notifier.fitsOne(to, text) }, chatEvents: stores.chatEvents, memory: input.memory,
+    db, config: input.contextConfig, machine: input.machine, registry, notes: stores.notes, jobs: stores.jobs, approvals: () => approvals, notifier: { ask: (...asked) => notifier.ask(...asked), edit: (...edited) => notifier.edit(...edited), settle: (...settled) => notifier.settle(...settled), fitsOne: (to, text) => notifier.fitsOne(to, text), drawsButtons: (to) => notifier.drawsButtons(to) }, chatEvents: stores.chatEvents, memory: input.memory,
     jobAllowed: (jobId) => cron.get(jobId)?.allowed?.flatMap((allowance) => allowance.keys) ?? [],
     roomForCli: () => externalAgents.room().enough,
     forgetCliSession: (agentId, gatewayId, chatId) => externalAgents.forgetSession(agentId, gatewayId, chatId),

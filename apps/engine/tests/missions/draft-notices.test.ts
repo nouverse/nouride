@@ -1,7 +1,8 @@
 /**
  * A draft's one notice in its chat (`draft-notices.ts`). Every change of a draft sent the whole draft again, each a
  * notification on a person's phone; and four hours on, "is still waiting for you: not started" reminded them of a
- * draft they had meant to leave. Now the notice is rewritten where it stands, and a draft is reminded of by nothing.
+ * draft they had meant to leave. Now the notice is rewritten where it stands, a draft is reminded of by nothing, and
+ * once it is started or dropped its buttons go.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -18,23 +19,27 @@ const BUTTONS: MessageButton[] = [{ label: "Start it", data: "m:start" } as Mess
 
 /** A draft's words as its notice says them, with the buttons it is started and dropped by. */
 const notice = (text: string): Said => ({ text, buttoned: `${text}\nOr tap a button below.`, buttons: BUTTONS });
-const line = (text: string): Said => ({ text });
+const line = (text: string): Said => ({ text, buttoned: text, buttons: BUTTONS });
+/** What is said of one that is over: nothing is left to press. */
+const over = (text: string): Said => ({ text });
 
-/** A chat that notes what it was asked: `rewrites` as a platform that can rewrite a message, `ids` as what a send posts. */
-function chat(how: { rewrites?: boolean; ids?: string[]; buttons?: boolean } = {}) {
+/** A chat that notes what it was asked: `rewrites` as a platform that can rewrite a message, `ids` as what each send posts in turn, one message where it is not said, `sending` what a send waits for. */
+function chat(how: { rewrites?: boolean; ids?: string[][]; buttons?: boolean; sending?: () => Promise<void> } = {}) {
   const asked: string[] = [];
+  let posts = 0;
   const drawn = (said: Said, carried: boolean) => `${carried ? said.buttoned : said.text} [${(said.buttons ?? []).map((one) => one.label).join(", ")}]`;
   const port: DraftChat = {
     ask: async (to, said) => {
       const carried = how.buttons !== false && (said.buttons ?? []).length > 0;
+      await how.sending?.();
       asked.push(`ask ${to.chatId}: ${drawn(said, carried)}`);
-      return { ids: how.ids ?? ["m1"], buttons: carried };
+      posts += 1;
+      return { ids: how.ids?.[posts - 1] ?? [`m${posts}`], buttons: carried };
     },
     rewrite: async (to, messageId, said, carried) => {
       asked.push(`rewrite ${to.chatId} ${messageId}: ${drawn(said, carried)}`);
       return how.rewrites !== false;
     },
-    say: async (to, said) => void asked.push(`say ${to.chatId}: ${said.text}`),
   };
   return { asked, notices: new DraftNotices(port) };
 }
@@ -56,27 +61,85 @@ describe("a draft's notice", () => {
     const { asked, notices } = chat({ rewrites: false, buttons: false });
     await notices.made("msn_1", TG, notice("📝 Draft msn_1 · nix: first"));
     expect(await notices.changed("msn_1", TG, notice("✎ Draft msn_1 changed: goal.\n\n📝 Draft msn_1 · nix: second"), line("✎ Draft msn_1 changed: goal."))).toBe("said");
-    expect(asked.at(-1)).toBe("say 8142: ✎ Draft msn_1 changed: goal.");
-    expect(asked.filter((one) => one.startsWith("say")).join("\n")).not.toContain("📝");
+    expect(asked.at(-1)).toBe("ask 8142: ✎ Draft msn_1 changed: goal. [Start it, Drop it]");
+    expect(asked.filter((one) => one.startsWith("ask") && one.includes("📝"))).toHaveLength(1);
   });
 
-  test("a notice that went out in parts, another chat, or one forgotten is not rewritten: the line is said", async () => {
-    const parts = chat({ ids: ["m1", "m2"] });
+  test("a notice that went out in parts, one in another chat, and one from before a restart are not rewritten: the line is said", async () => {
+    const parts = chat({ ids: [["m1", "m2"], ["m3"]] });
     await parts.notices.made("msn_1", TG, notice("a long draft"));
     expect(await parts.notices.changed("msn_1", TG, notice("whole"), line("the line"))).toBe("said");
     expect(parts.asked.some((one) => one.startsWith("rewrite"))).toBe(false);
+    // The line is the newest of its messages now, and one that can be rewritten.
+    expect(await parts.notices.changed("msn_1", TG, notice("whole again"), line("another line"))).toBe("rewritten");
+    // Over, its buttons go: those of a notice in parts are under the last of them.
+    await parts.notices.over("msn_1", over("▶ Started by Sam"));
+    expect(parts.asked.slice(2)).toEqual(["rewrite 8142 m3: whole again\nOr tap a button below. [Start it, Drop it]", "rewrite 8142 m2: ▶ Started by Sam []", "rewrite 8142 m3: ▶ Started by Sam []"]);
 
     const moved = chat();
     await moved.notices.made("msn_1", TG, notice("a draft"));
     expect(await moved.notices.changed("msn_1", { ...TG, chatId: "999" }, notice("whole"), line("the line"))).toBe("said");
-    expect(moved.asked.at(-1)).toBe("say 999: the line");
+    expect(moved.asked.at(-1)).toBe("ask 999: the line [Start it, Drop it]");
 
-    const forgotten = chat();
-    await forgotten.notices.made("msn_1", TG, notice("a draft"));
-    expect(forgotten.notices.size).toBe(1);
-    forgotten.notices.forget("msn_1");
-    expect(forgotten.notices.size).toBe(0);
-    expect(await forgotten.notices.changed("msn_1", TG, notice("whole"), line("the line"))).toBe("said");
+    // Which messages are a draft's is kept in memory. The line is what is rewritten from then on.
+    const after = chat();
+    expect(await after.notices.changed("msn_1", TG, notice("whole"), line("the line"))).toBe("said");
+    expect(await after.notices.changed("msn_1", TG, notice("whole again"), line("another line"))).toBe("rewritten");
+    expect(after.asked).toEqual(["ask 8142: the line [Start it, Drop it]", "rewrite 8142 m1: whole again\nOr tap a button below. [Start it, Drop it]"]);
+  });
+});
+
+describe("a draft that is over", () => {
+  test("says so on every message of its own, their buttons gone, and is let go", async () => {
+    const { asked, notices } = chat();
+    await notices.made("msn_1", TG, notice("a draft"));
+    // Said in another chat since: the first message still has its buttons.
+    await notices.changed("msn_1", { ...TG, chatId: "999" }, notice("whole"), line("the line"));
+    await notices.made("msn_2", TG, notice("another draft"));
+    expect(await notices.over("msn_1", over("▶ Started by Sam"))).toBe(true);
+    expect(asked.slice(-2).sort()).toEqual(["rewrite 8142 m1: ▶ Started by Sam []", "rewrite 999 m2: ▶ Started by Sam []"]);
+    // The other draft's notice is still its own.
+    expect(notices.size).toBe(1);
+    expect(await notices.over("msn_1", over("again"))).toBe(false);
+  });
+
+  test("the message a button was pressed on is left to the answer to the press; a press is said, wherever it was", async () => {
+    const { asked, notices } = chat();
+    await notices.made("msn_1", TG, notice("a draft"));
+    await notices.changed("msn_1", { ...TG, chatId: "999" }, notice("whole"), line("the line"));
+    expect(await notices.over("msn_1", over("✗ Dropped by Sam"), "m1")).toBe(true);
+    expect(asked.filter((one) => one.startsWith("rewrite"))).toEqual(["rewrite 999 m2: ✗ Dropped by Sam []"]);
+    // Pressed on a message from before a restart.
+    expect(await chat().notices.over("msn_1", over("✗ Dropped by Sam"), "m9")).toBe(true);
+  });
+
+  test("where the chat rewrites nothing, it is not said there yet", async () => {
+    const { notices } = chat({ rewrites: false, buttons: false });
+    await notices.made("msn_1", TG, notice("a draft"));
+    expect(await notices.over("msn_1", over("✗ Dropped by Sam"))).toBe(false);
+    expect(notices.size).toBe(0);
+  });
+
+  test("over while its notice is on its way: that notice says so once it is there", async () => {
+    let there = () => {};
+    const { asked, notices } = chat({ sending: () => new Promise((resolve) => (there = resolve)) });
+    const made = notices.made("msn_1", TG, notice("a draft"));
+    const done = notices.over("msn_1", over("▶ Started by Sam"));
+    await Promise.resolve();
+    there();
+    await made;
+    expect(await done).toBe(true);
+    expect(asked).toEqual(["ask 8142: a draft\nOr tap a button below. [Start it, Drop it]", "rewrite 8142 m1: ▶ Started by Sam []"]);
+  });
+
+  test("a notice that could not be sent holds nothing up", async () => {
+    let fails = true;
+    const { asked, notices } = chat({ sending: async () => { if (fails) { fails = false; throw new Error("the chat is gone"); } } });
+    const made = notices.made("msn_1", TG, notice("a draft"));
+    const changed = notices.changed("msn_1", TG, notice("whole"), line("the line"));
+    await expect(made).rejects.toThrow("the chat is gone");
+    expect(await changed).toBe("said");
+    expect(asked).toEqual(["ask 8142: the line [Start it, Drop it]"]);
   });
 });
 
