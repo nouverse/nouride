@@ -34,12 +34,12 @@ const say = (text, numbers) => text.replace(/\{(\w)\}/g, (_, name) => String(num
 const write = (el, text) => {
   if (el.textContent !== String(text)) el.textContent = String(text);
 };
-/** @param {string} src */
+/** A picture that stays decoded. Of an image a browser drops what it decoded once it was not drawn for some seconds, and does it again in the frame that needs it: a run stands still for that on a phone. @param {string} src */
 async function pictureAt(src) {
   const image = new Image();
   image.src = src;
   await image.decode();
-  return image;
+  return createImageBitmap(image);
 }
 
 /** @param {HTMLElement} root  The element of `Stage.astro`. @param {(given: Given) => Game} createGame */

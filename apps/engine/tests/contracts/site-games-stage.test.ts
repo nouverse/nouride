@@ -578,6 +578,15 @@ describe("a game on its page", () => {
     }
   });
 
+  test("its pictures stay decoded: a browser drops what it made of one that is not drawn for some seconds, and a run would stand still for the next", async () => {
+    for (const id of games) {
+      const at = await openPage(globals, id);
+      const files = Object.entries(JSON.parse(at.root.dataset.files!) as Record<string, string>);
+      expect([id, files.length > 2]).toEqual([id, true]);
+      expect([id, Object.entries(at.given().pictures).map(([name, { kept }]) => [name, kept])]).toEqual([id, files]);
+    }
+  });
+
   test("it is fetched when somebody presses Play, and not before", () => {
     expect([...script.matchAll(/^\s*import (?!type ).* from '([^']+)'/gm)].map((line) => line[1])).toEqual(["../../games/shared/score.mjs"]);
     // The one way in is inside the button's own listener.

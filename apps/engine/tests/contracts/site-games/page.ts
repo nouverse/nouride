@@ -79,9 +79,12 @@ async function told(id: string) {
   return { best: game.best, files: Object.fromEntries(pictures.map((name) => [name, `/${name}.webp`])), words: { ...en, name: game.name.en, lines: own.lines, why: own.why, dareText: own.dare } };
 }
 
-/** A game as the stage is handed one, as much of it as is asked for here. */
+/** A game as the stage is handed one, as much of it as is asked for here; and what the stage gave it. */
 interface Played {
   picture: (canvas: El, size: object) => Promise<number>;
+}
+interface Given {
+  pictures: Record<string, { kept?: string }>;
 }
 
 /** The page as far as a game needs one. What it borrows of `globalThis` the test gives back. `change`: another answer of the game's, where a test wants one that takes long to come by. */
@@ -134,6 +137,7 @@ export async function openPage(globals: Borrowed, id: string, change = (game: ob
     performance: { now: () => now },
     Math: Object.assign(Object.create(Math) as Math, { random: () => dice.next }),
     Image: class { src = ""; width = 520; height = 340; decode = async () => {}; },
+    createImageBitmap: async ({ src, width, height }: { src: string; width: number; height: number }) => ({ kept: src, width, height }),
     IntersectionObserver: class { constructor(tell: (typeof watched)[number]) { watched.push(tell); } observe() {} },
     ResizeObserver: class { constructor(tell: () => void) { laid.push(tell); } observe() {} },
     requestAnimationFrame: (draw: (now: number) => void) => (frames.push([++made, draw]), made),
@@ -142,7 +146,8 @@ export async function openPage(globals: Borrowed, id: string, change = (game: ob
   const { openStage } = (await import(join(SITE, "src/components/games/stage.mjs"))) as { openStage: (root: El, createGame: unknown) => Promise<{ start: () => void }> };
   const { createGame } = (await import(join(SITE, `src/games/${id}/game.mjs`))) as { createGame: (given: object) => object };
   let played = {} as Played;
-  const game = await openStage(root, (given: object) => (played = change(createGame(given)) as Played));
+  let given = {} as Given;
+  const game = await openStage(root, (all: Given) => (played = change(createGame((given = all))) as Played));
 
   /** A finger or a button of the mouse: down, up, and the click that comes of it unless the page was moved with it. */
   const press = (on: El, how = "mouse") => {
@@ -158,6 +163,7 @@ export async function openPage(globals: Borrowed, id: string, change = (game: ob
   return {
     window, document, root, game, heard, part, dice, here, press, stands, brought, canvases,
     played: () => played,
+    given: () => given,
     /** The page was laid out again: a phone turned, or a window made wider. */
     laidOut: () => laid.forEach((tell) => tell()),
     state: () => root.dataset.state,

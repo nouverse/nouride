@@ -47,7 +47,7 @@
  *
  * @typedef {object} Given  What a game is given to live on.
  * @property {HTMLCanvasElement} canvas
- * @property {Record<string, HTMLImageElement>} pictures  Those of its front, by their names there.
+ * @property {Record<string, ImageBitmap>} pictures  Those of its front, by their names there.
  * @property {boolean} calm    The reader asked for less motion.
  * @property {import('./speaker.mjs').Speaker} speaker
  *

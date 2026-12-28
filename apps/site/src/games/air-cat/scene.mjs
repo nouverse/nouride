@@ -7,7 +7,7 @@
  *
  * @typedef {import('./rules.mjs').Run} Run
  * @typedef {import('../shared/view.mjs').View} View
- * @typedef {Record<'cat' | 'things' | 'mainframe', HTMLImageElement>} Pictures
+ * @typedef {Record<'cat' | 'things' | 'mainframe', CanvasImageSource>} Pictures
  * @typedef {{ x: number, y: number, vx: number, vy: number, left: number, life: number, size: number, text?: string, piece?: Piece }} Bit  Something small that comes and goes: a puff, a number, a tick.
  * @typedef {keyof typeof PIECES} Piece
  */
