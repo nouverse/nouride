@@ -62,6 +62,8 @@ function daemon() {
       return new ReadableStream<Uint8Array>({
         start: (controller) => {
           feed = controller;
+          // Said only to a reader that asks for frames, as the daemon has it (`routes/events.ts`).
+          if (new URLSearchParams(path.split("?")[1]).get("frames") !== "1") return;
           controller.enqueue(encoder.encode(`event: hello\ndata: ${JSON.stringify({ version: "1.4", oldest: 0, latest: seq, epoch: "e1" })}\n\n`));
         },
       });
@@ -111,7 +113,7 @@ describe("nouride acp", () => {
     d.answer({ replies: ["Noted."], answered: true });
     expect(await prompting).toBe("end_turn");
 
-    expect(d.opened[0]).toBe(`/events/stream?chat=${sessionId}&gateway=${encodeURIComponent(LOCAL_GATEWAY_ID)}&tail=1`);
+    expect(d.opened[0]).toBe(`/events/stream?chat=${sessionId}&gateway=${encodeURIComponent(LOCAL_GATEWAY_ID)}&frames=1&tail=1`);
     expect(d.posted.find((post) => post.path === "/message")?.body).toEqual({ text: "note it down", chatId: sessionId });
     // Polled before the message goes, so the local connection counts as someone to ask while the editor watches.
     expect(d.asked.indexOf("/approvals")).toBeGreaterThan(-1);

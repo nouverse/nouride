@@ -210,7 +210,8 @@ function followChat(daemon: Daemon, chatId: string, take: (row: EventRow) => voi
   }, OPEN_MS);
   void (async () => {
     while (!stopped) {
-      const params = new URLSearchParams({ chat: chatId, gateway: LOCAL_GATEWAY_ID });
+      // `frames`: without it no `hello` comes, and every prompt waited out `OPEN_MS` before it was sent.
+      const params = new URLSearchParams({ chat: chatId, gateway: LOCAL_GATEWAY_ID, frames: "1" });
       if (last === null) params.set("tail", "1");
       else params.set("since", String(last));
       try {
