@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyFileAtomic, linkAt, namesIn, readPlainTextFile, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
+import { copyFileAtomic, linkAt, linksIn, namesIn, readPlainTextFile, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
 
 describe("resolveWithin", () => {
   // On macOS /tmp is a symlink to /private/tmp. resolveWithin now resolves symlinks, so the
@@ -98,6 +98,7 @@ describe("a look at what is in a folder", () => {
   test("names what is in it, and nothing where there is no such folder", () => {
     expect(namesIn(dir)?.toSorted()).toEqual(["link", "notes.md"]);
     expect(["missing", "notes.md", "link"].map((name) => namesIn(join(dir, name)))).toEqual([[], [], []]);
+    expect(["", "missing", "notes.md", "link"].map((name) => linksIn(join(dir, name)))).toEqual([["link"], [], [], []]);
   });
 
   test.skipIf(process.getuid?.() === 0)("tells one that may not be read from one with nothing in it", () => {

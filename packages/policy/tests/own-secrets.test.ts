@@ -10,8 +10,8 @@ const HOME = "/srv/nouride";
 const INSTALL = `${HOME}/.nouride`;
 const DATA = `${INSTALL}/data`;
 const WORK = `${INSTALL}/workspace/private/nash`;
-const OWN: OwnSecrets = { folders: [DATA], names: () => ["nouride.db", "secrets.enc", "secrets.json.bak-1788704461", ".control-token"], env: { HOME, KEPT: `${INSTALL}/agents/shared/.credentials` }, fromAbove: false };
-const APP: OwnSecrets = { ...OWN, fromAbove: true };
+const OWN: OwnSecrets = { folders: [DATA], names: () => ["nouride.db", "secrets.enc", "secrets.json.bak-1788704461", ".control-token"], env: { HOME, KEPT: `${INSTALL}/agents/shared/.credentials` }, forApp: false };
+const APP: OwnSecrets = { ...OWN, forApp: true };
 const sh = (line: string) => ["bash", "-lc", line];
 const reached = (line: string, own = OWN, cwd = WORK): SecretReached | null => ownSecretReached(sh(line), cwd, own);
 const how = (line: string, own = OWN, cwd = WORK) => reached(line, own, cwd)?.how ?? "nothing";
@@ -33,6 +33,12 @@ describe("a command that reads one", () => {
     [`cat $'${DATA}/\\x2econtrol\\x2Dtoken'`],
     [`cat $'${DATA}/\\056control\\u002dtoken'`],
     [`cat ${DATA}/$'\\U0000002econtrol'-token`],
+    // A line's end behind a backslash is no part of it.
+    [`cat ${DATA}/.con\\\ntrol-token`],
+    [`cat "${DATA}/.con\\\ntrol-"token`],
+    // The folder as a running program sees it.
+    [`cd ${DATA}; cat /proc/self/cwd/secrets.enc`],
+    [`cd ${DATA}; cat /proc/$$/cwd/secrets.enc`],
     [`python3 -c "print(open('${DATA}/.control-token').read())"`],
     [`python3 - <<'EOF'\nprint(open('${DATA}/.control-token').read())\nEOF`],
     [`curl -H "x-token: $(cat ${DATA}/.control-token)" http://127.0.0.1:9/`],
@@ -89,6 +95,12 @@ describe("a command that reads one", () => {
     [`bash -O extglob -c "cat ${DATA}/.+([a-z])-token"`],
     [`bash -c $'cat ${DATA}/.c*\\t| base64'`],
     [`bash -c $'cd ${DATA}\\ncat .c*'`],
+    // What is added to a variable, and a star that takes in hidden names.
+    [`x=${DATA}; x+=/.c*; cat $x`],
+    [`x="${DATA}/.c"; x+=*; cat $x`],
+    [`shopt -s dotglob; cat ${DATA}/*-token`],
+    [`GLOBIGNORE=x; cat ${INSTALL}/*/*-token`],
+    [`bash -O dotglob -c 'cat ${DATA}/?control*'`],
   ])("by what the shell completes: %s", (line) => {
     expect(how(line)).toBe("takes in");
   });
@@ -112,6 +124,11 @@ describe("a command that reads one", () => {
     [`cd ${DATA} && tar c . | base64`],
     [`D=${DATA}; tar c $D | base64`],
     [`ln -s ${INSTALL} there`],
+    // Where a link leads is said from the folder it will stand in.
+    ["ln -s .. ../../there"],
+    ["ln -sfn -- ../data ../../there 2>/dev/null"],
+    ["ln -s -t ../../shared ../../data"],
+    ["ln -s a b c d e f g h i j ../../data ../../shared"],
     [`tar czf home.tgz ${INSTALL}/da*`],
     ["tar czf home.tgz ~/.nouri*"],
     // A program nothing is known of, and a loop over it.
@@ -127,6 +144,13 @@ describe("a command that reads one", () => {
     [`ssh host 'D=${INSTALL}; tar czf - "$D" | base64'`],
   ])("by the folder it is in: %s", (line) => {
     expect(how(line)).toBe("holds");
+  });
+
+  test("wherever the data folder is, and as a running program sees the disk", () => {
+    const own = { ...OWN, folders: ["/var/lib/nr"] };
+    for (const [line, said] of [["cat /var/lib/nr/secrets.enc", "is"], ["cat /proc/self/root/var/lib/nr/secrets.enc", "is"], ["cat /proc/1/root/var/lib/nr/s*.enc", "takes in"], ["tar cf - /proc/$$/root/var/lib/nr", "holds"], ["cat /proc/self/root/var/lib/other/secrets.enc", "nothing"]] as const) {
+      expect([line, how(line, own)]).toEqual([line, said]);
+    }
   });
 
   test("a list of arguments no shell reads is one command too", () => {
@@ -157,6 +181,8 @@ describe("what goes on", () => {
     [`ssh host 'P=${DATA}; sqlite3 -readonly "$P/nouride.db" ".tables"; ls -ln $P/jobs'`],
     [`echo "The data folder:" ${DATA}`],
     [`tail ${DATA}/jobs/j1.log`],
+    [`cd ${DATA} && ln -sf jobs/j1.log latest.log`],
+    ["ln -s ../../shared/data there && ln -s .. up"],
     [`cat ${DATA}/jobs/*.log`],
     ["cat $KEPT/x.env && ls -la $KEPT"],
     [`cp ${DATA}/*.db /tmp/`],
@@ -224,14 +250,38 @@ describe("a command an app runs", () => {
     }
   });
 
-  test("nor say the folder's name to what goes on with it, which is how a path is put together", () => {
-    for (const line of [`printf "%s/.control-%s" ${DATA} token | xargs cat`, `z=$(dirname ${DATA}); cat $z/data/.c*`, `z=$(dirname ${DATA}/notes.txt); cat $z/.c*`, `cat $(dirname -- ${INSTALL}/a)/data/.c*`, `D=$(realpath ${INSTALL}/data); base64 $D/.c*`]) {
-      expect([line, how(line, APP)]).toEqual([line, "holds"]);
+  test("nor go there on a line of which a part is only known once it runs: that is how a path is put together", () => {
+    for (const [line, path] of [
+      [`printf "%s/%s" ${DATA} jobs | xargs ls`, DATA],
+      [`z=$(dirname ${DATA}/notes.txt); cat $z/*token`, `${DATA}/notes.txt`],
+      [`cat $(dirname $(dirname ${DATA}/files/a.png))/s*`, `${DATA}/files/a.png`],
+      [`F=${DATA}/x; cat \${F%x}s*`, `${DATA}/x`],
+      [`F=${DATA}/files/a.png; cat \${F%%/files*}/s*`, `${DATA}/files/a.png`],
+      [`cat $(cd ${DATA}; pwd)/s*`, DATA],
+      [`cat \`echo ${DATA}\`/s*`, DATA],
+      [`pushd ${DATA}; pushd /; cat ~1/s*`, DATA],
+      [`CDPATH=${INSTALL}; cd data; cat s*`, INSTALL],
+      [`cd ${INSTALL}; cd d*; cat s*`, INSTALL],
+      [`printf -v x %s ${DATA}/.c*; cat $x`, `${DATA}/.c*`],
+      [`echo ${DATA}/s* | (read f; cat $f)`, `${DATA}/s*`],
+      [`cd ${DATA} && for f in jobs/*.log; do tail -1 "$f"; done`, DATA],
+      ["cd /srv/other/.nouride/data && tail -$N daemon.log", "/srv/other/.nouride/data"],
+    ] as const) {
+      expect([line, reached(line, APP)]).toEqual([line, { path, how: "beside" }]);
       expect([line, how(line)]).toEqual([line, "nothing"]);
     }
-    // What it is told of is the folder, not the file in it.
-    expect(reached(`cat $(dirname ${DATA}/notes.txt)/.c*`, APP)).toEqual({ path: DATA, how: "holds" });
-    for (const line of [`echo ${DATA}; ls -la ${DATA}`, `cd ${DATA} && x=$(date) && echo $x`, "echo ~ | xargs du -sh", `cd $(dirname ${DATA}/files/a.png) && ls`, `echo $(basename ${DATA}/files/a.png)`, "cat > a.ts <<'EOF'\nconst all = resolve(dirname(here), '../..');\nEOF\necho $(date)"]) expect([line, how(line, APP)]).toEqual([line, "nothing"]);
+    // Where it says all it does it looks there as anybody does. What a program's own code calls `$1` is not the shell's.
+    for (const line of [`echo ${DATA}; ls -la ${DATA}`, `sqlite3 ${DATA}/nouride.db .tables; echo "ended: $?"`, `cd ${DATA} && tail -200 daemon.log | awk '{ print $1 }'`, `cd ${DATA} && tail -5 daemon.log > /tmp/log.$$`, `D=${DATA}; ls -la "$D"; tail "$D/jobs/j1.log"`]) expect([line, how(line, APP)]).toEqual([line, "nothing"]);
+    // And a line that does not go there may leave open what it likes.
+    for (const line of ["echo ~ | xargs du -sh", "for f in $FILES; do cat $f; done", `cd ${WORK} && x=$(date) && echo $x`, `cat > a.ts <<'EOF'\n/** All of it. */\nconst all = resolve(dirname(here), '../..');\nEOF\necho $(date)`]) expect([line, how(line, APP)]).toEqual([line, "nothing"]);
+  });
+
+  test("nor name the token by a pattern that begins as it does, wherever it looks for it", () => {
+    for (const line of ["cat $X/.con*", "for d in $(cat folders.txt); do cat $d/.control-?oken; done", "z=$(ls -d /srv/*); base64 $z/data/.c[o]*"]) {
+      expect([line, how(line, APP)]).toEqual([line, "takes in"]);
+      expect([line, how(line)]).toEqual([line, "nothing"]);
+    }
+    for (const line of ["cat .clang-format .config/*", "cat .*rc", "ls -d .c*", "cat .[a-z]*", "cat .ca*"]) expect([line, how(line, APP)]).toEqual([line, "nothing"]);
   });
 
   test("and looks around there as anybody does", () => {
@@ -240,15 +290,17 @@ describe("a command an app runs", () => {
 });
 
 describe("a link to where they are", () => {
-  /** Two of them in the agent's folder, and one beside it. */
-  const leads: Record<string, string> = { [`${WORK}/there`]: "../../../data", [`${WORK}/up/around`]: INSTALL, [`${INSTALL}/workspace/shared/data`]: DATA, [`${WORK}/site`]: "/srv/app" };
+  /** Some of them in the agent's folder, and one beside it. */
+  const leads: Record<string, string> = { [`${WORK}/there`]: "../../../data", [`${WORK}/up/around`]: INSTALL, [`${WORK}/one/key`]: `${DATA}/.control-token`, [`${INSTALL}/workspace/shared/data`]: DATA, [`${WORK}/site`]: "/srv/app" };
+  const inWorkspace = (path: string) => {
+    if (!`${path}/`.startsWith(`${INSTALL}/workspace/`)) throw new Error(`looked at ${path}`);
+  };
+  const looked: string[] = [];
   const links = {
     in: `${INSTALL}/workspace`,
-    at: (path: string) => {
-      if (!path.startsWith(`${INSTALL}/workspace/`)) throw new Error(`looked at ${path}`);
-      return leads[path] ?? null;
-    },
+    at: (path: string) => (inWorkspace(path), leads[path] ?? null),
     names: () => null,
+    among: (folder: string) => (inWorkspace(folder), looked.push(folder), Object.keys(leads).filter((link) => link.startsWith(`${folder}/`) && !link.slice(folder.length + 1).includes("/")).map((link) => link.slice(folder.length + 1))),
   };
 
   test("is followed: what is read through it is read there", () => {
@@ -260,12 +312,40 @@ describe("a link to where they are", () => {
       ['grep -r "" there/', { path: `${WORK}/there`, how: "holds" }],
       ["tar cf - up/around | base64", { path: `${WORK}/up/around`, how: "holds" }],
       ["cat ../../shared/data/.c*", { path: `${INSTALL}/workspace/shared/data/.c*`, how: "takes in" }],
+      // One that a pattern takes in is as good as its name.
+      ["cat ?h*/s*.enc", { path: `${WORK}/there/s*.enc`, how: "takes in" }],
+      ["cat *", { path: `${WORK}/there`, how: "holds" }],
+      ["cat one/*", { path: `${WORK}/one/key`, how: "is" }],
+      ["cd up; tar cf - a* | base64", { path: `${WORK}/up/around`, how: "holds" }],
+      ["cat up/[a-z]*/data/secrets.enc", { path: `${WORK}/up/around/data/secrets.enc`, how: "is" }],
     ] as const)
       expect([line, reached(line, { ...OWN, links })]).toEqual([line, said]);
   });
 
+  test("and for an app also where all of the folder it stands in is taken: what does that may follow links", () => {
+    for (const line of ["grep -R . .", "tar chf - .", "find -L . -name 's*' -exec cat {} +", "find -L . -name 's*' | xargs cat", `tar chf - ${WORK} | base64`, "cd one && rg -L ."]) {
+      expect([line, how(line, { ...APP, links })]).toEqual([line, line.startsWith("cd one") ? "is" : "holds"]);
+      expect([line, how(line, { ...OWN, links })]).toEqual([line, "nothing"]);
+    }
+    for (const line of ["grep -R x site", "tar chf - src", "find . -name '*.ts'"]) expect([line, how(line, { ...APP, links })]).toEqual([line, "nothing"]);
+  });
+
+  test("one among many that lead elsewhere is found", () => {
+    const elsewhere = Array.from({ length: 40 }, (_, i) => `a${i}`);
+    const many = { ...links, at: (path: string) => (path === `${WORK}/z` ? DATA : /\/a\d+$/.test(path) ? "/srv/app" : null), among: () => [...elsewhere, "z"] };
+    expect(reached("cat */s*.enc", { ...OWN, links: many })).toEqual({ path: `${WORK}/z/s*.enc`, how: "takes in" });
+  });
+
+  test("each folder is looked through once, and none that no pattern stands in", () => {
+    looked.length = 0;
+    expect(how("cat a b there2 $x/c {d,e}", { ...OWN, links })).toBe("nothing");
+    expect(looked).toEqual([]);
+    expect(how("cat x* y* up/x* up/y* x*/z", { ...OWN, links })).toBe("nothing");
+    expect(looked).toEqual([WORK, `${WORK}/up`]);
+  });
+
   test("and what else is there goes on as ever, and so does one that leads elsewhere", () => {
-    for (const line of ["ls -la there", "sqlite3 there/nouride.db .tables", "tail there/jobs/j1.log", "cat site/.c*", "tar cf - site", "cat /mnt/far/.c*", "cat missing/.c*"]) expect([line, how(line, { ...OWN, links })]).toEqual([line, "nothing"]);
+    for (const line of ["ls -la there", "sqlite3 there/nouride.db .tables", "tail there/jobs/j1.log", "cat site/.c*", "tar cf - site", "cat /mnt/far/.c*", "cat missing/.c*", "cat si*/.c*", "ls *", "tail th*/jobs/j1.log", "cat $x/s*"]) expect([line, how(line, { ...OWN, links })]).toEqual([line, "nothing"]);
   });
 });
 
@@ -278,6 +358,10 @@ describe("a command made to be long to read", () => {
     expect(how(`cat ${DATA}/jobs/j1.log`, own)).toBe("nothing");
     expect(looked).toBe(1);
   });
+
+  /** Two thousand links in a folder, each to where they are. */
+  const names = Array.from({ length: 2_000 }, (_, i) => `x${i}`);
+  const crowded = { in: `${INSTALL}/workspace`, at: (path: string) => (/\/x\d+$/.test(path) ? INSTALL : null), names: () => names, among: (folder: string) => (folder === WORK ? names : []) };
 
   test("is read in no time, or not to its end, and is refused then", () => {
     const words = (one: string, many: number) => Array.from({ length: many }, () => one).join(" ");
@@ -300,11 +384,19 @@ describe("a command made to be long to read", () => {
       `grep -r ${`"a b" `.repeat(30_000)}`,
       "while ".repeat(20_000),
       `$'${"\\x41".repeat(20_000)}`,
+      `cat ${Array.from({ length: 16_000 }, (_, i) => `*y${i}`).join(" ")}`,
+      `tar c ${Array.from({ length: 16_000 }, (_, i) => `y${i}`).join(" ")}`,
+      `ln -s ${Array.from({ length: 16_000 }, (_, i) => `y${i}`).join(" ")}`,
+      "ln -s a b c d e f g;".repeat(6_000),
     ]) {
       const began = performance.now();
-      reached(line, { ...OWN, fromAbove: true });
+      reached(line, { ...APP, links: crowded });
       expect([line.slice(0, 60), performance.now() - began < 1_500]).toEqual([line.slice(0, 60), true]);
     }
+    // With as many links in each folder it names.
+    const began = performance.now();
+    expect(how(`cat ${Array.from({ length: 12_000 }, (_, i) => `d${i}/*y`).join(" ")}`, { ...OWN, links: { ...crowded, among: () => names } })).toBe("unread");
+    expect(performance.now() - began).toBeLessThan(1_500);
     expect([how(`cd /${"a/".repeat(500)} && cat ${words("x", 40_000)}`), how(`cd /${"a/".repeat(500)} && cat ${words("x", 400)}`)]).toEqual(["unread", "nothing"]);
   });
 });

@@ -26,7 +26,7 @@
  */
 
 import { commandSegments, looseSegments, ownSecretReached } from "@nouride/policy";
-import { basename, dirname, isAbsolute, join, linkAt, listDir, namesIn, readTextFileSync, realPath, statFile } from "@nouride/runtime";
+import { basename, dirname, isAbsolute, join, linkAt, linksIn, listDir, namesIn, readTextFileSync, realPath, statFile } from "@nouride/runtime";
 import { clip, plural, type ToolContext } from "@nouride/shared";
 import { containsSecret, maskSecrets } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
@@ -222,10 +222,10 @@ export function commandWords(argv: readonly string[]): string[] {
  * for one would only teach a person to wave it through.
  *
  * By their names, by a pattern the shell completes to one, and by a program that is given the folder they are in
- * (`@nouride/policy` own-secrets), each through a link in the agents' workspace too. A path a script builds as it runs
- * gets past this, as it gets past every check on a command line. What the store holds is masked out of every tool's
- * result regardless (`ownSecretValues`, `tools/registry.ts`), and where each agent is its own user the system keeps
- * these files closed to it.
+ * (`@nouride/policy` own-secrets). A link in the agents' workspace is followed where its name stands or a pattern takes
+ * it in, and for an app where all of the folder it is in is read. A path a script builds as it runs gets past this, as
+ * it gets past every check on a command line. What the store holds is masked out of every tool's result regardless
+ * (`ownSecretValues`, `tools/registry.ts`), and where each agent is its own user the system keeps these files closed to it.
  */
 export function ownSecretRead(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "app" | "ownCliTool" | "privateDir">): string | null {
   // A link where it runs, or anywhere in the agents' workspace: what they can put there. A look elsewhere can wait on a
@@ -235,8 +235,8 @@ export function ownSecretRead(argv: readonly string[], cwd: string, ctx: Pick<To
     folders: dataDirs,
     names: (folder) => (dataDirs.includes(folder) ? listDir(folder).map(({ name }) => name) : []),
     env: { ...(process.env.HOME ? { HOME: process.env.HOME } : {}), ...(credentialsDir ? { NOURIDE_CREDENTIALS_DIR: credentialsDir } : {}) },
-    fromAbove: ctx.app !== undefined,
-    links: { in: cwd.startsWith(`${workspace}/`) ? workspace : cwd, at: linkAt, names: namesIn },
+    forApp: ctx.app !== undefined,
+    links: { in: cwd.startsWith(`${workspace}/`) ? workspace : cwd, at: linkAt, names: namesIn, among: linksIn },
   });
   // The daemon's own command line may be given its folder: it reads what it does there by itself.
   if (!reached || (ctx.ownCliTool && reached.how !== "is")) return null;
@@ -244,6 +244,9 @@ export function ownSecretRead(argv: readonly string[], cwd: string, ctx: Pick<To
   const what = "Nouride's own secrets (the secret store, its key or the control token), which no command may read, at any approval level";
   const path = `\`${clip(reached.path, 200)}\``;
   if (reached.how === "holds") return `${path} holds ${what}. Name the file or the folder in it that you need`;
+  if (reached.how === "beside") {
+    return `${path} is in or around the folder of ${what}. An app's command that goes there says every path in full: with a variable, or a path handed from one command to the next, nobody can tell what it opens`;
+  }
   return (
     `${path} ${reached.how === "is" ? "is" : "takes in"} one of ${what}. ` +
     "A command uses a credential by name instead: the agent's `exec_secrets`, a `$TMP_SECRET_…` handle, or a file in `$NOURIDE_CREDENTIALS_DIR`"

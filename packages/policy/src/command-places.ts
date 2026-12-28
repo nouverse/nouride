@@ -267,6 +267,9 @@ function plain(text: string, all: string): string {
   return apart(
     line
       .replace(OURS, " ")
+      // A running program's folder, and the disk as it sees it: `/proc/self/cwd`, `/proc/self/root/srv`.
+      .replace(/\/proc\/(?:(?:thread-)?self|\$\$)\/cwd(?![\w.-])/g, HERE)
+      .replace(/\/proc\/[^\s/]+\/root(?=\/)/g, "")
       .replace(new RegExp(all.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "gi"), THERE)
       .replace(/\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD\b|~\+(?=\/)/g, HERE)
       .replace(/\$\{OLDPWD\}|\$OLDPWD\b|~-(?=\/)/g, BACK)
@@ -288,7 +291,7 @@ function apart(text: string, depth: number): string {
   let ends: string | undefined;
   for (let mark = marks.exec(text); mark; mark = marks.exec(text)) {
     const [whole, double, numbered, single, ticked, word] = mark;
-    const quoted = double?.replace(/\\(["\\$`])/g, "$1") ?? (numbered === undefined ? single : spelled(numbered));
+    const quoted = double?.replace(/\\(?:\n|(["\\$`]))/g, (_, sign = "") => sign) ?? (numbered === undefined ? single : spelled(numbered));
     read += text.slice(from, mark.index);
     if (quoted !== undefined) {
       const name = text[marks.lastIndex] === "/" || /(?:\/|\b(?:cd|pushd)\s+(?:(?:-|[\d&]*[<>])\S*\s+)*)$/.test(text.slice(Math.max(0, mark.index - 40), mark.index));
@@ -309,7 +312,7 @@ function apart(text: string, depth: number): string {
       marks.lastIndex = end ? last.lastIndex : text.length;
       ends = undefined;
     } else if (whole.startsWith("#")) read += `${QUOTE}${whole.replace(/['"]/g, " ")}${UNQUOTE}`;
-    else if (whole.startsWith("\\")) read += whole === "\\ " ? SPACE : whole === "\\\n" ? " " : whole.slice(1);
+    else if (whole.startsWith("\\")) read += whole === "\\ " ? SPACE : whole.slice(1).replace("\n", "");
     else read += whole;
     from = marks.lastIndex;
   }

@@ -4,6 +4,8 @@
  * One that names them is refused at every level, since no task needs them read. So is one that has them read without
  * their names: by a pattern the shell completes to one, or by a program that is given the folder they are in. What only
  * says names and sizes (`ls`, `du`, `find` by name) may look there, for as long as nothing on its line opens what it lists.
+ * An app's command, which no agent looked at, has to say all of a line that goes there: with a `$name` or a `$(…)` in it
+ * nobody can tell what it opens.
  *
  * Read on the command's words alone (`command-places.ts`), and refused only on what they say: an agent writes code,
  * notes and settings all day in which a star, a `$name` or the folder's own path stands. A script that puts a path
@@ -11,7 +13,7 @@
  * files' permissions are.
  */
 
-import { commandsIn, HALF_SAID, ROOT, walker, type Command, type From, type Links, type Place } from "./command-places.ts";
+import { commandsIn, HALF_SAID, ROOT, walker, type Command, type From, type Links, type Place, type Walk } from "./command-places.ts";
 import { prefixWrapperInner, privilegePayload } from "./hardline.ts";
 import { shellScript } from "./shell-commands.ts";
 import { programName } from "./shell-segments.ts";
@@ -23,14 +25,17 @@ export interface OwnSecrets {
   names: (folder: string) => readonly string[];
   /** What the command is handed that names a folder: `HOME` is its `~` too. */
   env: Readonly<Record<string, string>>;
-  /** A folder counts however far above them it is: for a command an app runs, which no agent looked at. */
-  fromAbove: boolean;
-  /** The links where the command runs: one may lead to a folder of these. */
-  links?: Links;
+  /** It is a command an app runs, which no agent looked at: a folder counts however far above them it is, and all of a line has to be said. */
+  forApp: boolean;
+  /** The links where the command runs, one of which may lead to a folder of these. `among`: each name in a folder that is one. */
+  links?: Links & { among: (folder: string) => readonly string[] };
 }
 
-/** `is`: the path is one of them. `takes in`: the shell completes it to one. `holds`: they are in it. `unread`: there is too much to read. */
-export type SecretReached = { path: string; how: "is" | "takes in" | "holds" | "unread" };
+/**
+ * `is`: the path is one of them. `takes in`: the shell completes it to one. `holds`: they are in it. `beside`: an app's
+ * line goes there, and does not say all it does. `unread`: there is too much to read.
+ */
+export type SecretReached = { path: string; how: "is" | "takes in" | "holds" | "beside" | "unread" };
 
 const TOKEN = ".control-token";
 /** The store, plain or encrypted, and its copies: `secrets.json.bak-1788704461`. */
@@ -47,15 +52,20 @@ const MOST_ADDED = 1_000_000;
 
 /** What says the names in a folder, as `find` does of all under it: the one the command is in where it is told of none. */
 const LISTS = new Set(["ls", "dir", "vdir", "tree", "du"]);
-/** What reads no file it is given either: it says that one's size, goes there, keeps it for later, or changes who may. */
-const NAMES = new Set(["df", "stat", "cd", "pushd", "popd", "test", "[", "[[", "namei", "mkdir", "chmod", "chown", "chgrp", "export", "local", "declare", "readonly"]);
-/** What says the name it is given again, or a part of it: a path may be put together of that. */
-const SAYS = new Set(["echo", "printf", "realpath", "readlink", "dirname", "basename"]);
+/** What reads no file it is given either: it says that one's name again or its size, goes there, keeps it for later, or changes who may. */
+const NAMES = new Set([
+  ...["echo", "printf", "realpath", "readlink", "dirname", "basename", "df", "stat", "namei", "test", "[", "[["],
+  ...["cd", "pushd", "popd", "mkdir", "chmod", "chown", "chgrp", "export", "local", "declare", "readonly"],
+]);
 /** What hands a list of names on to something that opens them. */
 const HANDS_ON = /`|\$\(|<\(|\b(?:xargs|parallel|mapfile|readarray)\b/;
 /** A loop may do it too: `ls | while read f`. */
 const LOOPS = /\b(?:while|until)\b/;
 const handsOn = (line: string): boolean => HANDS_ON.test(line) || line.split(/[;\n]/).some((one) => LOOPS.test(one) && /\bread\b/.test(one.slice(one.search(LOOPS))));
+/** What only the shell knows as it runs: what a name holds, a folder it went to before, one it looks for by itself. */
+const UNSAID = /\$[\w{(@*]|^~[+-]?\d|^CDPATH$/;
+/** With one of these set a star takes in hidden names too. */
+const HIDDEN_TOO = /\b(?:dotglob|globdots|GLOBIGNORE)\b/;
 /** `find` does it by itself. */
 const RUNS_ON_EACH = /^-(?:exec|ok)(?:dir)?$/;
 /** What reads, copies or opens all that is in a folder: always, or with these flags. */
@@ -65,13 +75,19 @@ const TAKES_ALL = new Map<string, RegExp | null>([
   ...["cp", "gcp", "scp"].map((program) => [program, /^-(?!-)\w*[rRa]|^--(?:recursive|archive)$/] as const),
   ["find", RUNS_ON_EACH],
 ]);
+/** So many links there are kept of one folder: hardly any has one. */
+const LINKS_KEPT = 16;
+/** And each that is looked at takes about as long as so many letters do. */
+const LINK_READS = 1_600;
+/** So many words of an `ln` are read from each other's folders, at its start and at its end. */
+const LN_READS = 4;
 /** Those of them that look in the folder they are in where they are told of no other: what they look for comes first. */
 const SEARCHES = /^(?:[efz]?grep|rg|ag|ack)$/;
 
-/** What a program does with what it is given: opens all that is in a folder, reads a file, says the names under a folder or in it, that name again, or nothing. */
-type Does = "takes all" | "reads" | "finds" | "lists" | "says" | "names";
-/** What a path leads to: `one` of them, a pattern that `completes` to one, their `folder`, the one `around` it, or one further `above`. */
-type LeadsTo = "one" | "completes" | "folder" | "around" | "above";
+/** What a program does with what it is given: opens all that is in a folder, reads a file, says the names under a folder or in it, or nothing. */
+type Does = "takes all" | "reads" | "finds" | "lists" | "names";
+/** What a path leads to: `one` of them, a pattern that `completes` to one, their `folder`, the one `around` it, one further `above`, or what else is `inside`. */
+type LeadsTo = "one" | "completes" | "folder" | "around" | "above" | "inside";
 /** Where a path leads, by itself or in a text no shell completes. */
 type Leads = (path: string, asText: boolean) => LeadsTo | null;
 
@@ -82,34 +98,72 @@ export function ownSecretReached(argv: readonly string[], cwd: string, own: OwnS
   const walk = walker(own.links);
   const from: From = { all: own.folders[0] ?? "/.nouride/data", walk, home: own.env.HOME === undefined ? [] : [walk(ROOT, own.env.HOME)], here: [walk(ROOT, cwd)] };
   const handedOn = handsOn(line);
-  const leads = leading(own);
+  const hidden = HIDDEN_TOO.test(line);
+  const leads = leading(own, hidden);
+  /** Where the line goes there first, and whether a part of it is only known once it runs. */
+  let near: string | undefined;
+  let unsaid = handedOn;
   let read = 0;
+  const linked = linksThere(own.links, walk, leads, hidden, (letters) => (read += letters));
   for (const command of commandsIn(line, from)) {
+    const { asText, here } = command;
     const run = unwrapped(command.run);
     const does = whatItDoes(run);
-    for (const { word, place } of paths(command, run, does)) {
-      const path = place.said;
-      read += path.length;
-      if (read > MOST_READ) return { path, how: "unread" };
-      const there = leads(path, command.asText) ?? (place.opened === path ? null : leads(place.opened, command.asText));
-      if (there === "one") return { path, how: "is" };
-      if (there === "completes") {
-        // `$1` alone says nothing of where it leads, nor does a comment's `/**`. In a program's code or a search a star is its own, and `{print` too: `select * from turns`.
-        const saysNothing = !/\w/.test(path) || (command.asText ? /^(?:[${][^/]*|[^\w/]*)$/ : /^(?:-[\w-]*)?\$[^/]*$/).test(word);
-        if (!saysNothing && (handedOn || does === "takes all" || does === "reads")) return { path, how: "takes in" };
-      } else if (there && (command.asText ? own.fromAbove && there !== "above" : opens(there, does, handedOn, own.fromAbove))) return { path, how: "holds" };
+    unsaid ||= here.length === 0;
+    for (const { word, place } of paths(command, run, does, walk)) {
+      unsaid ||= !asText && UNSAID.test(word);
+      for (const { said: path, opened } of asText ? [place] : [place, ...linked(place, own.forApp && (does === "takes all" || does === "finds"))]) {
+        read += path.length;
+        if (read > MOST_READ) return { path, how: "unread" };
+        const there = leads(path, asText) ?? (opened === path ? null : leads(opened, asText));
+        if (there === "one") return { path, how: "is" };
+        if (there === "completes") {
+          // `$1` alone says nothing of where it leads, nor does a comment's `/**`. In a program's code or a search a star is its own, and `{print` too: `select * from turns`.
+          const saysNothing = !/\w/.test(path) || (asText ? /^(?:[${][^/]*|[^\w/]*)$/ : /^(?:-[\w-]*)?\$[^/]*$/).test(word);
+          if (saysNothing) continue;
+          if (handedOn || does === "takes all" || does === "reads") return { path, how: "takes in" };
+        } else if (there && opens(there, does, handedOn, asText, own.forApp)) return { path, how: "holds" };
+        if (there && there !== "above" && !asText) near ??= path;
+      }
     }
   }
-  return null;
+  return own.forApp && unsaid && near !== undefined ? { path: near, how: "beside" } : null;
 }
 
 /** Whether what is in a folder is opened there. Of all a folder further up holds, an agent's work seldom means these. */
-function opens(there: "folder" | "around" | "above", does: Does, handedOn: boolean, fromAbove: boolean): boolean {
-  if (does === "takes all" || (does === "finds" && handedOn)) return there !== "above" || fromAbove;
+function opens(there: Exclude<LeadsTo, "one" | "completes">, does: Does, handedOn: boolean, asText: boolean, forApp: boolean): boolean {
+  if (there === "inside") return false;
+  // What a program's code does with a folder it names is not seen, and nobody looked at an app's.
+  if (asText) return forApp && there !== "above";
+  if (does === "takes all" || (does === "finds" && handedOn)) return there !== "above" || forApp;
   if (there === "above") return false;
-  // An agent's own `echo` seldom means it. Nobody looked at an app's: `printf "%s/.control-%s" $D token | xargs cat`.
-  if (does === "says") return handedOn && fromAbove;
   return does === "lists" ? handedOn : does === "reads" && there === "folder";
+}
+
+/**
+ * The links that lead there among those a word takes in: by a pattern in it (`cat ?/a`), or right in the folder it names,
+ * for a program that takes `all` of one and may follow them. Each folder is looked through once, and `takes` as long as so
+ * many letters do.
+ */
+function linksThere(links: OwnSecrets["links"], walk: Walk, leads: Leads, hidden: boolean, takes: (letters: number) => void): (place: Place, all: boolean) => readonly Place[] {
+  const known = new Map<string, readonly string[]>();
+  return ({ opened }, all) => {
+    const open = opened.search(HALF_SAID);
+    if (!links || (open < 0 && !all)) return [];
+    const folder = open < 0 ? opened : opened.slice(0, opened.lastIndexOf("/", open));
+    if (folder !== links.in && !within(folder, links.in)) return [];
+    const [part = "", ...rest] = open < 0 ? ["*"] : opened.slice(folder.length + 1).split("/");
+    // What a variable holds is not known.
+    if (/[$`{]/.test(part)) return [];
+    const at = (name: string, ...more: string[]) => walk(ROOT, [folder, name, ...more].join("/"));
+    let names = known.get(folder);
+    if (!names) {
+      const all = links.among(folder).slice(0, MOST_READ / LINK_READS);
+      takes(all.length * LINK_READS);
+      known.set(folder, (names = all.filter((name) => leads(at(name).opened, false) !== null).slice(0, LINKS_KEPT)));
+    }
+    return names.filter((name) => open < 0 || fits(part.toLowerCase(), name.toLowerCase(), hidden)).map((name) => at(name, ...rest));
+  };
 }
 
 /** A line with what is in a variable said again where it uses it, as in `D=/srv/app; ls $D`. Null where that makes it too long to read. */
@@ -124,10 +178,11 @@ function inFull(line: string, env: OwnSecrets["env"]): string | null {
     });
   let read = "";
   let from = 0;
-  for (const { 0: whole, index, groups } of line.matchAll(/(?<![^\s;&|("'])(?<name>[A-Za-z_]\w*)=(?:"(?<double>[^"`]*)"|'(?<single>[^']*)'|(?<bare>[^\s"'`;&|()<>]*))(?![^\s;&|)"'])/g)) {
+  for (const { 0: whole, index, groups } of line.matchAll(/(?<![^\s;&|("'])(?<name>[A-Za-z_]\w*)(?<adds>\+?)=(?:"(?<double>[^"`]*)"|'(?<single>[^']*)'|(?<bare>[^\s"'`;&|()<>]*))(?![^\s;&|)"'])/g)) {
     const said = filled(whole);
     read += filled(line.slice(from, index)) + said;
-    held.set(groups!.name!, groups!.single ?? said.slice(groups!.name!.length + 1).replace(/^"|"$/g, ""));
+    const value = groups!.single ?? said.slice(said.indexOf("=") + 1).replace(/^"|"$/g, "");
+    held.set(groups!.name!, groups!.adds ? `${held.get(groups!.name!) ?? ""}${value}` : value);
     from = index + whole.length;
     if (added > MOST_ADDED) return null;
   }
@@ -136,15 +191,18 @@ function inFull(line: string, env: OwnSecrets["env"]): string | null {
 }
 
 /** The places a command names, with the folder it is in where it looks there and names none. */
-function* paths({ places, here, goesOn, more, asText }: Command, run: readonly string[], does: Does): Generator<{ word: string; place: Place }> {
+function* paths({ places, here, goesOn, more, asText }: Command, run: readonly string[], does: Does, walk: Walk): Generator<{ word: string; place: Place }> {
   const program = programName(run[0] ?? "");
-  // A flag alone names no place, though read as one it is the folder the command is in, and nor does the `{}` of a `find`.
+  const named: { word: string; place: Place }[] = [];
   for (const one of places()) {
-    if (/^(?:-[\w-]*|\{\})$/.test(one.word)) continue;
+    // A flag alone names no place, though read as one it is the folder the command is in, and nor do the `{}` of a `find` and the `{` of `awk`.
+    if (/^(?:-[\w-]*|[{}]+)$/.test(one.word)) continue;
     yield one;
-    // What it says is the folder that is in. Another language's `dirname(…)` is not this one.
-    if (program === "dirname" && !asText) yield { word: one.word, place: { said: upTo(one.place.said), opened: upTo(one.place.opened) } };
+    if (program === "ln" && !asText) named.push(one);
   }
+  // What a link leads to is said from the folder it will stand in, which is the last word, the one around that, or a flag's.
+  const ends = named.length > LN_READS * 2 ? [...named.slice(0, LN_READS), ...named.slice(-LN_READS)] : named;
+  for (const link of ends) for (const { word } of ends) if (word !== link.word && /^[\w.]/.test(word)) for (const at of [link.place, folderOf(link.place)]) yield { word, place: walk(at, word) };
   // Only its last part knows that none was named.
   if (more) return;
   const told = run.slice(1).filter((word) => !word.startsWith("-")).length;
@@ -165,7 +223,6 @@ function whatItDoes(run: readonly string[]): Does {
   const flags = TAKES_ALL.get(program);
   if (flags === null || (flags && run.some((word) => flags.test(word)))) return "takes all";
   if (program === "find") return "finds";
-  if (SAYS.has(program)) return "says";
   return LISTS.has(program) ? "lists" : NAMES.has(program) || program === "" ? "names" : "reads";
 }
 
@@ -195,12 +252,15 @@ function knownOf(folder: string, names: readonly string[]): Known {
  * variable or a list holds is not known: such a one counts where it names the folder around them itself. What is in a
  * folder is looked at once for a command, which may name it in ten thousand words.
  */
-function leading(own: OwnSecrets): Leads {
+function leading(own: OwnSecrets, hidden: boolean): Leads {
   const known = new Map<string, Known>();
   return (path, asText) => {
     const last = lastOf(path);
     if (same(last, TOKEN) || same(path, SERVICE_KEY)) return "one";
     const open = HALF_SAID.test(path);
+    // That name counts wherever it is. In a line nobody looked at so does a pattern that begins as it does: `$D/.con*`.
+    if (open && own.forApp && /^\.\w/.test(last) && fits(last.toLowerCase(), TOKEN, hidden)) return "completes";
+    let isInside = false;
     const guessed = asText || /[$`{]/.test(path);
     const written = open ? partsOf(path) : [];
     const layout = DEFAULT_LAYOUT.exec(path)?.[0];
@@ -211,37 +271,39 @@ function leading(own: OwnSecrets): Leads {
       if (same(path, folder)) return "folder";
       if (same(path, around)) return "around";
       if (within(folder, path)) return "above";
+      isInside ||= within(path, folder);
       if (!open || (guessed && !within(path, around))) continue;
       let there = known.get(folder);
       if (!there) known.set(folder, (there = knownOf(folder, own.names(folder))));
-      if (there.secrets.some((one) => completes(written, one))) return "completes";
-      if (completes(written, there.folder)) return "folder";
-      if (completes(written, there.around)) return "around";
-      if (there.above.some((one) => completes(written, one))) return "above";
+      if (there.secrets.some((one) => completes(written, one, hidden))) return "completes";
+      if (completes(written, there.folder, hidden)) return "folder";
+      if (completes(written, there.around, hidden)) return "around";
+      if (there.above.some((one) => completes(written, one, hidden))) return "above";
     }
-    return open && (!guessed || within(path, upTo(SERVICE_KEY))) && completes(written, SERVICE_PARTS) ? "completes" : null;
+    if (open && (!guessed || within(path, upTo(SERVICE_KEY))) && completes(written, SERVICE_PARTS, hidden)) return "completes";
+    return isInside ? "inside" : null;
   };
 }
 
 const lastOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 const upTo = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+const folderOf = ({ said, opened }: Place): Place => ({ said: upTo(said) || "/", opened: upTo(opened) || "/" });
 /** Letter case is not told apart: a Mac's disk does not. */
 const same = (one: string, other: string): boolean => one.length === other.length && one.toLowerCase() === other.toLowerCase();
 const within = (path: string, folder: string): boolean => folder === "/" || (path[folder.length] === "/" && same(path.slice(0, folder.length), folder));
 
 /** Whether the shell may complete `written` to `path`, part by part: `**` and what a variable holds are any number of them. */
-function completes(written: Parts, path: Parts): boolean {
-  return takesIn(written, path, (part) => part === "**" || part.startsWith("$"), fits);
+function completes(written: Parts, path: Parts, hidden: boolean): boolean {
+  return takesIn(written, path, (part) => part === "**" || part.startsWith("$"), (part, name) => fits(part, name, hidden));
 }
 
-/** The same of one part of it. */
-function fits(part: string, name: string): boolean {
+/** The same of one part of it. `hidden`: a star takes in hidden names. */
+function fits(part: string, name: string, hidden: boolean): boolean {
   if (part === name || !HALF_SAID.test(part)) return part === name;
   // From a variable or a list on, nothing is known of it.
   const known = part.search(/[$`{]/);
   const written = known < 0 ? part : `${part.slice(0, known)}*`;
-  // A star takes in no hidden name.
-  if (known !== 0 && name.startsWith(".") && !written.startsWith(".")) return false;
+  if (!hidden && known !== 0 && name.startsWith(".") && !written.startsWith(".")) return false;
   return takesIn(lettersOf(written), name, (one) => one === "*", (one, letter) => one === "?" || one === letter);
 }
 

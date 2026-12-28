@@ -487,6 +487,15 @@ export function namesIn(folder: string): string[] | null {
   }
 }
 
+/** Each name in a folder that is a link: none where it may not be read. */
+export function linksIn(folder: string): string[] {
+  try {
+    return readdirSync(folder, { withFileTypes: true }).filter((one) => one.isSymbolicLink()).map((one) => one.name);
+  } catch {
+    return [];
+  }
+}
+
 /** Set a file's modification time (milliseconds since the epoch): a backup's age is read from it (`commons/backups.ts`). */
 export function setModifiedTime(path: string, ms: number): void {
   utimesSync(path, ms / 1000, ms / 1000);
