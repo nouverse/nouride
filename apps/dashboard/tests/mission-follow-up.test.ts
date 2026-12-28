@@ -19,6 +19,7 @@ import {
   noteTitle,
   openingTab,
   readSaid,
+  settledSaid,
   stoodBefore,
   stripOf,
   waitsOf,
@@ -141,6 +142,13 @@ describe("a yes its agent wants", () => {
     expect(wants({ tool: "exec", hardlineClass: "admin-setting", kind: "command" })).toBe("Nix wants to run a command");
     // A command that names another agent's folder is asked under the same class, and is the command it is.
     expect(wants({ tool: "claude-code:Bash", hardlineClass: "agent-copy", kind: "command" })).toBe("Nix wants to run a command");
+  });
+
+  test("what became of it: a folder is given for good, and a command was allowed the once", () => {
+    const settled = (over: Partial<MissionSettled>) => settledSaid({ id: "apr_1", tool: "exec", askedAt: 1, at: 2, answer: "once", ...over });
+    expect(settled({ kind: "command", about: "git push", reason: "it reaches the network" })).toBe("Allowed once");
+    expect(settled({ tool: "claude-code:Read", hardlineClass: "folder", reason: "Nix asks to read /srv/notes." })).toBe("Allowed");
+    expect((["always", "no", "nobody"] as const).map((answer) => settled({ tool: "folder", hardlineClass: "folder", reason: "Nix asks to read /srv/notes.", answer }))).toEqual(["Always allowed", "Denied", "Nobody answered in time"]);
   });
 
   test("what its CLI says the command is for stands over it; why it is asked is left out only where the card says it already", () => {

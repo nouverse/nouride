@@ -91,10 +91,11 @@ dan angka di sebelah Work di menu, yang juga ada di tab itu, adalah jumlah yang 
 
 **Overview** dibaca dari atas ke bawah. Sapaannya bilang dalam satu kalimat berapa hal yang menunggu kamu dan apa
 yang sedang jalan, dengan tombol yang membuka chat dengan orchestrator untuk menitipkan tugas. Di bawahnya ada satu
-kartu untuk tiap hal yang menunggu, dijawab langsung di kartunya: tool call dengan **Allow once** dan **Deny**,
-langkah automation dengan **Continue** dan **Stop**, pertanyaan misi dengan **Answer**. **On the road** menggambar
-tiap misi yang sedang dikerjakan sebagai jalan: siapa yang mengerjakan, sudah berapa lama, sedang di langkah mana,
-dan sudah sejauh apa checklist-nya, dengan nama langkah-langkahnya di bawah misi yang pertama. **Helping out** berisi
+kartu untuk tiap hal yang menunggu, dijawab langsung di kartunya: tool call dengan **Allow once** dan **Deny**
+(**Allow** kalau izinnya berlaku terus, misalnya untuk folder atau pengaturan), langkah automation dengan **Continue**
+dan **Stop**, pertanyaan misi dengan **Answer**. **On the road** menggambar tiap misi yang sedang dikerjakan sebagai
+jalan: siapa yang mengerjakan, sudah berapa lama, sedang di langkah mana, dan sudah sejauh apa checklist-nya, dengan
+nama langkah-langkahnya di bawah misi yang pertama. **Helping out** berisi
 satu kartu untuk tiap helper, job di background, agent yang ditanya, dan service yang jalan, lengkap dengan punya
 siapa dan untuk apa. **Automations today** adalah satu garis hari ini: yang sudah jalan dan hasilnya (yang gagal
 dengan baris pertama alasannya), sekarang, dan yang jalan berikutnya, dalam timezone yang dipakai automation-mu.

@@ -47,3 +47,9 @@ export function askedAs({ reason, ...asked }: AskedFor): Asked {
   const more = said.slice(question.length).trim();
   return { question, ...(more ? { more } : {}), whole };
 }
+
+/**
+ * What its yes is called, on the button and after it was given. A tool's use is allowed the once, and asked about again.
+ * A question in words of its own gives something that stays: the folder is the agent's from then on, the setting changed.
+ */
+export const yesTo = (asked: AskedFor): { press: string; done: string } => (askedAs(asked).question ? { press: "Allow", done: "Allowed" } : { press: "Allow once", done: "Allowed once" });

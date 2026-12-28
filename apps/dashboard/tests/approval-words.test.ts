@@ -38,6 +38,22 @@ test("a file to write is said by its size: one line as one line, and the lines o
   expect(asked({ kind: "overwrite", path: "dump.sql", lines: 3, bytes: 6, wasLines: -1, wasBytes: 2 * 1024 ** 3 })).toMatch(/replaces 2(\.0)? ?GBwith 3 lines/);
 });
 
+test("a yes to what stays is Allow, and only a tool's use is allowed once", () => {
+  const presses = (asked: Partial<ApprovalRequest>) => [...drawn({ ...request, ...asked }).matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((found) => text(found[1]!).trim());
+  const command = "nouride mcp add crm";
+  const asCommand = { preview: { kind: "command", command, clipped: false } } as const;
+  for (const stays of [
+    { tool: "glob", hardlineClass: "folder", reason: "Nova asks to read /srv/notes." },
+    { tool: "folder", hardlineClass: "folder", reason: "Nova asks to read and write /srv/notes. A yes opens it for good." },
+    { tool: "agent_copy", hardlineClass: "agent-copy", reason: "Nestor asks for a copy of Nova's sign-in to x.com." },
+    { tool: "nouride", hardlineClass: "setting", reason: "nova asks to change a setting of its own: look.title, from nothing to \"Builder\"." },
+    { tool: "nouride", hardlineClass: "admin-setting", reason: "nova asks to add the connector `crm` for itself", ...asCommand },
+  ]) expect(presses(stays)).toEqual(["Allow", "Deny"]);
+  // The command is asked about again the next time, whatever it does.
+  for (const once of [{}, { tool: "exec", hardlineClass: "agent-copy", reason: "names fina's private folder", ...asCommand }, { tool: "exec", hardlineClass: "delete", reason: "it deletes a folder", ...asCommand }]) expect(presses(once)).toEqual(["Allow once", "Deny"]);
+  expect(presses({ tool: "exec", grantable: true, reason: "first time this agent has run this command", ...asCommand })).toEqual(["Allow once", "Always allow", "Deny"]);
+});
+
 test("a setting an agent asks to change is its question and what it sets, with no command line and no tool's name", () => {
   const why = 'nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder". What it sets: What stands under its name.';
   const params = { args: ["config", "set", "look.title", "Builder", "--agent", "nix"] };

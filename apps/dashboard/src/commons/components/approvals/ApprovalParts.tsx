@@ -6,6 +6,7 @@
 import { Check, X } from "lucide-react";
 import type { ApprovalDecision, ApprovalPreview, ApprovalRequest } from "@nouride/wire";
 import { DiffCounts, DiffView } from "@/commons/components/ui/DiffView";
+import { yesTo } from "@/commons/lib/asked-as";
 import { formatBytes, plural } from "@/commons/lib/format";
 import { cn } from "@/commons/lib/utils";
 
@@ -103,9 +104,10 @@ export function Preview({ preview, params }: { preview?: ApprovalPreview; params
 export function ApprovalAnswers({ request, pending, onAnswer, end = false }: { request: ApprovalRequest; pending: boolean; onAnswer: (request: ApprovalRequest, decision: ApprovalDecision) => void; end?: boolean }) {
   const size = end ? "h-11 px-5 text-sm" : "btn-sm gap-1.5";
   const three = end && request.grantable;
+  const { press } = yesTo({ ...request, kind: request.preview?.kind });
   const answers = [
     <button key="once" type="button" className={cn("btn btn-primary", size, !end && "max-sm:flex-1", three && "col-span-2")} onClick={() => onAnswer(request, "allow-once")} disabled={pending}>
-      {end ? null : <Check size={14} aria-hidden="true" />} Allow once
+      {end ? null : <Check size={14} aria-hidden="true" />} {press}
     </button>,
     request.grantable ? (
       <button key="always" type="button" className={cn("btn btn-ghost border border-base-content/10", size)} onClick={() => onAnswer(request, "allow-always")} disabled={pending}>
