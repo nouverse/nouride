@@ -18,7 +18,7 @@ import { randomUuid, resolve } from "@nouride/runtime";
 import { type Client, flagValue } from "@nouride/cli-kit";
 import { readFrames } from "./events.ts";
 import { TurnUpdates, type EventRow, type WaitingCall } from "../acp-updates.ts";
-import type { ApprovalsResponse, MessageResponse, StatusResponse } from "@nouride/cli-kit";
+import type { ApprovalsResponse, MessageResponse, StatusResponse, TurnInspection } from "@nouride/cli-kit";
 import { LOCAL_GATEWAY_ID } from "@nouride/shared";
 
 /** How long a turn's end may trail `/message`'s answer on the stream before the prompt is answered without it. */
@@ -268,17 +268,26 @@ async function askEditor(daemon: Daemon, waiting: WaitingCall, channel: SessionC
   }
 }
 
+/** What was asked and answered as a turn's row has it; from the turn's record where the row holds the beginning of a long one. */
+async function whole(daemon: Daemon, { turnId, data }: EventRow): Promise<Record<string, unknown>> {
+  const short = data.truncated === true || (typeof data.reply === "string" && Number(data.replyChars ?? 0) > data.reply.length);
+  const kept = short ? await daemon.softGet<TurnInspection>(`/turns/${turnId}`).catch(() => null) : null;
+  return kept ? { ...data, prompt: kept.turn.prompt, reply: kept.turn.reply } : data;
+}
+
 /** A session reopened: what was asked and answered in it, from the stream's record, as the editor's history. */
 async function replay(daemon: Daemon, chatId: string, channel: SessionChannel, delegated: Set<string>): Promise<void> {
   let since = 0;
   for (;;) {
     const page = await daemon.softGet<{ events: (EventRow & { seq: number })[]; next: number }>(`/events?${new URLSearchParams({ chat: chatId, gateway: LOCAL_GATEWAY_ID, kinds: "turn", since: String(since), limit: "500" }).toString()}`);
     for (const row of page.events) {
-      const { data } = row;
-      if (data.phase === "start" && row.turnId && typeof data.via === "string") delegated.add(row.turnId);
+      const { phase, via } = row.data;
+      if (phase === "start" && row.turnId && typeof via === "string") delegated.add(row.turnId);
       if (row.turnId && delegated.has(row.turnId)) continue;
-      if (data.phase === "start" && typeof data.prompt === "string") channel.update({ sessionUpdate: "user_message_chunk", content: { type: "text", text: data.prompt } });
-      if (data.phase === "end" && typeof data.reply === "string" && data.reply) channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: data.reply } });
+      // A command and its answer are one row, a `note`: what was typed and what came back.
+      const { prompt, reply } = await whole(daemon, row);
+      if (phase !== "end" && typeof prompt === "string") channel.update({ sessionUpdate: "user_message_chunk", content: { type: "text", text: prompt } });
+      if (phase !== "start" && typeof reply === "string" && reply) channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: reply } });
     }
     if (page.events.length === 0 || page.next <= since) return;
     since = page.next;

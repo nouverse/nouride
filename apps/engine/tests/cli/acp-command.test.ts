@@ -35,12 +35,17 @@ function daemon() {
             ? [
                 { seq: 1, turnId: "t0", kind: "turn", data: { phase: "start", prompt: "what changed?" } },
                 { seq: 2, turnId: "h0", kind: "turn", data: { phase: "start", prompt: "helper work", via: "delegate" } },
-                { seq: 3, turnId: "t0", kind: "turn", data: { phase: "end", status: "done", reply: "Two files." } },
+                { seq: 3, turnId: "t0", kind: "turn", data: { phase: "end", status: "done", reply: "Two files.", replyChars: 10 } },
+                { seq: 4, turnId: "n0", kind: "turn", data: { phase: "note", prompt: "/model", reply: "The model is haiku.", replyChars: 19 } },
+                { seq: 5, turnId: "long", kind: "turn", data: { phase: "start", prompt: "read all of", truncated: true, cut: ["prompt"] } },
+                { seq: 6, turnId: "long", kind: "turn", data: { phase: "end", status: "done", reply: "It says", replyChars: 24 } },
+                { seq: 7, turnId: "gone", kind: "turn", data: { phase: "start", prompt: "one that was swept", truncated: true, cut: ["prompt"] } },
               ]
             : [],
-          next: 3,
+          next: 7,
         };
       }
+      if (path === "/turns/long") return { turn: { id: "long", prompt: "read all of this and more", reply: "It says a great many things" } };
       throw new Error(`unexpected GET ${path}`);
     },
     softPost: async (path: string, body?: unknown) => {
@@ -151,7 +156,7 @@ describe("nouride acp", () => {
     expect(d.posted.find((post) => post.path === "/stop")?.body).toEqual({ chatId: sessionId, gateway: LOCAL_GATEWAY_ID });
   });
 
-  test("a reopened session replays what was asked and answered, a delegate's work left out", async () => {
+  test("a reopened session replays what was asked and answered, long ones whole and a delegate's work left out", async () => {
     const d = daemon();
     const { client, updates } = editor(d);
     await client.initialize();
@@ -159,6 +164,14 @@ describe("nouride acp", () => {
     expect(updates).toEqual([
       { sessionUpdate: "user_message_chunk", content: { type: "text", text: "what changed?" } },
       { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Two files." } },
+      { sessionUpdate: "user_message_chunk", content: { type: "text", text: "/model" } },
+      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "The model is haiku." } },
+      { sessionUpdate: "user_message_chunk", content: { type: "text", text: "read all of this and more" } },
+      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "It says a great many things" } },
+      // Its record is kept no more: what the row has of it.
+      { sessionUpdate: "user_message_chunk", content: { type: "text", text: "one that was swept" } },
     ]);
+    // A record is asked for only where the row is short of it.
+    expect(d.asked.filter((path) => path.startsWith("/turns/"))).toEqual(["/turns/long", "/turns/long", "/turns/gone"]);
   });
 });
