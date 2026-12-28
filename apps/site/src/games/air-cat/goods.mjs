@@ -39,9 +39,10 @@ export function wear(run, seconds) {
  * @param {Run} run
  * @param {number} seconds
  * @param {number} ahead  So long before it crosses the edge of the field it is on its way.
+ * @param {number} behind  Past this one it is out of the cat's reach.
  */
-export function sendUp(run, seconds, ahead) {
-  const coming = run.crates.some(({ holds, x }) => holds !== 'heart' && holds !== 'bomb' && x > 0);
+export function sendUp(run, seconds, ahead, behind) {
+  const coming = run.crates.some(({ holds, x }) => holds !== 'heart' && holds !== 'bomb' && x > behind);
   run.without = run.weapon === 'parcel' && !coming ? run.without + seconds : 0;
   if (run.without < SUPPLY.after - ahead) return undefined;
   const { holds, heights } = SUPPLY;

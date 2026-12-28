@@ -237,13 +237,15 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
   const drawLash = ({ boss }, now) => {
     if (!boss || boss.calm || boss.act !== 'lash') return;
     const { since, lanes } = boss;
+    // As far as the cat can go back, and a little beyond.
+    const end = Math.min(0, view.left) - 20;
     for (const lane of lanes) {
       const from = boss.x - 52;
       if (since < LASH.from) {
         const near = Math.min(1, since / 0.2);
         pen.globalAlpha = near * 0.2;
         pen.fillStyle = '#f08a6c';
-        pen.fillRect(-20, lane - LASH.wide, from + 20, LASH.wide * 2);
+        pen.fillRect(end, lane - LASH.wide, from - end, LASH.wide * 2);
         pen.globalAlpha = near * 0.85;
         pen.strokeStyle = '#d8543c';
         pen.lineWidth = 3;
@@ -251,7 +253,7 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
         pen.lineDashOffset = calm ? 0 : now * 70;
         for (const side of [-1, 1]) {
           pen.beginPath();
-          pen.moveTo(-20, lane + side * LASH.wide);
+          pen.moveTo(end, lane + side * LASH.wide);
           pen.lineTo(from, lane + side * LASH.wide);
           pen.stroke();
         }
@@ -261,7 +263,7 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
       }
       const out = since < LASH.to ? Math.min(1, (since - LASH.from) / 0.1) : Math.max(0, 1 - (since - LASH.to) / 0.25);
       if (!out) continue;
-      const tip = from - (from + 30) * out;
+      const tip = from - (from - end + 10) * out;
       pen.lineCap = 'round';
       for (const [colour, wide] of /** @type {const} */ ([['#2a2536', 13], ['#6b6779', 7]])) {
         pen.strokeStyle = colour;

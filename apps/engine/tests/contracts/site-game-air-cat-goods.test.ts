@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { aimAt, BOUNDS, FIELD, type Goods, HEARTS, inOpenSky, LASTS, play, type Run, START, step, STORM, SUPPLY, told, type Weapon } from "./site-games/air-cat.ts";
+import { aimAt, BOUNDS, FIELD, type Goods, HEARTS, inOpenSky, LASTS, play, rules, type Run, START, step, STORM, SUPPLY, told, type Weapon } from "./site-games/air-cat.ts";
 
 describe("what does not last", () => {
   /** In an empty sky, with a crate that is caught at once. */
@@ -42,8 +42,9 @@ describe("what does not last", () => {
   });
 
   /** A cat with only parcels in front of a mainframe that has all of its strength left, and does nothing. */
-  function facing(y: number, seconds: number, each?: (run: Run) => void) {
+  function facing(y: number, seconds: number, each?: (run: Run) => void, edge = 0) {
     const run = inOpenSky(undefined, { x: 100, y });
+    rules.reachBack(run, edge);
     run.time = STORM - 1;
     const came: Array<{ at: number; holds: Goods; from: number; weapon: Weapon }> = [];
     const known = new Set<Run["crates"][number]>();
@@ -67,6 +68,9 @@ describe("what does not last", () => {
     const cross = FIELD.w / 78;
     for (const [i, { at }] of came.entries()) if (i) expect(Math.abs(at - came[i - 1]!.at - cross - SUPPLY.after)).toBeLessThan(1);
     expect([run.weapon, run.points]).toEqual(["parcel", 0]);
+    // Where the cat can go farther back it can still get it there, and the next one waits for that.
+    const wide = facing(BOUNDS.bottom, 60, undefined, -200).came;
+    expect(Math.abs(wide[1]!.at - wide[0]!.at - (FIELD.w + 200) / 78 - SUPPLY.after)).toBeLessThan(1);
     // Nothing comes by chance.
     expect(facing(BOUNDS.bottom, 90).came).toEqual(came);
     // Each of them can be caught, and is better there than a parcel: pigeons are not.

@@ -36,6 +36,12 @@ const { acts, names } = Astro.props;
   :global(.game[data-state='riding']) .deeds {
     display: flex;
   }
+  /* A wide stage shows more behind the player, who may go there: the other thumb's corner is free. */
+  @container (min-aspect-ratio: 4/3) {
+    .deeds {
+      inset: auto 0.75rem 0.75rem auto;
+    }
+  }
   .deed {
     position: relative;
     width: 4rem;

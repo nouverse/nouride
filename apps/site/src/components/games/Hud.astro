@@ -134,6 +134,12 @@ const { t, counts, names, lasts, called } = Astro.props;
       display: none;
     }
   }
+  /* A low stage has no room over what is played: whoever is there is seen through what is said. */
+  @container (min-aspect-ratio: 4/3) and (max-height: 20rem) {
+    .hud .chip {
+      background: color-mix(in srgb, var(--nr-card) 45%, transparent);
+    }
+  }
   /* A small stage: the card has the top of it. */
   @media (max-width: 47.99rem) {
     :global(.game[data-state='over']) .hud {

@@ -4,7 +4,7 @@
 import { createView } from '../shared/view.mjs';
 import { BOSS } from './boss.mjs';
 import { LASTS } from './goods.mjs';
-import { STEP, aimAt, bomb, darkness, newRun, steer, step, wayTo } from './rules.mjs';
+import { STEP, aimAt, bomb, darkness, newRun, reachBack, steer, step, wayTo } from './rules.mjs';
 import { createScene } from './scene.mjs';
 import { TALL, WIDE, placeField } from './sky.mjs';
 import { createSounds } from './sounds.mjs';
@@ -29,6 +29,8 @@ export function createGame({ canvas, pictures, calm, speaker }) {
   const fit = () => {
     on.fit();
     placeField(view);
+    // A canvas that is not to be seen has no size, and no edge.
+    if (view.scale) reachBack(run, view.left);
     scene.fit();
   };
 

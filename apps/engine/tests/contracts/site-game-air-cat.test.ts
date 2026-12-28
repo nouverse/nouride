@@ -386,6 +386,55 @@ describe("around the field", () => {
     }
   });
 
+  /** As far back as the cat can go on the widest stage and on the smallest. */
+  const EDGES = [-(1180 - FIELD.w) / 2, 0];
+  /** A run whose stage begins there, with a cat that went back as far as it can. */
+  const farBack = (edge: number, y = START.y) => {
+    const run = inOpenSky();
+    rules.reachBack(run, edge);
+    aimAt(run, -9000, y);
+    return play(run, 1);
+  };
+
+  test("the cat goes back to the edge of the stage there is, as near to it as on the smallest, and no farther", () => {
+    expect(EDGES.map((edge) => Math.round(farBack(edge).cat.x - edge))).toEqual([BOUNDS.left, BOUNDS.left]);
+    // A stage that got narrower has it on it, and one that shows no more than the field takes nothing of that.
+    const run = farBack(EDGES[0]!);
+    rules.reachBack(run, -20);
+    play(run, 1);
+    expect([Math.round(run.cat.x), Math.round(farBack(60).cat.x)]).toEqual([BOUNDS.left - 20, BOUNDS.left]);
+    // Before a run nothing is moved.
+    const ready = newRun();
+    rules.reachBack(ready, EDGES[0]!);
+    expect(ready.aim).toEqual(START);
+  });
+
+  test("there it is in the game as anywhere: whoever comes by is hit and hits, a cable reaches it, and a crate is caught", () => {
+    const { cat } = farBack(EDGES[0]!);
+    const over = (there: (run: Run) => void, seconds = 1) => {
+      const run = farBack(EDGES[0]!);
+      there(run);
+      return play(run, seconds);
+    };
+    const thrown = (weapon: Weapon) => over((run) => {
+      put(run, "bug", cat.x + 150, cat.y);
+      Object.assign(run, { weapon, left: 9, load: 0 });
+    });
+    for (const weapon of ["parcel", "letter", "pigeon", "stamp"] as const) {
+      // From where it is, and not by running into it.
+      const { fixed, hearts } = thrown(weapon);
+      expect([weapon, fixed, hearts]).toEqual([weapon, 1, HEARTS]);
+    }
+    expect(over((run) => void put(run, "bug", cat.x, cat.y)).hearts).toBe(HEARTS - 1);
+    const lashed = over((run) => Object.assign(run, { time: STORM, hearts: 1 }), 12);
+    expect([lashed.mode, lashed.hit]).toEqual(["lost", "lash"]);
+    for (const from of [60, 100, 30]) {
+      const run = over((now) => void now.crates.push({ holds: "stamp", x: 0, y: 0, from, age: (FIELD.w + 50 - cat.x) / 78 - 1 }), 0);
+      play(run, 2, () => run.crates[0] && aimAt(run, -9000, run.crates[0].y));
+      expect([from, run.weapon]).toEqual([from, "stamp"]);
+    }
+  });
+
   test("what the cat throws thins out from the edge of the field on, and is not to be seen any more where it ends", async () => {
     const { createScene } = (await import(join(GAME, "scene.mjs"))) as { createScene: (on: object, pictures: object, calm: boolean) => { fit: () => void; draw: (run: Run, ahead: number, seconds: number, now: number, dark: number) => void } };
     const things = {};
@@ -807,6 +856,17 @@ describe("in the hand", () => {
         expect([width, along, Math.abs(wheels - GROUND) < 1, x >= drawn.side, x + drawn.side <= width / scale, y >= drawn.up, y + drawn.down + 12 <= height / scale]).toEqual([width, along, true, true, true, true, true]);
       }
     }
+  });
+
+  test("on a wide stage it can be led all the way back, and its bomb's button is in the other corner", async () => {
+    for (const [width, height] of [[1240, 512], [671, 256], [600, 450]] as const) {
+      const { game, cat, ends } = await onCanvas(width, height);
+      game.point("move", { id: 1, x: 1, y: height / 2, mouse: true });
+      const { x } = cat();
+      expect([width, Math.abs(x - (300 - width / Math.min(width / 600, height / 450) / 2) - BOUNDS.left) <= 1]).toEqual([width, true]);
+      expect([width, ends().x >= 52]).toEqual([width, true]);
+    }
+    expect(read("src/components/games/Acts.astro")).toMatch(/@container \(min-aspect-ratio: 4\/3\) \{\s*\.deeds \{\s*inset: auto 0\.75rem 0\.75rem auto;/);
   });
 
   test("a mouse is where the cat goes, on a stage of any shape, and only while it is over it", async () => {

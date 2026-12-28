@@ -144,7 +144,7 @@ landing page has a chapter with all of them, the same cards as the list (`GameCa
   shows around a run, its buttons, cards and focus, is `components/games/`, the same for every game: a game says what
   happened and never touches the page. `site-games-layout.test.ts` holds these borders, and the docs outside of them.
 - Its rules know no screen (`rules.mjs`, `level.mjs`): a run is the same on a phone and on a desk, and there is a way
-  past whatever comes. A new piece of road or another wave is a line in the level, and the game's test plays it.
+  past whatever comes. On a wide stage Air Cat can only go farther back, to the edge there is. A new piece of road or another wave is a line in the level, and the game's test plays it.
 - What a run gives the player, how much of it there is room for and how long it lasts, is the same in any level, in a file
   of its own (`goods.mjs`). What lasts for a while only is a mark in a ring that gets shorter, beside what is counted
   (`lasts` in the game's `front.mjs`). Nothing comes by chance: a score is a dare to a friend.

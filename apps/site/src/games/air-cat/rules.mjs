@@ -3,7 +3,8 @@
  * The game's rules, apart from any screen: the cat, what it throws, who is in its way, and what counts.
  *
  * Everything is in the units of the field (`level.mjs`), and time goes in steps of one size. Nothing is thrown by dice:
- * the same hand makes the same run, on a phone and on a desk.
+ * the same hand makes the same run, on a phone and on a desk. Only the room behind the cat is the stage's: a wide one has
+ * more of it (`reachBack`).
  *
  * @typedef {import('./boss.mjs').Boss} Boss
  * @typedef {import('./foes.mjs').Dart} Dart
@@ -24,6 +25,7 @@
  * @property {number} speed     Units a second.
  * @property {{ x: number, y: number, vx: number, vy: number }} cat
  * @property {{ x: number, y: number }} aim  Where it is wanted, and flies to.
+ * @property {number} back      How far back it can go.
  * @property {Record<'left' | 'right' | 'up' | 'down', boolean>} held  The keys that are down.
  * @property {number} hearts
  * @property {number} bombs
@@ -58,7 +60,7 @@ import { WEAPONS, fly, launch } from './weapons.mjs';
 /** One step, in seconds. */
 export const STEP = 1 / 120;
 
-/** Where the cat sets off, and as far as it goes: it is drawn whole there, on the smallest stage. */
+/** Where the cat sets off, and as far as it goes: it is drawn whole there, on the smallest stage. On a wide one it goes farther back. */
 export const START = { x: 86, y: 240 };
 export const BOUNDS = { left: 46, right: 420, top: 44, bottom: 358 };
 /** The part of it that can be hit, about its middle: much smaller than it is drawn, so a near miss is a miss. */
@@ -100,7 +102,7 @@ const SWIFT = 75;
 export function newRun() {
   return {
     mode: 'ready', time: 0, over: 0, distance: 0, speed: SPEED,
-    cat: { ...START, vx: 0, vy: 0 }, aim: { ...START }, held: { left: false, right: false, up: false, down: false },
+    cat: { ...START, vx: 0, vy: 0 }, aim: { ...START }, back: BOUNDS.left, held: { left: false, right: false, up: false, down: false },
     hearts: HEARTS.first, bombs: BOMBS.first, safe: 0,
     weapon: 'parcel', left: 0, load: 0.6, throws: 0,
     shots: [], foes: [], darts: [], crates: [], without: 0, sent: 0, blast: null, boss: null,
@@ -108,8 +110,8 @@ export function newRun() {
   };
 }
 
-/** Whether somebody is on the field: only there can they be hit, and be looked for. @param {{ x: number, y: number }} it */
-const onField = ({ x, y }) => x > 0 && x < FIELD.w && y > 0 && y < FIELD.h;
+/** Whether somebody is on the field, or in the room behind it that the cat has: only there can they be hit, and be looked for. @param {Run} run @param {{ x: number, y: number }} it */
+const onField = ({ back }, { x, y }) => x > back - BOUNDS.left && x < FIELD.w && y > 0 && y < FIELD.h;
 /** Whether some stage still shows it: a narrow one may be very high, and nobody is taken away in plain sight. They come from the right. @param {{ x: number, y: number }} it */
 const inSight = ({ x, y }) => x > -420 && y > -800 && y < 720;
 /** @param {number} value @param {number} least @param {number} most */
@@ -117,8 +119,13 @@ const between = (value, least, most) => Math.max(least, Math.min(most, value));
 /** The cat is wanted there: no farther than it goes. @param {Run} run @param {number} x @param {number} y */
 export function aimAt(run, x, y) {
   if (run.mode !== 'flying') return;
-  run.aim.x = between(x, BOUNDS.left, BOUNDS.right);
+  run.aim.x = between(x, run.back, BOUNDS.right);
   run.aim.y = between(y, BOUNDS.top, BOUNDS.bottom);
+}
+/** The stage begins there: the cat can go back to its edge, as near to it as on the smallest. @param {Run} run @param {number} edge */
+export function reachBack(run, edge) {
+  run.back = BOUNDS.left + Math.min(0, edge);
+  aimAt(run, run.aim.x, run.aim.y);
 }
 /** So much farther than it was wanted. @param {Run} run @param {number} x @param {number} y */
 export const steer = (run, x, y) => aimAt(run, run.aim.x + x, run.aim.y + y);
@@ -241,7 +248,7 @@ const touches = (round, r, box, { w, h }) => Math.hypot(Math.max(0, Math.abs(rou
 /** What the cat threw, on its way and at whom it finds. @param {Run} run */
 function moveShots(run) {
   const { boss } = run;
-  const there = run.foes.filter((foe) => foe.hp > 0 && onField(foe));
+  const there = run.foes.filter((foe) => foe.hp > 0 && onField(run, foe));
   const wanted = boss && !boss.calm ? [...there, boss] : there;
   run.shots = run.shots.filter((shot) => {
     fly(shot, wanted, STEP);
@@ -274,7 +281,7 @@ function arrive(run) {
     else run.foes.push({ ...one, id: run.born++, age, x: FIELD.w + 400, middle: one.y, hp: FOES[one.kind].hp, thrown: 0, hurt: 9 });
   }
   if (run.boss) {
-    const more = sendUp(run, STEP, AHEAD);
+    const more = sendUp(run, STEP, AHEAD, run.back - BOUNDS.left);
     // Worth nothing but what is in it: who takes longer with the mainframe would get the more points.
     if (more) letDown(run, more, -AHEAD, true);
     return;
@@ -291,7 +298,7 @@ function moveFoes(run) {
     foe.hurt += STEP;
     const { way, throws } = FOES[foe.kind];
     [foe.x, foe.y] = way(foe, foe.age);
-    if (throws && run.mode === 'flying' && foe.hp > 0 && foe.thrown < throws.many && foe.age >= throws.first + foe.thrown * throws.every && onField(foe)) {
+    if (throws && run.mode === 'flying' && foe.hp > 0 && foe.thrown < throws.many && foe.age >= throws.first + foe.thrown * throws.every && onField(run, foe)) {
       run.darts.push(throws.dart(foe, run.cat));
       tell(run, 'dart', foe, 1, foe.kind);
       foe.thrown++;

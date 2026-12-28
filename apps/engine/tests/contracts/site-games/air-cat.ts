@@ -21,6 +21,7 @@ export interface Run {
   distance: number;
   cat: Spot & { vx: number; vy: number };
   aim: Spot;
+  back: number;
   held: Record<"left" | "right" | "up" | "down", boolean>;
   hearts: number;
   bombs: number;
@@ -55,6 +56,7 @@ export interface Rules {
   newRun: () => Run;
   aimAt: (run: Run, x: number, y: number) => void;
   steer: (run: Run, x: number, y: number) => void;
+  reachBack: (run: Run, edge: number) => void;
   bomb: (run: Run) => void;
   step: (run: Run) => void;
   darkness: (run: { time: number }) => number;
