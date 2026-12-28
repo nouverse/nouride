@@ -230,6 +230,7 @@ describe("a command made to be long to read", () => {
       "a=\"".repeat(40_000),
       `tar ${words("x", 10_000)} ${`"a b" ${DATA}/jobs `.repeat(4_000)}`,
       `grep -r ${`"a b" `.repeat(30_000)}`,
+      "while ".repeat(20_000),
     ]) {
       const began = performance.now();
       reached(line, { ...OWN, fromAbove: true });

@@ -48,7 +48,10 @@ const LISTS = new Set(["ls", "dir", "vdir", "tree", "du"]);
 /** What reads no file it is given either: it says that one's name or size, goes there, keeps it for later, or changes who may. */
 const NAMES = new Set(["df", "stat", "cd", "pushd", "popd", "test", "[", "[[", "echo", "printf", "realpath", "readlink", "dirname", "basename", "namei", "mkdir", "chmod", "chown", "chgrp", "export", "local", "declare", "readonly"]);
 /** What hands a list of names on to something that opens them. */
-const HANDS_ON = /`|\$\(|<\(|\b(?:xargs|parallel|mapfile|readarray)\b|\b(?:while|until)\b[^;\n]*\bread\b/;
+const HANDS_ON = /`|\$\(|<\(|\b(?:xargs|parallel|mapfile|readarray)\b/;
+/** A loop may do it too: `ls | while read f`. */
+const LOOPS = /\b(?:while|until)\b/;
+const handsOn = (line: string): boolean => HANDS_ON.test(line) || line.split(/[;\n]/).some((one) => LOOPS.test(one) && /\bread\b/.test(one.slice(one.search(LOOPS))));
 /** `find` does it by itself. */
 const RUNS_ON_EACH = /^-(?:exec|ok)(?:dir)?$/;
 /** What reads, copies or opens all that is in a folder: always, or with these flags. */
@@ -72,7 +75,7 @@ export function ownSecretReached(argv: readonly string[], cwd: string, own: OwnS
   if (line === null) return { path: cwd, how: "unread" };
   const walk = walker(undefined);
   const from: From = { all: own.folders[0] ?? "/.nouride/data", walk, home: own.env.HOME === undefined ? [] : [walk(ROOT, own.env.HOME)], here: [walk(ROOT, cwd)] };
-  const handedOn = HANDS_ON.test(line);
+  const handedOn = handsOn(line);
   let read = 0;
   for (const command of commandsIn(line, from)) {
     const run = unwrapped(command.run);
