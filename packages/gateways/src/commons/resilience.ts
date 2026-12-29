@@ -31,6 +31,13 @@ import {
 /** Outbound messages held while disconnected. Beyond this, the oldest is dropped. */
 const OUTBOUND_BUFFER_LIMIT = 100;
 
+/**
+ * How often one held reply is handed to a platform that does not refuse it before it is given up. A request fails once
+ * on a connection that is fine (a socket the other end had closed, right after a reconnect), and dropping on that lost
+ * the reply; with no end, one that can never go would hold every reply behind it. Four spans about seven seconds.
+ */
+const HELD_SEND_TRIES = 4;
+
 /** Consecutive failed pings before we stop believing a "connected" socket. */
 const HEALTH_FAILURE_THRESHOLD = 3;
 
@@ -212,6 +219,9 @@ export abstract class BaseGateway implements Gateway {
    */
   private attempt = 0;
   private heldDrops = 0;
+  /** The held reply that failed on a connection that stands, how often so far, and the wait before its next try. */
+  private retry: { msg: OutboundMessage; tries: number } | undefined;
+  private retryTimer?: ReturnType<typeof setTimeout>;
   private reconnectAttempts = 0;
   private healthFailures = 0;
   /** Connects in a row the platform refused the credentials for (`AUTH_FAILURES_TO_DIE`). */
@@ -348,6 +358,7 @@ export abstract class BaseGateway implements Gateway {
     clearTimeout(this.reconnectTimer);
     clearTimeout(this.stableTimer);
     this.stableTimer = undefined;
+    this.forgetRetry();
     this.wait.end();
     try {
       if (!(await this.teardown())) this.log.warn("disconnect did not finish during stop", { after_ms: this.teardownMs() });
@@ -368,11 +379,12 @@ export abstract class BaseGateway implements Gateway {
     const count = this.outboundBuffer.length;
     this.outboundBuffer = [];
     this.heldDrops += 1;
+    this.forgetRetry();
     return count;
   }
 
   async send(msg: OutboundMessage): Promise<string[]> {
-    if (this._status !== "connected") {
+    if (this._status !== "connected" || this.behindRetry(msg.chatId)) {
       this.buffer(msg);
       // Buffered, so there are no ids yet and there may never be. The caller reads that as nothing to
       // remember, which is correct: a message that has not been sent cannot be replied to.
@@ -741,7 +753,32 @@ export abstract class BaseGateway implements Gateway {
     // is worth less than the one that arrives now, and an unbounded buffer would
     // flush an hour of stale replies on reconnect.
     const dropped = this.outboundBuffer.shift();
+    if (dropped === this.retry?.msg) this.forgetRetry();
     this.log.warn("outbound buffer full, dropped oldest", { chat_id: dropped?.chatId });
+  }
+
+  /** Whether something older for this chat is being tried again, and a new message would reach it first. */
+  private behindRetry(chatId: string): boolean {
+    if (!this.retry) return false;
+    return this.retry.msg.chatId === chatId || this.outboundBuffer.some((held) => held.chatId === chatId);
+  }
+
+  private forgetRetry(): void {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.retry = undefined;
+  }
+
+  /** The next try of the reply at the head, after a wait that grows with each. Nothing held goes before it ends. */
+  private retryLater(tries: number): void {
+    this.retryTimer = setTimeout(
+      contained(this.log, "could not try a held reply again", () => {
+        this.retryTimer = undefined;
+        return this.flushBuffer();
+      }),
+      backoffDelay(tries - 1, this.resilience),
+    );
+    this.retryTimer.unref?.();
   }
 
   /**
@@ -794,7 +831,7 @@ export abstract class BaseGateway implements Gateway {
 
   /** What the buffer holds, sent — when connected, a probe says the connection is fine, or the adapter says it can send again. */
   protected async flushBuffer(): Promise<void> {
-    if (this.flushing || this.outboundBuffer.length === 0) return;
+    if (this.flushing || this.retryTimer || this.outboundBuffer.length === 0) return;
     this.flushing = true;
     try {
       await this.drainHeld();
@@ -811,20 +848,29 @@ export abstract class BaseGateway implements Gateway {
       const attempt = this.attempt;
       const drops = this.heldDrops;
       const msg = this.outboundBuffer.shift()!;
+      const tried = this.retry?.msg === msg ? this.retry.tries : 0;
       try {
         await this.deliver(msg);
+        this.retry = undefined;
         msg.onDelivered?.();
       } catch (err) {
         const refused = this.refusalOf(err);
-        // The connection it was handed to is gone: kept, at the head, ahead of anything newer. Unless it was let go of.
-        if (refused === null && (attempt !== this.attempt || !this.canSendHeld())) {
-          if (drops !== this.heldDrops) continue;
-          this.outboundBuffer.unshift(err instanceof PartialDeliveryError ? err.remaining : msg);
+        // Let go of while it was on its way: neither kept nor counted as failed.
+        if (refused === null && drops !== this.heldDrops) continue;
+        const gone = attempt !== this.attempt || !this.canSendHeld();
+        const tries = gone ? tried : tried + 1;
+        // Kept at the head, ahead of anything newer: its connection is gone, or it has tries left on one that stands.
+        if (refused === null && (gone || tries < HELD_SEND_TRIES)) {
+          const rest = err instanceof PartialDeliveryError ? err.remaining : msg;
+          this.outboundBuffer.unshift(rest);
+          this.retry = tries > 0 ? { msg: rest, tries } : undefined;
           this.trimBuffer();
-          this.log.warn("buffered send failed: its connection is gone, so it is kept", { count: this.outboundBuffer.length, error: String(err) });
-          continue;
+          this.log.warn("buffered send failed, so it is kept", { count: this.outboundBuffer.length, tries, error: String(err) });
+          if (gone || !this.retry) continue;
+          return this.retryLater(tries);
         }
-        // Refused, or failing on a platform that takes others: dropped, so one bad message cannot hold the rest forever.
+        // Refused, or failing every time on a platform that takes others: dropped, so one bad message cannot hold the rest forever.
+        this.retry = undefined;
         this.log.error("buffered send failed, dropping", { chat_id: msg.chatId, error: refused ?? String(err) });
       }
     }

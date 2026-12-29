@@ -754,6 +754,150 @@ describe("the outbound buffer", () => {
     await gateway.stop();
   });
 
+  /** Replies held for a connection about to come up, which then stands. */
+  async function holding(texts: string[], resilience: Partial<GatewayResilienceConfig> = {}) {
+    const gateway = new FakeGateway({ resilience: { healthCheckIntervalMs: 3_600_000, ...resilience } });
+    for (const text of texts) await gateway.send(outbound(text));
+    return gateway;
+  }
+  /** A wait long enough that a test acts inside it. */
+  const LONG_WAIT = { reconnectBackoffMs: 3_600_000, reconnectBackoffMaxMs: 3_600_000 };
+
+  test("a held reply whose request fails once on a connection that stands is sent again, ahead of the rest", async () => {
+    const gateway = await holding(["one", "two"]);
+    gateway.deliverFailures = 1;
+
+    await gateway.start();
+
+    await eventually(() => gateway.delivered.length === 2, 4_000, "both");
+    expect(texts(gateway)).toEqual(["one", "two"]);
+    await gateway.stop();
+  });
+
+  test("one that never goes is given up after a few tries, with its error, and the rest follow", async () => {
+    const gateway = await holding(["poisoned", "next"]);
+    const said: LogEntry[] = [];
+    addLogSink((entry) => entry.component === "gateway.telegram:test" && said.push(entry));
+    gateway.beforeDeliver = (msg) => {
+      if (msg.text === "poisoned") throw new Error("socket closed unexpectedly");
+    };
+
+    await gateway.start();
+
+    await eventually(() => gateway.delivered.length === 1, 4_000, "the one behind it");
+    expect(texts(gateway)).toEqual(["next"]);
+    expect(gateway.deliverCalls).toBe(5);
+    expect(said.filter((entry) => entry.message === "buffered send failed, dropping").map((entry) => entry.data?.["error"])).toEqual(["Error: socket closed unexpectedly"]);
+    await gateway.stop();
+  });
+
+  test("the wait between tries grows", async () => {
+    const gateway = await holding(["poisoned"], { reconnectBackoffMs: 20, reconnectBackoffMaxMs: 3_600_000, reconnectBackoffMultiplier: 4 });
+    const at: number[] = [];
+    gateway.beforeDeliver = () => {
+      at.push(performance.now());
+      throw new Error("socket closed unexpectedly");
+    };
+
+    await gateway.start();
+    await eventually(() => at.length === 4, 8_000, "four tries");
+
+    // 20, 80 and 320 ms, each anywhere from half of that up (`backoffDelay`).
+    expect(at[1]! - at[0]!).toBeGreaterThan(8);
+    expect(at[2]! - at[1]!).toBeGreaterThan(36);
+    expect(at[3]! - at[2]!).toBeGreaterThan(150);
+    await gateway.stop();
+  });
+
+  test("while it waits, neither another flush nor a reconnect sends it, and nothing newer for its chat goes ahead", async () => {
+    const gateway = await holding(["one"], LONG_WAIT);
+    gateway.deliverFailures = 1;
+    const slow = gateway as unknown as { resilience: GatewayResilienceConfig };
+    await gateway.start();
+    await eventually(() => gateway.deliverCalls === 1, 4_000, "the first try");
+    // The wait is set and long. What is scheduled from here, the reconnect, is quick.
+    slow.resilience.reconnectBackoffMs = 1;
+    slow.resilience.reconnectBackoffMaxMs = 2;
+
+    await gateway.sendHeld();
+    await gateway.send(outbound("newer"));
+    await gateway.send({ ...outbound("elsewhere"), chatId: "chat-2" });
+
+    expect(gateway.deliverCalls).toBe(2);
+    expect(texts(gateway)).toEqual(["elsewhere"]);
+    gateway.drop();
+    await eventually(() => gateway.connectCalls === 2 && gateway.status === "connected", 4_000, "the reconnect");
+    expect(gateway.deliverCalls).toBe(2);
+    await gateway.stop();
+    // Held still, and counted: the reply that waited and the one behind it.
+    expect(gateway.letGo()).toBe(2);
+  });
+
+  test("a stop ends the wait", async () => {
+    const gateway = await holding(["one"], LONG_WAIT);
+    gateway.deliverFailures = 1;
+    await gateway.start();
+    await eventually(() => gateway.deliverCalls === 1, 4_000, "the first try");
+
+    await gateway.stop();
+    await gateway.start();
+
+    // A new start sends it at once: nothing of the old wait is left to hold it.
+    await eventually(() => gateway.delivered.length === 1, 4_000, "the reply");
+    expect(gateway.deliverCalls).toBe(2);
+    await gateway.stop();
+  });
+
+  test("a reply whose first send and the flush after its probe both fail still arrives", async () => {
+    const gateway = new FakeGateway({ resilience: { healthCheckIntervalMs: 3_600_000 } });
+    await gateway.start();
+    gateway.deliverFailures = 2;
+
+    await gateway.send(outbound("owed"));
+
+    await eventually(() => gateway.delivered.length === 1, 4_000, "the reply");
+    expect(gateway.deliverCalls).toBe(3);
+    await gateway.stop();
+  });
+
+  test("a held reply the platform refuses is dropped at once", async () => {
+    const gateway = await holding(["one"], LONG_WAIT);
+    const said: LogEntry[] = [];
+    addLogSink((entry) => entry.component === "gateway.telegram:test" && said.push(entry));
+    gateway.refuses = true;
+
+    await gateway.start();
+
+    await eventually(() => said.some((entry) => entry.message === "buffered send failed, dropping"), 4_000, "the drop");
+    expect(gateway.deliverCalls).toBe(1);
+    await gateway.stop();
+    expect(gateway.letGo()).toBe(0);
+  });
+
+  test("part of it landed: only the rest is tried again", async () => {
+    const gateway = await holding(["one|two"]);
+    gateway.partialOnce = true;
+
+    await gateway.start();
+
+    await eventually(() => gateway.delivered.length === 2, 4_000, "the rest");
+    expect(texts(gateway)).toEqual(["one", "two"]);
+    await gateway.stop();
+  });
+
+  test("what was let go of during the wait is neither sent nor left holding its chat back", async () => {
+    const gateway = await holding(["one"], LONG_WAIT);
+    gateway.deliverFailures = 1;
+    await gateway.start();
+    await eventually(() => gateway.deliverCalls === 1, 4_000, "the first try");
+
+    expect(gateway.letGo()).toBe(1);
+    await gateway.send(outbound("after"));
+
+    expect(texts(gateway)).toEqual(["after"]);
+    await gateway.stop();
+  });
+
   test("a buffered message that fails on flush is dropped without taking the rest with it", async () => {
     const gateway = new FakeGateway();
     await gateway.send(outbound("poisoned"));
@@ -764,6 +908,7 @@ describe("the outbound buffer", () => {
 
     // Dropped, and the gateway is still usable — the alternative is a message that fails forever
     // and blocks every send behind it.
+    await eventually(() => gateway.deliverCalls === 4, 4_000, "the last try");
     gateway.deliverFails = false;
     await gateway.send(outbound("after"));
     expect(gateway.delivered.map((m) => m.text)).toEqual(["after"]);
