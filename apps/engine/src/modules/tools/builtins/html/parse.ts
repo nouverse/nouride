@@ -79,9 +79,18 @@ export function parseHtml(html: string): ElementNode {
       continue;
     }
 
+    // One that begins no tag is a character like any other, as in `i < n`. Read as a tag it took all up to the next `>`.
+    if (!BEGINS_A_TAG.test(html[lt + 1] ?? "")) {
+      pushText(top(), "<");
+      index = lt + 1;
+      continue;
+    }
+
     const gt = findTagEnd(html, lt);
     if (gt === -1) {
-      pushText(top(), html.slice(lt));
+      // With a `>` after it, a quote was never closed, and the rest is kept as it came. With none, the page was cut in
+      // the middle of a tag, which is no text of its own.
+      if (html.includes(">", lt)) pushText(top(), html.slice(lt));
       break;
     }
 
@@ -144,6 +153,8 @@ const IMPLIED_CLOSE: Record<string, string[]> = {
   th: ["td", "th"],
   option: ["option"],
 };
+
+const BEGINS_A_TAG = /[a-zA-Z/]/;
 
 /** The `>` that ends this tag, skipping any inside a quoted attribute value. */
 function findTagEnd(html: string, start: number): number {
