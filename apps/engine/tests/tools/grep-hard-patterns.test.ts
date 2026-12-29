@@ -25,28 +25,30 @@ afterAll(() => removePath(root));
 const search = (args: Record<string, unknown>, signal = new AbortController().signal) =>
   grepTool.execute({ path: "long.txt", ...args }, { agentId: "nova", workspaceDir: root, agentDir: root, workspaceRoots: [root], signal } as unknown as ToolContext);
 
-/** A search, and how often anything else could do its work before it was over. */
+/** A search, and the longest that everything else waited in one go, as a part of all it took: a quick machine is done in few turns. */
 async function searchBeside(args: Record<string, unknown>) {
-  let ticks = 0;
-  const timer = setInterval(() => (ticks += 1), 1);
+  const turns = [performance.now()];
+  const timer = setInterval(() => turns.push(performance.now()), 1);
   const result = await search(args);
   clearInterval(timer);
-  return { result, ticks };
+  turns.push(performance.now());
+  const waited = Math.max(...turns.slice(1).map((at, i) => at - turns[i]!));
+  return { result, longest: waited / (turns.at(-1)! - turns[0]!) };
 }
 
 test("finds what is there, and everything else gets its turn meanwhile", async () => {
-  const { result, ticks } = await searchBeside({ pattern: PATTERN });
+  const { result, longest } = await searchBeside({ pattern: PATTERN });
 
   expect(result.isError).toBe(false);
   expect(result.content).toContain(`long.txt:${LINES + 1}: and here it is = 1`);
-  expect(ticks).toBeGreaterThan(3);
+  expect(longest).toBeLessThan(0.8);
 });
 
 test("a search with nothing hard in it gives others their turn too", async () => {
-  const { result, ticks } = await searchBeside({ patterns: ["fox.*zz1", "dog.*zz2", "brown.*zz3", "back.*zz4", "here it is"] });
+  const { result, longest } = await searchBeside({ patterns: ["fox.*zz1", "dog.*zz2", "brown.*zz3", "back.*zz4", "here it is"] });
 
   expect(result.content).toContain(`long.txt:${LINES + 1}: and here it is = 1`);
-  expect(ticks).toBeGreaterThan(0);
+  expect(longest).toBeLessThan(0.95);
 });
 
 test("ends with the turn it belongs to", async () => {
