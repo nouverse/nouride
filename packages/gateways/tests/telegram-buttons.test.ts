@@ -164,6 +164,15 @@ describe("a press", () => {
     expect(t.called("editMessageText")[0]?.payload).toMatchObject({ chat_id: "-1005", message_id: 7 });
   });
 
+  test("on a reply in a group without topics, its chat is the group's", async () => {
+    const t = await started();
+    const presses: ButtonPress[] = [];
+    t.gateway.onPress(async (press) => (presses.push(press), {}));
+    await t.update(pressing({ message: { message_id: 7, date: 1, chat: { id: -1005, type: "supergroup" }, message_thread_id: 3, text: "x" } }));
+    await answered(t, 1);
+    expect(presses[0]?.chatId).toBe("-1005");
+  });
+
   test("is always answered — with nothing to say, with nobody listening, and when the engine throws — or the button spins", async () => {
     const t = await started();
     await t.update(pressing());

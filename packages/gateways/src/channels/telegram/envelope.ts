@@ -20,6 +20,14 @@ export function foldChatId(chatId: number | string, threadId: number | undefined
   return threadId ? `${chatId}:${threadId}` : String(chatId);
 }
 
+/**
+ * The chat a message is in, its forum topic folded in. A thread id alone is not a topic: in a group without topics a
+ * reply carries the reply chain's, and folding that in made every reply a new, empty conversation.
+ */
+export function chatIdOf(message: { chat: { id: number }; message_thread_id?: number; is_topic_message?: boolean }): string {
+  return foldChatId(message.chat.id, message.is_topic_message ? message.message_thread_id : undefined);
+}
+
 /** A group's or a channel's title — its name on Telegram (0.7.24). Nothing for a one-to-one: a person is not a room. */
 export function telegramRoomTitle(chat: { type: string; title?: string }): string | undefined {
   if (chat.type === "private") return undefined;
@@ -83,7 +91,7 @@ export function telegramEnvelope(message: Message, self: TelegramSelf): MessageE
     gatewayId: self.gatewayId,
     // A topic thread is a separate conversation, so it belongs in the id that keys the
     // session — otherwise every topic in a forum group shares one context.
-    chatId: foldChatId(message.chat.id, message.message_thread_id),
+    chatId: chatIdOf(message),
     chatType: chatTypeOf(message.chat.type),
     senderId: String(message.from?.id ?? message.chat.id),
     ...usernameAlso(message.from),

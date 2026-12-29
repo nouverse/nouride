@@ -99,6 +99,15 @@ describe("what a message becomes", () => {
     });
   });
 
+  test("a reply in a group without topics stays in the group's chat; a message in a topic is the topic's", async () => {
+    const { inner, envelopes } = await started();
+    const chat = { id: -1005, type: "supergroup", title: "Home" };
+    await deliver(inner.bot!, { text: "yes", chat, message_thread_id: 10, reply_to_message: { message_id: 10, date: 0, chat, text: "dinner?" } });
+    await deliver(inner.bot!, { text: "lamp", chat, message_thread_id: 45, is_topic_message: true });
+
+    expect(envelopes.map((envelope) => envelope.chatId)).toEqual(["-1005", "-1005:45"]);
+  });
+
   test("a channel post with no sender is the chat's, said as unknown", async () => {
     const { inner, envelopes } = await started();
     await deliver(inner.bot!, { text: "news", chat: { id: -1009, type: "channel" }, from: undefined });
