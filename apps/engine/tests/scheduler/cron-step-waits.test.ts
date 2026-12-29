@@ -343,7 +343,7 @@ describe("a mission as a step", () => {
     expect(store.get(made.id)!.nextRunAt).toBeUndefined();
     clock += 600_000;
     expect(await h.scheduler.runNow(made.id, "tester")).toEqual({ status: "unavailable", result: "its last run is still waiting for mission msn_1" });
-    expect(h.scheduler.isRunning(made.id)).toBe(true);
+    expect(h.scheduler.refusal(made.id)?.result).toContain("still waiting");
 
     h.finish("msn_1", { said: "Done." });
     await over(made.id);

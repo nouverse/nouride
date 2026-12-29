@@ -379,9 +379,19 @@ export class CronScheduler {
     return this.keeper?.kept() ?? null;
   }
 
-  /** Whether a run of this job is going now — what `runNow` would refuse a second start for. */
-  isRunning(id: string): boolean {
-    return this.inFlight.has(id) || this.stepRuns.waitingOf(id) !== null;
+  /**
+   * Why a run of this job would not be started now, or null. `runNow` refuses by it, and the webhook route asks it before
+   * it answers: a delivery accepted and then refused is recorded nowhere, and its sender never sends it again.
+   */
+  refusal(id: string): { result: string; notLive?: true } | null {
+    if (this.options.held?.()) return { result: "this install was imported and has not gone live: automations wait for Go live", notLive: true };
+    // One run at a time, and a run that waits is still its job's run.
+    const waiting = this.stepRuns.waitingOf(id);
+    if (waiting) return { result: `its last run is still waiting for ${waiting.wait.kind === "mission" ? `mission ${waiting.wait.missionId}` : "a person's answer"}` };
+    // Also the whole of a webhook's abuse story. A public endpoint that starts a provider call per
+    // request is a bill waiting to happen; one that refuses while its own last run is still going
+    // cannot be made to run more often than it can finish.
+    return this.inFlight.has(id) ? { result: "that job is already running" } : null;
   }
 
   /** A person's answer to a step that waits for one, from a chat's button or the dashboard. */
@@ -408,14 +418,9 @@ export class CronScheduler {
     trigger?: TriggerContext,
   ): Promise<RunOutcome | Parked | { status: "unavailable"; result: string }> {
     const job = this.options.store.get(id);
-    if (!job || this.options.held?.()) return { status: "unavailable", result: job ? "this install was imported and has not gone live: automations wait for Go live" : "no such job" };
-    // One run at a time, and a run that waits is still its job's run.
-    const waiting = this.stepRuns.waitingOf(job.id);
-    if (waiting) return { status: "unavailable", result: `its last run is still waiting for ${waiting.wait.kind === "mission" ? `mission ${waiting.wait.missionId}` : "a person's answer"}` };
-    // Also the whole of a webhook's abuse story. A public endpoint that starts a provider call per
-    // request is a bill waiting to happen; one that refuses while its own last run is still going
-    // cannot be made to run more often than it can finish.
-    if (this.inFlight.has(job.id)) return { status: "unavailable", result: "that job is already running" };
+    if (!job) return { status: "unavailable", result: "no such job" };
+    const refused = this.refusal(job.id);
+    if (refused) return { status: "unavailable", result: refused.result };
 
     this.options.audit?.record({
       action: trigger ? "cron_run_webhook" : "cron_run_now",

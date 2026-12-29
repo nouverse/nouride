@@ -176,14 +176,14 @@ export function mountHooks(app: Hono, deps: HooksDeps): void {
     }
 
     /**
-     * Asked before starting, because the start is not awaited and its refusal would never reach the
-     * caller: this answered 202 *accepted* for a delivery `runNow` then refused — the job still
-     * running — and no run was recorded anywhere, so the event simply vanished. Checked here and
-     * acted on in the same tick, so no other request can start the job in between.
+     * Asked before starting, because the start is not awaited and its refusal would never reach the caller: this
+     * answered 202 *accepted* for a delivery `runNow` then refused, and no run was recorded anywhere. Acted on in the
+     * same tick, so no other request can start the job in between.
      */
-    if (deps.cron.scheduler.isRunning(job.id)) {
-      log.info("webhook refused: the job is still running", { job: job.id, source });
-      return c.json({ job: job.id, accepted: false, reason: "that job is already running" }, 409);
+    const refused = deps.cron.scheduler.refusal(job.id);
+    if (refused) {
+      log.info("webhook refused", { job: job.id, source, reason: refused.result });
+      return c.json({ job: job.id, accepted: false, reason: refused.result }, refused.notLive ? 503 : 409);
     }
 
     // Not awaited, and its rejection is handled rather than left to the process: `execute` records

@@ -95,7 +95,7 @@ describe("the test, end to end", () => {
   /** The hook route on `hooks`, sharing `tests`; the scheduler records what it would have run. */
   function mount(tests: HookTests): void {
     const scheduler = {
-      isRunning: () => false,
+      refusal: () => null,
       runNow: async (id: string) => {
         runs.push(id);
         return { status: "success" };

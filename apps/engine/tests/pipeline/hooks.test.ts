@@ -16,7 +16,7 @@ import type { CronSection } from "@nouride/shared";
 import { migrate } from "@/db/index.ts";
 import { CronStore, type JobInput } from "@/modules/cron/cron.store.ts";
 import { mountHooks } from "@/modules/web/hooks.ts";
-import type { CronScheduler } from "@/modules/cron/scheduler.ts";
+import { CronScheduler, type CronExecutors } from "@/modules/cron/scheduler.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "nouride-tmp-hooks-"));
 
@@ -63,7 +63,7 @@ beforeEach(() => {
   running = false;
 
   const scheduler = {
-    isRunning: () => running,
+    refusal: () => (running ? { result: "that job is already running" } : null),
     runNow: async (id: string, actor: string, trigger?: { body?: string; source?: string }) => {
       runs.push({ id, actor, ...(trigger ? { trigger } : {}) });
       return outcome;
@@ -171,7 +171,7 @@ describe("what it does", () => {
     // A run that never finishes: the answer has to come back anyway, and only an unawaited start
     // gives one.
     const hanging = {
-      isRunning: () => false,
+      refusal: () => null,
       runNow: () => new Promise<never>(() => {}),
     } as unknown as CronScheduler;
     const slow = new Hono();
@@ -245,6 +245,40 @@ describe("what it does", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ job: job.id, accepted: false, reason: "that job is already running" });
     expect(runs).toHaveLength(0);
+  });
+});
+
+describe("a delivery the scheduler would not run", () => {
+  /** The hook route on the real scheduler. */
+  function live(held = false): { scheduler: CronScheduler; hooks: Hono } {
+    const executors: CronExecutors = { runTurn: async () => ({ text: "out" }), dispatchTurn: () => "sent", deliver: async () => ({ ok: true }), commandSandbox: () => ({ cwd: DIR, env: {} }) };
+    const scheduler = new CronScheduler({ store, config: CONFIG, executors, held: () => held });
+    const hooks = new Hono();
+    mountHooks(hooks, { cron: { store, scheduler } });
+    return { scheduler, hooks };
+  }
+
+  test("on an import that has not gone live, is not accepted, and a caller that waits is told how it went", async () => {
+    const job = store.create(input());
+    const { hooks } = live(true);
+    const call = (query: string) => hooks.request(`/hooks/${job.webhookToken}${query}`, { method: "POST", body: "{}" });
+    const refused = await call("");
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toMatchObject({ accepted: false, reason: expect.stringContaining("has not gone live") });
+    const waited = await call("?wait=1");
+    expect(waited.status).toBe(409);
+    expect(await waited.json()).toMatchObject({ outcome: { status: "unavailable", result: expect.stringContaining("has not gone live") } });
+    expect(store.runs(job.id)).toEqual([]);
+  });
+
+  test("while its last run waits for a person, is not accepted", async () => {
+    const job = store.create(input({ payload: { kind: "steps", steps: [{ id: "a", kind: "approval", ask: "go?" }] } }));
+    const { scheduler, hooks } = live();
+    await scheduler.runNow(job.id, "tester");
+    const response = await hooks.request(`/hooks/${job.webhookToken}`, { method: "POST", body: "{}" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ accepted: false, reason: "its last run is still waiting for a person's answer" });
+    expect(store.runs(job.id)).toHaveLength(1);
   });
 });
 
