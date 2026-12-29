@@ -347,8 +347,21 @@ export class MissionStore {
     return row?.n ?? 0;
   }
 
-  /** One mission's record, removed — its conversation was deleted (`Missions.forget`). */
+  /** Of those still open, the ones that follow a mission that ended done and whose row is `going` follow nothing now. */
+  private freeFollowers(going: (first: Mission) => boolean): void {
+    for (const one of this.open()) {
+      const first = one.after ? this.get(one.after) : null;
+      if (first?.status === "done" && going(first)) this.db.prepare("UPDATE missions SET after_id = NULL WHERE id = ?").run(one.id);
+    }
+  }
+
+  /**
+   * One mission's record, removed — its conversation was deleted (`Missions.forget`). Those that follow one that ended
+   * done follow nothing once its row goes, here and in `sweep`: nothing else says it did, and one still queued, or a
+   * draft, was held as if the first had been deleted before its end.
+   */
   remove(id: string): void {
+    this.freeFollowers((first) => first.id === id);
     this.db.prepare("DELETE FROM missions WHERE id = ?").run(id);
   }
 
@@ -360,6 +373,7 @@ export class MissionStore {
   sweep(retentionDays: number, now: number = Date.now()): number {
     if (retentionDays <= 0) return 0;
     const cutoff = now - retentionDays * 24 * 60 * 60_000;
+    this.freeFollowers((first) => first.endedAt! < cutoff);
     return Number(this.db.prepare("DELETE FROM missions WHERE status IN ('done', 'failed', 'stopped') AND ended_at < ?").run(cutoff).changes ?? 0);
   }
 
