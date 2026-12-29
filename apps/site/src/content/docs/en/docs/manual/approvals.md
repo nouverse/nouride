@@ -167,8 +167,9 @@ each naming what to write instead: `careful`, or taking `exec` out of the agent'
 command that runs a script is bound to the script's contents too, so editing the script asks again:
 the script an interpreter is handed (`bash deploy.sh`), one run by its path (`./deploy.sh`), and each
 one a command line runs, after any `cd` in it. From 0.8.74 that holds behind another program too
-(`timeout 60 bash deploy.sh`, `bash -c './deploy.sh'`, `bun run deploy.ts`, `uv run deploy.py`) and in the home
-folder (`cd ~ && ./deploy.sh`), so a yes given before for such a command is asked for once more. What a script
+(`timeout 60 bash deploy.sh`, `bash -c './deploy.sh'`, `bun run deploy.ts`, `uv run deploy.py`), in the home
+folder (`cd ~ && ./deploy.sh`), for a program kept in that folder and for a Python module with its packages
+(`python3 -m tools.deploy`), so a yes given before for such a command is asked for once more. What a script
 starts by itself, or a tool reads from its own file (`npm run build`, `make`), is not looked at: a yes for those
 covers whatever they run. Nor is a script whose place is only known as the line runs (`bash "$DIR/deploy.sh"`).
 A script Nouride may not read is asked about every time. A yes given once is for the script as it was, too: if

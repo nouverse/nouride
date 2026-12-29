@@ -13,7 +13,7 @@
  * key stored when the operator answers `allow-always`; two computations would drift into a grant that never matches.
  */
 
-import { basename, dirname, fileStamp, join, namesIn, privacyAsks, randomHex, resolveWithin, sha256File, sha256InPieces, sha256Text, statFile } from "@nouride/runtime";
+import { basename, dirname, fileStamp, isClosed, join, namesIn, privacyAsks, randomHex, resolveWithin, sha256File, sha256InPieces, sha256Text, statFile } from "@nouride/runtime";
 import { commandSegments, completesTo, execGrantKey, filesTold, holdsLine, innermost, looseSegments, MOST_FILES, namedInLine, shellScript } from "@nouride/policy";
 import type { ToolContext } from "@nouride/shared";
 import { credentialFilesNamed, homeOf, pathFrom, withHome } from "./credential-files.ts";
@@ -35,7 +35,7 @@ interface FilesRun {
   files: readonly (string | null)[];
   /** Whether the strict reader took it, so that no other can be in it, and each lies inside a root. */
   all: boolean;
-  /** It names more of them than are looked at. */
+  /** Nobody can say all of them: it names more than are looked at, or one that is closed to the daemon. */
   tooMany: boolean;
 }
 
@@ -168,8 +168,8 @@ export interface GrantBinding {
 
 /**
  * A command's files as they were, in one text: what each held, or for one that nobody read what the system said of it, so
- * that a yes to a program of several gigabytes is found again too. Null for none, and another each time where there were
- * more than were looked at.
+ * that a yes to a program of several gigabytes is found again too. Null for none, and another each time where nobody can
+ * say all of them.
  */
 function together(files: FilesSeen, tooMany: boolean): string | null {
   if (files.size === 0 && !tooMany) return null;
@@ -226,7 +226,7 @@ export function grantBinding(
   const seen = (path: string): Seen => {
     const stamp = fileStamp(path);
     const read = short(path) ? { stamp, sha: sha256File(path, MOST_READ) } : ahead.get(path);
-    if (read?.stamp === stamp && (read.sha !== null || !DISK.isFile(path))) return read;
+    if (read?.stamp === stamp && (read.sha !== null || !(DISK.isFile(path) || DISK.isClosed(path)))) return read;
     tooLong = true;
     return { stamp, sha: unread(), unread: true };
   };
@@ -241,18 +241,19 @@ export function grantBinding(
 interface Disk {
   within(root: string, path: string): string;
   isFile(path: string): boolean;
+  isClosed(path: string): boolean;
   names(folder: string): readonly string[];
 }
 
-const DISK: Disk = { within: resolveWithin, isFile: (path) => statFile(path)?.isDirectory === false, names: (folder) => namesIn(folder) ?? [] };
+const DISK: Disk = { within: resolveWithin, isFile: (path) => statFile(path)?.isDirectory === false, isClosed, names: (folder) => namesIn(folder) ?? [] };
 
-/** A program elsewhere is an installed one, but for one in a folder where anybody may put it, and a script by its name. */
+/** A program elsewhere is an installed one, but for one in the home folder or where anybody may put it, and a script by its name. */
 const NOT_INSTALLED = /^\/(?:private\/)?(?:tmp|var\/tmp|dev\/shm)\/|\.(?:[abckz]?sh|py|rb|pl|php|[cm]?[jt]s|lua|tcl|exp|r|ps1|awk)$/i;
 
 /** Every path `filesRun` asks the disk for, with nothing asked. */
 function pathsAsked(argv: readonly string[], cwd: string, home: string | undefined): Set<string> {
   const asked = new Set<string>();
-  filesRun(argv, cwd, { roots: [], home }, { within: (_, path) => (asked.add(path), path), isFile: (path) => (asked.add(path), false), names: (folder) => (asked.add(folder), []) });
+  filesRun(argv, cwd, { roots: [], home }, { within: (_, path) => (asked.add(path), path), isFile: (path) => (asked.add(path), false), isClosed: (path) => (asked.add(path), false), names: (folder) => (asked.add(folder), []) });
   return asked;
 }
 
@@ -279,14 +280,20 @@ function filesRun(argv: readonly string[], cwd: string, { roots, home }: LookedI
     }
     return known.get(absolute)!;
   };
+  const atHome = (path: string) => home !== undefined && home !== "/" && path.startsWith(`${home}/`);
   /** A script outside them, which runs all the same: a plain file, and none macOS would ask the person about. */
-  const elsewhere = (word: string): string | null => {
+  const elsewhere = (word: string, program: boolean): string | null => {
     const absolute = absoluteOf(word);
     if (absolute === null || inside(word) !== null || privacyAsks(absolute) || !disk.isFile(absolute)) return null;
-    beyond = true;
+    beyond ||= !(program && atHome(absolute));
     return absolute;
   };
-  const found = (word: string, program: boolean) => inside(word) ?? (program && !NOT_INSTALLED.test(absoluteOf(word) ?? "") ? null : elsewhere(word));
+  const installed = (path: string) => !NOT_INSTALLED.test(path) && !atHome(path);
+  const found = (word: string, program: boolean) => inside(word) ?? (program && installed(absoluteOf(word) ?? "") ? null : elsewhere(word, program));
+  /** One that may be there for all anybody can see: a yes to it would last whatever it holds next. */
+  const closed = (words: readonly string[]) => {
+    tooMany ||= words.some((word) => disk.isClosed(absoluteOf(word) ?? cwd));
+  };
   const files: (string | null)[] = [];
   const strict = commandSegments(argv);
   let all = strict !== null;
@@ -300,16 +307,18 @@ function filesRun(argv: readonly string[], cwd: string, { roots, home }: LookedI
     all &&= said && !holdsLine(segment, run);
     for (const { words, sure, program } of filesTold(run)) {
       const path = words.map((word) => found(word, program)).find((path) => path !== null && disk.isFile(path)) ?? null;
+      if (path === null) closed(words);
       if (sure || (path !== null && !files.includes(path))) files.push(path);
     }
     const program = run[0] ?? "";
     if (!program.includes("/")) continue;
     // A relative path after a `cd` to somewhere unknown is a file nobody can say, not an installed program.
     const own = found(program, true);
+    if (own === null) closed([program]);
     if (own !== null || absoluteOf(program) === null) files.push(own);
   }
   const line = all ? null : shellScript(innermost(argv).run);
-  const more = line === null ? [] : filesOfLine(line, cwd, home, disk);
+  const more = line === null ? [] : filesOfLine(line, cwd, home, disk, closed);
   for (const { path, program } of more ?? []) {
     const there = found(path, program);
     if (there !== null && !files.includes(there)) files.push(there);
@@ -330,18 +339,18 @@ function insideOf(roots: readonly string[], path: string, disk: Disk): string | 
 }
 
 /** The files of a line that its segments do not show (`namedInLine`), in each folder it goes to: from where it starts, and from the one before. Null for more than is looked at. */
-function filesOfLine(line: string, cwd: string, home: string | undefined, disk: Disk): { path: string; program: boolean }[] | null {
+function filesOfLine(line: string, cwd: string, home: string | undefined, disk: Disk, missing: (paths: readonly string[]) => void): { path: string; program: boolean }[] | null {
   const named = namedInLine(line);
   if (!named) return null;
   const folders = [cwd];
   for (const to of named.folders) for (const from of new Set([cwd, folders.at(-1)!])) folders.push(pathFrom(from, to, home));
   return named.files.flatMap(({ words, as }) => {
-    const there = words.map((word) => {
-      const paths = folders.map((folder) => pathFrom(folder, word, home));
-      // In a text a `*` is anything's: `sed 's/. *//'`.
-      return [...new Set(as === "script" ? paths.flatMap((path) => takenIn(path, disk)) : paths)].filter((path) => disk.isFile(path));
-    });
-    return (there.find((paths) => paths.length > 0) ?? []).map((path) => ({ path, program: as === "program" }));
+    const named = words.map((word) => folders.map((folder) => pathFrom(folder, word, home)));
+    // In a text a `*` is anything's: `sed 's/. *//'`.
+    const there = named.map((paths) => [...new Set(as === "script" ? paths.flatMap((path) => takenIn(path, disk)) : paths)].filter((path) => disk.isFile(path)));
+    const files = there.find((paths) => paths.length > 0);
+    if (!files) missing(named.flat());
+    return (files ?? []).map((path) => ({ path, program: as === "program" }));
   });
 }
 

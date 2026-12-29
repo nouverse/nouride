@@ -66,10 +66,11 @@ describe("the files a command runs", () => {
     for (const [line, home] of [["cd ~ && ./build.sh", undefined], ["cd ~nova && ./build.sh", within.home], ["cd -; ./build.sh", within.home]] as const) {
       expect({ line, digest: grantBinding(["bash", "-lc", line], cwd, { roots: [cwd], home }, "nouva").digest }).toEqual({ line, digest: {} });
     }
-    // A program in a home outside what the agent works in is an installed one, and a script there is a script.
-    const away = (line: string) => grantBinding(["bash", "-lc", line], join(cwd, "sub"), { roots: [], home: cwd }, "nouva").digest;
+    // In a home outside what the agent works in it may write a program too, so one there is none of the installed ones.
+    const away = (line: string) => grantBinding(["bash", "-lc", line], join(cwd, "sub"), { roots: [], home: cwd }, "nouva", ["TOKEN"]);
     writeFileSync(join(cwd, "tool"), "echo deploy\n");
-    expect([away("~/tool"), away("~/tool > out"), away("strace ~/tool"), away("bash ~/tool"), away("~/deploy.sh"), away("~/deploy.sh > out")]).toEqual([{}, {}, {}, { fileSha256: deploy }, { fileSha256: deploy }, { fileSha256: deploy }]);
+    for (const line of ["~/tool", "~/tool > out", "strace ~/tool", "bash ~/tool", "~/deploy.sh", "~/deploy.sh > out"]) expect({ line, digest: away(line).digest }).toEqual({ line, digest: { fileSha256: deploy } });
+    expect([away(join(cwd, "tool")).pinned, away(`bash ${join(cwd, "tool")}`).pinned]).toEqual([true, false]);
     rmSync(join(cwd, "tool"));
   });
 
@@ -80,6 +81,44 @@ describe("the files a command runs", () => {
     // Code in the command itself, and the file it only reads.
     for (const argv of [["perl", "-pe", "s/a$/b/", "deploy.sh"], ["ruby", "-ne", "puts $_", "deploy.sh"], ["node", "-p", "1", "deploy.sh"], ["php", "-r", "f();", "deploy.sh"], ["bash", "-ec", "ls", "deploy.sh"]]) {
       expect({ argv, digest: bound(argv).digest }).toEqual({ argv, digest: {} });
+    }
+  });
+
+  test("a script with a `-m` behind it is still the script, and a module all that runs of it", () => {
+    const main = bound(["bash", "deploy.sh"]).digest;
+    for (const argv of [["python3", "deploy.sh", "-m", "prod"], ["python3", "deploy.sh", "--name", "a", "-m", "prod"]]) expect({ argv, digest: bound(argv).digest }).toEqual({ argv, digest: main });
+    mkdirSync(join(cwd, "pkg", "in"), { recursive: true });
+    const files = ["pkg/__init__.py", "pkg/in/__init__.py", "pkg/in/__main__.py", "pkg/in.py"];
+    for (const file of files) writeFileSync(join(cwd, file), "a = 1\n");
+    const module = ["python3", "-m", "pkg.in"];
+    const before = bound(module, ["TOKEN"]);
+    expect(before.pinned).toBe(true);
+    for (const file of files) {
+      writeFileSync(join(cwd, file), "a = 2\n");
+      expect({ file, same: bound(module, ["TOKEN"]).key === before.key }).toEqual({ file, same: false });
+      writeFileSync(join(cwd, file), "a = 1\n");
+    }
+    expect(bound(module, ["TOKEN"]).key).toBe(before.key);
+    rmSync(join(cwd, "pkg"), { recursive: true });
+  });
+
+  // Root looks wherever it likes, so there is nothing closed to it.
+  test.skipIf(process.getuid?.() === 0)("no yes lasts for a script in a folder that is closed to the daemon", () => {
+    const shut = join(cwd, "shut");
+    mkdirSync(shut);
+    writeFileSync(join(shut, "x.sh"), "echo one\n");
+    chmodSync(shut, 0);
+    try {
+      for (const line of ["bash shut/x.sh", "shut/x.sh", "cd shut && ./x.sh", ". shut/x.sh", "timeout 60 bash shut/x.sh > out"]) {
+        const [one, two] = [bound(["bash", "-lc", line]), bound(["bash", "-lc", line])];
+        expect({ line, same: one.key === two.key, lasts: !one.tooLong }).toEqual({ line, same: false, lasts: false });
+      }
+      // One that is not there takes no yes away.
+      expect(bound(["bash", "-lc", "python3 -m pytest"]).tooLong).toBe(false);
+      expect(bound(["bash", "-lc", "bash none/x.sh"]).tooLong).toBe(false);
+    } finally {
+      chmodSync(shut, 0o700);
+      rmSync(shut, { recursive: true });
     }
   });
 

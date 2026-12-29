@@ -175,7 +175,8 @@ direktori itu. Perintah yang menjalankan script juga terikat ke isi script-nya, 
 berarti ditanya lagi: script yang diberikan ke interpreter (`bash deploy.sh`), yang dijalankan lewat
 path-nya (`./deploy.sh`), dan tiap script yang dijalankan satu baris perintah, setelah `cd` apa pun di
 dalamnya. Sejak 0.8.74 itu juga berlaku di belakang program lain (`timeout 60 bash deploy.sh`,
-`bash -c './deploy.sh'`, `bun run deploy.ts`, `uv run deploy.py`) dan di folder home (`cd ~ && ./deploy.sh`), jadi
+`bash -c './deploy.sh'`, `bun run deploy.ts`, `uv run deploy.py`), di folder home (`cd ~ && ./deploy.sh`), untuk
+program yang disimpan di folder itu, dan untuk modul Python beserta paketnya (`python3 -m tools.deploy`), jadi
 izin lama untuk perintah seperti itu ditanyakan sekali lagi. Yang dijalankan sebuah script sendiri, atau dibaca
 sebuah tool dari file-nya (`npm run build`, `make`), gak ikut dilihat: izin untuk perintah itu mencakup apa pun yang
 dijalankannya. Begitu juga script yang tempatnya baru diketahui saat barisnya jalan (`bash "$DIR/deploy.sh"`).

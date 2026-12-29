@@ -36,6 +36,11 @@ describe("what an interpreter is told to run", () => {
     [["go", "run", "./x.go"], ["./x.go"]],
     // A module is a file where the folder has one.
     [["python3", "-m", "json.tool", "data.json"], ["json/tool.py", "json/tool/__main__.py"]],
+    [["python3", "-um", "a"], ["a.py", "a/__main__.py"]],
+    [["python3", "-X", "dev", "-ma"], ["a.py", "a/__main__.py"]],
+    // Behind the script it is a flag of that one's.
+    [["python3", "x.py", "-m", "prod"], ["x.py", "prod"]],
+    [["python3.12", "x.py", "--name", "a", "-mprod"], ["x.py", "a"]],
   ])("%j", (argv, told) => {
     expect(scriptOperands(argv)).toEqual(told);
   });
@@ -55,6 +60,9 @@ describe("each file a command is told to run", () => {
     expect(told("bash", "--rcfile", "a.sh", "-i")).toEqual(["a.sh?"]);
     expect([told("awk", "-f", "x.awk", "data"), told("gawk", "-fx.awk"), told("make", "--file=x.mk", "all")]).toEqual([["x.awk"], ["x.awk"], ["x.mk"]]);
     expect([told("awk", "{print}", "data"), told("make", "all"), told("cat", "x.sh")]).toEqual([[], [], []]);
+    // Each package of a module runs before it, and the folder's own file or the one of that name is it.
+    expect(told("python3", "-m", "a.b", "x.py")).toEqual(["a/b.py|a/b/__main__.py", "a/__init__.py?", "a/b/__init__.py?", "a/b/__main__.py?", "a/b.py?"]);
+    expect(told("python3", "-m", "a.".repeat(5_000)).length).toBeLessThan(20);
   });
 
   test.each([

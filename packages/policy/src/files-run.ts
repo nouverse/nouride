@@ -19,7 +19,7 @@ const each = (names: readonly string[], flags: Flags) => names.map((name) => [na
 /** Programs whose file argument is executed rather than merely read. `-e` is a shell's own flag (`bash -e x.sh`), and `-p` a loop of perl's. */
 const INTERPRETERS = new Map<string, Flags>([
   ...each(["bash", "sh", "zsh", "dash", "ksh", "ash", "fish", "mksh", "yash", "csh", "tcsh"], { code: /^(?:-[a-zA-Z]*c[a-zA-Z]*|--command)$/, value: /^[-+][a-zA-Z]*[oO]$/, loads: /^--(?:rcfile|init-file)=?(.+)?$/ }),
-  ...each(["python", "pypy"], { code: /^-[a-zA-Z]*c$/, value: /^-[WX]$/ }),
+  ...each(["python", "pypy"], { code: /^-[a-zA-Z]*c$/, value: /^(?:-[WX]|--check-hash-based-pycs)$/ }),
   ...each(["node", "nodejs", "bun", "tsx", "ts-node"], { code: /^(?:-e|-p|-pe|--eval|--print)$/, loads: /^(?:-r|--(?:require|import|loader|experimental-loader|preload)=?)(.+)?$/ }),
   ...each(["ruby"], { code: /^-[a-zA-Z0-9]*e$/, loads: /^-r(.+)?$/ }),
   ...each(["perl"], { code: /^-[a-zA-Z0-9]*[eE]$/ }),
@@ -39,6 +39,28 @@ function interpreter(program: string): string | null {
   const plain = /\d$/.test(program) ? program.replace(/(?<=[a-z])-?\d+(?:\.\d+)*$/, "") : program;
   return plain !== program && INTERPRETERS.has(plain) ? plain : null;
 }
+
+/** Python's flag for a module in place of a file, by itself or with the module on it: `-m a.b`, `-um a`, `-mvenv`. */
+const MODULE = /^-[bBdEiIOPqsSuvx]*m(.+)?$/;
+/** So many packages one in another are looked at of a module. */
+const PACKAGES_DEEP = 16;
+
+/** The module Python is told to run, as the path it has below its folder. Behind the script it is a flag of that one's. */
+function moduleTold(program: string, argv: readonly string[]): string | null {
+  if (!/^py/.test(program)) return null;
+  const { code, value } = INTERPRETERS.get(program)!;
+  for (let i = 1; i < argv.length; i++) {
+    const word = argv[i]!;
+    if (value?.test(argv[i - 1]!) && i > 1) continue;
+    const found = MODULE.exec(word);
+    if (found) return (found[1] ?? argv[i + 1] ?? "").replaceAll(".", "/") || null;
+    if (!word.startsWith("-") || code.test(word)) return null;
+  }
+  return null;
+}
+
+/** All that Python may run of a module before it is done: `a/__init__.py` first, then the folder's own or the file of that name, whichever it takes. */
+const ofModule = (path: string): string[] => [...path.split("/").slice(0, PACKAGES_DEEP).map((_, i, names) => `${names.slice(0, i + 1).join("/")}/__init__.py`), `${path}/__main__.py`, `${path}.py`];
 
 /** So many words before its file an interpreter's flags take. */
 const FLAG_VALUES = 4;
@@ -69,6 +91,9 @@ const RUNNERS = new Map<string, RegExp | null>([
 export function scriptOperands(argv: readonly string[]): readonly string[] {
   const program = interpreter(programName(argv[0] ?? ""));
   if (program === null || (program === "go" && argv[1] !== "run")) return [];
+  // A module is a file too, where it is one of the folder's own.
+  const module = moduleTold(program, argv);
+  if (module !== null) return [`${module}.py`, `${module}/__main__.py`];
   const { code, value, loads } = INTERPRETERS.get(program)!;
   const takesNext = (flag: string) => value?.test(flag) === true || (loads?.test(flag) === true && loads.exec(flag)![1] === undefined);
   const told: string[] = [];
@@ -78,8 +103,6 @@ export function scriptOperands(argv: readonly string[]): readonly string[] {
     if (word.startsWith("-") || (word === "run" && TOLD_TO_RUN.has(program) && told.length === 0)) continue;
     if (code.test(flag)) break;
     if (i > 1 && takesNext(flag)) continue;
-    // A module is a file too, where it is one of the folder's own.
-    if (flag === "-m" && /^py/.test(program)) return [`${word.replaceAll(".", "/")}.py`, `${word.replaceAll(".", "/")}/__main__.py`];
     told.push(word);
     // Behind a task (`bun run build x`) is what that is given.
     if (TOLD_TO_RUN.has(program) && !/[./]/.test(word)) break;
@@ -103,9 +126,11 @@ export function filesTold(run: readonly string[], deep = 0): readonly Told[] {
   if (named === null && !RUNNERS.has(program) && !TOLD_BY_FLAG.has(program)) return [];
   const told = scriptOperands(run);
   const loads = named === null ? undefined : INTERPRETERS.get(named)!.loads;
+  const module = named === null ? null : moduleTold(named, run);
   const one = (words: readonly string[], sure: boolean, program = false) => ({ words, sure, program });
   return [
     ...(told.length > 0 ? [one(told, true)] : []),
+    ...(module === null ? [] : ofModule(module).map((word) => one([word], false))),
     ...(TOLD_BY_FLAG.has(program) ? valuesOf(run, FILE_FLAG).map((word) => one([word], true)) : []),
     ...(loads ? valuesOf(run, loads).map((word) => one([word], false)) : []),
     ...(deep < RUNNERS_DEEP ? behind(run).commands.flatMap((command) => [one(command.slice(0, 1), false, true), ...filesTold(command, deep + 1).map((file) => ({ ...file, sure: false }))]) : []),
