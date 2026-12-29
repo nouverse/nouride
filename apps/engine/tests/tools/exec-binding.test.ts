@@ -128,6 +128,21 @@ describe("the files a command runs", () => {
     expect([bound(line).tooLong, bound(line).key === bound(line).key]).toEqual([true, false]);
   });
 
+  test("a path is asked of the disk once however often a line has it, and no more of them than are looked at", () => {
+    // Each was asked for again at every place it stood: seconds for one line, while everything waited.
+    const line = (one: (nth: number) => string) => ["bash", "-lc", Array.from({ length: 12_000 }, (_, nth) => one(nth)).join(" | ")];
+    const read = (argv: string[]) => {
+      let said = bound(["./deploy.sh"]);
+      const work = workOf(() => (said = bound(argv)));
+      return { tooLong: said.tooLong, files: said.files.size, slow: work > 300 };
+    };
+    expect(read(line(() => "./deploy.sh"))).toEqual({ tooLong: false, files: 1, slow: false });
+    expect(read(line((nth) => `./s${nth}`))).toEqual({ tooLong: true, files: 500, slow: false });
+    // In quotes too, which may be a line for another shell: what was not looked at is in no yes that lasts.
+    const quoted = (many: number) => bound(["bash", "-lc", `echo '${Array.from({ length: many }, (_, nth) => `./s${nth}`).join(" | ")}' > out.txt`]).tooLong;
+    expect([quoted(400), quoted(600)]).toEqual([false, true]);
+  });
+
   test("a program by a path outside the roots is an installed one: named by the argv, not read", () => {
     expect(bound(["/bin/ls", "-la"])).toMatchObject({ digest: {}, pinned: true });
   });

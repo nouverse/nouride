@@ -14,7 +14,7 @@
  */
 
 import { fileStamp, join, privacyAsks, randomHex, resolveWithin, sha256File, sha256InPieces, sha256Text, statFile } from "@nouride/runtime";
-import { commandSegments, execGrantKey, innermost, looseSegments, namedInLine, scriptOperands, shellScript } from "@nouride/policy";
+import { commandSegments, execGrantKey, innermost, looseSegments, MOST_FILES, namedInLine, scriptOperands, shellScript } from "@nouride/policy";
 import type { ToolContext } from "@nouride/shared";
 import { credentialFilesNamed } from "./credential-files.ts";
 import { LONGEST_PATH, noAnswer, unanswered, type LookUp } from "./drives.ts";
@@ -236,18 +236,21 @@ function pathsAsked(argv: readonly string[], cwd: string): Set<string> {
 function filesRun(argv: readonly string[], cwd: string, roots: readonly string[], disk: Disk = DISK): FilesRun {
   /** Where the segment being read runs: `cwd`, until a `cd` moves it — null once one goes somewhere unknown. */
   let dir: string | null = cwd;
+  /** Where each path was found, asked of the disk once however often the line has it. */
+  const known = new Map<string, string | null>();
+  let tooMany = false;
   /** The path inside one of the roots, or null — read only there: a gate must not open a device or a stranger's file. */
   const inside = (path: string): string | null => {
     const absolute = path.startsWith("/") ? path : dir === null ? null : join(dir, path);
     if (absolute === null) return null;
-    for (const root of [cwd, ...roots]) {
-      try {
-        return disk.within(root, absolute);
-      } catch {
-        // Not under this one.
+    if (!known.has(absolute)) {
+      if (known.size === MOST_FILES) {
+        tooMany = true;
+        return null;
       }
+      known.set(absolute, within([cwd, ...roots], absolute, disk));
     }
-    return null;
+    return known.get(absolute)!;
   };
   const files: (string | null)[] = [];
   const strict = commandSegments(argv);
@@ -271,7 +274,19 @@ function filesRun(argv: readonly string[], cwd: string, roots: readonly string[]
     const found = inside(path);
     if (found !== null && !files.includes(found)) files.push(found);
   }
-  return { files, all, tooMany: more === null };
+  return { files, all, tooMany: tooMany || more === null };
+}
+
+/** The path where it lies inside the first of these that holds it, or null. */
+function within(roots: readonly string[], path: string, disk: Disk): string | null {
+  for (const root of roots) {
+    try {
+      return disk.within(root, path);
+    } catch {
+      // Not under this one.
+    }
+  }
+  return null;
 }
 
 /** The files of a line that its segments do not show (`namedInLine`), in each folder it goes to: from where it starts, and from the one before. Null for more than is looked at. */

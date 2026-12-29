@@ -25,7 +25,7 @@ export { shellCommands, shellFile, shellScript } from "./shell-commands.ts";
 export { ownCliIn } from "./own-cli.ts";
 export { anothersFolder, anothersFolderSaid, type OwnFolders } from "./private-folders.ts";
 export { completesTo, ownSecretReached, type OwnSecrets, type SecretReached } from "./own-secrets.ts";
-export { commandsRun, commandsSeen, innermost, namedInLine, scriptOperands } from "./commands-run.ts";
+export { commandsRun, commandsSeen, innermost, MOST_FILES, namedInLine, scriptOperands } from "./commands-run.ts";
 export {
   execGrantKey,
   toolGrantKey,
