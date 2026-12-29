@@ -118,6 +118,12 @@ export class InboxStore {
     this.write(() => this.db.prepare(`UPDATE inbox SET status = 'queued' WHERE id IN (${marks(ids)}) AND status = 'placed'`).run(...ids), ids.length);
   }
 
+  /** Settled as read by a turn that did not read it after all: waiting again. */
+  reopen(ids: readonly string[]): void {
+    if (ids.length === 0) return;
+    this.write(() => this.db.prepare(`UPDATE inbox SET status = 'queued', settled_at = NULL WHERE id IN (${marks(ids)}) AND status = 'done'`).run(...ids), ids.length);
+  }
+
   /** Handled — or, with a reason, never to be answered. */
   settle(ids: readonly string[], status: "done" | "unanswered", reason?: UnansweredReason, now: number = Date.now()): void {
     if (ids.length === 0) return;

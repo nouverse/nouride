@@ -26,7 +26,8 @@
  *   `FAKE_TOOLS` of them back to back, 5 ms apart, as Codex runs its steps — and waits for a steer up to
  *   `FAKE_STEER_WAIT_MS` (3 s), then answers "Done: <prompt>". Each steer goes to stderr as `steer:<words>`.
  *   `FAKE_STEER_OFFER=no`: the same CLI, not offering the extension. `FAKE_TOOL_HELPER=1`: the tool call is a
- *   helper's the CLI started itself, marked in its `_meta` as `{ fake: { startedBy: "agent-1" } }`.
+ *   helper's the CLI started itself, marked in its `_meta` as `{ fake: { startedBy: "agent-1" } }`. `FAKE_STEER_DIES=1`:
+ *   the process exits a moment after it answered a steer, its prompt unanswered.
  * - `byprompt` — takes a message mid-prompt as a second `session/prompt`, as Antigravity does (seen on the live box):
  *   a prompt says "Working." 50 ms on, and only then is running; a prompt that comes into a running one answers that
  *   one at once, with no usage, and goes on: "Steered: <words>", its usage 20 (`byprompt:<words>` on stderr). With none,
@@ -592,6 +593,7 @@ function steering(line: string): boolean {
   }
   if (outcome === "startedNewTurn") wentIn.set(session, (wentIn.get(session) ?? 0) + 1);
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { outcome } })}\n`);
+  if (process.env.FAKE_STEER_DIES === "1") setTimeout(() => process.exit(1), 50);
   return true;
 }
 

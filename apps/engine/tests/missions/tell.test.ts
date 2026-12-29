@@ -74,6 +74,9 @@ describe("telling a mission something while it works", () => {
     h.tick(1_000);
     h.missions.toldRead(mission.id, [told!.id]);
     expect(h.store.get(mission.id)!.told[0]!.read).toBe(2);
+    // Taken back by a turn that failed with it unread: its next turn's page carries it again.
+    h.missions.toldRead(mission.id, [told!.id], false);
+    expect(h.store.get(mission.id)!.told.map((one) => one.read)).toEqual([undefined]);
   });
 
   test("a waiting mission keeps it and is not moved by it — the answer says what moves it", async () => {

@@ -30,7 +30,7 @@ import { MISSED_CHARS, APPROVAL_ANSWERABLE_MS, MAX_RESUMES, STALL_AFTER_MS } fro
 import { newMission, startRefusal, type StartRequest } from "./start.ts";
 import { acceptMission, acceptOutside, answerMission, continueMission, deleteMission, pauseMission, stopMission, type Acted, type Answering, type Deleted, type GoingOn, type Sayer } from "./person.ts";
 import { bringing, notePictures, type CameWith, type GivenToNote, type NotKept } from "./note-keeping.ts";
-import { markRead, readAtStart, tellMission, type TellAnswer } from "./tell.ts";
+import { markRead, markUnread, readAtStart, tellMission, type TellAnswer } from "./tell.ts";
 import { MissionStore } from "./missions.store.ts";
 import { missionOpen, type MissionOpen, type OpenedBy } from "./open-note.ts";
 import { draftAnswered, pageOpens, type DraftAnswered } from "./telling.ts";
@@ -613,10 +613,10 @@ export class Missions implements TurnShaper {
     return bringing(this, this.deps, id, given, say, opens);
   }
 
-  /** Told words its turn was handed — a steer it read (`ActiveTurns.takeSteers`): read in this turn. */
-  toldRead(id: string, tellIds: readonly string[]): void {
+  /** Told words its turn was handed — a steer it read (`ActiveTurns.takeSteers`): read in this turn; or not after all. */
+  toldRead(id: string, tellIds: readonly string[], read = true): void {
     const mission = this.deps.store.get(id);
-    if (!mission || !markRead(mission, tellIds)) return;
+    if (!mission || !(read ? markRead : markUnread)(mission, tellIds)) return;
     this.deps.store.save(mission);
     this.deps.changed?.(mission);
   }

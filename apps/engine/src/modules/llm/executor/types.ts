@@ -310,6 +310,8 @@ export interface TurnRequest {
    * user message, or null — `pipeline/steering.ts`. Read there and not mid-step, so nothing running is cut.
    */
   steer?: () => ChatMessage | null;
+  /** What `steer` handed out and nothing read, given back: the next turn's question (a CLI that did not take it, and failed). */
+  unsteer?: (messages: readonly ChatMessage[]) => void;
   /**
    * Told each time a message is put in front of the turn — a steer, a mission's `tell` (0.8.10) — while `poke` listens;
    * answers how to stop. A coding CLI's turn listens while its prompt runs, to hand the words over then

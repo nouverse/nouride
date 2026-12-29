@@ -58,6 +58,8 @@ export interface ActiveTurn {
   steers?: MessageEnvelope[];
   /** How many it has read: past `STEER_CAP` the next waits for it to finish. */
   steered?: number;
+  /** What each message `takeSteers` handed out was made of, for one nothing read (`unsteer`). */
+  handed?: Map<ChatMessage, MessageEnvelope[]>;
   /**
    * Past its last step: the answer is written, and what is left is sending it and tidying up — compacting
    * the conversation can take half a minute. A message sent now is the next turn's, taken without the
@@ -114,6 +116,9 @@ export interface HandedOver {
   hops: number;
 }
 
+/** Every message id `envelope` answers to once a turn read it. */
+const readIds = (envelope: MessageEnvelope): string[] => [envelope.id, ...(envelope.mergedIds ?? []), ...(envelope.edit ? [envelope.edit.of] : [])];
+
 export class ActiveTurns {
   /** Turn key (`<agent>:<chat>:<gateway>`) → the turn it identifies. */
   readonly activeTurns = new Map<string, ActiveTurn>();
@@ -125,7 +130,7 @@ export class ActiveTurns {
   /** The first message waiting there that `match` picks. Set by the pipeline. */
   queued?: (match: (waiting: MessageEnvelope) => boolean) => MessageEnvelope | undefined;
   /** A person's `tell` its mission's turn was handed (0.8.10): marked read on the mission. Set where missions run. */
-  toldRead?: (missionId: string, tellIds: string[]) => void;
+  toldRead?: (missionId: string, tellIds: string[], read: boolean) => void;
   /**
    * Those messages, and the agent each was for: its next turn, not a message to route again. A room's has been
    * routed already — a second pass would ask every agent it named, and meet the claim it took the first time —
@@ -286,11 +291,35 @@ export class ActiveTurns {
     for (const envelope of read) {
       outside.push(...(outsideOf(envelope).outsideContent ?? []).filter((what) => !outside.includes(what)));
       this.deps.inbox?.settle(inboxIds(envelope), "done");
-      for (const id of [envelope.id, ...(envelope.mergedIds ?? []), ...(envelope.edit ? [envelope.edit.of] : [])]) (turn.read ??= new Map()).set(id, envelope.text);
+      for (const id of readIds(envelope)) (turn.read ??= new Map()).set(id, envelope.text);
     }
-    const told = read.filter(isTell);
-    if (told.length > 0) this.toldRead?.(turn.chatId, told.map((envelope) => (envelope.raw as { tell: string }).tell));
+    this.markTold(turn, read, true);
+    (turn.handed ??= new Map()).set(message, read);
     return message;
+  }
+
+  /** A person's `tell`s among `envelopes`, marked on their mission as read by this turn, or as not read after all. */
+  private markTold(turn: ActiveTurn, envelopes: readonly MessageEnvelope[], read: boolean): void {
+    const told = envelopes.filter(isTell).map((envelope) => (envelope.raw as { tell: string }).tell);
+    if (told.length > 0) this.toldRead?.(turn.chatId, told, read);
+  }
+
+  /**
+   * What `takeSteers` handed out and nothing read, back in front of the turn as it was: its rows open, uncounted, and at
+   * the turn's end its next one's question (`releaseTurn`). A coding CLI reads no history of Nouride's, so kept in the
+   * conversation alone it would never reach it.
+   */
+  unsteer(turnKey: string, messages: readonly ChatMessage[]): void {
+    const turn = this.activeTurns.get(turnKey);
+    const back = messages.flatMap((message) => turn?.handed?.get(message) ?? []);
+    if (!turn || back.length === 0) return;
+    turn.steers?.unshift(...back);
+    turn.steered = (turn.steered ?? 0) - back.length;
+    for (const envelope of back) {
+      this.deps.inbox?.reopen(inboxIds(envelope));
+      for (const id of readIds(envelope)) turn.read?.delete(id);
+    }
+    this.markTold(turn, back, false);
   }
 
   /**

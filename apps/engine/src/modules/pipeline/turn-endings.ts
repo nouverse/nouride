@@ -77,18 +77,21 @@ export function resumable(turn: TurnState, id: string): ResumableTurn {
 }
 
 /**
- * What a coding CLI's turn had said when it ended. Its journal holds its question alone, so this is read from its
+ * What a coding CLI's turn had said when it ended. Its journal holds nothing the CLI said, so this is read from its
  * result, or, where it threw, from its record as it was written there. Null for an agent of our own, whose journal has
  * it all, and for a CLI that had said nothing before it failed. `unsent`: what its chat was not given yet, where known.
  */
-export function saidByCli(turn: Pick<TurnState, "agent" | "record" | "asked">, result: TurnResult | undefined): { whole: string; unsent: string; messages: ChatMessage[] } | null {
+export function saidByCli(turn: Pick<TurnState, "agent" | "record" | "asked" | "journal">, result: TurnResult | undefined): { whole: string; unsent: string; messages: ChatMessage[] } | null {
   if (turn.agent.config.external === undefined) return null;
   if (result) {
     const unsent = hasWords(result.text) ? result.text.trim() : "";
     return { whole: result.told ?? unsent, unsent, messages: result.turnMessages };
   }
   const whole = turn.record?.said.trim() ?? "";
-  return whole && turn.asked ? { whole, unsent: "", messages: [turn.asked, { role: "assistant", content: whole, timestamp: Date.now() }] } : null;
+  // Its journal holds the question, and what went into the turn after it (`AccountMoves.ends`).
+  const sent = turn.journal?.entries().flatMap((entry) => ("message" in entry ? [entry.message] : [])) ?? [];
+  const asked = sent.length > 0 ? sent : turn.asked ? [turn.asked] : [];
+  return whole && asked.length > 0 ? { whole, unsent: "", messages: [...asked, { role: "assistant", content: whole, timestamp: Date.now() }] } : null;
 }
 
 export async function endEarly(

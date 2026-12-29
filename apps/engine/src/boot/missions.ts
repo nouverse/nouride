@@ -453,7 +453,7 @@ export function buildMissions(params: {
         status: (ctx) => pipeline.sessionStatus(ctx),
       };
       // A `tell` its turn read is marked read on the mission (0.8.10).
-      pipeline.onToldRead((id, tellIds) => missions.toldRead(id, tellIds));
+      pipeline.onToldRead((id, tellIds, read) => missions.toldRead(id, tellIds, read));
     },
     begin: beginner(missions, store, new DaemonStateStore(params.db)),
   };

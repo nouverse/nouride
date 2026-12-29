@@ -326,7 +326,7 @@ export class JobTurns {
      */
     const cutShort = (cause: InterruptCause, result?: TurnResult): JobTurnResult => {
       const shut = () => close({ status: ENDED_AS[cause.kind], error: whyEnded(cause), ...(result ? spent({ agent }, result, request.model) : {}) });
-      const byCli = saidByCli({ agent, record, asked }, result);
+      const byCli = saidByCli({ agent, record, asked, journal }, result);
       if (journal) this.ctx.closeUnfinished({ active, key, history: session.messages, asked, journal, cause, ...(byCli ? { said: byCli.messages } : {}), worked: (record?.worked ?? 0) > 0 }, shut);
       else shut();
       // Interrupted, not failed: nothing about the job went wrong, and a failure report would say it had.

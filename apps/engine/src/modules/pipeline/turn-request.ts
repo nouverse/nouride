@@ -353,7 +353,7 @@ export function turnRequest(
     // A shutdown ends a turn between steps rather than in the middle of one; a person's new message is read there.
     // A shutdown, or the agent put to sleep (0.8.0): either stops the turn at its next step, never mid-call. Its own
     // clock did stop it mid-call, and the turn ends there too, closed from what it had done (`turn-endings.ts`).
-    pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id) || turn.controller.signal.reason === SILENT, restarting: () => ctx.paused, steer: () => ctx.takeSteers(turnKey, outside),
+    pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id) || turn.controller.signal.reason === SILENT, restarting: () => ctx.paused, steer: () => ctx.takeSteers(turnKey, outside), unsteer: (messages) => ctx.unsteer(turnKey, messages),
     steerListen: (poke) => {
       const active = ctx.activeTurns.get(turnKey);
       if (!active) return () => {};

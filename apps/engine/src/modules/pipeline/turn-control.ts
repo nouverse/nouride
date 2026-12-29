@@ -63,7 +63,7 @@ export class TurnControl {
   }
 
   /** Where a mission's `tell` its turn was handed is marked read (`ActiveTurns.toldRead`). */
-  onToldRead(read: (missionId: string, tellIds: string[]) => void): void {
+  onToldRead(read: (missionId: string, tellIds: string[], read: boolean) => void): void {
     this.o.turnContext.toldRead = read;
   }
 

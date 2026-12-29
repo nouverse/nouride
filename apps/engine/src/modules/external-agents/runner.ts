@@ -45,7 +45,7 @@ import { promptOf, promptTakes } from "./prompt.ts";
 import { ACCOUNTS_SPENT, OWN_MODEL, type AccountRotation } from "./rotation.ts";
 import type { AccountUse } from "./use.ts";
 import { cliUsage, type CliContexts, type CliSpending } from "./usage.ts";
-import { merged, MidPrompt, untilSaid } from "./steering.ts";
+import { midPromptInto, untilSaid, type MidPrompt } from "./steering.ts";
 
 /** A conversation's CLI session, kept and found by this: the chat it is in. */
 export const cliSessionKey = (gatewayId: string, chatId: string) => `${gatewayId}|${chatId}`;
@@ -461,23 +461,7 @@ export class ExternalTurnRunner {
           // and each note said "where the conversation does not hold it yet" was said again on every message.
           if (clock && so.messages[0] === req.userMessage) so.messages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
           // A message for the turn while the prompt runs goes into it (0.8.10, `steering.ts`) — where the CLI takes one.
-          const open = sessionId;
-          const mid =
-            req.steer && req.steerListen && cli.steers
-              ? new MidPrompt({
-                  // Not into a prompt that is stopped: it is the next turn's, as whatever waits at a turn's end is.
-                  take: () => (req.signal?.aborted ? null : (req.steer?.() ?? null)),
-                  send: async (said) => await cli.steer(open, await promptOf(said, undefined, "", promptTakes(cli.info), this.deps.maxImageBytes)),
-                  busy: () => read.running > 0,
-                  replying: () => req.steerReplying?.() === true,
-                  taken: (said, outcome) => {
-                    so.messages.push(said);
-                    ran.sends = merged(ran.sends, said);
-                    log.info("a message went into a CLI's running prompt", { agent_id: agentId, outcome });
-                  },
-                  ...(this.host.steerHoldMs !== undefined ? { holdMs: this.host.steerHoldMs } : {}),
-                })
-              : null;
+          const mid = req.steer && req.steerListen && cli.steers ? midPromptInto({ req, cli, sessionId, read, ran, so, agentId, maxImageBytes: this.deps.maxImageBytes, holdMs: this.host.steerHoldMs }) : null;
           held = mid;
           const unlisten = mid ? req.steerListen!(() => mid.poke()) : undefined;
           // One that came while the session opened goes in now, not after the prompt.

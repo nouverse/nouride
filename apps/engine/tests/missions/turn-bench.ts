@@ -120,7 +120,7 @@ export async function missionBench(options: MissionBenchOptions = {}) {
   });
   tools.set("read", createReadTool({ mode: () => "native", describe: async () => ({ description: "" }), maxBytes: () => 8 * 1024 * 1024 }));
   bench.pipeline.setTools(tools);
-  bench.pipeline.onToldRead((id, ids) => missions.toldRead(id, ids));
+  bench.pipeline.onToldRead((id, ids, read) => missions.toldRead(id, ids, read));
   bench.pipeline.attach();
   return {
     bench,
