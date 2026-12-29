@@ -53,14 +53,14 @@ function viewOf(w: number, h: number): View {
   return { ...view, left: -view.w / 2, top: DEEP - view.h };
 }
 
-/** The scene on a canvas that says what was drawn on it last: which pose and where, the flames, what was written, and how dark a sheet was laid over the office before the cat. */
+/** The scene on a canvas that says what was drawn on it last: which pose and where, the flames, what was written, and how dark a sheet was laid over the office before the cat, and how many it was drawn from. */
 async function shownOn(view: View, calm = false) {
-  const last = { pose: "", x: 0, y: 0, flames: 0, texts: [] as string[], gloom: 0, order: [] as string[] };
+  const last = { pose: "", x: 0, y: 0, flames: 0, texts: [] as string[], gloom: 0, order: [] as string[], sheets: 0 };
   let alpha = 1;
   const knows: Record<string, unknown> = {
     createLinearGradient: () => ({ addColorStop() {} }),
     drawImage(picture: { strip?: "asks" | "glad" | "sad" }, ...at: number[]) {
-      if (!picture.strip) return;
+      if (!picture.strip) return void last.sheets++;
       const [x = 0, y = 0, , , left = 0, top = 0] = at;
       Object.assign(last, { pose: POSES[picture.strip][(y / CELL.h) * ACROSS + x / CELL.w], x: left, y: top });
       last.order.push("cat");
@@ -86,7 +86,7 @@ async function shownOn(view: View, calm = false) {
   return {
     ...scene,
     draw(run: Run, seconds = 1 / 60, now = 0, dark = 0, gloom = 0) {
-      Object.assign(last, { pose: "", flames: 0, texts: [], gloom: 0, order: [] });
+      Object.assign(last, { pose: "", flames: 0, texts: [], gloom: 0, order: [], sheets: 0 });
       scene.draw(run, seconds, now, dark, gloom);
       return { ...last };
     },
@@ -188,6 +188,29 @@ describe("the servers", () => {
       expect([lost, scene.draw(run, 0).flames]).toEqual([lost, Math.max(0, lost - 1)]);
       expect([lost, scene.draw(run, 0.5).flames]).toEqual([lost, lost]);
     }
+  });
+});
+
+describe("the room", () => {
+  type Box = { x: number; y: number; w: number; h: number };
+  const holds = ({ x, y, w, h }: Box, at: Place) => at.x >= x && at.x <= x + w && at.y >= y && at.y <= y + h;
+
+  test("is a wall with windows in it, and not a town with a cat before it: on no stage is a third of what is behind the desk outside", async () => {
+    const [{ poster }, { WINDOWS, SILL, HEAD }] = [await load<{ poster: string }>("approve-or-deny/poster.mjs"), await load<{ WINDOWS: ReadonlyArray<[number, number]>; SILL: number; HEAD: number }>("approve-or-deny/office.mjs")];
+    const walls: Box[] = [...poster.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)" fill="var\(--play-(?:room|floor)\)"/g)].map(([, x, y, w, h]) => ({ x: Number(x), y: Number(y), w: Number(w), h: Number(h) }));
+    const inWindow = ({ x, y }: Place) => WINDOWS.some(([from, to]) => x > from && x < to) && y > -HEAD && y < -SILL;
+    for (const [w, h] of [[390, 432], [740, 272], [768, 512], [1240, 512]] as const) {
+      const view = viewOf(w, h);
+      const spots = Array.from({ length: 60 * 30 }, (_, i) => ({ x: view.left + ((i % 60) + 0.5) * (view.w / 60), y: view.top + (Math.floor(i / 60) + 0.5) * (-view.top / 30) }));
+      const open = spots.filter((at) => !walls.some((wall) => holds(wall, at)));
+      expect([w, h, open.filter((at) => !inWindow(at))]).toEqual([w, h, []]);
+      expect([w, h, open.length / spots.length < 1 / 3, open.length > 0]).toEqual([w, h, true, w > 600]);
+    }
+  });
+
+  test("has the town drawn behind it only on a stage that shows a window", async () => {
+    // The wall and the desk by day, and the hills and the houses where they are seen.
+    expect([(await shownOn(PHONE)).draw(at("asks")).sheets, (await shownOn(viewOf(1240, 512))).draw(at("asks")).sheets]).toEqual([2, 4]);
   });
 });
 

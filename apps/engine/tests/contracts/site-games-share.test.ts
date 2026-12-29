@@ -217,12 +217,14 @@ describe("the picture of a finished run", () => {
     drawRun(canvas, size, pictures, shown);
     return { all: canvas.seen, own: canvas.seen.filter(({ name }) => name in sheets) };
   }
+  /** The games that are played indoors: on their pictures there is a wall where the others have the sky, the sun and the town. */
+  const ROOMS = new Set(["approve-or-deny"]);
   /** The same of one with words on it. */
   async function paintedOn(id: string, size: Size, shown: object) {
     const painted = await paints(id, size, shown);
     const names = new Set(painted.all.map(({ name }) => name));
-    // The road's marks would run through the words on the ground.
-    expect([id, size.id, [DAY, NIGHT].some(({ ground }) => names.has(ground!)), [DAY, NIGHT].some(({ mark }) => names.has(mark!))]).toEqual([id, size.id, true, false]);
+    // The road's marks would run through the words on the ground, which is a desk where a game is played in a room.
+    expect([id, size.id, [DAY, NIGHT].some((paint) => names.has(paint[ROOMS.has(id) ? "wood" : "ground"]!)), [DAY, NIGHT].some(({ mark }) => names.has(mark!))]).toEqual([id, size.id, true, false]);
     return painted;
   }
   /** Of that, the game's own pictures. */
@@ -318,16 +320,16 @@ describe("the picture of a finished run", () => {
     }
   });
 
-  test("shows a shift without a mistake with the cat alone, and a sun that is whole or clearly cut", async () => {
+  test("shows a shift without a mistake with the cat alone, in a room with a bare wall", async () => {
     const [{ clean }, { ended }] = [await worked(), await load<Still>("games/approve-or-deny/picture.mjs")];
     for (const size of SIZES) {
       const { all, own } = await paintedOn("approve-or-deny", size, ended(clean, 0, SAYS));
       expect([size.id, own.map(({ name }) => name), all.filter(({ text }) => text)]).toEqual([size.id, ["glad"], []]);
-      // The office's window has bars, and here they would run through the words.
-      expect([size.id, all.filter(({ name, left, right, top, bottom }) => name === DAY.edge && right - left < 40 && bottom - top > 90)]).toEqual([size.id, []]);
-      // The sun is whole, or a corner of the picture cuts it: a sliver off it looks like a mistake.
-      const [sun] = all.filter(({ name }) => name === DAY.light);
-      expect([size.id, [sun!.top, size.width - sun!.right].map((room) => room > 8 || room < -16)]).toEqual([size.id, [true, true]]);
+      // From edge to edge and down to the desk, and nothing of what is outside.
+      const wall = all.find(({ name }) => name === DAY.room)!;
+      expect([size.id, wall.left <= 0, wall.top <= 0, wall.right >= size.width]).toEqual([size.id, true, true, true]);
+      const outside = [DAY.light, DAY.hills, DAY.wisp, DAY.wallA, DAY.wallB, DAY.wallC, DAY.wallD];
+      expect([size.id, all.filter(({ name }) => name === "sky" || outside.includes(name))]).toEqual([size.id, []]);
       expect([size.id, ...stands(size, own[0]!)]).toEqual([size.id, ...WELL]);
     }
   });
@@ -371,7 +373,7 @@ describe("the picture of a finished run", () => {
     return sum / 800;
   }
 
-  test("has the sky to itself where its name and its score stand: no house, no wire and no more than the end of a cloud, and the sun beside them", async () => {
+  test("has the sky, or a bare wall, to itself where its name and its score stand: no house, no wire and no more than the end of a cloud, and the sun beside them", async () => {
     const [ride, { lost, won }, shift] = [await ridden(), await flown(), await worked()];
     const { NIGHTFALL } = await load<{ NIGHTFALL: number }>("games/special-delivery/road.mjs");
     const [any, one] = [[[], ["New best!"]], [["Done!"], ["New best!", "Done!"]]];
@@ -388,10 +390,10 @@ describe("the picture of a finished run", () => {
         const words = names.flatMap((name) => scores.flatMap((score) => marks.flatMap((marks) => writtenOn(size, { name, score, marks, dare: "Now you" }).texts.slice(0, 2))));
         for (const [hour, light] of [[0, DAY.light], [night, NIGHT.light]] as const) {
           // Stars may be anywhere: they are as small as that.
-          const painted = (await paintedOn(id, size, ended(run, hour, SAYS))).all.filter(({ name, left, right }) => name !== "sky" && right - left > 16);
+          const painted = (await paintedOn(id, size, ended(run, hour, SAYS))).all.filter(({ name, left, right }) => !["sky", DAY.room, NIGHT.room].includes(name) && right - left > 16);
           const suns = painted.filter(({ name }) => name === light);
           const at = suns.map(({ left, right, top, bottom }) => ({ x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) }));
-          expect([id, run.mode, size.id, hour, at, painted.length > 20]).toEqual([id, run.mode, size.id, hour, [size.light], true]);
+          expect([id, run.mode, size.id, hour, at, painted.length > 20]).toEqual([id, run.mode, size.id, hour, ROOMS.has(id) ? [] : [size.light], true]);
           const behind = words.filter((word) => taken(word, painted) >= 0.01 || taken(word, suns) > 0).map(({ text, top }) => [text, Math.round(top)]);
           expect([id, run.mode, size.id, hour, behind]).toEqual([id, run.mode, size.id, hour, []]);
         }
@@ -428,7 +430,7 @@ describe("the picture of a finished run", () => {
       for (const size of sizes) {
         const houses = housesOn((await paints(id, size, moment(false))).all, size);
         const walls = houses.filter(({ left, right, top, bottom }) => right - left > 90 && bottom - top > 110);
-        expect([id, size.id, walls.length > 2, loose(houses)]).toEqual([id, size.id, true, []]);
+        expect([id, size.id, walls.length > 2, loose(houses)]).toEqual([id, size.id, !ROOMS.has(id), []]);
         // How much of each wall is seen, where anything of its house is: a roof or an antenna stands on it, in its colour.
         const seen = walls.filter((wall) => houses.some(({ name, left, right, top }) => name === wall.name && left > wall.left - 30 && right < wall.right + 30 && top < size.height)).map(({ left, top }) => [Math.round(left), Math.round(size.height - top)]);
         expect([id, size.id, seen.filter(([, tall]) => tall! < 40)]).toEqual([id, size.id, []]);

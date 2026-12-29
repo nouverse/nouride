@@ -8,7 +8,7 @@
  *
  * Units are the games' own: the ground is the line at nought, and up is negative.
  *
- * @typedef {'high' | 'low' | 'light' | 'star' | 'hills' | 'wisp' | 'wallA' | 'wallB' | 'wallC' | 'wallD' | 'lit' | 'unlit' | 'pole' | 'ground' | 'edge' | 'mark'} Colour
+ * @typedef {'high' | 'low' | 'light' | 'star' | 'hills' | 'wisp' | 'wallA' | 'wallB' | 'wallC' | 'wallD' | 'lit' | 'unlit' | 'pole' | 'ground' | 'edge' | 'mark' | 'room' | 'trim' | 'floor' | 'wood' | 'grain'} Colour
  * @typedef {Readonly<Record<Colour, string>>} Paint
  *
  * @typedef {object} Brush
@@ -23,17 +23,19 @@
 
 /** What the sky turns, low over the town, while the day goes and while it comes. */
 export const DUSK = '#f59a72';
-/** The site's own pastels (`styles/custom.css`), by day and by night. @type {Paint} */
+/** The site's own pastels (`styles/custom.css`), by day and by night; the last five are for indoors. @type {Paint} */
 export const DAY = {
   high: '#e4dcfa', low: '#fbf5ee', light: '#f6b8a2', star: '#e4dcfa', hills: '#dbd1f5', wisp: '#fffdfa',
   wallA: '#cdc0f1', wallB: '#f6d0c1', wallC: '#c4e6d8', wallD: '#f7cbd8', lit: '#fffaf3', unlit: '#fffaf3',
   pole: '#b4a8d8', ground: '#f0e8dd', edge: '#d3c6b6', mark: '#dfd3c3',
+  room: '#f6e0cf', trim: '#fffaf3', floor: '#dcbd9e', wood: '#c99a72', grain: '#ad7f5a',
 };
 /** @type {Paint} */
 export const NIGHT = {
   high: '#100f18', low: '#2f2a48', light: '#f5ecd6', star: '#f5ecd6', hills: '#232035', wisp: '#2b2841',
   wallA: '#322d4c', wallB: '#42323f', wallC: '#2b3f3d', wallD: '#432f3f', lit: '#f2c27b', unlit: '#1d1b2a',
   pole: '#4d4669', ground: '#292639', edge: '#4d4865', mark: '#3e3a54',
+  room: '#3b3047', trim: '#5f5270', floor: '#2c2433', wood: '#5b4350', grain: '#452f3c',
 };
 /** @type {readonly Colour[]} */
 const WALLS = ['wallA', 'wallB', 'wallC', 'wallD'];

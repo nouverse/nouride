@@ -28,8 +28,7 @@ const INK = { paper: '#fffdfa', under: '#ece5f7', oops: '#fff2ee', edge: '#f0a08
  */
 export function drawRun(canvas, size, pictures, { run, dark, part, still, paper }) {
   const on = stillView(canvas, size, part);
-  // Where a part of a picture is the game's, the rest is for words.
-  const scene = createScene(on, pictures, true, { ...still, words: size.box !== undefined });
+  const scene = createScene(on, pictures, true, still);
   scene.fit();
   scene.draw(run, Infinity, 0, dark, 0);
   paper?.(on.pen, on.view.k);
@@ -99,13 +98,10 @@ const slipOn = (sheet, who, what) => (pen, k) =>
     }
   });
 
-/** Where along the town the picture of a shift looks out, and how high its window begins: with nothing but sky behind the name and the score, and no antenna cut from its mast by an edge. */
-const PLACE = { sill: 28, along: 9990 };
-
 /** After it ended: the cat, its servers, and what came of the last mistake; or, where there was none, the cat with all of them. @param {Run} run @param {number} dark @param {Says} says @returns {Shown} */
 export function ended(run, dark, says) {
   const slip = run.mistake;
-  if (!slip) return { run, dark, part: { left: -190, top: -170, wide: 380, tall: 170 }, still: { ...PLACE, cat: { x: -62, y: -CAT.waits }, shelf: { x: 78, y: -54 } } };
+  if (!slip) return { run, dark, part: { left: -190, top: -170, wide: 380, tall: 170 }, still: { cat: { x: -62, y: -CAT.waits }, shelf: { x: 78, y: -54 } } };
   const card = /** @type {import('./deck.mjs').Ask} */ (run.deck[slip.card]);
   const how = slip.answer === null ? 'late' : slip.answer ? 'approved' : 'denied';
   const came = slip.answer === null ? (says.late[slip.card % says.late.length] ?? '') : card.oops;
@@ -113,13 +109,11 @@ export function ended(run, dark, says) {
     run, dark,
     part: { left: -190, top: -170, wide: 380, tall: 170 },
     // Clear of the trophy, which it can have for all that.
-    still: { ...PLACE, cat: { x: -132, y: -CAT.waits }, shelf: { x: -132, y: -116 } },
+    still: { cat: { x: -132, y: -CAT.waits }, shelf: { x: -132, y: -116 } },
     paper: slipOn({ x: 68, y: -80, w: 240, h: 148, turn: 1.6 }, `${says.did[how]}: ${card.ask}`, came),
   };
 }
 
-/** And where that moment does: nothing is behind the name of the game there, and no cloud lies on the sun. */
-const OUT = { sill: 32, along: 10540, light: { x: 70, y: -204 } };
 /** The answers under the card: a button each, with its mark. */
 const TICK = /** @type {const} */ ([[-7, 0], [-2, 5.5], [8, -6]]);
 const CROSS = /** @type {const} */ ([[[-6, -6], [6, 6]], [[6, -6], [-6, 6]]]);
@@ -132,7 +126,7 @@ export function moment(dark) {
     run: { ...run, mode: 'goes', answer: true, servers: 2 },
     dark: dark ? 1 : 0,
     part: { left: -182, top: -228, wide: 300, tall: 280 },
-    still: { ...OUT, cat: { x: 0, y: asked.y - asked.h / 2 - CAT.waits }, shelf: { x: 134, y: -146 } },
+    still: { cat: { x: 0, y: asked.y - asked.h / 2 - CAT.waits }, shelf: { x: 134, y: -174 } },
     paper(pen, k) {
       lay(pen, k, asked, INK.under, INK.under);
       lay(pen, k, { ...asked, x: 15, y: asked.y - 1, turn: 4.5 }, INK.paper, INK.paper, (brush) => {

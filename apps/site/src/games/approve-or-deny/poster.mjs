@@ -4,11 +4,11 @@
 import { NAMED, layer, painted, sky, stars } from '../shared/poster.mjs';
 import { HILLS, TOWN, svgBrush } from '../shared/town.mjs';
 import { CAT } from './cat.mjs';
-import { BARS, DEEP, FAR, LIGHT, LONGEST, SERVER, SHELF, SILL, TALL, WIDE, paintDesk, paintServer, paintShelf, paintWall } from './office.mjs';
+import { DEEP, FAR, LIGHT, LONGEST, OUT, SERVER, SHELF, SILL, TALL, WIDE, paintDesk, paintServer, paintShelf, paintWall } from './office.mjs';
 
 const top = DEEP - TALL;
-/** As far as the widest stage shows the town, in its own units. */
-const END = Math.ceil(LONGEST / FAR);
+/** As far as the windows show the town, in its own units. */
+const END = Math.ceil(OUT.w / FAR);
 const half = LONGEST / 2;
 
 /** @param {(brush: import('../shared/town.mjs').Brush) => void} paint */
@@ -21,8 +21,8 @@ const drawn = (paint) => {
 const middle = { left: -WIDE / 2, top, wide: WIDE, tall: TALL };
 
 export const poster = [
-  layer({ ...middle, left: 0 }, 'xMinYMax', `${sky(LIGHT)}<g transform="translate(0 ${-SILL}) scale(${FAR})">${stars(END)}${[HILLS, TOWN].map((strip) => painted(strip, END)).join('')}</g>`),
-  layer(middle, 'xMidYMax', drawn((brush) => paintWall(brush, NAMED, { left: -half, right: half, top: 2 * top, sill: SILL, bars: BARS }))),
+  layer(middle, 'xMidYMax', `${sky(LIGHT)}<g transform="translate(${OUT.left} ${-SILL}) scale(${FAR})">${stars(END)}${[HILLS, TOWN].map((strip) => painted(strip, END)).join('')}</g>`),
+  layer(middle, 'xMidYMax', drawn((brush) => paintWall(brush, NAMED, { left: -half, right: half, top: 2 * top }))),
   layer({ left: -WIDE, top: 0, wide: WIDE, tall: TALL }, 'xMaxYMin', drawn((brush) => {
     const foot = SERVER.flames + SERVER.h;
     paintShelf(brush, -SHELF.right, foot);

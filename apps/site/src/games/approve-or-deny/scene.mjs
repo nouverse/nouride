@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The game on a canvas: the office, the town behind its window, the servers on their shelf, and the cat that asks. What
+ * The game on a canvas: the office, the town behind its windows, the servers on their shelf, and the cat that asks. What
  * it asks is not here: that is a card on the page, over the canvas, and the cat looks over its edge.
  *
  * Units are the office's own (`office.mjs`).
@@ -10,14 +10,14 @@
  * @typedef {import('../shared/view.mjs').View} View
  * @typedef {Record<import('./cat.mjs').Strip, HTMLImageElement | ImageBitmap>} Pictures
  * @typedef {{ x: number, y: number }} Point
- * @typedef {{ cat: Point, shelf: Point, sill: number, along: number, light?: Point, words?: boolean }} Still  Where things are in a still picture: the point under the cat's chin, the middle of the shelf, how high the window begins, how far along the town it looks out, and where the sun is or the moon. `words`: something is written on it.
+ * @typedef {{ cat: Point, shelf: Point }} Still  Where things are in a still picture: the point under the cat's chin, and the middle of the shelf. The wall is bare there: something may be written on it.
  */
 
 import { createBackdrop } from '../shared/backdrop.mjs';
 import { DAY, HILLS, NIGHT, TOWN, canvasBrush } from '../shared/town.mjs';
 import { sheet } from '../shared/view.mjs';
 import { ACROSS, CAT, CELL, POSES, standsBy } from './cat.mjs';
-import { BARS, FAR, LIGHT, SERVER, SHELF, SILL, paintDesk, paintServer, paintShelf, paintWall } from './office.mjs';
+import { FAR, LIGHT, ON_DESK, OUT, SERVER, SHELF, SILL, paintDesk, paintServer, paintShelf, paintWall } from './office.mjs';
 import { SERVERS, cardOf } from './rules.mjs';
 
 /** A flame and its core: where each line begins, and the curves it goes on in. */
@@ -29,8 +29,6 @@ const FLAMES = [
 const FLAME = { x: 24, y: 36, size: 0.66, under: 12 };
 /** On a page that is dark from the start the night is there already: the office gets darker by so much of this. */
 const GLOOM = '#0b0913';
-/** The sun is so much larger on a picture with words on it: where a corner cuts it there, it cuts more than a sliver off. */
-const SUN = 2.1;
 /** How high the cat hops, which is less than there is of it behind whatever it looks over; and how fast each of these is over. */
 const HOP = 6.5;
 const OVER = { hop: 3.4, fright: 2.6, burns: 3.2 };
@@ -61,7 +59,6 @@ function poseOf(run) {
 export function createScene({ pen, view }, pictures, calm, still) {
   const brush = canvasBrush(pen);
   const town = createBackdrop(pen, [HILLS, TOWN]);
-  const sill = still?.sill ?? SILL;
   /** The wall and the desk by day and by night, drawn ahead: the one is laid over the other while it gets dark. @type {Record<'wall' | 'desk', HTMLCanvasElement[]>} */
   let ahead = { wall: [], desk: [] };
   /** Where the cat is, and where it is on its way to. */
@@ -93,12 +90,15 @@ export function createScene({ pen, view }, pictures, calm, still) {
   /** @param {number} dark @param {number} gloom */
   const drawOffice = (dark, gloom) => {
     const { left, top, w } = view;
-    town.sky(dark, { left, top, w, h: 1 - top }, { ...LIGHT, x: left + LIGHT.x, ...still?.light, ...(view.light && { ...view.light, r: LIGHT.r * SUN }) });
-    pen.save();
-    pen.translate(0, -sill);
-    pen.scale(FAR, FAR);
-    town.pass(dark, still?.along ?? 0, { left: left / FAR, w: w / FAR });
-    pen.restore();
+    // A phone shows no window, and a still picture has none.
+    if (!still && left < OUT.left + OUT.w) {
+      town.sky(dark, { left: OUT.left, top, w: OUT.w, h: -top }, LIGHT);
+      pen.save();
+      pen.translate(OUT.left, -SILL);
+      pen.scale(FAR, FAR);
+      town.pass(dark, 0, { left: 0, w: OUT.w / FAR });
+      pen.restore();
+    }
     lay(ahead.wall, dark, top);
     if (gloom <= 0) return;
     pen.globalAlpha = gloom;
@@ -164,9 +164,8 @@ export function createScene({ pen, view }, pictures, calm, still) {
       const { left, top, w } = view;
       const across = { left, right: left + w };
       ahead = {
-        // The bars would run through the words.
-        wall: drawn(top, -top, (own, paint) => paintWall(own, paint, { ...across, top, sill, bars: still?.words ? [] : BARS })),
-        desk: drawn(0, top + view.h, (own, paint) => paintDesk(own, paint, { ...across, deep: top + view.h })),
+        wall: drawn(top, -top, (own, paint) => paintWall(own, paint, { ...across, top, bare: still !== undefined })),
+        desk: drawn(-ON_DESK, top + view.h + ON_DESK, (own, paint) => paintDesk(own, paint, { ...across, deep: top + view.h })),
       };
     },
 
@@ -199,7 +198,7 @@ export function createScene({ pen, view }, pictures, calm, still) {
       drawOffice(dark, gloom);
       drawServers(run, now);
       drawCat(run, now);
-      lay(ahead.desk, dark, 0);
+      lay(ahead.desk, dark, -ON_DESK);
       drawBits(dark);
     },
   };

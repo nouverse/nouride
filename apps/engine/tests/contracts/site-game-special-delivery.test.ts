@@ -361,7 +361,9 @@ describe("the game's pictures", () => {
     const town = (await import(join(SITE, "src/games/shared/town.mjs"))) as { DAY: object; NIGHT: object };
     const { posterStyle } = (await import(join(SITE, "src/games/shared/poster.mjs"))) as { posterStyle: string };
     const named = [...new Set([...first.poster.matchAll(/var\(--play-(\w+)\)/g)].map((name) => name[1]!))].sort();
-    expect(named).toEqual(Object.keys(town.DAY).sort());
+    // All of them but those of a room: this game is played outdoors.
+    const indoors = ["floor", "grain", "room", "trim", "wood"];
+    expect([...named, ...indoors].sort()).toEqual(Object.keys(town.DAY).sort());
     expect(Object.keys(town.NIGHT)).toEqual(Object.keys(town.DAY));
     for (const name of named) expect(posterStyle.split(`--play-${name}:#`)).toHaveLength(3);
     expect(first.poster).not.toMatch(/NaN|undefined|Infinity/);
