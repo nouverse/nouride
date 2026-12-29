@@ -1153,7 +1153,7 @@ A pack's own `[[mcp_servers]]`, the form before that, is refused since 0.8.0: th
 2. Discover available tools via MCP `tools/list`
 3. Merge MCP tools into agent's tool definitions (prefixed: `mcpserver__toolname`)
 4. Tool calls routed to MCP server, results returned to LLM
-5. MCP server lifecycle managed per-agent: connected at boot, reconnected when the pack is reloaded, closed at shutdown
+5. MCP server lifecycle managed per-agent: connected at boot, reconnected when the pack is reloaded, closed at shutdown, one that is still starting too
 
 `packages/mcp` is the protocol, the client and the stdio and HTTP transports — and, in `packages/mcp/src/oauth`, the
 OAuth client a remote server that asks for a login is logged in to through (MCP 2025-06-18 Authorization: discovery,

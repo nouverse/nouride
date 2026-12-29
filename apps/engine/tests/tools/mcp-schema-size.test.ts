@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
-import { addLogSink, type LogEntry } from "@nouride/shared";
-import { MCP_SCHEMA_WARN_BYTES, McpManager } from "@/modules/tools/mcp.ts";
+import { addLogSink, type LogEntry, MCP_SCHEMA_WARN_BYTES } from "@nouride/shared";
+import { McpManager } from "@/modules/tools/mcp.ts";
 import { fakeAgent, tempDir } from "../helpers.ts";
 
 /** Offers `count` tools, each described in `size` characters — its argv says how many and how long. */
