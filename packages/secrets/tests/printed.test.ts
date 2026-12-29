@@ -140,6 +140,33 @@ describe("however a line is written", () => {
   });
 });
 
+describe("a search", () => {
+  const found = (text: string) => {
+    const swapped: [string, string][] = [];
+    const filter = new PrintedCredentials("search", (value, key) => `${h(swapped.push([key, value]))}`, (file) => /(^|\/)(\.env|\.vault-token|id_rsa)$/.test(file));
+    return { out: filter.push(text) + filter.end(), swapped };
+  };
+
+  test("a line it found in a credential file is that file's, however it is numbered, and the lines beside it", () => {
+    expect(found("app/.env:DOOR=hunter2\n.env:3:DOOR=hunter2\n./.env:3:5:DOOR=hunter2\n.env-4-export GATE='two words'\n").out).toBe(
+      `app/.env:DOOR=${h(1)}\n.env:3:DOOR=${h(2)}\n./.env:3:5:DOOR=${h(3)}\n.env-4-export GATE='${h(4)}'\n`,
+    );
+    expect(found(".env:1:PORT=8080\n.env:2:NODE_ENV=production\n.env:3:# a comment that is longer than sixteen\n.env:4\n").swapped).toEqual([]);
+    expect(found(".env:7:HOOK_AT https://nova:Kx7-pear@192.0.2.10/a\n").swapped.map(([, value]) => value)).toEqual(["Kx7-pear"]);
+  });
+
+  test("a token kept bare goes, and so does each line of a key, with nothing after it swallowed", () => {
+    const { out, swapped } = found(`.vault-token:hvs.CAESIJ4k2Zq9xW2v\nid_rsa:1:${KEY_LINES[0]}\nid_rsa:2:${KEY_LINES[1]}\nsrc/a.ts:1:after it\n`);
+    expect(out).toBe(`.vault-token:${h(1)}\nid_rsa:1:${KEY_LINES[0]}\nid_rsa:2:${h(2)}\nsrc/a.ts:1:after it\n`);
+    expect(swapped.map(([, value]) => value)).toEqual(["hvs.CAESIJ4k2Zq9xW2v", KEY_LINES[1]!]);
+  });
+
+  test("everything else it prints stays: other files, and code that speaks of an env", () => {
+    const other = 'src/a.ts:12:  title: "hunter2",\npackage.json-3-  "name": "a-garden",\nconst AT = import.meta.env.AT || "https://192.0.2.10/a";\nKEY=value\n-----BEGIN PRIVATE KEY-----\n--\n';
+    expect(found(other)).toEqual({ out: other, swapped: [] });
+  });
+});
+
 describe("an environment dump", () => {
   test("`env` / `printenv`: KEY=value lines, read as a file's", () => {
     const { out, swapped } = run("env", "HOME=/root\nPATH=/usr/bin:/bin\nSHLVL=1\nAPP_HOME=/srv/app\nAPI_KEY=k-123\n");

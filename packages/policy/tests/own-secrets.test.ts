@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { ownSecretReached, type OwnSecrets, type SecretReached } from "../src/index.ts";
+import { completesTo, ownSecretReached, type OwnSecrets, type SecretReached } from "../src/index.ts";
 
 const HOME = "/srv/nouride";
 const INSTALL = `${HOME}/.nouride`;
@@ -15,6 +15,12 @@ const APP: OwnSecrets = { ...OWN, forApp: true };
 const sh = (line: string) => ["bash", "-lc", line];
 const reached = (line: string, own = OWN, cwd = WORK): SecretReached | null => ownSecretReached(sh(line), cwd, own);
 const how = (line: string, own = OWN, cwd = WORK) => reached(line, own, cwd)?.how ?? "nothing";
+
+test("what a pattern stands for, as a shell completes it", () => {
+  for (const [part, name] of [[".env*", ".env.local"], [".en?", ".env"], ["id_[re]*", "id_rsa"], ["credentials", "credentials"]] as const) expect(`${part} ${name} ${completesTo(part, name)}`).toBe(`${part} ${name} true`);
+  // A star takes in no hidden name, and what stands after one counts too.
+  for (const [part, name] of [["*", ".env"], [".env*.md", ".env"], ["id_?", "id_rsa"]] as const) expect(`${part} ${name} ${completesTo(part, name)}`).toBe(`${part} ${name} false`);
+});
 
 describe("a command that reads one", () => {
   test.each([

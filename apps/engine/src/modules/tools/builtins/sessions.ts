@@ -486,7 +486,9 @@ export function createSessionTool(options: SessionToolOptions): Tool {
         }
 
         // Read with the session's own command in front, so `ssh box` there names the host the file is on.
-        if (printedSource([args.input])) session.printed = printedSource([session.command, args.input]);
+        const printed = printedSource([args.input]);
+        // What a line before opened may still be printed: a search says less of it.
+        if (printed && !(session.printed && printed.kind === "search")) session.printed = printedSource([session.command, args.input]);
         else if (session.printed) session.printed = printedAfter(session.printed, args.input);
         try {
           session.proc.write(args.newline === false ? args.input : `${args.input}\n`);

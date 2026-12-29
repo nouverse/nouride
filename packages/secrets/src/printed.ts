@@ -18,15 +18,17 @@
  * - a script that names a credential file inside it (`python3 - <<EOF … open("tokens.json") …`): it uses the file, and
  *   what it prints is usually what the credential fetched — a document, an API's answer — so only a value under a key
  *   that names a credential (`SECRET_KEY`) goes. Every value went before, and a Google Doc's text, held as handles,
- *   masked its own words in the agent's replies ("Minggu 2–4" came out as a mask).
- * Every kind: a private key block whole, then `findSecrets` over the rest — a password in a URL, a token by its prefix.
+ *   masked its own words in the agent's replies ("Minggu 2–4" came out as a mask);
+ * - a search (`grep -rn`): a line behind the name of a credential file (`app/.env:3:KEY=value`) as that file's, and
+ *   nothing else of what it prints.
+ * Every other kind: a private key block whole, then `findSecrets` over the rest — a password in a URL, a token by its prefix.
  *
  * Keys, comments and layout stay: which variables are set, the host, the port is what nearly every task needs.
  */
 
 import { findSecrets } from "./scan.ts";
 
-export type PrintedKind = "file" | "env" | "docker-inspect" | "kube-secret" | "template" | "script";
+export type PrintedKind = "file" | "env" | "docker-inspect" | "kube-secret" | "template" | "script" | "search";
 
 /** A key that names a credential, for what a script prints: `access_token`, `client_secret`, `DB_PASSWORD`, `apiKey`. */
 const SECRET_KEY = /pass|secret|token|key|auth|cred|private|session|cookie|signature|salt|dsn|bearer/i;
@@ -76,6 +78,13 @@ const KUBE_SECTION = /^(\s*)"?(?:data|stringData)"?\s*:\s*\{?\s*$/;
 const KUBE_INLINE = /("(?:data|stringData)"\s*:\s*\{)([^{}]*)(\})/g;
 const PEM_BEGIN = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
 const PEM_END = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
+/**
+ * What a search puts before a line: the file and its numbers with a `:` after each, or a `-` where the line only stands
+ * beside a found one. A name with a blank or a quote in it is taken for code: `x = import.meta.env.URL || "https:…`.
+ */
+const FOUND_IN = [/^([^\s:"'`=()[\]{}<>|?*,;]{1,4096}):(?:\d{1,9}:){0,2}/, /^([^\s:"'`=()[\]{}<>|?*,;]{1,4096}?)-\d{1,9}-/];
+/** A line that is one long word: a token kept bare, a line of a key. */
+const BARE = /^(\s*)([^\s:=]{16,}={0,2})(\s*)$/;
 /** A line this long with no newline is let go as it is, rather than held for a newline that may never come. A key block too. */
 const MAX_HELD = 64 * 1024;
 
@@ -126,6 +135,8 @@ export class PrintedCredentials {
   constructor(
     private readonly kind: PrintedKind,
     private readonly swap: Swap,
+    /** Whether a search found its line in a file of credentials, by the file's name. */
+    private readonly credentials: (file: string) => boolean = () => false,
   ) {}
 
   push(text: string): string {
@@ -171,7 +182,7 @@ export class PrintedCredentials {
         }
         return;
       }
-      const begins = line.search(PEM_BEGIN);
+      const begins = this.kind === "search" ? -1 : line.search(PEM_BEGIN);
       if (begins !== -1 && !PEM_END.test(line)) {
         out += line.slice(0, begins);
         this.key = [line.slice(begins)];
@@ -184,11 +195,21 @@ export class PrintedCredentials {
   }
 
   private line(line: string): string {
+    if (this.kind === "search") return this.found(line);
     let out = swapKeyBlocks(line, (block) => this.swap(block.replace(/\\n/g, "\n"), "private key"));
     if (this.kind === "file" || this.kind === "env" || this.kind === "script") out = this.assignment(out);
     else if (this.kind === "docker-inspect") out = out.replace(ENV_STRING, (whole, key: string, raw: string) => (plainValue(jsonText(raw)) ? whole : `"${key}=${this.swap(jsonText(raw), key)}"`));
     else if (this.kind === "kube-secret") out = this.secret(out);
     return this.shapes(out);
+  }
+
+  /** One line a search found, or beside one: as its file's where that is one of credentials. */
+  private found(line: string): string {
+    const before = FOUND_IN.map((form) => form.exec(line)).find((said) => said && this.credentials(said[1]!))?.[0];
+    if (before === undefined) return line;
+    const rest = line.slice(before.length);
+    const read = this.assignment(rest);
+    return before + this.shapes(read === rest ? rest.replace(BARE, (_whole, head: string, value: string, tail: string) => head + this.swap(value, "a bare value") + tail) : read);
   }
 
   /** One line of a credential file or an environment: its value, by its key. */

@@ -299,6 +299,9 @@ function completes(written: Parts, path: Parts, hidden: boolean): boolean {
   return takesIn(written, path, (part) => part === "**" || part.startsWith("$"), (part, name) => fits(part, name, hidden));
 }
 
+/** The same of one name by itself: whether the shell may complete the pattern `part` to `name`. */
+export const completesTo = (part: string, name: string): boolean => fits(part, name, false);
+
 /** The same of one part of it. `hidden`: a star takes in hidden names. */
 function fits(part: string, name: string, hidden: boolean): boolean {
   if (part === name || !HALF_SAID.test(part)) return part === name;

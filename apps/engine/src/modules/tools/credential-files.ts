@@ -25,7 +25,7 @@
  * result and everything that leaves the daemon, as the store's values are (`ownSecretValues`).
  */
 
-import { commandSegments, looseSegments, ownSecretReached } from "@nouride/policy";
+import { commandSegments, completesTo, looseSegments, ownSecretReached } from "@nouride/policy";
 import { agentCommandsHaveOwnUsers, basename, dirname, isAbsolute, join, linkAt, linksIn, listDir, namesIn, readTextAsAgent, readTextFileSync, realPath, statFile } from "@nouride/runtime";
 import { clip, plural, type ToolContext } from "@nouride/shared";
 import { containsSecret, maskSecrets, swapKeyBlocks } from "@nouride/secrets";
@@ -217,11 +217,29 @@ async function readByItself(path: string, there: boolean, err: unknown, agent: s
  * (`ssh box "cat /srv/app/.env"`, 2026-10-21). `file` for a credential file, `template` for an env file that only shows
  * what to fill in (`.env.example`), null for anything else. An env file only by its own name — `.env`, `.env.production`
  * — and not `process.env` in a script: `read` can ask the disk whether `prod.env` is a file; a name elsewhere cannot.
+ * A pattern that begins as such a name does is one: `cat .env*` prints what `cat .env` prints.
  */
 export function namedCredential(word: string): "file" | "template" | null {
   if (ENV_FILE_NAME.test(word)) return ENV_TEMPLATE.test(word) ? "template" : "file";
   // Not `credentialKind` alone: it reads `secrets.env` as an env file first, and an env file goes by the rule above.
-  return credentialKind(word) === "own" || CREDENTIAL.some((pattern) => pattern.test(word)) ? "file" : null;
+  return credentialKind(word) === "own" || CREDENTIAL.some((pattern) => pattern.test(word)) || standsForOne(word.slice(word.lastIndexOf("/") + 1)) ? "file" : null;
+}
+
+/** What a pattern is tried with: the names of credential files that begin in a way of their own. */
+const PLAIN_NAMES = [".env", ".env.local", ".envrc", ".netrc", ".npmrc", ".pgpass", ".pypirc", ".vault-token", "credentials", "secrets.env", "secrets.txt", "id_rsa", "id_ed25519"];
+
+/**
+ * Whether a pattern stands for one of them. Only where its own letters say so: `*` and `*.json` take one in as they take
+ * in everything, and a search for `secrets.*` is no file. What lies where it runs is not asked: it may run elsewhere.
+ */
+function standsForOne(part: string): boolean {
+  const said = /^(\.[a-z][\w.-]*|\w{2,}[\w-])[*?[]/i.exec(part)?.[1];
+  return said !== undefined && PLAIN_NAMES.some((name) => name.startsWith(said) && completesTo(part, name));
+}
+
+/** Whether a file a search found something in is one of credentials. Not a JSON or YAML one: `locales/en/auth.json` is a list of words. */
+export function foundInCredentials(file: string): boolean {
+  return credentialKind(file) !== null && !CONFIG_FORMAT.test(file);
 }
 
 const ENV_FILE_NAME = /(^|\/)(\.env(\.[^/]+)?|\.envrc)$/;

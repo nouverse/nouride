@@ -440,6 +440,9 @@ mencetak file kredensial (di mesin ini atau mesin lain, `ssh box "cat /srv/app/.
 `kubectl exec`) atau mencetak environment (`env`, `printenv`, `docker inspect`, `kubectl get secret -o yaml`)
 mendapati tiap nilai di outputnya ditukar dengan handle `$TMP_SECRET_…` sebelum apa pun menyimpannya:
 `DB_URL=$TMP_SECRET_…`, satu handle per nilai, berlabel key dan file-nya (`DB_URL in box:/srv/app/.env`).
+Sejak 0.8.74 pola dihitung sebagai namanya (`cat .env*`), dan baris yang ditemukan pencarian di dalam `.env`
+diperlakukan sama (`grep -rn DB_ .`). Yang diambil sebuah program dari seluruh folder tanpa menyebut
+file-nya, `find . -type f | xargs cat`, gak ketahuan.
 Key, komentar, dan nilai yang jelas bukan rahasia (angka, `true`, `production`, `$OTHER`) tetap seperti
 aslinya, dan sejak 0.8.74 begitu juga yang dikatakan sebuah program tentang file itu, misalnya bahwa
 file-nya gak ada. Handle-nya dipegang untuk percakapan itu selama satu jam, persis seperti

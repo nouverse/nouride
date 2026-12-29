@@ -14,7 +14,7 @@
 import { PrintedCredentials, type PrintedKind, type TransientSecrets } from "@nouride/secrets";
 import type { TextFilter } from "@nouride/runtime";
 import { plural, type ToolContext } from "@nouride/shared";
-import { commandWords, namedCredential } from "./credential-files.ts";
+import { commandWords, foundInCredentials, namedCredential } from "./credential-files.ts";
 import { secretScope } from "./held-secrets.ts";
 
 /** What printed it: its kind, the file or command by name, and the host it was on when an `ssh` says. */
@@ -30,6 +30,8 @@ export interface PrintedSource {
 const ENV_DUMP = /(?:^|\s)(printenv(?:\s+[A-Za-z_]\w*)*|env(?:\s+-[0-9A-Za-z-]+)*)\s*$/;
 const DOCKER_INSPECT = /\b(?:docker|podman)\s+(?:container\s+)?inspect\b/;
 const KUBE_SECRET = /\bkubectl\b[^;&|]*\bget\s+secrets?\b[^;&|]*(?:-o\s*|--output[=\s]+)(?:yaml|json)\b/;
+/** A search, which puts the name of a file before each line it found there. */
+const SEARCHES = /(?:^|[\s;&|("'`/])(?:[efz]?grep|rg|ag|ack)\s/;
 /** `ssh`'s options that take a value: the host is the first word after them. */
 const SSH_VALUE_OPTIONS = new Set(["-p", "-i", "-l", "-o", "-J", "-F", "-E", "-c", "-m", "-b", "-L", "-R", "-D", "-S", "-W", "-w", "-Q", "-O", "-B", "-e", "-I"]);
 /** The password in `scheme://user:password@host` — what a URL value holds that must be masked in any piece of it. */
@@ -62,8 +64,8 @@ const STAT =
 /**
  * What a command prints that is credentials, or null. Read from its words — a `-c` script, an `ssh host "…"`, a
  * `pct exec … --`, a `docker exec`, a `kubectl exec … --` and a `sudo` included, since all of it is text in argv.
- * A credential file first; an environment dump; `docker inspect`; a Kubernetes Secret; a template last — what only shows
- * what to fill in gets the shapes and nothing by its key.
+ * A credential file first; an environment dump; `docker inspect`; a Kubernetes Secret; a search, by the files it says it
+ * found something in; a template last — what only shows what to fill in gets the shapes and nothing by its key.
  */
 export function printedSource(argv: readonly string[]): PrintedSource | null {
   argv = argv.map(withoutWrittenHeredocs);
@@ -81,6 +83,7 @@ export function printedSource(argv: readonly string[]): PrintedSource | null {
   if (dump) return at("env", dump.split(/\s+/)[0]!);
   if (DOCKER_INSPECT.test(text)) return at("docker-inspect", "docker inspect");
   if (KUBE_SECRET.test(text)) return at("kube-secret", "kubectl get secret");
+  if (SEARCHES.test(text)) return at("search", "a search");
   const template = words.find((word) => namedCredential(word) === "template");
   return template ? at("template", template) : null;
 }
@@ -219,7 +222,7 @@ export function printedOutput(
   };
   const where = source.host ? `${source.host}:${source.name}` : source.name;
   return {
-    filter: () => new PrintedCredentials(source.kind, swap),
+    filter: () => new PrintedCredentials(source.kind, swap, foundInCredentials),
     note: () => {
       if (swapped.size === 0) return null;
       const n = `${swapped.size} ${plural(swapped.size, "value")}`;
