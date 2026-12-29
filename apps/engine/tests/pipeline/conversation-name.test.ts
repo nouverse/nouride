@@ -59,6 +59,16 @@ describe("a person's private conversation", () => {
     await eventually(() => named(bench!) === "Menu Kopi Senja", 4_000, "the automatic name");
   });
 
+  // A small model that thinks by default used its 512 tokens up before the first word: four chats in three days kept the
+  // first thing asked, for good, since a name is asked for once.
+  test("a model that thought its room away before the name is asked again with more, and the name is there", async () => {
+    bench = await pipelineBench({ turns: [{ text: "Done." }], names: [{ cut: true }, { text: "Cek disk" }] });
+    bench.pipeline.attach();
+    await said(bench, "m1", "cek disk dong");
+    await eventually(() => named(bench!) === "Cek disk", 4_000, "the name");
+    expect(bench.namings.map((ask) => ask.max_tokens)).toEqual([512, 4_096]);
+  });
+
   test("a name that fails leaves none, and the list keeps the first thing asked", async () => {
     bench = await pipelineBench({ turns: [{ text: "Done." }], names: [{ refuse: 500 }], maxAttempts: 1 });
     bench.pipeline.attach();

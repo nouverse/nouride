@@ -123,6 +123,19 @@ describe("compactHistory", () => {
     expect(input).toContain("assistant: It listens on 8080.");
   });
 
+  test("notes cut at their limit are asked for again with more room: the end of the stretch is the newest of it", async () => {
+    const provider = fakeProvider("");
+    const rooms: (number | undefined)[] = [];
+    provider.chat = async (params) => {
+      const cut = rooms.push(params.maxTokens) === 1;
+      return { text: cut ? "Headline: x\n## Done\n- the first ha" : "Headline: x\n## Done\n- the first half\n- and the last", ...(cut ? { cutAtLimit: true as const } : {}), toolCalls: [], usage: { inputTokens: 1, outputTokens: 1 }, stopReason: "stop", model: params.model };
+    };
+    const result = await compactHistory(history(10), options(provider));
+    expect(head(result.messages)).toContain("- and the last");
+    expect(rooms).toHaveLength(2);
+    expect(rooms[1]).toBe(rooms[0]! * 4);
+  });
+
   test("a stretch too large for one call is split into parts, not cut", async () => {
     const provider = fakeProvider("Headline: x\nnotes");
     // 60 turns ≈ 60k tokens, against a 16k-token input budget.

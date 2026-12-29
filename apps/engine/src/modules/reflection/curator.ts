@@ -24,6 +24,7 @@ import { parseFrontmatter, type SkillState } from "@nouride/persona";
 import { readTextFileIfExists } from "@nouride/runtime";
 import type { SkillRead } from "@/commons/audit.store.ts";
 import { extractJson } from "@/modules/llm/json-answer.ts";
+import { withMoreRoom } from "@/modules/llm/more-room.ts";
 import { BODY_CHARS, notAProcedure } from "./draft-lint.ts";
 import type { DraftsPort } from "./drafts.store.ts";
 import { refusalOf } from "./gates.ts";
@@ -105,7 +106,7 @@ async function mergeGroups(deps: ReviewDeps, eligible: Entry[]): Promise<{ into:
   const list = eligible.map((entry) => `- ${entry.skill.name} (${entry.body.length.toLocaleString("en-US")} characters): ${entry.skill.description}`).join("\n");
   let text: string | null = null;
   try {
-    const answer = await asker.provider.chat({ model: asker.model, messages: [{ role: "system", content: MERGE_INSTRUCTION }, { role: "user", content: list }], maxTokens: 800, temperature: 0 });
+    const answer = await withMoreRoom(asker.provider).chat({ model: asker.model, messages: [{ role: "system", content: MERGE_INSTRUCTION }, { role: "user", content: list }], maxTokens: 800, temperature: 0 });
     text = answer.text;
   } catch (err) {
     log.warn("the weekly review could not ask which skills overlap", { error: String(err) });

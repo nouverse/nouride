@@ -37,7 +37,7 @@ const procedure = (n: number) => Array.from({ length: n }, (_, i) => `${i + 1}. 
  * `rewritten`, or as a list one rewrite after another, its last from then on. `watchedSince`: when the skills' reads
  * began to be kept — long ago unless a test says otherwise.
  */
-async function library(options: { merge?: unknown; rewritten?: string | string[]; read?: Record<string, number>; watchedSince?: number; agent?: Record<string, unknown>; install?: { provider: string; model: string } } = {}) {
+async function library(options: { merge?: unknown; cutFirst?: true; rewritten?: string | string[]; read?: Record<string, number>; watchedSince?: number; agent?: Record<string, unknown>; install?: { provider: string; model: string } } = {}) {
   const db: SqliteDb = openDatabase(join(tempDir(), "nouride.db"));
   migrate(db);
   const agentsDir = tempDir();
@@ -47,9 +47,11 @@ async function library(options: { merge?: unknown; rewritten?: string | string[]
   const asked = { merge: 0, rewrite: 0, throughCli: 0, instructions: [] as string[] };
   const rewrites = Array.isArray(options.rewritten) ? options.rewritten : [options.rewritten ?? "## Procedure\n1. Check the service.\n2. Restart it when it is stuck."];
   const provider = {
-    async chat(request: { messages: { content: string }[] }) {
+    async chat(request: { messages: { content: string }[]; maxTokens?: number }) {
       const instruction = request.messages[0]?.content ?? "";
       const merge = instruction.includes("You review a library of skills");
+      // `cutFirst`: the merge question's answer is cut at the room it was first given.
+      if (merge && options.cutFirst && (request.maxTokens ?? 0) < 1_000) return { text: '{"merge": [{"into": "deploy', cutAtLimit: true, toolCalls: [], stopReason: "max_tokens" as const, usage: { inputTokens: 1, outputTokens: 1 } };
       asked.instructions.push(instruction);
       if (merge) asked.merge += 1;
       else asked.rewrite += 1;
@@ -140,6 +142,12 @@ describe("what the review proposes", () => {
     const h = await library();
     await h.skill("pc-streaming", "1. ssh to 172.16.42.7 and start the streaming service");
     expect((await h.engine.library.run() as { tighten: string[] }).tighten).toEqual(["pc-streaming"]);
+  });
+
+  test("a merge question whose answer was cut at its limit is asked again with more room, not read as nothing to merge", async () => {
+    const h = await library({ cutFirst: true, merge: [{ into: "deployment", skills: ["deployment-docker"], why: "one subject" }] });
+    for (const name of ["deployment", "deployment-docker"]) await h.skill(name, procedure(5));
+    expect(await h.engine.library.run()).toMatchObject({ merge: [{ into: "deployment", retire: ["deployment-docker"] }] });
   });
 
   test("skills covering one subject are merged into one, the others named to archive on approval", async () => {

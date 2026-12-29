@@ -316,10 +316,10 @@ export function scriptedOpenAI(
    * `declined`: the provider's content filter ended the reply, before its first word or behind `text`.
    */
   turns: { text?: string; toolCalls?: { id: string; name: string; args: unknown }[]; hang?: boolean; promptTokens?: number; refuse?: number; cut?: true; declined?: true }[],
-  options: { models?: Record<string, unknown>[]; names?: { text?: string; refuse?: number }[] } = {},
-): { fetchImpl: typeof fetch; requests: any[]; namings: { model?: string; messages?: unknown[] }[] } {
+  options: { models?: Record<string, unknown>[]; names?: { text?: string; refuse?: number; cut?: true }[] } = {},
+): { fetchImpl: typeof fetch; requests: any[]; namings: { model?: string; messages?: unknown[]; max_tokens?: number }[] } {
   const requests: any[] = [];
-  const namings: { model?: string; messages?: unknown[] }[] = [];
+  const namings: { model?: string; messages?: unknown[]; max_tokens?: number }[] = [];
   let index = 0;
 
   const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {

@@ -18,6 +18,7 @@
 import { createLogger, isAppChat, isOpenAgent, tierModel, tiersOf, type GlobalConfig, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { groupTurns } from "@/modules/llm/context.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
+import { withMoreRoom } from "@/modules/llm/more-room.ts";
 import { forSideCalls, providersOf } from "@/modules/llm/providers.ts";
 import { watched } from "@/modules/llm/side-trouble.ts";
 import type { TurnResult } from "@/modules/llm/executor/types.ts";
@@ -32,7 +33,7 @@ export const NAME_CHARS = 60;
 const NAMING_MS = 30_000;
 /** How much of the first message and of the answer the model reads: enough to say what it is about, never a paste. */
 const READ_CHARS = 1_200;
-/** What it may write: a model that reasons first spends its thinking from the same allowance, and a name is cut anyway. */
+/** What it may write: a model that reasons first spends its thinking from the same allowance, and is asked again where it ran out. */
 const NAMING_TOKENS = 512;
 
 /** What the model is asked, as its system prompt: also how a test's provider tells this call from a turn's. */
@@ -107,10 +108,10 @@ export async function askForName(deps: NamingDeps, asked: NameAsked): Promise<st
   const signal = AbortSignal.any([...(asked.signal ? [asked.signal] : []), AbortSignal.timeout(NAMING_MS)]);
   const about = { agent_id: agent.config.id, session_id: sessionId, model, ...asked.about };
   try {
-    const provider = metered(
+    const provider = withMoreRoom(metered(
       watched(providersOf(deps.providers, agent).get(profile), "name", agent),
       meter(deps.usage, { agentId: agent.config.id, provider: profile, purpose: "title", sessionId, ...(asked.turnId ? { turnId: asked.turnId } : {}) }),
-    );
+    ));
     const asking = provider.chat({ model, system: asked.ask, messages: [{ role: "user", content: asked.read }], maxTokens: NAMING_TOKENS, signal });
     asking.catch(() => {});
     const reply = await Promise.race([asking, stopped(signal)]);

@@ -94,6 +94,19 @@ describe("its answer", () => {
     expect(SECOND_LOOK_BRIEF).toContain("When unsure, HOLD");
   });
 
+  test("a model that thought its room away is asked again with more, and its word is what counts: no person is asked for nothing", async () => {
+    const rooms: (number | undefined)[] = [];
+    const usages: number[] = [];
+    const chat = async ({ maxTokens }: { maxTokens?: number }) => {
+      const cut = rooms.push(maxTokens) === 1;
+      return { text: cut ? "" : "OK", ...(cut ? { cutAtLimit: true } : {}), toolCalls: [], stopReason: "stop", usage: { inputTokens: 50, outputTokens: cut ? 200 : 300 }, model: "big-1" };
+    };
+    const look = createSecondLook({ provider: { chat } as never, model: "big-1", onUsage: (usage) => void usages.push(usage.outputTokens) });
+    expect(await look(input)).toBeNull();
+    expect(rooms).toEqual([200, 4_096]);
+    expect(usages).toEqual([500]);
+  });
+
   test("a model that cannot be reached asks a person", async () => {
     const look = createSecondLook({ provider: { chat: async () => Promise.reject(new Error("503")) } as never, model: "big-1" });
     expect(await look(input)).toContain("the second look could not run (Error: 503), so a person decides");

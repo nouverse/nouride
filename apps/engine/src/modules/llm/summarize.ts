@@ -51,6 +51,7 @@ import { estimateMessagesTokens, estimateTokens } from "@nouride/llm";
 import { groupTurns, pruneToolOutputs, type KeepCleared } from "@/modules/llm/context.ts";
 import { keepExactValues } from "@/modules/llm/exact-values.ts";
 import { COMPACTION_FAILED } from "@/modules/llm/helper-trouble.ts";
+import { withMoreRoom } from "@/modules/llm/more-room.ts";
 
 const log = createLogger("llm.summarize");
 
@@ -355,13 +356,14 @@ export async function summarizeSpan(
   }
 
   const parts: Part[] = [];
+  const provider = withMoreRoom(options.provider);
   let reference = previous;
   for (const [index, chunk] of chunks.entries()) {
     // Sized to what it covers: ~8% of it, 400–10k tokens. The old fixed 800 squeezed a hundred thousand
     // tokens of work into four hundred words; a fixed floor of 1.5k went the other way on the box, and
     // turned two small questions and a pasted log into a thousand words of restatement.
     const target = Math.max(400, Math.min(10_000, Math.round(chunk.tokens * 0.08)));
-    const response = await options.provider.chat({
+    const response = await provider.chat({
       model: options.model,
       ...(options.signal ? { signal: options.signal } : {}),
       // Headroom over the target for a model that reasons before it writes — on some routes the

@@ -24,6 +24,7 @@ import { forSideCalls, type ProviderRegistry } from "@/modules/llm/providers.ts"
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import { orOwnModel } from "@/modules/llm/helper-model.ts";
+import { withMoreRoom } from "@/modules/llm/more-room.ts";
 import { PASS_CALL_FAILED } from "@/modules/llm/helper-trouble.ts";
 import type { HelperAnswer } from "@/modules/external-agents/helper-prompt.ts";
 import { atLocal, localTime, startOfLocalDay } from "@/commons/clock.ts";
@@ -37,7 +38,7 @@ const log = createLogger("memory.pass");
 
 /** How often the clock is looked at. The pass itself runs once a day. */
 const TICK_MS = 60_000;
-/** Enough for a summary, a few tags and a handful of facts; a longer answer is a model rambling. */
+/** Enough for a summary, a few tags and a handful of facts; one cut at it is asked for again with more (`more-room.ts`). */
 const MAX_OUTPUT_TOKENS = 1_500;
 /**
  * The most a scheduled night waits for room on the box, in all — a design constant, not a measurement. Two hours gives
@@ -221,7 +222,7 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
       const client = (profile: string) => metered(deps.providers.get(profile), meter(deps.usage, { agentId: agent.config.id, provider: profile, purpose: "memory" }));
       // A pass model that cannot answer is asked of the agent's own instead (`helper-model.ts`): while one was gone, every
       // conversation the pass tried to file failed, and waited for a night that would fail the same way.
-      const provider = orOwnModel({ ...route, provider: client(route.profile) }, { ...own, provider: () => client(own.profile) }, "memory pass");
+      const provider = withMoreRoom(orOwnModel({ ...route, provider: client(route.profile) }, { ...own, provider: () => client(own.profile) }, "memory pass"));
       const response = await provider.chat({
         model: route.model,
         system: prompt.system,

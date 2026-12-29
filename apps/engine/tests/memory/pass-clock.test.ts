@@ -169,6 +169,30 @@ describe("the pass on its clock", () => {
     }
   });
 
+  /**
+   * Live: 15 of 327 answers stopped at the pass's 1,500 tokens, on a model that thinks in the same room. Asked again the
+   * next night at the same limit, a conversation was cut the same, and after its third night given up on.
+   */
+  test("a conversation whose answer was cut at its limit is asked about again at once, with more room, and filed that night", async () => {
+    h.dm(GADING_DM, "nouva", "halo", "halo", at(9));
+    const rooms: (number | undefined)[] = [];
+    const chat = async ({ model, maxTokens }: { model: string; maxTokens?: number }) => {
+      const usage = { inputTokens: 100, outputTokens: 10 };
+      if (rooms.push(maxTokens) === 1) return { text: '{"summary": "Fil', cutAtLimit: true, stopReason: "max_tokens", model, usage };
+      return { text: JSON.stringify({ summary: "Filed." }), model, usage };
+    };
+    const memoryPass = pass({ providers: { get: () => ({ chat }) as never } as never });
+    try {
+      const result = await memoryPass.run();
+      // Both calls recorded, and both counted against the night's own budget.
+      expect(result).toMatchObject({ report: { filed: 1, failed: [], spent: { tokens: 220 } } });
+      expect(rooms).toEqual([1_500, 6_000]);
+      expect(used).toHaveLength(2);
+    } finally {
+      clearInterval(memoryPass.timer);
+    }
+  });
+
   test("a question asked of the pass's model past today's cap is not asked — a forget, a tag suggestion", async () => {
     const memoryPass = pass();
     try {
