@@ -261,6 +261,13 @@ describe("a line of many git commands", () => {
     expect(await said("git add app; echo app >> .gitignore; git add app; echo .env >> .gitignore")).toBe("app/sub/.env");
     expect(await said("echo app >> .gitignore; git add app; echo app >> .gitignore; git add app")).toBeNull();
   });
+
+  test("behind a word of the shell's too: ignored before the add it is the fix, after it the leak", async () => {
+    const said = async (line: string) => (await judged(line, ["app/.env", "notes.txt"])).said;
+    const [ignore, all] = ["echo .env >> .gitignore", "if git -c core.pager=git add -A; then ls; fi"];
+    for (const line of [`${all}; ${ignore}`, `! git add .; ${ignore}`, `${all}; ${ignore}; git add notes.txt; ${all}`]) expect({ line, said: await said(line) }).toEqual({ line, said: "app/.env" });
+    for (const line of [`${ignore}; ${all}`, `git add notes.txt; ${ignore}; ${all}`, `if git log; then ls; fi; ${ignore}; ${all}`, `if git add notes.txt; then ls; fi; ${ignore}; git add -A`]) expect({ line, said: await said(line) }).toEqual({ line, said: null });
+  });
 });
 
 describe("a command that sends a credential file off this machine", () => {

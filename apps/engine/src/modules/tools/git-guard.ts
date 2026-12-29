@@ -52,10 +52,27 @@ interface GitCall {
 
 /** Those of a command: in its parts, where the file a stream goes to is still said, and as a shell reads it, behind a word of its own (`if git push`) or in a line in that line. */
 function gitCalls(argv: readonly string[], cwd: string, ignored: string[]): GitCall[] {
-  const said = callsIn((commandSegments(argv) ?? looseSegments(argv)).map((segment) => innermost(segment).run), cwd, ignored);
+  const parts = (commandSegments(argv) ?? looseSegments(argv)).map((segment) => innermost(segment).run);
+  const said = callsIn(parts, cwd, ignored);
   const asked = (call: GitCall) => [call.dir, call.command, ...call.args].join("\u0000");
   const known = new Set(said.map(asked));
-  return [...said, ...callsIn(commandsRun(argv), cwd, ignored).filter((call) => !known.has(asked(call)))];
+  // The parts alone say what goes to a `.gitignore`: of that, only what stands before the first add they do not show is no leak.
+  const hidden = parts.findIndex((words) => !isGit(words) && namesAnAdd(words.join(" ")));
+  const before = hidden < 0 ? ignored.length : parts.slice(0, hidden).flatMap(ignoring).length;
+  return [...said, ...callsIn(commandsRun(argv), cwd, []).filter((call) => !known.has(asked(call))).map((call) => ({ ...call, ignored: before }))];
+}
+
+const isGit = (words: readonly string[]) => words[0]?.replace(/^.*\//, "") === "git";
+
+function namesAnAdd(text: string): boolean {
+  const git = text.indexOf("git");
+  return git >= 0 && text.includes("add", git);
+}
+
+/** The lines a part of a command adds to a `.gitignore`. */
+function ignoring(words: readonly string[]): string[] {
+  if (!words.some((word) => /(^|\/)\.gitignore$/.test(word))) return [];
+  return words.slice(1).flatMap((word) => word.split(/\\n|\n/)).filter((word) => word && !/^(>>?|-\w+|tee)$/.test(word) && !/\.gitignore$/.test(word));
 }
 
 /** Where a word leads from a folder, or that folder where no path could. */
@@ -71,10 +88,8 @@ function callsIn(segments: readonly (readonly string[])[], cwd: string, ignored:
   let here = cwd;
   for (const segment of segments) {
     if ((segment[0] === "cd" || segment[0] === "pushd") && segment[1] && segment[1] !== "-") here = folderFrom(here, segment[1]);
-    if (segment.some((word) => /(^|\/)\.gitignore$/.test(word))) {
-      ignored.push(...segment.slice(1).flatMap((word) => word.split(/\\n|\n/)).filter((word) => word && !/^(>>?|-\w+|tee)$/.test(word) && !/\.gitignore$/.test(word)));
-    }
-    if (segment[0]?.replace(/^.*\//, "") !== "git") continue;
+    for (const line of ignoring(segment)) ignored.push(line);
+    if (!isGit(segment)) continue;
     let dir = here;
     let at = 1;
     while (at < segment.length && segment[at]!.startsWith("-")) {
