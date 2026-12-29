@@ -204,6 +204,11 @@ export abstract class BaseGateway implements Gateway {
   private eventHandlers: ((event: GatewayEvent) => void)[] = [];
   private pressHandler?: (press: ButtonPress) => Promise<PressAnswer>;
   private outboundBuffer: OutboundMessage[] = [];
+  /** A flush is running. One at a time: a second one sent newer replies ahead of the older ones still on their way. */
+  private flushing = false;
+  /** Which connect this is, and how often what was held has been let go of: what a send on its way is checked against. */
+  private attempt = 0;
+  private heldDrops = 0;
   private reconnectAttempts = 0;
   private healthFailures = 0;
   /** Connects in a row the platform refused the credentials for (`AUTH_FAILURES_TO_DIE`). */
@@ -358,6 +363,7 @@ export abstract class BaseGateway implements Gateway {
   protected dropHeld(): number {
     const count = this.outboundBuffer.length;
     this.outboundBuffer = [];
+    this.heldDrops += 1;
     return count;
   }
 
@@ -558,6 +564,7 @@ export abstract class BaseGateway implements Gateway {
   private async attemptConnect(): Promise<void> {
     // A connect whose timer outlived a stop: a stopped gateway stays stopped.
     if (this.stopping) return;
+    this.attempt += 1;
     this.setStatus("connecting");
     // A connect nothing has answered says so by itself: "connecting" for an hour is not the whole of what is known.
     this.wait.begin(this.resilience.slowConnectMs ?? SLOW_CONNECT_MS, () => this._status === "connecting");
@@ -703,14 +710,17 @@ export abstract class BaseGateway implements Gateway {
   }
 
   private buffer(msg: OutboundMessage): void {
-    if (this.outboundBuffer.length >= OUTBOUND_BUFFER_LIMIT) {
-      // Dropping the oldest, not the newest: in a chat, a reply that arrives late
-      // is worth less than the one that arrives now, and an unbounded buffer would
-      // flush an hour of stale replies on reconnect.
-      const dropped = this.outboundBuffer.shift();
-      this.log.warn("outbound buffer full, dropped oldest", { chat_id: dropped?.chatId });
-    }
     this.outboundBuffer.push(msg);
+    this.trimBuffer();
+  }
+
+  private trimBuffer(): void {
+    if (this.outboundBuffer.length <= OUTBOUND_BUFFER_LIMIT) return;
+    // Dropping the oldest, not the newest: in a chat, a reply that arrives late
+    // is worth less than the one that arrives now, and an unbounded buffer would
+    // flush an hour of stale replies on reconnect.
+    const dropped = this.outboundBuffer.shift();
+    this.log.warn("outbound buffer full, dropped oldest", { chat_id: dropped?.chatId });
   }
 
   /**
@@ -750,34 +760,48 @@ export abstract class BaseGateway implements Gateway {
     return true;
   }
 
-  /** What the buffer holds, sent — when connected, a probe says the connection is fine, or the adapter says it can send again. */
-  protected async flushBuffer(): Promise<void> {
-    if (this.outboundBuffer.length === 0) return;
+  /** Whether what is held can be handed to the platform now. */
+  private canSendHeld(): boolean {
     /**
      * Not while the platform cannot take a message: the buffer waits, and the adapter flushes it when it can. Live, a
      * WhatsApp number dropped off with the internet and the bridge stayed reachable, so every probe said "fine", every
      * flush spent twenty seconds per message waiting for a link and then dropped it — the replies people were owed,
      * thrown away for a fault that was not theirs (2026-10-21).
      */
-    if (!this.deliverable()) return;
-    const pending = this.outboundBuffer;
-    this.outboundBuffer = [];
-    this.log.info("flushing buffered outbound", { count: pending.length });
+    return !this.stopping && this._status === "connected" && this.deliverable();
+  }
 
-    for (const [index, msg] of pending.entries()) {
+  /** What the buffer holds, sent — when connected, a probe says the connection is fine, or the adapter says it can send again. */
+  protected async flushBuffer(): Promise<void> {
+    if (this.flushing || this.outboundBuffer.length === 0) return;
+    this.flushing = true;
+    try {
+      await this.drainHeld();
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  /** From the head, one at a time: what is not sent yet stays in the buffer, for a stop to count and the next flush to find. */
+  private async drainHeld(): Promise<void> {
+    if (!this.canSendHeld()) return;
+    this.log.info("flushing buffered outbound", { count: this.outboundBuffer.length });
+    while (this.outboundBuffer.length > 0 && this.canSendHeld()) {
+      const attempt = this.attempt;
+      const drops = this.heldDrops;
+      const msg = this.outboundBuffer.shift()!;
       try {
         await this.deliver(msg);
         msg.onDelivered?.();
       } catch (err) {
         const refused = this.refusalOf(err);
-        // The platform went away mid-flush: this and the rest wait for it, in their order, ahead of anything newer.
-        if (refused === null && !this.deliverable()) {
-          const rest = [err instanceof PartialDeliveryError ? err.remaining : msg, ...pending.slice(index + 1)];
-          this.log.warn("buffered send failed: the platform cannot take messages now, so they are kept", { count: rest.length, error: String(err) });
-          const newer = this.outboundBuffer;
-          this.outboundBuffer = [];
-          for (const kept of [...rest, ...newer]) this.buffer(kept);
-          return;
+        // The connection it was handed to is gone: kept, at the head, ahead of anything newer. Unless it was let go of.
+        if (refused === null && (attempt !== this.attempt || !this.canSendHeld())) {
+          if (drops !== this.heldDrops) continue;
+          this.outboundBuffer.unshift(err instanceof PartialDeliveryError ? err.remaining : msg);
+          this.trimBuffer();
+          this.log.warn("buffered send failed: its connection is gone, so it is kept", { count: this.outboundBuffer.length, error: String(err) });
+          continue;
         }
         // Refused, or failing on a platform that takes others: dropped, so one bad message cannot hold the rest forever.
         this.log.error("buffered send failed, dropping", { chat_id: msg.chatId, error: refused ?? String(err) });

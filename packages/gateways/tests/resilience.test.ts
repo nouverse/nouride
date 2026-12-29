@@ -69,6 +69,16 @@ class FakeGateway extends BaseGateway {
   /** Called on a `deliver` before it does anything else — a test's hook into the middle of a flush. */
   beforeDeliver: ((msg: OutboundMessage) => void) | null = null;
   deliverCalls = 0;
+  /** Awaited by a `deliver` before it lands: a request that is on its way while a test does something to the connection. */
+  onItsWay: ((msg: OutboundMessage) => Promise<void>) | null = null;
+
+  /** What a number linked again does with what was held for it. */
+  letGo(): number {
+    return this.dropHeld();
+  }
+
+  /** Awaited by `disconnect()`: what happens while the connection is being closed. */
+  whileClosing: (() => Promise<void>) | null = null;
 
   /** Report a dropped connection, the way an adapter's error handler does. */
   drop(reason = "socket closed"): void {
@@ -100,6 +110,7 @@ class FakeGateway extends BaseGateway {
 
   protected async disconnect(): Promise<void> {
     this.disconnectCalls += 1;
+    await this.whileClosing?.();
     if (this.disconnectThrows) throw new Error("close refused");
     if (this.disconnectHangs) await new Promise(() => {});
   }
@@ -107,6 +118,7 @@ class FakeGateway extends BaseGateway {
   protected async deliver(msg: OutboundMessage): Promise<string[]> {
     this.deliverCalls += 1;
     this.beforeDeliver?.(msg);
+    await this.onItsWay?.(msg);
     if (this.refuses) throw new Error("Forbidden: bot was blocked by the user");
     if (this.refusedPartway) {
       this.refusedPartway = false;
@@ -643,6 +655,94 @@ describe("the outbound buffer", () => {
     gateway.canDeliver = true;
     await gateway.sendHeld();
     expect(gateway.delivered.map((m) => m.text)).toEqual(["one", "two", "three"]);
+    await gateway.stop();
+  });
+
+  /** Three replies held, and a flush stopped with the first on its way: `land` or `lose` says how its request ends. */
+  async function midFlush(gateway: FakeGateway) {
+    for (const text of ["one", "two", "three"]) await gateway.send(outbound(text));
+    const request = Promise.withResolvers<void>();
+    gateway.onItsWay = (msg) => {
+      if (msg.text !== "one") return Promise.resolve();
+      gateway.onItsWay = null;
+      return request.promise;
+    };
+    void gateway.start();
+    await eventually(() => gateway.deliverCalls === 1, 4_000, "the flush to hand over the first reply");
+    return { land: () => request.resolve(), lose: () => request.reject(new Error("socket hang up")) };
+  }
+
+  const texts = (gateway: FakeGateway) => gateway.delivered.map((m) => m.text);
+
+  test("a connection that drops mid-flush keeps what was not sent, the one that failed first", async () => {
+    const gateway = new FakeGateway({ resilience: { healthCheckIntervalMs: 3_600_000, reconnectBackoffMs: 30, reconnectBackoffMaxMs: 30 } });
+    const request = await midFlush(gateway);
+
+    gateway.drop();
+    request.lose();
+
+    await eventually(() => gateway.delivered.length === 3, 4_000, "all three on the next connection");
+    expect(texts(gateway)).toEqual(["one", "two", "three"]);
+    await gateway.stop();
+  });
+
+  test("a reply still on its way over a reconnect is not sent again, and nothing newer goes ahead of the rest", async () => {
+    const gateway = new FakeGateway();
+    const request = await midFlush(gateway);
+
+    gateway.drop();
+    await eventually(() => gateway.connectCalls === 2 && gateway.status === "connected", 4_000, "the reconnect");
+    // The new connection's own flush must not overtake the one still waiting on its request.
+    await gateway.sendHeld();
+    expect(texts(gateway)).toEqual([]);
+    request.land();
+
+    await eventually(() => gateway.delivered.length === 3, 4_000, "the rest to follow");
+    expect(texts(gateway)).toEqual(["one", "two", "three"]);
+    await gateway.stop();
+  });
+
+  test("a reply that fails after the connection was replaced goes on the new one, once", async () => {
+    const gateway = new FakeGateway();
+    const request = await midFlush(gateway);
+
+    gateway.drop();
+    await eventually(() => gateway.connectCalls === 2 && gateway.status === "connected", 4_000, "the reconnect");
+    request.lose();
+
+    await eventually(() => gateway.delivered.length === 3, 4_000, "all three on the new connection");
+    expect(texts(gateway)).toEqual(["one", "two", "three"]);
+    await gateway.stop();
+  });
+
+  test("a stop mid-flush counts what is still held, and drops none of it as failed", async () => {
+    const gateway = new FakeGateway();
+    const said: LogEntry[] = [];
+    addLogSink((entry) => entry.component === "gateway.telegram:test" && said.push(entry));
+    const request = await midFlush(gateway);
+
+    // The request fails while the client is being closed, before the status says anything.
+    gateway.whileClosing = () => {
+      request.lose();
+      return eventually(() => said.some((entry) => entry.message.startsWith("buffered send failed")), 4_000, "the request to end");
+    };
+    await gateway.stop();
+
+    expect(said.filter((entry) => entry.message.startsWith("buffered send failed, dropping"))).toEqual([]);
+    expect(gateway.letGo()).toBe(3);
+  });
+
+  test("what was let go of while a reply was on its way does not come back with it", async () => {
+    const gateway = new FakeGateway({ resilience: { healthCheckIntervalMs: 3_600_000 } });
+    const request = await midFlush(gateway);
+
+    expect(gateway.letGo()).toBe(2);
+    gateway.drop();
+    request.lose();
+    await eventually(() => gateway.connectCalls === 2 && gateway.status === "connected", 4_000, "the reconnect");
+    await gateway.send(outbound("after"));
+
+    expect(texts(gateway)).toEqual(["after"]);
     await gateway.stop();
   });
 
