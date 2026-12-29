@@ -797,6 +797,7 @@ export class Missions implements TurnShaper {
     this.timers.forget(mission.id);
     this.toldQueued.delete(mission.id);
     this.startBriefs.forget(mission.id);
+    this.checking.stop(mission.id);
     this.checking.forget(mission.id);
     this.asking.forget(mission.id);
     // A draft dropped — never started — takes its folder with it: its brief, and nothing else was ever written there.

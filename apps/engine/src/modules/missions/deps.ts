@@ -150,7 +150,7 @@ export interface MissionsDeps {
   /** Make a mission's folder, as its agent — and, where it moved into a worktree of its own, where it now works. */
   prepare: (mission: Mission) => Promise<string | void>;
   /** Run a mission's checks in its folder, as its agent. */
-  check: (mission: Mission) => Promise<CheckResult>;
+  check: (mission: Mission, signal: AbortSignal) => Promise<CheckResult>;
   /** Why a check would not run unattended, as the gate answers for its agent — or null. Asked at the start (`start.ts`). */
   checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null;
   /** Why a check is a sentence, not a command, its first word looked for on its agent's PATH — or null (`checks.ts` `proseCheck`). */
@@ -277,6 +277,6 @@ export interface MissionsDeps {
   /** What a person allowed a job's runs to send without asking again (`Job.allowed`'s keys) — a job's mission reads it each turn. */
   jobAllowed?: (jobId: string) => readonly string[];
   /** The reviewer: a fresh context on the agent's high tier, holding only the tools that read (`checking.ts`); `earlier`, the notes of a pass that ran out of time. */
-  review: (mission: Mission, earlier?: string) => Promise<Review>;
+  review: (mission: Mission, signal: AbortSignal, earlier?: string) => Promise<Review>;
   now?: () => number;
 }

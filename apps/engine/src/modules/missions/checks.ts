@@ -87,6 +87,8 @@ export async function runChecks(
   cwd: string,
 ): Promise<CheckResult> {
   for (const command of commands) {
+    // Stopped while the one before ran: no further command starts, and nobody reads the result.
+    if (ctx.signal.aborted) return { passed: false, failed: { command, output: "Stopped before it ran." } };
     const args = checkArgs(command, cwd);
     const why = checkRefusal(command, exec, ctx, cwd);
     if (why) return { passed: false, failed: { command, output: `Not run as a check: ${why}. A check must run without asking: make it one that only reads.`, refused: true } };

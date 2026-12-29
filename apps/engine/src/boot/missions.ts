@@ -319,11 +319,11 @@ export function buildMissions(params: {
     personSaid: (mission) => params.lastSaid?.(mission.gatewayId, mission.chatId, mission.startedBy) ?? null,
     turnStartedAt: (turnId) => params.turnStartedAt?.(turnId) ?? null,
     helperTokens: (mission, since) => late?.helpers(sessionIdFor({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }), since) ?? 0,
-    review: async (mission, earlier) => {
+    review: async (mission, signal, earlier) => {
       const ctx = commandContext(mission);
       if (!late || !ctx) throw new Error("this daemon cannot run a reviewer for that agent");
       const since = Date.now();
-      const handoff = await late.helper({ brief: reviewBrief(mission, earlier), ctx: { ...ctx, deadlineAt: since + REVIEW_MS }, tier: "high", readOnly: true });
+      const handoff = await late.helper({ brief: reviewBrief(mission, earlier), ctx: { ...ctx, signal, deadlineAt: since + REVIEW_MS }, tier: "high", readOnly: true });
       if (handoff.status === "failed") throw new Error(handoff.reason ?? "the reviewer failed");
       return reviewOf(handoff, late.spent(ctx.sessionId, since));
     },
@@ -353,11 +353,11 @@ export function buildMissions(params: {
       const ctx = exec ? commandContext({ id: "", agentId: request.agentId, startedBy: "", workdir }) : null;
       return exec && ctx ? checkRefusal(command, exec, ctx, workdir) : null;
     },
-    check: async (mission) => {
+    check: async (mission, signal) => {
       const exec = late?.exec();
       const ctx = commandContext(mission);
       if (!exec || !ctx) return { passed: false, failed: { command: mission.checks[0] ?? "", output: "This daemon cannot run commands for that agent." } };
-      return await runChecks(mission.checks, exec, ctx, mission.workdir);
+      return await runChecks(mission.checks, exec, { ...ctx, signal }, mission.workdir);
     },
   });
 

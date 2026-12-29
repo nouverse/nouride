@@ -143,8 +143,8 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
   /** The agents whose own list leaves `mission` out, by id: a test adds one to turn the tool off for it. */
   const missionOff = new Set<string>();
   const agents = new Set(options.agents ?? ["nova", "nox"]);
-  let checks: (mission: Mission) => Promise<CheckResult> = async () => ({ passed: true, failed: null });
-  let review: ((mission: Mission, earlier?: string) => Promise<Review>) | undefined;
+  let checks: (mission: Mission, signal: AbortSignal) => Promise<CheckResult> = async () => ({ passed: true, failed: null });
+  let review: ((mission: Mission, earlier?: string, signal?: AbortSignal) => Promise<Review>) | undefined;
   let now = 1_000_000;
   const settings = { ...SETTINGS, ...options.settings };
 
@@ -189,8 +189,8 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     ...(options.workbenchSince ? { workbenchSince: options.workbenchSince } : {}),
     ...left.ports,
     prepare: options.prepare ?? (async () => {}),
-    check: (mission) => checks(mission),
-    review: (mission, earlier) => (review ? review(mission, earlier) : Promise.resolve({ pass: true, findings: "", tokens: 0 })),
+    check: (mission, signal) => checks(mission, signal),
+    review: (mission, signal, earlier) => (review ? review(mission, earlier, signal) : Promise.resolve({ pass: true, findings: "", tokens: 0 })),
     remember: async (mission) => void remembered.push(mission.id),
     learn: (mission) => void learned.push(mission.id),
     helped: (mission) => void helped.push(`${mission.id} ${mission.status} by ${mission.byAgent ?? "a person"}`),
@@ -258,8 +258,8 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     asleep,
     missionOff,
     settings,
-    setChecks: (fn: (mission: Mission) => Promise<CheckResult>) => void (checks = fn),
-    setReview: (fn: (mission: Mission, earlier?: string) => Promise<Review>) => void (review = fn),
+    setChecks: (fn: (mission: Mission, signal: AbortSignal) => Promise<CheckResult>) => void (checks = fn),
+    setReview: (fn: (mission: Mission, earlier?: string, signal?: AbortSignal) => Promise<Review>) => void (review = fn),
     /** From here on the reviewer cannot run: a mission that says it is done comes to its person, to accept or send back. */
     reviewerDown: () => void (review = noReviewer),
     tick: (ms: number) => void (now += ms),
