@@ -41,6 +41,12 @@ describe("delete — for good, outside the workspace", () => {
     expect(cls(argv)).toBe("delete");
   });
 
+  test("behind a program that runs another, or that is all of them by the word behind it", () => {
+    for (const line of ["nohup rm -rf /var/lib/app", "timeout 5 rm -rf /var/lib/app", "busybox rm -rf /var/lib/app", "toybox rm -rf /var/lib/app", "busybox sh -c 'rm -rf /var/lib/app'", "/bin/busybox dd if=/dev/zero of=/dev/sdb"]) expect([line, cls(["sh", "-c", line])]).toEqual([line, "delete"]);
+    expect(cls(["busybox", "poweroff"])).toBe("stop");
+    for (const argv of [["busybox"], ["busybox", "--list"], ["busybox", "ls", "/var"], ["busybox", "rm", "-rf", "build"]]) expect([argv, classifyHardline(argv)]).toEqual([argv, null]);
+  });
+
   test.each([["dd"], ["shred"], ["mkfs"], ["mkfs.ext4"], ["fdisk"]])("%s is on the list", (program) => {
     expect(cls([program, "/dev/sdb"])).toBe("delete");
   });

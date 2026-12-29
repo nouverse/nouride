@@ -560,6 +560,9 @@ const PREFIX_WRAPPERS: Record<string, { flagsWithValue: Set<string>; operands: n
   },
   nohup: { flagsWithValue: new Set(), operands: 0 },
   setsid: { flagsWithValue: new Set(), operands: 0 },
+  // One program that is all of them, by the word behind it: `busybox rm -rf /`.
+  busybox: { flagsWithValue: new Set(), operands: 0 },
+  toybox: { flagsWithValue: new Set(), operands: 0 },
   nice: { flagsWithValue: new Set(["-n", "--adjustment"]), operands: 0 },
   ionice: { flagsWithValue: new Set(["-c", "--class", "-n", "--classdata", "-p", "--pid"]), operands: 0 },
   stdbuf: {

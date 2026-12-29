@@ -2780,7 +2780,7 @@ every level.
 
 **Through a shell, over ssh, and through a wrapper.** A command inside `sh -c`, a file a shell is given with the words
 after it (`sh /app/nouride …`), a command after `ssh <host>`, after a container wrapper (`pct exec`, `lxc`/`incus exec`, `docker`/`podman exec`, `kubectl exec`,
-`nsenter`), after a privilege wrapper (`sudo`, `runuser`, `chroot`, `pkexec`) or behind a prefix wrapper (`timeout`, `env`, `nohup`, `setsid`, `nice`, `ionice`,
+`nsenter`), after a privilege wrapper (`sudo`, `runuser`, `chroot`, `pkexec`) or behind a prefix wrapper (`busybox`, `timeout`, `env`, `nohup`, `setsid`, `nice`, `ionice`,
 `stdbuf`, `xargs`, `systemd-run`) is classified by what it would *run*, not by the program on the
 command line. Without that the whole classifier was
 one indirection away from irrelevant: `rm -rf /x` was refused while `sh -lc "rm -rf /x"` and
