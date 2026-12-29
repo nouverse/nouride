@@ -6,6 +6,8 @@
  * coupling the adapter boundary exists to prevent.
  */
 
+import { FENCE } from "./markdown.ts";
+
 /**
  * Whether a message's text is sent at all: when there is something to say, or nothing else to send.
  *
@@ -149,21 +151,22 @@ export function chunkRendered(
   return chunk(text, limit, (part) => render(part).length);
 }
 
-const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\n`]*)$/;
+/** The longest fence line written again at the top of a part: a longer one would be most of every part. */
+const LONGEST_AGAIN = 500;
 
 /**
  * The fence line left open at the end of this text, or null.
  *
  * Returns the *opening* line, language tag and all, so the next part resumes with the same
- * highlighting rather than dropping to plain text halfway through a listing.
+ * highlighting rather than dropping to plain text halfway through a listing. A line too long for that gives its marks.
  */
 function openFence(text: string): string | null {
   let open: string | null = null;
   for (const line of text.split("\n")) {
-    const match = FENCE_LINE.exec(line);
+    const match = FENCE.exec(line);
     if (!match) continue;
     if (open === null) {
-      open = line.trim();
+      open = line.trim().length > LONGEST_AGAIN ? (match[1] as string) : line.trim();
     } else if (line.trimStart().startsWith(fenceMarker(open))) {
       open = null;
     }
@@ -173,5 +176,5 @@ function openFence(text: string): string | null {
 
 /** The backticks or tildes from an opening fence, without its language tag. */
 function fenceMarker(openLine: string): string {
-  return FENCE_LINE.exec(openLine)?.[1] ?? "```";
+  return FENCE.exec(openLine)?.[1] ?? "```";
 }

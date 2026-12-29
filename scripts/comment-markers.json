@@ -1203,7 +1203,6 @@
   "packages/gateways/src/channels/telegram/gateway.ts": { "version": 3 },
   "packages/gateways/src/channels/telegram/html.ts": { "version": 2 },
   "packages/gateways/src/channels/whatsapp/gateway.ts": { "version": 3, "date": 1 },
-  "packages/gateways/src/commons/markdown.ts": { "version": 1 },
   "packages/gateways/src/commons/resilience.ts": { "date": 1 },
   "packages/gateways/src/commons/text.ts": { "version": 1 },
   "packages/gateways/tests/attachments.test.ts": { "date": 1 },

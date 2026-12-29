@@ -533,6 +533,8 @@ interface GatewayResilienceConfig {
 
 **Outbound pacing** (0.7.4, `commons/pace.ts`): every part of an answer — each chunk of text, each file — waits its turn in a token bucket per chat, and per bot where the platform has a limit of its own, so a long answer does not run into the platform's limit part-way. Telegram: one message a second in a chat, twenty a minute in a group, thirty a second in all; a 429 is waited out for the `retry_after` it names and the same message sent again, twice at most, rather than resent as plain text into the same limit. Discord: five messages in five seconds in a channel, its client already waiting out a 429 itself. WhatsApp's bridge paces its own chunks. Edits are not paced: the progress line is edited in place, and sharing a bucket with the answer would starve it.
 
+**Formatting** (`commons/markdown.ts`): a message's Markdown is read once, from left to right, so the work grows with its length alone, whatever marks it is full of. Quotes nest eight deep, and what they say past that is kept. A row of more than three stars, underscores or tildes is a line somebody drew, and an underscore inside a word is a letter of it (`mcp__nouride__notes`): both arrive as written. A table is written out as records, one for each row, each value under its column's label; labels that would be nearly all of what is sent are said once, above the rows.
+
 **Not configurable** (since 0.8.0): each adapter keeps its own pacing — ten attempts from one second, doubling to a
 minute; WhatsApp five, from two seconds to two minutes, its login being the flakiest — and a health check every thirty
 seconds. A gateway's `[resilience]` table set these until 0.8.0; nobody tuned it, and one still in a file is named in a

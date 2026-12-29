@@ -23,7 +23,8 @@ export { UndeliverableError, type GatewayIdentity } from "./commons/resilience.t
 export type { DiscordCacheLimits, DiscordGatewayOptions } from "./channels/discord/gateway.ts";
 export type { TelegramGatewayOptions } from "./channels/telegram/gateway.ts";
 export type { Node as MarkdownNode, TableNode, TableRow } from "./commons/markdown.ts";
-export { escapeMarkdown, parseMarkdown, safeHref } from "./commons/markdown.ts";
+export { escapeMarkdown } from "./commons/markdown-inline.ts";
+export { parseMarkdown, safeHref } from "./commons/markdown.ts";
 export {
   WhatsAppGateway,
   type BridgeChannel,

@@ -71,7 +71,8 @@ function renderNode(node: Node): string {
  * one platform this file exists to serve.
  */
 function wrap(mark: string, inner: string): string {
-  // Every part of the pattern may be empty, so it matches any string; `?? []` is for the type alone.
-  const [, lead = "", body = "", tail = ""] = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner) ?? [];
-  return body ? `${lead}${mark}${body}${mark}${tail}` : inner;
+  const body = inner.trim();
+  if (!body) return inner;
+  const lead = inner.length - inner.trimStart().length;
+  return `${inner.slice(0, lead)}${mark}${body}${mark}${inner.slice(lead + body.length)}`;
 }
