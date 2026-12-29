@@ -264,6 +264,14 @@ describe("a commit or a push that would carry a credential file", () => {
       // What reads the list of what is ignored adds nothing to it, and a rule is for what is below its file, or for the one path.
       ...["ls -a .env .gitignore; git add -A", "cat .gitignore .env creds.json; git add -A", "grep -n conf .gitignore; git add app", "echo '/.env.production' >> .gitignore; git add app", "echo '.env.production' >> docs/.gitignore; git add app", "echo '.env*' >> .gitignore; echo '!.env.production' >> .gitignore; git add app"],
       ...["echo '.env.production' >> app/.gitignore; git add app", "echo '/conf' >> app/.gitignore; git add app", "cd app && echo conf >> .gitignore && git add .", "echo conf | tee -a .gitignore; git add app", "printf '.env*\\n!.env.example\\n' >> .gitignore; git add app"],
+      // Nor is a line there for certain that may not be written, or that something after it may take back.
+      ...["false && echo '.env*' >> .gitignore; git add app", "true || echo '.env*' >> .gitignore; git add app", "if false; then echo '.env*' >> .gitignore; fi; git add app", "x() { echo '.env*' >> .gitignore; }; git add app", "echo '.env*' >> .gitignore && git add app"],
+      ...["git checkout .gitignore", "git restore .gitignore", "git reset -q --hard", "rm .gitignore", "mv .gitignore list", "cp docs/x.md .gitignore", "sed -i '$d' .gitignore", "truncate -s 0 .gitignore", "echo x > .gitignore", "> .gitignore", "echo x | tee .gitignore", "echo '!.env.production' | tee -a .gitignore", "printf '!%s\\n' .env.production >> .gitignore"].map((back) => `echo '.env*' >> .gitignore; ${back}; git add app`),
+      ...["for i in 1 2; do git add app; git checkout -q .gitignore; echo '.env*' >> .gitignore; done", "echo '.env*' >> .gitignore; for i in 1 2; do git add app; git checkout -q .gitignore; done", "nowhere && cd docs && echo '.env*' >> .gitignore; git add app"],
+      ...["git status -s && echo '.env*' >> .gitignore && git add app", "echo '.env*' >> .gitignore; git status -s; git rm -rq --cached docs; git add app", "echo '.env*' > .gitignore; git add app", "echo '.env*' >> .gitignore &&\n  git add app", "echo '.env*' | tee -a .gitignore > /dev/null; git add app", "git add docs; echo '.env*' >> .gitignore; git add app"],
+      // The words are a line of the file as the program prints them.
+      ...["echo .env.production x >> .gitignore; git add app", "echo x '\\n.env.production' >> .gitignore; git add app", "echo -e 'x\\n.env.production' >> .gitignore; git add app", "echo -n x >> .gitignore; echo .env.production >> .gitignore; git add app", "echo -n .env.production >> .gitignore; echo x >> .gitignore; git add app"],
+      ...["printf x .env.production >> .gitignore; git add app", "printf '%s\\n' x .env.production >> .gitignore; git add app", "printf .env.production >> .gitignore; git add app", "printf conf >> .gitignore; printf conf >> docs/.gitignore; printf x >> .gitignore; git add app", "cat <<< conf >> .gitignore; git add app"],
       // A flag cut short or taken back, a list, and what takes a file another way or is told to by another program.
       ...["git add --al", "git add --forc ignored", "git add -n --no-dry-run app", "git add --no-ignore-removal", "git add app/conf/.{e..e}nv.production", "git add ~+/app", "git --icase-pathspecs add APP/CONF", "git update-index --add creds.json"],
       ...["env -S 'git add app'", "find . -name creds.json -exec git add {} +", "find docs -maxdepth 0 -exec git add app \\;", `cd .. && GIT_DIR=${dir}/.git GIT_WORK_TREE=${dir} git add app/conf`],
@@ -277,6 +285,11 @@ describe("a commit or a push that would carry a credential file", () => {
       for (const added of ["app/.gitignore", "docs/.gitignore"]) rmSync(join(dir, added), { force: true });
     }
     expect(wrong).toEqual([]);
+    // Added to a last line that nothing ends, a rule is the rest of that line.
+    writeFileSync(join(dir, "app/.gitignore"), "dist");
+    expect(await gitGuard(["bash", "-lc", "echo conf >> app/.gitignore; git add app"], dir, ctx())).toContain("holds credentials");
+    expect(await gitGuard(["bash", "-lc", "printf '\\nconf\\n' >> app/.gitignore; git add app"], dir, ctx())).toBeNull();
+    rmSync(join(dir, "app/.gitignore"));
     // Renamed to one, and one that only a list elsewhere ignores.
     expect(await gitGuard(["bash", "-lc", "git mv .gitignore .env.local"], dir, ctx())).toContain("`.env.local` holds credentials");
     expect(await gitGuard(["bash", "-lc", "git mv .gitignore ignored.txt"], dir, ctx())).toBeNull();

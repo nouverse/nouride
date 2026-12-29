@@ -13,11 +13,12 @@
  * pasted into source is the egress guard's and the reviewer's to catch, not a path's.
  */
 
-import { dirname, runCommand } from "@nouride/runtime";
+import { readPlainTextFile, runCommand } from "@nouride/runtime";
 import { behind, commandSegments, completesTo, innermost, looseSegments, MOST_PLACES, placedIn, shellScript, type Placed } from "@nouride/policy";
 import type { ToolContext } from "@nouride/shared";
 import { credentialKind, homeOf, pathFrom, withHome } from "@/modules/tools/credential-files.ts";
 import { LONGEST_PATH } from "@/modules/tools/drives.ts";
+import { ignoredIn, type Ignoring } from "@/modules/tools/git-ignoring.ts";
 
 /**
  * Runs git in a directory and says what it printed, or nothing when it could not — not a repository, no git. `anew`: as
@@ -148,23 +149,6 @@ function callsBehind(one: Placed, go: (from: string, to: string) => string): rea
 /** The parts of a command between its operators, each from the program that it runs in the end. */
 const partsOf = (argv: readonly string[]) => (commandSegments(argv) ?? looseSegments(argv)).map((part) => innermost(part).run);
 
-/** A line that a command adds to a `.gitignore`, and the folder of that file: it covers what is below it. */
-interface Ignoring {
-  folder: string;
-  rule: string;
-}
-
-/** What a part of a command adds to a `.gitignore`: only what writes a line there does, and not what reads it (`cat .gitignore .env`). */
-function ignoring(words: readonly string[], here: string, home: string | undefined): Ignoring[] {
-  const written = words.findIndex((word, at) => /(^|\/|>)\.gitignore$/.test(word) && (words[0] === "tee" ? at > 0 : /^>>?/.test(word) || /^>>?$/.test(words[at - 1] ?? "")));
-  if (written < 0 || !/^(?:echo|printf|cat|tee)$/.test(words[0] ?? "")) return [];
-  const folder = folderFrom(here, dirname(words[written]!.replace(/^>+/, "")), home);
-  // What `cat` names is a file, but for a text it is handed: `cat <<< .env >> .gitignore`.
-  const from = words[0] === "cat" ? words.lastIndexOf("<<<") + 1 || words.length : 1;
-  const said = words.slice(from).filter((word) => !/^>/.test(word) && !/(^|\/)\.gitignore$/.test(word));
-  return said.flatMap((word) => word.split(/\\n|\n/)).filter((rule) => rule && !/^-\w+$/.test(rule)).map((rule) => ({ folder, rule }));
-}
-
 /** Whether a part of a command is a `git add`, or may hold one behind a word of the shell's or in a line of its own. */
 function namesAnAdd(words: readonly string[]): boolean {
   if (isGit(words)) return isAdd(callOf({ run: words, dirs: [], or: [] }, undefined) ?? { command: "", args: [] });
@@ -174,29 +158,31 @@ function namesAnAdd(words: readonly string[]): boolean {
   return git >= 0 && (said.includes("add", git) || said.includes("stage", git));
 }
 
-/**
- * What a command has ignored by the time each of its adds runs, since the check runs before anything does: `echo .env >>
- * .gitignore && git add -A` is the fix, not the leak. Only its parts still say which file a stream goes to, and only as
- * a shell reads it does it say what git is given: the adds of the one are the adds of the other, in their order. Where
- * that cannot be told, only what stands before the first of them counts.
- */
-function ignoredBy(argv: readonly string[], adds: readonly GitCall[], cwd: string, home: string | undefined): { lines: Ignoring[]; before: (call: GitCall) => number } {
-  const lines: Ignoring[] = [];
-  const shown: { said: string; ignored: number }[] = [];
-  let [here, last] = [cwd, cwd];
-  let before: readonly string[] = [];
-  for (const words of partsOf(argv)) {
-    const [program = "", to] = words[0]?.startsWith("(") ? [words[0].slice(1), words[1]] : words;
-    if (program === "cd" || program === "pushd") [here, last] = [to === "-" ? last : folderFrom(here, to ?? "~", home), here];
-    // `echo .env | tee -a .gitignore`: the lines stand in the part before.
-    const handedOn = program === "tee" && /^(?:echo|printf)$/.test(before[0] ?? "") ? before.slice(1) : [];
-    lines.push(...ignoring([...words, ...handedOn], here, home));
-    before = words;
-    if (namesAnAdd(words)) shown.push({ said: words.join(" "), ignored: lines.length });
+/** Longer than a list of what is ignored ever is. */
+const LONGEST_GITIGNORE = 1024 * 1024;
+
+/** The last line of a file that nothing ends, or nothing for one that is not there or cannot be read. */
+function unended(path: string): string {
+  try {
+    return (readPlainTextFile(path, LONGEST_GITIGNORE) ?? "").split("\n").at(-1)!;
+  } catch {
+    return "";
   }
-  const inStep = shown.length === adds.length && adds.every(({ args }, at) => args.every((arg) => shown[at]!.said.includes(arg)));
+}
+
+/**
+ * What a command has ignored for certain by the time each of its adds runs (`git-ignoring.ts`). Only that reading says
+ * which file a stream goes to, and only as a shell reads it does the line say what git is given: the adds of the one are
+ * the adds of the other, in their order. Where that cannot be told, only what stands before every one of them counts.
+ */
+function ignoredBy(argv: readonly string[], adds: readonly GitCall[], cwd: string, home: string | undefined): { lines: readonly Ignoring[]; before: (call: GitCall) => number } {
+  const script = shellScript(innermost(argv).run);
+  if (script === null || adds.length === 0) return { lines: [], before: () => 0 };
+  const { lines, adds: shown, whole } = ignoredIn(script, cwd, { go: (from, to) => folderFrom(from, to, home), isAdd: namesAnAdd, unended, gitCommand: (run) => callOf({ run, dirs: [], or: [] }, undefined) });
+  const inStep = (whole ? shown.length === adds.length : shown.length <= adds.length) && shown.every(({ said }, at) => adds[at]!.args.every((arg) => said.includes(arg)));
+  const least = whole && shown.length > 0 ? shown.reduce((few, { ignored }) => Math.min(few, ignored), Infinity) : 0;
   const order = new Map(adds.map((call, at) => [call, at]));
-  return { lines, before: (call) => shown[inStep ? order.get(call)! : 0]?.ignored ?? 0 };
+  return { lines, before: (call) => (inStep ? (shown[order.get(call) ?? -1]?.ignored ?? 0) : least) };
 }
 
 const isCredential = (path: string) => {
