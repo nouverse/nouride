@@ -816,3 +816,5 @@ value of every variable wherever an agent writes it, and with the address every 
 - **OpenBot's own permissions decide first.** At "Full access" it says yes by itself to every question it is given. Set
   it to "Ask first" to be asked.
 - **Each entry has one agent.** Add an entry for another one. A thread goes on with the agent it began with.
+- **OpenBot asks the agent things of its own.** After a message it may ask up to three more, such as whether the work is
+  done and what is left to follow up. Each is a conversation of its own in **History** and uses the agent's model.

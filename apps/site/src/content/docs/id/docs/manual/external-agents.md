@@ -857,3 +857,6 @@ di mana pun agent menuliskannya, dan bersama alamat itu setiap link ke file.
 - **Izin milik OpenBot sendiri menentukan duluan.** Di "Full access" ia menjawab ya sendiri untuk setiap pertanyaan yang
   sampai kepadanya. Atur ke "Ask first" supaya kamu ditanya.
 - **Satu entri untuk satu agent.** Tambah entri lagi untuk agent lain. Thread tetap dengan agent yang memulainya.
+- **OpenBot juga bertanya sendiri ke agent-nya.** Setelah sebuah pesan, ia bisa bertanya sampai tiga kali lagi, misalnya
+  apakah pekerjaannya sudah selesai dan apa yang masih perlu ditindaklanjuti. Masing-masing jadi percakapan sendiri di
+  **History** dan memakai model agent itu.

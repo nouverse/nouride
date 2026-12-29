@@ -19,6 +19,7 @@
 import { type ApprovalRequest, clip, type MessageEnvelope, oneLine } from "@nouride/shared";
 import { scheduledWords } from "@/modules/cron/prompts.ts";
 import { cutLine, type CutCall, type CutKind } from "@/modules/turns/cut-calls.ts";
+import { personsWords } from "@/modules/turns/persons-words.ts";
 import { SCHEDULED, type TurnRecord, type TurnsPort } from "@/modules/turns/turns.store.ts";
 import { firstId } from "./asleep.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
@@ -171,7 +172,7 @@ export function restartResumeEnvelope(
   waiting: readonly KeptApproval[] = [],
   cut?: Cut,
 ): MessageEnvelope {
-  const quoted = clip(oneLine(turn.prompt), 200);
+  const quoted = clip(oneLine(personsWords(turn)), 200);
   const kept = keptSaid(waiting);
   const cutIn = cut ? ` ${cutLine(cut)}` : "";
   const what = {
