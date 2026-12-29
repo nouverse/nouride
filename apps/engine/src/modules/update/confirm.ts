@@ -257,6 +257,13 @@ export function watchPendingUpdate(deps: ConfirmDeps): void {
           log.warn("could not tell whether this update is healthy", { to: pending.to, error: String(err) });
           return false;
         });
+      // A newer release installed meanwhile has written its own marker over this one. Removed, or counted out, it
+      // left that release to start with no way back. Read after the check, which may take a while.
+      if (read(pendingPath)?.held !== marked.held) {
+        clearInterval(timer);
+        log.info("another update was installed while this one was being confirmed: its marker is left alone", { watched: pending.to });
+        return;
+      }
       if (healthy) {
         clearInterval(timer);
         removePath(pendingPath);
