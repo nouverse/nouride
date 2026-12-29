@@ -343,7 +343,11 @@ describe("a program's own line on the file", () => {
       ["sudo cat /root/.env", 'sudo: The "no new privileges" flag is set, which prevents sudo from running as root.'],
       ["ssh box 'cat /srv/app/.env'", "ssh: connect to host 192.0.2.7 port 22: Connection refused"],
       ["ssh box 'cat /srv/app/.env'", "ssh: Could not resolve hostname box: Name or service not known"],
+      ["ssh -p 2222 box 'cat /srv/app/.env'", "ssh: connect to host box port 2222: Connection timed out"],
+      ["ssh box 'cat /srv/app/.env; curl https://garden.example/a'", "curl: (6) Could not resolve host: garden.example"],
       ["ssh box 'cat /srv/app/.env'", "Warning: Permanently added 'box' (ED25519) to the list of known hosts."],
+      ["ssh -p 2222 box 'cat /srv/app/.env'", "Warning: Permanently added '[box]:2222' (ECDSA-SK) to the list of known hosts."],
+      ["ssh box 'cat /srv/app/.env'", "bash: warning: setlocale: LC_ALL: cannot change locale (C.UTF-8)"],
       ["ssh box 'cat /srv/app/.env'", "bash: warning: setlocale: LC_ALL: cannot change locale (en_GB.UTF-8)"],
       ["stat app/.env", "  File: app/.env\n  Size: 10        \tBlocks: 1          IO Block: 512    regular file\nDevice: 0,53\tInode: 8082661     Links: 1\nAccess: (0600/-rw-------)  Uid: ( 1000/    mira)   Gid: ( 1000/    mira)\nModify: 2026-03-02 09:14:07.120000000 +0000"],
     ] as const) {
@@ -361,6 +365,12 @@ describe("a program's own line on the file", () => {
       ["cat pets.credentials.yml", "cat: hunter2", "hunter2"],
       ["cat pets.credentials.yml", "door: hunter2 permission denied", "hunter2"],
       ["sudo cat /root/.env", "sudo: a password is required, hunter2", "hunter2"],
+      // `curl $DOOR`: a value is asked for as a host, and the message names it.
+      ["ssh box '. /srv/app/.env; curl $DOOR'", "curl: (6) Could not resolve host: hunter2", "hunter2"],
+      ["ssh box '. /srv/app/.env; ssh $GATE'", "ssh: connect to host gate.inside port 22: Connection refused", "gate.inside"],
+      ["ssh box '. /srv/app/.env; ssh $GATE'", "Warning: Permanently added 'gate.inside' (ED25519) to the list of known hosts.", "gate.inside"],
+      ["ssh box '. /srv/app/.env; ls'", "bash: warning: setlocale: LC_ALL: cannot change locale (hunter2)", "hunter2"],
+      ["stat app/.env", "  Size: 10        \tBlocks: 1          IO Block: 512    correct horse", "correct horse"],
       // The words were typed, and it is still the value of a key.
       ["grep hunter2 pets.credentials.yml", "door: hunter2", "hunter2"],
       ["cat pets.credentials.yml", "door: open for reading", "open for reading"],

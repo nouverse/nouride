@@ -23,7 +23,7 @@ export interface PrintedSource {
   kind: PrintedKind;
   name: string;
   host?: string;
-  /** What the command line says, a path by its last part too (`saysNothingOfIt`). */
+  /** What the command line says, a path and an address by their parts too (`saysNothingOfIt`). */
   words: ReadonlySet<string>;
 }
 
@@ -36,15 +36,17 @@ const SSH_VALUE_OPTIONS = new Set(["-p", "-i", "-l", "-o", "-J", "-F", "-E", "-c
 /** The password in `scheme://user:password@host` — what a URL value holds that must be masked in any piece of it. */
 const URL_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/i;
 
+/** What a program was told to reach, where its message says it: any word at all, so it is judged as the words around it are. */
+const HOST = "['`]?\\[?([^\\s'`\\]]+)\\]?(?::\\d+)?['`]?";
 /** How the system, a shell, `ssh` and `sudo` say that something could not be opened, reached or done. */
 const FAILED = new RegExp(
   [
     "no such file(?: or directory)?|script not found|could not access|permission denied|(?:is|not) a directory|operation not permitted|read-only file system",
-    "connect to host \\S+ port \\d+|could not resolve host(?:name)?:? \\S+|could not connect to server|connection (?:refused|timed out|closed|reset by peer)|no route to host|network is unreachable",
-    "name or service not known|no address associated with hostname|temporary failure in name resolution|permanently added '\\S+' \\(\\w+\\) to the list of known hosts",
+    `connect to host ${HOST} port \\d+|could not resolve host(?:name)?:? ${HOST}|could not connect to server|connection (?:refused|timed out|closed|reset by peer)|no route to host|network is unreachable`,
+    `name or service not known|no address associated with hostname|temporary failure in name resolution|permanently added ${HOST} \\((?:ed25519|ecdsa|rsa|dsa)(?:-sk)?\\) to the list of known hosts`,
     "a password is required|a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper",
     'the "no new privileges" flag is set, which prevents sudo from running as root|if sudo is running in a container, you may need to adjust the container configuration to disable the flag',
-    "setlocale: lc_\\w+: cannot change locale \\([\\w.@-]+\\)|setting locale failed",
+    "setlocale: lc_[a-z]+: cannot change locale \\((?:c|posix|[a-z]{2,3}_[a-z]{2})(?:\\.(?:utf-?8|iso-?8859-?\\d+))?(?:@[a-z]+)?\\)|setting locale failed",
   ].map((said) => `\\b(?:${said})`).join("|"),
   "gi",
 );
@@ -58,7 +60,7 @@ const NOT_INSTALLED = /^(?:line )?(?:\d+: )?(\S+): (?:command )?not found$/;
 const NUMBER = /^(?:[-.]*|-?\d+|\d{1,3}(?:\.\d{1,3}){3})$/;
 /** What `stat` prints of a file after its name: its size, where it lies, who may open it, when it changed. */
 const STAT =
-  /^(?:\d+\s+Blocks: \d+\s+IO Block: \d+\s+[a-z][a-z ]*|[\da-f]+[,h/][\w/]*\s+Inode: \d+\s+Links: \d+|\(\d{4}\/[\w-]{10}\)\s+Uid: \(\s*\d+\/\s*\S+\)\s+Gid: \(\s*\d+\/\s*\S+\)|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+ [+-]\d{4})$/;
+  /^(?:\d+\s+Blocks: \d+\s+IO Block: \d+\s+(?:regular (?:empty )?file|directory|symbolic link|(?:block|character) special file|fifo|socket)|[\da-f]+[,h/][\w/]*\s+Inode: \d+\s+Links: \d+|\(\d{4}\/[\w-]{10}\)\s+Uid: \(\s*\d+\/\s*\S+\)\s+Gid: \(\s*\d+\/\s*\S+\)|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+ [+-]\d{4})$/;
 
 /**
  * What a command prints that is credentials, or null. Read from its words — a `-c` script, an `ssh host "…"`, a
@@ -168,7 +170,8 @@ function sshHost(text: string): string | undefined {
 }
 
 const lastPart = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
-const withParts = (words: readonly string[]): Set<string> => new Set([...words, ...words.map(lastPart)].filter(Boolean));
+/** Each word and what it is put together of: the folders of a path, the host of an address. */
+const withParts = (words: readonly string[]): Set<string> => new Set([...words, ...words.flatMap((word) => word.split(/[/:?#[\]]+/))].filter(Boolean));
 
 /** The same source once `line` was typed after it, in a session: what it says is no news from then on. */
 export function printedAfter(source: PrintedSource, line: string): PrintedSource {
@@ -187,7 +190,7 @@ function saysNothingOfIt(value: string, { name, words }: PrintedSource): boolean
   if (value === name || STAT.test(value)) return true;
   const missing = NOT_INSTALLED.exec(value)?.[1];
   if (missing) return words.has(missing);
-  const rest = value.replace(FAILED, " ");
+  const rest = value.replace(FAILED, " $1 $2 $3 ");
   if (rest === value) return false;
   return rest
     .split(/[\s"'`‘’“”()[\],;]|:(?=[\s:]|$)/)
