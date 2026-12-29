@@ -30,6 +30,7 @@ import { agentCommandsHaveOwnUsers, basename, dirname, isAbsolute, join, linkAt,
 import { clip, plural, type ToolContext } from "@nouride/shared";
 import { containsSecret, maskSecrets, swapKeyBlocks } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
+import { LONGEST_PATH } from "./drives.ts";
 
 export type CredentialKind = "own" | "env" | "credential";
 
@@ -195,7 +196,8 @@ export function* credentialFilesNamed(argv: readonly string[], cwd: string, ctx:
   const bases = [cwd, ...workingDirs(argv, cwd, home)];
   for (const word of commandWords(argv)) {
     for (const path of new Set(bases.map((base) => pathFrom(base, word, home)))) {
-      const kind = credentialKind(path);
+      // By its last two names first, which are all that tell one: a path may be 4,000 characters long, and a line name thousands.
+      const kind = credentialKind(path.slice(path.lastIndexOf("/", path.lastIndexOf("/") - 1) + 1)) && credentialKind(path);
       if (kind === "env" || kind === "credential") yield path;
     }
   }
@@ -260,7 +262,9 @@ function workingDirs(argv: readonly string[], cwd: string, home?: string): strin
   const dirs: string[] = [];
   let dir = cwd;
   for (const segment of commandSegments(argv) ?? looseSegments(argv)) {
-    if ((segment[0] === "cd" || segment[0] === "pushd") && segment[1] && segment[1] !== "-") dirs.push((dir = pathFrom(dir, segment[1], home)));
+    if (!((segment[0] === "cd" || segment[0] === "pushd") && segment[1] && segment[1] !== "-")) continue;
+    const to = pathFrom(dir, segment[1], home);
+    if (to.length <= LONGEST_PATH) dirs.push((dir = to));
   }
   return dirs;
 }

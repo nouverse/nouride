@@ -60,11 +60,28 @@ describe("a command that reads a credential file", () => {
       expect(workOf(() => credentialValues("/srv/app/.env", `${slow}\nAPI_TOKEN=${API_TOKEN}\n`))).toBeLessThan(1_000);
   });
 
+  test("a line that goes down and down is followed no further than a path can go", async () => {
+    // Each folder's path was put together from the one before it, however long: 69 seconds for this many, while everything waited.
+    const work = async (times: number) => {
+      const line = ["bash", "-lc", `${"cd a; ".repeat(times)}cat .env`];
+      const before = process.cpuUsage();
+      await valuesForCommand(line, dir, ctx());
+      const { user, system } = process.cpuUsage(before);
+      return (user + system) / 1_000;
+    };
+    await work(1_000);
+    expect(await work(16_000)).toBeLessThan(3_000);
+  });
+
   test("read from where it `cd`s to, as a shell reads it", async () => {
     // A value the outer .env does not hold: masked only if app's own .env was read.
     mkdirSync(join(dir, "app"));
     writeFileSync(join(dir, "app", ".env"), "SECRET_KEY=Yy8xW7vU6tS5rQ4p-app-only\n");
     expect(await run("cd app && cat .env")).not.toContain("Yy8xW7vU6tS5rQ4p-app-only");
+    // One that is told by its folder's name and its own together, from the folder itself and from beside it.
+    mkdirSync(join(dir, "gh"));
+    writeFileSync(join(dir, "gh", "hosts.yml"), "github.com:\n    oauth_token: Yy8xW7vU6tS5rQ4p-gh-only\n");
+    for (const command of ["cd gh && cat hosts.yml", "cat gh/hosts.yml", "cat ./gh/hosts.yml | cat"]) expect(await run(command)).not.toContain("Yy8xW7vU6tS5rQ4p-gh-only");
   });
 
   test("a folder by that name is none, and the command that names it runs", async () => {
