@@ -78,11 +78,20 @@ const KUBE_SECTION = /^(\s*)"?(?:data|stringData)"?\s*:\s*(?:\{\s*)?$/;
 const KUBE_INLINE = /("(?:data|stringData)"\s*:\s*\{)([^{}]*)(\})/g;
 const PEM_BEGIN = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
 const PEM_END = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
-/**
- * What a search puts before a line: the file and its numbers with a `:` after each, or a `-` where the line only stands
- * beside a found one. A name with a blank or a quote in it is taken for code: `x = import.meta.env.URL || "https:…`.
- */
-const FOUND_IN = [/^([^\s:"'`=()[\]{}<>|?*,;]{1,4096}):(?:\d{1,9}:){0,2}/, /^([^\s:"'`=()[\]{}<>|?*,;]{1,4096}?)-\d{1,9}-/];
+/** What tells a terminal how to draw the letters between, a link included. `grep --color=always` writes it into a key and a value. */
+const DRAWN = /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?)/g;
+/** After the file's name a search writes which line it is and where it begins, each with a `:`, or a `-` where the line only stands beside a found one. */
+const NUMBERS = /^(?:\s{0,12}\d{1,12}[:-]){0,2}/;
+/** Signs no file's own name is taken to have, for it is code then: `x = import.meta.env.URL || "https:…`. A folder may (`app/(auth)/.env`). */
+const CODE = /[\s"'`=()[\]{}<>|?*,;]/;
+/** `KEY=value` as a shell sets it, and a line of a key: what says that a doubtful name before it is a file's. */
+const SETS = /^\s*(?:export\s+)?[A-Za-z_]\w*=/;
+const OF_A_KEY = /^[A-Za-z0-9+/]{40,}={0,2}$/;
+/** The longest path a system opens, and more dashes than the folders of one have. */
+const LONGEST_PATH = 4_096;
+const MOST_DASHES = 64;
+/** What a program puts before a line of a file it was given: its number (`cat -n`), how it changed (`diff`), that it ran (`bash -x`), who wrote it (`git blame`). */
+const BEFORE = /^(?:\s{0,12}\d{1,9}(?:[:)-]\s{0,12}|\s{1,12})|[-+](?=[A-Za-z_"'])|\+{1,9}\s{1,12}|[<>|]\s{0,12}|\^?[\da-f]{7,64}\s[^\n]{0,200}?\s\d{1,9}\)\s)/;
 /** A line that is one long word: a token kept bare, a line of a key. */
 const BARE = /^(\s*)([^\s:=]{16,}={0,2})(\s*)$/;
 /** A line this long with no newline is let go as it is, rather than held for a newline that may never come. A key block too. */
@@ -163,11 +172,15 @@ export class PrintedCredentials {
     return out;
   }
 
-  /** Each line with its own newline, so the lines a key block takes go with theirs. */
+  /**
+   * Each line with its own newline, so the lines a key block takes go with theirs. Read without what draws it, and one
+   * that gives nothing up is let go as it came.
+   */
   private lines(text: string): string {
     const segments = text.split("\n");
     let out = "";
-    segments.forEach((line, index) => {
+    segments.forEach((drawn, index) => {
+      const line = drawn.includes("\u001b") ? drawn.replace(DRAWN, "") : drawn;
       const last = index === segments.length - 1;
       // What follows the last newline: nothing, or — from `end` — a line that never got one.
       if (last && line === "") return;
@@ -189,7 +202,8 @@ export class PrintedCredentials {
         this.held = 0;
         return;
       }
-      out += this.line(line) + newline;
+      const read = this.line(line);
+      out += (read === line ? drawn : read) + newline;
     });
     return out;
   }
@@ -197,7 +211,7 @@ export class PrintedCredentials {
   private line(line: string): string {
     if (this.kind === "search") return this.found(line);
     let out = swapKeyBlocks(line, (block) => this.swap(block.replace(/\\n/g, "\n"), "private key"));
-    if (this.kind === "file" || this.kind === "env" || this.kind === "script") out = this.assignment(out);
+    if (this.kind === "file" || this.kind === "env" || this.kind === "script") out = this.printed(out);
     else if (this.kind === "docker-inspect") out = out.replace(ENV_STRING, (whole, key: string, raw: string) => (plainValue(jsonText(raw)) ? whole : `"${key}=${this.swap(jsonText(raw), key)}"`));
     else if (this.kind === "kube-secret") out = this.secret(out);
     return this.shapes(out);
@@ -205,20 +219,53 @@ export class PrintedCredentials {
 
   /** One line a search found, or beside one: as its file's where that is one of credentials. */
   private found(line: string): string {
-    const before = FOUND_IN.map((form) => form.exec(line)).find((said) => said && this.credentials(said[1]!))?.[0];
-    if (before === undefined) return line;
-    const rest = line.slice(before.length);
+    const at = this.foundIn(line);
+    if (at === 0) return line;
+    const rest = line.slice(at);
     const read = this.assignment(rest);
-    return before + this.shapes(read === rest ? rest.replace(BARE, (_whole, head: string, value: string, tail: string) => head + this.swap(value, "a bare value") + tail) : read);
+    return line.slice(0, at) + this.shapes(read === rest ? rest.replace(BARE, (_whole, head: string, value: string, tail: string) => head + this.swap(value, "a bare value") + tail) : read);
   }
 
-  /** One line of a credential file or an environment: its value, by its key. */
-  private assignment(line: string): string {
+  /**
+   * How much of a line is the name of a file of credentials and its numbers, 0 where it is not one's. With a folder on
+   * the way that could be code, or a `-` with no number behind it (`.env-example`), only what follows can say.
+   */
+  private foundIn(line: string): number {
+    const head = line.slice(0, LONGEST_PATH);
+    // `-Z` ends the name with a NUL, and it may hold a `:` then.
+    const nul = head.indexOf("\0");
+    const end = nul === -1 ? head.indexOf(":") : nul;
+    const ends = end === -1 ? [] : [end];
+    for (let dash = head.indexOf("-"); dash !== -1 && (end === -1 || dash < end) && ends.length <= MOST_DASHES; dash = head.indexOf("-", dash + 1)) ends.push(dash);
+    for (const one of ends) {
+      const file = head.slice(0, one);
+      if (CODE.test(file.slice(file.lastIndexOf("/") + 1)) || !this.credentials(file)) continue;
+      const numbers = NUMBERS.exec(line.slice(one + 1, one + 64))![0].length;
+      const at = one + 1 + numbers;
+      if ((!CODE.test(file) && (one === end || numbers > 0)) || SETS.test(line.slice(at)) || OF_A_KEY.test(line.slice(at))) return at;
+    }
+    return 0;
+  }
+
+  /**
+   * One line of a credential file or an environment. Behind what a program puts before one, which it also does before the
+   * lines of any other file, only what a shell would set goes by its key, and what the key says is a credential.
+   */
+  private printed(line: string): string {
+    const read = this.assignment(line);
+    if (read !== line) return read;
+    const found = this.foundIn(line);
+    const at = found || (BEFORE.exec(line)?.[0].length ?? 0);
+    const rest = line.slice(at);
+    return at === 0 ? line : line.slice(0, at) + this.assignment(rest, this.kind === "script" || (found === 0 && !SETS.test(rest)));
+  }
+
+  /** One line of a credential file or an environment: its value, by its key; `named`: only where the key names a credential. */
+  private assignment(line: string, named = this.kind === "script"): string {
     if (/^\s*[#;]/.test(line)) return line;
-    // What a script prints gives up a value by its key only where the key names a credential.
-    const byKey = (key: string) => this.kind !== "script" || SECRET_KEY.test(key);
+    const byKey = (key: string) => !named || SECRET_KEY.test(key);
     const pgpass = PGPASS.exec(line);
-    if (pgpass && this.kind !== "script" && !line.includes("=") && !line.includes('"')) return pgpass[1] + this.swap(pgpass[2]!, "password");
+    if (pgpass && !named && !line.includes("=") && !line.includes('"')) return pgpass[1] + this.swap(pgpass[2]!, "password");
     let pairs = 0;
     const json = line.replace(JSON_PAIR, (whole, key: string, colon: string, raw: string) => {
       pairs += 1;

@@ -420,8 +420,8 @@ environment (`env`, `printenv`, `docker inspect`, `kubectl get secret -o yaml`) 
 output swapped for a `$TMP_SECRET_…` handle before anything keeps it: `DB_URL=$TMP_SECRET_…`, one handle
 per value, labelled with the key and the file (`DB_URL in box:/srv/app/.env`). From 0.8.74 a pattern counts as the
 name (`cat .env*`), and a line that a search found in an `.env` goes the same way (`grep -rn DB_ .`). What a program
-takes out of a whole folder without naming the file, `find . -type f | xargs cat`, is not noticed. The keys, the
-comments, and values that are plainly no secret (a number, `true`, `production`, `$OTHER`) stay as they are, and
+takes out of a whole folder without naming the file (`find . -type f | xargs cat`) is not noticed, and neither is a
+value cut out by itself on another machine (`cut -d= -f2`). The keys, the comments, and values that are plainly no secret (a number, `true`, `production`, `$OTHER`) stay as they are, and
 from 0.8.74 so does what a program says of the file, such as that there is none. The handles
 are held for the conversation for an hour, exactly as [a credential sent in chat](/en/docs/manual/chatting/#sending-a-password-or-a-key)
 is: the agent uses one in a command, `psql "$TMP_SECRET_…"`, and never sees the value; `/secret` lists them,

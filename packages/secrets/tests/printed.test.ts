@@ -13,10 +13,8 @@ const h = (n: number) => `$TMP_SECRET_${n.toString(16).toUpperCase().padStart(12
 /** The output through a fresh filter, fed in pieces of `step` characters, and what it swapped. */
 function run(kind: PrintedKind, text: string, step = text.length || 1): { out: string; swapped: Array<[string, string]> } {
   const swapped: Array<[string, string]> = [];
-  const filter = new PrintedCredentials(kind, (value, key) => {
-    swapped.push([key, value]);
-    return h(swapped.length);
-  });
+  const swap = (value: string, key: string) => h(swapped.push([key, value]));
+  const filter = new PrintedCredentials(kind, swap, (file) => /(^|\/)(\.env|\.vault-token|id_rsa)$/.test(file));
   let out = "";
   for (let at = 0; at < text.length; at += step) out += filter.push(text.slice(at, at + step));
   return { out: out + filter.end(), swapped };
@@ -99,6 +97,24 @@ describe("a credential file", () => {
     expect(run("file", "see https://example.com/docs\n").out).toBe("see https://example.com/docs\n");
   });
 
+  test("behind what a program puts before a line: its number, its file, how it changed, that it ran, who wrote it; and coloured", () => {
+    const { out, swapped } = run(
+      "file",
+      "     5\texport DOOR='hunter2'\n4-DOOR=hunter2\n12:DOOR=hunter2\napp/.env:5: export DOOR='hunter2'\n-DOOR=hunter2\n+export DOOR=hunter2\n> DOOR=hunter2\n++ export DOOR=hunter2\n^4f3a9c1d (Mira Lind 2026-03-02 09:14:07 +0000 5) export DOOR='hunter2'\n\u001b[31m-DO\u001b[1mOR\u001b[m=hunter2\n",
+    );
+    expect(out).toBe(
+      `     5\texport DOOR='${h(1)}'\n4-DOOR=${h(2)}\n12:DOOR=${h(3)}\napp/.env:5: export DOOR='${h(4)}'\n-DOOR=${h(5)}\n+export DOOR=${h(6)}\n> DOOR=${h(7)}\n++ export DOOR=${h(8)}\n^4f3a9c1d (Mira Lind 2026-03-02 09:14:07 +0000 5) export DOOR='${h(9)}'\n-DOOR=${h(10)}\n`,
+    );
+    expect(new Set(swapped.map(([, value]) => value))).toEqual(new Set(["hunter2"]));
+  });
+
+  test("and there only what a shell sets, or what the key says is a credential: any file's lines are numbered so", () => {
+    const other = '12:kind: Secret\n     7\t  name = "garden"\n3-  ports: ["8000:8000"]\n--color=always\n2026-03-02 09:14:07 level: info\n';
+    expect(run("file", other)).toMatchObject({ out: other, swapped: [] });
+    expect(run("file", '9:  password: hunter2\n     3\t  api_token = "k-123"\n').out).toBe(`9:  password: ${h(1)}\n     3\t  api_token = "${h(2)}"\n`);
+    expect(run("script", "3: DOOR=open\n4: API_KEY=k-123\n").out).toBe(`3: DOOR=open\n4: API_KEY=${h(1)}\n`);
+  });
+
   test("a certificate's base64 padding is not a key set to `=`", () => {
     expect(run("file", "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA==\n").swapped).toEqual([]);
   });
@@ -159,6 +175,27 @@ describe("a search", () => {
     const { out, swapped } = found(`.vault-token:hvs.CAESIJ4k2Zq9xW2v\nid_rsa:1:${KEY_LINES[0]}\nid_rsa:2:${KEY_LINES[1]}\nsrc/a.ts:1:after it\n`);
     expect(out).toBe(`.vault-token:${h(1)}\nid_rsa:1:${KEY_LINES[0]}\nid_rsa:2:${h(2)}\nsrc/a.ts:1:after it\n`);
     expect(swapped.map(([, value]) => value)).toEqual(["hvs.CAESIJ4k2Zq9xW2v", KEY_LINES[1]!]);
+  });
+
+  test("whatever the folders on the way are called, and however the name ends: with a NUL, or before the line beside a found one", () => {
+    expect(found("./my app/.env:3:DOOR=hunter2\napp/(auth)/.env:DOOR=hunter2\n./it's here/.env-4-export GATE='two words'\na=b, c/id_rsa:2:" + KEY_LINES[1] + "\n").out).toBe(
+      `./my app/.env:3:DOOR=${h(1)}\napp/(auth)/.env:DOOR=${h(2)}\n./it's here/.env-4-export GATE='${h(3)}'\na=b, c/id_rsa:2:${h(4)}\n`,
+    );
+    expect(found("app/.env\0DOOR=hunter2\na: b/.env\0" + "4:DOOR=hunter2\napp/.env:  4:\tDOOR=hunter2\nmy-3-app/.env-4-DOOR=hunter2\napp/.env-export GATE='two words'\n").out).toBe(
+      `app/.env\0DOOR=${h(1)}\na: b/.env\0` + `4:DOOR=${h(2)}\napp/.env:  4:\tDOOR=${h(3)}\nmy-3-app/.env-4-DOOR=${h(4)}\napp/.env-export GATE='${h(5)}'\n`,
+    );
+  });
+
+  test("and a line of text or code that only goes on like one stays: a volume, a sentence, a file with a longer name", () => {
+    const other = "      - ./app/.env:/srv/garden/app/.env\nsee config/.env: the door is open\n.env-example:3:DOOR=fill-this-in\nid_rsa-notes.md:12:where-the-keys-are-kept\nid_rsa-where-the-keys-are-kept\n";
+    expect(found(other)).toEqual({ out: other, swapped: [] });
+  });
+
+  test("with colours in it, which stay on every other line", () => {
+    const [name, on, off] = ["\u001b[35m\u001b[K", "\u001b[01;31m\u001b[K", "\u001b[m\u001b[K"];
+    expect(found(`${name}app/.env${off}\u001b[36m:${off}3\u001b[36m:${off}DO${on}OR${off}=hun${on}ter${off}2\n`)).toEqual({ out: `app/.env:3:DOOR=${h(1)}\n`, swapped: [["DOOR", "hunter2"]] });
+    const other = `${name}src/a.ts${off}:3:const ${on}door${off} = "hunter2"\n${name}app/.env${off}:4:PORT=${on}80${off}80\n`;
+    expect(found(other)).toEqual({ out: other, swapped: [] });
   });
 
   test("everything else it prints stays: other files, and code that speaks of an env", () => {
