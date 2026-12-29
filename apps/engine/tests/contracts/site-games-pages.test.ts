@@ -5,13 +5,15 @@
  * somewhere else, and that an address given away before the games had pages of their own still leads where it did.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ts from "typescript";
-import { SITE, read } from "./site-games/page.ts";
+import { MAY_TAKE, SITE, read } from "./site-games/page.ts";
+
+setDefaultTimeout(MAY_TAKE);
 
 interface Catalog {
   GAMES: ReadonlyArray<{ id: string; picture: string }>;
@@ -87,6 +89,20 @@ describe("the games' pages", () => {
         if (wide === left) row.length = 0;
       }
       expect([count, widths(count).length, row]).toEqual([count, count, []]);
+    }
+  });
+});
+
+describe("the game a page plays", () => {
+  test("the landing page has Approve or Deny, a page that is not there has Special Delivery, and a game's own page its own", () => {
+    const played = (page: string) => [...read(page).matchAll(/<Stage game=(\S+)/g)].map(([, game]) => game);
+    expect(played("src/components/Landing.astro")).toEqual(['"approve-or-deny"']);
+    expect(played("src/components/Lost.astro")).toEqual(['"special-delivery"']);
+    expect(played("src/components/games/GamePage.astro")).toEqual(["{id}"]);
+    // Both languages of a page are one component, so neither can come to play another game.
+    for (const locale of ["en", "id"]) {
+      expect(read(`src/pages/${locale}/index.astro`)).toContain(`<Landing locale="${locale}" t={copy} />`);
+      expect(read(locale === "en" ? "src/pages/404.astro" : `src/pages/${locale}/404.astro`)).toContain(`<Lost locale="${locale}" />`);
     }
   });
 });

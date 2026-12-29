@@ -68,7 +68,8 @@ export function listen({ root, stage, buttons, playing, keys, act, point, pause,
   window.addEventListener('pointermove', (event) => {
     if (playing() && !(event.pointerType === 'mouse' && mouse?.isHeld())) point('move', spotOf(event));
   });
-  for (const end of /** @type {const} */ (['pointerup', 'pointercancel'])) window.addEventListener(end, (event) => point('up', spotOf(event)));
+  window.addEventListener('pointerup', (event) => point('up', spotOf(event)));
+  window.addEventListener('pointercancel', (event) => point('up', { ...spotOf(event), taken: true }));
   // A long press is a part of the game, not a menu.
   for (const el of [stage, ...buttons]) el.addEventListener('contextmenu', (event) => playing() && event.preventDefault());
 

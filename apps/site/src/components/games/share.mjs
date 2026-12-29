@@ -9,7 +9,7 @@
  *
  * @typedef {import('../../games/shared/share.mjs').Size} Size
  * @typedef {import('./stage.mjs').Words} Words
- * @typedef {{ score: number, record: boolean, feat: string, link: string }} Finished  A run that is over. `feat`: what was brought to an end in it, or nothing. `link`: what dares somebody to beat it.
+ * @typedef {{ score: number, record: boolean, feat: string, sent: string, link: string }} Finished  A run that is over. `feat`: what was brought to an end in it, or nothing. `sent`: what came of its last mistake, where the game tells. `link`: what dares somebody to beat it.
  */
 
 import { drawWords, facesReady } from '../../games/shared/picture.mjs';
@@ -83,7 +83,7 @@ export function createSheet(root, draw, words) {
       const says = saysOf({ name: words.name, ...of }, words);
       Object.assign(picture, { src, width: size.width, height: size.height, alt: [says.name, says.score, ...says.marks, says.dare].join(' · '), hidden: false });
       Object.assign(save, { href: src, download: file.name });
-      given = handOver(navigator, file, `${words.dareText.replace('{n}', String(of.score))} ${of.link}`);
+      given = handOver(navigator, file, [of.sent, words.dareText.replace('{n}', String(of.score)), of.link].filter(Boolean).join(' '));
       send.disabled = !given;
       sheet.dataset.state = 'ready';
     } catch {

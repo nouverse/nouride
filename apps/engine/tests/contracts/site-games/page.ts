@@ -15,10 +15,18 @@ export const ROOT = join(import.meta.dir, "../../../../..");
 export const SITE = join(ROOT, "apps/site");
 export const read = (file: string): string => readFileSync(join(SITE, file), "utf8");
 
-/** The parts of the stage by their `data-` names, those that stand in the sheet a run is shared from, and which of them all are something else than words. */
+/**
+ * How long a test of the games may take, in milliseconds. Several play whole runs, or paint every card there is: a
+ * second or two on a machine with room, and over twenty on one that gives them a tenth of its time, as a command run in
+ * the background gets beside others. A plain `bun test` allows five, and called them failed there.
+ */
+export const MAY_TAKE = 60_000;
+
+/** The parts of the stage by their `data-` names, those that stand in the sheet a run is shared from, those there are where a game asks on a card, and which of them all are something else than words. */
 const ON_STAGE = "stage said total result against record share best-score top live again resume pause sound".split(" ");
 const ON_SHEET = "sheet-title picture send save copy-link copy-says refused link hint told".split(" ");
-export const PARTS = [...ON_STAGE, "sheet", ...ON_SHEET];
+const ON_CARD = "who nth what small".split(" ");
+export const PARTS = [...ON_STAGE, "sheet", ...ON_SHEET, "pile", "paper", ...ON_CARD, "heard", "came"];
 const TAGS: Record<string, string> = { again: "button", resume: "button", pause: "button", sound: "button", share: "button", send: "button", "copy-link": "button", save: "a", picture: "img" };
 const markup = (names: string[]) => names.map((name) => (name === "stage" ? '<div data-stage tabindex="-1"><canvas></canvas></div>' : `<${TAGS[name] ?? "p"} data-${name}${name === "sheet-title" ? ' tabindex="-1"' : ""}></${TAGS[name] ?? "p"}>`)).join("");
 
@@ -31,6 +39,7 @@ export interface El {
   click: () => void;
   dispatchEvent: (event: object) => boolean;
   addEventListener: (what: string, hear: (event: { detail: { on: boolean } }) => void) => void;
+  insertAdjacentHTML: (where: string, markup: string) => void;
   querySelector: (found: string) => El | null;
   matches: (found: string) => boolean;
   hasAttribute: (name: string) => boolean;
@@ -61,13 +70,14 @@ interface Front {
   counts: Array<{ name: string }>;
   acts: Array<{ name: string; count: string; key: string }>;
   lasts: Array<{ name: string }>;
+  answers: Array<{ name: string; key: string }>;
   steers: boolean;
 }
-/** What a game's front says it counts, what there is for a thumb, what does not last, and whether a mouse steers it. Read from its text: what a build makes of the pictures it names is not there. */
+/** What a game's front says it counts, what there is for a thumb, what does not last, the two answers where it asks, and whether a mouse steers it. Read from its text: what a build makes of the pictures it names is not there. */
 export const frontOf = (id: string): Front => {
   const text = read(`src/games/${id}/front.mjs`);
   const list = (name: string) => new Function(`return ${new RegExp(`\\n {2}${name}: (\\[.*\\]),`).exec(text)![1]!}`)() as never;
-  return { counts: list("counts"), acts: list("acts"), lasts: text.includes("\n  lasts: ") ? list("lasts") : [], steers: /\n {2}steers: true,/.test(text) };
+  return { counts: list("counts"), acts: list("acts"), lasts: text.includes("\n  lasts: ") ? list("lasts") : [], answers: text.includes("\n  answers: ") ? list("answers") : [], steers: /\n {2}steers: true,/.test(text) };
 };
 
 /** What the page tells the script, as `Stage.astro` puts it on the element. */
@@ -84,6 +94,7 @@ async function told(id: string) {
 /** A game as the stage is handed one, as much of it as is asked for here; and what the stage gave it. */
 interface Played {
   picture: (canvas: El, size: object) => Promise<number>;
+  asked?: () => { x: number };
 }
 interface Given {
   pictures: Record<string, { kept?: string }>;
@@ -97,12 +108,16 @@ export async function openPage(globals: Borrowed, id: string, change = (game: ob
   const window = new dom.Window({ url: `https://nouride.com/en/play/${id}/${hash}` });
   const { document } = window;
   const { best, files, words } = await told(id);
-  const { counts, acts, lasts, steers } = frontOf(id);
+  const { counts, acts, lasts, answers, steers } = frontOf(id);
   const part = (name: string) => root.querySelector(`[data-${name}]`)!;
   const { SIZES } = (await import(join(SITE, "src/games/shared/share.mjs"))) as { SIZES: Array<{ id: string }> };
   const sizes = SIZES.map((size, i) => `<input type="radio" name="size" value="${size.id}"${i ? "" : " checked"}>`).join("");
-  document.body.innerHTML = `<a href="#x">elsewhere</a><div data-game="${id}" data-state="idle" data-page="/en/play/${id}/" data-best="${best}"${steers ? " data-steers" : ""}>${markup(ON_STAGE)}<dialog data-sheet data-state="drawing">${sizes}${markup(ON_SHEET)}</dialog>${[{ name: "score" }, ...counts].map(({ name }) => `<b data-count="${name}"></b>`).join("")}${acts.map(({ name, count }) => `<button data-act="${name}"><b data-count="${count}"></b></button>`).join("")}${lasts.length ? `<p data-lasting hidden>${lasts.map(({ name }) => `<span data-lasts="${name}" hidden></span>`).join("")}</p>` : ""}</div>`;
+  document.body.innerHTML = `<a href="#x">elsewhere</a><div data-game="${id}" data-state="idle" data-page="/en/play/${id}/" data-best="${best}" data-locale="en"${steers ? " data-steers" : ""}${answers.length ? " data-asked" : ""}>${markup(ON_STAGE)}<dialog data-sheet data-state="drawing">${sizes}${markup(ON_SHEET)}</dialog>${[{ name: "score" }, ...counts].map(({ name }) => `<b data-count="${name}"></b>`).join("")}${acts.map(({ name, count }) => `<button data-act="${name}"><b data-count="${count}"></b></button>`).join("")}${lasts.length ? `<p data-lasting hidden>${lasts.map(({ name }) => `<span data-lasts="${name}" hidden></span>`).join("")}</p>` : ""}</div>`;
   const root = document.querySelector("[data-game]")!;
+  if (answers.length) {
+    part("stage").innerHTML += `<div data-pile><div data-paper>${markup(ON_CARD)}</div></div>`;
+    root.querySelector("[data-act], [data-count]")!.insertAdjacentHTML("beforebegin", `${answers.map(({ name }) => `<button data-answer="${name}"></button>`).join("")}${markup(["heard"])}<div class="outcome">${markup(["came"])}</div>`);
+  }
   Object.assign(root.dataset, { words: JSON.stringify(words), files: JSON.stringify(files) });
   const knows: Record<string | symbol, unknown> = { createLinearGradient: () => ({ addColorStop() {} }), measureText: () => ({ width: 100, actualBoundingBoxAscent: 70 }) };
   const pen: object = new Proxy(knows, { get: (_, key) => knows[key] ?? (() => {}), set: () => true });
@@ -146,10 +161,10 @@ export async function openPage(globals: Borrowed, id: string, change = (game: ob
     cancelAnimationFrame: (own: number) => void (frames = frames.filter(([one]) => one !== own)),
   });
   const { openStage } = (await import(join(SITE, "src/components/games/stage.mjs"))) as { openStage: (root: El, createGame: unknown) => Promise<{ start: () => void }> };
-  const { createGame } = (await import(join(SITE, `src/games/${id}/game.mjs`))) as { createGame: (given: object) => object };
+  const { createGame } = (await import(join(SITE, `src/games/${id}/game.mjs`))) as { createGame: (given: object) => object | Promise<object> };
   let played = {} as Played;
   let given = {} as Given;
-  const game = await openStage(root, (all: Given) => (played = change(createGame((given = all))) as Played));
+  const game = await openStage(root, async (all: Given) => (played = change(await createGame((given = all))) as Played));
 
   /** A finger or a button of the mouse: down, up, and the click that comes of it unless the page was moved with it. */
   const press = (on: El, how = "mouse") => {

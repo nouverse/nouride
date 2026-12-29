@@ -18,6 +18,16 @@
 /** @type {readonly Entry[]} */
 export const GAMES = [
   {
+    id: 'approve-or-deny',
+    name: { en: 'Approve or Deny', id: 'Approve or Deny' },
+    line: {
+      en: 'The agents ask, you decide. Three mistakes, and the servers are gone.',
+      id: 'Para agent minta izin, kamu yang mutusin. Tiga kali salah, servernya habis.',
+    },
+    picture: 'card-{when}.webp',
+    best: 'nouride-approve-or-deny-best',
+  },
+  {
     id: 'special-delivery',
     name: { en: 'Special Delivery', id: 'Antar Pesan' },
     line: {

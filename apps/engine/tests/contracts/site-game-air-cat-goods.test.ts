@@ -3,8 +3,11 @@
  * has run out of it in front of the mainframe. The rest of the game is flown in `site-game-air-cat.test.ts`.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { aimAt, BOUNDS, FIELD, type Goods, HEARTS, inOpenSky, LASTS, play, rules, type Run, START, step, STORM, SUPPLY, told, type Weapon } from "./site-games/air-cat.ts";
+import { MAY_TAKE } from "./site-games/page.ts";
+
+setDefaultTimeout(MAY_TAKE);
 
 describe("what does not last", () => {
   /** In an empty sky, with a crate that is caught at once. */

@@ -134,10 +134,11 @@ on the landing page and in the docs. It has a home, and it leaves it only when i
 - Its pictures are cut to one size by `cut-mascot-companion.ts`. A picture turned to face left has the helmet's and the
   shield's letter turned back (`mascot-letters.ts`), which a mirror in CSS cannot do.
 
-**The games** (`apps/site/src/games/`, on a page through `components/games/Stage.astro`) are about the same cat on the
-same scooter. `/play/` lists them, and each has a page of its own under it. Special Delivery is a section of the landing
-page too, and on the page of an address that leads nowhere (`Lost.astro`), which helps the reader on first. Under it the
-landing page has a chapter with all of them, the same cards as the list (`GameCards.astro`).
+**The games** (`apps/site/src/games/`, on a page through `components/games/Stage.astro`) are about the same cat: on its
+scooter in two of them, and behind a desk in Approve or Deny. `/play/` lists them, and each has a page of its own under
+it. Approve or Deny is a section of the landing page too, and under it a chapter has all of them, the same cards as the
+list (`GameCards.astro`). Special Delivery is on the page of an address that leads nowhere (`Lost.astro`), which helps
+the reader on first.
 
 - A game has a folder of its own, and is an entry in `games/catalog.mjs`: its rules and level, its scene, sounds, first
   picture and words. What more than one game uses is in `games/shared/`, which knows none of them by name. What the page
@@ -148,6 +149,16 @@ landing page has a chapter with all of them, the same cards as the list (`GameCa
 - What a run gives the player, how much of it there is room for and how long it lasts, is the same in any level, in a file
   of its own (`goods.mjs`). What lasts for a while only is a mark in a ring that gets shorter, beside what is counted
   (`lasts` in the game's `front.mjs`). Nothing comes by chance: a score is a dare to a friend.
+- **A game that asks does it on a card of the page's own** (`components/games/Card.astro`), over the canvas: its words are
+  as sharp and as large as the reader has them, and are read out. The game says what is on it and where it is (`asked` in
+  `shared/game.mjs`). It is pulled to a side for an answer; a finger the browser took for itself (`pointercancel`) is
+  none, and beside the card the page still moves under a finger.
+- What the agents ask in Approve or Deny is written in each language by itself (`cards.en.mjs`, `cards.id.mjs`), with its
+  own offices, money and jokes. The small line holds the answer, for somebody who knows nothing of the trade; as many
+  are to approve as to deny at every level, and what a thing sounds like does not give it away. Which of them come is
+  chance, and a shift is as hard whichever they are. What comes of a mistake is one line, the one a player tells a
+  friend. No person, company or brand is real. How long each line may be is in the cards' test, measured on the
+  smallest stage.
 - The cat and whatever it meets are pictures, cut by `cut-mascot-game.ts`. Only the town behind them is drawn in code
   (`shared/town.mjs`): flat hills, houses and wires in the site's colours, by day and by night, nothing with a face.
 - Who is in the cat's way is what breaks an agent's day, a bug, a pop-up, a server in a bad mood, and nobody is hurt: what

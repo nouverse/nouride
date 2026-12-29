@@ -72,6 +72,16 @@ const { t, how, waits } = Astro.props;
       align-content: safe end;
     }
   }
+  /* What hangs on the wall of a game that asks is as high as a dare would be there: the dare goes over it. */
+  @container (max-width: 40rem) and (min-height: 24rem) {
+    :global(.game[data-asked]) .above [data-dared] {
+      position: absolute;
+      inset: 0.85rem 0 auto;
+      width: fit-content;
+      max-width: calc(100% - 2rem);
+      margin-inline: auto;
+    }
+  }
   /* A low stage leaves little over the cat: all of it closer together, and Play still as large as a thumb. */
   @container (max-height: 20rem) {
     .sheet.at-start.above {

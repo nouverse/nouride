@@ -7,14 +7,17 @@ interface Props {
   t: GamesCopy;
   /** Another game, for whoever has had enough of this one. */
   next?: { name: string; href: string };
+  /** The game tells what came of the last mistake (`Ending.came`). */
+  tells?: boolean;
 }
 
-const { t, next } = Astro.props;
+const { t, next, tells } = Astro.props;
 ---
 
 <div class="sheet at-end">
   <div class="outcome">
     <p class="said" data-said></p>
+    {tells && <p class="result came" data-came></p>}
     <p class="total"><b data-total>0</b> <span class="record" data-record></span></p>
     <p class="result" data-result></p>
     <p class="result" data-against></p>
@@ -74,6 +77,11 @@ const { t, next } = Astro.props;
   .result {
     color: var(--nr-body);
   }
+  .came {
+    color: var(--nr-ink);
+    font-weight: 600;
+    text-wrap: balance;
+  }
   .acts {
     display: flex;
     flex-wrap: wrap;
@@ -115,6 +123,17 @@ const { t, next } = Astro.props;
       margin-top: 0.4rem;
     }
   }
+  /* Who asked looks over this one too. By night it lies on a desk that is as dark as it is. */
+  :global(.game[data-asked]) .sheet.at-end {
+    align-content: safe end;
+    padding-block: 0.75rem;
+  }
+  :global(.game[data-asked]) .result {
+    text-wrap: balance;
+  }
+  :global(:root[data-theme='dark'] .game[data-asked]) .outcome {
+    box-shadow: 0 0 0 1px var(--nr-line), 0 10px 40px rgb(0 0 0 / 0.4);
+  }
   /* A low stage, on the smallest phones and on any held sideways: the card is whole on it. */
   @container (max-height: 20rem) {
     .outcome {
@@ -136,6 +155,46 @@ const { t, next } = Astro.props;
       min-height: 2.75rem;
       padding: 0.5rem 0.95rem;
       font-size: 0.9375rem;
+    }
+  }
+  /* The one that also tells what came of a mistake is wider on a low stage, and on those it lies on its side: that on the left, on the right what it was worth, and under both what to do. */
+  @container (max-height: 23.9rem) and (min-width: 34rem) {
+    :global(.game[data-asked]) .outcome {
+      width: min(100%, 30rem);
+      padding-block: 0.8rem 0.9rem;
+    }
+  }
+  @container (max-height: 20rem) and (min-width: 34rem) {
+    :global(.game[data-asked]) .outcome {
+      grid-template-columns: 6fr 5fr;
+      align-items: center;
+      column-gap: 1.25rem;
+      padding-block: 0.65rem 0.75rem;
+    }
+    :global(.game[data-asked]) :is(.said, .came, .acts) {
+      grid-column: 1;
+    }
+    :global(.game[data-asked]) .came {
+      grid-row: 2 / span 2;
+    }
+    :global(.game[data-asked]) .said:has(+ .came:empty) {
+      grid-row: 1 / span 3;
+    }
+    :global(.game[data-asked]) :is(.total, .total ~ .result, .next) {
+      grid-column: 2;
+    }
+    :global(.game[data-asked]) .total {
+      grid-row: 1;
+    }
+    :global(.game[data-asked]) :is(.acts, .next) {
+      grid-row: 4;
+      margin-top: 0.4rem;
+    }
+  }
+  /* And leaves whoever asked the left side, where that is just wide enough. */
+  @container (max-height: 20rem) and (min-width: 34rem) and (max-width: 46rem) {
+    :global(.game[data-asked]) .sheet.at-end {
+      justify-items: end;
     }
   }
   @media (prefers-reduced-motion: no-preference) {

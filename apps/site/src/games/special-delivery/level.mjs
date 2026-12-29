@@ -15,6 +15,8 @@
  * @typedef {import('./rules.mjs').Run} Run
  */
 
+import { roll } from '../shared/dice.mjs';
+
 /**
  * Everything on the road, as large as it is drawn: half of its picture in `mascot/special-delivery/things.webp`, in that order.
  *
@@ -69,15 +71,6 @@ export const PIECES = [
 ];
 /** The first pieces, always these: something to catch, something to jump, both at once. */
 const OPENING = ['row', 'cone', 'hill', 'cable', 'over'];
-
-/** Dice that come out the same for the same run. @param {{ seed: number }} run */
-export function roll(run) {
-  run.seed = (run.seed + 0x6d2b79f5) >>> 0;
-  let t = run.seed;
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-}
 
 /** The next piece: one that comes at this pace, and not the one just laid. @param {Run} run @param {number} pace @returns {Piece} */
 function pick(run, pace) {

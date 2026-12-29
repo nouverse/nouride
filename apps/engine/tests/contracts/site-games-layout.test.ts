@@ -10,11 +10,13 @@
  * with one line planted across it names that file.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
-import { SITE } from "./site-games/page.ts";
+import { MAY_TAKE, SITE } from "./site-games/page.ts";
+
+setDefaultTimeout(MAY_TAKE);
 
 interface Entry {
   id: string;

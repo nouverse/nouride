@@ -19,6 +19,7 @@ import { createMouse } from '../../games/shared/mouse.mjs';
 import { IN_VIEW, restWhenLeft } from '../../games/shared/rest.mjs';
 import { createBest, dareLink, daredBy } from '../../games/shared/score.mjs';
 import { createSpeaker } from '../../games/shared/speaker.mjs';
+import { createCard } from './card.mjs';
 import { counted } from './counted.mjs';
 
 /** After a run a press is a press for the last moment of it, not for the next run, for this long. */
@@ -44,7 +45,7 @@ async function pictureAt(src) {
   return createImageBitmap(image);
 }
 
-/** @param {HTMLElement} root  The element of `Stage.astro`. @param {(given: Given) => Game} createGame */
+/** @param {HTMLElement} root  The element of `Stage.astro`. @param {(given: Given) => Game | Promise<Game>} createGame */
 export async function openStage(root, createGame) {
   /** @type {Words} */
   const words = JSON.parse(root.dataset.words ?? '{}');
@@ -58,11 +59,11 @@ export async function openStage(root, createGame) {
   const stage = part('stage');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const speaker = createSpeaker();
-  const game = createGame({ canvas: /** @type {HTMLCanvasElement} */ (root.querySelector('canvas')), pictures, calm, speaker });
+  const game = await createGame({ canvas: /** @type {HTMLCanvasElement} */ (root.querySelector('canvas')), pictures, calm, speaker, locale: root.dataset.locale === 'id' ? 'id' : 'en' });
   const dare = daredBy(location.hash);
 
   /** The run that was finished last. */
-  let last = { score: 0, record: false, feat: '', link: '' };
+  let last = { score: 0, record: false, feat: '', sent: '', link: '' };
   /** `coming`: seconds left for the page to be at the game, after a press on a card in the part of it there was. `over`: when the run ended. */
   const at = { coming: 0, over: 0 };
   /** Which game, and the how many-th run of it on this page. */
@@ -94,6 +95,8 @@ export async function openStage(root, createGame) {
     ring.style.setProperty('--left', has.left.toFixed(2));
     ring.toggleAttribute('data-ends', has.ends);
   };
+  /** The card of a game that asks on one, which lies over its canvas. */
+  const card = root.dataset.asked === undefined ? undefined : createCard(root, game, { playing, after: () => stage.focus({ preventScroll: true }) });
   const count = () => {
     const tally = game.tally();
     for (const { el, name } of counts) {
@@ -101,6 +104,7 @@ export async function openStage(root, createGame) {
       el.closest('[data-act]')?.toggleAttribute('data-none', !tally[name]);
     }
     showLasting();
+    card?.show();
   };
 
   const loop = createLoop({
@@ -154,6 +158,7 @@ export async function openStage(root, createGame) {
     // The canvas has no size to fit before it is shown.
     become('riding');
     game.fit();
+    card?.lies();
     const { top, bottom } = stage.getBoundingClientRect();
     // Not where it was scrolled out of sight while it was fetched: whoever pressed Play is reading something else.
     if (top < window.innerHeight && bottom > 0) bring();
@@ -185,7 +190,7 @@ export async function openStage(root, createGame) {
   };
 
   const finish = () => {
-    const { why, line, numbers, won, far } = game.ending();
+    const { why, line, numbers, won, far, came } = game.ending();
     const score = game.tally().score ?? 0;
     counted('game-over', { ...which, won, score, why, line, ...(far !== undefined && { far }) });
     const record = best.keep(score);
@@ -194,16 +199,19 @@ export async function openStage(root, createGame) {
     const result = say(words.lines[line] ?? '', numbers);
     const against = dare ? say(score > dare ? words.beaten : words.stands, { n: dare }) : '';
     write(part('said'), words.why[why] ?? '');
+    const tale = part('came');
+    if (tale) write(tale, came?.said ?? '');
     write(part('total'), score);
     write(part('result'), result);
     write(part('against'), against);
     write(part('record'), beside);
     part('record').toggleAttribute('data-new', record);
-    last = { score, record, feat: won ? (words.why[why] ?? '') : '', link: dareLink(new URL(root.dataset.page ?? '/', location.href).href, score) };
+    last = { score, record, feat: won ? (words.why[why] ?? '') : '', sent: came?.sent ?? '', link: dareLink(new URL(root.dataset.page ?? '/', location.href).href, score) };
     write(part('best-score'), best.now());
     part('top').hidden = false;
     write(part('live'), [`${words.score} ${score}.`, record ? beside : beside && `${beside}.`, result, against].filter(Boolean).join(' '));
     become('over');
+    card?.lies();
     mouse?.free();
     if (root.contains(document.activeElement)) part('again').focus({ preventScroll: true });
   };
@@ -242,6 +250,7 @@ export async function openStage(root, createGame) {
     laidOut(turned) {
       if (root.dataset.state === 'idle' || root.dataset.state === 'loading') return;
       game.fit();
+      card?.lies();
       game.draw(performance.now());
       // A phone turned shows another part of the page, to somebody whose hands are busy: it rests, and is there to go on with.
       if (!turned || !inView) return;

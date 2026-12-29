@@ -10,14 +10,15 @@
  * What holds a game to its page is the stage's, the same for every one (`site-games-stage.test.ts`).
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
 import { aimAt, BODY, bomb, type Boss, BOSS, BOUNDS, dart, type Dart, FIELD, FOES, GAME, type Goods, GROUND, HEARTS, inOpenSky, LANES, LASH, lashes, LEVEL, newRun, placeField, play, put, ROWS, rules, type Run, type Spot, START, step, STEP, STEPS, STORM, told, warning, WARNS, type Weapon, WEAPONS } from "./site-games/air-cat.ts";
-import { ROOT, SITE, read } from "./site-games/page.ts";
+import { drawnIn } from "./site-games/cut.ts";
+import { MAY_TAKE, SITE, read } from "./site-games/page.ts";
 
+setDefaultTimeout(MAY_TAKE);
 const globals = borrowedGlobals();
 afterEach(() => globals.giveBack());
 
@@ -944,25 +945,6 @@ describe("in the hand", () => {
 });
 
 describe("the game's pictures", () => {
-  /** What is drawn in each cell of a sheet, by its own size, asked of the site's sharp. */
-  function drawnIn(file: string, w: number, h: number) {
-    const asked = `
-      const sharp = (await import("sharp")).default;
-      const { data, info } = await sharp(${JSON.stringify(join(ROOT, "packages/shared/assets/mascot/air-cat", file))}).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-      const [w, h, cells] = [${w}, ${h}, []];
-      for (let row = 0; row * h < info.height; row++) for (let col = 0; col * w < info.width; col++) {
-        let [left, right, top, bottom] = [1e9, -1, 1e9, -1];
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-          if (data[((row * h + y) * info.width + col * w + x) * 4 + 3] < 60) continue;
-          left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
-        }
-        cells.push({ left, right, top, bottom });
-      }
-      console.log(JSON.stringify({ size: [info.width, info.height], cells }));`;
-    const run = spawnSync(process.execPath, ["-e", asked], { cwd: SITE, encoding: "utf8" });
-    expect(run.stderr).toBe("");
-    return JSON.parse(run.stdout) as { size: number[]; cells: Array<Record<"left" | "right" | "top" | "bottom", number>> };
-  }
   const scene = read("src/games/air-cat/scene.mjs");
   /** A table of the scene's, as it says it. */
   const saidIn = <T>(name: string): T => new Function(`return ${new RegExp(`const ${name} = (\\{[\\s\\S]*?\\});`).exec(scene)![1]!}`)() as T;
@@ -970,7 +952,7 @@ describe("the game's pictures", () => {
   test("the sheet holds every piece in its own cell, and what can hit is smaller than it is drawn", () => {
     expect(scene).toContain("const ACROSS = 5;\nconst CELL = 200;");
     const pieces = saidIn<Record<string, { at: number; wide: number }>>("PIECES");
-    const { size, cells } = drawnIn("things.webp", 200, 200);
+    const { size, cells } = drawnIn("air-cat/things.webp", 200, 200);
     expect(size).toEqual([5 * 200, 3 * 200]);
     expect(Object.values(pieces).map(({ at }) => at).sort((a, b) => a - b)).toEqual(cells.map((_, i) => i));
     for (const [name, { at, wide }] of Object.entries(pieces)) {
@@ -986,7 +968,7 @@ describe("the game's pictures", () => {
   test("the cat's poses and the mainframe's are as large as the scene takes them, and the cat is drawn whole on the smallest stage", () => {
     const pose = saidIn<{ w: number; h: number; units: number; wheels: Spot }>("POSE");
     const poses = saidIn<Record<string, { at: number }>>("POSES");
-    const cat = drawnIn("cat.webp", pose.w, pose.h);
+    const cat = drawnIn("air-cat/cat.webp", pose.w, pose.h);
     expect(cat.size).toEqual([Object.keys(poses).length * pose.w, pose.h]);
     expect(Object.values(poses).map(({ at }) => at)).toEqual(cat.cells.map((_, i) => i));
     const down = rules.WHEELS;
@@ -999,7 +981,7 @@ describe("the game's pictures", () => {
       expect([name, BOUNDS.left - back > -8, BOUNDS.top - up > -8, BOUNDS.bottom + under < FIELD.h + 8]).toEqual([name, true, true, true]);
     }
     const frame = saidIn<{ w: number; h: number; units: number }>("FRAME");
-    const { size, cells } = drawnIn("mainframe.webp", frame.w, frame.h);
+    const { size, cells } = drawnIn("air-cat/mainframe.webp", frame.w, frame.h);
     expect(size).toEqual([2 * frame.w, frame.h]);
     for (const { left, right, top, bottom } of cells) expect([(right - left) * frame.units > BOSS.w + 10, (bottom - top) * frame.units > BOSS.h + 10]).toEqual([true, true]);
   });
@@ -1007,12 +989,12 @@ describe("the game's pictures", () => {
   test("the cat waits where the game will draw it, and what is said before a run is over its ears", async () => {
     const { waits } = (await import(join(GAME, "poster.mjs"))) as { waits: { at: string; over: string; under: boolean } };
     const sky = (await import(join(GAME, "sky.mjs"))) as { WIDE: number; TOP: string };
-    const { cells } = drawnIn("waiting.webp", 219, 238);
+    const { cells } = drawnIn("air-cat/waiting.webp", 219, 238);
     const [across, down, wide] = [/left: calc\(50cqw \+ (-?[\d.]+) \* var\(--u\)\)/, /top: calc\((?:.+?) \+ ([\d.]+) \* var\(--u\)\)/, /width: calc\(([\d.]+) \* var\(--u\)\)/].map((part) => Number(part.exec(waits.at)?.[1]));
     const pose = saidIn<{ w: number; units: number; wheels: Spot }>("POSE");
     // Its picture is the level pose without the room around it, and as large.
     expect(Math.abs(wide! - 219 * pose.units)).toBeLessThan(0.2);
-    const level = drawnIn("cat.webp", pose.w, 277).cells[0]!;
+    const level = drawnIn("air-cat/cat.webp", pose.w, 277).cells[0]!;
     const waiting = cells[0]!;
     const left = START.x - sky.WIDE / 2 - (pose.wheels.x - level.left) * pose.units;
     const top = START.y + 36 - (pose.wheels.y - level.top) * pose.units;

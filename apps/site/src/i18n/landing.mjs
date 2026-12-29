@@ -123,7 +123,7 @@ export const en = {
   },
   play: {
     title: 'They work. You play.',
-    lead: 'A mission takes its time. Until it is done, help the cat bring the messages home.',
+    lead: "An agent asks before it does something risky. Here a whole company's agents ask, and you are the boss.",
   },
   games: {
     title: 'Pick a game',
@@ -284,7 +284,7 @@ export const id = {
   },
   play: {
     title: 'Mereka kerja. Kamu main.',
-    lead: 'Misi butuh waktu. Sambil nunggu, bantu kucingnya antar pesan sampai tujuan.',
+    lead: 'Agent minta izin dulu sebelum ngelakuin yang berisiko. Di sini agent sekantor yang minta izin, dan kamu bosnya.',
   },
   games: {
     title: 'Pilih gamenya',
