@@ -184,6 +184,8 @@ export class WhatsAppGateway extends BaseGateway {
   private readonly refused = new Map<string, { code: string; reason: string; at: number }>();
   /** The send under way, which the next one waits for (`sendInTurn`). */
   private sending: Promise<unknown> = Promise.resolve();
+  /** The connect whose bridge is being opened; another, or none, once that one was given up. */
+  private opening: symbol | null = null;
   /** Sends parked until the bridge reports `ready`. See `awaitLink`. */
   private linkWaiters: { resolve: () => void; reject: (err: Error) => void }[] = [];
 
@@ -292,10 +294,17 @@ export class WhatsAppGateway extends BaseGateway {
     this.linked = false;
     if (this.everLinked) this.unlinkedSince = Date.now();
 
+    const opening = (this.opening = Symbol("connect"));
     const channel = await this.options.openChannel({
       sessionDir: this.options.sessionDir,
       encryptionKey: this.options.encryptionKey,
     });
+    // Given up while its bridge opened: closed here, since nothing else holds it. Kept, it took the place of the bridge
+    // opened after it, and two on one login end each other's connection.
+    if (this.opening !== opening) {
+      channel.close();
+      throw new Error("the connect was given up before its bridge opened");
+    }
     this.channel = channel;
 
     // Read before saying hello. The handshake reply is an event like any other, and a reader started
@@ -320,6 +329,7 @@ export class WhatsAppGateway extends BaseGateway {
   protected async disconnect(): Promise<void> {
     const channel = this.channel;
     this.channel = null;
+    this.opening = null;
     this.failPending("the gateway is shutting down");
     if (!channel) return;
     try {

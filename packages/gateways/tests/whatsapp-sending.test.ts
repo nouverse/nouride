@@ -201,3 +201,44 @@ describe("a long reply", () => {
     expect(parts.filter((part) => part.includes("const value299 "))).toHaveLength(1);
   });
 });
+
+describe("a connection restarted while its bridge is still being opened", () => {
+  /** A bridge that hears its commands and says it is linked at once. */
+  function bridge() {
+    const heard: BridgeCommand[] = [];
+    let closed = false;
+    let wake = () => {};
+    const channel: BridgeChannel = {
+      writeLine: (line) => void heard.push(JSON.parse(line) as BridgeCommand),
+      async *lines() {
+        yield JSON.stringify({ type: "ready", version: BRIDGE_PROTOCOL_VERSION, jid: "628999@s.whatsapp.net" } satisfies BridgeEvent);
+        while (!closed) await new Promise<void>((resolve) => (wake = resolve));
+      },
+      close: () => {
+        closed = true;
+        wake();
+      },
+      closed: new Promise(() => {}),
+    };
+    return { channel, heard, isClosed: () => closed };
+  }
+
+  test("keeps the bridge opened last, and closes the one that came late without a word to WhatsApp", async () => {
+    const [late, second] = [bridge(), bridge()];
+    let open = (_: BridgeChannel) => {};
+    const opens = [new Promise<BridgeChannel>((resolve) => (open = resolve)), Promise.resolve(second.channel)];
+    const gateway = new WhatsAppGateway({ id: "whatsapp:main", platform: "whatsapp", sessionDir: "/tmp/wa-session", encryptionKey: "a".repeat(64), openChannel: () => opens.shift()! });
+    built.push(gateway);
+    const started = gateway.start();
+    await eventually(() => opens.length === 1);
+    await gateway.stop();
+    await gateway.start();
+    await eventually(() => gateway.status === "connected");
+    open(late.channel);
+    await started;
+    expect([late.isClosed(), late.heard]).toEqual([true, []]);
+    void gateway.setTyping(CHAT);
+    expect(second.heard.map((command) => command.type)).toEqual(["hello", "typing"]);
+    expect([second.isClosed(), gateway.status]).toEqual([false, "connected"]);
+  });
+});
