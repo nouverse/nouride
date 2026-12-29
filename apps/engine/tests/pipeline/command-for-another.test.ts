@@ -59,8 +59,9 @@ describe("a command with another bot's tag in front", () => {
     expect(onDiscord("discord:lead", "<@999> /status")).toBe(false);
   });
 
-  test("never in a DM, and never a bot's own message", () => {
+  test("never in a DM, and never a bot's own message, nor one its sender only passed on", () => {
     expect(onDiscord("discord:lead", "<@222> /status", { chatType: "dm" })).toBe(false);
     expect(onDiscord("discord:lead", "<@222> /status", { senderIsBot: true })).toBe(false);
+    expect(onDiscord("discord:lead", "<@222> /status", { forwarded: true })).toBe(false);
   });
 });

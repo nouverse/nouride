@@ -269,7 +269,7 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
   // An edit is of one message: the several a burst became are not an edit of it. And the page is where the person is
   // now, which is the newest message's: an earlier one's would name a page they have left. So is what the panel beside
   // the chat has open, closed since and not said, and the folder their editor has.
-  const { edit: _edit, page: _page, open: _open, openFolder: _openFolder, ...rest } = base;
+  const { edit: _edit, page: _page, open: _open, openFolder: _openFolder, typed: _typed, ...rest } = base;
   return {
     ...rest,
     ...(next.page ? { page: next.page } : {}),
@@ -283,12 +283,18 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
     ...(mentions.length > 0 ? { mentions } : {}),
     ...(alsoReplied.length > 0 ? { alsoReplied } : {}),
     mentionsSelf: base.mentionsSelf || next.mentionsSelf,
-    // Outside content in either is outside content in the one they became.
-    ...(base.forwarded || next.forwarded ? { forwarded: true } : {}),
+    // Outside content in either is outside content in the one they became. Whose words it begins with is said beside it:
+    // a `/btw` typed after a forwarded picture is the sender's, and no command where somebody else wrote it.
+    ...(base.forwarded || next.forwarded ? { forwarded: true, ...(ownWords(base.text.trim() ? base : next) ? { typed: true as const } : {}) } : {}),
     // And a handle in either stands for what it did (`chat-secrets.ts`).
     ...(base.secrets || next.secrets ? { secrets: [...(base.secrets ?? []), ...(next.secrets ?? []).filter((secret) => !base.secrets?.some((had) => had.handle === secret.handle))] } : {}),
     ...outsideOf({ outsideContent: [...(base.outsideContent ?? []), ...(next.outsideContent ?? [])] }),
   };
+}
+
+/** Whether the words a message begins with are its sender's own, and not somebody else's that they passed on. */
+export function ownWords(envelope: Pick<MessageEnvelope, "forwarded" | "typed">): boolean {
+  return !envelope.forwarded || envelope.typed === true;
 }
 
 function withOrigin(envelope: MessageEnvelope): Attachment[] {

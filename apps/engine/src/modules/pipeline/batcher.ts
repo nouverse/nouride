@@ -12,6 +12,7 @@
 
 import { contained, createLogger, isAppChat, type MessageEnvelope } from "@nouride/shared";
 import { commandAddressed, type HookRegistry } from "@/modules/hooks/registry.ts";
+import { mayCommand } from "./command-in.ts";
 import { BATCH_WINDOW_MS } from "./deps.ts";
 import { isEdit } from "./edit-rules.ts";
 import { mergeEnvelopes } from "./messages.ts";
@@ -74,7 +75,7 @@ export class Batcher {
   }
 
   private commandOf(envelope: MessageEnvelope): ReturnType<typeof commandAddressed> {
-    const written = isAppChat(envelope) ? null : commandAddressed(envelope.text);
+    const written = mayCommand(envelope) ? commandAddressed(envelope.text) : null;
     return written && this.commands.has(written.command) ? written : null;
   }
 

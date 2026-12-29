@@ -270,8 +270,12 @@ describe("/btw", () => {
 
 describe("what is a side question, and its answer", () => {
   test("`/btw`, as sent and as addressed in a room; the answer by its mark", () => {
-    for (const text of ["/btw what port?", "/btw@nova_bot what port?", "@nova_bot /btw what port?", "nova: /btw what port?"]) expect(isSideQuestion(text)).toBe(true);
-    for (const text of ["/btwx", "what is /btw?", "/status"]) expect(isSideQuestion(text)).toBe(false);
+    for (const text of ["/btw what port?", "/btw@nova_bot what port?", "@nova_bot /btw what port?", "nova: /btw what port?"]) {
+      expect(isSideQuestion(envelope({ text }))).toBe(true);
+      // Forwarded, it is words the room heard, and its files are the conversation's.
+      expect(isSideQuestion(envelope({ text, forwarded: true }))).toBe(false);
+    }
+    for (const text of ["/btwx", "what is /btw?", "/status"]) expect(isSideQuestion(envelope({ text }))).toBe(false);
     expect(isSideAnswer("btw: Port 18390.")).toBe(true);
     expect(isSideAnswer("Port 18390.")).toBe(false);
   });

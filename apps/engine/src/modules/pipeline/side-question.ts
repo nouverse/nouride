@@ -31,6 +31,7 @@ import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { resolveToolset, type AgentToolset } from "@/modules/tools/registry.ts";
 import { conversationSoFar, workInFlight } from "./aside-context.ts";
+import { mayCommand } from "./command-in.ts";
 import { alertOnFallback } from "./fallback-alert.ts";
 import { composeContent, cutAnswer } from "./messages.ts";
 import { withQuotedContext } from "./quoted.ts";
@@ -58,8 +59,8 @@ const SIDE_EFFORT: LlmEffort = "low";
 const SIDE_MARK = "btw: ";
 
 /** A message that asks a side question: `/btw …`, also addressed (`@bot /btw`, `nova: /btw`) as a room has it. */
-export function isSideQuestion(text: string): boolean {
-  return commandAddressed(text)?.command === "/btw";
+export function isSideQuestion(envelope: MessageEnvelope): boolean {
+  return mayCommand(envelope) && commandAddressed(envelope.text)?.command === "/btw";
 }
 
 /** A side answer one of our bots posted, as a platform echoes it back. */

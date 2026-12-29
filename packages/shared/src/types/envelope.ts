@@ -142,6 +142,11 @@ export interface MessageEnvelope {
    */
   forwarded?: boolean;
   /**
+   * Beside `forwarded`, where several messages were folded into one: the words it begins with are the sender's own,
+   * written after or under what they passed on. The engine's to set (`mergeEnvelopes`).
+   */
+  typed?: true;
+  /**
    * What of this message's own text came from outside the conversation, named — a webhook's payload in a scheduled
    * job's prompt, the words of an app a person connected. Set by the engine where it builds a message; a platform's
    * fact of the same kind is `forwarded`. A turn answering either counts as having read outside content from its first

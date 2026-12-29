@@ -18,8 +18,8 @@
 
 import type { MessageEnvelope } from "@nouride/shared";
 import { parseCommand, type HookRegistry } from "@/modules/hooks/registry.ts";
+import { mayCommand } from "./command-in.ts";
 import { isSystemEvent } from "./deps.ts";
-import { isEdit } from "./edit-rules.ts";
 
 /** A tag as it is compared: Discord writes one with and without `!`, and a handle in any case. */
 const plain = (tag: string): string => tag.toLowerCase().replace(/^<@!/, "<@");
@@ -32,7 +32,7 @@ export function commandForAnotherBot(
   },
   envelope: MessageEnvelope,
 ): boolean {
-  if (envelope.chatType === "dm" || isEdit(envelope) || envelope.senderIsBot || isSystemEvent(envelope)) return false;
+  if (envelope.chatType === "dm" || !mayCommand(envelope) || envelope.senderIsBot || isSystemEvent(envelope)) return false;
   const all = o.tags(envelope.gateway);
   const own = all[envelope.gatewayId];
   const others = new Set(Object.entries(all).filter(([connection]) => connection !== envelope.gatewayId).map(([, tag]) => plain(tag)));

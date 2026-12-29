@@ -28,7 +28,7 @@ import {
   exhaustedEvent,
   exhaustedNotice,
 } from "@/modules/router/agent-mentions.ts";
-import { HookRegistry, parseCommand } from "@/modules/hooks/registry.ts";
+import type { HookRegistry } from "@/modules/hooks/registry.ts";
 import { quotedOf } from "./quoted.ts";
 import { heldToOpenAgent, strangerAsleep, strangerCommand, tagsNobody, turnedAway } from "./open-door.ts";
 import { requireMentionHere } from "./room-mention.ts";
@@ -164,7 +164,7 @@ export class InboundRouter {
     // for a slash command: `/new` clears one agent's history and `/model` changes one agent's model, so the room is told
     // which names would work rather than having one chosen for it.
     const frontDesk = frontDeskFor({
-      orchestrator: parseCommand(envelope.text) ? undefined : this.ctx.deps.config.daemon.orchestrator,
+      orchestrator: commandIn(envelope) ? undefined : this.ctx.deps.config.daemon.orchestrator,
       chatType: envelope.chatType,
       answerUnaddressed,
       groupsRequireMention,
@@ -318,7 +318,7 @@ export class InboundRouter {
      */
     const members = this.ctx.roomAgents(envelope);
     if (!decision.agent && members) {
-      const asCommand = parseCommand(envelope.text);
+      const asCommand = commandIn(envelope);
       if (asCommand && this.hooks.has(asCommand.command)) {
         const sole = members.length === 1 ? this.ctx.deps.registry.get(members[0]!) : undefined;
         if (sole) {

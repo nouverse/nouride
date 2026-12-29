@@ -9,7 +9,7 @@
  */
 
 import type { HookRegistry } from "@/modules/hooks/registry.ts";
-import { type Gateway, isAppChat, type MessageEnvelope } from "@nouride/shared";
+import type { Gateway, MessageEnvelope } from "@nouride/shared";
 import { messageAttachmentRefs } from "@/modules/attachments/chat-attachments.store.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import type { Admission } from "./admission.ts";
@@ -121,7 +121,7 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
    * connection a copy of it arrives. The files of a burst it was folded into are taken back out by the side question
    * itself (`side-files.ts`).
    */
-  if (envelope.attachments?.length && !isSystemEvent(envelope) && (isAppChat(envelope) || !isSideQuestion(envelope.text))) {
+  if (envelope.attachments?.length && !isSystemEvent(envelope) && !isSideQuestion(envelope)) {
     const refs = messageAttachmentRefs(envelope, envelope.id, envelope.attachments.length);
     envelope.attachments.forEach((attachment, index) => {
       parts.deps.attachmentIndex?.register({
