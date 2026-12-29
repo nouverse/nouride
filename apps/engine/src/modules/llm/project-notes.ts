@@ -13,7 +13,7 @@
  */
 
 import { skillEnabled, type ProjectSkills } from "@nouride/persona";
-import { escapes, fileExistsSync, isAbsolute, readPlainTextFile, realPath, realPathStrict, relative } from "@nouride/runtime";
+import { escapes, fileExistsSync, isAbsolute, nearestThere, readPlainTextFile, realPath, realPathStrict, relative } from "@nouride/runtime";
 import { createLogger, type LoadedAgent, type Skill, type ToolCall, type ToolContext, type ToolResult } from "@nouride/shared";
 import { resolveCwd } from "@/modules/tools/builtins/exec.ts";
 import { resolveToolPath } from "@/modules/tools/builtins/files.ts";
@@ -233,10 +233,11 @@ export class ProjectNotes {
 
   /**
    * The project a path is in, both as the disk has them: a tool's path is resolved through every link, so the
-   * agent's folders are too, or a folder reached by a link would hold none of its own paths.
+   * agent's folders are too, or a folder reached by a link would hold none of its own paths. A part of it that is not
+   * there holds no project and no rules, so none of that is looked in.
    */
   private projectAt(agent: LoadedAgent, own: readonly string[], path: string): { project: string; path: string } | null {
-    const real = realPath(path);
+    const real = nearestThere(realPath(path));
     const project = projectOf(real, own.map((root) => realPath(root)), realPath(agent.dir), fileExistsSync);
     return project === null ? null : { project, path: real };
   }

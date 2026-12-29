@@ -16,7 +16,7 @@
  */
 
 import { clipTrimmed, oneLine, type MessageEnvelope, type OpenInPane } from "@nouride/shared";
-import { basename, dirname, isAbsolute, join, realPathStrict, statFile } from "@nouride/runtime";
+import { dirname, isAbsolute, join, nearestThere, realPathStrict, relative, statFile } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import { artifactOf, firstPage, pageIn, pageKind, pagesUnder, type PageKind } from "@/modules/web/artifact-pages.ts";
 import { dashboardLink, pagePath } from "@/modules/web/links.ts";
@@ -43,14 +43,9 @@ export function artifactIn(workspaceDir: string, agentId: string, path: string, 
 
 /** A path not made yet, where it will be: the real path of its nearest folder that is there, and the rest of it. */
 function comingAt(path: string): string | null {
-  const rest = [basename(path)];
-  let folder = dirname(path);
-  for (let real = realPathStrict(folder); real === null; real = realPathStrict(folder)) {
-    if (folder === dirname(folder)) return null;
-    rest.unshift(basename(folder));
-    folder = dirname(folder);
-  }
-  return `${realPathStrict(folder)}/${rest.join("/")}`;
+  const folder = nearestThere(path);
+  const real = realPathStrict(folder);
+  return real === null ? null : join(real, relative(folder, path));
 }
 
 /**

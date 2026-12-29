@@ -19,6 +19,7 @@ import { activeArtifactNote, artifactIn, pageMadeSince, pageOfJob, stepAtArtifac
 import { ProjectNotes } from "@/modules/llm/project-notes.ts";
 import { registerArtifactAgentRoutes } from "@/modules/web/control/routes/artifact-agent.ts";
 import { registerActiveArtifactRoutes } from "@/modules/web/control/routes/active-artifact.ts";
+import { workOf } from "../wait.ts";
 
 let root: string;
 let workspace: string;
@@ -57,6 +58,13 @@ describe("the pointer's rule", () => {
     expect(artifactIn(workspace, "nova", "artifacts/notes/report.html")).toBeNull();
     writeFileSync(join(workspace, "private/nova/artifacts/menu/data.json"), "{}");
     expect(artifactIn(workspace, "nova", "artifacts/menu/data.json")).toBeNull();
+  });
+
+  test("a page being made is judged by the nearest folder that is there, however many are not", () => {
+    symlinkSync(join(workspace, "private/nova/notes"), join(workspace, "private/nova/artifacts/notes"));
+    const far = `artifacts/new/${"a/".repeat(80_000)}index.html`;
+    expect(["artifacts/new/index.html", "artifacts/new/in/it/index.html", "artifacts/notes/new/index.html"].map((path) => artifactIn(workspace, "nova", path, true))).toEqual(["artifacts/new/index.html", "artifacts/new/in/it/index.html", null]);
+    expect(workOf(() => expect(artifactIn(workspace, "nova", far, true) === far).toBe(true))).toBeLessThan(300);
   });
 });
 

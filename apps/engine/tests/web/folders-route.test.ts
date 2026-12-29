@@ -382,6 +382,9 @@ describe("where the agents share Nouride's own user, the folder is named and wha
     mkdirSync(join(project, "app", ".git"), { recursive: true });
     expect(await folders.look("nix", join(project, "app", "src", "not-yet.ts"))).toEqual({ folder: join(project, "app"), has: null });
     expect(await folders.look("nix", join(project, "notes", "new", "x.md"))).toEqual({ folder: project, has: null });
+    const before = process.cpuUsage();
+    expect(await folders.look("nix", join(project, "notes", "a/".repeat(20_000), "x.md"))).toEqual({ folder: project, has: null });
+    expect(process.cpuUsage(before).user / 1000).toBeLessThan(300);
     if (process.getuid?.() === 0) return;
     // One Nouride's own user cannot reach as asked is refused before anyone is asked: here a yes would give nothing.
     const shut = join(dir, "shut-look");

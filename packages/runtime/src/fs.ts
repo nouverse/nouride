@@ -569,8 +569,8 @@ function safeRealpath(target: string): string {
   try {
     return realpathSync(target);
   } catch {
-    // Walk up to the nearest existing ancestor.
-    let dir = dirname(target);
+    // Walk up from the nearest existing ancestor.
+    let dir = nearestThere(dirname(target));
     while (dir !== dirname(dir)) {
       try {
         return join(realpathSync(dir), relative(dir, target));
@@ -581,6 +581,24 @@ function safeRealpath(target: string): string {
     // Nothing on the path exists at all — fall back to lexical resolution.
     return target;
   }
+}
+
+/**
+ * The nearest folder that is there: `path`, or one over it. Looked for by halves, since below a folder that is not there
+ * nothing is: a path of ten thousand folders had every one of them asked for, each with the whole path before it.
+ */
+export function nearestThere(path: string): string {
+  if (fileExistsSync(path)) return path;
+  /** Where each folder over it ends. */
+  const ends = [...path.matchAll(/\//g)].map((slash) => slash.index).slice(1);
+  let there = 0;
+  let missing = ends.length;
+  while (there < missing) {
+    const middle = (there + missing) >> 1;
+    if (fileExistsSync(path.slice(0, ends[middle]))) there = middle + 1;
+    else missing = middle;
+  }
+  return there === 0 ? "/" : path.slice(0, ends[there - 1]);
 }
 
 /**

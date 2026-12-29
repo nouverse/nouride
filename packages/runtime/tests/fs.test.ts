@@ -4,7 +4,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyFileAtomic, linkAt, linksIn, namesIn, readTextFileIfExists, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
+import { copyFileAtomic, linkAt, linksIn, namesIn, nearestThere, readTextFileIfExists, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
+import { workOf } from "./wait.ts";
 
 describe("resolveWithin", () => {
   // On macOS /tmp is a symlink to /private/tmp. resolveWithin now resolves symlinks, so the
@@ -42,6 +43,36 @@ describe("resolveWithin", () => {
     ["sibling with a shared prefix", "/tmp/nouride-workspace-evil/x"],
   ])("refuses %s", (_label, candidate) => {
     expect(() => resolveWithin(base, candidate)).toThrow(/escapes workspace/);
+  });
+});
+
+describe("a path that is not there yet", () => {
+  let dir = "";
+  beforeEach(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "nr-far-")));
+    mkdirSync(join(dir, "kept", "one", "two"), { recursive: true });
+    writeFileSync(join(dir, "kept", "file"), "x");
+    symlinkSync("kept", join(dir, "link"));
+    symlinkSync("..", join(dir, "kept", "up"));
+    symlinkSync(tmpdir(), join(dir, "out"));
+    symlinkSync("nowhere", join(dir, "gone"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("is where its nearest folder that is there leads, every link over it followed", () => {
+    for (const rest of ["new", "new/a", "new/a/b/c/d/e/f"]) {
+      for (const [over, leads] of [["", ""], ["link", "kept"], ["link/one", "kept/one"], ["link/one/two", "kept/one/two"], ["link/up/link/one", "kept/one"], ["gone", "gone"], ["link/file", "kept/file"]] as const) {
+        expect(resolveWithin(dir, join(over, rest))).toBe(join(dir, leads, rest));
+      }
+      expect(() => resolveWithin(dir, join("out", rest))).toThrow(/escapes workspace/);
+    }
+    expect(["kept/one/x/y", "kept/file/x", "gone/x", "link/one/two", "nowhere"].map((path) => nearestThere(join(dir, path)))).toEqual(["kept/one", "kept/file", "", "link/one/two", ""].map((path) => join(dir, path)));
+    expect(["/", "/nowhere-at-all", "/nowhere-at-all/x/y"].map(nearestThere)).toEqual(["/", "/", "/"]);
+  });
+
+  test("costs little however many folders it names: each was asked for, with the whole path over it", () => {
+    const rest = "a/".repeat(50_000);
+    expect(workOf(() => expect(resolveWithin(dir, `link/one/${rest}x.md`) === join(dir, "kept/one", rest, "x.md")).toBe(true))).toBeLessThan(300);
   });
 });
 
