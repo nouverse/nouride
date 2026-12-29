@@ -341,8 +341,12 @@ async function readOpened(opened: Beneath, path: string, rawPath: string, args: 
     const total = window.total === null ? {} : { totalLines: window.total };
     if (window.unreached) return fail(`\`${rawPath}\` has fewer than ${offset} lines in its first ${BEFORE_WINDOW_BYTES / 1024 / 1024}MB, and nothing past them is read to look for line ${offset}. Search it with \`grep\` instead.`);
     if (window.cut) {
-      const cut = `[cut at the ${MAX_READ_BYTES / 1024}KB read limit after ${window.lines} lines; continue with offset ${offset + window.lines - 1}]`;
-      return ok(`${window.text}\n${cut}`, { lines: window.lines, ...total, truncated: true });
+      // The line it is cut in is read again from its start. One that is longer than a read by itself would be cut at the
+      // same place each time, so the reader is sent past it.
+      const onward = window.lines > 1
+        ? `after ${window.lines} lines; continue with offset ${offset + window.lines - 1}`
+        : `inside line ${offset}, which alone is longer than that; \`grep\` shows the part of it around a match, and the lines after it start at offset ${offset + 1}`;
+      return ok(`${window.text}\n[cut at the ${MAX_READ_BYTES / 1024}KB read limit ${onward}]`, { lines: window.lines, ...total, truncated: true });
     }
     return ok(`${window.text}${masked?.note ?? ""}`, { lines: window.lines, ...total });
 }
