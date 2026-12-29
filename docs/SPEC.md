@@ -1262,6 +1262,7 @@ An unrecognised `format` is an error naming the three, never a silent fallback t
 An agent that asks for markup, quietly receives prose and finds no `<meta>` tags will report that as a fact about the page.
 A response that is not HTML — JSON, plain text, CSV — comes back as it arrived in every format, because `format` says how to reduce *markup* and a body with none has nothing to answer for.
 Truncation at the byte cap is stated in the content for the same reason: it used to cut silently, and under `html` the cut lands mid-tag.
+Nothing past the cap is read: an answer that goes on is let go of there, and so is the body of a redirect or an error.
 
 **The frontmatter.**
 `<head>` is where a document says what it is, and the reduction used to discard it wholesale — so every question about who wrote a page, when, and what it calls itself needed a second fetch as `html` and 70KB of markup read to recover six values.

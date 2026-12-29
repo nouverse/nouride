@@ -8,7 +8,7 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
-import type { Tool } from "@nouride/shared";
+import { readStart, type Tool } from "@nouride/shared";
 import { checkUrl, judgedFetch, type JudgedFetch, type UrlPolicy } from "@/modules/tools/url-safety.ts";
 import { htmlToMarkdown } from "@/modules/tools/builtins/html/index.ts";
 import { log, UNTRUSTED_PREFIX, type WebToolOptions } from "@/modules/tools/builtins/web/shared.ts";
@@ -18,6 +18,8 @@ const FETCH_TIMEOUT_MS = 20_000;
 /** Redirect hops followed, each re-validated. Beyond this it is a loop or a trap. */
 const MAX_REDIRECTS = 5;
 const MAX_FETCH_BYTES = 200 * 1024;
+/** No character of a page takes more bytes, so as many of them as are kept are always in the first `MAX_FETCH_BYTES` times this. */
+const BYTES_A_CHARACTER = 3;
 /** `robots.txt` is a few lines on every site that has one. Past this it is not a `robots.txt`. */
 const MAX_ROBOTS_BYTES = 64 * 1024;
 /** Hosts remembered for their `robots.txt` answer. Bounded because a long-running daemon is. */
@@ -202,8 +204,8 @@ export function createWebFetchTool(options: WebToolOptions = {}): Tool {
       }
 
       const contentType = res.headers.get("content-type") ?? "";
-      const body = await res.text();
-      const truncated = body.length > MAX_FETCH_BYTES;
+      const { text: body, more } = await readStart(res, MAX_FETCH_BYTES * BYTES_A_CHARACTER);
+      const truncated = more || body.length > MAX_FETCH_BYTES;
       const raw = truncated ? body.slice(0, MAX_FETCH_BYTES) : body;
 
       // One `robots.txt` per host for the life of this tool — see `sitemapForHost`.
@@ -240,6 +242,8 @@ export function createWebFetchTool(options: WebToolOptions = {}): Tool {
       };
     } finally {
       clearTimeout(timer);
+      // What nobody read holds its connection for as long as the server likes: the body of a redirect or of an error.
+      controller.abort();
     }
   }
 
@@ -365,8 +369,8 @@ async function sitemapFromRobots(
     );
     if (res.status !== 200) return undefined;
 
-    const text = (await res.text()).slice(0, MAX_ROBOTS_BYTES);
-    const match = /^\s*sitemap\s*:\s*(\S+)\s*$/im.exec(text);
+    const { text } = await readStart(res, MAX_ROBOTS_BYTES);
+    const match = /^[ \t]*sitemap[ \t]*:[ \t]*(\S+)[ \t]*$/im.exec(text);
     const declared = match?.[1];
     if (!declared) return undefined;
 

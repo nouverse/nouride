@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { readAtMost } from "../src/read-at-most.ts";
+import { readAtMost, readStart } from "../src/read-at-most.ts";
 
 /** An answer of 1 KB chunks, and how many of them were asked for before it was let go of. */
 function chunked(chunks: number, headers: Record<string, string> = {}) {
@@ -49,5 +49,24 @@ describe("a larger one", () => {
       expect(seen.cancelled).toBe(true);
       expect(seen.read).toBeLessThan(6);
     }
+  });
+});
+
+describe("the start of an answer", () => {
+  test("is all of one that is shorter, and says there is no more", async () => {
+    expect(await readStart(chunked(2).response, 2 * 1024)).toEqual({ text: "\u0001".repeat(1024) + "\u0002".repeat(1024), more: false });
+    expect(await readStart(new Response(null, { status: 204 }), 10)).toEqual({ text: "", more: false });
+  });
+
+  test("is as much as was asked for of one that goes on, the rest let go of unread", async () => {
+    const { response, seen } = chunked(100, { "content-length": "102400" });
+    expect(await readStart(response, 1500)).toEqual({ text: "\u0001".repeat(1024) + "\u0002".repeat(476), more: true });
+    expect(seen.cancelled).toBe(true);
+    expect(seen.read).toBeLessThan(6);
+  });
+
+  test("leaves a letter out that is cut there, and keeps one that is broken by itself", async () => {
+    expect((await readStart(new Response("aé€"), 5)).text).toBe("aé");
+    expect((await readStart(new Response(new Uint8Array([97, 0xe2, 0x82])), 5)).text).toBe("a\uFFFD");
   });
 });

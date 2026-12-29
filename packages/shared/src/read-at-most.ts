@@ -8,23 +8,42 @@ export const LONGEST_MESSAGE = 128 * 1024 * 1024;
  * claim, and a body sent in chunks has none. `arrayBuffer()` holds the whole of it before anything can look.
  */
 export async function readAtMost(response: Response, maxBytes: number): Promise<Uint8Array | null> {
-  const over = async () => {
+  if (Number(response.headers.get("content-length") ?? 0) > maxBytes) {
     // Let go of rather than left unread: an unread body holds its connection until it is collected.
     await response.body?.cancel().catch(() => {});
     return null;
-  };
-  if (Number(response.headers.get("content-length") ?? 0) > maxBytes) return over();
+  }
+  const { chunks, total } = await chunksOf(response, maxBytes);
+  return total > maxBytes ? null : joined(chunks, total);
+}
+
+/**
+ * The beginning of an answer from outside as text, and whether there was more of it: for one that is worth reading
+ * however long it is, a page or a log. What is past `maxBytes` is let go of unread, and a letter cut there is left out.
+ */
+export async function readStart(response: Response, maxBytes: number): Promise<{ text: string; more: boolean }> {
+  const { chunks, total } = await chunksOf(response, maxBytes);
+  const more = total > maxBytes;
+  return { text: new TextDecoder().decode(joined(chunks, Math.min(total, maxBytes)), { stream: more }), more };
+}
+
+/** What came up to the chunk that passes `maxBytes`, that one included. Leaving the loop there lets go of the rest. */
+async function chunksOf(response: Response, maxBytes: number): Promise<{ chunks: Uint8Array[]; total: number }> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   for await (const chunk of (response.body ?? []) as AsyncIterable<Uint8Array>) {
-    total += chunk.byteLength;
-    if (total > maxBytes) return null;
     chunks.push(chunk);
+    total += chunk.byteLength;
+    if (total > maxBytes) break;
   }
-  const bytes = new Uint8Array(total);
+  return { chunks, total };
+}
+
+function joined(chunks: readonly Uint8Array[], length: number): Uint8Array {
+  const bytes = new Uint8Array(length);
   let offset = 0;
   for (const chunk of chunks) {
-    bytes.set(chunk, offset);
+    bytes.set(chunk.subarray(0, length - offset), offset);
     offset += chunk.byteLength;
   }
   return bytes;
