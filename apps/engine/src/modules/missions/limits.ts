@@ -79,3 +79,6 @@ export const CHECK_MAX = 500;
 /** The longest path Linux opens: a longer one is no folder, and none can be made there. */
 export const WORKDIR_MAX = 4_096;
 export const REVIEW_MAX = 1000;
+
+/** Of a job's report that found no turn to read it, what the next turn carries: how it ended comes first. */
+export const MISSED_CHARS = 1_500;

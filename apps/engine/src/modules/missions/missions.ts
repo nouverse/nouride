@@ -8,7 +8,7 @@
  * conversation (`web:mission`, the chat id its id), and the pipeline hands it back here to be shaped (`turn-shape.ts`).
  */
 
-import { createLogger, newId, type Attachment, type MessageEnvelope } from "@nouride/shared";
+import { clip, createLogger, newId, type Attachment, type MessageEnvelope } from "@nouride/shared";
 import { changeInputs, type KeptInput } from "./inputs.ts";
 import { changeLimits, type LimitsChanged, type LimitsRefused } from "./change-limits.ts";
 import type { MissionFile, MissionWaitKind } from "@nouride/wire";
@@ -23,10 +23,10 @@ import { changeRefusal } from "./check-change.ts";
 import { Checking, type Reviewing } from "./checking.ts";
 import { choiceAtStart, choiceRefusal, keepChoice } from "./choice.ts";
 import type { MissionJob, MissionsDeps } from "./deps.ts";
-import { afterTurn, answersWait, askEach, blockedBy, continueGives, heldByFirst, failuresAfter, limitReached, limitsNear, openInSameRepository, planSignature, stepsDone, type LimitsInForce, type MissionLimit, type Unsettled } from "./decide.ts";
+import { afterTurn, answersWait, askEach, blockedBy, continueGives, heldByFirst, failuresAfter, limitReached, limitsNear, openInSameRepository, planSignature, stepsDone, whyWith, type LimitsInForce, type MissionLimit, type Unsettled } from "./decide.ts";
 import { forStatus, type ForStatus } from "./for-status.ts";
 import { isMissionChat, MISSION_GATEWAY_ID } from "./gateway.ts";
-import { APPROVAL_ANSWERABLE_MS, MAX_RESUMES, STALL_AFTER_MS } from "./limits.ts";
+import { MISSED_CHARS, APPROVAL_ANSWERABLE_MS, MAX_RESUMES, STALL_AFTER_MS } from "./limits.ts";
 import { newMission, startRefusal, type StartRequest } from "./start.ts";
 import { acceptMission, acceptOutside, answerMission, continueMission, deleteMission, pauseMission, stopMission, type Acted, type Answering, type Deleted, type GoingOn, type Sayer } from "./person.ts";
 import { bringing, notePictures, type CameWith, type GivenToNote, type NotKept } from "./note-keeping.ts";
@@ -75,6 +75,8 @@ interface TurnState {
   retried: number;
   /** The approvals it waited on last, as its chat was told them, and whether its agent has spoken of them; null after another wait. */
   yes: { asked: string; spoken: boolean } | null;
+  /** What jobs reported while no turn could run (held up for its model, say): the next turns say it, until one ends well. */
+  missed: string[];
 }
 
 export class Missions implements TurnShaper {
@@ -116,7 +118,7 @@ export class Missions implements TurnShaper {
   private turnState(id: string): TurnState {
     let state = this.state.get(id);
     if (!state) {
-      state = { inFlight: false, queuedAt: null, plan: "", done: 0, idle: 0, failures: 0, retried: 0, yes: null };
+      state = { inFlight: false, queuedAt: null, plan: "", done: 0, idle: 0, failures: 0, retried: 0, yes: null, missed: [] };
       this.state.set(id, state);
     }
     return state;
@@ -353,6 +355,8 @@ export class Missions implements TurnShaper {
       this.deps.changed?.(mission);
     }
     if (mission.status !== "running" || this.deps.agents.asleep(agentId)) {
+      // A job's end is said once: dropped with its turn, the next one waited for a job that had already ended.
+      if (via === "job completion" && !isFinal(mission.status)) this.turnState(mission.id).missed.push(clip(envelope.text.trim(), MISSED_CHARS));
       log.info("a mission's turn not run: the mission is not running", { mission: mission.id, status: mission.status, wait: mission.waitKind, via: String(via) });
       return this.letGo(mission.id, mission);
     }
@@ -368,7 +372,7 @@ export class Missions implements TurnShaper {
     const parked = this.deps.parked(mission);
     // Its children report to its chat, so they are among that chat's missions.
     const handedOut = this.deps.store.forChat(mission.gatewayId, mission.chatId).filter((one) => one.parentId === mission.id);
-    const text = missionPage({ mission, why: envelope.text.trim() || "continue.", plan, parked, handedOut, now: this.now(), limits: this.counts.shown(mission), freeToDelete: this.deps.freeToDelete?.(mission.agentId) === true, asksOthers: this.deps.agents.asksOthers?.(mission.agentId) === true, onCli: this.deps.runsOnCli?.(mission.agentId) === true, again: again === true, personSaid: this.deps.personSaid?.(mission) ?? null, brief: this.deps.briefOf?.(mission) ?? null });
+    const text = missionPage({ mission, why: whyWith(envelope.text.trim() || "continue.", state.missed), plan, parked, handedOut, now: this.now(), limits: this.counts.shown(mission), freeToDelete: this.deps.freeToDelete?.(mission.agentId) === true, asksOthers: this.deps.agents.asksOthers?.(mission.agentId) === true, onCli: this.deps.runsOnCli?.(mission.agentId) === true, again: again === true, personSaid: this.deps.personSaid?.(mission) ?? null, brief: this.deps.briefOf?.(mission) ?? null });
     // What a person told it that no turn read is on this page, in full, and so is the answer this turn starts from. Their
     // pictures go with the turn as pictures, read before they are marked read.
     const pictures = notePictures(this.deps, mission);
@@ -420,6 +424,7 @@ export class Missions implements TurnShaper {
     }
     const state = this.turnState(id);
     state.inFlight = false;
+    if (!outcome.failed && !outcome.interrupted) state.missed = [];
     const now = this.now();
     this.counts.turnEnded(mission, outcome, now);
     mission.nudgedAt = null;

@@ -70,6 +70,21 @@ describe("a turn its model could not answer", () => {
     expect(h.queued.at(-1)!.text).toContain(`its model could not answer at the last try (${LIMIT}). Trying again`);
   });
 
+  test("a job that ended while it waited is named to the turns that follow, until one ends well", async () => {
+    const h = await missionsHarness();
+    const mission = await h.start();
+    fail(h, mission);
+    const report = "job_7 (`make build`) finished with exit code 0.";
+    expect(h.missions.shapeFor("nova", { gatewayId: "web:mission", chatId: mission.id, text: report, raw: { via: "job completion", job: "job_7" } } as never)).toBeNull();
+
+    after(h, RETRY_AFTER_MS[0]);
+    // The try fails too: what was not heard is said again at the next.
+    expect(fail(h, mission)!.text).toContain(report);
+    after(h, RETRY_AFTER_MS[1]);
+    expect(h.turn(mission)!.text).toContain(`While no turn of yours could run, a job ended. What it reported:\n${report}`);
+    expect(h.turn(mission)!.text).not.toContain(report);
+  });
+
   test("further apart each time — and quiet after the first, nobody asked anything new", async () => {
     const h = await missionsHarness();
     const mission = await h.start();

@@ -354,6 +354,11 @@ export function retryRhythm(): string {
   return `after ${minutes.slice(0, -1).join(", ")} and ${minutes.at(-1)} minutes, then every hour`;
 }
 
+/** Why a turn runs, with what jobs reported while none could. */
+export function whyWith(why: string, missed: readonly string[]): string {
+  return [why, ...missed.map((report) => `While no turn of yours could run, a job ended. What it reported:\n${report}`)].join("\n\n");
+}
+
 /**
  * What a mission is told once it has waited an hour for a job: which one, and the way on where it is one that never
  * ends. Said to its model, so the words carry the rule: stop it, start it again as a service, carry on.
