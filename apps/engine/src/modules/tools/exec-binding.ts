@@ -1,7 +1,7 @@
 /**
  * What an exec grant is bound to: the command's argv in its directory, the secrets it is handed, and the digest
  * of every file it names to be run: a script an interpreter is given, and a program run by a path inside the agent's
- * roots, each behind another program (`timeout 60 bash x.sh`) and in a line in a line too (`commands-run.ts`). Change any
+ * roots, each behind another program (`timeout 60 bash x.sh`) and in a line in a line too (`files-run.ts`). Change any
  * of those files and the key changes, so the next run asks again: "allow always" for `./deploy.sh` is for that
  * deploy.sh, not for whatever the agent, or text in its context, writes there afterwards. What such a file runs in its
  * turn, and what a program reads from a file of its own (`npm run build`, `make`), is not in it.
@@ -13,10 +13,10 @@
  * key stored when the operator answers `allow-always`; two computations would drift into a grant that never matches.
  */
 
-import { fileStamp, join, privacyAsks, randomHex, resolveWithin, sha256File, sha256InPieces, sha256Text, statFile } from "@nouride/runtime";
-import { commandSegments, execGrantKey, innermost, looseSegments, MOST_FILES, namedInLine, scriptOperands, shellScript } from "@nouride/policy";
+import { basename, dirname, fileStamp, join, namesIn, privacyAsks, randomHex, resolveWithin, sha256File, sha256InPieces, sha256Text, statFile } from "@nouride/runtime";
+import { commandSegments, completesTo, execGrantKey, filesTold, holdsLine, innermost, looseSegments, MOST_FILES, namedInLine, shellScript } from "@nouride/policy";
 import type { ToolContext } from "@nouride/shared";
-import { credentialFilesNamed } from "./credential-files.ts";
+import { credentialFilesNamed, homeOf, pathFrom, withHome } from "./credential-files.ts";
 import { LONGEST_PATH, noAnswer, unanswered, type LookUp } from "./drives.ts";
 
 /** So much of the files one command runs is read at its gate, since everything else waits for that. */
@@ -24,10 +24,16 @@ const MOST_READ = 64 * 1024 * 1024;
 /** And so much of the longer ones ahead of it, in pieces (`readAhead`): more than any program somebody makes. */
 const MOST_READ_AHEAD = 1024 * 1024 * 1024;
 
-/** The files a command runs, in its order: null for one that is not named, or not inside a root. */
+/** Where the files of a command are looked for: in these folders alone, with `home` for its `~`. */
+export interface LookedIn {
+  roots: readonly string[];
+  home?: string | undefined;
+}
+
+/** The files a command runs, in its order: null for one that is not named, or that is not there. */
 interface FilesRun {
   files: readonly (string | null)[];
-  /** Whether the strict reader took it, so that no other can be in it. */
+  /** Whether the strict reader took it, so that no other can be in it, and each lies inside a root. */
   all: boolean;
   /** It names more of them than are looked at. */
   tooMany: boolean;
@@ -49,11 +55,11 @@ export type FilesSeen = ReadonlyMap<string, Seen>;
  * system keeps stay as they are while a program that holds the file mapped writes into it, and a yes to always run it
  * stood for whatever was written there next.
  */
-export async function readAhead(argv: readonly string[], cwd: string, roots: readonly string[], signal?: AbortSignal): Promise<FilesSeen> {
+export async function readAhead(argv: readonly string[], cwd: string, within: LookedIn, signal?: AbortSignal): Promise<FilesSeen> {
   const read = new Map<string, Seen>();
   const short = shortOnes();
   let left = MOST_READ_AHEAD;
-  for (const path of new Set(filesRun(argv, cwd, roots).files)) {
+  for (const path of new Set(filesRun(argv, cwd, within).files)) {
     if (path === null || short(path)) continue;
     const size = statFile(path)?.size ?? 0;
     if (size > left) continue;
@@ -84,7 +90,7 @@ export class FilesOfCalls {
    */
   async ask(args: Record<string, unknown>, argv: readonly string[], ctx: Pick<ToolContext, "workspaceDir" | "privateDir" | "ownCliTool">): Promise<string | null> {
     const cwd = typeof args.cwd === "string" ? at(ctx.workspaceDir, args.cwd) : ctx.workspaceDir;
-    const needed = [cwd, ...pathsAsked(argv, cwd), ...credentialFilesNamed(argv, cwd, ctx)];
+    const needed = [cwd, ...pathsAsked(argv, cwd, homeOf(ctx)), ...credentialFilesNamed(argv, cwd, ctx)];
     const [first] = await unanswered(needed, ctx.workspaceDir, this.lookUp);
     if (first === undefined) return null;
     this.away.set(args, noAnswer(first));
@@ -97,13 +103,13 @@ export class FilesOfCalls {
   }
 
   /** Reads the long ones, where the call is a command and may run where it asks to: the gate says why it is not. */
-  async look(args: Record<string, unknown>, command: { argv: string[] } | { error: string }, cwd: { path: string } | { error: string }, ctx: Pick<ToolContext, "workspaceRoots" | "signal">): Promise<void> {
-    if ("argv" in command && "path" in cwd) this.ahead.set(args, await readAhead(command.argv, cwd.path, ctx.workspaceRoots, ctx.signal));
+  async look(args: Record<string, unknown>, command: { argv: string[] } | { error: string }, cwd: { path: string } | { error: string }, ctx: Pick<ToolContext, "workspaceRoots" | "signal" | "privateDir" | "ownCliTool">): Promise<void> {
+    if ("argv" in command && "path" in cwd) this.ahead.set(args, await readAhead(command.argv, cwd.path, { roots: ctx.workspaceRoots, home: homeOf(ctx) }, ctx.signal));
   }
 
   /** The gate's: what a yes to this call is bound to. */
-  bind(args: Record<string, unknown>, argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "workspaceRoots" | "agentId">, secrets: readonly string[]): GrantBinding {
-    const binding = grantBinding(argv, cwd, ctx.workspaceRoots, ctx.agentId, secrets, this.ahead.get(args));
+  bind(args: Record<string, unknown>, argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "workspaceRoots" | "agentId" | "privateDir" | "ownCliTool">, secrets: readonly string[]): GrantBinding {
+    const binding = grantBinding(argv, cwd, { roots: ctx.workspaceRoots, home: homeOf(ctx) }, ctx.agentId, secrets, this.ahead.get(args));
     this.atGate.set(args, binding);
     return binding;
   }
@@ -116,8 +122,8 @@ export class FilesOfCalls {
   /** Why it does not run after all: a file of it holds something else by now. Each is read again, but for a long one of which the system says that nobody wrote to it. */
   async changed(args: Record<string, unknown>, signal?: AbortSignal): Promise<string | null> {
     const short = shortOnes();
-    for (const [path, { stamp, sha }] of this.atGate.get(args)?.files ?? []) {
-      if ((!short(path) && fileStamp(path) === stamp) || (await sha256InPieces(path, MOST_READ_AHEAD, signal)) === sha) continue;
+    for (const [path, { stamp, sha, unread }] of this.atGate.get(args)?.files ?? []) {
+      if (((unread || !short(path)) && fileStamp(path) === stamp) || (await sha256InPieces(path, MOST_READ_AHEAD, signal)) === sha) continue;
       return `Not run: ${path} changed after this command was looked at, so the answer was for something else. Make the same call again, and it is looked at as it is now.`;
     }
     return null;
@@ -135,7 +141,7 @@ function shortOnes(): (path: string) => boolean {
   };
 }
 
-/** The grant key, the digest that went into it, whether every file the command runs is in it, and whether one is `tooLong`. */
+/** The grant key, the digest that went into it, whether every file the command runs is in it, and whether one is `tooLong`, or closed to the daemon: no yes to it lasts. */
 export interface GrantBinding {
   key: string;
   digest: { fileSha256?: string };
@@ -160,8 +166,8 @@ function together(files: FilesSeen, tooMany: boolean): string | null {
  * The same of a line that a coding CLI runs, which asks about it and is asked about here (`external-agents/permission.ts`).
  * Read in pieces, and a file macOS would ask the person about is not read.
  */
-export async function filesOfCliLine(line: string, cwd: string, roots: readonly string[]): Promise<string | null> {
-  const { files, tooMany } = filesRun(["bash", "-lc", line], cwd, roots);
+export async function filesOfCliLine(line: string, cwd: string, within: LookedIn): Promise<string | null> {
+  const { files, tooMany } = filesRun(["bash", "-lc", line], cwd, within);
   const seen = new Map<string, Seen>();
   for (const path of files) {
     if (path === null || seen.has(path)) continue;
@@ -181,23 +187,23 @@ export async function filesOfCliLine(line: string, cwd: string, roots: readonly 
  * runs. A command handed no secret
  * keeps the digest of what could be read: an interpreter's guessed operand that is no file, `python3 -m pytest`,
  * must not take the grant away. A program run by a path elsewhere is an installed one, named by that path in the argv
- * the key holds. A `cd` moves where the segments after it look; one to somewhere unknown, `cd ~`, leaves their
- * relative paths unbound.
+ * the key holds. A `cd` moves where the segments after it look; one to somewhere that only the line knows as it runs,
+ * `cd "$X"`, leaves their relative paths unbound.
  *
  * The digest of one file is that file's sha256, as a grant has recorded since script grants began, so a
  * `bash deploy.sh` grant made before still matches; of several, the sha256 of their list. A long one's is in `ahead`. One
  * that nobody read, or that was written to since, is another each time it is asked about, so no yes lasts for it, one
- * given before it was so long neither.
+ * given before it was so long neither. So is one that its agent closed to everybody else (`chmod 700 x.sh`).
  */
 export function grantBinding(
   argv: readonly string[],
   cwd: string,
-  roots: readonly string[],
+  within: LookedIn,
   agentId: string,
   secrets: readonly string[] = [],
   ahead: FilesSeen = new Map(),
 ): GrantBinding {
-  const { files, all, tooMany } = filesRun(argv, cwd, roots);
+  const { files, all, tooMany } = filesRun(argv, cwd, within);
   /** What each file holds, looked at once however often the command runs it. */
   const known = new Map<string, Seen>();
   const short = shortOnes();
@@ -205,9 +211,8 @@ export function grantBinding(
   const unread = () => sha256Text(randomHex(16));
   const seen = (path: string): Seen => {
     const stamp = fileStamp(path);
-    if (short(path)) return { stamp, sha: sha256File(path, MOST_READ) };
-    const read = ahead.get(path);
-    if (read?.stamp === stamp) return read;
+    const read = short(path) ? { stamp, sha: sha256File(path, MOST_READ) } : ahead.get(path);
+    if (read?.stamp === stamp && (read.sha !== null || !DISK.isFile(path))) return read;
     tooLong = true;
     return { stamp, sha: unread(), unread: true };
   };
@@ -222,63 +227,84 @@ export function grantBinding(
 interface Disk {
   within(root: string, path: string): string;
   isFile(path: string): boolean;
+  names(folder: string): readonly string[];
 }
 
-const DISK: Disk = { within: resolveWithin, isFile: (path) => statFile(path)?.isDirectory === false };
+const DISK: Disk = { within: resolveWithin, isFile: (path) => statFile(path)?.isDirectory === false, names: (folder) => namesIn(folder) ?? [] };
+
+/** A program elsewhere is an installed one, but for one in a folder where anybody may put it, and a script by its name. */
+const NOT_INSTALLED = /^\/(?:private\/)?(?:tmp|var\/tmp|dev\/shm)\/|\.(?:[abckz]?sh|py|rb|pl|php|[cm]?[jt]s|lua|tcl|exp|r|ps1|awk)$/i;
 
 /** Every path `filesRun` asks the disk for, with nothing asked. */
-function pathsAsked(argv: readonly string[], cwd: string): Set<string> {
+function pathsAsked(argv: readonly string[], cwd: string, home: string | undefined): Set<string> {
   const asked = new Set<string>();
-  filesRun(argv, cwd, [], { within: (_, path) => (asked.add(path), path), isFile: (path) => (asked.add(path), false) });
+  filesRun(argv, cwd, { roots: [], home }, { within: (_, path) => (asked.add(path), path), isFile: (path) => (asked.add(path), false), names: (folder) => (asked.add(folder), []) });
   return asked;
 }
 
-function filesRun(argv: readonly string[], cwd: string, roots: readonly string[], disk: Disk = DISK): FilesRun {
+function filesRun(argv: readonly string[], cwd: string, { roots, home }: LookedIn, disk: Disk = DISK): FilesRun {
   /** Where the segment being read runs: `cwd`, until a `cd` moves it — null once one goes somewhere unknown. */
   let dir: string | null = cwd;
   /** Where each path was found, asked of the disk once however often the line has it. */
   const known = new Map<string, string | null>();
   let tooMany = false;
-  /** The path inside one of the roots, or null — read only there: a gate must not open a device or a stranger's file. */
-  const inside = (path: string): string | null => {
-    const absolute = path.startsWith("/") ? path : dir === null ? null : join(dir, path);
+  const absoluteOf = (word: string): string | null => {
+    const path = withHome(word, home);
+    return path.startsWith("/") ? path : dir === null ? null : join(dir, path);
+  };
+  /** The path inside one of the roots, or null. */
+  const inside = (word: string): string | null => {
+    const absolute = absoluteOf(word);
     if (absolute === null) return null;
     if (!known.has(absolute)) {
       if (known.size === MOST_FILES) {
         tooMany = true;
         return null;
       }
-      known.set(absolute, within([cwd, ...roots], absolute, disk));
+      known.set(absolute, insideOf([cwd, ...roots], absolute, disk));
     }
     return known.get(absolute)!;
   };
+  /** A script outside them, which runs all the same: a plain file, and none macOS would ask the person about. */
+  const elsewhere = (word: string): string | null => {
+    const absolute = absoluteOf(word);
+    if (absolute === null || inside(word) !== null || privacyAsks(absolute) || !disk.isFile(absolute)) return null;
+    beyond = true;
+    return absolute;
+  };
+  const found = (word: string, program: boolean) => inside(word) ?? (program && !NOT_INSTALLED.test(absoluteOf(word) ?? "") ? null : elsewhere(word));
   const files: (string | null)[] = [];
   const strict = commandSegments(argv);
   let all = strict !== null;
+  let beyond = false;
   for (const segment of strict ?? looseSegments(argv)) {
     if (segment[0] === "cd") {
-      dir = movedTo(dir, segment);
+      dir = movedTo(dir, segment, home);
       continue;
     }
     const { run, all: said } = innermost(segment);
-    all &&= said && shellScript(run) === null;
-    const operands = scriptOperands(run);
-    if (operands.length > 0) files.push(operands.map(inside).find((path) => path !== null && disk.isFile(path)) ?? null);
+    all &&= said && !holdsLine(segment, run);
+    for (const { words, sure, program } of filesTold(run)) {
+      const path = words.map((word) => found(word, program)).find((path) => path !== null && disk.isFile(path)) ?? null;
+      if (sure || (path !== null && !files.includes(path))) files.push(path);
+    }
     const program = run[0] ?? "";
+    if (!program.includes("/")) continue;
     // A relative path after a `cd` to somewhere unknown is a file nobody can say, not an installed program.
-    if (program.includes("/") && (inside(program) || (dir === null && !program.startsWith("/")))) files.push(inside(program));
+    const own = found(program, true);
+    if (own !== null || absoluteOf(program) === null) files.push(own);
   }
   const line = all ? null : shellScript(innermost(argv).run);
-  const more = line === null ? [] : filesOfLine(line, cwd, disk);
-  for (const path of more ?? []) {
-    const found = inside(path);
-    if (found !== null && !files.includes(found)) files.push(found);
+  const more = line === null ? [] : filesOfLine(line, cwd, home, disk);
+  for (const { path, program } of more ?? []) {
+    const there = found(path, program);
+    if (there !== null && !files.includes(there)) files.push(there);
   }
-  return { files, all, tooMany: tooMany || more === null };
+  return { files, all: all && !beyond, tooMany: tooMany || more === null };
 }
 
 /** The path where it lies inside the first of these that holds it, or null. */
-function within(roots: readonly string[], path: string, disk: Disk): string | null {
+function insideOf(roots: readonly string[], path: string, disk: Disk): string | null {
   for (const root of roots) {
     try {
       return disk.within(root, path);
@@ -290,21 +316,34 @@ function within(roots: readonly string[], path: string, disk: Disk): string | nu
 }
 
 /** The files of a line that its segments do not show (`namedInLine`), in each folder it goes to: from where it starts, and from the one before. Null for more than is looked at. */
-function filesOfLine(line: string, cwd: string, disk: Disk): string[] | null {
+function filesOfLine(line: string, cwd: string, home: string | undefined, disk: Disk): { path: string; program: boolean }[] | null {
   const named = namedInLine(line);
   if (!named) return null;
   const folders = [cwd];
-  for (const to of named.folders) for (const from of new Set([cwd, folders.at(-1)!])) folders.push(at(from, to));
-  const found = named.files.map((words) => words.map((word) => [...new Set(folders.map((folder) => at(folder, word)))].filter((path) => disk.isFile(path))).find((there) => there.length > 0) ?? []);
-  return [...new Set(found.flat())];
+  for (const to of named.folders) for (const from of new Set([cwd, folders.at(-1)!])) folders.push(pathFrom(from, to, home));
+  return named.files.flatMap(({ words, as }) => {
+    const there = words.map((word) => {
+      const paths = folders.map((folder) => pathFrom(folder, word, home));
+      // In a text a `*` is anything's: `sed 's/. *//'`.
+      return [...new Set(as === "script" ? paths.flatMap((path) => takenIn(path, disk)) : paths)].filter((path) => disk.isFile(path));
+    });
+    return (there.find((paths) => paths.length > 0) ?? []).map((path) => ({ path, program: as === "program" }));
+  });
+}
+
+/** The paths a pattern stands for as it is completed, `./*.sh`, and any other path as it is. */
+function takenIn(path: string, disk: Disk): string[] {
+  const [folder, name] = [dirname(path), basename(path)];
+  if (!/[*?[]/.test(name) || /[*?[]/.test(folder)) return [path];
+  return [path, ...disk.names(folder).filter((one) => completesTo(name, one)).map((one) => join(folder, one))];
 }
 
 const at = (folder: string, path: string): string => (path.startsWith("/") ? path : join(folder, path));
 
-/** Where a `cd` leaves the segments after it: the directory it names, or null for one this cannot know — `cd`, `cd -`, `cd ~`, `cd $X` — or nobody can go to. */
-function movedTo(dir: string | null, segment: readonly string[]): string | null {
-  const to = segment[1];
-  if (segment.length !== 2 || !to || /^[-~$]/.test(to)) return null;
+/** Where a `cd` leaves the segments after it: the directory it names, home for none, or null for one this cannot know — `cd -`, `cd $X` — or nobody can go to. */
+function movedTo(dir: string | null, segment: readonly string[], home: string | undefined): string | null {
+  const to = withHome(segment[1] ?? "~", home);
+  if (segment.length > 2 || /^[-+~$]/.test(to)) return null;
   const at = to.startsWith("/") ? to : dir === null ? null : join(dir, to);
   return at !== null && at.length <= LONGEST_PATH ? at : null;
 }

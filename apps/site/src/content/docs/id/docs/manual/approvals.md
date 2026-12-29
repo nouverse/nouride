@@ -175,9 +175,11 @@ direktori itu. Perintah yang menjalankan script juga terikat ke isi script-nya, 
 berarti ditanya lagi: script yang diberikan ke interpreter (`bash deploy.sh`), yang dijalankan lewat
 path-nya (`./deploy.sh`), dan tiap script yang dijalankan satu baris perintah, setelah `cd` apa pun di
 dalamnya. Sejak 0.8.74 itu juga berlaku di belakang program lain (`timeout 60 bash deploy.sh`,
-`bash -c './deploy.sh'`, `bun run deploy.ts`), jadi izin lama untuk perintah seperti itu ditanyakan sekali lagi.
-Yang dijalankan sebuah script sendiri, atau dibaca sebuah tool dari file-nya (`npm run build`, `make`), gak ikut
-dilihat: izin untuk perintah itu mencakup apa pun yang dijalankannya. Izin sekali jalan juga untuk script seperti
+`bash -c './deploy.sh'`, `bun run deploy.ts`, `uv run deploy.py`) dan di folder home (`cd ~ && ./deploy.sh`), jadi
+izin lama untuk perintah seperti itu ditanyakan sekali lagi. Yang dijalankan sebuah script sendiri, atau dibaca
+sebuah tool dari file-nya (`npm run build`, `make`), gak ikut dilihat: izin untuk perintah itu mencakup apa pun yang
+dijalankannya. Begitu juga script yang tempatnya baru diketahui saat barisnya jalan (`bash "$DIR/deploy.sh"`).
+Script yang gak boleh dibaca Nouride selalu ditanyakan. Izin sekali jalan juga untuk script seperti
 saat dilihat: kalau isinya berubah selagi pertanyaannya menunggu, script itu gak dijalankan dan agent-nya bertanya
 lagi. Untuk `write`, `edit` dan tool lain yang ditahan, grant berlaku untuk tool itu di mana pun di dalam workspace
 agent sendiri; path di luarnya selalu bertanya.

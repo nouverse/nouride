@@ -7,12 +7,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, truncateSync, utimesSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, truncateSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execGrantKey, looseSegments } from "@nouride/policy";
 import { fileStamp } from "@nouride/runtime";
-import { grantBinding, readAhead } from "@/modules/tools/exec-binding.ts";
+import { FilesOfCalls, grantBinding, readAhead } from "@/modules/tools/exec-binding.ts";
 import { workOf } from "../wait.ts";
 
 const cwd = realpathSync(mkdtempSync(join(tmpdir(), "nouride-exec-binding-")));
@@ -22,8 +22,10 @@ writeFileSync(join(cwd, "sub", "build.sh"), "echo build\n");
 writeFileSync(join(cwd, "sub", "build.py"), "print('build')\n");
 afterAll(() => rmSync(cwd, { recursive: true, force: true }));
 
+/** What its agent's commands may name, and the home folder they have: one beside it, and one of theirs. */
+const within = { roots: [cwd], home: join(cwd, "sub") };
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
-const bound = (argv: string[], secrets: string[] = []) => grantBinding(argv, cwd, [cwd], "nouva", secrets);
+const bound = (argv: string[], secrets: string[] = []) => grantBinding(argv, cwd, within, "nouva", secrets);
 
 describe("the files a command runs", () => {
   test("a script run by its path, alone or with arguments, is bound to its contents", () => {
@@ -48,10 +50,80 @@ describe("the files a command runs", () => {
     // onto the working directory.
     expect(bound(["bash", "-lc", `cd ${join(cwd, "sub")} && python3 build.py`])).toMatchObject({ digest: { fileSha256: sha("print('build')\n") }, pinned: true });
     // Somewhere it cannot know: nothing relative after it is bound, and the command is not pinned.
-    expect(bound(["bash", "-lc", "cd ~ && python3 build.py"])).toMatchObject({ digest: {}, pinned: false });
+    expect(bound(["bash", "-lc", 'cd "$X" && python3 build.py'])).toMatchObject({ digest: {}, pinned: false });
     // Nor is a relative program after it an installed one.
-    expect(bound(["bash", "-lc", "cd ~ && sub/build.sh"])).toMatchObject({ digest: {}, pinned: false });
+    expect(bound(["bash", "-lc", 'cd "$X" && sub/build.sh'])).toMatchObject({ digest: {}, pinned: false });
     expect(bound(["bash", "-lc", "cd sub && /bin/echo built"])).toMatchObject({ digest: {}, pinned: true });
+  });
+
+  test("the home folder is where the agent's commands have it: gone to, or in the script's own path", () => {
+    const [build, deploy] = [sha("echo build\n"), sha("echo deploy\n")];
+    for (const line of ["cd ~ && ./build.sh", "cd && bash build.sh", "cd ~/../sub && ./build.sh", 'cd "$HOME" && ./build.sh', "cd ${HOME}/ && ./build.sh", "~/build.sh", "bash ~/build.sh --all", 'bash "$HOME/build.sh"', "timeout 60 ~/build.sh", "if cd ~; then ./build.sh; fi", "source ~/build.sh", "bash < ~/build.sh", "bash -c 'cd ~ && ./build.sh'", "pushd sub && ./build.sh", "cd /nowhere; pushd ~; ./build.sh"]) {
+      expect({ line, digest: bound(["bash", "-lc", line]).digest }).toEqual({ line, digest: { fileSha256: build } });
+    }
+    expect(bound(["bash", "-lc", "cd ~/.. && ./deploy.sh"]).digest).toEqual({ fileSha256: deploy });
+    // Where nobody says which it is, and where only the line knows as it runs.
+    for (const [line, home] of [["cd ~ && ./build.sh", undefined], ["cd ~nova && ./build.sh", within.home], ["cd -; ./build.sh", within.home]] as const) {
+      expect({ line, digest: grantBinding(["bash", "-lc", line], cwd, { roots: [cwd], home }, "nouva").digest }).toEqual({ line, digest: {} });
+    }
+    // A program in a home outside what the agent works in is an installed one, and a script there is a script.
+    const away = (line: string) => grantBinding(["bash", "-lc", line], join(cwd, "sub"), { roots: [], home: cwd }, "nouva").digest;
+    writeFileSync(join(cwd, "tool"), "echo deploy\n");
+    expect([away("~/tool"), away("~/tool > out"), away("strace ~/tool"), away("bash ~/tool"), away("~/deploy.sh"), away("~/deploy.sh > out")]).toEqual([{}, {}, {}, { fileSha256: deploy }, { fileSha256: deploy }, { fileSha256: deploy }]);
+    rmSync(join(cwd, "tool"));
+  });
+
+  test("a script is one behind a shell's own flags, and an interpreter one with its version in its name", () => {
+    for (const argv of [["bash", "-e", "deploy.sh"], ["sh", "-xe", "deploy.sh"], ["bash", "-euo", "pipefail", "deploy.sh"], ["python3.12", "deploy.sh"], ["/usr/bin/ruby3.2", "-W0", "deploy.sh"], ["perl", "-p", "deploy.sh"]]) {
+      expect({ argv, digest: bound(argv).digest }).toEqual({ argv, digest: { fileSha256: sha("echo deploy\n") } });
+    }
+    // Code in the command itself, and the file it only reads.
+    for (const argv of [["perl", "-pe", "s/a$/b/", "deploy.sh"], ["ruby", "-ne", "puts $_", "deploy.sh"], ["node", "-p", "1", "deploy.sh"], ["php", "-r", "f();", "deploy.sh"], ["bash", "-ec", "ls", "deploy.sh"]]) {
+      expect({ argv, digest: bound(argv).digest }).toEqual({ argv, digest: {} });
+    }
+  });
+
+  test("whatever is told to run it: another program, a flag, the shell's own words", () => {
+    const [deploy, dir] = [sha("echo deploy\n"), realpathSync(mkdtempSync(join(tmpdir(), "nouride-elsewhere-")))];
+    for (const line of ["uv run deploy.sh", "uv run --with x python3.12 deploy.sh", "npx tsx deploy.sh", "strace -f -o trace bash deploy.sh", "flock lock -c 'bash deploy.sh'", "env -S 'bash deploy.sh'", "watch -n 1 'bash deploy.sh'", "find . -maxdepth 0 -exec bash deploy.sh \\;", "awk -f deploy.sh data", "node --require=./deploy.sh -e 1", "nodejs deploy.sh", "eval \"$(cat deploy.sh)\"", "BASH_ENV=deploy.sh bash -c true", "ssh h bash < deploy.sh", "bash $PWD/deploy.sh", 'bash "${PWD}/deploy.sh"', "$PWD/deploy.sh", "bash ./dep*.sh"]) {
+      expect({ line, digest: bound(["bash", "-lc", line]).digest }).toEqual({ line, digest: { fileSha256: deploy } });
+    }
+    // A text may say `*` of anything.
+    for (const line of ["echo 'select * from t' | bash", "sed 's/. *//' notes > out"]) expect({ line, digest: bound(["bash", "-lc", line]).digest }).toEqual({ line, digest: {} });
+    // A file of the name of a flag's value is no script, and a program that is no file takes no yes away.
+    writeFileSync(join(cwd, "pipefail"), "x\n");
+    expect(bound(["bash", "-o", "pipefail", "deploy.sh"]).digest).toEqual({ fileSha256: deploy });
+    rmSync(join(cwd, "pipefail"));
+    expect(bound(["uv", "run", "pytest", "sub/build.py"], ["TOKEN"])).toMatchObject({ digest: {}, pinned: true });
+
+    // Outside the folders it works in: bound to what it holds, and with a secret asked about every time as before.
+    try {
+      writeFileSync(join(dir, "o.sh"), "echo deploy\n");
+      expect(bound(["bash", join(dir, "o.sh")], ["TOKEN"])).toMatchObject({ digest: { fileSha256: deploy }, pinned: false });
+      expect(bound([join(dir, "o.sh")]).digest).toEqual({ fileSha256: deploy });
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  // Root reads whatever it likes, so there is nothing to see as root.
+  test.skipIf(process.getuid?.() === 0)("one that its agent closed to everybody else is one that nobody read: no yes to it lasts, and it runs while it stays as it was", async () => {
+    const closed = join(cwd, "closed.sh");
+    writeFileSync(closed, "echo closed\n", { mode: 0o700 });
+    chmodSync(closed, 0o300);
+    try {
+      const [once, again] = [bound(["./closed.sh"]), bound(["./closed.sh"])];
+      expect([once.tooLong, once.pinned, once.key === again.key, once.were === again.were]).toEqual([true, false, false, true]);
+      const files = new FilesOfCalls();
+      const args = {};
+      files.bind(args, ["./closed.sh"], cwd, { agentId: "nouva", workspaceRoots: [cwd] }, []);
+      expect(await files.changed(args)).toBeNull();
+      writeFileSync(closed, "echo another\n");
+      expect(await files.changed(args)).toContain(`${closed} changed after this command was looked at`);
+      expect(bound(["./closed.sh"]).were).not.toBe(once.were);
+    } finally {
+      rmSync(closed, { force: true });
+    }
   });
 
   test("a cd is followed as far as a path can go, and no further: one that only goes down took seconds", () => {
@@ -131,10 +203,12 @@ describe("the files a command runs", () => {
   test("a path is asked of the disk once however often a line has it, and no more of them than are looked at", () => {
     // Each was asked for again at every place it stood: seconds for one line, while everything waited.
     const line = (one: (nth: number) => string) => ["bash", "-lc", Array.from({ length: 12_000 }, (_, nth) => one(nth)).join(" | ")];
+    const least = (argv: string[]) => Math.min(...Array.from({ length: 5 }, () => workOf(() => bound(argv))));
+    // Beside a line as long that names no path: what a machine is quick at, both are.
+    const plain = least(line(() => "deploy.sh"));
     const read = (argv: string[]) => {
-      let said = bound(["./deploy.sh"]);
-      const work = workOf(() => (said = bound(argv)));
-      return { tooLong: said.tooLong, files: said.files.size, slow: work > 300 };
+      const { tooLong, files } = bound(argv);
+      return { tooLong, files: files.size, slow: least(argv) > 7 * plain };
     };
     expect(read(line(() => "./deploy.sh"))).toEqual({ tooLong: false, files: 1, slow: false });
     expect(read(line((nth) => `./s${nth}`))).toEqual({ tooLong: true, files: 500, slow: false });
@@ -147,11 +221,11 @@ describe("the files a command runs", () => {
     expect(bound(["/bin/ls", "-la"])).toMatchObject({ digest: {}, pinned: true });
   });
 
-  test("what is no file is nothing to bind, and is not waited for: a pipe", () => {
+  test("a folder is nothing to bind, and a pipe is what nobody read, and is not waited for", () => {
     expect(spawnSync("mkfifo", [join(cwd, "pipe")]).status).toBe(0);
-    for (const line of ["./pipe", "bash pipe", "./sub"]) {
-      const { digest, pinned, tooLong } = bound(["bash", "-lc", line]);
-      expect({ line, digest, pinned, tooLong }).toEqual({ line, digest: {}, pinned: false, tooLong: false });
+    for (const [line, unread] of [["./pipe", true], ["bash pipe", true], ["./sub", false]] as const) {
+      const { digest, pinned, tooLong, key } = bound(["bash", "-lc", line]);
+      expect({ line, digest: digest.fileSha256 !== undefined, pinned, tooLong, again: key === bound(["bash", "-lc", line]).key }).toEqual({ line, digest: unread, pinned: false, tooLong: unread, again: !unread });
     }
   });
 
@@ -171,19 +245,19 @@ describe("the files a command runs", () => {
     };
     const line = (text: string) => ["bash", "-lc", text];
     /** As the exec tool does it: the long ones read first, then the gate. */
-    const asked = async (text: string) => grantBinding(line(text), cwd, [cwd], "nouva", [], await readAhead(line(text), cwd, [cwd]));
+    const asked = async (text: string) => grantBinding(line(text), cwd, within, "nouva", [], await readAhead(line(text), cwd, within));
 
     test("is read ahead of it, and bound to what it holds, as a short one is", async () => {
       made(long, 60);
       made(other, 8);
       // Each is short enough by itself, and so is one that is run twice. Both together are not.
-      expect([await readAhead(line("./long"), cwd, [cwd]), await readAhead(line("./long; ./long; ./deploy.sh"), cwd, [cwd])]).toEqual([new Map(), new Map()]);
-      expect(await readAhead(line("./long; ./other; ./deploy.sh"), cwd, [cwd])).toEqual(new Map([[other, { stamp: fileStamp(other), sha: contents(other) }]]));
+      expect([await readAhead(line("./long"), cwd, within), await readAhead(line("./long; ./long; ./deploy.sh"), cwd, within)]).toEqual([new Map(), new Map()]);
+      expect(await readAhead(line("./long; ./other; ./deploy.sh"), cwd, within)).toEqual(new Map([[other, { stamp: fileStamp(other), sha: contents(other) }]]));
       const both = { digest: { fileSha256: sha(`${contents(long)}\n${contents(other)}`) }, pinned: false, tooLong: false };
       expect(await asked("./long; ./other")).toMatchObject(both);
       // Strictly read, a command of long programs is as pinned as one of short ones.
       made(long, 65);
-      expect(grantBinding(["./long"], cwd, [cwd], "nouva", [], await readAhead(["./long"], cwd, [cwd]))).toMatchObject({ digest: { fileSha256: contents(long) }, pinned: true, tooLong: false });
+      expect(grantBinding(["./long"], cwd, within, "nouva", [], await readAhead(["./long"], cwd, within))).toMatchObject({ digest: { fileSha256: contents(long) }, pinned: true, tooLong: false });
     });
 
     test("is another after a write that leaves its length, and the same again once what it held is back", async () => {
@@ -200,20 +274,20 @@ describe("the files a command runs", () => {
       made(long, 65);
       const { key } = await asked("./long");
       const gate = (read: Awaited<ReturnType<typeof readAhead>>) => {
-        const binding = grantBinding(line("./long"), cwd, [cwd], "nouva", [], read);
+        const binding = grantBinding(line("./long"), cwd, within, "nouva", [], read);
         return { read: [...read.keys()], tooLong: binding.tooLong, same: binding.key === key };
       };
-      const reading = readAhead(line("./long"), cwd, [cwd]);
+      const reading = readAhead(line("./long"), cwd, within);
       write(long, "\0");
       expect(gate(await reading)).toEqual({ read: [long], tooLong: true, same: false });
-      const read = await readAhead(line("./long"), cwd, [cwd]);
+      const read = await readAhead(line("./long"), cwd, within);
       expect(gate(read)).toEqual({ read: [long], tooLong: false, same: true });
       write(long, "\0");
       expect(gate(read)).toEqual({ read: [long], tooLong: true, same: false });
       // The time of its last write can be put back, and that is seen too.
       const old = () => utimesSync(long, 1_700_000_000, 1_700_000_000);
       old();
-      const again = await readAhead(line("./long"), cwd, [cwd]);
+      const again = await readAhead(line("./long"), cwd, within);
       write(long, "\0");
       old();
       expect(gate(again)).toEqual({ read: [long], tooLong: true, same: false });
@@ -225,13 +299,13 @@ describe("the files a command runs", () => {
       expect([once.tooLong, once.pinned, once.key === again.key, bound(["./deploy.sh"]).tooLong]).toEqual([true, false, false, false]);
       // Longer than anything is read ahead: by itself, or with the one before it.
       made(long, 1025);
-      expect(await readAhead(["./long"], cwd, [cwd])).toEqual(new Map());
+      expect(await readAhead(["./long"], cwd, within)).toEqual(new Map());
       made(long, 1000);
       made(other, 70);
-      expect([...(await readAhead(line("./other; ./long; ./deploy.sh"), cwd, [cwd])).keys()]).toEqual([other]);
+      expect([...(await readAhead(line("./other; ./long; ./deploy.sh"), cwd, within)).keys()]).toEqual([other]);
       expect((await asked("./other; ./long")).tooLong).toBe(true);
       // And once the call is over, nothing more is read for it.
-      expect(await readAhead(["./other"], cwd, [cwd], AbortSignal.abort())).toEqual(new Map());
+      expect(await readAhead(["./other"], cwd, within, AbortSignal.abort())).toEqual(new Map());
     });
   });
 

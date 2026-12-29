@@ -25,7 +25,7 @@ import { anothersFolder, anothersFolderSaid, type OwnFolders } from "@nouride/po
 import { folderReach, lookedUpWithin, privacyAsks, resolve, statFile } from "@nouride/runtime";
 import { buildApprovalPreview, commandOf, contentOf, fileOf, type ApprovalPreview, type GatewayName } from "@nouride/shared";
 import { countFileLines } from "@/modules/llm/executor/workspace-view.ts";
-import { filesOfCliLine } from "@/modules/tools/exec-binding.ts";
+import { filesOfCliLine, type LookedIn } from "@/modules/tools/exec-binding.ts";
 import type { ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { insideDelete, type DeleteScope } from "./inside-delete.ts";
 
@@ -97,8 +97,9 @@ export async function askPermission(input: {
    */
   own?: OwnFolders;
   folder?: string;
-  /** The agent's other folders, where a script its command runs may lie. */
+  /** The agent's other folders, where a script its command runs may lie, and the home folder its CLI has. */
   folders?: readonly string[];
+  home?: string | undefined;
   /** A mission's turn: its own folder, where a delete is allowed without a person (`inside-delete.ts`). */
   deleteScope?: DeleteScope;
   /** Told of a delete allowed that way — what ran without a person is said where the turn's steps are. */
@@ -124,7 +125,7 @@ export async function askPermission(input: {
   const params = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : { title };
   const offersAlways = whose === null && request.options.some((option) => option.kind === "allow_always");
   const reason = reasonFor(input.cliName, title, params, request.toolCall.kind, lentToolOf(request.toolCall));
-  const [preview, runs] = [await shownAs(tool, params, input.folder), await scriptsOf(params, input.folder, input.folders)];
+  const [preview, runs] = [await shownAs(tool, params, input.folder), await scriptsOf(params, input.folder, { roots: input.folders ?? [], home: input.home })];
   const outcome = await input.approvals.request({
     agentId: asked.agentId,
     chatId: asked.chatId,
@@ -160,12 +161,12 @@ const MOST_PLACES = 50;
  * What the scripts a call's command runs are as it is asked about (`ApprovalAsk.runs`). Null where it runs none, and
  * where a place it names does not answer: such a call is known by its words alone.
  */
-async function scriptsOf(params: Record<string, unknown>, folder: string | undefined, folders: readonly string[] = []): Promise<string | null> {
+async function scriptsOf(params: Record<string, unknown>, folder: string | undefined, within: LookedIn): Promise<string | null> {
   const line = commandOf(params);
   if (!line || !folder) return null;
-  const places = [folder, ...folders, ...(line.match(/(?<![^\s"'=<>|&;(])\/[^\s"'<>|&;()]+/g) ?? [])].slice(0, MOST_PLACES);
+  const places = [folder, ...within.roots, ...(line.match(/(?<![^\s"'=<>|&;(])\/[^\s"'<>|&;()]+/g) ?? [])].slice(0, MOST_PLACES);
   const answer = await Promise.all(places.map((place) => lookedUpWithin(place, FILE_LOOK_MS)));
-  return answer.every(Boolean) ? await filesOfCliLine(line, folder, folders) : null;
+  return answer.every(Boolean) ? await filesOfCliLine(line, folder, within) : null;
 }
 
 /**

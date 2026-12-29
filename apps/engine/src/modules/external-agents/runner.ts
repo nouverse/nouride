@@ -38,6 +38,7 @@ import { isMissionChat, MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts
 import { RESTARTING } from "@/modules/pipeline/active-turns.ts";
 import { CLI_ENDED } from "@/modules/pipeline/brain.ts";
 import { ownFolderOf } from "@/modules/missions/worktree.ts";
+import { homeOf } from "@/modules/tools/credential-files.ts";
 import { othersBeside, sharedUserFolders } from "@/modules/tools/shared-user.ts";
 import { missionDeleteScope } from "./inside-delete.ts";
 import { promptOf, promptTakes } from "./prompt.ts";
@@ -376,7 +377,7 @@ export class ExternalTurnRunner {
           ...(req.parkApprovalsMs !== undefined ? { waitMs: 0, answerableMs: req.parkApprovalsMs } : {}),
         },
         waiting: (approvalId, tool) => inOrder(() => this.deps.onActivity?.("waiting", `waiting for approval: ${tool}`, { callId: request.toolCall.toolCallId, name: tool, approvalId })),
-        free, lent, admin, folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, folders: this.agent.config.workspaceRoots,
+        free, lent, admin, folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, folders: this.agent.config.workspaceRoots, home: homeOf(req),
         ...sharedUserFolders({ ...(req.privateDir ? { privateDir: req.privateDir } : {}), ownFolders: this.agent.config.workspaceRoots }),
         ...(deleteScope ? { deleteScope } : {}),
         allowedAlone: (tool, command, targets) => {

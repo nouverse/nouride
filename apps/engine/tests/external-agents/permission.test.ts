@@ -60,13 +60,13 @@ describe("the question", () => {
 
   test("carries what the scripts of its command are, wherever the agent keeps them, so that a late yes is for those", async () => {
     const [folder, other] = [tempDir("permission-runs"), tempDir("permission-runs-other")];
-    const runs = async (command: string, where: { folder?: string; folders?: string[] } = { folder, folders: [other] }) => {
+    const runs = async (command: string, where: { folder?: string; folders?: string[]; home?: string } = { folder, folders: [other], home: other }) => {
       const { approvals, asks } = gate({ status: "approved", by: "555", decision: "allow-once" });
       const call = { ...request(), toolCall: { ...request().toolCall, title: command, rawInput: { command } } };
       await askPermission({ cli: "claude-code", cliName: "Claude Code", request: call, asked: ASKED, approvals, waiting: () => {}, ...where });
       return asks[0]!.runs;
     };
-    for (const [command, at] of [["bash deploy.sh", folder], ["timeout 60 ./deploy.sh", folder], [`bash ${join(other, "deploy.sh")}`, other]] as const) {
+    for (const [command, at] of [["bash deploy.sh", folder], ["timeout 60 ./deploy.sh", folder], [`bash ${join(other, "deploy.sh")}`, other], ["cd ~ && ./deploy.sh", other]] as const) {
       writeFileSync(join(at, "deploy.sh"), "echo one\n");
       const one = await runs(command);
       writeFileSync(join(at, "deploy.sh"), "echo two\n");
