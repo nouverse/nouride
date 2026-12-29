@@ -21,7 +21,7 @@ const MOST = 16 * 1024 * 1024;
 export const WHOLE = Number.POSITIVE_INFINITY;
 
 /** Says, by throwing it, why a file is not read whole: it is a pipe, or longer than its reader takes. */
-function readableWhole(path: string, file: Stats, most: number): void {
+export function readableWhole(path: string, file: Stats, most: number): void {
   if (file.isFIFO()) throw new Error(`${path} is a pipe and no file, so it is not read`);
   if (file.size > most) throw new Error(`${path} is ${formatBytes(file.size)}, more than the ${formatBytes(most)} read at once, so it is not read`);
 }

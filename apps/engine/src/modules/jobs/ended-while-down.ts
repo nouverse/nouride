@@ -6,7 +6,7 @@
  * wrapper writes the code to a file beside its log as it ends (`withExitFile`), and the start reads it.
  */
 
-import { fileExistsSync, processCommandLine, readTextFileSync, removePath } from "@nouride/runtime";
+import { processCommandLine, readPlainTextFile, removePath } from "@nouride/runtime";
 import { contained, createLogger } from "@nouride/shared";
 import type { JobRecord, JobStatus } from "./jobs.store.ts";
 
@@ -23,6 +23,15 @@ export function exitPathOf(logPath: string): string {
   return `${logPath.replace(/\.log$/, "")}.exit`;
 }
 
+/** The code in it. None, and what is no file of a wrapper's, is no number: one of those kept the daemon from starting. */
+function codeIn(path: string): number {
+  try {
+    return Number.parseInt(readPlainTextFile(path, 1_024) ?? "", 10);
+  } catch {
+    return Number.NaN;
+  }
+}
+
 /**
  * A code written is how it ended. With none, it is still at work only where its pid is the wrapper that names this
  * job's file: a pid is reused after a reboot, and a zombie's command line is empty. Anything else was cut off: the
@@ -30,7 +39,7 @@ export function exitPathOf(logPath: string): string {
  */
 function howItEnded(job: { pid: number | null; logPath: string }, commandLineOf: (pid: number) => string | null = processCommandLine): WhileDown {
   const path = exitPathOf(job.logPath);
-  const code = fileExistsSync(path) ? Number.parseInt(readTextFileSync(path).trim(), 10) : Number.NaN;
+  const code = codeIn(path);
   if (Number.isInteger(code)) return { kind: "ended", exitCode: code };
   if (job.pid !== null && commandLineOf(job.pid)?.includes(path)) return { kind: "running" };
   return { kind: "cut-off" };

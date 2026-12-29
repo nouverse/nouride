@@ -26,6 +26,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { escapes } from "./path.ts";
+import { readableWhole, WHOLE } from "./read-at-once.ts";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 
@@ -41,10 +42,15 @@ export async function readTextFile(path: string): Promise<string> {
   return await Bun.file(path).text();
 }
 
-/** `null` rather than a throw — a missing optional persona file is not an error. */
-export async function readTextFileIfExists(path: string): Promise<string | null> {
+/**
+ * `null` rather than a throw — a missing optional persona file is not an error. Nor is a folder of its name, or a device.
+ * A pipe is refused: it was waited for until somebody wrote in it, and at a start that kept the whole daemon from it.
+ */
+export async function readTextFileIfExists(path: string, most = WHOLE): Promise<string | null> {
   const file = Bun.file(path);
-  return (await file.exists()) ? await file.text() : null;
+  if (!(await file.exists())) return null;
+  readableWhole(path, statSync(path), most);
+  return await file.text();
 }
 
 /**

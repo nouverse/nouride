@@ -2597,6 +2597,11 @@ as an empty one, and so does one that is gone: the reload then fails, naming the
 stay. What asked for it says so: a skill saved, removed or approved is kept, with the word that the agents could not
 be loaded again. An install with no agent yet loads none; packs that are there and broken are each named as failed.
 
+**A file nobody can read stops only what is its own (0.8.74).** A file of a pack that is a pipe, is closed to the daemon
+or is over 16 MB keeps that one agent from loading, and is named as the reason. A skill of the pool that cannot be read
+is left out, a connectors' library that cannot be read counts as empty, and in the weekly copy of the packs such a file
+stays as the last copy has it. Each is said in the log.
+
 ---
 
 ## 15. Health Check & Monitoring

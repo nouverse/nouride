@@ -9,6 +9,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { skipsApproval } from "@nouride/policy";
@@ -355,6 +356,14 @@ describe("what is refused before anybody is asked", () => {
       expect(result.content).toContain(said);
     }
     expect(soul()).toBe(SOUL);
+  });
+
+  test("a file that cannot be read as it stands, which nobody could be shown a change of: said, and the turn goes on", async () => {
+    rmSync(join(pack, "SOUL.md"));
+    expect(spawnSync("mkfifo", [join(pack, "SOUL.md")]).status).toBe(0);
+    const { result, asks } = await propose({ file: "SOUL.md", content: "# SOUL\n", reason: "Start over." });
+    expect(asks).toEqual([]);
+    expect(result).toMatchObject({ isError: true, content: expect.stringContaining("SOUL.md cannot be read as it stands") });
   });
 });
 

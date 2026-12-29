@@ -5,11 +5,12 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
 import { openDatabase } from "@nouride/runtime";
-import { renameRetiredTools, withNewToolNames } from "@/boot/tool-renames.ts";
+import { packsWithOldToolNames, renameRetiredTools, withNewToolNames } from "@/boot/tool-renames.ts";
 import { tempDir } from "../temp-dirs.ts";
 
 const HEAD = '# my coder\n[llm]\nprovider = "p"   # the big one\nmodel = "m"\n\n';
@@ -135,5 +136,20 @@ describe("what the step leaves alone", () => {
       chmodSync(join(agentsDir, "locked"), 0o755);
     }
     expect(await renameRetiredTools({ agentsDir, db: memoryDb() })).toEqual(["locked"]);
+  });
+
+  test("nor does a file nobody can read: a pipe, or one of somebody else's", async () => {
+    for (const how of ["pipe", ...(process.getuid?.() === 0 ? [] : ["closed"])]) {
+      const agentsDir = install({ broken: pack('enabled = ["send_file"]'), fine: pack('enabled = ["send_file"]') });
+      const file = join(agentsDir, "broken", "config.toml");
+      if (how === "closed") chmodSync(file, 0);
+      else {
+        rmSync(file);
+        spawnSync("mkfifo", [file]);
+      }
+      // What a check of the settings lists, before a start writes it.
+      expect([how, await packsWithOldToolNames(agentsDir)]).toEqual([how, ["fine"]]);
+      expect([how, await renameRetiredTools({ agentsDir, db: memoryDb() })]).toEqual([how, ["fine"]]);
+    }
   });
 });

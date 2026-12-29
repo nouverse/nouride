@@ -21,7 +21,7 @@
  */
 
 import { ensureDir, fileMode, join, parseToml, readTextFileIfExists, removePath, writeTextFileAtomic } from "@nouride/runtime";
-import { parseSkillStates, renderSkillStates, SKILL_STATES_FILE, type RawSkillStates } from "@nouride/persona";
+import { parseSkillStates, readPackFile, renderSkillStates, SKILL_STATES_FILE, type RawSkillStates } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
 import { rotateBackups } from "@/commons/backups.ts";
 import { withFileLock } from "@/commons/file-lock.ts";
@@ -138,7 +138,7 @@ export function editPackFile(input: {
   backup?: boolean;
 }): Promise<Edited> {
   return withFileLock(input.path, async () => {
-    const before = await readTextFileIfExists(input.path);
+    const before = await readPackFile(input.path);
     const next = applyEdit(input.edit, before ?? "");
     if ("error" in next) return { ok: false, error: next.error };
     if (next.text === (before ?? "")) return { ok: true, changed: false };

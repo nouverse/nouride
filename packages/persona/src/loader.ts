@@ -6,7 +6,7 @@
  * is the whole reason they are files.
  */
 
-import { expandHome, folderReach, isAbsolute, join, listDir, loadTomlIfExists, parseToml, privacyAsks, readTextFileIfExists, resolve, statFile } from "@nouride/runtime";
+import { expandHome, folderReach, isAbsolute, join, listDir, loadTomlIfExists, parseToml, privacyAsks, resolve, statFile } from "@nouride/runtime";
 import {
   ConfigError,
   createLogger,
@@ -21,6 +21,7 @@ import { unknownPackKeys } from "./pack-keys.ts";
 import { parseSkillStates, SKILL_STATES_FILE, type RawSkillStates } from "./skill-states.ts";
 import { agentSkillPool, unknownSkillStates, type PoolSkill } from "./skills.ts";
 import { effectiveMcpServers, readAgentMcp, readMcpLibrary } from "./mcp-library.ts";
+import { readPackFile } from "./pack-file.ts";
 
 const log = createLogger("persona");
 
@@ -105,7 +106,7 @@ export interface LoadAgentOptions {
 
 async function readPackConfig(path: string, packText: LoadAgentOptions["packText"]): Promise<RawAgentConfig | null> {
   if (!packText) return await loadTomlIfExists<RawAgentConfig>(path);
-  const source = await readTextFileIfExists(path);
+  const source = await readPackFile(path);
   return source === null ? null : parseToml<RawAgentConfig>(packText(source));
 }
 
@@ -226,7 +227,7 @@ export async function reloadSkills(agent: LoadedAgent, opts: LoadAgentOptions): 
 }
 
 async function loadPersona(dir: string): Promise<PersonaFiles> {
-  const read = (file: string) => readTextFileIfExists(join(dir, file));
+  const read = (file: string) => readPackFile(join(dir, file));
 
   const [identity, soul, agents, memory] = await Promise.all([
     read(PERSONA_FILES.identity),

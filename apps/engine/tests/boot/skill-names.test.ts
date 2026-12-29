@@ -5,7 +5,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentRegistry, RENAMED_SKILLS, underNewNames } from "@nouride/persona";
 import { carryRenamedSkills } from "@/boot/skill-names.ts";
@@ -126,5 +127,19 @@ describe("the skill that was renamed", () => {
   test("a switch on a name that was never renamed is left alone", () => {
     expect(underNewNames({ nouclip: false, "k8s-debug": true })).toEqual({ nouclip: false, "k8s-debug": true });
     expect(underNewNames({ [OLD]: false })).toEqual({ [NOW]: false });
+  });
+
+  test("a file nobody can read stops neither the start nor the switch of the next agent: a pipe, or one of somebody else's", async () => {
+    for (const how of ["pipe", ...(process.getuid?.() === 0 ? [] : ["closed"])]) {
+      const box = install({ broken: `[skills]\n${OLD} = false\n`, off: `[skills]\n${OLD} = false\n` });
+      const file = join(box.agentsDir, "broken", "skills.toml");
+      if (how === "closed") chmodSync(file, 0);
+      else {
+        rmSync(file);
+        spawnSync("mkfifo", [file]);
+      }
+      expect([how, await carryRenamedSkills(box)]).toEqual([how, { agents: ["off"], everyone: false }]);
+      expect(states(box.agentsDir, "off")).toContain(`${NOW} = false`);
+    }
   });
 });

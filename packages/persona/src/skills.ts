@@ -11,8 +11,11 @@
  * what is on disk and asks `states` about each name.
  */
 
-import { join, listDir, readTextFileIfExists, statFile } from "@nouride/runtime";
-import type { Skill } from "@nouride/shared";
+import { join, listDir, statFile } from "@nouride/runtime";
+import { createLogger, type Skill } from "@nouride/shared";
+import { readPackFile, whyUnread } from "./pack-file.ts";
+
+const log = createLogger("persona.skills");
 
 export interface Frontmatter {
   fields: Record<string, string>;
@@ -137,7 +140,8 @@ export async function agentSkillPool(options: {
  *
  * A directory without a `SKILL.md` is not a skill and not a failure either — `references/` and
  * `templates/` sit beside skills in the same tree, and a skill that bundles files is the normal
- * case rather than the exception.
+ * case rather than the exception. One that cannot be read is said and left out: the pool is every agent's, and none
+ * of them loaded while one file in it was somebody else's.
  */
 export async function readSkills(
   skillsDir: string,
@@ -147,7 +151,10 @@ export async function readSkills(
   const skills: Skill[] = [];
   for (const name of names) {
     const path = join(skillsDir, name, "SKILL.md");
-    const source = await readTextFileIfExists(path);
+    const source = await readPackFile(path).catch((err: unknown) => {
+      log.warn("a skill could not be read, so nobody has it until it can be", { skill: name, error: whyUnread(err) });
+      return null;
+    });
     if (source === null) continue;
 
     const { fields } = parseFrontmatter(source);

@@ -21,8 +21,9 @@
  * deleted takes its own backups with it.
  */
 
-import { ensureDir, join, listDir, readTextFileIfExists, removePath, statFile, writeTextFileAtomic } from "@nouride/runtime";
+import { ensureDir, join, listDir, removePath, statFile, writeTextFileAtomic } from "@nouride/runtime";
 import { createLogger, snapshotStamp } from "@nouride/shared";
+import { readPackFile, whyUnread } from "./pack-file.ts";
 
 const log = createLogger("agents.backup");
 
@@ -85,10 +86,16 @@ export async function backupAgents(input: {
     if (entries.length === 0) return empty;
 
     // Read first, written after: what is read decides whether anything is.
+    const newest = snapshots(root).at(-1);
     const found: { agent: string; name: string; content: string }[] = [];
     for (const entry of entries) {
       for (const name of BACKED_UP) {
-        const content = await readTextFileIfExists(join(input.agentsDir, entry.name, name));
+        const content = await readPackFile(join(input.agentsDir, entry.name, name)).catch((err: unknown) => {
+          // One file of one agent's kept every pack from being backed up. It stays as the last snapshot has it, or that
+          // copy would be gone once `keep` others were made.
+          log.warn("a file of an agent's pack could not be read, so its last copy is kept", { agent: entry.name, file: name, error: whyUnread(err) });
+          return newest ? readPackFile(join(root, newest, entry.name, name)) : null;
+        });
         // A pack legitimately lacks most of these. Absent is not an error, and writing an empty file
         // for one would make a restore create files the original never had.
         if (content !== null) found.push({ agent: entry.name, name, content });
@@ -96,13 +103,12 @@ export async function backupAgents(input: {
     }
     if (found.length === 0) return empty;
 
-    const newest = snapshots(root).at(-1);
     if (input.skipUnchanged && newest) {
       const held = listDir(join(root, newest)).flatMap((agent) => (agent.isDirectory ? listDir(join(root, newest, agent.name)).map(() => 1) : []));
       let same = held.length === found.length;
       for (const file of found) {
         if (!same) break;
-        same = (await readTextFileIfExists(join(root, newest, file.agent, file.name))) === file.content;
+        same = (await readPackFile(join(root, newest, file.agent, file.name))) === file.content;
       }
       if (same) return { ...empty, unchanged: true };
     }

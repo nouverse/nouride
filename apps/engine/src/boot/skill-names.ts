@@ -18,7 +18,7 @@
  */
 
 import { parseSkillStates, RENAMED_SKILLS, renderSkillStates, SKILL_STATES_FILE, skillsDirFor, underNewNames, type RawSkillStates } from "@nouride/persona";
-import { dirExists, join, listDir, parseToml, readTextFileIfExists } from "@nouride/runtime";
+import { dirExists, join, listDir, parseToml, statFile } from "@nouride/runtime";
 import { createLogger, type GlobalConfig } from "@nouride/shared";
 import { editDaemonConfig, editPackFile } from "@/modules/config/config-file.ts";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
@@ -32,14 +32,14 @@ export async function carryRenamedSkills(input: { agentsDir: string; configPath:
   const agents: string[] = [];
   for (const { name } of dirExists(input.agentsDir) ? listDir(input.agentsDir).filter((entry) => entry.isDirectory) : []) {
     const path = join(input.agentsDir, name, SKILL_STATES_FILE);
-    if ((await readTextFileIfExists(path)) === null) continue;
+    if (statFile(path)?.isDirectory !== false) continue;
     const edit = (text: string) => {
       const states = parseSkillStates(text.trim() ? parseToml<RawSkillStates>(text) : null, path);
       const next = underNewNames(states, kept);
       // The file as it is where nothing moved: written again it would lose nothing, and change its date for nothing.
       return Object.keys(next).length === Object.keys(states).length && Object.keys(states).every((skill) => skill in next) ? text : renderSkillStates(next);
     };
-    // A folder that cannot be written in throws from the write itself: caught, so one agent's pack never stops the start.
+    // A file that cannot be read and a folder that cannot be written in both throw from here: caught, so one agent's pack never stops the start.
     const saved = await editPackFile({ path, edit, backup: false, reload: async () => {} }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) }));
     if (saved.ok && saved.changed) agents.push(name);
     if (!saved.ok) log.warn("could not write an agent's switch for a renamed skill: the skill is on for it under its new name until its skills.toml can be written", { agent: name, error: saved.error });

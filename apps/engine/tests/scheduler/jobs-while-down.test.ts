@@ -10,7 +10,8 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { existsSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { ensureDir, processCommandLine, removePath, startBackgroundCommand, type SqliteDb } from "@nouride/runtime";
 import { openAndMigrate } from "@/db/index.ts";
 import { reportInterruptedJobs } from "@/boot/jobs.ts";
@@ -104,6 +105,18 @@ describe("a job that ended while the daemon was down", () => {
     // A pid no process holds: the machine went down under it, or a supervisor ended it with the daemon.
     leftRunning("job_cccccccccccccccccccc", 2_147_483_000);
     expect(store().interruptOrphaned().map((job) => [job.status, job.exitCode])).toEqual([["interrupted", null]]);
+  });
+
+  test("what is no code of a wrapper's stands for none, and the jobs after it are settled: a folder, a pipe, a link, a long file", () => {
+    const made: [string, (path: string) => void][] = [
+      ["job_eeeeeeeeeeeeeeeeeee1", (path) => mkdirSync(path)],
+      ["job_eeeeeeeeeeeeeeeeeee2", (path) => void spawnSync("mkfifo", [path])],
+      ["job_eeeeeeeeeeeeeeeeeee3", (path) => symlinkSync("/dev/zero", path)],
+      ["job_eeeeeeeeeeeeeeeeeee4", (path) => (writeFileSync(path, "0\n"), truncateSync(path, 1024 * 1024 * 1024))],
+    ];
+    for (const [id, make] of made) make(exitPathOf(leftRunning(id)));
+    writeFileSync(exitPathOf(leftRunning("job_eeeeeeeeeeeeeeeeeee5")), "0\n");
+    expect(store().interruptOrphaned().map((job) => [job.id.at(-1), job.status])).toEqual([["1", "interrupted"], ["2", "interrupted"], ["3", "interrupted"], ["4", "interrupted"], ["5", "succeeded"]]);
   });
 
   test("a pid another program holds now is not taken for the job: cut off", () => {

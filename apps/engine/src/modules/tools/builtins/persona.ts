@@ -71,7 +71,12 @@ function proposalOf(args: Record<string, unknown>, current: (file: PersonaFile) 
     return { refused: `the proposal holds a character that shows as nothing (U+${code}), so an admin could not read what it says: write it without one` };
   }
 
-  const before = current(file);
+  let before: string | null;
+  try {
+    before = current(file);
+  } catch (err) {
+    return { refused: `${file} cannot be read as it stands: ${err instanceof Error ? err.message : String(err)}` };
+  }
   const section = typeof args.section === "string" && args.section.trim() ? args.section.trim() : null;
   let after: string;
   if (section) {
