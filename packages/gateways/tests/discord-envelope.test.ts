@@ -102,6 +102,33 @@ describe("a Discord message, as an envelope", () => {
   });
 });
 
+describe("a forwarded message", () => {
+  const file = { url: "https://cdn/x.png", name: "x.png", contentType: "image/png", size: 3 };
+  /** As discord.js hands one over: nothing of its own, what was forwarded in a snapshot, a reference to where from. */
+  const forward = (snapshot: { content: string; attachments: Map<string, unknown> }) => ({
+    content: "",
+    channel: { type: ChannelType.DM },
+    reference: { type: 1, messageId: "1", channelId: "2" },
+    messageSnapshots: new Map([["1", snapshot]]),
+    fetchReference: async () => ({ content: "the original, somewhere else", author: { username: "bo" } }),
+  });
+
+  test("arrives with what it carries, marked as forwarded and as no reply to anything", async () => {
+    const envelope = await envelopeOf(forward({ content: "the meeting moved to 3pm", attachments: new Map([["a", file]]) }));
+
+    expect(envelope).toMatchObject({ text: "the meeting moved to 3pm", forwarded: true, attachments: [{ type: "image", url: "https://cdn/x.png" }] });
+    expect(envelope).not.toHaveProperty("replyTo");
+    expect(envelope).not.toHaveProperty("quotedText");
+  });
+
+  test("a file alone arrives too, and a tag inside the forwarded words addresses nobody", async () => {
+    expect(await envelopeOf(forward({ content: "", attachments: new Map([["a", file]]) }))).toMatchObject({ forwarded: true, attachments: [{ type: "image" }] });
+    const tagged = await envelopeOf(forward({ content: `ask <@${SELF}> about it`, attachments: new Map() }));
+    expect(tagged).toMatchObject({ mentions: [] });
+    expect(tagged).not.toHaveProperty("mentionsSelf");
+  });
+});
+
 describe("stripLeadingSelfMention before the bot knows who it is", () => {
   test("strips nothing", () => {
     expect(stripLeadingSelfMention("<@undefined> hi", undefined)).toBe("<@undefined> hi");

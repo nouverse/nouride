@@ -5,7 +5,7 @@
  * refers to are each a decision about one message, testable on a message shaped the way discord.js hands it over.
  */
 
-import { ChannelType, type Message } from "discord.js";
+import { ChannelType, MessageReferenceType, type Message } from "discord.js";
 import type { MessageEnvelope } from "@nouride/shared";
 import { discordAttachments } from "./attachments.ts";
 import { referencedContext } from "./references.ts";
@@ -36,8 +36,12 @@ export async function discordEnvelope(message: Message, gatewayId: string): Prom
   // Only leading, and only ours. A tag in the middle is part of what the person wrote, and a tag
   // naming somebody else is information the agent needs.
   const raw = message.content ?? "";
-  const text = stripLeadingSelfMention(raw, selfId).trim();
-  const attachments = discordAttachments([...(message.attachments?.values() ?? [])]);
+  // A forward has no words or files of its own, only a reference to where it was and a snapshot of what was there:
+  // read without the snapshot it was an empty message, and dropped without a word.
+  const forwarded = message.reference?.type === MessageReferenceType.Forward;
+  const said = forwarded ? [...(message.messageSnapshots?.values() ?? [])][0] : message;
+  const text = stripLeadingSelfMention(said?.content ?? "", selfId).trim();
+  const attachments = discordAttachments([...(said?.attachments?.values() ?? [])]);
 
   // Read off the text, not off `message.mentions` — see `writtenMentions`. The raw content, because
   // our own tag has just been stripped from `text`, and being addressed is exactly what that means.
@@ -70,8 +74,9 @@ export async function discordEnvelope(message: Message, gatewayId: string): Prom
     ...(message.author.bot ? { senderIsBot: true } : {}),
     text: text ?? "",
     ...quoted,
+    ...(forwarded ? { forwarded: true } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
-    ...(message.reference?.messageId ? { replyTo: message.reference.messageId } : {}),
+    ...(!forwarded && message.reference?.messageId ? { replyTo: message.reference.messageId } : {}),
     mentions,
     // Asked of the platform, not inferred from a name. A bot's Discord username carries whatever
     // the application is called — "Nero | Infra Agent" — and comparing that to an agent id never
