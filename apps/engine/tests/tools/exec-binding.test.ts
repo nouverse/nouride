@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execGrantKey, looseSegments } from "@nouride/policy";
 import { grantBinding, readAhead } from "@/modules/tools/exec-binding.ts";
+import { workOf } from "../wait.ts";
 
 const cwd = realpathSync(mkdtempSync(join(tmpdir(), "nouride-exec-binding-")));
 mkdirSync(join(cwd, "sub"));
@@ -57,9 +58,7 @@ describe("the files a command runs", () => {
     expect([500, 2_000].map((many) => from("cd sub;".repeat(many) + "cd ..;".repeat(many)))).toEqual([deployed, {}]);
     // An absolute one says it all again.
     expect(from(`${"cd sub;".repeat(2_000)} cd ${cwd};`)).toEqual(deployed);
-    const began = performance.now();
-    bound(["bash", "-lc", "cd a;".repeat(25_000)]);
-    expect(performance.now() - began).toBeLessThan(1_500);
+    expect(workOf(() => bound(["bash", "-lc", "cd a;".repeat(25_000)]))).toBeLessThan(1_500);
   });
 
   test("a line the strict reader gives up on is read loosely for its files, and never counts as pinned", () => {

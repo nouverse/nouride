@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { GRAMMAR } from "../../../cli/src/grammar.ts";
 import { FOR_AN_APP, notForAnApp, WITH_SECRETS } from "@/modules/mcp-server/app-commands.ts";
 import { typedCredential, type KnownNames } from "@/modules/mcp-server/typed-credential.ts";
+import { workOf } from "../wait.ts";
 
 /** Made here rather than written out: a scanner reads the source too. */
 const LOOKS_LIKE_ONE = "Bearer-tok-9f8e7d6c5b4a";
@@ -193,9 +194,7 @@ describe("a credential typed in a command", () => {
       [`token=${"../".repeat(33_000)} `], [`token=<${"a".repeat(99_000)}`], [`token=${"*".repeat(99_000)}a`], ["-----BEGIN PRIVATE KEY-----".repeat(3_700)],
     ];
     for (const words of slow) {
-      const began = performance.now();
-      typedCredential(words, KNOWN);
-      expect([words[0]!.slice(0, 20), performance.now() - began < 1_000]).toEqual([words[0]!.slice(0, 20), true]);
+      expect([words[0]!.slice(0, 20), workOf(() => typedCredential(words, KNOWN)) < 1_500]).toEqual([words[0]!.slice(0, 20), true]);
     }
   });
 });

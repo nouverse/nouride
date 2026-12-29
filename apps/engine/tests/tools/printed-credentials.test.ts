@@ -18,6 +18,7 @@ import { OutputCapture } from "@/modules/tools/builtins/exec-output.ts";
 import { printedAfter, printedOutput, printedSource } from "@/modules/tools/credential-output.ts";
 import { secretScope } from "@/modules/tools/held-secrets.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
+import { workOf } from "../wait.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "nouride-printed-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -381,9 +382,10 @@ describe("a program's own line on the file", () => {
   });
 
   test("a long line takes no longer for it", () => {
-    const began = performance.now();
-    for (const long of [`x: ${":".repeat(60_000)}y permission denied`, `x: 1 Blocks: 1 IO Block: 1${" ".repeat(60_000)}!`, `x: ${"permission denied ".repeat(3_500)}!`, `x: (0600/-rw-------) Uid: (1/${")".repeat(60_000)}`, `x: line ${"1".repeat(60_000)}: z`]) shown("cat .env", long);
-    expect(performance.now() - began).toBeLessThan(1_500);
+    const work = workOf(() => {
+      for (const long of [`x: ${":".repeat(60_000)}y permission denied`, `x: 1 Blocks: 1 IO Block: 1${" ".repeat(60_000)}!`, `x: ${"permission denied ".repeat(3_500)}!`, `x: (0600/-rw-------) Uid: (1/${")".repeat(60_000)}`, `x: line ${"1".repeat(60_000)}: z`]) shown("cat .env", long);
+    });
+    expect(work).toBeLessThan(1_500);
   });
 });
 

@@ -18,6 +18,7 @@ import { credentialValues, valuesForCommand } from "@/modules/tools/credential-f
 import { credentialSent } from "@/modules/tools/credential-send.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { fakeAgent } from "../helpers.ts";
+import { workOf } from "../wait.ts";
 
 const DB_PASSWORD = "Zq9xW2vB7nM4kL8p-db";
 const API_TOKEN = "tok_7Hk2Pq9Lm4Rt8Vx1";
@@ -54,10 +55,9 @@ describe("a command that reads a credential file", () => {
   });
 
   test("the values of a file written to be slow are found as fast as another's", () => {
-    const began = performance.now();
     // Each of these was gone through again from every place in it: 1.6 seconds for the first at 60 KB, 16 times that at 240.
-    for (const slow of ["a-".repeat(120_000), "-----BEGIN PRIVATE KEY-----\n".repeat(8_500), `NAME=a${" ".repeat(240_000)}b`]) credentialValues("/srv/app/.env", `${slow}\nAPI_TOKEN=${API_TOKEN}\n`);
-    expect(performance.now() - began).toBeLessThan(1_000);
+    for (const slow of ["a-".repeat(120_000), "-----BEGIN PRIVATE KEY-----\n".repeat(8_500), `NAME=a${" ".repeat(240_000)}b`])
+      expect(workOf(() => credentialValues("/srv/app/.env", `${slow}\nAPI_TOKEN=${API_TOKEN}\n`))).toBeLessThan(1_000);
   });
 
   test("read from where it `cd`s to, as a shell reads it", async () => {

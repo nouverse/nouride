@@ -13,6 +13,7 @@
  */
 
 import { expect, test } from "bun:test";
+import { workOf } from "../wait.ts";
 import { textsFor } from "./patterns/texts.ts";
 import { patterns, type Written } from "./patterns/written.ts";
 
@@ -23,17 +24,24 @@ const HELD_SHORT = new Map([
   ["/\\{[^}]*\\}/g", "a setting of an MCP server's, one line of a file this install keeps"],
 ]);
 
-function took(pattern: RegExp, text: string): number {
-  const began = performance.now();
+function look(pattern: RegExp, text: string): void {
   if (pattern.global && !pattern.sticky) for (const hit of text.matchAll(pattern)) void hit;
   else {
     pattern.lastIndex = 0;
     pattern.exec(text);
   }
+}
+
+function took(pattern: RegExp, text: string): number {
+  const began = performance.now();
+  look(pattern, text);
   return performance.now() - began;
 }
 
-const least = (pattern: RegExp, text: string): number => Math.min(took(pattern, text), took(pattern, text), took(pattern, text));
+const worked = (pattern: RegExp, text: string): number => workOf(() => look(pattern, text));
+const least = (of: typeof took, pattern: RegExp, text: string): number => Math.min(of(pattern, text), of(pattern, text), of(pattern, text));
+/** Taken for so many characters, it is looked at no longer ones. */
+const FAR_TOO_LONG = 200;
 
 /** The text on which this pattern's work grows faster than the text does, or null. */
 function growsOn({ source, flags }: Written): string | null {
@@ -43,9 +51,12 @@ function growsOn({ source, flags }: Written): string | null {
       const text = (length: number) => before + again.repeat(Math.ceil(length / again.length)) + behind;
       const said = () => JSON.stringify([before.slice(-80), again, behind]);
       // One that doubles with every sign more never comes back from a long text.
-      for (const short of [26, 80, 400]) if (took(pattern, text(short)) > 20 && took(pattern, text(short)) > 20) return said();
+      for (const short of [26, 80, 400]) if (took(pattern, text(short)) > 20 && worked(pattern, text(short)) > 20) return said();
       if (took(pattern, text(8_000)) < 1.5) continue;
-      if (least(pattern, text(8_000)) > 8 * Math.max(0.1, least(pattern, text(2_000)))) return said();
+      const long = least(took, pattern, text(8_000));
+      if (long <= 8 * Math.max(0.1, least(took, pattern, text(2_000)))) continue;
+      // The clock is quick to ask, and other programs beside this one can make it seem so. The processor says if it is.
+      if (long > FAR_TOO_LONG || least(worked, pattern, text(32_000)) > 8 * Math.max(0.1, least(worked, pattern, text(8_000)))) return said();
     }
   }
   return null;

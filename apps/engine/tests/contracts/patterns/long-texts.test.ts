@@ -30,6 +30,7 @@ import { writesOwnInstall } from "@/modules/tools/builtins/exec-own-install.ts";
 import { reachesOwnCli } from "@/modules/tools/builtins/exec.ts";
 import { printedSource } from "@/modules/tools/credential-output.ts";
 import { openingOf } from "@/modules/web/control/opening-words.ts";
+import { workOf } from "../../wait.ts";
 
 const LENGTH = 400_000;
 const MOST_MS = 2_000;
@@ -77,9 +78,7 @@ describe("a long text is read once", () => {
       for (const token of tokens) {
         for (const behind of ["", end]) {
           const text = token.repeat(Math.ceil(LENGTH / token.length)) + behind;
-          const began = performance.now();
-          read(text);
-          expect({ token, slow: performance.now() - began > MOST_MS }).toEqual({ token, slow: false });
+          expect({ token, slow: workOf(() => read(text)) > MOST_MS }).toEqual({ token, slow: false });
         }
       }
     });

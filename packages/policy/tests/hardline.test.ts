@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { autoApprovable, strictest } from "../src/class-levels.ts";
 import { classifyHardline, classifyOnHost, classifyOwnState, credentialPath } from "../src/hardline.ts";
 import { shellScript } from "../src/shell-commands.ts";
+import { workOf } from "./wait.ts";
 
 const cls = (argv: string[]) => classifyHardline(argv)?.class ?? null;
 
@@ -601,11 +602,12 @@ describe("this daemon's own CLI", () => {
   });
 
   test("a call of Bun with thirty thousand words is read in one pass", () => {
-    const started = performance.now();
-    expect(cls(["bun", ...Array.from({ length: 30_000 }, () => "a")])).toBeNull();
-    expect(cls(["bun", "run", ...Array.from({ length: 30_000 }, (_, at) => (at % 2 ? "x/nouride.bundle" : "-r"))])).toBeNull();
-    expect(cls(["bun", "run", ...Array.from({ length: 30_000 }, (_, at) => (at % 3 ? "--" : "nouride.bundle"))])).toBeNull();
-    expect(performance.now() - started).toBeLessThan(1_000);
+    const work = workOf(() => {
+      expect(cls(["bun", ...Array.from({ length: 30_000 }, () => "a")])).toBeNull();
+      expect(cls(["bun", "run", ...Array.from({ length: 30_000 }, (_, at) => (at % 2 ? "x/nouride.bundle" : "-r"))])).toBeNull();
+      expect(cls(["bun", "run", ...Array.from({ length: 30_000 }, (_, at) => (at % 3 ? "--" : "nouride.bundle"))])).toBeNull();
+    });
+    expect(work).toBeLessThan(1_000);
   });
 
   test("a command put in a job is classified as itself, or as the job", () => {
