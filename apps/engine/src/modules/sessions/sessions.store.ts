@@ -462,17 +462,22 @@ export class SessionStore {
    *
    * `keep` is passed over however old: what somebody pinned (`ConversationPinStore.pinned`). Said by every caller, here
    * and in each store swept with this one, so that none can sweep a pinned conversation by forgetting there are any.
+   * `gone` is told of each one removed: what remembers it outside this database has no row left to learn it from.
    */
-  sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now()): number {
+  sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now(), gone?: (key: SessionKey) => void): number {
     if (retentionDays <= 0) return 0;
     const cutoff = now - retentionDays * 24 * 60 * 60_000;
     const kept = JSON.stringify(keep.map(sessionIdFor));
-    return this.db.transaction(() => {
+    const removed = this.db.transaction(() => {
       this.db
         .prepare("DELETE FROM session_messages WHERE session_id IN (SELECT id FROM sessions WHERE updated_at < ? AND id NOT IN (SELECT value FROM json_each(?)))")
         .run(cutoff, kept);
-      return Number(this.db.prepare("DELETE FROM sessions WHERE updated_at < ? AND id NOT IN (SELECT value FROM json_each(?))").run(cutoff, kept).changes ?? 0);
+      return this.db
+        .prepare<Pick<SessionRow, "agent_id" | "chat_id" | "gateway">>("DELETE FROM sessions WHERE updated_at < ? AND id NOT IN (SELECT value FROM json_each(?)) RETURNING agent_id, chat_id, gateway")
+        .all(cutoff, kept);
     });
+    for (const row of removed) gone?.({ agentId: row.agent_id, chatId: row.chat_id, gatewayId: row.gateway });
+    return removed.length;
   }
 
 }

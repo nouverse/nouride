@@ -100,6 +100,8 @@ export function startRetentionSweep(deps: {
   sessions: SessionsPort;
   /** The accounts' pins: a conversation somebody pinned in an agent's History is kept past its days, all of it. */
   conversationPins: Pick<ConversationPinsPort, "pinned">;
+  /** A conversation's coding-CLI session let go (`ExternalAgents.forgetSession`): kept, the CLI goes on from talk that was removed here. */
+  forgetCliSession?: (agentId: string, gatewayId: string, chatId: string) => void;
   /** What each turn did. Same knob as sessions — it is the same history, seen from the other side. */
   turns: TurnsPort;
   /**
@@ -214,7 +216,8 @@ export function startRetentionSweep(deps: {
     const usageRows = swept("usage", () => usage.sweep(config.retention.auditDays));
     if (usageRows > 0) log.info("old usage rows removed", { rows: usageRows });
 
-    const staleSessions = history("sessions", (keep) => sessions.sweep(config.retention.sessionDays, keep));
+    const forget = (key: SessionKey) => deps.forgetCliSession?.(key.agentId, key.gatewayId, key.chatId);
+    const staleSessions = history("sessions", (keep) => sessions.sweep(config.retention.sessionDays, keep, Date.now(), forget));
     if (staleSessions > 0) log.info("stale sessions removed", { rows: staleSessions });
     // On the sessions knob, not its own: a turn record is that conversation's history seen from the
     // other side, and two knobs for one history is how you end up with steps for a transcript that

@@ -101,7 +101,7 @@ export function startUpkeep(
     /** The knowledge base's wait for room, filled in here once the box's load is sampled (0.8.20). */
     knowledgeRoom: { wait?: () => Promise<unknown> };
     /** The agents' coding CLIs: one prompt of a helper job is answered there for an agent with no model of Nouride's. */
-    externalAgents?: Pick<ExternalAgents, "connection">;
+    externalAgents?: Pick<ExternalAgents, "connection" | "forgetSession">;
     /** The pipeline, read when a morning line is sent: it is built after the timers. */
     pipeline: Parameters<typeof startMorning>[0]["pipeline"];
   },
@@ -126,6 +126,7 @@ export function startUpkeep(
     memoryChanges: new MemoryStateStore(db),
     notes: stores.notes,
     skillReview: input.skillReview,
+    forgetCliSession: (agentId, gatewayId, chatId) => input.externalAgents?.forgetSession(agentId, gatewayId, chatId),
     goneAgents: { folders: stores.keptFolders, agentsThere: () => input.registry.everyId() },
     agentFolders: () => input.registry.all().map((agent) => ({ agentId: agent.config.id, own: privateWorkspace(config.daemon.workspaceDir, agent.config.id) })),
   });
