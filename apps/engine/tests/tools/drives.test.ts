@@ -83,7 +83,12 @@ describe.skipIf(process.platform !== "linux")("a command that needs a drive whic
     for (const args of [{ path }, { paths: [notes, path] }, { cwd: path }, { workdir: path }, { file: path }, { files: [{ path: notes }, { path, send: true }] }, { attachments: [path] }]) {
       expect([args, await reached(args, ctx, lookUp)]).toEqual([args, { refused: none(path) }]);
     }
-    for (const args of [{}, { path: "notes.md" }, { content: path, text: `${path} is a file` }, { command: ["umount", DRIVE] }]) {
+    // By a way too long to be opened as it is written, which every tool reads as the short one it is.
+    const round = "/tmp/../".repeat(1_000);
+    for (const args of [{ path: `${round}${path}` }, { paths: [`a/${"../b/".repeat(1_000)}..${"/..".repeat(40)}${path}`] }]) {
+      expect([args, await reached(args, ctx, lookUp)]).toEqual([args, { refused: none(path) }]);
+    }
+    for (const args of [{}, { path: "notes.md" }, { path: `/${"a/".repeat(3_000)}${path}` }, { content: path, text: `${path} is a file` }, { command: ["umount", DRIVE] }]) {
       expect([args, await reached(args, ctx, lookUp)]).toEqual([args, { ctx: { ...ctx, workspaceRoots: [dir], readOnlyRoots: ["/usr"] } }]);
     }
     // Asked where every call goes through, before the tool hears of it.

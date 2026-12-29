@@ -38,7 +38,7 @@ export async function unanswered(paths: Iterable<string>, dir: string, lookUp?: 
 
 /** A call's context with those of the agent's folders that answered, or why the call is refused: a path in its arguments did not. */
 export async function reached(args: Record<string, unknown>, ctx: ToolContext, lookUp?: LookUp): Promise<{ ctx: ToolContext } | { refused: string }> {
-  const named = Object.entries(args).flatMap(([name, value]) => (PATHS.has(name) ? pathsIn(value) : [])).map((path) => (isAbsolute(path) ? path : join(ctx.workspaceDir, path)));
+  const named = Object.entries(args).flatMap(([name, value]) => (PATHS.has(name) ? pathsIn(value) : [])).flatMap((path) => formsOf(isAbsolute(path) ? path : join(ctx.workspaceDir, path)));
   const away = await unanswered([...named, ...ctx.workspaceRoots, ...(ctx.readOnlyRoots ?? [])], ctx.workspaceDir, lookUp);
   const first = named.find((path) => away.has(path));
   if (first !== undefined) return { refused: noAnswer(first) };
@@ -47,9 +47,12 @@ export async function reached(args: Record<string, unknown>, ctx: ToolContext, l
   return { ctx: { ...ctx, workspaceRoots: there(ctx.workspaceRoots), ...(ctx.readOnlyRoots ? { readOnlyRoots: there(ctx.readOnlyRoots) } : {}) } };
 }
 
+/** A path as it is written and as it is read, since a long way round may end close by: `/tmp/../` a thousand times, and then the drive. */
+const formsOf = (path: string): string[] => [...new Set([path, join(path)])].filter((one) => one.length <= LONGEST_PATH);
+
 /** The paths an argument holds: itself, each of a list, and the `path` of one that is described by more. */
 function pathsIn(value: unknown): string[] {
-  if (typeof value === "string") return value.length > 0 && value.length <= LONGEST_PATH ? [value] : [];
+  if (typeof value === "string") return value.length > 0 ? [value] : [];
   if (Array.isArray(value)) return value.flatMap(pathsIn);
   return value !== null && typeof value === "object" && "path" in value ? pathsIn(value.path) : [];
 }
