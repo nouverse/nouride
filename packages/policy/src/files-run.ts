@@ -180,12 +180,28 @@ const SSH_VALUE = /^-[a-zA-Z0-9]*[bcDEeFIiJLlmOopQRSWw]$/;
 
 /** Whether a command runs what it is handed: an interpreter told of no file and no code (`cat x.sh | bash`), or to do so (`bash -s a < x.sh`), here or on another host. */
 function runsItsInput(run: readonly string[]): boolean {
-  if (programName(run[0] ?? "") === "ssh") {
-    const operands = run.slice(1).filter((word, i) => !word.startsWith("-") && !(i > 0 && SSH_VALUE.test(run[i]!)));
-    const there = operands.slice(1).join(" ").split(/\s+/).filter(Boolean);
-    return operands.length > 0 && (there.length === 0 || itself(there));
+  const there = runThere(run);
+  return there ? there.length === 0 || there.some(itself) : itself(run) || behind(run).commands.some(itself);
+}
+
+/** What runs a command in a container, and the flag that hands it the input. */
+const CONTAINERS = /^(?:docker|docker-compose|podman|nerdctl|kubectl)$/;
+const HANDS_ON = /^(?:-[a-z]*i[a-z]*|--interactive(?:=true)?|--stdin(?:=true)?)$/;
+
+/**
+ * The commands that are run elsewhere and are handed the input: on another host by ssh, where a login shell reads it if
+ * there are none, and from the interpreter on in a container. Null for any other command.
+ */
+function runThere(run: readonly string[]): readonly (readonly string[])[] | null {
+  const program = programName(run[0] ?? "");
+  if (CONTAINERS.test(program)) {
+    const words = run.slice(run.findIndex((word) => word === "exec" || word === "run") + 1);
+    const from = words.findIndex((word) => interpreter(programName(word)) !== null);
+    return words.length < run.length && from >= 0 && (/compose$/.test(program) || run[1] === "compose" || words.some((word) => HANDS_ON.test(word))) ? [words.slice(from)] : null;
   }
-  return itself(run) || behind(run).commands.some(itself);
+  if (program !== "ssh") return null;
+  const host = run.findIndex((word, i) => i > 0 && !word.startsWith("-") && !(i > 1 && SSH_VALUE.test(run[i - 1]!)));
+  return host > 0 ? shellCommands(run.slice(host + 1).join(" ")).map((command) => innermost(command).run) : null;
 }
 
 function itself(run: readonly string[]): boolean {
@@ -211,8 +227,12 @@ function readsItsScript(run: readonly string[]): boolean {
   return scriptOperands(run).length === 0 && !run.slice(1).some((word) => INTERPRETERS.get(named)!.code.test(word));
 }
 
-/** One that does, or a program that runs one (`timeout 5 bash -s`). */
-export const readsInput = (run: readonly string[]): boolean => readsItsScript(run) || behind(run).commands.some(readsItsScript);
+/** One that does, or a program that runs one (`timeout 5 bash -s`), here or on another host (`ssh host bash -s`). */
+export function readsInput(run: readonly string[]): boolean {
+  const there = runThere(run);
+  if (there) return there.length === 0 || there.some(readsItsScript);
+  return readsItsScript(run) || behind(run).commands.some(readsItsScript);
+}
 
 /** A script that is sourced from a stream: `source <(curl x)`. */
 const SOURCED_FROM_A_STREAM = /(?<![^\s;&|(){}`])(?:source|\.)[ \t]+<\(/;

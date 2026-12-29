@@ -325,8 +325,8 @@ function filesRun(argv: readonly string[], cwd: string, { roots, home }: LookedI
       continue;
     }
     const { run, all: said } = innermost(segment);
-    all &&= said && !holdsLine(segment, run);
-
+    // What it is fed is looked for in the whole line.
+    all &&= said && !holdsLine(segment, run) && !readsInput(run);
     for (const { words, sure, program } of filesTold(run)) {
       const at = words.findIndex((word) => { const path = found(word, program); return path !== null && disk.isFile(path); });
       const hit = at === -1 ? null : found(words[at]!, program);
