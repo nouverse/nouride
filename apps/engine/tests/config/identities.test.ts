@@ -197,12 +197,15 @@ describe("the routes", () => {
   });
 
   test("approved but not linked: why, in the server's words for the CLI, and what it means in the page's (0.8.23)", async () => {
+    told.length = 0;
     const approved = await app("admin").request("/access/approve?code=ABC&as=person:ghost", { method: "POST" });
     expect(await approved.json()).toMatchObject({
       ok: true,
       warning: 'approved, but not linked: no person "ghost"',
       plain: "Approved, but not linked to the person you chose. Whoever runs the server can see why.",
     });
+    // They are let in all the same, and hear it once.
+    expect(told).toEqual([{ gatewayId: "telegram:nero", chatId: "814", text: "You are approved. Go ahead, message me again." }]);
   });
 
   test("linking another account is an admin's", async () => {

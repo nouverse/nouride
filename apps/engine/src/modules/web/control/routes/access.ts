@@ -184,6 +184,8 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
       if (as && !deps.settings) return c.json({ error: "config editing is not available, so who they are cannot be recorded", plain: NO_SETTINGS }, 501);
       const record = deps.access.approveByCode(code, principal.actor);
       if (!record) return c.json({ error: "no pending request with that code, or it expired" }, 404);
+      // Told before they are linked to a person: they are let in whether that works or not, and wait to hear it.
+      tellLetIn(deps.notifier, record);
       let person: unknown = null;
       if (as && deps.settings) {
         // The platform form — `telegram:814…` — so it is them whichever of our bots they write to.
@@ -195,7 +197,6 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
         }
         person = linked.person;
       }
-      tellLetIn(deps.notifier, record);
       const approved = { ok: true, sender: record, person };
       return c.json(approved satisfies { ok: boolean; warning?: string; plain?: string });
     }
