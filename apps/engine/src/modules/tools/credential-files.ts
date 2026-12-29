@@ -294,7 +294,7 @@ export function ownSecretRead(argv: readonly string[], cwd: string, ctx: Pick<To
   const path = `\`${clip(reached.path, 200)}\``;
   if (reached.how === "holds") return `${path} holds ${what}. Name the file or the folder in it that you need`;
   if (reached.how === "beside") {
-    return `${path} is in or around the folder of ${what}. An app's command that goes there says every path in full: with a variable, or a path handed from one command to the next, nobody can tell what it opens`;
+    return `${path} is, or may be, in or around the folder of ${what}. An app's command that goes there says every path in full: with a variable, a \`cd\` in a loop, or a path handed from one command to the next, nobody can tell what it opens`;
   }
   return (
     `${path} ${reached.how === "is" ? "is" : "takes in"} one of ${what}. ` +

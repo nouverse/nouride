@@ -130,7 +130,7 @@ describe("a command that names the store or the control token", () => {
     expect(words(`tar cf - ${dataDir}`)).toBe(`\`${dataDir}\` holds ${what} Name the file or the folder in it that you need`);
     expect(words(`a=/${"x/".repeat(90)}; ${"cat $a;".repeat(8_000)}`)).toContain("too long to be read to its end before it runs");
     expect(ownSecretRead(["bash", "-lc", `D=$(dirname ${dataDir}/jobs/j1.log); cat $D/*token`], workspace, { app: { name: "Garden notes" } })).toBe(
-      `\`${dataDir}/jobs/j1.log\` is in or around the folder of ${what} An app's command that goes there says every path in full: with a variable, or a path handed from one command to the next, nobody can tell what it opens`,
+      `\`${dataDir}/jobs/j1.log\` is, or may be, in or around the folder of ${what} An app's command that goes there says every path in full: with a variable, a \`cd\` in a loop, or a path handed from one command to the next, nobody can tell what it opens`,
     );
     // A long path is shown by its beginning.
     expect(words(`cat ${dataDir}/${"a/../".repeat(200)}.c${"*".repeat(3_000)}`)!.length).toBeLessThan(700);

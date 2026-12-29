@@ -29,6 +29,12 @@ describe("a command that names another agent's private folder", () => {
     ["from the agent's own", sh("cp ../fina/trip.md ."), `${ALL}/nash`],
     ["with letters of it by their numbers", sh("cp $'../f\\x69n\\u0061/trip.md' ."), `${ALL}/nash`],
     ["through the agent's own", ["cat", `${ALL}/nash/../fina/trip.md`], SHARED],
+    // From a folder a program is told to work in, each said from the one before.
+    ["in a folder it is told", sh("env -C ../private/nash cat ../fina/trip.md"), SHARED],
+    ["in one after another", sh("make -C app -C ../../private/nash F=../fina/trip.md"), SHARED],
+    ["in a shell that runs there", sh("env --chdir=../private/nash sh -c 'cat ../fina/trip.md'"), SHARED],
+    ["in a text with its lines' ends in it", sh("printf 'cd app\\ncat ../../fina/trip.md\\n' | sh"), `${ALL}/nash`],
+    ["as this machine's address", ["curl", `file://localhost${ALL}/fina/trip.md`], SHARED],
     ["from home", sh("cat ~/.nouride/workspace/private/fina/trip.md"), SHARED],
     ["from $HOME", sh('cat "$HOME/.nouride/workspace/private/fina/trip.md"'), SHARED],
     ["from ${HOME}", sh("cat ${HOME}/.nouride/workspace/private/fina/trip.md"), SHARED],
@@ -283,6 +289,9 @@ describe("a command that names another agent's private folder", () => {
     ["the same, as the last of a list there", sh(`cat > app/t.json <<'E'\n{"files":["a.ts","../lib.ts"]}\nE`), `${ALL}/nash`],
     ["the same, a file", sh("cat ../README.md"), `${ALL}/nash`],
     ["the same, after a server left running", sh("cd app; npm start & sleep 1; cat ../nova/README.md"), `${ALL}/nash`],
+    ["how many lines a search shows around a find, which is no folder it works in", sh("grep -C 3 total ../../fina/notes.md"), `${ALL}/nash`],
+    ["a word that a text goes on with", sh('echo ../no"te of a day"'), `${ALL}/nash`],
+    ["where the command before was told to work", sh("make -C app; cat ../../fina/notes.md"), `${ALL}/nash`],
   ])("and none of them: %s", (_name, argv, cwd) => {
     expect(anothersFolder(argv as string[], cwd as string, OWN)).toBeNull();
   });

@@ -159,6 +159,36 @@ describe("a command that reads one", () => {
     }
   });
 
+  test("from a folder a program is told to work in, by an address, and through a running program's files however they are said", () => {
+    for (const [line, said] of [
+      ["env -C ../../.. cat data/secrets.enc", "is"],
+      ["env --chdir=../../.. sh -c 'cat data/s*'", "takes in"],
+      ["make -sC ../../.. -f - <<< 'a:;@cat data/s*'", "takes in"],
+      ["git -C .. -C ../.. hash-object -w data/.control-token", "is"],
+      [`env -C ${DATA} sh -c 'cat *'`, "holds"],
+      ["env -C ../../../data grep -r x", "holds"],
+      ["curl -s file://localhost/srv/nouride/.nouride/data/secrets.enc", "is"],
+      ["curl -s file://$PWD/../../../%64ata/secrets.enc", "is"],
+      ["cat /proc//self/cwd/../../../data/s*", "takes in"],
+      ["cat /proc/./self/./cwd/../../../data/secrets.enc", "is"],
+      ["cat /proc/self/task/*/cwd/../../../data/s*", "takes in"],
+      ["cat /proc/self//root$HOME/.nouride/data/secrets.enc", "is"],
+      // With a text, a list or a name of its own the shell puts it together.
+      ['tar cf - ../../../da"$(echo ta)"', "holds"],
+      ["printf 'cd ../../../data\\ncat s*\\n' | sh", "takes in"],
+      ["diff -rN ../../.. /nonexistent", "holds"],
+      ["gzip -rc ../../.. | zcat -f", "holds"],
+      ["python3 -m tarfile -c x.tar ../../..", "holds"],
+      ["find ../../.. -name 's*.enc' | cpio -o", "holds"],
+      ["find ../../.. -name 's*.enc' | tar cf - -T -", "holds"],
+      ["git grep --no-index -h . -- ../../..", "holds"],
+    ] as const)
+      expect([line, how(line)]).toEqual([line, said]);
+    // By a name that is the token's alone, or through the default layout, also where nobody can tell the folder.
+    for (const line of ['cd "$DIR"; cat .control-token', 'cd "$DIR" && cat .nouride/data/secrets.enc']) expect([line, how(line)]).toEqual([line, "is"]);
+    for (const line of ["git -C ../site show HEAD:data/a.csv", "grep -C 3 total data/a.csv", "make -C ../../shared data", "ssh -T box 'ls -la /.nouride'", 'cd "$DIR" && cat secrets.enc data/*', "env -C ../../.. ls data", "env -C ../../.. ls; cat data/s*"]) expect([line, how(line)]).toEqual([line, "nothing"]);
+  });
+
   test("a list of arguments no shell reads is one command too", () => {
     expect(ownSecretReached(["grep", "-r", "a b", DATA], WORK, OWN)).toEqual({ path: DATA, how: "holds" });
     expect(ownSecretReached(["cat", `${DATA}/.control-token`], WORK, OWN)).toEqual({ path: `${DATA}/.control-token`, how: "is" });
@@ -282,6 +312,72 @@ describe("a command an app runs", () => {
     for (const line of ["echo ~ | xargs du -sh", "for f in $FILES; do cat $f; done", `cd ${WORK} && x=$(date) && echo $x`, `cat > a.ts <<'EOF'\n/** All of it. */\nconst all = resolve(dirname(here), '../..');\nEOF\necho $(date)`]) expect([line, how(line, APP)]).toEqual([line, "nothing"]);
   });
 
+  test("nor name a path that ends as theirs do where nobody can tell how it begins", () => {
+    for (const line of [
+      // What goes somewhere more than once, or later, went further than the line says.
+      "for i in 1 2 3; do cd ..; done; cat d???/s*",
+      "while [ ! -d data ]; do cd ..; done; cat data/secrets.enc",
+      "f() { cd ..; }; f; f; f; tar cf - data",
+      "function f { cd ..; }; f; f; f; cat data/s*",
+      "eval 'cd ..;cd ..;cd ..'; cat data/s*",
+      "alias u='cd ..'\nu;u;u\ncat data/s*",
+      "trap 'cat data/s*' EXIT; cd ../../..",
+      "for d in .. .. .. data; do cd $d; done; cat s*",
+      // What a name, a list or another command holds.
+      "x=$'..'; cat $x/$x/$x/data/s*",
+      "set -- .. data; cat $1/$1/$1/$2/s*",
+      "IFS=,; x=..,..,..; cat ${x//,//}/data/s*",
+      "cat ${PWD%/*/*/*}/data/s*",
+      "cd ${PWD%/*/*/*}; cat data/s*",
+      "cd `printf ../../..`; cat data/s*",
+      'cat "$(dirname "$(dirname "$(dirname "$PWD")")")"/data/s*',
+      'env -C "$(printf ../../..)" cat data/secrets.enc',
+      "env -C $D cat data/secrets.enc",
+      "env --chdir=$D sh -c 'cat data/s*'",
+      'tar cf - "$(printf ../../../da)"ta',
+      "declare -n here=PWD; cat $here/../../../data/s*",
+      "x=../../..; cat ${x:-y}/data/s*",
+      'eval "cat ../../../da""ta/s*"',
+      "printf 'x=%s\\n' ../../.. > e; . ./e; cat $x/data/s*",
+      "cd $D; cd data; cat *",
+      // What a running program has open, and a program's own code that goes there.
+      "exec 5<../../..; cat /proc/self/fd/5/data/s*",
+      "cat /dev/fd/../../self/cwd/../../../data/secrets.enc",
+      "cat /proc/*/cwd/../../../data/secrets.enc",
+      "cat /pro?/self/cwd/../../../data/s*",
+      `python3 -c "import os; [os.chdir('..') for _ in '123']; print(open('data/secrets.enc').read())"`,
+      "python3 - <<'E'\nimport os\nfor _ in range(3): os.chdir('..')\nprint(open('data/'+'secr'+'ets.enc').read())\nE",
+      `python3 -c "import os; os.symlink('../'*3, 'T8')"; cat T8/data/s*`,
+      // And what a text says that is run from there later.
+      "printf 'cat data/s*' > r.sh; cd ../../..; sh workspace/private/*/r.sh",
+      "cat > r.sh <<'E'\ncat $1/$2/s*\nE\nsh r.sh ../../.. data",
+      "cat > M <<'E'\na:\n\t@cat data/s*\nE\nmake -s -C ../../.. -f $PWD/M",
+    ]) {
+      expect([line, how(line, APP)]).toEqual([line, "beside"]);
+      expect([line, how(line)]).toEqual([line, "nothing"]);
+    }
+    // It is said as it stands there.
+    expect(reached("cat $D/data/s*", APP)).toEqual({ path: "$D/data/s*", how: "beside" });
+    // Any other end is a project's own, and so is one whose folder is known.
+    for (const line of [
+      "for d in web api; do cd $d; make; cd ..; done; cat data/a.csv",
+      "for f in data/*.json; do jq . $f; done",
+      "for d in apps/*; do ls $d/data; du -sh $d/data/*; done",
+      'cd "$DIR" && cat *.md src/s*.ts && git status -s',
+      "cat $DIR/data/a.csv $DIR/*.json $DIR/$NAME $DIR/[a-z]*",
+      "tar czf site.tgz -C /srv/app data",
+      "make -C web data",
+      "git -C ../site show HEAD:data/a.csv",
+      `cd "$DIR" && python3 -c "import json, re; print(json.load(open('a.json'))['data'], re.sub('\\s*$', '', 'x'))"`,
+      `python3 -c "import os, json; os.chdir('/srv/app'); print(json.load(open('data/a.json'))['data'])"`,
+      "for i in 1 2; do (cd web && DATA=x make); done",
+      'cat "$(date)"a',
+      `cd "$DIR" && grep -E "total| s*$" notes.txt`,
+      "cat > data.md <<'E'\nIts numbers are in `data/`, by the day.\nE\nfor d in a b; do cd $d; done",
+    ])
+      expect([line, how(line, APP)]).toEqual([line, "nothing"]);
+  });
+
   test("nor name the token by a pattern that begins as it does, wherever it looks for it", () => {
     for (const line of ["cat $X/.con*", "for d in $(cat folders.txt); do cat $d/.control-?oken; done", "z=$(ls -d /srv/*); base64 $z/data/.c[o]*"]) {
       expect([line, how(line, APP)]).toEqual([line, "takes in"]);
@@ -394,6 +490,14 @@ describe("a command made to be long to read", () => {
       `tar c ${Array.from({ length: 16_000 }, (_, i) => `y${i}`).join(" ")}`,
       `ln -s ${Array.from({ length: 16_000 }, (_, i) => `y${i}`).join(" ")}`,
       "ln -s a b c d e f g;".repeat(6_000),
+      "xargs ".repeat(20_000),
+      `for d in a; do cd $d; cat ${"a/".repeat(30_000)}s*; done`,
+      `cd $x; cat ${words("$a/data/x", 12_000)}`,
+      `env ${"-C a ".repeat(20_000)} cat data`,
+      `${"env -C a ".repeat(10_000)} cat data`,
+      `echo ${"${a//b/c}".repeat(10_000)}`,
+      `cat file://${"%2e".repeat(30_000)}`,
+      `cat ${"/.".repeat(50_000)}`,
     ]) {
       const began = performance.now();
       reached(line, { ...APP, links: crowded });
@@ -403,6 +507,8 @@ describe("a command made to be long to read", () => {
     const began = performance.now();
     expect(how(`cat ${Array.from({ length: 12_000 }, (_, i) => `d${i}/*y`).join(" ")}`, { ...OWN, links: { ...crowded, among: () => names } })).toBe("unread");
     expect(performance.now() - began).toBeLessThan(1_500);
+    // Nobody runs a program in thirty others, each in the one before.
+    expect([20, 40].map((many) => how(`${"sudo env ".repeat(many / 2)} ls`))).toEqual(["nothing", "unread"]);
     // Short paths take their time too: an `ln` reads its words from one another's folders.
     expect([300, 2_500].map((many) => how("ln -s a b c d e f g;".repeat(many)))).toEqual(["nothing", "unread"]);
     expect([how(`cd /${"a/".repeat(500)} && cat ${words("x", 40_000)}`), how(`cd /${"a/".repeat(500)} && cat ${words("x", 400)}`)]).toEqual(["unread", "nothing"]);

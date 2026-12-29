@@ -5,7 +5,7 @@
  * their names: by a pattern the shell completes to one, or by a program that is given the folder they are in. What only
  * says names and sizes (`ls`, `du`, `find` by name) may look there, for as long as nothing on its line opens what it lists.
  * An app's command, which no agent looked at, has to say all of a line that goes there: with a `$name` or a `$(…)` in it
- * nobody can tell what it opens.
+ * nobody can tell what it opens. A path of its whose beginning nobody can tell counts by its end: `$D/data/s*`.
  *
  * Read on the command's words alone (`command-places.ts`), and refused only on what they say: an agent writes code,
  * notes and settings all day in which a star, a `$name` or the folder's own path stands. A script that puts a path
@@ -33,7 +33,7 @@ export interface OwnSecrets {
 
 /**
  * `is`: the path is one of them. `takes in`: the shell completes it to one. `holds`: they are in it. `beside`: an app's
- * line goes there, and does not say all it does. `unread`: there is too much to read.
+ * line goes there, or may, and does not say all it does. `unread`: there is too much to read.
  */
 export type SecretReached = { path: string; how: "is" | "takes in" | "holds" | "beside" | "unread" };
 
@@ -60,12 +60,24 @@ const NAMES = new Set([
   ...["cd", "pushd", "popd", "mkdir", "chmod", "chown", "chgrp", "export", "local", "declare", "readonly"],
 ]);
 /** What hands a list of names on to something that opens them. */
-const HANDS_ON = /`|\$\(|<\(|\b(?:xargs|parallel|mapfile|readarray)\b/;
+const HANDS_ON = /`|\$\(|<\(|\b(?:xargs|parallel|mapfile|readarray|cpio|pax)\b|\s(?:-@|--files-from)(?![\w-])/;
+/** And `tar -T names`. */
+const NAMES_FROM = /\s-\w{0,9}T(?![\w-])/;
 /** A loop may do it too: `ls | while read f`. */
 const LOOPS = /\b(?:while|until)\b/;
-const handsOn = (line: string): boolean => HANDS_ON.test(line) || line.split(/[;\n]/).some((one) => LOOPS.test(one) && /\bread\b/.test(one.slice(one.search(LOOPS))));
+const handsOn = (line: string): boolean => HANDS_ON.test(line) || (/\b(?:g|bsd)?tar\b/.test(line) && NAMES_FROM.test(line)) || line.split(/[;\n]/).some((one) => LOOPS.test(one) && /\bread\b/.test(one.slice(one.search(LOOPS))));
 /** What only the shell knows as it runs: what a name holds, a folder it went to before, one it looks for by itself. */
 const UNSAID = /\$[\w{(@*]|^~[+-]?\d|^CDPATH$/;
+/** What does a thing more than once, or later: a `cd` in it goes further than the line says. */
+const AGAIN = /\b(?:for|while|until|select|function|alias|eval|trap)\b|\(\s*\)\s*\{/;
+/** And what does so in a program's code, or has a link lead elsewhere. */
+const BY_ITSELF = /(?<![\w-])chdir\b|symlink/i;
+/** Where nobody can follow a path: into what a name holds, another's home, or what a running program has open. */
+const SOMEWHERE = /[$`…]|^~[^/]|^\/(?:proc|dev(?!\/shm\/))\//;
+/** Or up from what a pattern stands for: `/pro?/self/cwd/..`. */
+const isSomewhere = (folder: string): boolean => SOMEWHERE.test(folder) || (/[*?[]/.test(folder) && folder.includes("/../"));
+/** No folder is called that: a path from there leads to none that is known. */
+const NOWHERE = "/\u0000";
 /** With one of these set a star takes in hidden names too. */
 const HIDDEN_TOO = /\b(?:dotglob|globdots|GLOBIGNORE)\b/;
 /** `find` does it by itself. */
@@ -73,10 +85,14 @@ const RUNS_ON_EACH = /^-(?:exec|ok)(?:dir)?$/;
 /** What reads, copies or opens all that is in a folder: always, or with these flags. */
 const TAKES_ALL = new Map<string, RegExp | null>([
   ...["tar", "gtar", "bsdtar", "zip", "7z", "7za", "7zz", "rsync", "rclone", "rg", "ag", "ack", "ln"].map((program) => [program, null] as const),
-  ...["grep", "egrep", "fgrep", "zgrep"].map((program) => [program, /^-(?!-)\w*[rR]|^--(?:dereference-)?recursive$|recurse$/] as const),
+  ...["grep", "egrep", "fgrep", "zgrep", "diff", "gzip", "pigz", "zstd"].map((program) => [program, /^-(?!-)\w*[rR]|^--(?:dereference-)?recursive$|recurse$/] as const),
   ...["cp", "gcp", "scp"].map((program) => [program, /^-(?!-)\w*[rRa]|^--(?:recursive|archive)$/] as const),
   ["find", RUNS_ON_EACH],
+  ["git", /^--no-index$/],
+  ["python", /^(?:tarfile|zipfile|zipapp|http\.server)$/],
 ]);
+/** So deep one program is looked for in another (`sudo env A=b timeout 5 …`): nobody goes deeper, and each is a copy of the rest. */
+const DEEPEST = 32;
 /** So many links there are kept of one folder: hardly any has one. */
 const LINKS_KEPT = 16;
 /** And each that is looked at takes about as long as so many letters do. */
@@ -107,25 +123,43 @@ export function ownSecretReached(argv: readonly string[], cwd: string, own: OwnS
   let unsaid = handedOn;
   let read = 0;
   const linked = linksThere(own.links, walk, leads, hidden, (letters) => (read += letters));
+  const moves = BY_ITSELF.test(line);
+  const unseen = own.forApp && (moves || (AGAIN.test(line) && /\b(?:cd|pushd)\b/.test(line)));
+  // A command goes on with the same list behind each text in it.
+  const known = new WeakMap<readonly string[], { run: readonly string[]; does: Does }>();
   for (const command of commandsIn(line, from)) {
     const { asText, here } = command;
-    const run = unwrapped(command.run);
-    const does = whatItDoes(run);
-    unsaid ||= here.length === 0;
-    for (const { word, place } of paths(command, run, does, walk)) {
+    let looked = known.get(command.run);
+    if (!looked) {
+      const run = unwrapped(command.run);
+      if (!run) return { path: cwd, how: "unread" };
+      known.set(command.run, (looked = { run, does: whatItDoes(run) }));
+    }
+    const { run, does } = looked;
+    const lost = unseen || here.length === 0 || (own.forApp && command.adrift);
+    unsaid ||= lost;
+    // By its end a path is looked at last: where it leads says more.
+    const named = lost || own.forApp ? [paths(command, run, does, walk), byTheirEnd(command, lost, moves, own)] : [paths(command, run, does, walk)];
+    for (const { word, place, byEnd } of inTurn(named)) {
       unsaid ||= !asText && UNSAID.test(word);
-      for (const { said: path, opened } of asText ? [place] : [place, ...linked(place, own.forApp && (does === "takes all" || does === "finds"))]) {
-        read += Math.max(path.length, PATH_READS);
+      for (const { said: leadsTo, opened } of asText || byEnd ? [place] : [place, ...linked(place, own.forApp && (does === "takes all" || does === "finds"))]) {
+        read += Math.max(leadsTo.length, PATH_READS);
+        const path = byEnd ? word : leadsTo;
         if (read > MOST_READ) return { path, how: "unread" };
-        const there = leads(path, asText) ?? (opened === path ? null : leads(opened, asText));
-        if (there === "one") return { path, how: "is" };
+        const there = leads(leadsTo, asText) ?? (opened === leadsTo ? null : leads(opened, asText));
+        if (byEnd === "later") {
+          unsaid ||= there !== null && there !== "inside";
+          continue;
+        }
+        const maybe = byEnd === "maybe" ? { path: near ?? path, how: "beside" as const } : null;
+        if (there === "one") return maybe ?? { path, how: "is" };
         if (there === "completes") {
           // `$1` alone says nothing of where it leads, nor does a comment's `/**`. In a program's code or a search a star is its own, and `{print` too: `select * from turns`.
           const saysNothing = !/\w/.test(path) || (asText ? /^(?:[${][^/]*|[^\w/]*)$/ : /^(?:-[\w-]*)?\$[^/]*$/).test(word);
           if (saysNothing) continue;
-          if (handedOn || does === "takes all" || does === "reads") return { path, how: "takes in" };
-        } else if (there && opens(there, does, handedOn, asText, own.forApp)) return { path, how: "holds" };
-        if (there && there !== "above" && !asText) near ??= path;
+          if (handedOn || does === "takes all" || does === "reads") return maybe ?? { path, how: "takes in" };
+        } else if (there && opens(there, does, handedOn, asText, own.forApp)) return maybe ?? { path, how: "holds" };
+        if (there && there !== "above" && !asText && (!maybe || (there === "folder" && /^(?:cd|pushd)$/.test(programName(run[0] ?? ""))))) near ??= path;
       }
     }
   }
@@ -180,7 +214,9 @@ function inFull(line: string, env: OwnSecrets["env"]): string | null {
     });
   let read = "";
   let from = 0;
-  for (const { 0: whole, index, groups } of line.matchAll(/(?<![^\s;&|("'])(?<name>[A-Za-z_]\w*)(?<adds>\+?)=(?:"(?<double>[^"`]*)"|'(?<single>[^']*)'|(?<bare>[^\s"'`;&|()<>]*))(?![^\s;&|)"'])/g)) {
+  // One name may stand for another: `declare -n here=PWD`.
+  if (/\b(?:declare|typeset|local)\s+-\w*n/.test(line)) return filled(line);
+  for (const { 0: whole, index, groups } of line.matchAll(/(?<![^\s;&|("'])(?<name>[A-Za-z_]\w*)(?<adds>\+?)=(?:"(?<double>[^"`]*)"|'(?<single>[^']*)'|(?<bare>(?:[^\s"'`;&|()<>\\]|\\[^ntr])*))(?![^\s;&|)"'])/g)) {
     const said = filled(whole);
     read += filled(line.slice(from, index)) + said;
     const value = groups!.single ?? said.slice(said.indexOf("=") + 1).replace(/^"|"$/g, "");
@@ -192,8 +228,22 @@ function inFull(line: string, env: OwnSecrets["env"]): string | null {
   return added > MOST_ADDED ? null : read;
 }
 
+function* inTurn<T>(all: readonly Iterable<T>[]): Generator<T> {
+  for (const one of all) yield* one;
+}
+
+/**
+ * What a word names. `byEnd`: nobody can tell how its path begins, and by how it ends it `is` one of theirs, `maybe` is one,
+ * or may be one `later`, where what a text says is run from a folder its line goes to.
+ */
+interface Named {
+  word: string;
+  place: Place;
+  byEnd?: "is" | "maybe" | "later";
+}
+
 /** The places a command names, with the folder it is in where it looks there and names none. */
-function* paths({ places, here, goesOn, more, asText }: Command, run: readonly string[], does: Does, walk: Walk): Generator<{ word: string; place: Place }> {
+function* paths({ places, here, goesOn, more, asText }: Command, run: readonly string[], does: Does, walk: Walk): Generator<Named> {
   const program = programName(run[0] ?? "");
   const named: { word: string; place: Place }[] = [];
   for (const one of places()) {
@@ -213,15 +263,45 @@ function* paths({ places, here, goesOn, more, asText }: Command, run: readonly s
   if (looksHere) for (const place of here) yield { word: ".", place };
 }
 
-/** The command in `sudo`, `timeout 5` or `env A=b`, as deep as they go. */
-function unwrapped(run: readonly string[]): readonly string[] {
+/**
+ * The paths of a command whose beginning nobody can tell, by what stands at their end. `$D/data/s*` of an app's `maybe`
+ * leads to the data folder, and so does `$D/$E/s*`, though a text has many an `s*` that is no path. Any other leads to no
+ * folder that is known, where a name that is theirs alone still counts.
+ */
+function* byTheirEnd({ said, asText }: Command, lost: boolean, moves: boolean, { folders, forApp }: OwnSecrets): Generator<Named> {
+  const [data = "/.nouride/data"] = folders;
+  const calledSo = (part: string) => [...folders.map(lastOf), "data"].some((name) => fits(part.toLowerCase().replace("…", "*"), name.toLowerCase(), false));
+  // One that is torn says so with more than its last letter.
+  const saysSo = (part: string) => /^(?:…[^$`{]*[a-z]{2}|[^…$`{]*[a-z])/i.test(part.replace(/\[[^\]]*\]/g, "")) && calledSo(part);
+  for (const word of said()) {
+    const path = word.replace(/^(?:\{+|[\w.-]*@)/, "").trim();
+    if (/^(?:-[\w-]*|\}*)$/.test(path)) continue;
+    // From a folder nobody can tell, one that says no other beginning begins with that.
+    const parts = `${lost && !/^[/~]/.test(path) ? "$/" : ""}${path}`.split("/").filter((part) => part !== "" && part !== ".");
+    const [last = "", folder = ""] = parts.slice(-2).reverse();
+    const somewhere = path.startsWith("…") || (parts.length > 1 && isSomewhere(`${path.startsWith("/") ? "/" : ""}${parts.slice(0, -1).join("/")}/`));
+    if (!somewhere && !(asText && forApp)) continue;
+    let maybe: string | undefined;
+    let isPath = somewhere;
+    if (forApp && saysSo(last)) [maybe, isPath] = [data, somewhere && (!asText || (moves && path.includes("/")))];
+    else if (forApp && saysSo(folder)) maybe = `${data}/${last}`;
+    else if (forApp && /^\.?\w/.test(last) && (folder === ".." || calledSo(folder))) [maybe, isPath] = [`${data}/${last}`, !asText];
+    if (maybe === undefined && !somewhere) continue;
+    const leadsTo = maybe ?? `${NOWHERE}/${parts.join("/")}`;
+    yield { word, place: { said: leadsTo, opened: leadsTo }, byEnd: maybe === undefined ? "is" : isPath ? "maybe" : "later" };
+  }
+}
+
+/** The command in `sudo`, `timeout 5` or `env A=b`, null where they go too deep to be read. */
+function unwrapped(run: readonly string[], deep = 0): readonly string[] | null {
   const inner = run.length > 1 ? (prefixWrapperInner([...run]) ?? (/^(?:sudo|doas)$/.test(programName(run[0]!)) ? privilegePayload([...run]) : null)) : null;
-  return inner ? unwrapped(inner) : run;
+  if (!inner) return run;
+  return deep < DEEPEST ? unwrapped(inner, deep + 1) : null;
 }
 
 /** A program not known here `reads` what it is given. With none, a variable is set, which only names it. */
 function whatItDoes(run: readonly string[]): Does {
-  const program = programName(run[0] ?? "");
+  const program = programName(run[0] ?? "").replace(/^python[\d.]+$/, "python");
   const flags = TAKES_ALL.get(program);
   if (flags === null || (flags && run.some((word) => flags.test(word)))) return "takes all";
   if (program === "find") return "finds";
