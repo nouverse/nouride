@@ -169,7 +169,7 @@ export function credentialValues(path: string, text: string): string[] {
  * `unread`: why the command is not run, where a file it may read is one whose values nobody here can say.
  */
 export async function valuesForCommand(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "agentId" | "privateDir" | "ownCliTool">): Promise<{ values: Record<string, string>; unread?: string }> {
-  const values: Record<string, string> = {};
+  const { values, add } = labelled();
   let looked = 0;
   for (const path of credentialFilesNamed(argv, cwd, ctx)) {
     if (++looked > MOST_NAMED) return { values, unread: `what credential files hold is masked in what a command prints, and this line may read more than ${MOST_NAMED} of them: split it` };
@@ -185,9 +185,16 @@ export async function valuesForCommand(argv: readonly string[], cwd: string, ctx
         return { values, unread: `what a credential file holds is masked in what a command prints, and this one could not be read for that: ${why instanceof Error ? why.message : String(why)}` };
       }
     }
-    if (text !== null) credentialValues(path, text).forEach((value, index) => (values[`${basename(path)}#${index + 1}`] = value));
+    if (text !== null) for (const value of credentialValues(path, text)) add(path, value);
   }
   return { values };
+}
+
+/** Values by a label that says where each came from. Numbered over all of them: two files of one name are two. */
+function labelled(): { values: Record<string, string>; add: (path: string, value: string) => void } {
+  const values: Record<string, string> = {};
+  let held = 0;
+  return { values, add: (path, value) => (values[`${basename(path)}#${(held += 1)}`] = value) };
 }
 
 /** Each path a command may read a credential file at, by its words alone, and no more than one past `MOST_NAMED`. */
@@ -346,9 +353,9 @@ export function ownSecretRead(argv: readonly string[], cwd: string, ctx: Pick<To
  * refresh, and the new token is the one to mask.
  */
 export function ownSecretValues(): Record<string, string> {
-  const values: Record<string, string> = {};
+  const { values, add } = labelled();
   const files = [...dataDirs.slice(0, 1).map((dir) => join(dir, ".control-token")), ...(credentialsDir ? filesUnder(credentialsDir, 3) : [])];
-  for (const path of files) valuesOfFile(path).forEach((value, index) => (values[`${basename(path)}#${index + 1}`] = value));
+  for (const path of files) for (const value of valuesOfFile(path)) add(path, value);
   return values;
 }
 

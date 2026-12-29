@@ -150,6 +150,22 @@ describe("a command that reads a credential file", () => {
     }
   });
 
+  test("two files of one name are two: what each holds is hidden, by its key's name or without it", async () => {
+    mkdirSync(join(dir, "app"), { recursive: true });
+    const [other, third] = ["maple7QuietHarbor", "stone4LoudRiver"];
+    writeFileSync(join(dir, "app", ".env"), `DB_PASSWORD=${other}\nAPI_KEY=${third}\n`);
+    try {
+      expect(await valuesForCommand(["cat", ".env", "app/.env"], dir, ctx())).toEqual({ values: { ".env#1": DB_PASSWORD, ".env#2": API_TOKEN, ".env#3": other, ".env#4": third } });
+      const out = await run('. ./.env; echo "one $DB_PASSWORD $API_TOKEN"; . app/.env; echo "two $DB_PASSWORD $API_KEY"; cat "$PWD/.env"');
+      for (const value of [DB_PASSWORD, API_TOKEN, other, third]) expect({ value, shown: out.includes(value) }).toEqual({ value, shown: false });
+      expect(out).toContain("one ");
+      expect((await run('cat "$PWD/.env" | cut -d= -f2')).includes(DB_PASSWORD)).toBe(false);
+      expect((await run("cut -d= -f2 ${PWD}/.env")).includes(API_TOKEN)).toBe(false);
+    } finally {
+      rmSync(join(dir, "app"), { recursive: true });
+    }
+  });
+
   test("still uses what it holds: sourced, the values are there for the command", async () => {
     expect((await run(`set -a; . ./.env; set +a; printf %s "$DB_PASSWORD" | wc -c`)).trim()).toBe(String(DB_PASSWORD.length));
   });

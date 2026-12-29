@@ -247,6 +247,16 @@ describe("every tool's result is masked of what the daemon holds itself", () => 
     expect(out).toBe(`POST ${TOKEN_URI} as ${CLIENT_ID} for nouva_bot on postgres, prefix ${STORED.slice(0, 10)}`);
   });
 
+  test("two of its files with one name are two: what each holds is hidden", async () => {
+    const [one, two] = ["maple7QuietHarbor-0123456789", "stone4LoudRiver-9876543210"];
+    for (const [folder, value] of [["first", one], ["second", two]] as const) {
+      mkdirSync(join(credentials, folder), { recursive: true });
+      writeFileSync(join(credentials, folder, "login.env"), `API_TOKEN=${value}\n`);
+    }
+    const out = await run(`${one} and ${two}`);
+    expect([out.includes(one), out.includes(two)]).toEqual([false, false]);
+  });
+
   test("a file rewritten — an OAuth cache refreshed — is masked as it is now", async () => {
     const fresh = "ya29.a0AfB_byRefreshedTok3n-9876543210";
     writeFileSync(join(credentials, "tokens.json"), oauthCache(fresh));
