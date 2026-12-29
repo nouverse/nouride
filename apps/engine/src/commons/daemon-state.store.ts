@@ -25,10 +25,10 @@ export const STATE_FILES = [
 
 /**
  * A row's name: a state that was a file, where this install is (`boot/install-root.ts`), the record of the move,
- * what an import brought with whether it has gone live (`modules/transfer/held.ts`), and since when a mission's own
- * folder is a workbench here (`boot/mission-folders.ts`).
+ * what an import brought with whether it has gone live (`modules/transfer/held.ts`), since when a mission's own
+ * folder is a workbench here (`boot/mission-folders.ts`), and when the daemon was last at work (`modules/missions/off-hours.ts`).
  */
-export type StateName = (typeof STATE_FILES)[number] | "install-root" | "files-moved" | "cli-newest" | "model-windows" | "public-models" | "cli-account-limits" | "cli-sign-ins" | "tag-tidy" | "imported" | "mission-folders" | "archive-filled" | "tools-by-name" | "tools-shown" | "cli-restart-cuts" | "groups-told-people" | "first-sign-in-copies" | "bot-profiles";
+export type StateName = (typeof STATE_FILES)[number] | "install-root" | "files-moved" | "cli-newest" | "model-windows" | "public-models" | "cli-account-limits" | "cli-sign-ins" | "tag-tidy" | "imported" | "mission-folders" | "archive-filled" | "tools-by-name" | "tools-shown" | "cli-restart-cuts" | "groups-told-people" | "first-sign-in-copies" | "bot-profiles" | "missions-alive";
 
 /** What reads and writes the rows: the store, or a stand-in a test holds. */
 export interface StateRows {

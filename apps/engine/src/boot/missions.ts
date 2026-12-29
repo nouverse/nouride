@@ -9,6 +9,7 @@ import { fileExistsSync, freeDiskBytes, join, readPlainTextFile, readTextFileSyn
 import { contained, createLogger, type Attachment, type GlobalConfig, type ImageRefPart, type Job, type LeftProcess, type LeftRunning, type LoadedAgent, type MessageEnvelope, type Tool, type ToolContext } from "@nouride/shared";
 import { privateWorkspace, sharedWorkspace, type AgentRegistry } from "@nouride/persona";
 import { sessionIdFor, type SessionKey } from "@nouride/shared";
+import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { deliveryPorts } from "./mission-delivery.ts";
 import { givenFilePorts, noteFilePorts, ownFolderPorts } from "./mission-folders.ts";
 import { Heard } from "@/commons/heard.ts";
@@ -20,6 +21,7 @@ import { ownUserEnv } from "@/modules/toolchain/env.ts";
 import { isMissionChat, MISSION_GATEWAY_ID, MissionGateway } from "@/modules/missions/gateway.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import { jobMissionEnd, startJobRun } from "@/modules/missions/job-runs.ts";
+import { offHours } from "@/modules/missions/off-hours.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { DraftCardStore } from "@/modules/missions/draft-cards.store.ts";
 import { SimilarAllowed } from "@/modules/missions/similar.ts";
@@ -116,6 +118,22 @@ function gitFile(path: string): string | null {
 
 /** A mission's own chat, where its turns are on record. */
 const chatOf = (mission: Pick<Mission, "agentId" | "id">): SessionKey => ({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id });
+
+/**
+ * After the gateways are up and the restart's own debts are paid: running missions go on, each told the call its last
+ * turn was cut off in (`cutIn`, `durable.ts`), and the timer starts. `recovered`: the turns lost with their process.
+ */
+function beginner(missions: Missions, store: MissionStore, state: DaemonStateStore) {
+  return (recovered: readonly { chatId: string; gatewayId: string }[], cutIn: (key: SessionKey) => readonly CutCall[], handed: (key: SessionKey) => boolean): ReturnType<typeof setInterval> => {
+    // What the last process still owed, before anything of this one is.
+    missions.words.sendOwed(missions.now());
+    const alive = offHours(state, store);
+    alive.leaveOut();
+    missions.afterRestart(new Set(recovered.filter(isMissionChat).map((turn) => turn.chatId)), (mission) => cutIn(chatOf(mission)), (mission) => handed(chatOf(mission)));
+    log.info("missions resumed", { open: store.open().length });
+    return setInterval(contained(log, "a mission timer tick failed", () => (alive.beat(), missions.tick())), TICK_MS);
+  };
+}
 
 /** What the missions reach once the pipeline and the tools exist. */
 export interface MissionsLate {
@@ -437,16 +455,6 @@ export function buildMissions(params: {
       // A `tell` its turn read is marked read on the mission (0.8.10).
       pipeline.onToldRead((id, tellIds) => missions.toldRead(id, tellIds));
     },
-    /**
-     * After the gateways are up and the restart's own debts are paid: running missions go on, each told the call its last
-     * turn was cut off in (`cutIn`, `durable.ts`), and the timer starts. `recovered`: the turns lost with their process.
-     */
-    begin(recovered: readonly { chatId: string; gatewayId: string }[], cutIn: (key: SessionKey) => readonly CutCall[], handed: (key: SessionKey) => boolean): ReturnType<typeof setInterval> {
-      // What the last process still owed, before anything of this one is.
-      missions.words.sendOwed(missions.now());
-      missions.afterRestart(new Set(recovered.filter(isMissionChat).map((turn) => turn.chatId)), (mission) => cutIn(chatOf(mission)), (mission) => handed(chatOf(mission)));
-      log.info("missions resumed", { open: store.open().length });
-      return setInterval(contained(log, "a mission timer tick failed", () => missions.tick()), TICK_MS);
-    },
+    begin: beginner(missions, store, new DaemonStateStore(params.db)),
   };
 }
