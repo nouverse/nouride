@@ -106,7 +106,9 @@ function reportUnwokenJobs(params: Parameters<typeof reportInterruptedJobs>[0]):
   const now = params.now ?? Date.now();
   // A job that ended while the daemon was down is among them, its wake-up not taken yet: told once, above.
   const told = new Set(params.orphanedJobs.map((job) => job.id));
-  const ids = params.wakes.unwoken(now - INTERRUPTED_REPORT_WINDOW_MS, INTERRUPTED_REPORT_MAX).filter((id) => !told.has(id));
+  // Left out before the three are taken, not after: they would fill the three places and the others go untold.
+  const lost = params.wakes.unwoken(now - INTERRUPTED_REPORT_WINDOW_MS, INTERRUPTED_REPORT_MAX + told.size);
+  const ids = lost.filter((id) => !told.has(id)).slice(0, INTERRUPTED_REPORT_MAX);
   const stops = ids.length > 0 ? deadlineStops(params.audit) : new Map<string, JobStop>();
   for (const id of ids) {
     const job = params.jobs.get(id);

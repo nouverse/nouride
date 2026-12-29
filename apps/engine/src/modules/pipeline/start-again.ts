@@ -16,7 +16,7 @@
  */
 
 import { createLogger, sessionIdFor, type ToolContext } from "@nouride/shared";
-import { statFile } from "@nouride/runtime";
+import { cutAtOf } from "@/modules/jobs/ended-while-down.ts";
 import type { JobCompletion, JobRecord } from "@/modules/jobs/jobs.store.ts";
 import type { StartedAgain } from "@/modules/jobs/again-text.ts";
 import { startAsk } from "./background-ask.ts";
@@ -30,11 +30,6 @@ const log = createLogger("pipeline.start-again");
 export function mayStartAgain(job: Pick<JobRecord, "kind" | "status" | "again">, cutAt: number, now: number): boolean {
   if (job.kind === "command" || job.status !== "interrupted" || job.again) return false;
   return now - cutAt <= INBOX_FRESH_MS;
-}
-
-/** When its work stopped: its log's last line, or its start when it wrote none. */
-function cutAtOf(job: Pick<JobRecord, "logPath" | "startedAt">): number {
-  return Math.max(job.startedAt, statFile(job.logPath)?.mtimeMs ?? 0);
 }
 
 /**

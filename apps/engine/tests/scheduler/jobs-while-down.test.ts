@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { ensureDir, processCommandLine, removePath, startBackgroundCommand, type SqliteDb } from "@nouride/runtime";
 import { openAndMigrate } from "@/db/index.ts";
 import { reportInterruptedJobs } from "@/boot/jobs.ts";
@@ -45,13 +45,13 @@ function store(): JobStore {
 }
 
 /** The previous daemon's row for a command job, `running`, with its log where the store writes one. */
-function leftRunning(id: string, pid: number | null = null): string {
+function leftRunning(id: string, pid: number | null = null, startedAt = Date.now() - 30_000): string {
   const logPath = join(dir, "logs", `${id}.log`);
   writeFileSync(logPath, "building…\n");
   db.prepare(
     `INSERT INTO jobs (id, agent_id, gateway_id, chat_id, command, cwd, status, pid, log_path, started_at)
      VALUES (?, 'nouva', 'telegram:main', 'chat-1', 'sleep 20', ?, 'running', ?, ?, ?)`,
-  ).run(id, dir, pid, logPath, Date.now() - 30_000);
+  ).run(id, dir, pid, logPath, startedAt);
   return logPath;
 }
 
@@ -94,6 +94,38 @@ describe("a job that ended while the daemon was down", () => {
     expect(read).toEqual(["job_abababababababababab"]);
     await eventually(() => woken.length > 0, 4_000, "the wake");
     expect(woken.map((completion) => [completion.job.id, completion.whileDown])).toEqual([["job_abababababababababab", true]]);
+  });
+
+  const HOUR = 3_600_000;
+  const aged = (path: string, hours: number) => utimesSync(path, (Date.now() - hours * HOUR) / 1000, (Date.now() - hours * HOUR) / 1000);
+  /** Both of a start's passes, and which jobs they woke for. */
+  async function told(expected: number): Promise<string[]> {
+    const jobs = store();
+    const woken: string[] = [];
+    reportInterruptedJobs({ jobs, orphanedJobs: jobs.interruptOrphaned(), pipeline: { wakeForJob: (completion) => void woken.push(completion.job.id), startAgain: () => false }, wakes: new JobWakeStore(db) });
+    await eventually(() => woken.length >= expected, 4_000, "the wakes");
+    return woken.sort();
+  }
+
+  test("is told by when it ended or was cut off, however long ago it began", async () => {
+    writeFileSync(exitPathOf(leftRunning("job_a1111111111111111111", null, Date.now() - 7 * HOUR)), "0\n");
+    leftRunning("job_a2222222222222222222", null, Date.now() - 8 * HOUR);
+    // Ended long before this start, whenever it began: not news.
+    const old = exitPathOf(leftRunning("job_a3333333333333333333", null, Date.now() - 9 * HOUR));
+    writeFileSync(old, "0\n");
+    aged(old, 7);
+    aged(leftRunning("job_a4444444444444444444", null, Date.now() - 9 * HOUR), 7);
+
+    expect(await told(2)).toEqual(["job_a1111111111111111111", "job_a2222222222222222222"]);
+    expect(Date.now() - store().get("job_a3333333333333333333")!.endedAt!).toBeGreaterThan(6 * HOUR);
+  });
+
+  test("what it tells or passes over does not take the places of a wake-up an earlier restart lost", async () => {
+    leftRunning("job_b1111111111111111111");
+    db.prepare("UPDATE jobs SET status = 'succeeded', exit_code = 0, ended_at = ? WHERE id = 'job_b1111111111111111111'").run(Date.now() - 60_000);
+    for (const id of ["job_b2222222222222222222", "job_b3333333333333333333", "job_b4444444444444444444"]) writeFileSync(exitPathOf(leftRunning(id)), "0\n");
+
+    expect(await told(4)).toContain("job_b1111111111111111111");
   });
 
   test("its code written otherwise is failed with that code", () => {

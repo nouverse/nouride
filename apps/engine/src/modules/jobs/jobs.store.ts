@@ -38,7 +38,7 @@ import { DEADLINE, JobDeadlines } from "./deadline.ts";
 import { HelperJobs, type HelperRow, type HelperStart, type StartAsk, type StartHelper } from "./helper-jobs.ts";
 import { type JobRow, toRecord } from "./job-record.ts";
 import { type JobSettings, spawnJob } from "./job-spawn.ts";
-import { exitPathOf, followUntilEnded, settledAtStart } from "./ended-while-down.ts";
+import { exitPathOf, followUntilEnded, settledAtStart, cutAtOf } from "./ended-while-down.ts";
 
 const log = createLogger("jobs");
 
@@ -333,7 +333,7 @@ export class JobStore {
 
     // A command's wrapper wrote how it ended, or is still waiting on it (`ended-while-down.ts`): told by that, not
     // by the restart. A helper's or an ask's turn was this process's, and is interrupted with it.
-    const endedAt = this.now;
+    const startedNow = this.now;
     const orphaned: JobRecord[] = [];
     for (const job of running) {
       const settled = settledAtStart(job);
@@ -341,6 +341,7 @@ export class JobStore {
         this.followOrphan(job);
         continue;
       }
+      const endedAt = settled.endedAt ?? startedNow;
       this.options.db.prepare("UPDATE jobs SET status = ?, exit_code = ?, ended_at = ? WHERE id = ?").run(settled.status, settled.exitCode, endedAt, job.id);
       orphaned.push({ ...job, ...settled, endedAt });
     }
@@ -408,12 +409,14 @@ export class JobStore {
     wake: (completion: JobCompletion) => void,
     now: number = this.now,
   ): number {
+    // By when each ended, not when it began: a build of seven hours that finished during the restart is news.
     const recent = orphaned
-      .filter((job) => now - job.startedAt <= INTERRUPTED_REPORT_WINDOW_MS)
-      .sort((a, b) => b.startedAt - a.startedAt)
+      .map((job) => ({ job, at: job.status === "interrupted" ? cutAtOf(job) : (job.endedAt ?? job.startedAt) }))
+      .filter(({ at }) => now - at <= INTERRUPTED_REPORT_WINDOW_MS)
+      .sort((a, b) => b.at - a.at)
       .slice(0, INTERRUPTED_REPORT_MAX);
 
-    for (const job of recent) {
+    for (const { job } of recent) {
       // The partial log, the same way a normal completion carries it: a build that died halfway is
       // exactly the case where the last lines say where it got to.
       void this.tail(job.id)
