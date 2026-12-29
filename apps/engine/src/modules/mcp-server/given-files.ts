@@ -48,6 +48,12 @@ export const FILES_GIVEN = {
 export const calledFile = (name: string, at: number): string => (name ? `"${name.slice(0, 120)}"` : `File ${at + 1}`);
 
 const said = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+const MEDIA_TYPE = /^[\w!#$&^.+-]{1,127}\/[\w!#$&^.+-]{1,127}(?:;[ -~]{1,200})?$/;
+/**
+ * A media type as an app wrote it, or none where it is not one: the file's name says what it is then. It is kept with the
+ * conversation and sent with the file to whoever opens it, which one of two lines broke.
+ */
+const typeSaid = (value: unknown): string => (MEDIA_TYPE.test(said(value)) ? said(value) : "");
 /** Base64 as the standard or a URL has it. */
 const BASE64 = /^[A-Za-z0-9+/_-]+={0,2}$/;
 const DATA_URL = /^data:([^;,]*)(?:;[^;,]*)*;base64,/i;
@@ -61,7 +67,7 @@ function decoded(data: string): { bytes: Uint8Array; type: string } | null {
   if (packed === "") return { bytes: new Uint8Array(), type: "" };
   // One letter over a whole group of four stands for no byte: it was cut off.
   if (!BASE64.test(packed) || packed.replace(/(?<!=)=+$/, "").length % 4 === 1) return null;
-  return { bytes: new Uint8Array(Buffer.from(packed, "base64")), type: head?.[1] ?? "" };
+  return { bytes: new Uint8Array(Buffer.from(packed, "base64")), type: typeSaid(head?.[1]) };
 }
 
 /**
@@ -89,7 +95,7 @@ export function filesGiven(asked: unknown, maxBytes: number): { files: GivenFile
     // A client that fills in every field sends the ones it does not use empty.
     const ways = (["text", "data", "url"] as const).filter((way) => said(file[way]) !== "");
     if (ways.length !== 1) return { refused: ways.length ? `${called} has ${ways.map((way) => `\`${way}\``).join(" and ")}: give one of them.` : `${called} is empty: give its \`text\`, its \`data\` or its \`url\`.` };
-    const type = said(file.type);
+    const type = typeSaid(file.type);
     if (ways[0] === "url") {
       files.push({ name, type, from: { url: said(file.url) } });
       continue;

@@ -31,6 +31,13 @@ describe("the bytes of a file an app gives", () => {
     expect(given({ name: "a", data, type: "image/webp" })).toEqual([["image/webp", BYTES]]);
   });
 
+  test("what is no media type is none, and its name says what it is", () => {
+    const eggs = new TextEncoder().encode("eggs");
+    for (const type of ["png", "image/", "image/a b", "text/html\nset-cookie: a=b", "a/".repeat(50_000), `image/${"p".repeat(128)}`]) expect(given({ name: "a.txt", text: "eggs", type })).toEqual([["text/plain", eggs]]);
+    for (const type of ["image/svg+xml", "text/plain; charset=utf-8", "application/vnd.ms-excel"]) expect(given({ name: "a.txt", text: "eggs", type })).toEqual([[type, eggs]]);
+    expect(given({ name: "a", data: "data:text/html\nset-cookie: a=b;base64,+/+/AQI=" })).toEqual([["", BYTES]]);
+  });
+
   test("words are text where nothing says otherwise", () => {
     expect(given({ name: "a", text: "eggs" })).toEqual([["text/plain", new TextEncoder().encode("eggs")]]);
     expect(given({ name: "a", text: "<b>", type: "text/html" })).toEqual([["text/html", new TextEncoder().encode("<b>")]]);
