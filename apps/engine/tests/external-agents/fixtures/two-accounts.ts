@@ -166,7 +166,7 @@ export function setup(options: Options = {}) {
     /** Whether nothing is at work in any process: what a command did has ended, and the machine lists it no more. */
     quiet: () => service.processes.running("coder").every((one) => !service.processes.inUse(one)),
     /** Whether the CLI has said by itself all it has to say in a session, with no turn that has read it. */
-    said: (sessionId: string) => service.ownWords.saidAll(`coder|${sessionId}`),
+    said: (sessionId: string) => existsSync(join(gates, `${sessionId}.told`)) && service.ownWords.saidAll(`coder|${sessionId}`),
     /** A turn that waits has looked once more at what it waits for. */
     looked: async () => {
       const before = looks;

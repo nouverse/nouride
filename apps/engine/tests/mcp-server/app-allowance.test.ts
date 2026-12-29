@@ -513,7 +513,9 @@ describe("at once", () => {
     socket.on("data", (piece) => (said += String(piece)));
     await eventually(() => sent && b.tokens.list().some(({ id, lastUsedAt }) => id === mine.id && lastUsedAt !== null));
     b.later(10_000);
-    for (const { value } of [other, third]) await begun(b, value).sends(MOST);
+    await begun(b, other.value).sends(MOST);
+    // What was sent may not have been read yet: only with the last byte of it do they have one more than there is room for.
+    await begun(b, third.value).sends(2 * longestRequest(1).bytes - MOST - (MOST - 10) + 1);
     await eventually(() => said !== "");
     expect(said).toStartWith("HTTP/1.1 429 ");
     expect(said).toContain(BUSY[1] as string);
