@@ -182,6 +182,8 @@ export class WhatsAppGateway extends BaseGateway {
    * and worsens the restriction" — so trying again is not neutral, it is harmful.
    */
   private readonly refused = new Map<string, { code: string; reason: string; at: number }>();
+  /** The send under way, which the next one waits for (`sendInTurn`). */
+  private sending: Promise<unknown> = Promise.resolve();
   /** Sends parked until the bridge reports `ready`. See `awaitLink`. */
   private linkWaiters: { resolve: () => void; reject: (err: Error) => void }[] = [];
 
@@ -410,7 +412,7 @@ export class WhatsAppGateway extends BaseGateway {
         const mentions = (msg.mentions ?? []).filter((jid) => text.includes(jid.split("@")[0] ?? jid));
 
         ids.push(
-          await this.request((id) => ({
+          await this.sendInTurn((id) => ({
             type: "send",
             id,
             chatId: msg.chatId,
@@ -439,7 +441,7 @@ export class WhatsAppGateway extends BaseGateway {
           if (!path) return;
 
           ids.push(
-            await this.request((id) => ({
+            await this.sendInTurn((id) => ({
               type: "send_media",
               id,
               chatId: msg.chatId,
@@ -575,6 +577,20 @@ export class WhatsAppGateway extends BaseGateway {
 
   private send_(command: BridgeCommand): void {
     this.channel?.writeLine(JSON.stringify(command));
+  }
+
+  /**
+   * One send at a time, as the bridge takes them. Written while another was under way, its time to be answered ran out
+   * in the bridge's line: behind a long upload to one chat, a reply to another was given up here and went out twice.
+   */
+  private sendInTurn(build: (id: string) => BridgeCommand): Promise<string> {
+    const sent = this.sending.then(() => {
+      // Gone while it waited: thrown, so the base class holds it for the next link.
+      if (!this.channel || !this.linked) throw new Error("the WhatsApp number went away before this could be sent");
+      return this.request(build);
+    });
+    this.sending = sent.catch(() => {});
+    return sent;
   }
 
   /** A command that expects an ack, resolved by id. */

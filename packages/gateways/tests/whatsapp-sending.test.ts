@@ -50,7 +50,7 @@ async function linked(answer: (command: BridgeCommand) => BridgeEvent | undefine
   push({ type: "ready", version: BRIDGE_PROTOCOL_VERSION, jid: "628999@s.whatsapp.net" });
   await eventually(() => gateway.status === "connected");
   const sent = <T extends "send" | "send_media">(type: T) => written.filter((command): command is Command<T> => command.type === type);
-  return { gateway, written, sent };
+  return { gateway, written, sent, push };
 }
 
 const message = (parts: Partial<OutboundMessage>): OutboundMessage => ({ gatewayId: "whatsapp:main", chatId: CHAT, text: "", ...parts });
@@ -133,6 +133,43 @@ describe("an upload that takes long", () => {
     // And not for ever: a bridge that never answers is given up.
     expect(said).not.toBe("waiting");
     await sending;
+  });
+
+  test("holds back what is sent to other chats, and each still goes once", async () => {
+    // As the real bridge does it: one command at a time, each upload most of the time a send is given.
+    let line: Promise<unknown> = Promise.resolve();
+    const { gateway, written } = await linked((command) => {
+      if (!("id" in command)) return undefined;
+      const done = line.then(() => new Promise<BridgeEvent>((resolve) => setTimeout(() => resolve({ type: "ack", id: command.id }), command.type === "send_media" ? 50_000 : 100)));
+      line = done;
+      return done;
+    });
+    jest.useFakeTimers();
+    const video = { attachments: [{ type: "video" as const, mimeType: "video/mp4", buffer: new TextEncoder().encode("bytes") }] };
+    const sends = ["a", "b", "c"].map((chat) => gateway.send(message({ chatId: `${chat}@s.whatsapp.net`, ...(chat === "c" ? { text: "hello" } : video) })));
+    for (let second = 0; second < 300; second++) {
+      jest.advanceTimersByTime(1_000);
+      for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+    }
+    const went = written.flatMap((command) => (command.type === "send" || command.type === "send_media" ? [command.chatId.slice(0, 1)] : []));
+    expect(went).toEqual(["a", "b", "c"]);
+    expect((await Promise.all(sends)).map((ids) => ids.length)).toEqual([1, 1, 1]);
+  });
+
+  test("lets the next one fail at once when the bridge goes away under it, and both are sent after", async () => {
+    let away = true;
+    const { gateway, sent, push } = await linked((command) => ("id" in command && !away ? { type: "ack", id: command.id } : undefined));
+    const sends = ["first", "second"].map((text) => gateway.send(message({ text })));
+    await eventually(() => sent("send").length === 1);
+    push({ type: "status", status: "disconnected", reason: "stream errored" });
+    push({ type: "error", id: sent("send")[0]!.id, message: "not linked" });
+    // Held, both: the second did not wait for a link of its own.
+    expect(await Promise.all(sends)).toEqual([[], []]);
+    expect(sent("send")).toHaveLength(1);
+    away = false;
+    push({ type: "ready", version: BRIDGE_PROTOCOL_VERSION, jid: "628999@s.whatsapp.net" });
+    await eventually(() => sent("send").length === 3);
+    expect(sent("send").map((command) => command.text)).toEqual(["first", "first", "second"]);
   });
 });
 
