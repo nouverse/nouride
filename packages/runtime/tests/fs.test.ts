@@ -241,6 +241,59 @@ describe("a text file that may not be there", () => {
     }
   });
 
+  test("is empty where it says so: a link to what the system has of this process shows nothing of it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nr-optional-"));
+    try {
+      writeFileSync(join(dir, "empty.md"), "");
+      writeFileSync(join(dir, "marked.md"), "\uFEFFa line");
+      symlinkSync("/proc/self/environ", join(dir, "environment.md"));
+      const there = process.platform === "linux" ? ["empty.md", "environment.md"] : ["empty.md"];
+      for (const name of there) expect([name, await readTextFileIfExists(join(dir, name))]).toEqual([name, ""]);
+      expect(await readTextFileIfExists(join(dir, "marked.md"))).toBe("a line");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("is one that is there and may not be read, where null would say there is none", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nr-optional-"));
+    try {
+      writeFileSync(join(dir, "closed.md"), "a line\n");
+      chmodSync(join(dir, "closed.md"), 0);
+      mkdirSync(join(dir, "shut"));
+      writeFileSync(join(dir, "shut", "in.md"), "a line\n");
+      chmodSync(join(dir, "shut"), 0);
+      // Root reads both.
+      const [closed, shut] = process.getuid?.() === 0 ? ["a line\n", "a line\n"] : ["EACCES", null];
+      expect(await readTextFileIfExists(join(dir, "closed.md")).catch((err) => (err as { code?: string }).code)).toBe(closed);
+      expect(await readTextFileIfExists(join(dir, "shut", "in.md"))).toBe(shut);
+    } finally {
+      chmodSync(join(dir, "shut"), 0o700);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("is not waited for where a pipe is put in its place between the look at it and the reading", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nr-optional-"));
+    writeFileSync(join(dir, "file"), "a line\n");
+    expect(spawnSync("mkfifo", [join(dir, "pipe")]).status).toBe(0);
+    // It ends by itself, also where the reading does not and this test runs out of its time.
+    const swaps = `const { linkSync, renameSync } = require("node:fs"); process.chdir(${JSON.stringify(dir)}); const until = Date.now() + 25_000; for (let n = 0; Date.now() < until; n++) for (const one of ["pipe", "file"]) { linkSync(one, "next"); renameSync("next", "notes.md"); if (n === 1) process.stdout.write("on"); }`;
+    const other = spawn(process.execPath, ["-e", swaps], { stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      await new Promise((going) => other.stdout.once("data", going));
+      const ends = new Map<string | null, number>();
+      for (let read = 0; read < 3_000; read++) {
+        const end = await readTextFileIfExists(join(dir, "notes.md")).catch((err) => (/ is a pipe and no file/.test(String(err)) ? "said to be a pipe" : String(err)));
+        ends.set(end, (ends.get(end) ?? 0) + 1);
+      }
+      expect([...ends.keys()].sort()).toEqual(["a line\n", "said to be a pipe"]);
+    } finally {
+      other.kill();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   test("is refused in words where it is a pipe, which was waited for, or longer than its reader takes", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nr-optional-"));
     try {

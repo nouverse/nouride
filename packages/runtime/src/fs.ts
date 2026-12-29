@@ -7,6 +7,7 @@ import {
   accessSync,
   chmodSync,
   closeSync,
+  constants,
   copyFileSync,
   fsyncSync,
   linkSync,
@@ -24,6 +25,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { escapes } from "./path.ts";
 import { readableWhole, WHOLE } from "./read-at-once.ts";
@@ -45,12 +47,34 @@ export async function readTextFile(path: string): Promise<string> {
 /**
  * `null` rather than a throw — a missing optional persona file is not an error. Nor is a folder of its name, or a device.
  * A pipe is refused: it was waited for until somebody wrote in it, and at a start that kept the whole daemon from it.
+ * What it is is asked of what was opened, without waiting, so that nothing put in its place in between is read for it.
  */
 export async function readTextFileIfExists(path: string, most = WHOLE): Promise<string | null> {
-  const file = Bun.file(path);
-  if (!(await file.exists())) return null;
-  readableWhole(path, statSync(path), most);
-  return await file.text();
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch((err: unknown) => {
+    // A socket cannot be opened, and is no file either. One that is there and may not be read is said.
+    if (!isPlainFile(path)) return null;
+    throw err;
+  });
+  if (!file) return null;
+  try {
+    const is = await file.stat();
+    if (!is.isFile() && !is.isFIFO()) return null;
+    readableWhole(path, is, most);
+    // One that says it is empty is taken at its word: the system's own (`/proc/self/environ`) say so and are not.
+    if (is.size === 0) return "";
+    // As `Bun.file` has a text: without the mark some editors put before it.
+    return await new Blob([await file.readFile()]).text();
+  } finally {
+    await file.close();
+  }
+}
+
+function isPlainFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /**

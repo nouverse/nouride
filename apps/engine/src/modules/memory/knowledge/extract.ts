@@ -6,7 +6,7 @@
  * the sync gives it what it is found by, its title and what is written about it (`sync.ts`).
  */
 
-import { basename, extname, readTextFile } from "@nouride/runtime";
+import { basename, extname, readTextFileIfExists } from "@nouride/runtime";
 import { htmlText } from "./html-text.ts";
 import { officeKind, readOffice, type OfficeReader } from "./office.ts";
 import { normalizeTags } from "../tags.ts";
@@ -42,6 +42,13 @@ function tagged(read: Extracted, raw: readonly string[]): Extracted {
   return read.kind === "read" && tags.length ? { ...read, tags } : read;
 }
 
+/** A document's text. A pipe put in its place since it was listed is not waited for. */
+async function textOf(path: string): Promise<string> {
+  const text = await readTextFileIfExists(path, FILE_MAX_BYTES);
+  if (text === null) throw new Error(`${path} is not there any more`);
+  return text;
+}
+
 /** What a file says, by its kind. `size` is its size in bytes, as stat saw it; `office`, where `doc.py` is. */
 export async function extract(path: string, size: number, office?: OfficeReader): Promise<Extracted> {
   const title = name(path);
@@ -57,18 +64,18 @@ export async function extract(path: string, size: number, office?: OfficeReader)
     case ".markdown":
     case ".txt":
     case ".text": {
-      const text = await readTextFile(path);
+      const text = await textOf(path);
       const named = titleOf(text, title);
       return tagged(capped(named, sectionsOfText(text, named)), tagsOf(text));
     }
     case ".json":
-      return capped(title, sectionsOfText(await readTextFile(path), title));
+      return capped(title, sectionsOfText(await textOf(path), title));
     case ".csv":
     case ".tsv":
-      return capped(title, sectionsOfTable(await readTextFile(path), title));
+      return capped(title, sectionsOfTable(await textOf(path), title));
     case ".html":
     case ".htm": {
-      const text = htmlText(await readTextFile(path));
+      const text = htmlText(await textOf(path));
       const named = titleOf(text, title);
       return capped(named, sectionsOfText(text, named));
     }
