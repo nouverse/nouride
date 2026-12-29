@@ -22,6 +22,9 @@ const READS_A_SCRIPT = new Set([...SHELLS, "ssh"]);
 /** How deep a line may hold another line: `eval`, and a text handed in. */
 const MAX_DEPTH = 4;
 
+/** Those of them behind which another part of a line may begin: `{ if …`, `then for …`. */
+const BEFORE_A_PART = new Set(["if", "elif", "while", "until", "then", "else", "do", "!", "{", "time"]);
+
 const mark = (sign: string): string[] => Object.freeze([sign]) as string[];
 /** What stands between the commands of a line, among them where a reader asks for it (`marked`), and told from a command by being this very list. */
 export const MARKS = {
@@ -123,8 +126,11 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
   const endCommand = () => {
     endWord();
     if (words[0] === "esac") inPattern = false;
-    const part = PARTS_OF_ONE.get(words[0] ?? "");
-    if (part) between(part);
+    for (const one of words[0] === "function" ? words.slice(2) : words) {
+      const part = PARTS_OF_ONE.get(one);
+      if (part) between(part);
+      if (!BEFORE_A_PART.has(one)) break;
+    }
     if (words.length > 0) found.push(words);
     [words, toDrop, toAShell] = [[], false, false];
   };

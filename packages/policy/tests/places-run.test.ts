@@ -46,6 +46,14 @@ describe("where each command of a line is run", () => {
     ["if true; then cd sub; fi; x", "sub ."],
     ["if false; then cd s; else cd t; fi; x", "t . s"],
     ["case b in a) cd s;; b) cd t;; esac; x", ". s t"],
+    // The same where it begins behind another of the shell's words.
+    ["{ if true; then cd sub; fi; }; x", "sub ."],
+    ["{ if false; then cd s; else cd t; fi; }; x", "t . s"],
+    ["y() { if false; then cd s; else cd t; fi; }; x", "t . s"],
+    ["function y { if false; then cd s; else cd t; fi; }; x", "t . s"],
+    ["if true; then if false; then cd s; fi; cd t; fi; x", "s/t t ."],
+    ["for d in a; do if false; then cd s; else cd t; fi; done; x", "t . s"],
+    ["! if false; then cd s; else cd t; fi; x", "t . s"],
     ["false && cd sub; x", "sub ."],
     ["true && cd sub && x", "sub"],
     ["cd a || cd b; x", "a a/b b"],
@@ -60,6 +68,7 @@ describe("where each command of a line is run", () => {
       ...["cd sub && x", "cd app; x; cd ..; x", "(cd sub && x); x", "a=$(cd sub && x >&2); x", "`cd sub`; x", "cd sub & x", "cd sub | true; x", "true | cd sub; x", "true | (cd sub; x) | cat; x", "bash -c 'cd sub && x'; x"],
       ...["cd sub && x 2>&1 | cat; x", "{ cd sub; x; }; x", "eval 'cd sub'; x", "cd sub; true; cd -; x", "pushd sub; true; popd; x", "pushd a; pushd b; pushd; x; popd; x", "if true; then cd sub; fi; x", "if false; then cd s; else cd t; fi; x"],
       ...["case b in a) cd s;; b) cd t;; esac; x", "false && cd sub; x", "cd a || cd b; x", "cd none || cd b; x", "cd none; x", "cd none || x", "cd none 2>/dev/null; cd b; x", "cd a && cd none || x", "for d in a b; do cd s; cd ..; done; x", "while false; do cd a; done; x", "cd a\ncd b\nx"],
+      ...["{ if false; then cd s; else cd t; fi; x; }; x", "if true; then if false; then cd s; fi; x; cd t; fi; x", "for d in a; do if false; then cd s; else cd t; fi; x; done; x", "time if false; then cd s; else cd t; fi; x", "y() { if false; then cd s; else cd t; fi; }; y; x"],
     ]) {
       const { stdout, stderr } = spawnSync("bash", ["-c", `x() { echo "at $PWD"; }; export -f x\n${line}`], { cwd: root, encoding: "utf8" });
       const really = `${stderr}${stdout}`.split("\n").flatMap((said) => (said.startsWith("at ") ? [short([said.slice(3)])] : []));
