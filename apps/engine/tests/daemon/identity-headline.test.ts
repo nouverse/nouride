@@ -33,6 +33,10 @@ describe("setting it in IDENTITY.md", () => {
     expect(withHeadline(before, "Infra and deploys")).toBe("# IDENTITY\n\n- **Name:** Nero\n- **Headline:** Infra and deploys\n- **Emoji:** 🛠\n");
   });
 
+  test("a headline with dollar signs is written as typed", () => {
+    expect(withHeadline("- **Headline:** Old\n", "Cuts $$ and $& costs")).toBe("- **Headline:** Cuts $$ and $& costs\n");
+  });
+
   test("a line that says none yet is filled in, and the lines around it stay", () => {
     const before = "# IDENTITY\n\n- **Name:** Nero\n\n- **Headline:**\n- **Emoji:** 🛠\n\nKeeps the servers up.\n";
     expect(withHeadline(before, "Infra")).toBe("# IDENTITY\n\n- **Name:** Nero\n\n- **Headline:** Infra\n- **Emoji:** 🛠\n\nKeeps the servers up.\n");

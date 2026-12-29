@@ -661,7 +661,9 @@ function applyEdits(original: string, list: readonly ParsedEdit[], several: bool
           : `\`old_string\` appears ${occurrences} times. Include more surrounding context to make it unique, or set replace_all.`,
       };
     }
-    text = edit.replaceAll ? text.replaceAll(edit.oldString, edit.newString) : text.replace(edit.oldString, edit.newString);
+    // Handed over by a function: as a string, `$$` and `$&` in the new text are read as patterns and other text is saved.
+    const asGiven = () => edit.newString;
+    text = edit.replaceAll ? text.replaceAll(edit.oldString, asGiven) : text.replace(edit.oldString, asGiven);
     replaced += edit.replaceAll ? occurrences : 1;
   }
   return { text, replaced };

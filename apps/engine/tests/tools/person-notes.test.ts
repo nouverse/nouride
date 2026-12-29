@@ -337,3 +337,10 @@ describe("in turn with the dashboard", () => {
     expect(file).toContain("Birthday is 12 May.");
   });
 });
+
+test("a note changed in part keeps the dollar signs of its new words", () => {
+  const added = editNotes("", { change: "add", content: "Pays in cash at the shop" });
+  if (!added.ok) throw new Error(added.error);
+  const changed = editNotes(added.notes, { change: "update", current: "cash", content: "$$ and $&" });
+  expect(changed.ok && changed.line).toContain("Pays in $$ and $& at the shop");
+});

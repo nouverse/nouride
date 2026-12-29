@@ -28,7 +28,7 @@ const HEADLINE_LINE = /^[ \t]*(?:[-*+][ \t]*)?(?:\*\*|__)?headline(?:\*\*|__)?[ 
  */
 export function withHeadline(identity: string, headline: string): string {
   const line = `- **Headline:** ${headline}`;
-  if (HEADLINE_LINE.test(identity)) return identity.replace(HEADLINE_LINE, line);
+  if (HEADLINE_LINE.test(identity)) return identity.replace(HEADLINE_LINE, () => line);
   const lines = identity.split("\n");
   const name = lines.findIndex((l) => /^\s*(?:[-*+]\s*)?(?:\*\*|__)?name(?:\*\*|__)?\s*:/i.test(l));
   const heading = lines.findIndex((l) => /^#/.test(l));

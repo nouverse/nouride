@@ -125,7 +125,7 @@ export function looksBinary(head: Uint8Array): boolean {
 export function documentReadMessage(displayPath: string, found: DocumentKind): string {
   return [
     `${displayPath} is ${/^[aeiou]/i.test(found.kind) ? "an" : "a"} ${found.kind}, not text: its bytes will not decode into anything you can use.`,
-    found.hint.replace("<path>", displayPath),
+    found.hint.replace("<path>", () => displayPath),
     ...(found.skill
       ? [
           "The `document-reading` skill has the ladder for every format, what to do when the tool is " +

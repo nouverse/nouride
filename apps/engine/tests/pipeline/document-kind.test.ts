@@ -65,6 +65,7 @@ describe("the message is a pointer, not a refusal", () => {
   });
 
   test("an archive gets shell advice and no skill reference", () => {
+    expect(documentReadMessage("a$&b.pdf", documentKindFor("a$&b.pdf")!)).toContain("'a$&b.pdf' ");
     const message = documentReadMessage("logs.tar", documentKindFor("logs.tar")!);
 
     expect(message).toContain("unpack it");

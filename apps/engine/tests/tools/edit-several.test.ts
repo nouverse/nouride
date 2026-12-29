@@ -68,6 +68,13 @@ describe("edit with several changes", () => {
     expect(text).toContain("const b = 2;");
   });
 
+  test("new text with dollar signs is saved as it was given", async () => {
+    const shell = "PID=$$; re='a$'; m=\"$&\" $` $'";
+    expect((await run({ path: file, old_string: "const a = 1;", new_string: shell })).isError).toBe(false);
+    expect((await run({ path: file, old_string: "const", new_string: "$$", replace_all: true })).isError).toBe(false);
+    expect(await readTextFile(file)).toBe(ORIGINAL.replace("const a = 1;", () => shell).replaceAll("const", () => "$$"));
+  });
+
   test("edits see the result of the ones before them", async () => {
     // What makes this more than a loop: a later edit can depend on an earlier one having happened.
     const result = await run({

@@ -151,7 +151,7 @@ function update(notes: string, current: string, content: string): NotesEdit {
   // is already in `content`, and splicing it in would say it twice.
   const rest = whole ? "" : words.replace(current, "").trim();
   const resent = rest.split(" ").length >= 2 && line.includes(rest);
-  const next = `${prefixOf(old)}${whole || resent ? line : words.replace(current, line)}`;
+  const next = `${prefixOf(old)}${whole || resent ? line : words.replace(current, () => line)}`;
   if (next === old) return { ok: true, notes, line: words, unchanged: true };
   lines[index] = next;
   const out = tidy(lines);
