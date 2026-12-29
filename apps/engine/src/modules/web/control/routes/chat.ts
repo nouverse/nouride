@@ -50,7 +50,7 @@ const NOTHING: Transcript = { events: [], room: null, session: null, earlier: []
 export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void {
   const readerIn = (c: { get(key: "principal"): Principal }): Reader => readerOf(c.get("principal"), deps.ctx.config.people);
   /** A room of the dashboard's this reader may open: one they made or spoke in, or any for an admin. */
-  const roomFor = (reader: Reader, chatId: string) => Boolean(deps.local && deps.rooms?.hasMembers(deps.local.id, chatId) && mayOpen(deps, reader, { gatewayId: deps.local.id, chatId }));
+  const roomFor = (reader: Reader, chatId: string) => Boolean(deps.local && deps.rooms?.has(deps.local.id, chatId) && mayOpen(deps, reader, { gatewayId: deps.local.id, chatId }));
   /**
    * Take files from a browser and put them somewhere a turn can reach.
    *
@@ -392,7 +392,7 @@ function transcript(
   const opening = input.session || input.room ? null : stores.turns.latestForSession(sessionId);
   const session: Session | null =
     input.session ??
-    (opening?.status === "running" && !deps.rooms?.hasMembers(opening.gatewayId, opening.chatId)
+    (opening?.status === "running" && !deps.rooms?.has(opening.gatewayId, opening.chatId)
       ? { id: sessionId, agentId: opening.agentId, chatId: opening.chatId, gatewayId: opening.gatewayId, sessionType: "main", status: "active", contextTokenCount: 0, createdAt: opening.startedAt, startedAt: opening.startedAt, updatedAt: opening.startedAt }
       : null);
     /**
@@ -403,12 +403,12 @@ function transcript(
      * with the other half of the exchange missing. `forChat` is the same rows keyed on the room, which
      * is what the `idx_turn_records_chat` index is for.
      *
-     * Decided by whether the chat has a membership list rather than by a parameter, for the same
+     * Decided by whether the chat is a room made here rather than by a parameter, for the same
      * reason the send route decides it that way: the two must not be able to disagree about what kind
      * of conversation this is.
      */
     const isRoom = Boolean(
-      input.room ?? (session && deps.rooms?.hasMembers(session.gatewayId, session.chatId)),
+      input.room ?? (session && deps.rooms?.has(session.gatewayId, session.chatId)),
     );
     const roomChat = input.room?.chatId ?? (isRoom ? session?.chatId : undefined);
     /**

@@ -100,7 +100,7 @@ async function install(options: { members?: string[] } = {}) {
   });
   // One room of the dashboard's, with the members the test names; every other chat is a person's own.
   const isRoom = (_gatewayId: string, chatId: string) => chatId === "room-1";
-  const rooms = { hasMembers: isRoom, membersOf: () => options.members ?? [], get: (gatewayId: string, chatId: string) => (isRoom(gatewayId, chatId) ? { createdBy: "admin" } : undefined) };
+  const rooms = { has: isRoom, membersOf: () => options.members ?? [], get: (gatewayId: string, chatId: string) => (isRoom(gatewayId, chatId) ? { createdBy: "admin" } : undefined) };
   registerChatRoutes(app as never, { local: { id: GATEWAY }, sessions: bench.sessions, turns: bench.turns, jobs, missions, rooms, approvals: { pending: () => [] }, pipeline: bench.pipeline, ctx: { config: bench.config } } as never);
 
   const said = async (more: NonNullable<Parameters<typeof envelope>[0]>) => {
