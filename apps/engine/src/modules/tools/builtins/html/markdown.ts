@@ -17,7 +17,7 @@ import { joinLines } from "@nouride/shared";
 import { decodeEntities } from "@/modules/tools/builtins/html/entities.ts";
 import { contentChildren, isNoise } from "@/modules/tools/builtins/html/extract.ts";
 import { documentTitle } from "@/modules/tools/builtins/html/metadata.ts";
-import { collapse, collect, findFirst, rawText, type ElementNode, type Node } from "@/modules/tools/builtins/html/parse.ts";
+import { collapse, findFirst, rawText, type ElementNode, type Node } from "@/modules/tools/builtins/html/parse.ts";
 import { absolutize, imageSource, isTrackingPixel, unwrapImageProxy } from "@/modules/tools/builtins/html/urls.ts";
 
 interface Context {
@@ -163,11 +163,6 @@ function render(node: Node, ctx: Context): string {
     case "table":
       return `\n\n${renderTable(node, ctx)}\n\n`;
 
-    // Rendered by `renderTable`; reaching them here means the table was malformed, and their text
-    // is still worth keeping.
-    case "tr": case "td": case "th": case "thead": case "tbody": case "tfoot":
-      return inner();
-
     default:
       return inner();
   }
@@ -270,26 +265,42 @@ function renderList(list: ElementNode, ctx: Context): string {
  * Cells are flattened to a single line: a table cell containing paragraphs cannot be expressed in
  * pipe syntax at all, and the alternative — giving up and emitting the text run together — loses
  * which column each value came from, which is the only thing a table is for.
+ *
+ * One that holds another table lays the page out and is not data: its cells are read one after the other, each as the
+ * blocks in it. Every row is therefore written once. Taken for its own, the rows of a table inside it came again in the
+ * cell they stand in, so what stood in ten tables was said a thousand times.
+ *
+ * What is in none of its rows, a caption or a cell the page wrote without one, stands above it.
  */
 function renderTable(table: ElementNode, ctx: Context): string {
-  const rows: string[][] = [];
-  for (const tr of collect(table, "tr")) {
-    const cells = tr.children
-      .filter((c): c is ElementNode => c.type === "element" && (c.name === "td" || c.name === "th"))
-      .map((cell) =>
-        joinLines(render(cell, ctx)).replace(/\|/g, "\\|"),
-      );
-    if (cells.length > 0) rows.push(cells);
-  }
+  const rows: ElementNode[][] = [];
+  const above: string[] = [];
+  const walk = (node: ElementNode): void => {
+    for (const child of contentChildren(node)) {
+      if (child.type === "element" && child.name === "tr") rows.push(child.children.filter(isCell));
+      else if (child.type === "element" && findFirst(child, "tr")) walk(child);
+      else above.push(render(child, ctx));
+    }
+  };
+  walk(table);
 
-  if (rows.length === 0) return "";
+  const filled = rows.filter((row) => row.length > 0);
+  const laysOut = filled.some((row) => row.some((cell) => findFirst(cell, "table")));
+  const own = laysOut ? filled.flat().map((cell) => render(cell, ctx).trim()).filter(Boolean).join("\n\n") : pipeTable(filled, ctx);
+  return [above.join("").trim(), own].filter(Boolean).join("\n\n");
+}
 
-  const width = Math.max(...rows.map((row) => row.length));
-  const pad = (row: string[]): string =>
-    `| ${[...row, ...Array(width - row.length).fill("")].join(" | ")} |`;
+function isCell(node: Node): node is ElementNode {
+  return node.type === "element" && (node.name === "td" || node.name === "th");
+}
 
-  const [head = [], ...body] = rows;
-  return [pad(head), `| ${Array(width).fill("---").join(" | ")} |`, ...body.map(pad)].join("\n");
+/** The rows as they are, the first one alone filled up to the widest: a reader of Markdown fills the others itself. */
+function pipeTable(rows: ElementNode[][], ctx: Context): string {
+  const [head, ...body] = rows.map((row) => row.map((cell) => joinLines(render(cell, ctx)).replace(/\|/g, "\\|")));
+  if (!head) return "";
+  const width = body.reduce((most, row) => Math.max(most, row.length), head.length);
+  const line = (row: string[]): string => `| ${row.join(" | ")} |`;
+  return [line([...head, ...Array<string>(width - head.length).fill("")]), line(Array<string>(width).fill("---")), ...body.map(line)].join("\n");
 }
 
 /**
