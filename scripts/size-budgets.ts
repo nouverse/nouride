@@ -35,11 +35,11 @@ export const BUDGET: Record<string, Budget> = {
     why: "the service the agents' CLIs run under: which process a turn goes to and what it waits for, sessions (a chat's, a helper's, a restart's), sign-ins, models, lent tools, versions, installs, use",
   },
   "apps/engine/src/modules/external-agents/connection.ts": {
-    lines: 430,
+    lines: 436,
     why: "one CLI's process over ACP, whole: its start, sign-in, sessions opened, reopened, copied, left open for another process, set and let go, a prompt run, held or steered, use and refusals said, its stop",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 542,
+    lines: 552,
     why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt (when it runs, a stop keeps it, what it leaves), what it is told first, steering, usage, a call's words and home",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
@@ -120,7 +120,7 @@ export const TEST_BUDGET: Record<string, Budget> = {
     why: "the ten agreed cases of a copied sign-in and what two audits found, each on the one registry, database, folders and stand-in browsers set up here; names alone are in copy-places.test.ts",
   },
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_272,
+    lines: 1_279,
     why: "a CLI's turns against the fake CLI, each on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts and the one its usage keeps, earlier talk, lent tools, its last words",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {

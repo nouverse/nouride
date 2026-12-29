@@ -1108,6 +1108,14 @@ describe("a CLI that keeps its prompt open for a helper it started in the backgr
     return chats;
   };
 
+  test("what its prompt spent is recorded when it answers, once, and is not the ended turn's own", async () => {
+    const { runner, req, usages } = held(400, { row: { env: { FAKE_MODE: "held", FAKE_HELPER_MS: "400", FAKE_HELD_TOKENS: "90000" } } });
+    const result = await runner.run(req("do it in the background", { chatType: "dm" }));
+    expect([result.text, result.externalTokens, usages]).toEqual(["Started.", null, []]);
+    await eventually(() => usages.length > 0, 4_000, "the late answer's usage");
+    expect(usages).toMatchObject([{ inputTokens: 90_000, outputTokens: 0, cli: true, agentId: "coder", provider: "fake" }]);
+  });
+
   test("the chat's turn ends where the agent's own work ended, with what it said, and the helper goes on behind it", async () => {
     const { service, agent, runner, req, steps } = held(1_500);
     const chats = woken(service);

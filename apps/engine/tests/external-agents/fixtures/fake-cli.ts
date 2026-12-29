@@ -362,7 +362,9 @@ const server = new AcpServer({
         // Handed off to the next prompt: the helper goes on, and what comes of it is said with no prompt running.
         else setTimeout(finish, Number(process.env.FAKE_HELPER_MS ?? 400));
         process.stderr.write(`held-answered:${ended}\n`);
-        return "end_turn";
+        // `FAKE_HELD_TOKENS`: what the whole prompt spent, its helpers' work with it.
+        const spent = Number(process.env.FAKE_HELD_TOKENS ?? 0);
+        return spent > 0 ? { stopReason: "end_turn" as const, usage: { totalTokens: spent, inputTokens: spent, outputTokens: 0, cachedReadTokens: null, cachedWriteTokens: null } } : "end_turn";
       }
       if (mode === "command") {
         channel.update({ sessionUpdate: "tool_call", toolCallId: "c1", title: "ffmpeg -i talk.mp4 cut.mp4", kind: "execute", name: "Bash", status: "in_progress" });

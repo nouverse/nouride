@@ -71,4 +71,16 @@ describe("a permission question left by a CLI that died", () => {
     expect(await stderrSaid(await t.service.connection(t.agent), (line) => line.startsWith("helper-asked:"), 1)).toEqual(["helper-asked:selected"]);
     expect(t.late).toEqual([]);
   });
+
+  test("a helper's too, once the CLI dies with its prompt still unanswered", async () => {
+    const t = await setup({ FAKE_MODE: "held", FAKE_HELPER_ASKS: "1", FAKE_HELPER_MS: "400" }, { helper: { meta: "fake", parent: "startedBy" }, ended: { usage: "cost" } }, 100);
+    await t.run();
+    const id = await t.asked();
+    const cli = await t.service.connection(t.agent);
+    await cli.close("it died");
+    await eventually(() => cli.closed !== null, 5_000, "the CLI's end");
+
+    expect(t.gate.resolve(id, "allow-once", "555")).toBe(true);
+    expect(t.late).toEqual(["allow-once"]);
+  });
 });

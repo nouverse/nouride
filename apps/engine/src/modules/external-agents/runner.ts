@@ -9,7 +9,7 @@
  * a model. `/stop` and a shutdown are a `session/cancel`.
  */
 
-import { modesOf, sandboxSaid, type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
+import { modesOf, sandboxSaid, type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type PromptUsage, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
 import { contained, createLogger, effortOnCli, NourideError, type ChatMessage, type ExternalPermissions, type LoadedAgent, type StopReason } from "@nouride/shared";
 import type { ExecutorDeps, TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import { clockNote, withReminders } from "@/modules/llm/executor/reminders.ts";
@@ -445,7 +445,7 @@ export class ExternalTurnRunner {
           let answered: (PromptAnswer & { held?: true }) | undefined;
           const ended = this.atPrompt(cli, req, sessionId);
           try {
-            answered = await cli.prompt(sessionId, blocks, (update) => read.read(update), permit(read, over.signal), lookout?.ended);
+            answered = await cli.prompt(sessionId, blocks, (update) => read.read(update), permit(read, over.signal), lookout?.ended, this.answeredLate(cli, sessionId, req, key, over));
             earlier?.answered(agentId, (line) => void inOrder(() => this.deps.onActivity?.("note", line)));
             owed?.answered();
           } finally {
@@ -464,7 +464,7 @@ export class ExternalTurnRunner {
           // hours of work. Recorded here and counted from the turn's result, so no prompt is either twice.
           so.spends(answered.usage?.totalTokens, read.spent);
           // With the level the session was at as the prompt ended, in the CLI's own word for it (`llm_usage.effort`).
-          if (answered.usage) this.deps.onUsage?.({ ...cliUsage(answered.usage, levelOf(cli.optionsOf(sessionId))), model: this.answering(req.model, key) ?? cli.row.name, agentId, provider: cli.row.id });
+          if (answered.usage) this.records(cli, req, key, answered.usage, levelOf(cli.optionsOf(sessionId)));
           // How far the estimate was from what the CLI then reported: the measure of the running count a limit reads.
           log.info("a CLI prompt ended", { agent_id: agentId, estimated: read.spent, ...(answered.usage ? { reported: answered.usage.totalTokens } : {}) });
           if (first && !compacted) this.host.told?.set(sessionId, situation);
@@ -569,6 +569,23 @@ export class ExternalTurnRunner {
       });
       if (outcome.outcome !== "selected" || !request.options.find((option) => option.optionId === outcome.optionId)?.kind.startsWith("allow")) so.refused += 1;
       return outcome;
+    };
+  }
+
+  /** What a prompt spent, as its CLI reported it, kept with the conversation's usage. */
+  private records(cli: CliConnection, req: TurnRequest, key: string, usage: PromptUsage, level: string | undefined): void {
+    this.deps.onUsage?.({ ...cliUsage(usage, level), model: this.answering(req.model, key) ?? cli.row.name, agentId: this.agent.config.id, provider: cli.row.id });
+  }
+
+  /**
+   * How a prompt let go of for its CLI's helpers ended. What it spent is recorded for the turn that started it, whose own
+   * count is closed: nothing of it was on any page. One that ended without an answer has nobody left to ask for.
+   */
+  private answeredLate(cli: CliConnection, sessionId: string, req: TurnRequest, key: string, over: AbortController): (answer: PromptAnswer | null) => void {
+    const level = levelOf(cli.optionsOf(sessionId));
+    return (answer) => {
+      if (!answer) over.abort();
+      else if (answer.usage) this.records(cli, req, key, answer.usage, level);
     };
   }
 

@@ -565,9 +565,10 @@ export class CliConnection {
    * `held`: the turn's word that the CLI's own work has ended while its connector keeps the prompt open for helpers it
    * started (`UpdateReader.heldFor`). The prompt is then let go of, unanswered: it reads as ended, the session takes
    * its next prompt, and what the CLI says there from now on is said with no prompt running. What a helper asks
-   * permission for still goes to the turn that started it, until the session's next prompt.
+   * permission for still goes to the turn that started it, until the session's next prompt. `late` is told how a prompt
+   * let go of ended after all: its answer, or null where none came.
    */
-  async prompt(sessionId: string, blocks: ContentBlock[], onUpdate: (update: SessionUpdate) => void, onPermission: PermissionHandler, held?: Promise<unknown>): Promise<PromptAnswer & { held?: true }> {
+  async prompt(sessionId: string, blocks: ContentBlock[], onUpdate: (update: SessionUpdate) => void, onPermission: PermissionHandler, held?: Promise<unknown>, late?: (answer: PromptAnswer | null) => void): Promise<PromptAnswer & { held?: true }> {
     const client = this.need();
     this.running += 1;
     this.permissions.set(sessionId, onPermission);
@@ -588,8 +589,14 @@ export class CliConnection {
       client.letGo(sessionId);
       // It answers when its helpers have ended, or when the session's next prompt comes: nothing waits for it now.
       answering.then(
-        () => log.info("a prompt let go of for its CLI's helpers has answered", { agent_id: this.agentId, cli: this.row.id }),
-        (err: unknown) => log.info("a prompt let go of for its CLI's helpers ended without an answer", { agent_id: this.agentId, cli: this.row.id, error: String(err) }),
+        (answer) => {
+          log.info("a prompt let go of for its CLI's helpers has answered", { agent_id: this.agentId, cli: this.row.id });
+          late?.(answer);
+        },
+        (err: unknown) => {
+          log.info("a prompt let go of for its CLI's helpers ended without an answer", { agent_id: this.agentId, cli: this.row.id, error: String(err) });
+          late?.(null);
+        },
       );
       return { stopReason: "end_turn", usage: null, held: true };
     } catch (err) {
