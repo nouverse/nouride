@@ -32,7 +32,10 @@ import {
   type ToolCall,
   type ToolDefinition,
   eventJson,
+  LONGEST_MESSAGE,
   SSE_DONE,
+  wholeJson,
+  wholeText,
 } from "@nouride/shared";
 import { collectStream, isEventStream } from "./collect.ts";
 import { EffortGuard } from "./effort.ts";
@@ -164,7 +167,7 @@ export class OpenAIProvider implements LLMProvider {
       params.signal,
       this.options.http,
     );
-    const body = (await res.json()) as { data?: { index?: number; embedding?: number[] }[]; usage?: { prompt_tokens?: number } };
+    const body = (await wholeJson(res, LONGEST_MESSAGE)) as { data?: { index?: number; embedding?: number[] }[]; usage?: { prompt_tokens?: number } };
     const rows = body.data ?? [];
     // By `index`, not by position: the API returns them in order, and a compatible server that does
     // not would pair every fact with somebody else's vector — silently, and forever.
@@ -188,7 +191,7 @@ export class OpenAIProvider implements LLMProvider {
   async chat(params: ChatParams): Promise<ChatResponse> {
     const startedAt = Date.now();
     const res = await this.post(params, false);
-    const raw = await res.text();
+    const raw = await wholeText(res, LONGEST_MESSAGE);
     // Streamed although `stream: false` was sent — read as the stream it is (`collect.ts`).
     if (isEventStream(res, raw)) return await collectStream(this.read(new Response(raw), params, { from: res, startedAt }), params.model);
     const body = parsedBody<WireResponse>(raw, res.status);

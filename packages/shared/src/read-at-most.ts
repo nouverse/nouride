@@ -1,5 +1,10 @@
+import { formatBytes } from "./bytes.ts";
+
 /** The longest message taken from another program or server, by a pipe or over HTTP: more than one with a large file in it. */
 export const LONGEST_MESSAGE = 128 * 1024 * 1024;
+
+/** The longest answer taken from a service that is asked for something small: a search, a list of models, a version. */
+const LONGEST_ANSWER = 32 * 1024 * 1024;
 
 /**
  * The body of an answer from outside, held to a size while it is read: `null` where it is larger.
@@ -15,6 +20,21 @@ export async function readAtMost(response: Response, maxBytes: number): Promise<
   }
   const { chunks, total } = await chunksOf(response, maxBytes);
   return total > maxBytes ? null : joined(chunks, total);
+}
+
+/**
+ * The whole of a service's answer, as text and as the JSON it is: how every answer that is worth nothing in part is read.
+ * `text()` and `json()` hold all of it, however long it goes on, before anything can look: one without an end took the
+ * daemon's memory. Longer than `maxBytes`, it is an error that says so.
+ */
+export async function wholeText(response: Response, maxBytes = LONGEST_ANSWER): Promise<string> {
+  const bytes = await readAtMost(response, maxBytes);
+  if (!bytes) throw new Error(`the answer is longer than ${formatBytes(maxBytes)}, and was not read to its end`);
+  return new TextDecoder().decode(bytes);
+}
+
+export async function wholeJson(response: Response, maxBytes = LONGEST_ANSWER): Promise<unknown> {
+  return JSON.parse(await wholeText(response, maxBytes));
 }
 
 /**

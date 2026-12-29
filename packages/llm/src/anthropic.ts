@@ -23,6 +23,8 @@ import {
   type ToolCall,
   type ToolDefinition,
   eventJson,
+  LONGEST_MESSAGE,
+  wholeText,
 } from "@nouride/shared";
 import { collectStream, isEventStream } from "./collect.ts";
 import { EffortGuard } from "./effort.ts";
@@ -194,7 +196,7 @@ export class AnthropicProvider implements LLMProvider {
   async chat(params: ChatParams): Promise<ChatResponse> {
     const startedAt = Date.now();
     const res = await this.post(params, false);
-    const raw = await res.text();
+    const raw = await wholeText(res, LONGEST_MESSAGE);
     // Streamed although `stream: false` was sent — a proxy that always streams — read as the stream it is, as the
     // OpenAI client does (`collect.ts`).
     if (isEventStream(res, raw)) return await collectStream(this.read(new Response(raw), params, { from: res, startedAt }), params.model);

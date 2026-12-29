@@ -9,7 +9,7 @@
  */
 
 import type { CliOut } from "@nouride/acp";
-import { createLogger } from "@nouride/shared";
+import { createLogger, wholeJson } from "@nouride/shared";
 
 const log = createLogger("external-agents");
 
@@ -107,7 +107,7 @@ export class NewestVersions {
     try {
       const res = await (this.deps.fetch ?? fetch)(`${REGISTRY}/${path}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(READ_MS) });
       if (!res.ok) return null;
-      const body: unknown = await res.json();
+      const body = await wholeJson(res);
       return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
     } catch {
       return null;

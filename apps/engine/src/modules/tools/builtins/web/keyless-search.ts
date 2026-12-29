@@ -8,7 +8,7 @@ import { extractResults, looksPoisoned } from "@/modules/tools/builtins/keyless-
 import type { KeylessProvider, SearchIntent } from "@/modules/tools/builtins/keyless-types.ts";
 import { log } from "@/modules/tools/builtins/web/shared.ts";
 import { untilAborted } from "@/commons/abort.ts";
-import { contained } from "@nouride/shared";
+import { contained, wholeText } from "@nouride/shared";
 
 /** What the keyless sources answered with, together. */
 export interface KeylessOutcome {
@@ -137,7 +137,7 @@ async function querySource(
       log.debug("keyless search source refused", { source: provider.name, status: res.status });
       return [];
     }
-    const hits = extractResults(await untilAborted(res.text(), signal), provider, intent);
+    const hits = extractResults(await untilAborted(wholeText(res), signal), provider, intent);
     // Dropped here, so an engine that answered nothing but someone else's results counts as having
     // answered nothing — it must not start the grace period either.
     if (provider.mayPoison && looksPoisoned(hits, query, Math.min(3, provider.maxResults ?? 3))) {

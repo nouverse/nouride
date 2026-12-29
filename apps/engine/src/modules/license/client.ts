@@ -8,7 +8,7 @@
  * carries before any of it runs (`packages/update`).
  */
 
-import { readAtMost, sniffImageMime } from "@nouride/shared";
+import { readAtMost, sniffImageMime, wholeJson } from "@nouride/shared";
 import type { LicenseBuild, LicenseEdition, LicenseHeld, NouRate } from "@nouride/wire";
 
 /** Nouverse's service. `NOURIDE_LICENSE_SERVICE_URL` names another one, for a test against a copy of it. */
@@ -254,7 +254,7 @@ export function createLicenseService(base: string, fetchImpl: typeof fetch = fet
     }
     // First: a limiter in front of the service need not answer in its envelope.
     if (response.status === 429) throw new LicenseRefused("limited", "too many tries from this address");
-    const said: unknown = await response.json().catch(() => null);
+    const said: unknown = await wholeJson(response).catch(() => null);
     if (!isRaw(said) || response.status >= 500) throw new LicenseUnreachable(`${base} answered ${response.status}${isRaw(said) && text(said.message) ? ` (${text(said.message)})` : ""}`);
     return { status: response.status, said };
   }

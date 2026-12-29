@@ -7,7 +7,7 @@
  * *request* and hands back an untouched `Response`.
  */
 
-import { contained, createLogger, LLMError, parseSse, redactLogText, SseStalledError, type LLMFailure, type RetryInfo, type SseEvent, type StopReason, type TokenUsage } from "@nouride/shared";
+import { contained, createLogger, LLMError, parseSse, readStart, redactLogText, SseStalledError, type LLMFailure, type RetryInfo, type SseEvent, type StopReason, type TokenUsage } from "@nouride/shared";
 import { classifyFailure } from "./classify.ts";
 
 const log = createLogger("llm.http");
@@ -356,13 +356,13 @@ function sentence(words: unknown): string | undefined {
 }
 
 /**
- * Error bodies are truncated: providers sometimes echo the whole request back, and a
+ * Error bodies are read to their first few lines: providers sometimes echo the whole request back, and a
  * log line holding a full conversation is both useless and a way to leak content
  * that was never meant to be logged.
  */
 async function safeText(res: Response): Promise<string> {
   try {
-    return (await res.text()).slice(0, 500);
+    return (await readStart(res, 2_000)).text.slice(0, 500);
   } catch {
     return "<unreadable body>";
   }

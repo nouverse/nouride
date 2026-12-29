@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { readAtMost, readStart } from "../src/read-at-most.ts";
+import { readAtMost, readStart, wholeJson, wholeText } from "../src/read-at-most.ts";
 
 /** An answer of 1 KB chunks, and how many of them were asked for before it was let go of. */
 function chunked(chunks: number, headers: Record<string, string> = {}) {
@@ -49,6 +49,35 @@ describe("a larger one", () => {
       expect(seen.cancelled).toBe(true);
       expect(seen.read).toBeLessThan(6);
     }
+  });
+});
+
+describe("the whole of a service's answer", () => {
+  test("as text, and as the JSON it is", async () => {
+    expect(await wholeText(new Response("aé€"))).toBe("aé€");
+    expect(await wholeText(new Response(null, { status: 204 }))).toBe("");
+    expect(await wholeJson(new Response('{"a":[1,"é"]}'))).toEqual({ a: [1, "é"] });
+    await expect(wholeJson(new Response("<html>"))).rejects.toThrow(SyntaxError);
+  });
+
+  test("one that goes on past its limit is an error that says so, and is let go of there", async () => {
+    for (const read of [wholeText, wholeJson]) {
+      const { response, seen } = chunked(100);
+      await expect(read(response, 2 * 1024)).rejects.toThrow("the answer is longer than 2KB, and was not read to its end");
+      expect(seen.cancelled).toBe(true);
+      expect(seen.read).toBeLessThan(6);
+    }
+  });
+
+  test("where the caller names no limit, 32 MB is the most", async () => {
+    const megabyte = new Uint8Array(1024 * 1024).fill(97);
+    const answer = (megabytes: number) => {
+      let left = megabytes;
+      return new Response(new ReadableStream({ pull: (controller) => (left-- > 0 ? controller.enqueue(megabyte) : controller.close()) }));
+    };
+    expect((await wholeText(answer(32))).length).toBe(32 * 1024 * 1024);
+    await expect(wholeText(answer(33))).rejects.toThrow("longer than 32.0MB");
+    await expect(wholeJson(answer(33))).rejects.toThrow("longer than 32.0MB");
   });
 });
 

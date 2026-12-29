@@ -20,7 +20,7 @@
  */
 
 import { join } from "@nouride/runtime";
-import { createLogger } from "@nouride/shared";
+import { createLogger, wholeJson } from "@nouride/shared";
 import type { CliRow, CliUse, UseReader } from "@nouride/acp";
 
 const log = createLogger("external-agents.use");
@@ -160,7 +160,7 @@ export class AccountUses {
       log.info("an account's use was not read: its maker refused", { cli: row.id, account, status: res.status });
       return null;
     }
-    return reader.parse(await res.json(), this.now());
+    return reader.parse(await wholeJson(res), this.now());
   }
 
   /**

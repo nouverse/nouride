@@ -7,7 +7,7 @@
  * package's business, and nothing above it should know either spelling.
  */
 
-import type { ProviderKind } from "@nouride/shared";
+import { type ProviderKind, wholeJson } from "@nouride/shared";
 import { ANTHROPIC_VERSION } from "./anthropic.ts";
 
 /** What a wire format can carry, whatever the model behind it. */
@@ -112,7 +112,7 @@ export async function listModels(input: {
     if (res.status === 401 || res.status === 403) return { ok: false, url, reason: "unauthorized", status: res.status };
     if (res.status === 404) return { ok: false, url, reason: "not_found", status: 404 };
     if (!res.ok) return { ok: false, url, reason: "status", status: res.status };
-    return { ok: true, url, models: readListing(await res.json().catch(() => ({}))) };
+    return { ok: true, url, models: readListing(await wholeJson(res).catch(() => ({}))) };
   } catch (err) {
     return { ok: false, url, reason: err instanceof Error && err.name === "AbortError" ? "timeout" : "unreachable" };
   } finally {

@@ -29,8 +29,8 @@
  * operator could not already cross.
  */
 
-import { createLogger, parseSse } from "@nouride/shared";
-import { messageIn, pageIn } from "./answer.ts";
+import { createLogger, LONGEST_MESSAGE, parseSse, wholeText } from "@nouride/shared";
+import { pageIn } from "./answer.ts";
 import type { McpTransport, McpTransportFactory, McpTransportHandlers } from "./client.ts";
 import { authorizedFetch, withHeaders, type McpAuth } from "./http-auth.ts";
 import { httpFailure } from "./protocol.ts";
@@ -200,7 +200,7 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
           for await (const event of parseSse(response.body, timeoutMs)) deliver(event.data);
         } else {
           // 202 with an empty body is the documented answer to a notification: there is nothing to do with it.
-          deliver(await messageIn(response));
+          deliver(await wholeText(response, LONGEST_MESSAGE));
         }
         // A stream cut short, or a page that is no MCP server's: the call has all it will ever get.
         if (id !== null && response.status !== 202) handlers.onAnswered?.(id);

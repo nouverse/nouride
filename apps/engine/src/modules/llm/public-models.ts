@@ -11,7 +11,7 @@
  * stale or missing list is fetched in the background for the next turn.
  */
 
-import { createLogger } from "@nouride/shared";
+import { createLogger, wholeJson } from "@nouride/shared";
 
 const log = createLogger("llm.public-models");
 
@@ -79,7 +79,7 @@ export class PublicModels {
     try {
       const res = await fetchImpl(address, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const list = readList(((await res.json()) as { payload?: unknown } | null)?.payload);
+      const list = readList(((await wholeJson(res)) as { payload?: unknown } | null)?.payload);
       if (!list) throw new Error("the answer holds no list of models");
       this.last = { at: this.now(), list };
       kept.save({ address, ...this.last });

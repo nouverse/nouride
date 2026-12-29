@@ -7,7 +7,7 @@
  * file only knows it has an endpoint, some headers, and something that turns a body into results.
  */
 
-import type { Tool } from "@nouride/shared";
+import { type Tool, wholeJson } from "@nouride/shared";
 import {
   resolveSearch,
   SEARCH_BACKENDS,
@@ -138,7 +138,7 @@ async function callBackend(
   // A self-hosted instance answering HTML — the usual sign that its `json` format is off — fails here.
   // Reported as a content-type problem rather than a bare parse error, because the fix is one line in
   // someone's settings file and nothing else would point at it.
-  const body = await res.json().catch(() => null);
+  const body = await wholeJson(res).catch(() => null);
   if (body === null) {
     return { error: "the endpoint did not answer with JSON (if this is SearXNG, add `json` to `search.formats`)" };
   }
@@ -285,7 +285,7 @@ async function searchImages(
     };
   }
 
-  const body = await res.json().catch(() => null);
+  const body = await wholeJson(res).catch(() => null);
   if (body === null) {
     return {
       error:
