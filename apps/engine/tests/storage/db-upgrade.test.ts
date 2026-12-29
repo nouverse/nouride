@@ -54,6 +54,28 @@ async function thisRelease(path: string): Promise<void> {
   db.close();
 }
 
+describe("an upgrade stopped between two migrations", () => {
+  test("goes on with the rest at the next start", async () => {
+    const path = join(dir, "nouride.db");
+    await thisRelease(path);
+    const two = [...NEXT, { version: LATEST + 2, name: `${LATEST + 2}_after.sql`, sql: "CREATE TABLE after_table (id INTEGER PRIMARY KEY);" }];
+    // What makes the second one fail this once, as a full disk would.
+    const blocker = openDatabase(path);
+    blocker.exec("CREATE TABLE after_table (x)");
+    blocker.close();
+    await expect(openAndMigrate(path, two)).rejects.toThrow("after_table");
+    const cleared = openDatabase(path);
+    expect(cleared.userVersion()).toBe(LATEST + 1);
+    cleared.exec("DROP TABLE after_table");
+    cleared.close();
+
+    const db = await openAndMigrate(path, two);
+    expect(db.userVersion()).toBe(LATEST + 2);
+    expect(db.applicationId()).toBe(schemaFingerprint(two, LATEST + 2));
+    db.close();
+  });
+});
+
 describe("a snapshot before migrating", () => {
   test("an existing database is snapshotted before the new migration, under a name that says so", async () => {
     const path = join(dir, "nouride.db");
