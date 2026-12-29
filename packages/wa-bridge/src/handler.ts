@@ -5,7 +5,7 @@
  * functions in the bridge, a stand-in in a test — so every command can be driven without WhatsApp.
  */
 
-import { isLidUser, type WASocket } from "@whiskeysockets/baileys";
+import { isLidUser, type WAMessage, type WASocket } from "@whiskeysockets/baileys";
 import { readFileBytes } from "@nouride/runtime";
 import { BridgeExit } from "./io.ts";
 import { cleanMentionText, extractMentions } from "./mentions.ts";
@@ -31,6 +31,8 @@ export interface Link {
   phoneForLid(lid: string): string | null;
   /** A file a message carried, downloaded now: where it was saved. */
   fetchMedia(ref: string): Promise<string>;
+  /** A message that came in lately, as a reply quotes it (`quotes.ts`): nothing for one no longer known. */
+  quoted(chatId: string, id: string): WAMessage | undefined;
   /** A new message's id, chosen and written down before it is sent (`sent-here.ts`). */
   idToSend(): string;
 }
@@ -219,8 +221,10 @@ export class Handler {
             text: cleanMentionText(command.text),
             ...(mentions.length > 0 ? { mentions } : {}),
           };
+          const quoted = command.replyTo ? this.link.quoted(command.chatId, command.replyTo) : undefined;
           // Its id chosen here and written down first: the install's other number may be handed it before this resolves.
-          const sent = await withTimeout(socket.sendMessage(target.to, payload, { messageId: this.link.idToSend() }), "sendMessage", command.timeoutMs);
+          const options = { messageId: this.link.idToSend(), ...(quoted ? { quoted } : {}) };
+          const sent = await withTimeout(socket.sendMessage(target.to, payload, options), "sendMessage", command.timeoutMs);
           this.say.note("sent", {
             chatId: command.chatId,
             to: target.to,

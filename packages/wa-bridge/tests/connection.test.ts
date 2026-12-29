@@ -120,7 +120,7 @@ test("what was sent while the number was not connected is handed up with the tim
   const run = spawnSync(process.execPath, [join(import.meta.dir, "fixtures/offline.ts"), dir], { encoding: "utf8", timeout: 30_000 });
   expect(run.status).toBe(0);
   expect(JSON.parse(run.stdout.trim().split("\n").at(-1) ?? "[]")).toEqual([
-    { id: "A1", text: "sent during the restart", timestamp: 1_700_000_000_000 },
-    { id: "A5", text: "sent now", timestamp: 1_700_000_000_000 },
+    { id: "A1", text: "sent during the restart", timestamp: 1_700_000_000_000, quoted: "sent during the restart" },
+    { id: "A5", text: "sent now", timestamp: 1_700_000_000_000, quoted: "sent now" },
   ]);
 });

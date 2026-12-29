@@ -46,5 +46,5 @@ listeners.get("messages.upsert")!({
 listeners.get("messages.upsert")!({ type: "notify", messages: [from("628111@s.whatsapp.net", "A5", "sent now")] });
 await eventually(() => heard.some((event) => event.id === "A5"), 10_000);
 connection.stop();
-console.log(JSON.stringify(heard));
+console.log(JSON.stringify(heard.map((event) => ({ ...event, quoted: connection.quoted("628111@s.whatsapp.net", event.id!)?.message?.conversation }))));
 process.exit(0);

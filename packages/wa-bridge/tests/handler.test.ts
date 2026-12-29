@@ -56,6 +56,7 @@ function fakeLink(options: { linked?: boolean; socket?: boolean; fail?: Error; f
     logout: async () => void calls.push({ op: "logout", args: [] }),
     phoneForLid: () => "628111111111@s.whatsapp.net",
     fetchMedia: async (ref) => (calls.push({ op: "fetchMedia", args: [ref] }), options.fetch ? await options.fetch(ref) : `/tmp/wa-media/${ref}.jpg`),
+    quoted: () => undefined,
     idToSend: () => idToSend(),
   };
   return { link, calls };
