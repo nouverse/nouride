@@ -27,6 +27,8 @@ const ACCOUNTS = {
 /** A token of a shape the registry knows, made here: no real one is written in a test. */
 const GITHUB_TOKEN = `ghp_${"a1B2c3D4e5F6g7H8i9J0".repeat(2).slice(0, 36)}`;
 const STORED = "s3cr3t-value-kept-in-the-store-0001";
+/** What a test stores while it runs. */
+const stored: Record<string, string> = {};
 
 let top: string;
 let root: string;
@@ -81,7 +83,7 @@ beforeAll(() => {
   });
   registerSystemRoutes(control as unknown as ControlApp, {
     ctx: { config, configSource: join(root, "config.toml"), startedAt: Date.now() - 90_000 },
-    secrets: { knownValues: () => ({ GATEWAY_KEY: STORED, SHORT: "abc" }) },
+    secrets: { knownValues: () => ({ GATEWAY_KEY: STORED, SHORT: "abc", ...stored }) },
     // `broken`: a pack that did not load, which is an agent there is still.
     registry: { all: () => [{ config: { id: "nix" } }], everyId: () => new Set(["nix", "broken"]) },
     missions: { running: () => missions },
@@ -385,6 +387,17 @@ describe("a file to keep", () => {
     expect((await download("workspace/draft.txt")).body).toMatchObject({ reason: "masked" });
     put("workspace/draft.txt", "nothing, again\n");
     expect((await download("workspace/draft.txt")).status).toBe(200);
+  });
+
+  test("a file that holds what was stored since it was asked about is read again", async () => {
+    put("workspace/gateway.txt", "the gateway's is kept-since-this-morning-0001\n");
+    expect((await download("workspace/gateway.txt")).status).toBe(200);
+    stored.LATER = "kept-since-this-morning-0001";
+    try {
+      expect((await download("workspace/gateway.txt")).body).toMatchObject({ reason: "masked" });
+    } finally {
+      delete stored.LATER;
+    }
   });
 
   test("a secret, the database and what is outside are refused as they are when read", async () => {

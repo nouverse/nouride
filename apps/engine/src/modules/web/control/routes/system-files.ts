@@ -8,7 +8,7 @@
  */
 
 import type { SystemFileOpened, SystemFileRefusal, SystemFileWeight, SystemFolderListing, SystemWorkspace } from "@nouride/wire";
-import { isAbsolute, readFileRange, relative } from "@nouride/runtime";
+import { isAbsolute, readFileRange, relative, sha256Text } from "@nouride/runtime";
 import { findSecrets, maskSecrets } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
 import { atLeast } from "@/modules/users/auth.ts";
@@ -104,14 +104,16 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
   registerSystemUploadRoute(control, deps, rootOf);
   /**
    * Whether nothing in a file's words would be masked, all of it read: asked before a download, and kept by where
-   * the file is, its size and when it changed, so the download that follows the question does not read it twice.
+   * the file is, its size, when it changed and what the store held, so the download that follows the question does not
+   * read it twice.
    */
-  const checked = new Map<string, { size: number; changed: number | null; clean: Promise<boolean> }>();
+  const checked = new Map<string, { size: number; changed: number | null; stored: string; clean: Promise<boolean> }>();
   const clean = (found: Extract<Found, { ok: true }>): Promise<boolean> => {
     const size = found.entry.sizeBytes ?? 0;
-    const known = checked.get(found.real);
-    if (known && known.size === size && known.changed === found.entry.modifiedAt) return known.clean;
     const stored = deps.secrets.knownValues();
+    const held = sha256Text(JSON.stringify(stored));
+    const known = checked.get(found.real);
+    if (known && known.size === size && known.changed === found.entry.modifiedAt && known.stored === held) return known.clean;
     const read = (async () => {
       for (let at = 0; at < size; at += CHECK_BYTES) {
         const piece = words(await bytesOf(found.real, Math.max(0, at - CHECK_OVERLAP), Math.min(size, at + CHECK_BYTES)));
@@ -120,7 +122,9 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
       return true;
     })();
     if (checked.size >= 64) checked.delete(checked.keys().next().value!);
-    checked.set(found.real, { size, changed: found.entry.modifiedAt, clean: read });
+    checked.set(found.real, { size, changed: found.entry.modifiedAt, stored: held, clean: read });
+    // One that could not be read is read again at the next ask.
+    read.catch(() => checked.delete(found.real));
     return read;
   };
 
