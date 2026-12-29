@@ -593,19 +593,7 @@ export class CronScheduler {
           return this.intoChat(job, prompt, outside);
         }
 
-        const result = await this.runTurn(job, prompt, job.payload.model, signal, kept, outside);
-        // What its guards held goes on the run however it ended, for a person to allow always (0.8.0).
-        const held = result.held?.length ? { held: result.held } : {};
-        if (result.skipped) return { status: "skipped", result: result.skipped, ...held };
-        if (result.interrupted) return { status: "interrupted", result: result.interrupted, ...held };
-        if (result.error) return { status: "error", result: result.error, ...held };
-        if (!result.text.trim()) {
-          return { status: "success", result: "the agent had nothing to report", ...held };
-        }
-        const delivered = await this.say(job, how.run.id, result.text, how.byHand);
-        return delivered.ok
-          ? { status: "success", result: result.text.slice(0, 2000), ...held, ...told }
-          : { ...undelivered(delivered), ...held };
+        return await this.ended(job, how, await this.runTurn(job, prompt, job.payload.model, signal, kept, outside));
       }
 
       case "steps":
@@ -660,16 +648,21 @@ export class CronScheduler {
         if (job.delivery.mode === "announce" && runsOnChatHistory(job) && !kept) {
           return this.intoChat(job, commandTurnMessage(job, output));
         }
-        const turn = await this.runTurn(job, commandTurnMessage(job, output), undefined, signal, kept);
-        const held = turn.held?.length ? { held: turn.held } : {};
-        if (turn.error) return { status: "error", result: turn.error, ...held };
-        if (!turn.text.trim()) return { status: "success", result: "the agent had nothing to report", ...held };
-        const delivered = await this.say(job, how.run.id, turn.text, how.byHand);
-        return delivered.ok
-          ? { status: "success", result: turn.text.slice(0, 2000), ...held, ...told }
-          : { ...undelivered(delivered), ...held };
+        return await this.ended(job, how, await this.runTurn(job, commandTurnMessage(job, output), undefined, signal, kept));
       }
     }
+  }
+
+  /** What a turn run here came to, whatever its agent was handed, with its words sent to where the job reports. */
+  private async ended(job: Job, how: { run: Pick<JobRun, "id">; byHand: boolean }, turn: JobTurnResult): Promise<RunOutcome> {
+    // What its guards held goes on the run however it ended, for a person to allow always (0.8.0).
+    const held = turn.held?.length ? { held: turn.held } : {};
+    if (turn.skipped) return { status: "skipped", result: turn.skipped, ...held };
+    if (turn.interrupted) return { status: "interrupted", result: turn.interrupted, ...held };
+    if (turn.error) return { status: "error", result: turn.error, ...held };
+    if (!turn.text.trim()) return { status: "success", result: "the agent had nothing to report", ...held };
+    const delivered = await this.say(job, how.run.id, turn.text, how.byHand);
+    return delivered.ok ? { status: "success", result: turn.text.slice(0, 2000), ...held, told: true } : { ...undelivered(delivered), ...held };
   }
 
   /** A turn put into its job's chat, where it answers by itself, and what the run says of it. */

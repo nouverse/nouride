@@ -493,6 +493,18 @@ describe("running a due job", () => {
     expect(h.delivered).toHaveLength(0);
   });
 
+  test("a command's words nobody read are no success: its agent was busy, asleep by then or cut off by a restart", async () => {
+    for (const [ended, status] of [[{ skipped: "agent busy: nouva was in a turn in that chat" }, "skipped"], [{ interrupted: "interrupted by a daemon restart" }, "interrupted"]] as const) {
+      const job = store.create(input({ payload: { kind: "command", argv: ["echo", "one new order"], then: "agentTurn" }, delivery: { mode: "announce" }, session: "isolated" }));
+      const h = executors({ runTurn: async () => ({ text: "", ...ended }) });
+      const scheduler = new CronScheduler({ store, config: CONFIG, maxSleepMs: FAST, executors: h.executors, now: () => clock });
+
+      expect(await scheduler.runNow(job.id, "tester")).toMatchObject({ status, result: Object.values(ended)[0] });
+      expect(store.runs(job.id)[0]?.status).toBe(status);
+      expect(h.delivered).toEqual([]);
+    }
+  });
+
   test("a quiet job stays quiet even when it fails", async () => {
     const job = store.create(
       input({ payload: { kind: "agentTurn", message: "go" }, delivery: { mode: "none" } }),
