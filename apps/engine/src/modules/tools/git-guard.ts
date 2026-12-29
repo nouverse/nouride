@@ -14,6 +14,7 @@
 import { runCommand } from "@nouride/runtime";
 import { commandSegments, commandsRun, innermost, looseSegments } from "@nouride/policy";
 import { credentialKind, pathFrom } from "@/modules/tools/credential-files.ts";
+import { LONGEST_PATH } from "@/modules/tools/drives.ts";
 
 /** Runs git in a directory and says what it printed, or nothing when it could not — not a repository, no git. */
 type GitRunner = (args: string[], cwd: string) => Promise<string | null>;
@@ -38,23 +39,29 @@ const runGit: GitRunner = async (args, cwd) => {
 const GLOBAL_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"]);
 
 /**
- * One git invocation in a command: the directory it works in, its subcommand and that subcommand's words — and what
- * the command added to a `.gitignore` before it, since the check runs before anything does: `echo .env >> .gitignore
- * && git add -A` is the fix, not the leak.
+ * One git invocation in a command: the directory it works in, its subcommand and that subcommand's words — and how many
+ * lines the command added to a `.gitignore` before it, since the check runs before anything does: `echo .env >>
+ * .gitignore && git add -A` is the fix, not the leak.
  */
 interface GitCall {
   dir: string;
   command: string;
   args: readonly string[];
-  ignored: readonly string[];
+  ignored: number;
 }
 
 /** Those of a command: in its parts, where the file a stream goes to is still said, and as a shell reads it, behind a word of its own (`if git push`) or in a line in that line. */
-function gitCalls(argv: readonly string[], cwd: string): GitCall[] {
-  const ignored: string[] = [];
+function gitCalls(argv: readonly string[], cwd: string, ignored: string[]): GitCall[] {
   const said = callsIn((commandSegments(argv) ?? looseSegments(argv)).map((segment) => innermost(segment).run), cwd, ignored);
-  const others = callsIn(commandsRun(argv), cwd, ignored).filter((one) => !said.some((call) => call.dir === one.dir && call.command === one.command && call.args.join("\u0000") === one.args.join("\u0000")));
-  return [...said, ...others];
+  const asked = (call: GitCall) => [call.dir, call.command, ...call.args].join("\u0000");
+  const known = new Set(said.map(asked));
+  return [...said, ...callsIn(commandsRun(argv), cwd, ignored).filter((call) => !known.has(asked(call)))];
+}
+
+/** Where a word leads from a folder, or that folder where no path could. */
+function folderFrom(here: string, word: string): string {
+  const to = pathFrom(here, word, process.env.HOME);
+  return to.length <= LONGEST_PATH ? to : here;
 }
 
 /** And of its parts one by one. What they add to a `.gitignore` is put to `ignored`. */
@@ -63,7 +70,7 @@ function callsIn(segments: readonly (readonly string[])[], cwd: string, ignored:
   // Where each runs: `cd app && git add -A` is app's repository, as a shell would have it.
   let here = cwd;
   for (const segment of segments) {
-    if ((segment[0] === "cd" || segment[0] === "pushd") && segment[1] && segment[1] !== "-") here = pathFrom(here, segment[1], process.env.HOME);
+    if ((segment[0] === "cd" || segment[0] === "pushd") && segment[1] && segment[1] !== "-") here = folderFrom(here, segment[1]);
     if (segment.some((word) => /(^|\/)\.gitignore$/.test(word))) {
       ignored.push(...segment.slice(1).flatMap((word) => word.split(/\\n|\n/)).filter((word) => word && !/^(>>?|-\w+|tee)$/.test(word) && !/\.gitignore$/.test(word)));
     }
@@ -72,10 +79,10 @@ function callsIn(segments: readonly (readonly string[])[], cwd: string, ignored:
     let at = 1;
     while (at < segment.length && segment[at]!.startsWith("-")) {
       const word = segment[at]!;
-      if (word === "-C" && segment[at + 1]) dir = pathFrom(dir, segment[at + 1]!, process.env.HOME);
+      if (word === "-C" && segment[at + 1]) dir = folderFrom(dir, segment[at + 1]!);
       at += GLOBAL_WITH_VALUE.has(word) ? 2 : 1;
     }
-    if (segment[at]) calls.push({ dir, command: segment[at]!, args: segment.slice(at + 1), ignored: [...ignored] });
+    if (segment[at]) calls.push({ dir, command: segment[at]!, args: segment.slice(at + 1), ignored: ignored.length });
   }
   return calls;
 }
@@ -85,10 +92,20 @@ const isCredential = (path: string) => {
   return kind === "env" || kind === "credential";
 };
 
+/** A path git names, whether it is in the repository already, and from which line of the command's own `.gitignore` on it is ignored. */
+interface Named {
+  path: string;
+  tracked: boolean;
+  ignored?: number;
+}
+
+/** The paths of a list of names, as `git diff` and `git log` print one. */
+const listed = (output: string): Named[] => output.split(/[\0\n]/).filter(Boolean).map((path) => ({ path, tracked: true }));
+
 /** `git status -z`'s paths, with the two of a rename: what is new or changed, tracked or not, minus what is ignored. */
-function statusPaths(output: string): { path: string; tracked: boolean }[] {
+function statusPaths(output: string): Named[] {
   const entries = output.split("\0").filter(Boolean);
-  const paths: { path: string; tracked: boolean }[] = [];
+  const paths: Named[] = [];
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]!;
     paths.push({ path: entry.slice(3), tracked: !entry.startsWith("??") });
@@ -100,7 +117,18 @@ function statusPaths(output: string): { path: string; tracked: boolean }[] {
 
 /** Why this command may not run — the credential file it would commit or send — or null. */
 export async function gitGuard(argv: readonly string[], cwd: string, run: GitRunner = runGit): Promise<string | null> {
-  for (const call of gitCalls(argv, cwd)) {
+  const ignored: string[] = [];
+  const calls = gitCalls(argv, cwd, ignored);
+  const ignoredSince = coverage(ignored);
+  // Nothing of the command has run yet, so git says the same each time: it is asked a thing once, however often the line has it.
+  const known = new Map<string, readonly Named[]>();
+  const credentials = async (dir: string, args: string[], read: (output: string) => Named[]): Promise<readonly Named[]> => {
+    const question = [dir, ...args].join("\0");
+    const files = known.get(question) ?? read((await run(args, dir)) ?? "").filter((file) => isCredential(file.path)).map((file) => ({ ...file, ignored: ignoredSince(file.path) })).sort((a, b) => (a.path < b.path ? -1 : 1));
+    known.set(question, files);
+    return files;
+  };
+  for (const call of calls) {
     if (call.command === "add") {
       // Its words are paths: one that names a credential file is refused before git is asked anything.
       const words = call.args.filter((arg) => !arg.startsWith("-"));
@@ -108,42 +136,54 @@ export async function gitGuard(argv: readonly string[], cwd: string, run: GitRun
       if (named) return refusal(named, "`git add` would stage it");
       const updateOnly = call.args.some((arg) => arg === "-u" || arg === "--update");
       const broad = updateOnly || words.some((word) => [".", ":/", "*"].includes(word)) || call.args.some((arg) => arg === "-A" || arg === "--all");
-      const status = await run(["status", "--porcelain=v1", "-z", "--untracked-files=all"], call.dir);
-      const found = statusPaths(status ?? "").find(
-        ({ path, tracked }) =>
-          isCredential(path) &&
-          (tracked || !ignoredBy(path, call.ignored)) &&
-          (!updateOnly || tracked) &&
-          (broad || words.some((word) => path === word || path.startsWith(`${word.replace(/(?<!\/)\/+$/, "")}/`))),
-      );
+      const files = await credentials(call.dir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], statusPaths);
+      const taken = (file: Named) => file.tracked || (!updateOnly && file.ignored! >= call.ignored);
+      const found = broad ? files.find(taken) : words.map((word) => covered(files, word, taken)).find(Boolean);
       if (found) return refusal(found.path, "`git add` would stage it");
     }
 
     if (call.command === "commit") {
       // Not its words: a message saying "ignore .env" is not a path.
       const everything = call.args.some((arg) => arg === "--all" || /^-(?=[a-zA-Z]+$)[^a]*a/.test(arg));
-      const staged = (await run(["diff", "--cached", "--name-only", "-z"], call.dir)) ?? "";
-      const changed = everything ? statusPaths((await run(["status", "--porcelain=v1", "-z"], call.dir)) ?? "").filter((entry) => entry.tracked).map((entry) => entry.path) : [];
-      const found = [...staged.split("\0"), ...changed].find((path) => path && isCredential(path));
-      if (found) return refusal(found, "`git commit` would commit it");
+      const staged = await credentials(call.dir, ["diff", "--cached", "--name-only", "-z"], listed);
+      const changed = everything ? await credentials(call.dir, ["status", "--porcelain=v1", "-z"], (output) => statusPaths(output).filter((file) => file.tracked)) : [];
+      const found = staged[0] ?? changed[0];
+      if (found) return refusal(found.path, "`git commit` would commit it");
     }
 
     if (call.command === "push") {
       // What a push sends that is not on any remote yet — commits made a moment ago, by this command or an earlier one.
-      const sent = (await run(["log", "--name-only", "--format=", "-z", "HEAD", "--not", "--remotes"], call.dir)) ?? "";
-      const found = sent.split(/[\0\n]/).find((path) => path && isCredential(path));
-      if (found) return pushRefusal(found);
+      const [found] = await credentials(call.dir, ["log", "--name-only", "--format=", "-z", "HEAD", "--not", "--remotes"], listed);
+      if (found) return pushRefusal(found.path);
     }
   }
   return null;
 }
 
-/** Whether a pattern the command added to `.gitignore` covers an untracked path: a bare name anywhere, a path as written. */
-function ignoredBy(path: string, patterns: readonly string[]): boolean {
-  return patterns.some((pattern) => {
-    const bare = pattern.replace(/^\/+|(?<!\/)\/+$/g, "");
-    return bare.includes("/") ? path === bare || path.startsWith(`${bare}/`) : path.split("/").includes(bare);
-  });
+/** Which of the lines the command adds to a `.gitignore` is the first to cover a path, if one does: a bare name anywhere, a path as written. */
+function coverage(lines: readonly string[]): (path: string) => number {
+  const first = new Map(lines.map((line, at) => [line.replace(/^\/+|(?<!\/)\/+$/g, ""), at] as const).reverse());
+  return (path) => {
+    const names = path.split("/");
+    let end = -1;
+    const folders = names.map((name) => path.slice(0, (end += name.length + 1)));
+    return Math.min(...[...names, ...folders].map((name) => first.get(name) ?? Infinity));
+  };
+}
+
+/** The first of these, in the order of their paths, that a word given to `git add` covers: that file, or one in that folder. */
+function covered(files: readonly Named[], word: string, taken: (file: Named) => boolean): Named | undefined {
+  const folder = `${word.replace(/(?<!\/)\/+$/, "")}/`;
+  for (const from of [word, folder]) {
+    let first = 0;
+    for (let end = files.length; first < end; ) {
+      const middle = (first + end) >> 1;
+      if (files[middle]!.path < from) first = middle + 1;
+      else end = middle;
+    }
+    for (let at = first; files[at]?.path === word || files[at]?.path.startsWith(folder); at++) if (taken(files[at]!)) return files[at];
+  }
+  return undefined;
 }
 
 function refusal(path: string, how: string): string {

@@ -16,6 +16,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { buildSystemPrompt } from "@/modules/llm/prompt/index.ts";
 import { credentialValues, valuesForCommand } from "@/modules/tools/credential-files.ts";
 import { credentialSent } from "@/modules/tools/credential-send.ts";
+import { gitGuard } from "@/modules/tools/git-guard.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { fakeAgent } from "../helpers.ts";
 import { workOf } from "../wait.ts";
@@ -214,6 +215,51 @@ describe("a commit or a push that would carry a credential file", () => {
     execFileSync("git", ["init", "-q", "--bare", remote]);
     git("remote", "add", "origin", remote);
     expect(await run("git push -q origin HEAD")).toContain("the commits this push would send include `.env`");
+  });
+});
+
+describe("a line of many git commands", () => {
+  /** What the guard says of a line where these files are new, how often it asked git, and the work it took. */
+  const judged = async (line: string, fresh: readonly string[]) => {
+    let asked = 0;
+    const before = process.cpuUsage();
+    const said = await gitGuard(["bash", "-lc", line], "/srv/app", async (args) => {
+      asked += 1;
+      return args[0] === "status" ? fresh.map((path) => `?? ${path}`).join("\0") : "";
+    });
+    const { user, system } = process.cpuUsage(before);
+    return { said: said?.match(/`([^`]+)` holds credentials/)?.[1] ?? said, asked, work: (user + system) / 1_000 };
+  };
+  const many = (one: (i: number) => string) => Array.from({ length: 5_000 }, (_, i) => one(i)).join("; ");
+
+  test("asks git each thing once and is read in no time, however much is new", async () => {
+    // Each call had git asked again and was held against every file: three seconds for the folders, a minute for what is ignored.
+    const envs = Array.from({ length: 10_000 }, (_, i) => `made/${i}/.env`);
+    const deep = Array.from({ length: 250 }, (_, i) => `${i}/${"a/".repeat(2_000)}.env`);
+    for (const [line, fresh] of [
+      [many(() => "git push"), envs],
+      [many(() => "cd a").repeat(3), envs],
+      [many((i) => `git add a${i}`), envs],
+      [many((i) => `echo b${i} >> .gitignore; git add a${i}`), envs],
+      ["echo a/b >> .gitignore; git add a", deep],
+    ] as const) {
+      const { said, asked, work } = await judged(line, fresh);
+      expect({ line: line.slice(0, 40), said, asked: Math.min(asked, 2), slow: work > 2_000 }).toEqual({ line: line.slice(0, 40), said: null, asked: line.startsWith("cd") ? 0 : 1, slow: false });
+    }
+  });
+
+  test("finds the file a word covers among many, and no other", async () => {
+    const fresh = ["app/sub/.env.local", "app-old/.env", "notes.txt", "app.d/.env", "b/.env"];
+    const found = Object.fromEntries(await Promise.all(["app", "app/", "app/sub", "app-old", "b//", ".", "-A", "ap", "app/su", "notes.txt", "c"].map(async (word) => [word, (await judged(`git add ${word}`, fresh)).said])));
+    expect(found).toEqual({ app: "app/sub/.env.local", "app/": "app/sub/.env.local", "app/sub": "app/sub/.env.local", "app-old": "app-old/.env", "b//": "b/.env", ".": "app-old/.env", "-A": "app-old/.env", ap: null, "app/su": null, "notes.txt": null, c: null });
+  });
+
+  test("what the line has ignored before an add is left to it, by a name anywhere or a path as written", async () => {
+    const said = async (line: string) => (await judged(line, ["app/sub/.env"])).said;
+    for (const rule of [".env", "sub", "app/", "/app/sub", "app/sub/.env"]) expect({ rule, said: await said(`echo ${rule} >> .gitignore; git add app`) }).toEqual({ rule, said: null });
+    for (const rule of ["app/su", "sub/.env", "env"]) expect({ rule, said: await said(`echo ${rule} >> .gitignore; git add app`) }).toEqual({ rule, said: "app/sub/.env" });
+    expect(await said("git add app; echo app >> .gitignore; git add app; echo .env >> .gitignore")).toBe("app/sub/.env");
+    expect(await said("echo app >> .gitignore; git add app; echo app >> .gitignore; git add app")).toBeNull();
   });
 });
 
