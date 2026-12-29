@@ -68,6 +68,7 @@ interface Interrupted {
   word: string | null;
   toDrop: boolean;
   inPattern: boolean;
+  toAShell: boolean;
 }
 
 /** `text`: the line is a text handed in, of which only a substitution is run. */
@@ -84,28 +85,31 @@ export function shellCommands(script: string, depth = 0, text = false): string[]
   let toDrop = false;
   // After `;;`, a `)` ends a `case` pattern, not the bracket around it.
   let inPattern = false;
+  // A word of the command runs the text it is handed. Kept as each is read: a line may hold thousands of `<<`.
+  let toAShell = false;
 
   const add = (text: string) => (word = (word ?? "") + text);
   const endWord = () => {
     if (word === null) return;
     if (!toDrop) words.push(word);
+    if (!toDrop && READS_A_SCRIPT.has(programName(word))) toAShell = true;
     [word, toDrop] = [null, false];
   };
   const endCommand = () => {
     endWord();
     if (words[0] === "esac") inPattern = false;
     if (words.length > 0) found.push(words);
-    [words, toDrop] = [[], false];
+    [words, toDrop, toAShell] = [[], false, false];
   };
   const open = (by: Interrupted["by"]) => {
     if (by === "(") endCommand();
-    around.push({ by, quoted, words, word, toDrop, inPattern });
-    [quoted, words, word, toDrop, inPattern] = [false, [], null, false, false];
+    around.push({ by, quoted, words, word, toDrop, inPattern, toAShell });
+    [quoted, words, word, toDrop, inPattern, toAShell] = [false, [], null, false, false, false];
   };
   const close = () => {
     endCommand();
     const { by, ...outer } = around.pop()!;
-    ({ quoted, words, word, toDrop, inPattern } = outer);
+    ({ quoted, words, word, toDrop, inPattern, toAShell } = outer);
     // What a substitution printed is not known here; that there was one is.
     if (by !== "(") add("$()");
   };
@@ -148,15 +152,15 @@ export function shellCommands(script: string, depth = 0, text = false): string[]
       i += operator.length - 1;
       if (operator.startsWith("<<") && operator !== "<<<") {
         const { word: closing, end, plain } = delimiter(script, i + 1);
-        handedIn.push({ end: closing, asIs: !plain, toAShell: words.some((one) => READS_A_SCRIPT.has(programName(one))) });
+        handedIn.push({ end: closing, asIs: !plain, toAShell });
         i = end;
       } else if (!operator.endsWith("&-")) toDrop = true;
     } else if (ch === "\n") {
       endCommand();
-      for (const { end, asIs, toAShell } of handedIn) {
+      for (const { end, asIs, toAShell: isScript } of handedIn) {
         const body = textUntil(script, i + 1, end, around.length > 0);
         // Given to a shell it is a script. And whatever it is given to, this shell runs its substitutions first.
-        if (toAShell) found.push(...shellCommands(body.text, depth + 1));
+        if (isScript) found.push(...shellCommands(body.text, depth + 1));
         if (!asIs) found.push(...shellCommands(body.text, depth + 1, true));
         i = body.end;
       }

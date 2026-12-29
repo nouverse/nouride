@@ -80,6 +80,7 @@ describe("a command is seen", () => {
     ["cat <<EOF\nit's $(one a 'b c')\nEOF"],
     ["bash <<'EOF'\nA=b one a 'b c'\nEOF"],
     [`echo "$(bash <<EOF\none a 'b c'\nEOF)"`],
+    ["bash $(echo -s) <<'EOF'\none a 'b c'\nEOF"],
     // After what a careless reader loses its place in.
     ["true # it's a note\nA=b one a 'b c'"],
     ["cat <<'EOF'\nit's\nEOF\nA=b one a 'b c'"],
@@ -105,6 +106,8 @@ describe("what only names one is not one", () => {
     ["true # one a; one b"],
     ["command -v one"],
     ["cat <<'EOF'\n$(one a) `one b`\nEOF"],
+    ["bash -c true; cat <<'EOF'\none a\nEOF"],
+    ["cat $(bash -c true) > bash <<'EOF'\none a\nEOF"],
     ["git log --grep 'x' -- $'(one a)' || true"],
     [`true -m "$(cat <<'EOF'\nfix: it's \`one a\` (one b), and\nA=b one c\nEOF\n)"`],
   ])("%j", (line) => {

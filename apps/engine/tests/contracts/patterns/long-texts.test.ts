@@ -9,6 +9,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { classifyHardline } from "@nouride/policy";
 import type { MessageEnvelope } from "@nouride/shared";
 import { redactLogText } from "@nouride/shared";
 import { parseDuration } from "@/modules/cron/parse.ts";
@@ -51,6 +52,7 @@ const READERS: Record<string, [read: (text: string) => unknown, tokens: string[]
   "how long a command waits": [(text) => waitSeconds(shell(text)), ["\n", " ", "sleep ", "sleep\n"]],
   "whether a command reaches Nouride's own": [(text) => reachesOwnCli(shell(text), ["/srv/n"]), ["\n", " ", "a;", "(("]],
   "whether a command changes the install": [(text) => writesOwnInstall(["python3", "-c", `${install}/nouride ${text}`], join(install, "bin/nouride")), ["open(", "open('a', ", "open ", "'w"]],
+  "what a command would lose": [(text) => classifyHardline(shell(text)), ["a <<E ", "bash <<E ", "<<E\n", "$(", "`", "(", "case a in ", ";;", "eval ", "A=b ", "env ", "sudo ", "ssh a ", "rm ", "'"]],
   "what a command prints": [(text) => printedSource(shell(text)), ["env ", "printenv ", "printenv a ", "env -a ", "kubectl get secret ", "kubectl ", "python3 ", "python3 -a ", "cat <<E\n"]],
   "the words answered to": [(text) => answering("q", `x\n\n${text}`), ["a", "a ", "a\n", "a \n", "\n"]],
   "a long message answered to": [(text) => answering(text, "yes\n\na"), ["a", "\n", "a\n\n", " "]],
