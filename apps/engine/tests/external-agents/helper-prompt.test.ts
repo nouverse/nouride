@@ -73,6 +73,24 @@ describe("a helper job's prompt to an agent's coding CLI", () => {
     expect(cli.stderrTail.some((line) => line.startsWith("cancel:"))).toBe(true);
   });
 
+  test("its asker giving up while the CLI's session opens: the CLI is asked nothing, and the session is let go", async () => {
+    const { service, agent } = setup();
+    const cli = await service.connection(agent);
+    const giveUp = new AbortController();
+    const opens = cli.session.bind(cli);
+    cli.session = async (...args) => {
+      const opened = await opens(...args);
+      giveUp.abort(new Error("gave up"));
+      return opened;
+    };
+    let asked = 0;
+    const prompt = cli.prompt.bind(cli);
+    cli.prompt = (...args) => ((asked += 1), prompt(...args));
+    await expect(promptOnce(cli, "Name this conversation.", undefined, undefined, giveUp.signal)).rejects.toThrow("gave up");
+    expect([asked, cli.busy]).toEqual([0, false]);
+    await eventually(() => cli.stderrTail.some((line) => line.startsWith("closed:")), 2_000, "its session closed");
+  });
+
   test("its time is kept as a chat's prompt's is, so a command begun meanwhile is no chat's", async () => {
     const { service, agent } = setup();
     const runs: [string, string, boolean][] = [];
