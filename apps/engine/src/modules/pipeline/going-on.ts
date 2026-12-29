@@ -21,13 +21,19 @@ interface At {
 }
 
 export class GoingOn {
-  private readonly turns = new Map<string, At>();
+  private readonly turns = new Map<string, At & { queued: boolean }>();
 
   /** `leave`: written down for one a person stopped, so that no boot takes it up either. */
   constructor(private readonly leave: (turnId: string) => void) {}
 
-  add(turn: At & { id: string }): void {
-    this.turns.set(turn.id, { agentId: turn.agentId, chatId: turn.chatId, gatewayId: turn.gatewayId });
+  /** `queued`: the message that takes it up is on its way into its chat's queue. */
+  add(turn: At & { id: string }, queued = false): void {
+    this.turns.set(turn.id, { agentId: turn.agentId, chatId: turn.chatId, gatewayId: turn.gatewayId, queued });
+  }
+
+  /** Whether the message that takes it up waits for its turn already. */
+  queued(turnId: string): boolean {
+    return this.turns.get(turnId)?.queued === true;
   }
 
   has(turnId: string): boolean {

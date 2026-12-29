@@ -534,6 +534,19 @@ describe("in a room, through the pipeline", () => {
     expect(h.requests).toHaveLength(before);
   });
 
+  test("pressed twice before its turn comes, the work is carried on, once", async () => {
+    const h = await endedWithWork();
+    const at = lineWith(h.second, "go-on:");
+    const data = h.second.sent[at]!.buttons![0]!.data;
+    const before = h.requests.length;
+
+    const pressed = await Promise.all([pressOn(h.second, at, data), pressOn(h.second, at, data)]);
+    await eventually(() => h.second.sent.at(-1)?.text === "Cache restarted.", 4_000, "Nox's answer");
+    await h.pipeline.idle();
+    expect(h.requests).toHaveLength(before + 1);
+    expect(pressed.map((answer) => answer.notice)).toEqual(["Carrying on.", "Carrying on."]);
+  });
+
   test("somebody else in the room is told it is not theirs, and nothing runs", async () => {
     const h = await endedWithWork();
     const at = lineWith(h.second, "go-on:");

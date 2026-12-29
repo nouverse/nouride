@@ -202,9 +202,12 @@ export class WakeUps {
    */
   resumeTurn(turn: ResumableTurn, why: ResumeWhy = "restart", waiting: readonly ApprovalRequest[] = [], cut?: Cut): boolean {
     const { goingOn } = this.o.turnContext;
+    // Asked for twice, as a Continue pressed twice asks, it is taken up once. The queue refused the second as a repeat,
+    // and taken off for that, the first was read as stopped when its turn came: nothing carried on.
+    if (goingOn.queued(turn.id)) return true;
     const gateway = this.o.deps.gateways.get(turn.gatewayId);
     const { prompt, senderId } = workOf(turn, (id) => this.o.deps.turns?.get(id));
-    goingOn.add(turn);
+    goingOn.add(turn, true);
     const made = (platform: GatewayName, open: readonly ApprovalRequest[]) =>
       restartResumeEnvelope({ ...turn, prompt, senderId }, platform, this.o.chatTypes.of(turn.gatewayId, turn.chatId) ?? "dm", why, open, cut);
     const envelope = gateway && made(gateway.platform, waiting);
