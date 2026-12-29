@@ -502,3 +502,18 @@ describe("a one-time job whose time has passed", () => {
     expect((await (await call(app, `/cron/${waiting.id}/enable`)).json()) as object).toMatchObject({ plain: "Its time has passed: give it a new one." });
   });
 });
+
+describe("a change to a job that is off", () => {
+  test("turned on, the job is on, with its failures and the reason it was off cleared", async () => {
+    const live = store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142" });
+    for (let i = 0; i < DEFAULT_CONFIG.cron.failStreakLimit; i++) store.settle(store.get(live.id)!, { status: "error", result: "boom" });
+    expect(store.get(live.id)).toMatchObject({ enabled: false, disabledReason: "consecutive-failures" });
+    await propose({ name: "report", text: undefined, prompt: "fixed", when: "cron 0 7 * * *", replaces: live.id });
+    const change = store.list({ includeDisabled: true }).find((one) => one.proposal)!;
+    expect((await cards.press(press(`job:on:${change.id}`))).notice).toBe("Turned on.");
+    const after = store.get(live.id)!;
+    expect(after).toMatchObject({ enabled: true, failStreak: 0, payload: { kind: "agentTurn", message: "fixed" } });
+    expect(after.disabledReason).toBeUndefined();
+    expect(after.nextRunAt).toBeGreaterThan(Date.now());
+  });
+});

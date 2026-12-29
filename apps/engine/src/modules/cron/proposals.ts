@@ -215,6 +215,8 @@ export function turnOnProposal(
     for (const grant of changed.allowed ?? []) store.disallow(replaces, grant.keys[0]!, by.actor);
     store.delete(id, by.actor);
     store.settleProposal(replaces, by.as, by.owner);
+    // The card says it was turned on: one that was off, after its failures or its one run, is on again from this yes.
+    if (!changed.enabled) store.setEnabled(replaces, true, by.actor);
     return { job: store.get(replaces)! };
   }
   store.settleProposal(id, by.as, by.owner);
