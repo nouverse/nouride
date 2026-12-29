@@ -88,6 +88,12 @@ interface Settling {
   since?: number;
 }
 
+/** Whether two schedules say the same, whatever order a saved one wrote its fields in. */
+function sameTrigger(a: JobTrigger, b: JobTrigger): boolean {
+  const fields = (trigger: JobTrigger): string => JSON.stringify(Object.entries(trigger).filter(([, value]) => value !== undefined).sort(([x], [y]) => x.localeCompare(y)));
+  return fields(a) === fields(b);
+}
+
 export class CronStore {
   private readonly history: RunHistory;
 
@@ -380,7 +386,8 @@ export class CronStore {
    * Change a job in place.
    *
    * A schedule change recomputes `nextRunAt` from now — the pending occurrence belonged to the old
-   * trigger, and keeping it means the edit appears not to have taken effect until one more run.
+   * trigger, and keeping it means the edit appears not to have taken effect until one more run. Any other change keeps
+   * it: counted again on each save, an every-day job renamed each morning would never come due.
    */
   update(id: string, patch: Partial<JobInput>, actor: string): Job | null {
     const existing = this.get(id);
@@ -409,8 +416,10 @@ export class CronStore {
       validateLasts(merged);
     }
 
+    const delivery = merged.delivery ?? existing.delivery;
+    const asItWas = sameTrigger(existing.trigger, merged.trigger) && delivery.endsAt === existing.delivery.endsAt;
     const nextRunAt = existing.enabled
-      ? (this.nextDue(merged.trigger, merged.delivery ?? existing.delivery, this.now) ?? null)
+      ? ((asItWas ? existing.nextRunAt : undefined) ?? this.nextDue(merged.trigger, delivery, this.now) ?? null)
       : null;
 
     this.db
@@ -612,7 +621,7 @@ export class CronStore {
     const now = this.now;
     // Given another time while the run went: that time stands. A one-time job whose time is still to come was moved,
     // also where the run waited, and read the job again after the move.
-    const moved = JSON.stringify(job.trigger) !== JSON.stringify(ran.trigger) || (job.trigger.kind === "at" && run.since !== undefined && job.trigger.at > run.since);
+    const moved = !sameTrigger(job.trigger, ran.trigger) || (job.trigger.kind === "at" && run.since !== undefined && job.trigger.at > run.since);
     const changed = moved || job.delivery.endsAt !== ran.delivery.endsAt;
     // The time the change gave it, or one counted from now where a wait had taken it.
     const given = (): number | null => job.nextRunAt ?? this.nextDue(job.trigger, job.delivery, now);

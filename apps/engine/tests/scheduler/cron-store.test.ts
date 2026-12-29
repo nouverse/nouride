@@ -528,3 +528,25 @@ describe("webhook jobs", () => {
     expect(store.rotateWebhookToken("cron_nope", "admin")).toBeNull();
   });
 });
+
+describe("a change that leaves the schedule alone", () => {
+  const DAY = 86_400_000;
+  const HOUR = 3_600_000;
+
+  test("does not move the next run, and one to the schedule or to how long it lasts does", () => {
+    const made = store.create(input({ trigger: { kind: "every", everyMs: DAY } }));
+    const due = made.nextRunAt!;
+    clock += 23 * HOUR;
+    expect(store.update(made.id, { name: "renamed" }, "tester")!.nextRunAt).toBe(due);
+    // As a save of the whole job sends it, its schedule with it and in another order of its fields.
+    expect(store.update(made.id, { trigger: { everyMs: DAY, kind: "every" }, payload: { kind: "systemEvent", text: "new" } }, "tester")!.nextRunAt).toBe(due);
+    expect(store.update(made.id, { delivery: { mode: "announce", lasts: 30 * DAY } }, "tester")!.nextRunAt).toBe(clock + DAY);
+    expect(store.update(made.id, { trigger: { kind: "every", everyMs: 2 * DAY }, delivery: { mode: "announce" } }, "tester")!.nextRunAt).toBe(clock + 2 * DAY);
+  });
+
+  test("gives a job that has no next time one again", () => {
+    const made = store.create(input({ trigger: { kind: "every", everyMs: DAY } }));
+    store.claim(made);
+    expect(store.update(made.id, {}, "cron")!.nextRunAt).toBe(clock + DAY);
+  });
+});
