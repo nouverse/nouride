@@ -6,7 +6,7 @@
  * only looks right in a unit file is the silent no-op this repo keeps finding.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -190,6 +190,29 @@ describe("the new version confirming itself", () => {
       expect(restarts).toEqual(["v0.5.12 did not become healthy"]);
     } finally {
       timers.forEach(clearInterval);
+    }
+  });
+
+  test("a wall clock set forward does not end the window: it is time that has passed that counts", async () => {
+    // A board with no clock of its own starts in the past, and is set months forward while the version comes up.
+    markPendingUpdate(dir, { from: "0.5.11", to: "0.5.12" });
+    let looks = 0;
+    const restarts: string[] = [];
+    const timers: ReturnType<typeof setInterval>[] = [];
+    let passed = 0;
+    const clock = spyOn(performance, "now").mockImplementation(() => passed);
+    try {
+      setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      watchPendingUpdate({ installDir: dir, version: "0.5.12", edition: "basic", healthy: () => ((looks += 1), false), requestRestart: (reason) => void restarts.push(reason), timers, pollMs: 5 });
+      setSystemTime(new Date("2026-09-01T00:00:00Z"));
+      await eventually(() => looks >= 3, 4_000, "three looks");
+      expect(restarts).toEqual([]);
+      passed = CONFIRM_WITHIN_MS;
+      await eventually(() => restarts.length > 0, 4_000, "giving up once the window has passed");
+    } finally {
+      timers.forEach(clearInterval);
+      setSystemTime();
+      clock.mockRestore();
     }
   });
 

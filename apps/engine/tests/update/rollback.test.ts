@@ -6,7 +6,7 @@
  * build is the same thing the other way round. The CLI is spawned, as `db restore`'s refusal is only real there.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, spyOn } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -66,14 +66,21 @@ describe("a new version proving itself where no box service vouches for it", () 
     let completed = 0;
     const pipeline = { stats: () => ({ running: 0, waiting: 0, completed }) };
 
-    expect(offBoxHealthy(ctx, pipeline, startedAt + 20_000)).toBe(false);
+    expect(offBoxHealthy(ctx, pipeline, 20_000)).toBe(false);
     completed = 1;
-    expect(offBoxHealthy(ctx, pipeline, startedAt + 20_000)).toBe(true);
+    expect(offBoxHealthy(ctx, pipeline, 20_000)).toBe(true);
     gateway.status = "reconnecting";
-    expect(offBoxHealthy(ctx, pipeline, startedAt + 20_000)).toBe(false);
+    expect(offBoxHealthy(ctx, pipeline, 20_000)).toBe(false);
     gateway.status = "connected";
     completed = 0;
-    expect(offBoxHealthy(ctx, pipeline, startedAt + 5 * MINUTE)).toBe(true);
+    expect(offBoxHealthy(ctx, pipeline, 5 * MINUTE)).toBe(true);
+    // Up for twenty seconds on a board whose clock was set months forward since the start: not five minutes up.
+    const up = spyOn(performance, "now").mockReturnValue(20_000);
+    try {
+      expect(offBoxHealthy({ ...ctx, startedAt: 0 }, pipeline)).toBe(false);
+    } finally {
+      up.mockRestore();
+    }
   });
 });
 

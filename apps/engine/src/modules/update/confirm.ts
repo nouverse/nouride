@@ -173,6 +173,7 @@ export interface ConfirmDeps {
   onEditionPutBack?(): void;
   /** Registered so shutdown clears them. */
   timers: ReturnType<typeof setInterval>[];
+  /** Milliseconds that only go forward; a test passes its own. */
   now?: () => number;
   /** Tests only: how often to look. */
   pollMs?: number;
@@ -183,7 +184,9 @@ export interface ConfirmDeps {
  * gives up on — an update this process is the new version of.
  */
 export function watchPendingUpdate(deps: ConfirmDeps): void {
-  const now = deps.now ?? Date.now;
+  // Not the wall clock: a board that keeps none sets it forward by months while the new version is still coming up,
+  // and the first look after that gave up on a good update.
+  const now = deps.now ?? (() => performance.now());
   const report = (r: UpdateReport) => void deps.report?.(r).catch(() => undefined);
 
   const running = bare(deps.version);

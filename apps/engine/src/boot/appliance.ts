@@ -84,9 +84,9 @@ export async function startApplianceIfPresent(
 }
 
 /** Proof of life where no box service vouches for a new version: what `/health` reports, and what the queue has done. */
-export function offBoxHealthy(ctx: DaemonContext, pipeline: UpdateBootDeps["pipeline"], now = Date.now()): boolean {
+export function offBoxHealthy(ctx: DaemonContext, pipeline: UpdateBootDeps["pipeline"], upMs = performance.now()): boolean {
   const { payload } = buildHealth(ctx);
-  return provedHealthy({ status: payload.status, gateways: Object.values(payload.gateways), handled: pipeline.stats().completed, upMs: now - ctx.startedAt });
+  return provedHealthy({ status: payload.status, gateways: Object.values(payload.gateways), handled: pipeline.stats().completed, upMs });
 }
 
 const log = createLogger("appliance");
