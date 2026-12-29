@@ -55,24 +55,6 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
   });
   trackCommand(proc.pid, line.pidFile);
 
-  /**
-   * Written and closed immediately.
-   *
-   * Closed, because a command reading to EOF — which is what every `--*-stdin` flag does — waits for
-   * the pipe to end, and a pipe nobody closes is a command that hits its own timeout with the value
-   * already delivered.
-   */
-  if (opts.stdin !== undefined && proc.stdin) {
-    // A command may exit without reading it, a refusal above all: the helper's `put` turning a file down. The write then
-    // breaks on a closed pipe, and that is no error of the run: its exit code and stderr say what happened.
-    try {
-      proc.stdin.write(typeof opts.stdin === "string" ? new TextEncoder().encode(opts.stdin) : opts.stdin);
-      await proc.stdin.end();
-    } catch (err) {
-      if ((err as { code?: string }).code !== "EPIPE") throw err;
-    }
-  }
-
   let timedOut = false;
   let aborted = opts.signal?.aborted === true;
   // When it last printed, for the one question a timeout raises: was it working, or waiting?
@@ -102,6 +84,9 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
   }
 
   try {
+    // Begun once its limit and its stop are set, and not waited for by itself: a command that never reads what it is
+    // given holds the write for as long as it runs, and waited for first, neither the limit nor a stop reached it.
+    const fed = opts.stdin === undefined ? null : fedTo(proc.stdin, opts.stdin, () => signalTree(proc, "SIGKILL"));
     const passOn = opts.onOutput;
     const onOutput = passOn
       ? (stream: "stdout" | "stderr", text: string) => {
@@ -110,7 +95,7 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
         }
       : undefined;
     const settled = settledAfter(proc.exited);
-    const [stdout, stderr, exitCode] = await Promise.all([
+    const [stdout, stderr, exitCode, broke] = await Promise.all([
       onOutput
         ? forward(proc.stdout, (text) => onOutput("stdout", text), settled)
         : readCapped(proc.stdout, opts.maxOutputBytes, settled),
@@ -118,7 +103,9 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
         ? forward(proc.stderr, (text) => onOutput("stderr", text), settled)
         : readCapped(proc.stderr, opts.maxOutputBytes, settled),
       proc.exited,
+      fed,
     ]);
+    if (broke !== null) throw broke;
 
     // What it started and did not wait for, read while its group can still be found: a command stopped or out of
     // time had its whole group ended, so only one that ended by itself can have left anything.
@@ -141,6 +128,27 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", onAbort);
     untrackCommand(proc.pid);
+  }
+}
+
+/**
+ * `input` written to a command and closed, and what broke the write where that is an error of the run: the command is
+ * ended for it (`stop`), as it would wait for the rest. Never rejects.
+ *
+ * Closed, because a command reading to EOF — which is what every `--*-stdin` flag does — waits for the pipe to end, and a
+ * pipe nobody closes is a command that hits its own timeout with the value already delivered. A command may exit without
+ * reading it, a refusal above all: the helper's `put` turning a file down. The write then breaks on a closed pipe, and
+ * that is no error of the run: its exit code and stderr say what happened.
+ */
+async function fedTo(stdin: Bun.FileSink | undefined, input: string | Uint8Array, stop: () => void): Promise<unknown> {
+  try {
+    stdin?.write(typeof input === "string" ? new TextEncoder().encode(input) : input);
+    await stdin?.end();
+    return null;
+  } catch (err) {
+    if ((err as { code?: string }).code === "EPIPE") return null;
+    stop();
+    return err;
   }
 }
 

@@ -213,3 +213,40 @@ test("a command that exits without reading its stdin answers with its own exit, 
     expect({ exitCode: out.exitCode, stderr: out.stderr.trim() }).toEqual({ exitCode: 1, stderr: "refused" });
   }
 });
+
+/** More than a pipe holds, so the write is under way for as long as nobody reads it. */
+describe("a long input its command does not read", () => {
+  const long = { cwd: tmpdir(), env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, timeoutMs: 4_000, maxOutputBytes: 4096, stdin: new Uint8Array(1 << 20) };
+  /** How long the call took, in seconds, beside what it answered. */
+  const timed = async (cmd: string[], over: Partial<typeof long> & { signal?: AbortSignal } = {}) => {
+    const from = performance.now();
+    const out = await runCommand(cmd, { ...long, ...over });
+    return { ...out, seconds: (performance.now() - from) / 1000 };
+  };
+
+  test("its time limit ends it all the same", async () => {
+    const out = await timed(["sleep", "4"], { timeoutMs: 200 });
+    expect(out).toMatchObject({ timedOut: true, exitCode: null });
+    expect(out.seconds).toBeLessThan(3);
+  });
+
+  test("so does whoever asked for it giving up", async () => {
+    const giveUp = new AbortController();
+    const running = timed(["sh", "-c", "echo begun; exec sleep 4"], { signal: giveUp.signal });
+    setTimeout(() => giveUp.abort(), 200);
+    const out = await running;
+    expect(out).toMatchObject({ aborted: true, timedOut: false, stdout: "begun\n" });
+    expect(out.seconds).toBeLessThan(3);
+  });
+
+  test("a program it leaves running with the input still open does not hold the call", async () => {
+    const out = await timed(["sh", "-c", "exec 3<&0; sleep 4 <&3 >/dev/null 2>&1 & echo started"]);
+    expect(out).toMatchObject({ exitCode: 0, timedOut: false, stdout: "started\n" });
+    expect(out.seconds).toBeLessThan(3);
+  });
+
+  test("one that does read it, and says it back, gets the whole of it", async () => {
+    const out = await timed(["wc", "-c"]);
+    expect(out).toMatchObject({ exitCode: 0, stdout: `${1 << 20}\n` });
+  });
+});
