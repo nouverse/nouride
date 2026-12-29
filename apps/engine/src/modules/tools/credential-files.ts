@@ -28,7 +28,7 @@
 import { commandSegments, looseSegments, ownSecretReached } from "@nouride/policy";
 import { agentCommandsHaveOwnUsers, basename, dirname, isAbsolute, join, linkAt, linksIn, listDir, namesIn, readTextAsAgent, readTextFileSync, realPath, statFile } from "@nouride/runtime";
 import { clip, plural, type ToolContext } from "@nouride/shared";
-import { containsSecret, maskSecrets } from "@nouride/secrets";
+import { containsSecret, maskSecrets, swapKeyBlocks } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
 
 export type CredentialKind = "own" | "env" | "credential";
@@ -338,7 +338,7 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
     return `<hidden, ${value.length} chars>`;
   };
 
-  let out = text.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, (block) => {
+  let out = swapKeyBlocks(text, (block) => {
     hidden += 1;
     // The block, and each line of it: a print of part of a key is as much a leak as the whole. In a JSON file the key is
     // one string with its line breaks written `\n`, and a program that loads the file prints the key itself.
@@ -347,8 +347,9 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
     for (const line of key.match(/^(?!-----).{16,}$/gm) ?? []) seen?.(line);
     return block.replace(/^(?!-----).+$/gm, "[private key hidden]");
   });
-  // `scheme://user:password@host`: the password, wherever it sits — an `.env` DSN, `.git-credentials`.
-  out = out.replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@'"]+:)([^\s@/'"]+)(@)/gi, (_m, head: string, secret: string, at: string) => `${head}${hide(secret)}${at}`);
+  // `scheme://user:password@host`: the password, wherever it sits — an `.env` DSN, `.git-credentials`. Looked for from
+  // its `://`: a scheme may hold a dash or a dot, and a long run of those was tried again from each.
+  out = out.replace(/(:\/\/[^\s:/@'"]+:)([^\s@/'"]+)(?=@)/g, (_m, head: string, secret: string) => `${head}${hide(secret)}`);
   // JSON pairs wherever they are — a login file is often one minified line, which the line pass below,
   // reading `key: value` from the start of a line, never sees into.
   out = out.replace(/"([^"\\]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"/g, (whole, key: string, colon: string, value: string) =>

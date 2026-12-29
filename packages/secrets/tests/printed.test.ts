@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { PrintedCredentials, plainValue, type PrintedKind } from "../src/printed.ts";
+import { PrintedCredentials, plainValue, type PrintedKind, swapKeyBlocks } from "../src/printed.ts";
 
 /** The `n`th handle `run` hands out — real handles, since a value that holds one is already swapped. */
 const h = (n: number) => `$TMP_SECRET_${n.toString(16).toUpperCase().padStart(12, "0")}`;
@@ -101,6 +101,30 @@ describe("a credential file", () => {
 
   test("a certificate's base64 padding is not a key set to `=`", () => {
     expect(run("file", "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA==\n").swapped).toEqual([]);
+  });
+});
+
+describe("however a line is written", () => {
+  test("a value is taken without the blanks and the carriage return after it, and with one inside it", () => {
+    expect(run("file", "PASSWORD=hunter2 \t\r\nPORT=5432\r\n")).toEqual({ out: `PASSWORD=${h(1)} \t\r\nPORT=5432\r\n`, swapped: [["PASSWORD", "hunter2"]] });
+    expect(run("file", "TOKEN: first\rsecond\n")).toEqual({ out: `TOKEN: ${h(1)}\n`, swapped: [["TOKEN", "first\rsecond"]] });
+  });
+
+  test("a line of blanks and a text of key openings are gone through once", () => {
+    const began = performance.now();
+    // Each blank was tried as the end of the value: three seconds for this one line, with the daemon standing still.
+    expect(run("file", `PASSWORD=a${" ".repeat(60_000)}b`).swapped).toEqual([["PASSWORD", `a${" ".repeat(60_000)}b`]]);
+    const openings = "-----BEGIN PRIVATE KEY-----\n".repeat(40_000);
+    expect(swapKeyBlocks(openings, () => "")).toBe(openings);
+    expect(performance.now() - began).toBeLessThan(1_500);
+  });
+
+  test("each key block goes by itself, and one that never ends stays for whoever reads on", () => {
+    const block = KEY_LINES.join("\n");
+    const seen: string[] = [];
+    const out = swapKeyBlocks(`${KEY_LINES.at(-1)}\na\n${block}\nb ${block} c\n${KEY_LINES[0]}\nMIIE`, (one) => `<${seen.push(one)}>`);
+    expect(out).toBe(`${KEY_LINES.at(-1)}\na\n<1>\nb <2> c\n${KEY_LINES[0]}\nMIIE`);
+    expect(seen).toEqual([block, block]);
   });
 });
 

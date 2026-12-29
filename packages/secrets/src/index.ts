@@ -8,7 +8,7 @@ export { containsSecret, masking, maskSecrets, SecretMasker } from "./mask.ts";
 export { holdsKey } from "./made-up.ts";
 export { redact } from "./redact.ts";
 export { findSecrets, type SecretMatch } from "./scan.ts";
-export { PrintedCredentials, type PrintedKind } from "./printed.ts";
+export { PrintedCredentials, type PrintedKind, swapKeyBlocks } from "./printed.ts";
 export { assertSecretName, envNamesFor, looksLikeCredential, SecretError, type SecretDescription, type SecretPart, SecretStore, type StoreLock } from "./store.ts";
 export type { FieldChange } from "./fields.ts";
 export { secretsOf, type StoredSecret } from "./store-file.ts";

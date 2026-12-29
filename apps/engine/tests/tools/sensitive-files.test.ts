@@ -48,6 +48,18 @@ describe("a command that reads a credential file", () => {
     expect(await run("cat .env")).toContain("PORT=8080");
   });
 
+  test("a password in a URL is found from its `://`, whatever its scheme is called", () => {
+    expect(credentialValues("/srv/app/.env", "HOOK=my-app+x.y://bot:Zq9xW2vB7n@192.0.2.10/a\n")).toEqual(["Zq9xW2vB7n"]);
+    expect(credentialValues("/srv/app/.env", "HOOK=https://192.0.2.10:8080/a?at=x@example.com\n")).toEqual([]);
+  });
+
+  test("the values of a file written to be slow are found as fast as another's", () => {
+    const began = performance.now();
+    // Each of these was gone through again from every place in it: 1.6 seconds for the first at 60 KB, 16 times that at 240.
+    for (const slow of ["a-".repeat(120_000), "-----BEGIN PRIVATE KEY-----\n".repeat(8_500), `NAME=a${" ".repeat(240_000)}b`]) credentialValues("/srv/app/.env", `${slow}\nAPI_TOKEN=${API_TOKEN}\n`);
+    expect(performance.now() - began).toBeLessThan(1_000);
+  });
+
   test("read from where it `cd`s to, as a shell reads it", async () => {
     // A value the outer .env does not hold: masked only if app's own .env was read.
     mkdirSync(join(dir, "app"));

@@ -59,9 +59,9 @@ export function plainValue(value: string): boolean {
 const SYSTEM_KEYS = new Set(["PATH", "HOME", "PWD", "OLDPWD", "SHELL", "USER", "LOGNAME", "HOSTNAME", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "TERM", "TZ", "SHLVL", "TMPDIR", "EDITOR", "PAGER", "_"]);
 
 /** `KEY=value`, `export KEY=value`, `key = value` — a key with no space in it, then `=`. `.npmrc`'s `//host/:_authToken=` too. */
-const EQUALS = /^(\s*(?:export\s+)?["']?([A-Za-z_][\w.-]*|\/\/[^\s="']+)["']?\s*=\s*)(.*?)(\s*)$/;
+const EQUALS = /^(\s*(?:export\s+)?["']?([A-Za-z_][\w.-]*|\/\/[^\s="']+)["']?\s*=\s*)(.*)$/s;
 /** `KEY: value` — YAML's: a space after the colon, so `https://…` and `host:5432` are not one. */
-const COLON = /^(\s*(?:-\s+)?["']?([A-Za-z_][\w.-]*)["']?\s*:\s+)(.*?)(\s*)$/;
+const COLON = /^(\s*(?:-\s+)?["']?([A-Za-z_][\w.-]*)["']?\s*:\s+)(.*)$/s;
 /** `"key": "value"`, wherever it sits — a login file is often one minified line. */
 const JSON_PAIR = /"([^"\\]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"/g;
 /** libpq's `.pgpass`: `host:port:database:user:password`. */
@@ -76,7 +76,6 @@ const KUBE_SECTION = /^(\s*)"?(?:data|stringData)"?\s*:\s*\{?\s*$/;
 const KUBE_INLINE = /("(?:data|stringData)"\s*:\s*\{)([^{}]*)(\})/g;
 const PEM_BEGIN = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
 const PEM_END = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
-const PEM_INLINE = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g;
 /** A line this long with no newline is let go as it is, rather than held for a newline that may never come. */
 const MAX_HELD = 64 * 1024;
 
@@ -92,6 +91,27 @@ function jsonText(raw: string): string {
   } catch {
     return raw;
   }
+}
+
+/**
+ * A text with every private key block in it, from its first line to its last, through `swap`. One pass: a file of first
+ * lines alone was searched to its end from each of them.
+ */
+export function swapKeyBlocks(text: string, swap: (block: string) => string): string {
+  const begins = new RegExp(PEM_BEGIN, "g");
+  const ends = new RegExp(PEM_END, "g");
+  let out = "";
+  let at = 0;
+  for (;;) {
+    begins.lastIndex = at;
+    const from = begins.exec(text)?.index;
+    if (from === undefined) break;
+    ends.lastIndex = begins.lastIndex;
+    if (!ends.exec(text)) break;
+    out += text.slice(at, from) + swap(text.slice(from, ends.lastIndex));
+    at = ends.lastIndex;
+  }
+  return out + text.slice(at);
 }
 
 /** Streams output through, a line at a time: a value is decided once its line — or its key block — is whole. */
@@ -160,7 +180,7 @@ export class PrintedCredentials {
   }
 
   private line(line: string): string {
-    let out = line.replace(PEM_INLINE, (block) => this.swap(block.replace(/\\n/g, "\n"), "private key"));
+    let out = swapKeyBlocks(line, (block) => this.swap(block.replace(/\\n/g, "\n"), "private key"));
     if (this.kind === "file" || this.kind === "env" || this.kind === "script") out = this.assignment(out);
     else if (this.kind === "docker-inspect") out = out.replace(ENV_STRING, (whole, key: string, raw: string) => (plainValue(jsonText(raw)) ? whole : `"${key}=${this.swap(jsonText(raw), key)}"`));
     else if (this.kind === "kube-secret") out = this.secret(out);
@@ -182,7 +202,9 @@ export class PrintedCredentials {
     if (pairs > 0) return json;
     const assigned = EQUALS.exec(line) ?? COLON.exec(line);
     if (assigned) {
-      const [, head = "", key = "", written = "", spaces = ""] = assigned;
+      const [, head = "", key = "", rest = ""] = assigned;
+      const written = rest.trimEnd();
+      const spaces = rest.slice(written.length);
       // A pretty-printed JSON line, `"port": 5432,`: its comma is not part of the value.
       const comma = written.endsWith(",") && head.trimStart().startsWith('"') ? "," : "";
       const value = comma ? written.slice(0, -1) : written;
