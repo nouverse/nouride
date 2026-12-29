@@ -29,6 +29,7 @@
  */
 
 import {
+  contained,
   createLogger,
   newId,
   type GateAsk,
@@ -102,6 +103,8 @@ const GOES_ON = "[it is still printing: read or wait for more]";
 
 /** Nothing may be held open forever: a session nobody closed is a process nobody is watching. */
 const IDLE_TIMEOUT_MS = 10 * 60_000;
+/** How often the idle ones are looked for, while any is open. */
+const SWEEP_MS = 60_000;
 
 interface Session {
   id: string;
@@ -112,6 +115,8 @@ interface Session {
   proc: InteractiveProcess;
   startedAt: number;
   lastUsedAt: number;
+  /** How long it may lie there with no call to it. */
+  idleMs: number;
   /**
    * What it was given prints credentials (`printedSource`) — `ssh box`, then `cat /srv/app/.env` — so what it prints from
    * then on has every value swapped for a handle (`tools/credential-output.ts`). Sticky: the next screen may be that file.
@@ -120,6 +125,21 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>();
+let sweeping: ReturnType<typeof setInterval> | undefined;
+
+/** One opened. From the first on, the idle ones are looked for. */
+function hold(session: Session): void {
+  sessions.set(session.id, session);
+  sweeping ??= setInterval(contained(log, "could not close the idle sessions", () => sweep(Date.now())), Math.min(SWEEP_MS, session.idleMs));
+}
+
+/** One that is over, and with the last of them the looking. */
+function drop(id: string): void {
+  sessions.delete(id);
+  if (sessions.size > 0) return;
+  clearInterval(sweeping);
+  sweeping = undefined;
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -167,15 +187,15 @@ async function collect(proc: InteractiveProcess, most: number, signal: AbortSign
  * about why. A finished session holds no process, only its final output, so it costs a buffer to keep
  * until the idle sweep takes it.
  *
- * Swept on use rather than on a timer: the only thing that cares is the next call, and a timer would
- * be one more thing to stop cleanly at shutdown.
+ * Swept by a timer and not at the tool's next use: its agent may have none, and the program ran on until the daemon
+ * ended, a connection to a server left open or one that prints without a pause.
  */
 function sweep(now: number): void {
   for (const [id, session] of sessions) {
-    if (now - session.lastUsedAt > IDLE_TIMEOUT_MS) {
-      session.proc.kill();
-      sessions.delete(id);
-    }
+    if (now - session.lastUsedAt <= session.idleMs) continue;
+    log.info("an idle session was closed", { agent_id: session.agentId, session: id, running: session.proc.running() });
+    session.proc.kill();
+    drop(id);
   }
 }
 
@@ -190,10 +210,12 @@ function describe(session: Session): string {
 
 /** Kill every session. Called from the shutdown sequence — a held process must not outlive the daemon. */
 export function closeAllSessions(): number {
-  const count = sessions.size;
-  for (const session of sessions.values()) session.proc.kill();
-  sessions.clear();
-  return count;
+  const open = [...sessions.values()];
+  for (const { id, proc } of open) {
+    proc.kill();
+    drop(id);
+  }
+  return open.length;
 }
 
 export function activeSessionCount(): number {
@@ -226,6 +248,8 @@ export interface SessionToolOptions {
   known?: (ctx: ToolContext) => Record<string, string>;
   /** The most one `wait` of a coding CLI's call takes (`lentWait`). Absent: what a lent call waits. A test's is shorter. */
   lentWaitMs?: number;
+  /** How long a session may lie idle before it is closed. Absent: ten minutes. A test's is shorter. */
+  idleMs?: number;
 }
 
 /**
@@ -245,14 +269,12 @@ async function waitFor(
   let lastArrival = Date.now();
 
   for (;;) {
+    // One that is waited for is in use, however little it says: `sweep` closes what nobody comes back to.
+    session.lastUsedAt = Date.now();
     const chunk = session.proc.drain();
     if (chunk) {
       out += chunk;
       lastArrival = Date.now();
-      // Touched as output arrives, not once at the end. `sweep` runs at the top of every tool call
-      // and closes anything idle for ten minutes, and a parallel call during a long wait would
-      // otherwise kill the process this is waiting on.
-      session.lastUsedAt = Date.now();
       if (out.length >= WAIT_MAX_OUTPUT) return { output: out, reason: "capped" };
     }
 
@@ -401,7 +423,6 @@ export function createSessionTool(options: SessionToolOptions): Tool {
     },
 
     async execute(args, ctx) {
-      sweep(Date.now());
       const action = typeof args.action === "string" ? args.action : "";
 
       if (action === "list") {
@@ -439,7 +460,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
 
         const id = newId("ses");
         const now = Date.now();
-        sessions.set(id, {
+        hold({
           id,
           agentId: ctx.agentId,
           command: command.argv.join(" "),
@@ -447,6 +468,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           proc,
           startedAt: now,
           lastUsedAt: now,
+          idleMs: options.idleMs ?? IDLE_TIMEOUT_MS,
           printed: printedSource(command.argv),
         });
 
@@ -480,7 +502,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
 
       if (action === "close") {
         session.proc.kill();
-        sessions.delete(id);
+        drop(id);
         return ok(`Session ${id} closed.`);
       }
 
@@ -500,7 +522,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           // platforms and does nothing on others, and either way the model would wait for a reply
           // that cannot come.
           const tail = await shown(session, session.proc.drain(), ctx, options);
-          sessions.delete(id);
+          drop(id);
           return fail(`Session ${id} has exited.${tail ? `\n${tail}` : ""}`);
         }
 
@@ -522,7 +544,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
       if (action === "wait") {
         if (!session.proc.running()) {
           const tail = await shown(session, session.proc.drain(), ctx, options);
-          sessions.delete(id);
+          drop(id);
           return ok(`Session ${id} has already exited.${tail ? `\n${tail}` : ""}`, {
             running: false,
           });
@@ -536,7 +558,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
         });
 
         const running = session.proc.running();
-        if (!running) sessions.delete(id);
+        if (!running) drop(id);
         // Said in words, because the four endings need four different next moves and the collected
         // text looks the same in all of them.
         const note = {

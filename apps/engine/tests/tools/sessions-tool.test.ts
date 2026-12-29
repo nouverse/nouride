@@ -12,6 +12,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { isProcessAlive } from "@nouride/runtime";
 import type { ApprovalLevel, GateAsk, Tool, ToolCall, ToolContext } from "@nouride/shared";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
 import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts";
@@ -22,7 +23,7 @@ import {
   createSessionTool,
 } from "@/modules/tools/builtins/sessions.ts";
 import { commandEnv, findBlocked, normalizeCommand, resolveCwd } from "@/modules/tools/builtins/exec.ts";
-import { sleep } from "../wait.ts";
+import { eventually, sleep } from "../wait.ts";
 
 // Per run, not a fixed name: two suites at once shared it and deleted each other's files.
 const dir = mkdtempSync(join(tmpdir(), "nouride-sessions-"));
@@ -361,6 +362,24 @@ describe("session", () => {
 
     const mine = await tool.execute({ action: "list" }, ctx("nouva"));
     expect(mine.metadata).toMatchObject({ count: 1 });
+  });
+
+  test("one its agent never comes back to is closed by itself, its program with it", async () => {
+    const quick = createSessionTool({ normalizeCommand, resolveCwd, env: (c) => commandEnv(c), findBlocked: () => undefined, idleMs: 700 });
+    const left = await quick.execute({ action: "start", command: ["cat"] }, ctx());
+    const { pid } = left.metadata as { pid: number };
+    expect(isProcessAlive(pid)).toBe(true);
+    // No call follows, of this agent's or of another's.
+    await eventually(() => activeSessionCount() === 0 && !isProcessAlive(pid), 5_000, "the program ended");
+  });
+
+  test("one that is waited for is in use, though it says nothing for longer than that", async () => {
+    const quick = createSessionTool({ normalizeCommand, resolveCwd, env: (c) => commandEnv(c), findBlocked: () => undefined, idleMs: 700 });
+    const started = await quick.execute({ action: "start", command: ["sh", "-c", "sleep 2; echo built"] }, ctx());
+    const { session: id } = started.metadata as { session: string };
+    const waited = await quick.execute({ action: "wait", id, quiet_ms: 10_000, timeout_ms: 10_000 }, ctx());
+    expect(waited.metadata).toMatchObject({ reason: "exited" });
+    expect(waited.content).toContain("built");
   });
 
   test("shutdown closes everything", async () => {
