@@ -16,6 +16,7 @@ import { estimateTokens } from "@nouride/llm";
 import type { ChatParams, ChatResponse, CliTiers, LLMProvider, LoadedAgent } from "@nouride/shared";
 import type { CliConnection } from "./connection.ts";
 import { promptOnce, type HelperAnswer } from "./helper-prompt.ts";
+import { OWN_MODEL } from "./rotation.ts";
 
 const said = (content: ChatParams["messages"][number]["content"]): string =>
   typeof content === "string" ? content : content.map((part) => (part.type === "text" ? part.text : `[${part.type}]`)).join("\n");
@@ -44,10 +45,12 @@ export function helperCliModel(external: CliTiers, asked: string | undefined): s
  * whatever the agent's page had chosen.
  */
 export const askThroughCli =
-  (clis: { connection(agent: LoadedAgent): Promise<CliConnection>; promptRuns?(cli: CliConnection, key: string, at: number, ended: boolean): void }) =>
+  (clis: { connection(agent: LoadedAgent, model?: string): Promise<CliConnection>; promptRuns?(cli: CliConnection, key: string, at: number, ended: boolean): void }) =>
   async (agent: LoadedAgent, text: string, model?: string, signal?: AbortSignal): Promise<HelperAnswer> => {
-    const cli = await clis.connection(agent);
-    return await promptOnce(cli, text, helperCliModel(agent.config.external ?? {}, model), (key, at, ended) => clis.promptRuns?.(cli, key, at, ended), signal);
+    const runs = helperCliModel(agent.config.external ?? {}, model);
+    // With the model it runs on: an account's limit is by model, and with none named the CLI stays on the account it is on.
+    const cli = await clis.connection(agent, runs ?? OWN_MODEL);
+    return await promptOnce(cli, text, runs, (key, at, ended) => clis.promptRuns?.(cli, key, at, ended), signal);
   };
 
 /** `named`: what answered, for the usage's record: the CLI as it is called. */
@@ -78,7 +81,7 @@ export function providerThroughCli(ask: (text: string, model?: string, signal?: 
  * asked. `loaded`: the agent as it is loaded now, by its id; one that is gone or no longer on a CLI has none.
  */
 export function cliProviderOf(
-  clis: { connection(agent: LoadedAgent): Promise<CliConnection>; row(id: string): { name: string } | undefined },
+  clis: { connection(agent: LoadedAgent, model?: string): Promise<CliConnection>; row(id: string): { name: string } | undefined },
   loaded: (agentId: string) => LoadedAgent | undefined,
 ): (agent: Pick<LoadedAgent, "config">) => LLMProvider | undefined {
   const ask = askThroughCli(clis);

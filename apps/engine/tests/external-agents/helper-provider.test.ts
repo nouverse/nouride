@@ -4,9 +4,15 @@
  * pass and the weekly review asked a provider that was not there.
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { CliRow } from "@nouride/acp";
+import { privateWorkspace } from "@nouride/persona";
 import type { ChatParams, LoadedAgent, StreamChunk } from "@nouride/shared";
-import { cliProviderOf, helperCliModel, helperText, providerThroughCli } from "@/modules/external-agents/helper-provider.ts";
+import { ExternalAgents } from "@/modules/external-agents/index.ts";
+import { askThroughCli, cliProviderOf, helperCliModel, helperText, providerThroughCli } from "@/modules/external-agents/helper-provider.ts";
 
 const params = (more: Partial<ChatParams> = {}): ChatParams => ({ model: "", messages: [{ role: "user", content: "Is this a skill?", timestamp: 1 }], ...more }) as ChatParams;
 
@@ -88,5 +94,29 @@ describe("the provider of an agent on a coding CLI", () => {
     await expect(made(loaded)!.chat(params())).rejects.toThrow("started");
     const gone = cliProviderOf(clis as never, () => undefined);
     await expect(gone(loaded)!.chat(params())).rejects.toThrow("nox is no longer an agent a coding CLI answers");
+  });
+});
+
+describe("a helper prompt of an agent with more accounts than one", () => {
+  const services: ExternalAgents[] = [];
+  const dirs: string[] = [];
+  afterEach(async () => {
+    for (const service of services.splice(0)) await service.stopAll();
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("after a restart, goes on one that is not at a limit: the marks kept say which", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "helper-account-"));
+    dirs.push(dir);
+    mkdirSync(privateWorkspace(dir, "coder"), { recursive: true });
+    const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [join(import.meta.dir, "fixtures/fake-cli.ts")], install: "x", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: {}, sharedLogin: { env: "FAKE_TOKEN" } as NonNullable<CliRow["sharedLogin"]>, modes: { folder: "a", risky: "a", all: "a" }, instructionFile: "AGENTS.md" };
+    const marks = { "fake|first|default": { until: Date.now() + 3_600_000, known: true } };
+    const service = new ExternalAgents({ rows: () => [row], workspaceDir: () => dir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} }, limits: { load: () => marks, save: () => {} }, accounts: { tokens: { get: (name: string) => name, set: async () => {}, delete: async () => false } } });
+    services.push(service);
+    const agent = { config: { id: "coder", displayName: "Coder", external: { cli: "fake", accounts: ["first", "second"] } }, persona: { identity: "" }, dir } as unknown as LoadedAgent;
+
+    await askThroughCli(service)(agent, "Is this a skill?");
+
+    expect(service.rotation.accountOf("coder")).toBe("second");
   });
 });
