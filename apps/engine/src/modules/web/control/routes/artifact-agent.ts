@@ -25,7 +25,7 @@ import { artifactPlace, type ArtifactPlace } from "../artifact-place.ts";
 import { checkArtifact } from "../artifact-check.ts";
 import { sourcesProblems } from "../artifact-sources.ts";
 import { FILE_MAX, servedType } from "../artifact-folder.ts";
-import { filesRoot } from "../system-files.ts";
+import { filesRoot, leftOut } from "../system-files.ts";
 import { idsFor, pictureOf, readPage } from "./artifacts.ts";
 import { HELPER_BEHIND } from "../plain.ts";
 
@@ -65,7 +65,8 @@ async function checked(place: Placed, html: string): Promise<{ textElements: num
   for (const [i, one] of loads.entries()) {
     const found = read[i];
     const there = found && ("bytes" in found || found.why === "too-large");
-    if (!there) findings.push(`The page loads ${one.named}, which is not in its folder: nothing is loaded there.`);
+    if (leftOut(`workspace/private/${place.agent}/${one.path}`)) findings.push(`${one.named} is never given to a page: its name says a key, a password or a token is kept in it. Give the file another name, and load it by that.`);
+    else if (!there) findings.push(`The page loads ${one.named}, which is not in its folder: nothing is loaded there.`);
     else if (!servedType(one.path)) findings.push(`${one.named} is a kind of file a page is not given (its name says no type a page uses): it is not loaded.`);
     else if ((statFile(`${place.under}/${one.path}`)?.size ?? 0) > FILE_MAX) findings.push(`${one.named} is larger than 25 MB, the most a file of an artifact may be: it is not loaded.`);
   }

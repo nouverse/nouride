@@ -195,6 +195,18 @@ describe("the engine's check", () => {
     expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual(["lib/tool.exe is a kind of file a page is not given (its name says no type a page uses): it is not loaded."]);
   });
 
+  test("a file whose name says a credential is kept in it is said: it is there, and its address answers it as not there", async () => {
+    const { get } = app();
+    const page = join(nova, "artifacts/menu/index.html");
+    writeFileSync(page, `${readFileSync(page, "utf8")}<link rel="stylesheet" href="lib/design-tokens.css"><link rel="stylesheet" href="lib/site.css">`);
+    mkdirSync(join(nova, "artifacts/menu/lib"), { recursive: true });
+    writeFileSync(join(nova, "artifacts/menu/lib/design-tokens.css"), ":root{--ink:#111}");
+    writeFileSync(join(nova, "artifacts/menu/lib/site.css"), "p{}");
+    expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual([
+      "lib/design-tokens.css is never given to a page: its name says a key, a password or a token is kept in it. Give the file another name, and load it by that.",
+    ]);
+  });
+
   test("a computed figure's script looked for in the folder, as the agent: there, nothing said; gone, said", async () => {
     const { get } = app();
     expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual([]);
