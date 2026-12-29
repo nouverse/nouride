@@ -18,7 +18,7 @@ import { agentSkillPool, parseFrontmatter, skillEnabled, skillsDirFor, type Pool
 import type { LoadedAgent, Skill } from "@nouride/shared";
 import { checkSkillSoftware, missingFor, missingToolsFor } from "@nouride/persona";
 import { neverForCli, toolsOfCli } from "@/modules/external-agents/skills.ts";
-import { deletePoolSkill, updateExistingSkill } from "@nouride/persona";
+import { deletePoolSkill, saveSkillSource } from "@nouride/persona";
 import {
   deleteSupportFile,
   listSupportFiles,
@@ -222,17 +222,7 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
       return c.json({ error: "`description:` is required: it is the line every agent matches a task against" }, 400);
     }
 
-    const written = await updateExistingSkill(deps.ctx.config.daemon.agentsDir, {
-      name,
-      description,
-      ...(fields.requires ? { requires: fields.requires } : {}),
-      ...(fields.needs_tools ? { needsTools: fields.needs_tools } : {}),
-      body,
-      ...(fields.author ? { author: fields.author } : {}),
-      ...(fields.verified_by ? { verifiedBy: fields.verified_by } : {}),
-      ...(fields.created ? { created: fields.created } : {}),
-      updated: new Date().toISOString().slice(0, 10),
-    });
+    const written = await saveSkillSource(deps.ctx.config.daemon.agentsDir, name, source, new Date().toISOString().slice(0, 10));
     if (!written.ok) return c.json({ error: written.error, plain: NOT_SAVED, name }, 400);
 
     // Every agent, as `DELETE` and `skill_write` do: a pooled skill is in all of their prompts, so

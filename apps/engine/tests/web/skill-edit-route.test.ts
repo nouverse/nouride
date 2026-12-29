@@ -132,6 +132,20 @@ describe("POST /skills/:name/source", () => {
     expect(written).toMatch(/updated: \d{4}-\d{2}-\d{2}/);
   });
 
+  test("what the person wrote is what is kept: a key nothing here knows, where it came from, and who it is on for as they changed it", async () => {
+    // Only the lines this code knew were written back: a skill installed from a hub lost where it came from on the first
+    // typo fixed in it, and a changed `agents:` was answered "saved" and put back as it was.
+    const h = harness();
+    const source = POOL_SKILL.replace("author: nouva\n", "author: nouva\nagents: nero, nox\nsource: clawhub:deployment@1.0.0\nlicense: MIT\n").replace("name: deployment", "name: shipping");
+    expect((await h.put("deployment", { source })).status).toBe(200);
+    const today = new Date().toISOString().slice(0, 10);
+    expect(h.poolFile("deployment")).toBe(source.replace("name: shipping", "name: deployment").replace("created: 2026-08-01\n", `created: 2026-08-01\nupdated: ${today}\n`));
+
+    // Saved again as it stands: the date is the line it has, not one more.
+    expect((await h.put("deployment", { source: h.poolFile("deployment") })).status).toBe(200);
+    expect(h.poolFile("deployment").match(/^updated: /gm)).toHaveLength(1);
+  });
+
   test("an empty description is refused", async () => {
     /**
      * `description` is the line the prompt matches a task against, so a skill without one loads and

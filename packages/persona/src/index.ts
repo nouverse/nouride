@@ -84,6 +84,7 @@ export {
   deletePoolSkill,
   skillBodyIsEnglish,
   renderSkillMarkdown,
+  saveSkillSource,
   updateExistingSkill,
   validateSupportFiles,
   VALID_SKILL_NAME,

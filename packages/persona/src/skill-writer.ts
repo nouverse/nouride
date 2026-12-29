@@ -1,13 +1,14 @@
 /**
  * Writing a `SKILL.md` into the pool — the one place that knows what the file looks like.
  *
- * Two callers: the `skill_write` tool, where an agent writes a skill on the spot, and the RSI
+ * Two callers render one: the `skill_write` tool, where an agent writes a skill on the spot, and the RSI
  * approval path, where a human says yes to a draft the reflection pass produced. Approving a draft
  * does exactly what `skill_write` does without `why`, and the only way to keep that true
  * is for both to call the same function — two renderers agreeing about frontmatter today is two
- * renderers disagreeing about it after the next field is added.
+ * renderers disagreeing about it after the next field is added. The dashboard's editor renders nothing: a
+ * person's own text is kept as it is (`saveSkillSource`).
  *
- * Reloading the registry is deliberately *not* here. Both callers do it, and both word the failure
+ * Reloading the registry is deliberately *not* here. Every caller does it, and words the failure
  * differently: an agent reads "wrote the file but reloading failed", an operator reads it in an HTTP
  * response. What is shared is the file format and the refusal to overwrite, and nothing else.
  */
@@ -259,8 +260,8 @@ async function writeSupportFiles(
  * it, which is the worst moment for it. A whole body always applies; the reviewing surface computes
  * the diff, so the person still sees exactly what changes.
  *
- * Provenance is merged rather than replaced. The original `author` and `created` survive — the agent
- * that first worked this out still wrote it — and `updated` plus `verified_by` record this round. A
+ * Provenance is merged rather than replaced. The original `author`, `created` and `source` survive — the
+ * agent that first worked this out still wrote it — and `updated` plus `verified_by` record this round. A
  * skill that loses its history on the first improvement cannot answer "where did this come from"
  * six months later, which is half the reason the gate is human.
  */
@@ -299,6 +300,7 @@ export async function updateExistingSkill(
       // Who it is on for is the operator's line once written: an improvement keeps it as it was.
       ...(fields.agents ? { agents: fields.agents } : {}),
       ...(fields.created ? { created: fields.created } : {}),
+      ...(fields.source && !doc.source ? { source: fields.source } : {}),
       ...(doc.verifiedBy ? { verifiedBy: doc.verifiedBy } : {}),
       ...(doc.updated ? { updated: doc.updated } : {}),
     }),
@@ -307,6 +309,29 @@ export async function updateExistingSkill(
   // Removals last, so a file both replaced and listed for removal ends up gone rather than half-there.
   const root = dirname(path);
   for (const relative of doc.removeFiles ?? []) removePath(join(root, relative));
+  return { ok: true, path };
+}
+
+/** `source` with `key:` of its frontmatter saying `value`, where it says it already or as a new last line. */
+function withField(source: string, key: string, value: string): string {
+  const [open = "", block = ""] = /^---\n([\s\S]*?)\n---/.exec(source) ?? [];
+  const lines = block.split("\n");
+  const says = (line: string) => line.slice(0, Math.max(0, line.indexOf(":"))).trim() === key;
+  const written = lines.some(says) ? lines.map((line) => (says(line) ? `${key}: ${value}` : line)) : [...lines, `${key}: ${value}`];
+  return `---\n${written.join("\n")}\n---${source.slice(open.length)}`;
+}
+
+/**
+ * A pool skill's `SKILL.md` as a person wrote it, whole: a key nothing here knows, where it came from and who it is on
+ * for are theirs to keep or to change. Two lines are not: `name:`, which is the folder's, and `updated:`, which is today.
+ * The caller has read its frontmatter and body, and found a description and a procedure in them.
+ */
+export async function saveSkillSource(agentsDir: string, name: string, source: string, updated: string): Promise<SkillWriteResult> {
+  const path = skillPath(agentsDir, name);
+  const existing = VALID_SKILL_NAME.test(name) ? await readTextFileIfExists(path) : null;
+  if (existing === null) return { ok: false, error: `no skill called "${name}" is in the pool to update` };
+  await keepPreviousSkill(agentsDir, name, existing);
+  await writeTextFileAtomic(path, withField(withField(source.replace(/\r\n/g, "\n"), "name", name), "updated", updated));
   return { ok: true, path };
 }
 
