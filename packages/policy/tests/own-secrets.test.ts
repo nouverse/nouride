@@ -471,6 +471,7 @@ describe("a command made to be long to read", () => {
       `cat ${DATA}/.c${"*".repeat(50_000)}z`,
       `cat ${DATA}/${"*?".repeat(40_000)}`,
       `cat ${DATA}/${"[".repeat(90_000)}`,
+      `cat $D/${"[".repeat(90_000)}`,
       `cat ${DATA}/${"[a]".repeat(30_000)}*`,
       `cat ${"$a/".repeat(30_000)}.c*`,
       `cat ${words(`${DATA}/x*y`, 2_000)}`,

@@ -272,7 +272,7 @@ function* byTheirEnd({ said, asText }: Command, lost: boolean, moves: boolean, {
   const [data = "/.nouride/data"] = folders;
   const calledSo = (part: string) => [...folders.map(lastOf), "data"].some((name) => fits(part.toLowerCase().replace("…", "*"), name.toLowerCase(), false));
   // One that is torn says so with more than its last letter.
-  const saysSo = (part: string) => /^(?:…[^$`{]*[a-z]{2}|[^…$`{]*[a-z])/i.test(part.replace(/\[[^\]]*\]/g, "")) && calledSo(part);
+  const saysSo = (part: string) => /^(?:…[^$`{]*[a-z]{2}|[^…$`{]*[a-z])/i.test(part.replace(/\[[^\][]*\]/g, "")) && calledSo(part);
   for (const word of said()) {
     const path = word.replace(/^(?:\{+|[\w.-]*@)/, "").trim();
     if (/^(?:-[\w-]*|\}*)$/.test(path)) continue;
