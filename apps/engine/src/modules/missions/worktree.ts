@@ -104,6 +104,8 @@ export async function makeWorktree(input: {
   freeBytes: (path: string) => number | null;
   run: AsAgent;
   told: (why: string) => void;
+  /** A restart cut the last try off, before the mission had a turn: what that try left is no one's work. */
+  cutOff?: boolean | undefined;
 }): Promise<string | null> {
   const { mission } = input;
   const refuse = (why: string): null => {
@@ -123,7 +125,15 @@ export async function makeWorktree(input: {
   if (free !== null && free < size * 2) return refuse(`the disk has ${free} bytes free, and a copy needs about ${size * 2}`);
 
   const worktree = join(input.own, "worktree");
-  const made = await input.run(["git", "-C", repo, "worktree", "add", "-b", branchOf(mission), worktree, "HEAD"]);
+  let add = ["-b", branchOf(mission), worktree, "HEAD"];
+  if (input.cutOff) {
+    // Half made, it is locked and its branch is there already: `add -b` refused, and the mission worked in the folder.
+    await input.run(["git", "-C", repo, "worktree", "remove", "--force", "--force", worktree]);
+    await input.run(["rm", "-rf", worktree]);
+    const left = await input.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branchOf(mission)}`]);
+    if (left.ok) add = [worktree, branchOf(mission)];
+  }
+  const made = await input.run(["git", "-C", repo, "worktree", "add", ...add]);
   if (!made.ok) return refuse(`git worktree add refused: ${made.out.trim().slice(0, 200)}`);
   const within = relative(repo, mission.workdir);
   return within ? join(worktree, within) : worktree;

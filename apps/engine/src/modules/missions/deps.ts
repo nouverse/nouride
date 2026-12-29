@@ -148,7 +148,7 @@ export interface MissionsDeps {
    */
   branchRefusal: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>;
   /** Make a mission's folder, as its agent — and, where it moved into a worktree of its own, where it now works. */
-  prepare: (mission: Mission) => Promise<string | void>;
+  prepare: (mission: Mission, cutOff?: boolean) => Promise<string | void>;
   /** Run a mission's checks in its folder, as its agent. */
   check: (mission: Mission, signal: AbortSignal) => Promise<CheckResult>;
   /** Why a check would not run unattended, as the gate answers for its agent — or null. Asked at the start (`start.ts`). */

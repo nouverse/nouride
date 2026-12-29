@@ -867,9 +867,10 @@ export class Missions implements TurnShaper {
    * turns keep being cut off by restarts with no step finished in between fails — one that kills the daemon must not
    * loop. Only a turn lost with its process counts (`crashed`, by mission): every restart was, and a healthy mission on
    * one long step — a job running — failed at the third deploy. `cutIn`: the calls its last turn was cut off in, by a
-   * planned stop as by a crash.
+   * planned stop as by a crash. `handed`: whether it ever had a turn. One that had none was met before it was made
+   * ready, and is begun, not continued: continued, it worked in the folder it was given, a person's own checkout.
    */
-  afterRestart(crashed: ReadonlySet<string> = new Set(), cutIn: (mission: Mission) => readonly CutCall[] = () => []): void {
+  afterRestart(crashed: ReadonlySet<string> = new Set(), cutIn: (mission: Mission) => readonly CutCall[] = () => [], handed: (mission: Mission) => boolean = () => true): void {
     // Nothing of the last process's turns is in flight now.
     this.state.clear();
     for (const mission of this.deps.store.open()) {
@@ -878,6 +879,10 @@ export class Missions implements TurnShaper {
         continue;
       }
       if (mission.status !== "running") continue;
+      if (!handed(mission)) {
+        void beginMission(this, this.deps, this.startBriefs, mission, true);
+        continue;
+      }
       if (crashed.has(mission.id)) mission.resumes += 1;
       if (mission.resumes >= MAX_RESUMES) {
         this.end(mission, "failed", `it was cut off by ${MAX_RESUMES} restarts in a row with no step finished in between`);

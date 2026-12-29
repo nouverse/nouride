@@ -24,7 +24,7 @@
 import { ensureDir, exitProcess, fileExists, isolateCommands, join, makeNonDumpable } from "@nouride/runtime";
 import { AgentRegistry, ProjectSkills, resolveBuiltinSkillsDir, skillsDirFor } from "@nouride/persona";
 import { createGateways } from "@nouride/gateways";
-import { configureLogger, createLogger, toUserMessage, ConfigError } from "@nouride/shared";
+import { configureLogger, createLogger, sessionIdFor, toUserMessage, ConfigError } from "@nouride/shared";
 import { bridgeOpener } from "@/modules/gateways/bridge.ts";
 import { settleSecretStore } from "@/boot/secret-store.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
@@ -363,7 +363,7 @@ export async function runDaemon(): Promise<void> {
   for (const chat of externalAgents.interrupted()) pipeline.wakeForCliStopped(chat);
   // Then the missions that were running: each goes on from its page, and their timer starts — and each bot shows its agent.
   ctx.backgroundTimers.push(
-    missions.begin(recoveredTurns, (key) => cutInMission({ turns, sessions }, key)),
+    missions.begin(recoveredTurns, (key) => cutInMission({ turns, sessions }, key), (key) => turns.latestForSession(sessionIdFor(key)) !== null),
     startPresence({ gateways, config: () => ctx.config, status: (id) => pipeline.agentStatus(id) }),
     skillsWatch.start(),
   );

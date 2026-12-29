@@ -67,6 +67,25 @@ describe("a mission's worktree", () => {
     expect(doneNotice({ id: "m1", title: "The draft", summary: "Done.", reviewed: false, checks: [], workdir: moved!, branch: null, reason: null }, false)).toContain("\n\nBranch: mission/m1\n\n");
   });
 
+  test.each([
+    { left: "half made, still locked", kept: true },
+    { left: "its branch alone", kept: false },
+  ])("is made again over what a try a restart cut off left: $left", async ({ kept }) => {
+    const { repo, own } = await repository();
+    const mission = { id: "m1", workdir: join(repo, "app"), branch: null };
+    const worktree = join(own, "worktree");
+    if (kept) {
+      await git(repo, "worktree", "add", "-b", "mission/m1", worktree, "HEAD");
+      await git(repo, "worktree", "lock", "--reason", "initializing", worktree);
+      rmSync(join(worktree, "app", "main.ts"));
+    } else await git(repo, "branch", "mission/m1");
+
+    const moved = await makeWorktree(input({ mission, own, cutOff: true }));
+    expect(moved).toBe(join(worktree, "app"));
+    expect(existsSync(join(moved!, "main.ts"))).toBe(true);
+    expect(await git(worktree, "branch", "--show-current")).toBe("mission/m1");
+  }, GIT_MS);
+
   test("lets two missions work in one repository side by side, where without it one waits", async () => {
     const { repo, own } = await repository();
     const busy = { id: "m1", title: "The parser", agentId: "coder", workdir: join(repo, "app"), status: "running", startedAt: 1 } as Mission;

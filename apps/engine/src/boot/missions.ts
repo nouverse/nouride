@@ -114,6 +114,9 @@ function gitFile(path: string): string | null {
   }
 }
 
+/** A mission's own chat, where its turns are on record. */
+const chatOf = (mission: Pick<Mission, "agentId" | "id">): SessionKey => ({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id });
+
 /** What the missions reach once the pipeline and the tools exist. */
 export interface MissionsLate {
   queueTurn: (envelope: MessageEnvelope) => boolean;
@@ -282,7 +285,7 @@ export function buildMissions(params: {
       if (!fileExistsSync(join(repo, ".git"))) return `\`branch\` names a worktree's branch, and ${workdir} is not in a git repository.`;
       return await branchRefusal(repo, branch, asTheAgent(agentId));
     },
-    prepare: async (mission) => {
+    prepare: async (mission, cutOff) => {
       if (!params.registry.get(mission.agentId)) return;
       const run = asTheAgent(mission.agentId);
       const own = ownFolderOf(privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), mission.id);
@@ -295,7 +298,7 @@ export function buildMissions(params: {
         repoOf: repositoryOf,
         isRepo: (dir) => fileExistsSync(join(dir, ".git")),
         roomForCli: () => params.roomForCli?.() ?? false,
-        freeBytes: freeDiskBytes,
+        freeBytes: freeDiskBytes, cutOff,
         run,
         told: (why) => log.info("a mission works in its folder, not a worktree of its own", { mission: mission.id, why }),
       });
@@ -438,10 +441,10 @@ export function buildMissions(params: {
      * After the gateways are up and the restart's own debts are paid: running missions go on, each told the call its last
      * turn was cut off in (`cutIn`, `durable.ts`), and the timer starts. `recovered`: the turns lost with their process.
      */
-    begin(recovered: readonly { chatId: string; gatewayId: string }[], cutIn: (key: SessionKey) => readonly CutCall[]): ReturnType<typeof setInterval> {
+    begin(recovered: readonly { chatId: string; gatewayId: string }[], cutIn: (key: SessionKey) => readonly CutCall[], handed: (key: SessionKey) => boolean): ReturnType<typeof setInterval> {
       // What the last process still owed, before anything of this one is.
       missions.words.sendOwed(missions.now());
-      missions.afterRestart(new Set(recovered.filter(isMissionChat).map((turn) => turn.chatId)), (mission) => cutIn({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }));
+      missions.afterRestart(new Set(recovered.filter(isMissionChat).map((turn) => turn.chatId)), (mission) => cutIn(chatOf(mission)), (mission) => handed(chatOf(mission)));
       log.info("missions resumed", { open: store.open().length });
       return setInterval(contained(log, "a mission timer tick failed", () => missions.tick()), TICK_MS);
     },
