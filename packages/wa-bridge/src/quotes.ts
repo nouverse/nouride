@@ -1,5 +1,5 @@
 /**
- * What a reply needs to quote a message: whose it is, which, and its first words. WhatsApp quotes what the sender hands
+ * What a reply needs to quote a message, and a read receipt to name it: whose it is, which, and its first words. WhatsApp quotes what the sender hands
  * it, not an id it looks up, and this bridge keeps no store of messages. In memory alone, the newest few hundred: a
  * reply to one no longer known, or from before a restart, goes without a quote.
  */

@@ -38,7 +38,7 @@ export type BridgeCommand =
     }
   | { type: "typing"; chatId: string }
   /** Mark an inbound message read — sent only once the engine has accepted it. */
-  | { type: "read"; chatId: string; messageId: string; participant?: string }
+  | { type: "read"; chatId: string; messageId: string }
   | { type: "logout" }
   /**
    * (4) A file a message carried, fetched now: the daemon asks once it has let the sender in. Until then the message

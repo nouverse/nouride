@@ -31,7 +31,7 @@ export interface Link {
   phoneForLid(lid: string): string | null;
   /** A file a message carried, downloaded now: where it was saved. */
   fetchMedia(ref: string): Promise<string>;
-  /** A message that came in lately, as a reply quotes it (`quotes.ts`): nothing for one no longer known. */
+  /** A message that came in lately, as a reply quotes it and a receipt names it (`quotes.ts`): nothing for one no longer known. */
   quoted(chatId: string, id: string): WAMessage | undefined;
   /** A new message's id, chosen and written down before it is sent (`sent-here.ts`). */
   idToSend(): string;
@@ -285,16 +285,12 @@ export class Handler {
          * read in `pair` mode would tell them they had been seen by someone who is in fact ignoring
          * them. Read means read.
          */
-        case "read":
-          await socket.readMessages([
-            {
-              remoteJid: command.chatId,
-              id: command.messageId,
-              fromMe: false,
-              ...(command.participant ? { participant: command.participant } : {}),
-            },
-          ]);
+        case "read": {
+          // A group's receipt names who wrote the message, which the engine's chat and id do not: the key it came with does.
+          const key = this.link.quoted(command.chatId, command.messageId)?.key;
+          await socket.readMessages([key ?? { remoteJid: command.chatId, id: command.messageId, fromMe: false }]);
           return;
+        }
 
         case "typing":
           // Plain `composing`, which is what the two working implementations send. An earlier version

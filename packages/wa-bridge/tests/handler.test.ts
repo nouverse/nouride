@@ -264,10 +264,10 @@ describe("fetch_media", () => {
 });
 
 describe("read, typing, logout, shutdown", () => {
-  test("read marks the one message, with its group participant", async () => {
+  test("read marks the one message, by its chat and id where the bridge no longer knows it", async () => {
     const { handler, calls } = await helloed();
-    await handler.handleLine(JSON.stringify({ type: "read", chatId: CHAT, messageId: "M1", participant: "p@lid" }));
-    expect(calls.at(-1)).toEqual({ op: "readMessages", args: [[{ remoteJid: CHAT, id: "M1", fromMe: false, participant: "p@lid" }]] });
+    await handler.handleLine(JSON.stringify({ type: "read", chatId: CHAT, messageId: "M1" }));
+    expect(calls.at(-1)).toEqual({ op: "readMessages", args: [[{ remoteJid: CHAT, id: "M1", fromMe: false }]] });
   });
 
   test("typing is composing, to the chat", async () => {

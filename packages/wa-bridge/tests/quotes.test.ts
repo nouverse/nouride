@@ -42,3 +42,16 @@ test("only the newest few hundred are kept", () => {
   for (let n = 0; n <= 500; n++) quotes.keep({ remoteJid: GROUP, id: `m${n}` }, "hi");
   expect([quotes.of(GROUP, "m0"), quotes.of(GROUP, "m1")?.key.id, quotes.of(GROUP, "m500")?.key.id]).toEqual([undefined, "m1", "m500"]);
 });
+
+// The engine marks a message read by its chat and id alone; WhatsApp's receipt in a group names who wrote it.
+test("the read receipt of a group's message names who wrote it", async () => {
+  const quotes = new Quotes();
+  quotes.keep({ remoteJid: GROUP, id: "ABC", participant: "628111@s.whatsapp.net", fromMe: false }, "who is coming?");
+  const read: unknown[] = [];
+  const sock = { readMessages: async (keys: unknown[]) => void read.push(...keys) } as unknown as Sock;
+  const link = { currentSocket: () => sock, isLinked: () => true, start: async () => {}, quoted: (chat: string, id: string) => quotes.of(chat, id) } as unknown as Link;
+  const handler = new Handler(link, { sessionDir: "/unused", sessionKey: "k".repeat(64) }, speaker({ write: () => {}, exit: () => {} }, ""));
+  await handler.handleLine(JSON.stringify({ type: "hello", version: BRIDGE_PROTOCOL_VERSION, sessionDir: "/unused" }));
+  await handler.handleLine(JSON.stringify({ type: "read", chatId: GROUP, messageId: "ABC" }));
+  expect(read).toEqual([{ remoteJid: GROUP, id: "ABC", participant: "628111@s.whatsapp.net", fromMe: false }]);
+});
