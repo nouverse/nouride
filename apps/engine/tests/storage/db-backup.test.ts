@@ -19,9 +19,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
-import { backupDatabase, dbBackupDir, listBackups, restoreDatabase, verify } from "@/db/backup.ts";
+import { backupBeforeMigration, backupDatabase, dbBackupDir, listBackups, restoreDatabase, verify } from "@/db/backup.ts";
 
 let dir: string;
 let dbPath: string;
@@ -293,5 +293,60 @@ describe("a disk that could not hold it (E14)", () => {
     const { pages, free, pageSize } = db.pageStats();
     expect(backupDatabase({ db, dataDir: dir, keep: 7, freeBytes: () => 2 * (pages - free) * pageSize }).path).not.toBeNull();
     expect(backupDatabase({ db, dataDir: dir, keep: 7, freeBytes: () => null, now: () => Date.now() + 2000 }).path).not.toBeNull();
+  });
+});
+
+describe("a half-written snapshot a killed process left", () => {
+  const DAY = 86_400_000;
+  const partials = (folder: string) => readdirSync(folder).filter((name) => name.includes(".partial")).sort();
+  const aged = (path: string, days: number) => utimesSync(path, (Date.now() - days * DAY) / 1000, (Date.now() - days * DAY) / 1000);
+
+  /** A snapshot killed as it writes: the kernel ends a process that writes a file over its limit. */
+  function killedMidway(): void {
+    seed(db, 6_000, 10);
+    const script = join(dir, "backup.ts");
+    const source = join(import.meta.dir, "../../src/db/backup.ts");
+    const runtime = join(import.meta.dir, "../../../../packages/runtime/src/index.ts");
+    writeFileSync(script, `import { openDatabase } from ${JSON.stringify(runtime)};\nimport { backupDatabase } from ${JSON.stringify(source)};\nbackupDatabase({ db: openDatabase(${JSON.stringify(dbPath)}), dataDir: ${JSON.stringify(dir)}, keep: 4 });\n`);
+    db.close();
+    spawnSync("bash", ["-c", 'ulimit -c 0; ulimit -f 64; exec "$0" "$1"', process.execPath, script]);
+    db = openDatabase(dbPath);
+  }
+
+  test("is removed by a later snapshot once it is a day old, and nothing else is", () => {
+    killedMidway();
+    const folder = dbBackupDir(dir);
+    const [left] = partials(folder);
+    expect(left).toMatch(/\.db\.partial$/);
+    // One being written now, and a file of somebody's own.
+    const atWork = "nouride-2020-01-01-00-00-00-before-049.db.partial";
+    for (const name of [atWork, "notes.partial"]) writeFileSync(join(folder, name), "x");
+    for (const name of [left!, "notes.partial"]) aged(join(folder, name), 2);
+
+    // A later second than the killed one's, as the next week's is: the same name would be written over.
+    expect(backupDatabase({ db, dataDir: dir, keep: 4, now: () => Date.now() + 60_000 }).path).toBeTruthy();
+    expect(partials(folder)).toEqual([atWork, "notes.partial"].sort());
+  }, 30_000);
+
+  test("is removed under the data directory too when snapshots go to another drive, and on the drive", () => {
+    const drive = join(dir, "drive");
+    const folders = [dbBackupDir(dir), join(drive, "db")];
+    for (const folder of folders) {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "nouride-2020-01-01-00-00-00.db.partial"), "x");
+      aged(join(folder, "nouride-2020-01-01-00-00-00.db.partial"), 2);
+    }
+    backupDatabase({ db, dataDir: dir, backupDir: drive, keep: 4 });
+    expect(folders.flatMap(partials)).toEqual([]);
+  });
+
+  test("is removed by the snapshot before a migration", () => {
+    const folder = dbBackupDir(dir);
+    mkdirSync(folder, { recursive: true });
+    const left = join(folder, "nouride-2020-01-01-00-00-00.db.partial");
+    writeFileSync(left, "x");
+    aged(left, 2);
+    backupBeforeMigration({ db, dataDir: dir, version: 50 });
+    expect(partials(folder)).toEqual([]);
   });
 });

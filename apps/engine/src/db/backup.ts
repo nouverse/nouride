@@ -64,6 +64,12 @@ const SUFFIX = ".db";
  */
 const BEFORE = "-before-";
 
+/** A snapshot's name while it is written, and the journal SQLite may keep beside it: what `writeSnapshot` writes. */
+const HALF_WRITTEN = /^nouride-\d{4}(-\d{2}){5}(-before-\d+)?\.db\.partial(-journal)?$/;
+
+/** How long one is left alone: a snapshot at work, this daemon's or a `nouride db backup` beside it, writes its own. */
+const HALF_WRITTEN_KEPT_MS = 24 * 60 * 60 * 1000;
+
 export interface DbBackupResult {
   /** The file written, or null when nothing was written. */
   path: string | null;
@@ -101,6 +107,8 @@ export function backupDatabase(input: {
 }): DbBackupResult {
   const now = (input.now ?? Date.now)();
   const root = input.backupDir ? join(input.backupDir, "db") : dbBackupDir(input.dataDir);
+  // Before the copy, whose room they take; the data directory's too, where the ones before a migration are written.
+  for (const folder of new Set([root, dbBackupDir(input.dataDir)])) removeHalfWritten(folder, now);
   const written = writeSnapshot(input.db, join(root, `${PREFIX}${stamp(now)}${SUFFIX}`), input.freeBytes);
   if (written.path === null) return written;
   const removed = sweep(root, input.keep);
@@ -118,12 +126,32 @@ export function backupBeforeMigration(input: { db: SqliteDb; dataDir: string; ve
   const now = (input.now ?? Date.now)();
   const root = dbBackupDir(input.dataDir);
   const name = `${PREFIX}${stamp(now)}${BEFORE}${String(input.version).padStart(3, "0")}${SUFFIX}`;
+  removeHalfWritten(root, now);
   const written = writeSnapshot(input.db, join(root, name));
   if (written.path === null) return written;
   const older = listDir(root).filter((entry) => !entry.isDirectory && entry.name.includes(BEFORE) && entry.name !== name);
   for (const entry of older) removePath(join(root, entry.name));
   log.info("database backed up before migrating", { path: written.path, bytes: written.bytes, migration: input.version });
   return { ...written, removed: older.length };
+}
+
+/**
+ * Remove what a process killed in the middle of a snapshot left: the size of the database each, and nothing else looks
+ * at them. Never throws, as the snapshot it goes ahead of does not.
+ */
+function removeHalfWritten(root: string, now: number): void {
+  if (!statFile(root)) return;
+  try {
+    for (const entry of listDir(root)) {
+      if (entry.isDirectory || !HALF_WRITTEN.test(entry.name)) continue;
+      const written = statFile(join(root, entry.name))?.mtimeMs;
+      if (written === undefined || now - written < HALF_WRITTEN_KEPT_MS) continue;
+      removePath(join(root, entry.name));
+      log.info("removed a half-written snapshot", { path: join(root, entry.name) });
+    }
+  } catch (err) {
+    log.warn("could not remove half-written snapshots", { folder: root, error: String(err) });
+  }
 }
 
 /** Write, verify and keep one snapshot at `target`. Never throws: the result says what happened. */
