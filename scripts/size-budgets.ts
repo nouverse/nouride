@@ -88,8 +88,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "what every gateway inherits: the connect loop, teardown and a replaced attempt, backoff and retry budget, slow tries, health checks, the send buffer and its flush as a connection changes",
   },
   "packages/gateways/src/channels/discord/gateway.ts": {
-    lines: 432,
-    why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit, files as a set, buttons and links a refusal keeps, presence, reconnect, a login's timeout",
+    lines: 439,
+    why: "one Discord connection: its client's events, taken in per channel in order, sends in parts at Discord's pace, edits, files as a set, buttons and links, presence, reconnect, a login's timeout",
   },
   "apps/engine/src/modules/reflection/index.ts": {
     lines: 403,

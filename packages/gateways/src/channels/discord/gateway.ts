@@ -17,6 +17,7 @@ import {
   Partials,
   PermissionFlagsBits,
   type ChatInputCommandInteraction,
+  type Message,
   type TextBasedChannel,
 } from "discord.js";
 import {
@@ -30,6 +31,7 @@ import {
   type GatewayResilienceConfig,
   type Logger,
   type MessageButton,
+  type MessageEnvelope,
   type MessageLink,
   type OutboundMessage,
   type GatewayPresence,
@@ -40,6 +42,7 @@ import { Pacer } from "../../commons/pace.ts";
 import { chunk, sendsText, withLinkLines } from "../../commons/text.ts";
 import { voiceMessageUpload } from "../../commons/voice.ts";
 import { discordAlbumMessage, discordAlbumRun } from "./album.ts";
+import { ChannelOrder } from "./order.ts";
 import { discordEdit, discordEnvelope, discordSenderId } from "./envelope.ts";
 import { discordRoomTitle, ThreadOpeners, type RoomChannel } from "./rooms.ts";
 import { heartbeatAlive } from "./heartbeat.ts";
@@ -181,6 +184,9 @@ export class DiscordGateway extends BaseGateway {
   /** A row of buttons under a message, and a press on one an interaction — `Gateway.buttons`. */
   readonly buttons = true;
 
+  /** What is taken in is handed to the engine in each channel's own order. */
+  private readonly order = new ChannelOrder();
+
   constructor(private readonly options: DiscordGatewayOptions) {
     super(options, options.resilience);
   }
@@ -266,11 +272,7 @@ export class DiscordGateway extends BaseGateway {
       Events.MessageCreate,
       contained(this.log, "could not take in a message", async (message) => {
         if (!current()) return;
-        const envelope = await discordEnvelope(message, this.id);
-        if (!envelope) return;
-        // A message in a thread carries what the thread was started from; the engine uses it on the first turn there.
-        const opener = await this.openers.of(message.channelId, message.channel as unknown as RoomChannel, message.id);
-        this.emitMessage(opener ? { ...envelope, threadOpener: opener } : envelope);
+        await this.order.run(message.channelId, this.takenIn(message), (envelope) => envelope && this.emitMessage(envelope));
       }),
     );
     // A person's edit of a message they sent: reported as the edit it is, and the engine decides what it does.
@@ -278,8 +280,9 @@ export class DiscordGateway extends BaseGateway {
       Events.MessageUpdate,
       contained(this.log, "could not take in an edit", async (_before, message) => {
         if (!current()) return;
-        const envelope = await discordEdit(message as Parameters<typeof discordEdit>[0], this.id);
-        if (envelope) this.emitMessage(envelope);
+        // In the same order: an edit must not reach the engine before the message it changes.
+        const made = discordEdit(message as Parameters<typeof discordEdit>[0], this.id);
+        await this.order.run(message.channelId, made, (envelope) => envelope && this.emitMessage(envelope));
       }),
     );
 
@@ -375,6 +378,14 @@ export class DiscordGateway extends BaseGateway {
         reject(refusedToken(err) ? new GatewayAuthError(this.id, `Discord refused the bot token: ${String(err)}`) : new GatewayError(this.id, `login failed: ${String(err)}`));
       });
     });
+  }
+
+  /** A message as the engine takes it. One in a thread carries what the thread was started from, for its first turn there. */
+  private async takenIn(message: Message): Promise<MessageEnvelope | null> {
+    const envelope = await discordEnvelope(message, this.id);
+    if (!envelope) return null;
+    const opener = await this.openers.of(message.channelId, message.channel as unknown as RoomChannel, message.id);
+    return opener ? { ...envelope, threadOpener: opener } : envelope;
   }
 
   protected async disconnect(): Promise<void> {
