@@ -8,6 +8,7 @@
  */
 
 import type { Attachment, MessageEnvelope, ModelTier } from "@nouride/shared";
+import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { TurnResult } from "@/modules/llm/executor/index.ts";
 import { OUT_OF_OUTPUT } from "@/modules/llm/executor/settle.ts";
 import type { Unattended } from "@/modules/llm/executor/types.ts";
@@ -101,4 +102,13 @@ export function outcomeOf(result: Pick<TurnResult, "toolCalls" | "toolSteps" | "
     interrupted,
     readOutside: result.toolSteps.some((step) => step.outside === true),
   };
+}
+
+/**
+ * What a turn that threw had spent, read from the meter: it has no result to count, and a mission charged nothing never
+ * reached its token limit on a model that failed late in every turn. A coding CLI that reported none leaves it unknown.
+ */
+export function spentBeforeThrow(usage: Pick<UsagePort, "turnTokens"> | undefined, turn: { sessionId: string; turnId: string | undefined; cli: boolean }): Pick<TurnOutcome, "tokens" | "tokensUnknown"> {
+  const tokens = turn.turnId ? (usage?.turnTokens(turn.sessionId, turn.turnId) ?? 0) : 0;
+  return { tokens, ...(turn.cli && tokens === 0 ? { tokensUnknown: true } : {}) };
 }

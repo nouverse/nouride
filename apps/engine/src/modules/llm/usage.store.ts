@@ -395,6 +395,16 @@ export class UsageStore {
     return row?.total ?? 0;
   }
 
+  /** Tokens one turn's own calls spent, as a finished turn counts them (helpers and summaries apart): what a turn that threw is charged with. */
+  turnTokens(sessionId: string, turnId: string): number {
+    const row = this.db
+      .prepare<{ total: number | null }>(
+        "SELECT COALESCE(SUM(input_tokens), 0) + COALESCE(SUM(output_tokens), 0) AS total FROM llm_usage WHERE session_id = ? AND turn_id = ? AND (purpose IS NULL OR purpose = 'turn')",
+      )
+      .get(sessionId, turnId);
+    return row?.total ?? 0;
+  }
+
   /** Rows since a moment, newest first. What the dashboard renders. */
   recent(limit = 50): {
     agentId: string;

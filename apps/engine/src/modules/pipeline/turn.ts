@@ -34,7 +34,7 @@ import { nameConversation, namesAfter } from "./conversation-name.ts";
 import { hasWords, saysSomething, writtenBesideCalls } from "@/commons/silence.ts";
 import { Preamble } from "./preamble.ts";
 import { nudgeBaseMs, replyNote, watchTurn, offersMission } from "./budget-nudges.ts";
-import { outcomeOf, type TurnShape } from "./turn-shape.ts";
+import { outcomeOf, spentBeforeThrow, type TurnShape } from "./turn-shape.ts";
 import { closedSentence, tellsClosedNow } from "./open-door.ts";
 import { beginTurn, close, tell, type TurnState } from "./turn-state.ts";
 import { CLI_ENDED } from "./brain.ts";
@@ -557,7 +557,8 @@ export class TurnRunner {
     await endEarly(this.ctx, turn, { cause, message, error: String(err), ...retryOf(err) });
     // What it had done before it threw is said: a coding CLI's turn of two hours that ends at its plan's limit is not
     // a model that never answered, and its mission counts the two apart (`missions.ts`).
-    tell(turn, { toolCalls: 0, worked: turn.record?.worked ?? 0, tokens: 0, failed: true, error: whyEnded(cause, message), interrupted: turn.active.stopped === true || this.ctx.paused, readOutside: false });
+    const spent = spentBeforeThrow(this.ctx.deps.usage, { sessionId: turn.session.id, turnId: turn.record?.id, cli: agent.config.external !== undefined });
+    tell(turn, { toolCalls: 0, worked: turn.record?.worked ?? 0, ...spent, failed: true, error: whyEnded(cause, message), interrupted: turn.active.stopped === true || this.ctx.paused, readOutside: false });
   }
 
   /** However the turn ended: its clock and nudges stopped, its place let go, and nothing left open. */
