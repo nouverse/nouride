@@ -44,7 +44,7 @@ export * from "./process-write-under.ts";
 export * from "./process-read-under.ts";
 export * from "./process-copy-between.ts";
 export * from "./process-background.ts";
-export { inTurns } from "./process-output.ts";
+export { inTurns, turnsFor } from "./process-output.ts";
 export * from "./process-dumpable.ts";
 export * from "./process-cgroup.ts";
 export * from "./process-work-group.ts";

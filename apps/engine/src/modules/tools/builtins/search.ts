@@ -16,9 +16,10 @@
  * Unbounded output here does not error — it silently fills the context window, which is worse.
  */
 
-import { basename, closeBeneath, dirname, globFiles, join, openBeneath, readBeneath, relative, resolveWithin, statFile } from "@nouride/runtime";
+import { basename, closeBeneath, dirname, globFiles, join, openBeneath, readBeneath, relative, resolveWithin, statFile, turnsFor } from "@nouride/runtime";
 import { createLogger, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { expandAgentHome, rootsFor } from "@/modules/tools/builtins/files.ts";
+import { linePattern } from "@/modules/tools/builtins/line-pattern.ts";
 import { credentialKind, maskCredentials } from "@/modules/tools/credential-files.ts";
 import { hostReadRoots } from "@/modules/toolchain/facts.ts";
 
@@ -49,6 +50,8 @@ const MAX_GREP_FILE_BYTES = 512 * 1024;
 const MAX_NAMED_FILE_BYTES = 32 * 1024 * 1024;
 /** Cap on files opened in one `grep`, so a broad pattern cannot turn into a filesystem scan. */
 const MAX_GREP_FILES = 2000;
+/** Lines looked at before it is asked whether anything else is waiting, which costs more than looking at one. */
+const LINES_A_TURN = 500;
 
 function fail(message: string): ToolResult {
   return { content: message, isError: true };
@@ -196,16 +199,15 @@ export const grepTool: Tool = {
       return fail(`${wanted.length} patterns, and the limit is ${MAX_GREP_PATTERNS} per call.`);
     }
 
-    const flags = args.case_sensitive === true ? "" : "i";
-    const regexes: { source: string; regex: RegExp }[] = [];
+    const patterns: { source: string; holds: ReturnType<typeof linePattern> }[] = [];
     for (const source of wanted) {
       try {
-        regexes.push({ source, regex: new RegExp(source, flags) });
+        patterns.push({ source, holds: linePattern(source, args.case_sensitive !== true) });
       } catch (err) {
         // Returned as a result, not thrown: the model wrote the pattern and can fix it, and the error
         // from the engine says exactly what is wrong with it. Named, because with several patterns
         // "one of them is invalid" is not enough to fix it.
-        return fail(`\`${source}\` is not a valid regular expression: ${String(err)}`);
+        return fail(err instanceof SyntaxError ? `\`${source}\` is not a valid regular expression: ${String(err)}` : `\`${source}\` cannot be searched for: ${(err as Error).message}.`);
       }
     }
 
@@ -224,6 +226,8 @@ export const grepTool: Tool = {
     const found = new Set<string>();
     let filesScanned = 0;
     let truncated = false;
+    /** Everything else's turn, between files and within a long one: a search is work without a pause otherwise. */
+    const turn = turnsFor();
 
     /**
      * A file named by its path is searched itself. `path` was a directory to search under and nothing else: given a
@@ -273,6 +277,8 @@ export const grepTool: Tool = {
 
         const lines = text.split("\n");
         for (let i = 0; i < lines.length; i++) {
+          if (i % LINES_A_TURN === 0) await turn();
+          if (ctx.signal.aborted) return fail("Stopped before the search was over.");
           if (matches.length >= MAX_GREP_MATCHES) {
             truncated = true;
             break;
@@ -280,12 +286,19 @@ export const grepTool: Tool = {
           const line = lines[i] ?? "";
           // The first pattern that matches labels the line. A line matching two of them is one line,
           // and reporting it twice would spend the shared match budget on a duplicate.
-          const hit = regexes.find((candidate) => candidate.regex.test(line));
+          let hit: { source: string } | undefined;
+          for (const pattern of patterns) {
+            const holds = pattern.holds(line, turn);
+            if (typeof holds === "boolean" ? holds : await holds) {
+              hit = pattern;
+              break;
+            }
+          }
           if (!hit) continue;
           found.add(hit.source);
 
           const where = relative(root, absolute);
-          const label = regexes.length > 1 ? `[${hit.source}] ` : "";
+          const label = patterns.length > 1 ? `[${hit.source}] ` : "";
           if (context === 0) {
             // Long lines are clipped per line rather than dropped: the file and line number are the
             // useful part, and a 4,000-character match would crowd out every other result.
