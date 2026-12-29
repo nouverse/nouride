@@ -82,13 +82,14 @@ export class TurnRunner {
     shape?: TurnShape,
   ): Promise<void> {
     const turn = beginTurn(this.ctx, { agent, envelope, key, text, shape });
-    if (await this.refusedOverBudget(turn)) return;
-    await this.announce(turn);
-    this.openSurfaces(turn);
-    const brain = turnBrain(this.ctx, turn, { hearing: this.attachments.hearing, modelOverrides: this.modelOverrides, hooks: this.hooks });
     let linked = false;
 
+    // From the moment it holds its place: whatever throws ends the turn (`fail`), and its place is given back.
     try {
+      if (await this.refusedOverBudget(turn)) return;
+      await this.announce(turn);
+      this.openSurfaces(turn);
+      const brain = turnBrain(this.ctx, turn, { hearing: this.attachments.hearing, modelOverrides: this.modelOverrides, hooks: this.hooks });
       const kit = equip(this.ctx, turn, this.modelOverrides);
       // For a message steered into it: a credential's handle is said to be used with the tools the turn holds.
       turn.active.handles = handleTools(kit.toolset.definitions);
@@ -116,7 +117,7 @@ export class TurnRunner {
 
   /**
    * The daily cost cap, checked before the provider is called rather than after: refusing a turn costs nothing, and
-   * discovering the cap once the money is spent is not enforcement. True when the turn was refused, and let go.
+   * discovering the cap once the money is spent is not enforcement. True when the turn was refused.
    */
   private async refusedOverBudget(turn: TurnState): Promise<boolean> {
     const budget = this.ctx.checkSpend();
@@ -132,8 +133,6 @@ export class TurnRunner {
     if (tellNow) await this.ctx.voice.reply(turn.envelope, said);
     close(turn, { status: "failed", reply: tellNow ? said : "", error: "daily cost cap reached" });
     tell(turn, { toolCalls: 0, worked: 0, tokens: 0, failed: true, error: budget.message, interrupted: false, readOutside: false });
-    this.ctx.releaseTurn(turn.turnKey);
-    turn.clock.stop();
     return true;
   }
 

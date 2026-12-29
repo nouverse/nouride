@@ -39,7 +39,7 @@ import { addressees, repliedAgents } from "./addressees.ts";
 import { atWork } from "./at-work.ts";
 import { commandIn } from "./command-in.ts";
 import { isResumption } from "./restart-resume.ts";
-import { TurnContext } from "./turn-context.ts";
+import type { TurnContext } from "./turn-context.ts";
 import type { TurnRunner } from "./turn.ts";
 import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
@@ -451,7 +451,7 @@ export class InboundRouter {
      * correct reading of what it had been given.
      *
      * Run in parallel, which is what the platform arrangement does — six connections do not take
-     * turns. `allSettled`, so one agent failing does not cancel the others: they are separate
+     * turns. One agent failing does not cancel the others (`admit` never throws): they are separate
      * conversations that happen to share a message.
      */
     const targets = addressees(this.ctx, envelope, decision.agent, repliedTo);
@@ -465,47 +465,27 @@ export class InboundRouter {
     }
     // Named, tagged, or answering what the agent said — what a busy agent's room may steer or be told about.
     const addressed = envelope.chatType === "dm" || targets.length > 1 || decision.reason === "mention" || decision.reason === "reply";
-    const outcomes = await Promise.allSettled(
-      targets.map((target) => this.admit(target, envelope, verdict, { addressees: targets.length, addressed })),
-    );
-    /**
-     * Rejections reported, not swallowed.
-     *
-     * `allSettled` is right — one agent failing must not cancel the others, they are separate
-     * conversations sharing a message — but discarding the results made a thrown `admit` completely
-     * silent: no turn, no error, nothing in the log. Chasing "only one agent answered" without this
-     * meant guessing at which of a dozen steps had thrown.
-     */
-    for (const [index, outcome] of outcomes.entries()) {
-      if (outcome.status !== "rejected") continue;
-      log.error("admitting an agent failed", {
-        agent_id: targets[index]?.config.id,
-        chat_id: envelope.chatId,
-        error: String(outcome.reason),
-      });
-      if (targets[index]) await this.abandoned(targets[index], envelope, outcome.reason);
+    await Promise.all(targets.map((target) => this.admit(target, envelope, verdict, { addressees: targets.length, addressed })));
+  }
+
+  /**
+   * One agent's admission and turn, on every road here: a message routed to it, one its turn handed back, a stranger's to
+   * an open agent, a command in a room of one. It never throws. A turn says its own failure (`TurnRunner.fail`), so what
+   * is caught is a command that failed or a turn that could not be opened: logged, or "only one agent answered" is a guess
+   * at which of a dozen steps threw, and said, or whoever wrote is answered by nothing at all.
+   */
+  private async admit(...given: Parameters<InboundRouter["admitted"]>): Promise<void> {
+    try {
+      await this.admitted(...given);
+    } catch (err) {
+      const [agent, envelope] = given;
+      log.error("admitting an agent failed", { agent_id: agent.config.id, chat_id: envelope.chatId, error: String(err) });
+      await this.ctx.voice.reply(envelope, toUserMessage(err), agent.config.id).catch(() => false);
     }
   }
 
   /**
-   * A turn that threw before its own end could run: its place in the chat given back, its record closed, the person told.
-   *
-   * Left as it was, the conversation stayed held by a turn that would never run — on 0.8.14 a provider whose key was
-   * not set yet threw while the turn was being built (`secondLookFor` read it eagerly), and every later message was
-   * steered into it: "↪ Got it" and a line from the steer reply, never an answer, until a restart (2026-11-02, a fresh
-   * Docker install under Nix's benchmark). Only a place this message took: a turn of its own that is running is left.
-   */
-  private async abandoned(agent: LoadedAgent, envelope: MessageEnvelope, reason: unknown): Promise<void> {
-    const key = TurnContext.turnKey(agent.config.id, envelope.chatId, envelope.gatewayId);
-    if (this.ctx.activeTurns.get(key)?.trigger !== envelope) return;
-    this.ctx.releaseTurn(key);
-    const running = this.ctx.deps.turns?.runningFor(agent.config.id, envelope.gatewayId, envelope.chatId);
-    if (running) this.ctx.deps.turns?.finish(running, { status: "failed", error: `the turn could not start: ${String(reason)}` });
-    await this.ctx.voice.reply(envelope, toUserMessage(reason), agent.config.id).catch(() => false);
-  }
-
-  /**
-   * One agent's admission and turn: the claim, the checks that are about *it*, and the run.
+   * The claim, the checks that are about *this agent*, and the run.
    *
    * Split from `handle` when a message became able to address several agents. Everything above it
    * decides things about the *message* — who wrote it, how deep the chain is, whether anyone was
@@ -517,7 +497,7 @@ export class InboundRouter {
    * rather than reaching it by default, which is what an agent already at work answers differently.
    * `claimed` is a message this connection already claimed for this agent — one a turn handed back.
    */
-  private async admit(
+  private async admitted(
     agent: LoadedAgent,
     envelope: MessageEnvelope,
     verdict: AgentMessageVerdict,

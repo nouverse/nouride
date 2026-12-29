@@ -7,6 +7,7 @@
 import {
   createLogger,
   resolveTurnDurationMs,
+  toUserMessage,
   type ChatMessage,
   type Gateway,
   type LoadedAgent,
@@ -104,34 +105,31 @@ export interface TurnState extends TurnGiven {
 }
 
 /**
- * The turn's opening: its identity, its clock started and its place in the running table taken, its conversation
- * loaded, and its record begun.
+ * The turn's opening: its identity, its conversation loaded, its record begun, and then its clock started and its place
+ * in the running table taken.
+ *
+ * The place last, with nothing after it that throws: taken first, a conversation that could not be read left its chat
+ * held by a turn that never ran, and every later message was steered into it. A mission is told of one that could not be
+ * opened as of one that failed, or it waits for that turn for good.
  *
  * The record is opened before the cost cap is checked, so a refused turn is a row that says why rather than a message
  * that appears in one chat window and exists nowhere else. Everything after this reports into it: the steps, the
  * answer as it is written, and how it ended.
  */
 export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
+  try {
+    return opened(ctx, given);
+  } catch (err) {
+    given.shape?.ended({ toolCalls: 0, worked: 0, tokens: 0, failed: true, error: toUserMessage(err), interrupted: false, readOutside: false });
+    throw err;
+  }
+}
+
+function opened(ctx: TurnContext, given: TurnGiven): TurnState {
   const { agent, envelope, key, text, shape } = given;
   // One spelling, shared with `TurnContext.isBusy` — two copies of a turn's identity is two answers
   // to "is this agent working", and the guard would pass while the map said otherwise.
   const turnKey = TurnContext.turnKey(key.agentId, key.chatId, key.gatewayId);
-  const controller = new AbortController();
-  // The agent's own time when it names one, the daemon's otherwise.
-  const turnMs = resolveTurnDurationMs(
-    agent.config.llm.maxTurnDurationMs,
-    ctx.deps.config.llm.limits.maxTurnDurationMs,
-  );
-  const clock = turnClock(turnMs, () => controller.abort(SILENT), ctx.deps.turnTimers);
-  const active: ActiveTurn = {
-    controller, agentId: key.agentId, chatId: key.chatId, gatewayId: key.gatewayId,
-    steers: [], steered: 0, startedAt: Date.now(), trigger: envelope,
-  };
-  ctx.activeTurns.set(turnKey, active);
-  // From here a stop finds the turn at work, not the one it takes up.
-  const resumes = takenUpBy(envelope.id);
-  if (resumes !== null) ctx.goingOn.over(resumes);
-
   const session = ctx.deps.sessions.load(key);
   const history = shape ? [] : session.messages;
   const person = shape?.person ?? { gatewayId: envelope.gatewayId, senderId: envelope.senderId };
@@ -177,6 +175,22 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
   }, ctx.deps.appliance?.() ? APPLIANCE_REPLY_FLUSH : undefined);
   if (record) record.onPage = (page) => ctx.pagesOwed.carried(session.id, page);
   if (record) jobPageStep(ctx, record, envelope, { agentId: agent.config.id, sessionId: session.id });
+
+  const controller = new AbortController();
+  // The agent's own time when it names one, the daemon's otherwise.
+  const turnMs = resolveTurnDurationMs(
+    agent.config.llm.maxTurnDurationMs,
+    ctx.deps.config.llm.limits.maxTurnDurationMs,
+  );
+  const clock = turnClock(turnMs, () => controller.abort(SILENT), ctx.deps.turnTimers);
+  const active: ActiveTurn = {
+    controller, agentId: key.agentId, chatId: key.chatId, gatewayId: key.gatewayId,
+    steers: [], steered: 0, startedAt: Date.now(), trigger: envelope,
+  };
+  ctx.activeTurns.set(turnKey, active);
+  // From here a stop finds the turn at work, not the one it takes up.
+  const resumes = takenUpBy(envelope.id);
+  if (resumes !== null) ctx.goingOn.over(resumes);
   return {
     ...given, turnKey, controller, active, clock, session, history, person, asPerson, gateway, cause, record, answersIn: taken?.note,
     told: false, finished: false, failed: false,

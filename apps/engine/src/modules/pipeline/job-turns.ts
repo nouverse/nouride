@@ -51,6 +51,7 @@ import { RESTARTING, SILENT, type ActiveTurn, type TurnContext } from "./turn-co
 import { causeOf, ENDED_AS, saidByCli, spent, whyEnded } from "./turn-endings.ts";
 import { APPLIANCE_REPLY_FLUSH, TurnRecorder } from "@/modules/turns/recorder.ts";
 import { SCHEDULED } from "@/modules/turns/turns.store.ts";
+import type { TurnJournal } from "@/modules/turns/journal.store.ts";
 import type { InterruptCause } from "@/modules/turns/close.ts";
 import type { TurnResult, Unattended } from "@/modules/llm/executor/types.ts";
 import { meter } from "@/modules/llm/metered.ts";
@@ -236,7 +237,9 @@ export class JobTurns {
     const active: ActiveTurn = { controller, agentId: key.agentId, chatId: key.chatId, gatewayId: key.gatewayId };
     this.ctx.activeTurns.set(turnKey, active);
 
-    const executor = brainFor(this.ctx.deps.externalAgents, agent, {
+    // Made inside the `try` below, as its journal is opened there: its end gives the chat back, and a coding CLI's runner
+    // that threw here left the chat held by a run that never began.
+    const brain = () => brainFor(this.ctx.deps.externalAgents, agent, {
       maxImageBytes: this.ctx.deps.config.media.maxImageBytes,
       fitImages: this.ctx.fitImages,
       onFallback: alertOnFallback(this.ctx.outages, this.ctx.deps.notifier, agent),
@@ -310,9 +313,7 @@ export class JobTurns {
      * its work in that conversation for the next run, instead of nothing (`modules/turns/journal.store.ts`).
      * A fresh job keeps nothing, so there is nothing to journal.
      */
-    const journal = keepsHistory
-      ? this.ctx.deps.journal?.open(record?.id ?? newId("turn"), { agentId: key.agentId, gatewayId: key.gatewayId, chatId: key.chatId, kind: "job", startedAt: Date.now() }, asked)
-      : undefined;
+    let journal: TurnJournal | undefined;
     /**
      * Ended before its end: what it did is kept in its conversation, and its record and its run say why. Not taken up
      * again by itself, as a chat's turn is: its schedule runs it again.
@@ -329,8 +330,9 @@ export class JobTurns {
     };
 
     try {
+      if (keepsHistory) journal = this.ctx.deps.journal?.open(record?.id ?? newId("turn"), { agentId: key.agentId, gatewayId: key.gatewayId, chatId: key.chatId, kind: "job", startedAt: Date.now() }, asked);
       const workspace = this.ctx.workspaceFor(agent.config.id);
-      const result = await executor.run({
+      const result = await brain().run({
         signal: controller.signal,
         agent,
         provider: providerOf(this.ctx.deps.providers, agent),
