@@ -141,6 +141,11 @@ export class ProviderCaller {
     return req.effort ? { effort, onEffortRefused: (refusal) => this.refusedEffort.set(req, refusal) } : { effort };
   }
 
+  /** Who a request of this turn is from. The conversation is the root one: a `delegate` helper's requests share its parent's prefix, and its cache. */
+  private identityOf(req: TurnRequest): NonNullable<ChatParams["identity"]> {
+    return { agentId: req.agent.config.id, conversation: conversationKey(req.sessionId) };
+  }
+
   /** The model this turn's next call goes to: its fallback once it has fallen back, else `/model`'s, else the agent's. */
   private modelFor(req: TurnRequest): string {
     return this.fellBack.get(req)?.model ?? req.model ?? req.agent.config.llm.model;
@@ -389,8 +394,7 @@ export class ProviderCaller {
       model: this.modelFor(req),
       system: prompt.blocks,
       messages: resolved,
-      // The conversation is the root one: a `delegate` helper's requests share its parent's prefix, and its cache.
-      identity: { agentId: agent.config.id, conversation: conversationKey(req.sessionId) },
+      identity: this.identityOf(req),
       // Read now, at every request, so a note written in the step before is in this one (`ChatParams.tail`) — after who
       // is speaking, which is sent there too, out of the cached prefix (`BuiltPrompt.situation`).
       ...tailOf(prompt, req, messages),
@@ -559,6 +563,8 @@ export class ProviderCaller {
       await chatCounted(this.providerFor(req), {
         model: this.modelFor(req),
         system: prompt.blocks,
+        // The turn's own conversation, as its other requests say it: what an endpoint routes and caches by.
+        identity: this.identityOf(req),
         // Audio too — the lesson above, not relearned: a voice-note turn that reached the wrap-up would
         // otherwise die in the serializer on its `audio_ref`.
         messages: await resolveAudio(

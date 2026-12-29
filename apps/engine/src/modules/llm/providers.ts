@@ -22,7 +22,7 @@ export function callHeaders(headers: Record<string, string> | undefined): Record
  * appears in an agent config, a log line, or the dashboard.
  */
 
-import { createProvider, profileHeaders, type HttpDeps } from "@nouride/llm";
+import { createProvider, gathered, profileHeaders, type HttpDeps } from "@nouride/llm";
 import { withEgressMask } from "@/commons/egress.ts";
 import { VERSION } from "@/commons/version.ts";
 import {
@@ -137,6 +137,8 @@ export class ProviderRegistry {
     remembered?: CatalogDeps["remembered"],
     /** The public list of models, for one whose endpoint states nothing of it (`public-models.ts`). */
     publicModels?: CatalogDeps["publicModels"],
+    /** Whether models are asked for streams now (`[llm.streaming] enabled`): then a whole answer is read from one too (`gathered`). */
+    private readonly streams?: () => boolean,
   ) {
     this.catalog = new ModelCatalog({
       endpointFor: (name) => this.endpointFor(name),
@@ -176,7 +178,8 @@ export class ProviderRegistry {
       ...(this.http ? { http: this.http } : {}),
     });
 
-    const served = this.known ? withEgressMask(client, this.known) : client;
+    const masked = this.known ? withEgressMask(client, this.known) : client;
+    const served = this.streams ? gathered(masked, this.streams) : masked;
     this.clients.set(name, served);
     log.info("provider ready", { profile: name, kind: profile.kind, base_url: profile.baseUrl });
     return served;

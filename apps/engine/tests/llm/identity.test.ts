@@ -34,13 +34,20 @@ describe("[providers.<name>] identify", () => {
   });
 });
 
-/** One turn of `agent`, in `sessionId`, against a provider that records what it was asked. */
-async function askedOnce(configure: (agent: ReturnType<typeof fakeAgent>) => void, sessionId = "ses_nouva:telegram:main:814"): Promise<ChatParams[]> {
+/**
+ * One turn of `agent`, in `sessionId`, against a provider that records what it was asked. One that `keepsCalling` calls
+ * a tool at every request but the closing one, whose last message is the instruction to answer.
+ */
+async function askedOnce(configure: (agent: ReturnType<typeof fakeAgent>) => void, sessionId = "ses_nouva:telegram:main:814", keepsCalling = false): Promise<ChatParams[]> {
   const asked: ChatParams[] = [];
   const provider = {
     chat: async (params: ChatParams) => {
-      asked.push(params);
-      return { text: "done", toolCalls: [], stopReason: "stop", usage: { inputTokens: 1, outputTokens: 1 }, model: "m" };
+      const round = asked.push({ ...params, messages: [...params.messages] });
+      const usage = { inputTokens: 1, outputTokens: 1 };
+      if (keepsCalling && (round === 1 || params.messages.at(-1)?.role !== "user")) {
+        return { text: "", toolCalls: [{ id: `c${round}`, name: "read", arguments: { path: `${round}.md` } }], stopReason: "tool_calls", usage, model: "m" };
+      }
+      return { text: "done", toolCalls: [], stopReason: "stop", usage, model: "m" };
     },
     stream() {
       throw new Error("streaming is off here");
@@ -127,6 +134,15 @@ describe("a turn's identity", () => {
     const own = (await askedOnce(() => {}, "ses_nouva:telegram:main:814"))[0]?.identity;
     expect(asked[0]?.identity).toEqual(own!);
     expect(own?.agentId).toBe(agent.config.id);
+  });
+
+  test("the same on the request that closes a turn which ran out of rounds, so it goes where the conversation is cached", async () => {
+    const asked = await askedOnce(() => {}, "ses_nouva:telegram:main:814", true);
+    const closing = asked.at(-1)!;
+    expect(asked.length).toBeGreaterThan(2);
+    expect(closing.messages.at(-1)?.role).toBe("user");
+    expect(closing.identity).toEqual(asked[0]!.identity!);
+    expect(closing.identity?.conversation).toMatch(/^[0-9a-f]{32}$/);
   });
 
   test("the conversation is an opaque id: no chat id, phone number or name in it, one per conversation", async () => {
