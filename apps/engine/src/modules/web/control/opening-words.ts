@@ -14,7 +14,7 @@ function unmarked(line: string): string {
   return line
     .replace(/^(>\s*)+/, "")
     .replace(/^([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     .replace(/(\*\*|__|~~|`)/g, "")
     .replace(/(^|[\s(])[*_](\S[^*_]*)[*_](?=[\s).,:;!?]|$)/g, "$1$2")
     .trim();

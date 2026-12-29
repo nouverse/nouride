@@ -26,6 +26,7 @@ describe("the opening of a long answer", () => {
 
   test("Markdown's own marks come off a sentence, not off a word: bold, italic, a link, a list, code", () => {
     expect(openingOf("**Done.** The [new page](https://x) works, and `lint` is clean.")).toBe("Done. The new page works, and lint is clean.");
+    expect(openingOf("As [the page on foxes](https://x/Fox_(animal)) says, they are [small](https://x/(a)(b)).")).toBe("As the page on foxes says, they are small.");
     expect(openingOf("- first thing\n- second thing")).toBe("first thing second thing");
     expect(openingOf("not_a_word_with_underscores is one word")).toBe("not_a_word_with_underscores is one word");
   });

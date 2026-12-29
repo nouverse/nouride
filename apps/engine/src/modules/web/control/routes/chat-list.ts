@@ -34,7 +34,7 @@ function preview(text: string): string {
   const plain = oneLine(
     said
       .replace(/```[\s\S]*?(?:```|$)/g, " ")
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
       .replace(/^\s{0,3}(?:#{1,6}|>)\s?/gm, "")
       .replace(/\*\*|__|~~|`/g, ""),
   );
