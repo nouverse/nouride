@@ -48,6 +48,7 @@ import { useSources } from "./use-sources.ts";
 import { AccountSignIns, signInFiles, signInRoot } from "./account-sign-in.ts";
 import { FRESH_POLL_MS, FRESH_WAIT_MS, hashedEach, notStartedWith, pause } from "./fresh-secrets.ts";
 import { CliAccounts, type AccountsDeps, type CliAccountsView } from "./accounts.ts";
+import { KeyWatches, type KeyWatch } from "./key-watch.ts";
 import { LentTools } from "./lent-tools.ts";
 import { CliLogin, type LoginView, type SignIn } from "./login.ts";
 import { openOnBox, returnAddress } from "./callback.ts";
@@ -236,6 +237,7 @@ export class ExternalAgents implements RunnerHost {
   private readonly scanned: KeptScan;
   /** What each CLI runs on, as last read (`parts.ts`): `/status` names the CLI's own version from it. */
   private readonly parts = new KeptParts();
+  private readonly watches = new KeyWatches();
   /** Which account each agent is on, and the accounts at a limit: an agent moved to its next (`rotation.ts`). */
   readonly rotation: AccountRotation;
   /** Each account's use, asked of its maker or said by its CLI (`account-use.ts`). */
@@ -553,12 +555,16 @@ export class ExternalAgents implements RunnerHost {
     }
   }
 
+  watchKey(agentId: string, key: string): KeyWatch {
+    return this.watches.watch(`${agentId}|${key}`);
+  }
+
   /** The same by the session's key: a chat's, or a helper's own (`TurnRequest.cliSession`). */
   forgetKey(agentId: string, key: string): void {
     this.contexts.forget(agentId, key);
     this.keptOwn.set(agentId, key, null);
     this.moved.forget(agentId, key);
-    const open = this.processes.holding(agentId, key)?.cli;
+    const open = this.watches.forgot(`${agentId}|${key}`) ? undefined : this.processes.holding(agentId, key)?.cli;
     const sessionId = open?.sessionOf(key);
     if (sessionId) this.ownWords.forget(ownKey(agentId, sessionId));
     open?.forget(key);

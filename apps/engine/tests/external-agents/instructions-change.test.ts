@@ -231,6 +231,16 @@ describe("an update that changes only Nouride's own lines keeps the session, and
     expect((await updated.connection(agent(dir))).stderrTail.filter((line) => line.startsWith("closed:"))).toEqual([]);
   });
 
+  test("a /new while the prompt that tells it runs: the session is not kept again", async () => {
+    const dir = await conversation();
+    const [own] = openedOn(dir).split(":");
+    stateOf(dir).set("external-instructions", JSON.stringify({ [KEY]: `${own}:the-lines-of-the-build-before` }));
+
+    const updated = start(dir, 0, { env: ECHO });
+    await turn(updated, agent(dir), "555", "go on", () => updated.forgetSession("coder", "telegram:coder", "555"));
+    expect(externalSessionsState(stateOf(dir)).load()).toEqual({});
+  });
+
   test("a session kept by a build that compared one fingerprint for both is kept too, and told", async () => {
     const dir = await conversation();
     stateOf(dir).set("external-instructions", JSON.stringify({ [KEY]: "9f".repeat(32) }));

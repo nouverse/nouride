@@ -17,6 +17,7 @@ import type { PlanStep } from "@/modules/notes/store.ts";
 import { AccountMoves, asNote, type Attempt } from "./account-moves.ts";
 import { credentialsSaid } from "./credentials.ts";
 import { KeptMasked } from "./kept-masked.ts";
+import type { KeyWatch } from "./key-watch.ts";
 import { instructionPath, writeInstruction } from "./instruction.ts";
 import { instructionsSince, linesChangedNote } from "./instructed.ts";
 import { restartCutNote, StepsAtWork, type RestartCuts } from "./restart-cuts.ts";
@@ -102,6 +103,8 @@ export interface RunnerHost {
   instructedWith(agentId: string, key: string): string | undefined;
   /** A conversation's session let go, open or kept, so its next one is new: by its key (`cliSessionKey`, or a helper's own). */
   forgetKey(agentId: string, key: string): void;
+  /** Told whether the conversation is let go while this turn is on it (`key-watch.ts`). */
+  watchKey?(agentId: string, key: string): KeyWatch;
   /** The agent's steps in a conversation that wrote a file, as its turn records name them, newest first (`earlier-talk.ts`). */
   wrote?(agentId: string, gatewayId: string, chatId: string): string[];
   /** The sessions a restart stopped at work: marked as it stops one, told at that session's next prompt (`restart-cuts.ts`). */
@@ -195,6 +198,8 @@ export class ExternalTurnRunner {
   private owed: { text: string; answered: () => void } | null = null;
   /** The agent's own steps at work: what a restart that stops the turn cuts off (`run`). */
   private readonly atWork = new StepsAtWork();
+  /** Whether the conversation was let go since the turn began (`/new`): its session is then this turn's alone. */
+  private watch: KeyWatch | undefined;
   /** How the turn's last prompt ended, as its CLI said, and the steps that ended with it. */
   private ended: { how: AcpStopReason; cut: string[] } = { how: "end_turn", cut: [] };
 
@@ -238,6 +243,7 @@ export class ExternalTurnRunner {
       log.info("a restart stopped a session at work: its next prompt says so", { agent_id: this.agent.config.id, steps: steps.length });
     });
     req.signal?.addEventListener("abort", cutOff, { once: true });
+    this.watch = this.host.watchKey?.(this.agent.config.id, keyOf(req));
     try {
       const result = await this.onAccounts(req);
       // A stop that reaches the CLI with the daemon (one sent to every process of the service) ends its prompt before
@@ -246,6 +252,7 @@ export class ExternalTurnRunner {
       return result;
     } finally {
       req.signal?.removeEventListener("abort", cutOff);
+      this.watch?.done();
       // A helper's conversation ends with its turn, on whichever account that ended: kept, each would be a session nobody
       // comes back to.
       if (req.cliSession) this.host.forgetKey(this.agent.config.id, keyOf(req));
@@ -640,15 +647,18 @@ export class ExternalTurnRunner {
      */
     const kept = cli.sessionOf(key) ?? this.host.keptSession(agentId, key);
     const since = instructions !== null && kept ? instructionsSince(this.host.instructedWith(agentId, key), instructions) : "same";
-    if (since === "own" && !this.host.owes(agentId, key)) this.host.forgetKey(agentId, key);
+    if (since === "own" && !this.host.owes(agentId, key)) this.letGoForInstructions(agentId, key);
     // Its Nouride skills, where its CLI reads its own — in any folder, a mission's too.
     await this.host.syncSkills(this.agent, cli.row)
       .then((skipped) => skipped.length > 0 && this.deps.onActivity?.("note", `could not read the skills ${skipped.join(", ")} to give ${cli.row.name}`))
       .catch((err: unknown) => this.deps.onActivity?.("note", String(err)));
     const copy = this.host.moved?.into(cli, key) ?? false;
+    if (this.watch) this.watch.opening = true;
     const sessionId = await cli.session(key, folder, this.host.keptSession(agentId, key), this.host.mcpServers?.(agentId, key, cli) ?? [], async (id, opened) => {
+      // Held from before anything is awaited: let go of meanwhile, it is closed once the turn is done with it.
+      hold(id);
       // One reopened under other lines of Nouride's has not read them: what it opened on stays until it is told (`toldLines`).
-      this.host.keepSession(agentId, key, id, opened === null && since === "lines" ? (this.host.instructedWith(agentId, key) ?? instructions) : instructions);
+      if (!this.watch?.forgotten) this.host.keepSession(agentId, key, id, opened === null && since === "lines" ? (this.host.instructedWith(agentId, key) ?? instructions) : instructions);
       const offered = await modelsToKeep(cli, id, opened, this.host.models?.of(agentId) ?? []);
       if (offered) this.host.models?.keep(agentId, offered);
     }, this.host.born?.(agentId, req.gatewayId, req.chatId), othersBeside(own), copy);
@@ -678,14 +688,23 @@ export class ExternalTurnRunner {
       effort: req.cliEffort ?? req.effort ?? effortOnCli(this.agent.config),
       note: (line) => this.deps.onActivity?.("note", line),
     });
-    this.host.keptOwn?.set(agentId, key, keptOwn);
+    if (!this.watch?.forgotten) this.host.keptOwn?.set(agentId, key, keptOwn);
     this.host.efforts?.keep(agentId, offeredEfforts(cli.optionsOf(sessionId)));
+    if (this.watch) this.watch.opening = false;
+    if (this.watch?.forgotten) this.letGoOf(cli, key, sessionId);
     return sessionId;
+  }
+
+  /** Its session let go for what it opened on: by the turn itself, which is no end of the conversation. */
+  private letGoForInstructions(agentId: string, key: string): void {
+    const ended = this.watch?.forgotten ?? false;
+    this.host.forgetKey(agentId, key);
+    if (this.watch) this.watch.forgotten = ended;
   }
 
   /** A kept session answered the prompt that said Nouride's own lines changed: they are what it goes by now. */
   private toldLines(agentId: string, key: string, sessionId: string, instructions: string): void {
-    this.host.keepSession(agentId, key, sessionId, instructions);
+    if (!this.watch?.forgotten) this.host.keepSession(agentId, key, sessionId, instructions);
     log.info("a kept session was told that Nouride's own instructions changed", { agent_id: agentId, session: sessionId });
     this.deps.onActivity?.("note", "Nouride's own instructions changed since its session opened: the session was kept, and told where to read them");
   }

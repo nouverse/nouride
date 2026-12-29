@@ -93,6 +93,9 @@
  * `FAKE_RESUMED_ON=<model>`: a session it reopens says its options, on that model, as Claude Code's says the model its
  * transcript ends on. Unset, reopening answers nothing.
  *
+ * `FAKE_OPEN_GATE=<file>`: while `<file>.shut` is there, a session opened or reopened says `opening` and waits for `<file>`.
+ * `FAKE_MODE_GATE=<file>`: the same, for setting a session's mode.
+ *
  * Each session's folder, each mode, model and effort it is set to, and each session reopened or closed goes to stderr,
  * which the connection keeps. A closed session refuses a prompt, as claude-agent-acp does ("Session not found"), until
  * it is reopened.
@@ -101,7 +104,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AcpError, AcpServer, authRequired, type ContentBlock, type McpServer, type PromptUsage, type SessionChannel, type SessionConfigOption, type StopReason } from "@nouride/acp";
-import { sleep } from "../../wait.ts";
+import { eventually, sleep } from "../../wait.ts";
 import { Gates, LIMIT, type Speaks } from "./fake-gates.ts";
 
 const mode = process.env.FAKE_MODE ?? "";
@@ -155,6 +158,14 @@ let told: string | null = null;
 let refusedOnce = false;
 let saidEnd = false;
 
+/** `FAKE_OPEN_GATE=<file>`: opening or reopening a session says `opening`, and waits for the file while `<file>.shut` is there. */
+async function openGate(gate = process.env.FAKE_OPEN_GATE): Promise<void> {
+  if (!gate || !existsSync(`${gate}.shut`)) return;
+  process.stderr.write("opening\n");
+  // Not for good: a test that has gone would leave this process behind.
+  await eventually(() => existsSync(gate), 60_000, "the gate");
+}
+
 const server = new AcpServer({
   transport: {
     send: (line) => {
@@ -185,6 +196,7 @@ const server = new AcpServer({
         if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "refused\n");
         throw authRequired("Authentication required");
       }
+      await openGate();
       if (process.env.FAKE_NEEDS_TOLD && told !== process.env.FAKE_NEEDS_TOLD) throw authRequired("Authentication required: no auth method id provided");
       const sessionId = nextId();
       if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "session\n");
@@ -211,6 +223,7 @@ const server = new AcpServer({
           loadSession: async ({ sessionId, meta }: { sessionId: string; meta?: unknown }, channel: SessionChannel) => {
             if (process.env.FAKE_LOAD === "gone") throw new Error(`Session not found: ${sessionId}`);
             gates?.reopened(sessionId);
+            await openGate();
             process.stderr.write(`loaded:${sessionId}\n`);
             closed.delete(sessionId);
             // One begun after it is another session, as a real CLI's ids are.
@@ -237,7 +250,10 @@ const server = new AcpServer({
             return { sessionId, modes: { currentModeId: "default", availableModes: [{ id: "default", name: "default" }] }, configOptions: optionsOf(sessionId) };
           },
         }),
-    setMode: async (_sessionId, modeId) => void process.stderr.write(`mode:${modeId}\n`),
+    setMode: async (_sessionId, modeId) => {
+      await openGate(process.env.FAKE_MODE_GATE);
+      process.stderr.write(`mode:${modeId}\n`);
+    },
     setConfigOption: async (sessionId, configId, value) => {
       const option = optionsOf(sessionId).find((entry) => entry.id === configId);
       if (!option) throw new Error(`Unknown config option: ${configId}`);

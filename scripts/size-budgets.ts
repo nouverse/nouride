@@ -31,7 +31,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (how long a connected app's call waits, now), and splitting it would hide the list it is",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 781,
+    lines: 784,
     why: "the service the agents' CLIs run under: which process a turn goes to and what it waits for, sessions (a chat's, a helper's, a restart's), sign-ins, models, lent tools, versions, installs, use",
   },
   "apps/engine/src/modules/external-agents/connection.ts": {
@@ -39,7 +39,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "one CLI's process over ACP, whole: its start, sign-in, sessions opened, reopened, copied, left open for another process, set and let go, a prompt run, held or steered, use and refusals said, its stop",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 515,
+    lines: 529,
     why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt (when it runs, a stop keeps it, what it leaves), what it is told first, steering, usage, a call's words and home",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
