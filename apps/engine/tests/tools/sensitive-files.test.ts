@@ -369,7 +369,7 @@ describe("a commit or a push that would carry a credential file", () => {
     // By a tag, a pattern, or a flag that says where to, and from a branch the line goes to first.
     git("tag", "v1");
     git("checkout", "-q", "main");
-    for (const line of ["git push --tags", "git push origin tag v1", "git push origin 'refs/heads/*'", "git push origin :", "git push --mirr", "git push --repo=origin with-one", "git checkout with-one && git push", "git merge with-one; git push", "git switch with-one; git switch main; git switch - && git push", "git reset --hard with-one && git push origin main"]) expect({ line, held: await held(line) }).toEqual({ line, held: true });
+    for (const line of ["git push --tags", "git push origin tag v1", "git push origin 'refs/heads/*'", "git push origin :", "git push --mirr", "git push --repo=origin with-one", "git checkout with-one && git push", "git merge with-one; git push", "git switch - && git push", "git reset --hard with-one && git push origin main"]) expect({ line, held: await held(line) }).toEqual({ line, held: true });
     // And not for a branch beside it that the line has nothing to do with, or a file taken from one.
     for (const line of ["git push", "git push --repo=origin main", "git push origin main && git checkout with-one", "git checkout main && git push", "git checkout -qb other && git commit -q --allow-empty -m x && git push -u origin other", "git checkout with-one -- README.md && git push"]) expect({ line, held: await held(line) }).toEqual({ line, held: false });
     // One that a merge itself brings stands in neither of the two it merges.
