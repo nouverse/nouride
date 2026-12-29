@@ -13,6 +13,9 @@
  * the more expensive ones to find twice.
  */
 
+import { formatBytes } from "./bytes.ts";
+import { LONGEST_MESSAGE } from "./read-at-most.ts";
+
 export interface SseEvent {
   event?: string;
   /** The `id:` field — where a reconnect resumes (`Last-Event-ID`). */
@@ -43,27 +46,36 @@ export async function* parseSse(
   idleTimeoutMs?: number,
 ): AsyncIterableIterator<SseEvent> {
   const decoder = new TextDecoder();
-  let buffer = "";
+  /** The pieces of the event that is still coming, put together once it is whole: a long one comes in a thousand of them. */
+  let begun: string[] = [];
+  let length = 0;
+  /** What the last piece ended with, where it may be half of a blank line. */
+  let held = "";
 
   const source =
     idleTimeoutMs === undefined ? stream : withIdleTimeout(stream, idleTimeoutMs);
 
   for await (const chunk of source as unknown as AsyncIterable<Uint8Array>) {
-    buffer += decoder.decode(chunk, { stream: true });
+    const came = held + decoder.decode(chunk, { stream: true });
+    const cr = came.endsWith("\r") ? "\r" : "";
     // Normalize CRLF once here so the separator search below only has one form to
     // look for.
-    buffer = buffer.replaceAll("\r\n", "\n");
+    const text = came.slice(0, came.length - cr.length).replaceAll("\r\n", "\n");
 
-    let sep: number;
-    while ((sep = buffer.indexOf("\n\n")) >= 0) {
-      const raw = buffer.slice(0, sep);
-      buffer = buffer.slice(sep + 2);
-      const event = parseEvent(raw);
+    let at = 0;
+    for (let sep = text.indexOf("\n\n"); sep >= 0; sep = text.indexOf("\n\n", at)) {
+      const event = parseEvent(begun.join("") + text.slice(at, sep));
+      [begun, length, at] = [[], 0, sep + 2];
       if (event) yield event;
     }
+
+    const lf = text.length > at && text.endsWith("\n") ? "\n" : "";
+    begun.push(text.slice(at, text.length - lf.length));
+    held = lf + cr;
+    if ((length += text.length - at) > LONGEST_MESSAGE) throw new Error(`the stream sent an event longer than ${formatBytes(LONGEST_MESSAGE)}`);
   }
 
-  const tail = parseEvent(buffer);
+  const tail = parseEvent(begun.join("") + held);
   if (tail) yield tail;
 }
 

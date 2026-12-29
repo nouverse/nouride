@@ -1,3 +1,6 @@
+/** The longest message taken from another program or server, by a pipe or over HTTP: more than one with a large file in it. */
+export const LONGEST_MESSAGE = 128 * 1024 * 1024;
+
 /**
  * The body of an answer from outside, held to a size while it is read: `null` where it is larger.
  *

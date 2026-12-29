@@ -14,8 +14,7 @@
  */
 
 import { basename, extname } from "@nouride/runtime";
-import { type AttachmentType, formatBytes } from "@nouride/shared";
-import { readAtMost } from "@/commons/read-at-most.ts";
+import { type AttachmentType, formatBytes, readAtMost } from "@nouride/shared";
 import { EXTENSION_BY_MIME, MIME_BY_EXTENSION, TYPE_BY_EXTENSION } from "./builtins/sent-file-types.ts";
 import { checkUrl, judgedFetch, type UrlPolicy } from "./url-safety.ts";
 

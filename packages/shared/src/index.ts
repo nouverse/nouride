@@ -17,6 +17,7 @@ export { redactLogText } from "./log-redact.ts";
 export * from "./bytes.ts";
 export * from "./media.ts";
 export * from "./port.ts";
+export * from "./read-at-most.ts";
 export * from "./sse.ts";
 export * from "./snapshot-stamp.ts";
 export * from "./text.ts";

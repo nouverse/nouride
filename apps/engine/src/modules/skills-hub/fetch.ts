@@ -9,7 +9,7 @@
  * sent to GitHub's hosts and nowhere else.
  */
 
-import { readAtMost } from "@/commons/read-at-most.ts";
+import { readAtMost } from "@nouride/shared";
 import { checkUrl, judgedFetch } from "@/modules/tools/url-safety.ts";
 
 const MAX_REDIRECTS = 5;

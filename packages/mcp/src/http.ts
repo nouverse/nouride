@@ -30,6 +30,7 @@
  */
 
 import { createLogger, parseSse } from "@nouride/shared";
+import { messageIn, pageIn } from "./answer.ts";
 import type { McpTransport, McpTransportFactory, McpTransportHandlers } from "./client.ts";
 import { authorizedFetch, withHeaders, type McpAuth } from "./http-auth.ts";
 import { httpFailure } from "./protocol.ts";
@@ -180,7 +181,7 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
         if (assigned) sessionId = assigned;
 
         if (!response.ok) {
-          const detail = await response.text().catch(() => "");
+          const detail = await pageIn(response);
           const reason = describeStatus(response.status, detail, sessionId !== undefined);
           // Said to the call first, so it fails with what the server answered; then the transport is over.
           if (response.status === 404 && sessionId !== undefined) {
@@ -199,7 +200,7 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
           for await (const event of parseSse(response.body, timeoutMs)) deliver(event.data);
         } else {
           // 202 with an empty body is the documented answer to a notification: there is nothing to do with it.
-          deliver(await response.text());
+          deliver(await messageIn(response));
         }
         // A stream cut short, or a page that is no MCP server's: the call has all it will ever get.
         if (id !== null && response.status !== 202) handlers.onAnswered?.(id);
@@ -247,7 +248,7 @@ export function streamableHttpTransport(options: HttpTransportOptions): McpTrans
             return;
           }
           if (!response.ok) {
-            const reason = describeStatus(response.status, await response.text().catch(() => ""), sessionId !== undefined);
+            const reason = describeStatus(response.status, await pageIn(response), sessionId !== undefined);
             if (response.status === 404 && sessionId !== undefined) return sessionGone(reason);
             throw new Error(reason);
           }
@@ -346,7 +347,7 @@ export function sseTransport(options: HttpTransportOptions): McpTransportFactory
         }
         const response = answered.response;
         if (!response.ok) {
-          const detail = await response.text().catch(() => "");
+          const detail = await pageIn(response);
           throw new RefusedOverHttp(describeStatus(response.status, detail, false), response.status);
         }
         // The reply is not here. In this transport a POST is acknowledged with 202 and the actual
@@ -378,7 +379,7 @@ export function sseTransport(options: HttpTransportOptions): McpTransportFactory
         }
         const response = answered.response;
         if (!response.ok) {
-          const detail = await response.text().catch(() => "");
+          const detail = await pageIn(response);
           handlers.onClose(describeStatus(response.status, detail, false));
           return;
         }

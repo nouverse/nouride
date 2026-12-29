@@ -1,10 +1,10 @@
 /**
- * An answer from outside held to a size while it is read (`commons/read-at-most.ts`): what the skills hub, a file sent
- * by its address and a picture of the Vault's all come through.
+ * An answer from outside held to a size while it is read: what the skills hub, a file sent by its address, a picture of
+ * the Vault's and a remote MCP server's answers all come through.
  */
 
 import { describe, expect, test } from "bun:test";
-import { readAtMost } from "@/commons/read-at-most.ts";
+import { readAtMost } from "../src/read-at-most.ts";
 
 /** An answer of 1 KB chunks, and how many of them were asked for before it was let go of. */
 function chunked(chunks: number, headers: Record<string, string> = {}) {

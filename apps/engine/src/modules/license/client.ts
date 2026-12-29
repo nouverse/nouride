@@ -8,9 +8,8 @@
  * carries before any of it runs (`packages/update`).
  */
 
-import { sniffImageMime } from "@nouride/shared";
+import { readAtMost, sniffImageMime } from "@nouride/shared";
 import type { LicenseBuild, LicenseEdition, LicenseHeld, NouRate } from "@nouride/wire";
-import { readAtMost } from "@/commons/read-at-most.ts";
 
 /** Nouverse's service. `NOURIDE_LICENSE_SERVICE_URL` names another one, for a test against a copy of it. */
 const LICENSE_SERVICE_URL = "https://service.nouverse.tech";

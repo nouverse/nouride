@@ -2,6 +2,8 @@
  * Reading what a command writes — `runCommand`'s half that is about pipes rather than processes.
  */
 
+import { LONGEST_MESSAGE } from "@nouride/shared";
+
 /**
  * How long output is still read after the command itself exits.
  *
@@ -126,9 +128,7 @@ export function inTurns(take: (piece: string) => void, turn = turnsFor()): (text
   };
 }
 
-/** The longest message of a program that is spoken to in lines: more than one with a large file in it. */
-const LONGEST_MESSAGE = 128 * 1024 * 1024;
-/** What it says beside its messages, for a log to keep: a longer line, a progress bar say, is handed on in pieces of this. */
+/** What a program says beside its messages, for a log to keep: a longer line, a progress bar say, comes in pieces of this. */
 const LONGEST_REMARK = 64 * 1024;
 
 /**

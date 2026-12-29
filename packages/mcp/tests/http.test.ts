@@ -59,6 +59,17 @@ function eventStream(chunks: string[]): Response {
   );
 }
 
+/** An answer of 200 MB, for a server that never comes to its end: how much of it was read, and whether it was let go of. */
+function endless(init: ResponseInit) {
+  const seen = { megabytes: 0, cancelled: false };
+  const piece = new Uint8Array(1024 * 1024).fill(97);
+  const body = new ReadableStream<Uint8Array>({
+    pull: (controller) => ((seen.megabytes += 1) > 200 ? controller.close() : controller.enqueue(piece)),
+    cancel: () => void (seen.cancelled = true),
+  });
+  return { response: new Response(body, init), seen };
+}
+
 /** Collects what a transport hands back, so a test can await one message without timers. */
 function collector() {
   const messages: string[] = [];
@@ -189,6 +200,30 @@ describe("streamable-http", () => {
     expect(reply.id).toBe(7);
     expect(reply.error.message).toContain("500");
     await transport.close();
+  });
+
+  test("an answer without an end fails its call, and is let go of", async () => {
+    for (const [type, said] of [["application/json", "the answer is longer than 128.0MB"], ["text/event-stream", "the stream sent an event longer than 128.0MB"]] as const) {
+      const { response, seen } = endless({ headers: { "content-type": type } });
+      stubFetch(() => response);
+      const c = collector();
+      streamableHttpTransport({ url: "https://mcp.example/rpc" })(c.handlers).send(REQUEST);
+      await c.settled();
+      expect(JSON.parse(c.messages[0]!)).toMatchObject({ id: 7, error: { message: expect.stringContaining(said) } });
+      expect(seen.cancelled).toBe(true);
+      expect(seen.megabytes).toBeLessThan(140);
+    }
+  });
+
+  test("a refusal whose page has no end is said by its status", async () => {
+    const { response, seen } = endless({ status: 500 });
+    stubFetch(() => response);
+    const c = collector();
+    streamableHttpTransport({ url: "https://mcp.example/rpc" })(c.handlers).send(REQUEST);
+    await c.settled();
+    expect(JSON.parse(c.messages[0]!)).toMatchObject({ id: 7, error: { message: "HTTP 500" } });
+    expect(seen).toMatchObject({ cancelled: true });
+    expect(seen.megabytes).toBeLessThan(10);
   });
 
   test("a 401 says it is the credential, not the address", async () => {

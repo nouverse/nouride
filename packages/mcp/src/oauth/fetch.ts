@@ -4,6 +4,7 @@
  * cannot hold a login open forever.
  */
 
+import { pageIn } from "../answer.ts";
 import { messageOf, OAuthError } from "./errors.ts";
 
 /** `fetch` as the OAuth steps take it: the global one unless the caller hands its own. */
@@ -50,7 +51,7 @@ export async function getJsonObject(
     await response.body?.cancel().catch(() => {});
     return { failed: `${url}: HTTP ${response.status}` };
   }
-  const body = parseObject(await response.text().catch(() => ""));
+  const body = parseObject(await pageIn(response));
   return body ? { body } : { failed: `${url}: not a JSON object` };
 }
 
@@ -62,7 +63,7 @@ export async function post(url: string, what: string, init: { headers: Record<st
   } catch (err) {
     throw new OAuthError(`could not reach ${what} at ${url}: ${messageOf(err)}`);
   }
-  const text = await response.text().catch(() => "");
+  const text = await pageIn(response);
   const form = (response.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded");
   const body = form ? Object.fromEntries(new URLSearchParams(text)) : (parseObject(text) ?? {});
   return { status: response.status, ok: response.ok, body };

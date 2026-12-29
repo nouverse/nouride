@@ -1240,7 +1240,7 @@ MCP resources and prompts are not exposed; only tools are.
 
 **Security:**
 - A stdio MCP server runs with a minimal environment, not the daemon's
-- A stdio MCP server, like a coding CLI, is spoken to in lines. One that prints them without end leaves the daemon's other work its turns, one whose message goes past 128 MB is stopped, and a longer line than 64 KB on its error output is logged in pieces
+- A stdio MCP server, like a coding CLI, is spoken to in lines. One that prints them without end leaves the daemon's other work its turns, one whose message goes past 128 MB is stopped, and a longer line than 64 KB on its error output is logged in pieces. A remote one's answer, and each event of its stream, may have 128 MB too; the page of a refusal, and what a step of its login answers, 1 MB
 - MCP tool calls respect the agent's approval gate configuration
 - MCP server output treated as untrusted (same as tool output)
 
