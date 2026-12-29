@@ -47,8 +47,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the job table, whose a job is, why one is off or not turned on, `next_run_at` over a run's end and a save, a lasting or spent job's end, a job checked unwritten; rules: `validate.ts`",
   },
   "apps/engine/src/modules/cron/scheduler.ts": {
-    lines: 412,
-    why: "the ticker: claim, catch up, run now, each kind's dispatch (+4: a mission drafted; +3: a run told its words are kept), a step run's hands. Step runs `step-runs.ts`, ends `ending.ts`, quiet `quiet.ts`",
+    lines: 416,
+    why: "the ticker: claim, catch up, run now and what it refuses, a missed one-time job, each kind's dispatch, a step run's hands. Step runs `step-runs.ts`, ends `ending.ts`, quiet `quiet.ts`",
   },
   "packages/persona/src/config.ts": {
     lines: 461,

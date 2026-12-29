@@ -224,7 +224,11 @@ export class CronScheduler {
 
     this.catchUp();
 
-    this.options.store.onScheduleChange(() => this.arm());
+    this.options.store.onScheduleChange(() => {
+      // The step at work of a removed job is stopped, not left to finish what nobody wants any more.
+      for (const [id, controller] of this.inFlight) if (!this.options.store.get(id)) controller.abort();
+      this.arm();
+    });
     this.arm();
 
     log.info("scheduler started", { jobs: this.options.store.list().length, max_sleep_ms: this.options.maxSleepMs ?? MAX_SLEEP_MS });
@@ -500,7 +504,8 @@ export class CronScheduler {
 
     // A failed unattended run has to reach a person. The chat the job points at is the one place
     // the operator is already looking, and it is where the successful runs would have gone.
-    if (outcome.status !== "error") return;
+    // Nor one of a job removed meanwhile, which stopping its work may well have failed.
+    if (outcome.status !== "error" || !this.options.store.get(job.id)) return;
     // Inside the quiet hours the failure is kept with the rest and said first when they end: nothing can be done about
     // it at three in the morning. One whose chat is the problem goes to the alert channel as it always did.
     if (!outcome.unreachable && this.keeper?.keep(job, how.byHand, { runId, kind: "failed", text: outcome.result.slice(0, 1000) })) return;
@@ -685,6 +690,7 @@ export class CronScheduler {
       },
       progress: (outcomes) => this.options.store.progressRun(runId, outcomes),
       stopping: () => this.stopping || signal.aborted,
+      removed: () => this.options.store.get(job.id) === null,
       now: () => this.now,
     };
   }
