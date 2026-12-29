@@ -296,6 +296,20 @@ export function checkDatabaseFile(path: string): { ok: boolean; detail: string }
 }
 
 /**
+ * A database file written anew at `target`, which must not exist, from `source` opened **read-only** — for a restore,
+ * which leaves the snapshot the one file it was, and reads it from a folder or a mount that cannot be written.
+ */
+export function copyDatabaseFile(source: string, target: string): void {
+  const db = sqlite(source, { readonly: true });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000");
+    db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * `0600` on the database and its WAL sidecars.
  *
  * `-wal` and `-shm` are created by SQLite, not by us, so they inherit the umask independently —

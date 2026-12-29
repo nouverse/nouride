@@ -31,12 +31,12 @@
 
 import {
   checkDatabaseFile,
+  copyDatabaseFile,
   ensureDir,
   fileExistsSync,
   freeDiskBytes,
   join,
   listDir,
-  openDatabase,
   removePath,
   renamePath,
   restrictDatabaseFiles,
@@ -278,14 +278,16 @@ export type RestoreOutcome =
  * failed with `SQLiteError: disk I/O error` — a message that reads like corruption and is not.
  * Anything that only reads afterwards never noticed. See the note on `close` in `runtime/db.ts`.
  *
- * Three things in order, and the order is the whole design:
+ * Four things in order, and the order is the whole design:
  *
  * 1. **The snapshot is verified before anything is touched.** Restoring a broken file over a working
  *    one is a way to turn one problem into two.
- * 2. **The current database is moved aside, not deleted.** Named `.replaced-<stamp>`, so a restore
+ * 2. **The new database is made whole beside the live one, under a name of its own.** What can fail for real (a full
+ *    disk, a snapshot that cannot be copied) fails while the live file is still in place.
+ * 3. **The current database is moved aside, not deleted.** Named `.replaced-<stamp>`, so a restore
  *    from the wrong snapshot is itself undoable. The most likely mistake here is picking yesterday
  *    when you wanted this morning, and it is only recoverable if the wrong choice kept the evidence.
- * 3. **The sidecars are moved with it, not deleted.** Two failures in one step, and the first
+ * 4. **The sidecars are moved with it, not deleted.** Two failures in one step, and the first
  *    version of this had both. A `-wal` *left in place* belongs to the old database and SQLite
  *    replays it over the restored file, producing a mixture of two databases rather than either
  *    one. A `-wal` *deleted* takes everything committed since the last checkpoint with it — so the
@@ -306,11 +308,21 @@ export function restoreDatabase(input: {
     return { ok: false, error: `that snapshot does not check out, so nothing was changed: ${verdict.detail}` };
   }
 
+  // Copied by vacuuming, so it lands as a fresh single file with the sidecars it will create at first open.
+  const made = `${input.dbPath}.restoring`;
+  const moved: [string, string][] = [];
+  const move = (path: string, to: string): void => {
+    renamePath(path, to);
+    moved.push([path, to]);
+  };
   try {
+    removePath(made);
+    copyDatabaseFile(input.from, made);
+
     let replaced: string | null = null;
     if (fileExistsSync(input.dbPath)) {
       replaced = `${input.dbPath}.replaced-${stamp(now)}`;
-      renamePath(input.dbPath, replaced);
+      move(input.dbPath, replaced);
       /**
        * The sidecars follow it under the matching names, so what is set aside is a database and not
        * two thirds of one.
@@ -320,38 +332,21 @@ export function restoreDatabase(input: {
        * the *undo* worked, not the restore.
        */
       for (const suffix of ["-wal", "-shm"]) {
-        if (fileExistsSync(`${input.dbPath}${suffix}`)) {
-          renamePath(`${input.dbPath}${suffix}`, `${replaced}${suffix}`);
-        }
+        if (fileExistsSync(`${input.dbPath}${suffix}`)) move(`${input.dbPath}${suffix}`, `${replaced}${suffix}`);
       }
     }
     // Nothing may be left under the daemon's own name: a stray sidecar here belongs to the database
     // that just moved, and SQLite would replay it over the file about to be restored.
     for (const suffix of ["-wal", "-shm"]) removePath(`${input.dbPath}${suffix}`);
-
-    // Copied by opening the snapshot and vacuuming it into place, rather than a file copy: it lands
-    // as a fresh single file with the sidecars it will create at first open, and a half-written copy
-    // cannot be left under the daemon's own filename.
-    const source = openDatabase(input.from);
-    try {
-      source.backupTo(input.dbPath);
-    } finally {
-      source.close();
-      /**
-       * The snapshot is left as it was found: one file.
-       *
-       * `openDatabase` converts it to WAL mode to read it, which creates these two — and a snapshot
-       * that has grown sidecars is no longer the thing whose recovery is a `cp`. Cleaned up here
-       * rather than avoided, because the copy back genuinely needs a write-capable handle.
-       */
-      for (const suffix of ["-wal", "-shm"]) removePath(`${input.from}${suffix}`);
-    }
+    renamePath(made, input.dbPath);
 
     // An older life of the database: its next rows reuse numbers a follower of the stream holds past (`epoch.ts`).
     rotateDatabaseEpoch(input.dbPath);
     log.info("database restored", { from: input.from, replaced });
     return { ok: true, from: input.from, replaced };
   } catch (err) {
+    for (const [path, to] of moved.reverse()) renamePath(to, path);
+    removePath(made);
     return { ok: false, error: String(err instanceof Error ? err.message : err) };
   }
 }

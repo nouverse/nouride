@@ -18,7 +18,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import { backupDatabase, dbBackupDir, listBackups, restoreDatabase, verify } from "@/db/backup.ts";
 
@@ -222,6 +223,49 @@ describe("putting one back", () => {
     const outcome = restoreDatabase({ from: junk, dbPath });
     expect(outcome.ok).toBe(false);
     expect(countNotes(dbPath)).toBe(10);
+  });
+
+  test("a copy that stops half-way leaves the database where it was, and no half of one", () => {
+    seed(db, 6_000, 10);
+    const snapshot = backupDatabase({ db, dataDir: dir, keep: 7 }).path!;
+    seed(db, 10, 9_000);
+    db.close();
+    // In a process that may write no file over 64 KB, which is what the copy then meets on a full disk.
+    const script = join(dir, "restore.ts");
+    const source = join(import.meta.dir, "../../src/db/backup.ts");
+    writeFileSync(script, `import { restoreDatabase } from ${JSON.stringify(source)};\nconsole.log("outcome", restoreDatabase({ from: ${JSON.stringify(snapshot)}, dbPath: ${JSON.stringify(dbPath)} }).ok);\n`);
+    const ran = spawnSync("bash", ["-c", 'trap "" XFSZ; ulimit -f 64; exec "$0" "$1"', process.execPath, script], { encoding: "utf8" });
+
+    expect(ran.stdout).toContain("outcome false");
+    expect(countNotes(dbPath)).toBe(6_020);
+    expect(readdirSync(dir).filter((name) => /\.(restoring|replaced-)/.test(name))).toEqual([]);
+  }, 30_000);
+
+  test("a step that fails after the database was moved aside puts it back", () => {
+    const snapshot = backupDatabase({ db, dataDir: dir, keep: 7 }).path!;
+    seed(db, 10, 200);
+    db.close();
+    // A log left by a daemon that was killed, and nowhere for it to be moved to.
+    writeFileSync(`${dbPath}-wal`, "");
+    mkdirSync(`${dbPath}.replaced-2023-11-14-22-13-20-wal`);
+
+    expect(restoreDatabase({ from: snapshot, dbPath, now: () => 1_700_000_000_000 }).ok).toBe(false);
+    expect(countNotes(dbPath)).toBe(20);
+    expect(existsSync(`${dbPath}.restoring`)).toBe(false);
+  });
+
+  test("a snapshot in a folder that cannot be written is restored from", () => {
+    const snapshot = backupDatabase({ db, dataDir: dir, keep: 7 }).path!;
+    seed(db, 10, 200);
+    db.close();
+    chmodSync(snapshot, 0o400);
+    chmodSync(dbBackupDir(dir), 0o500);
+    try {
+      expect(restoreDatabase({ from: snapshot, dbPath })).toMatchObject({ ok: true });
+      expect(countNotes(dbPath)).toBe(10);
+    } finally {
+      chmodSync(dbBackupDir(dir), 0o700);
+    }
   });
 
   test("a snapshot that is not there is refused by name", () => {
