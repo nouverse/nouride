@@ -46,6 +46,9 @@ interface SendBody extends WrittenFrom {
 const NOT_THERE = { error: "no such conversation", plain: "That conversation is not there any more." } as const;
 const NO_ROOM = { error: "no such room", plain: "That room is not there any more." } as const;
 
+/** What a message into a room is answered where no agent of it is awake to take it. */
+const ALL_ASLEEP = "Every agent in this room is asleep or turned off. Wake one on the Agents page, or send /wake here.";
+
 /** The same for one of another conversation as for one that is gone: which of the two it is would say that it exists. */
 const NOT_SAID_HERE = { error: "no such message in this conversation", plain: "The message you are answering is not there any more. Take the reply off, then send." } as const;
 
@@ -267,13 +270,12 @@ function sendToRoom(
   const text = input.text?.trim() ?? "";
   if (!text && attachments.length === 0) return fail(400, "`text` or `attachments` is required");
 
+  // Asleep, an agent still answers `/start` and `/wake`: a room put to sleep with `/stop` is woken where it was.
   const live = input.room.members.filter((member) => {
     const agent = deps.registry.get(member.agentId);
-    return agent?.config.enabled && !deps.registry.isPaused(member.agentId);
+    return agent?.config.enabled && (!deps.registry.isPaused(member.agentId) || deps.pipeline.answersWhilePaused(text));
   });
-  if (live.length === 0) {
-    return fail(409, "no agent in this room can answer: every member is disabled or paused");
-  }
+  if (live.length === 0) return { status: 409, body: { error: "no agent in this room can answer: every member is disabled or paused", plain: ALL_ASLEEP } };
   const answers = input.replyTo === undefined ? undefined : answeredBy(deps, saidInRoom(deps, input.room, input.replyTo));
   if (answers === null) return { status: 404, body: NOT_SAID_HERE };
 

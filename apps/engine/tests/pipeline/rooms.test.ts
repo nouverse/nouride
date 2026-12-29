@@ -348,6 +348,7 @@ async function mountSend(input: {
       enabled: () => ["nouva", "nero", "nox"].map((id) => ({ config: { id, displayName: id } })),
       isPaused: (id: string) => paused.has(id),
     },
+    pipeline: { answersWhilePaused: () => false },
     audit: { record: () => undefined },
     ctx: { config: { daemon: { defaultAgent: "nouva" }, people: [] } },
   };
