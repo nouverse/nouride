@@ -379,7 +379,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // Asked and answered, when the turn has read outside content — the next command in it with the same handle is not.
       if (ctx.untrustedRead?.length) guard.clear(ctx, [...handles.named, ...fed.named]);
       // A credential file a commit or a push would carry refuses it (`git-guard.ts`), at every level.
-      const unpushable = await gitGuard(command.argv, cwd.path);
+      const unpushable = await gitGuard(command.argv, cwd.path, ctx);
       if (unpushable) return { content: `Refused: ${unpushable}.`, isError: true };
       // Masked of what its conversation holds, and of what any credential file it names holds: `cat .env` shows what
       // `read` shows, and `set -a; . ./.env` still works.

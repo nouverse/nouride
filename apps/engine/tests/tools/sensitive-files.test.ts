@@ -6,10 +6,10 @@
  */
 
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { runAgentCommandsThrough } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
@@ -225,6 +225,98 @@ describe("a commit or a push that would carry a credential file", () => {
     expect(await run(temp)).toContain("committed");
   });
 
+  test("a line is refused where git would really stage or commit one, whatever way it is told of it, and no other", async () => {
+    // The same repository each time: an untracked .env at its top and in a folder, a tracked one that changed, and an ignored one.
+    for (const [path, text] of Object.entries({ "app/conf/.env.production": "K=1", "app/src/a.ts": "a", "app/src/b.ts": "b", "creds.json": "{}", "docs/x.md": "x", "kept/.env": "K=1", "ignored/.env.local": "K=1", ".gitignore": "ignored/" })) {
+      mkdirSync(join(dir, path, ".."), { recursive: true });
+      writeFileSync(join(dir, path), `${text}\n`);
+    }
+    git("add", "-f", "kept/.env", ".gitignore");
+    git("commit", "-qm", "first");
+    writeFileSync(join(dir, "kept/.env"), "K=2\n");
+    const first = git("rev-parse", "HEAD").trim();
+    const wrong: string[] = [];
+    for (const line of [
+      ...["app", "app/", ".", "docs", "docs app/src", "-A app/src", "-A app", "-u docs", "-u", "-f ignored", "ignored", "-n .", "", "-- app", "$PWD/app", `${dir}/app`, "nowhere", "docs # not .env"].map((words) => `git add ${words}`),
+      ...["*.json", "app/*", "app/s*", "'app/conf/*'", "app/con?", "app/[c]onf", "{app,docs}", "app/src/{a,b}.ts", "{docs,app/{src,conf}}", ". ':!*.env*' ':!creds.json' ':!kept'"].map((words) => `git add ${words}`),
+      ...["git add conf", "git add src", "git add ..", "git add ../docs", "git add -A", "git add .", "git add :/docs"].map((command) => `cd app && ${command}`),
+      ...["git stage app", "git -C app add conf", "git -C app add src", "git --work-tree=. add app", "git add -A 2>/dev/null", "git add -A > /dev/null 2>&1 < /dev/null", "(cd app; ls); git add docs", "bash -c 'cd app && git add conf'"],
+      ...["git commit -qam x", "git commit -q kept -m x", "git commit -qm x -- kept", "git commit -q docs -m x", "git add docs && git commit -qm 'about kept/.env, and git add -A'"],
+    ]) {
+      const said = await gitGuard(["bash", "-lc", line], dir, ctx());
+      spawnSync("bash", ["-c", line], { cwd: dir });
+      const taken = git("diff", "--name-only", first, "--cached").split("\n").filter((path) => /env|creds/.test(path));
+      if ((said !== null) !== taken.length > 0) wrong.push(`${line}: ${said === null ? "goes" : "refused"}, and git took ${taken.join(" ") || "none"}`);
+      git("reset", "-q", first);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  test("one in a repository that the line itself makes is refused, in a folder of another repository too, and one it ignores is not", async () => {
+    // The first commit of a new project, on its way in one line: git could not be asked before there was a repository.
+    const fresh = join(dir, "fresh");
+    mkdirSync(join(fresh, "app"), { recursive: true });
+    writeFileSync(join(fresh, "app", ".env.local"), "SECRET_KEY=abc123def456ghi\n");
+    writeFileSync(join(dir, ".gitignore"), "fresh\n");
+    for (const line of ["cd fresh && git init -q && git add -A", "git init -q fresh && cd fresh && git add .", "git init -q -b main fresh && git -C fresh add app"]) {
+      expect({ line, out: await run(line) }).toEqual({ line, out: expect.stringContaining("`app/.env.local` holds credentials") });
+    }
+    expect(existsSync(join(fresh, ".git"))).toBe(false);
+    expect(await run("cd fresh && git init -q && echo '.env*' > .gitignore && git add -A && echo staged")).toContain("staged");
+    // Where none is around it either, and beside a repository of its own.
+    const alone = mkdtempSync(join(tmpdir(), "nouride-alone-"));
+    roots.push(alone);
+    writeFileSync(join(alone, ".env"), "SECRET_KEY=abc123def456ghi\n");
+    expect(await gitGuard(["bash", "-lc", "git init -q && git add -A"], alone, ctx())).toContain("`.env` holds credentials");
+    expect(await gitGuard(["bash", "-lc", "git init -q && git add README.md"], alone, ctx())).toBeNull();
+    expect(readdirSync(alone)).toEqual([".env"]);
+    expect(await gitGuard(["bash", "-lc", "git init -q; git add README.md"], dir, ctx())).toBeNull();
+  });
+
+  // Root reads whatever it likes, so there is nothing to see as root.
+  test.skipIf(process.getuid?.() === 0)("git is asked as the agent, with its own home: it reads no repository of another user's", async () => {
+    const own = mkdtempSync(join(tmpdir(), "nouride-own-"));
+    roots.push(own);
+    writeFileSync(join(own, ".gitconfig"), "[safe]\n\tdirectory = *\n");
+    chmodSync(join(dir, ".git"), 0);
+    // A stand-in for the helper: Nouva's own user opens what is Nouva's, and it is another user's repository to git.
+    const opens = (agent: string, cwd?: string) => ["/usr/bin/env", "-C", cwd ?? "/", "/bin/sh", "-c", agent === "nouva" ? 'chmod 700 "$0"; GIT_TEST_ASSUME_DIFFERENT_OWNER=1 "$@"; ended=$?; chmod 000 "$0"; exit $ended' : 'exec "$@"', join(dir, ".git")];
+    runAgentCommandsThrough({ prefix: opens, put: () => [], putUnder: () => [], getUnder: () => [] });
+    try {
+      const said = (whose: Partial<ToolContext>) => gitGuard(["bash", "-lc", "git add -A"], dir, { ...ctx(), ...whose });
+      expect(await said({ privateDir: own })).toContain("`.env` holds credentials");
+      expect(await gitGuard(["bash", "-lc", `cd ~/${relative(own, dir)} && git add -A`], own, { ...ctx(), privateDir: own })).toContain("`.env` holds credentials");
+      // Without that home git calls the repository another's, and to another agent it is closed.
+      expect(await said({ privateDir: dir })).toBeNull();
+      expect(await said({ privateDir: own, agentId: "nox" })).toBeNull();
+    } finally {
+      runAgentCommandsThrough(null);
+      chmodSync(join(dir, ".git"), 0o700);
+    }
+  });
+
+  test("a push is held for what it sends: the branch it names, all of them, or the one it is on", async () => {
+    const remote = mkdtempSync(join(tmpdir(), "nouride-remote-"));
+    roots.push(remote);
+    execFileSync("git", ["init", "-q", "--bare", remote]);
+    git("remote", "add", "origin", remote);
+    git("checkout", "-qb", "main");
+    git("add", "README.md");
+    git("commit", "-qm", "first");
+    git("push", "-q", "origin", "main");
+    git("checkout", "-qb", "with-one");
+    git("add", "-f", ".env");
+    git("commit", "-qm", "by a person");
+    git("checkout", "-q", "main");
+    const held = async (line: string) => (await gitGuard(["bash", "-lc", line], dir, ctx())) !== null;
+    const said = Object.fromEntries(await Promise.all(["", "origin main", "origin with-one", "-u origin +with-one:next", "--all", "origin --delete with-one", "origin :with-one", "origin new-one"].map(async (words) => [words, await held(`git push ${words}`)] as const)));
+    expect(said).toEqual({ "": false, "origin main": false, "origin with-one": true, "-u origin +with-one:next": true, "--all": true, "origin --delete with-one": false, "origin :with-one": false, "origin new-one": false });
+    git("checkout", "-q", "with-one");
+    // One that the line makes is made from where it is.
+    expect(await held("git checkout -b made && git push -u origin made")).toBe(true);
+    expect(await held("git push origin main")).toBe(false);
+  });
+
   test("`commit -a` that would take a tracked one, and a push of commits that hold one, are refused", async () => {
     // Committed by a person, outside the guard — then changed, and the agent asked to commit and push.
     git("add", "-f", ".env", "README.md");
@@ -244,40 +336,44 @@ describe("a line of many git commands", () => {
   const judged = async (line: string, fresh: readonly string[]) => {
     let asked = 0;
     const before = process.cpuUsage();
-    const said = await gitGuard(["bash", "-lc", line], "/srv/app", async (args) => {
+    const said = await gitGuard(["bash", "-lc", line], "/srv/app", ctx(), async (args) => {
       asked += 1;
-      return args[0] === "status" ? fresh.map((path) => `?? ${path}`).join("\0") : "";
+      const words = args.slice(args.indexOf("--") + 1).map((word) => word.replace(/\/+$/, ""));
+      return args[0] === "status" ? fresh.filter((path) => words.length === 0 || words.some((word) => word === "." || `${path}/`.startsWith(`${word}/`))).map((path) => `?? ${path}`).join("\0") : "";
     });
     const { user, system } = process.cpuUsage(before);
     return { said: said?.match(/`([^`]+)` holds credentials/)?.[1] ?? said, asked, work: (user + system) / 1_000 };
   };
-  const many = (one: (i: number) => string) => Array.from({ length: 5_000 }, (_, i) => one(i)).join("; ");
+  const many = (one: (i: number) => string, times = 5_000) => Array.from({ length: times }, (_, i) => one(i)).join("; ");
 
   test("asks git each thing once and is read in no time, however much is new", async () => {
     // Each call had git asked again and was held against every file: three seconds for the folders, a minute for what is ignored.
     const envs = Array.from({ length: 10_000 }, (_, i) => `made/${i}/.env`);
     const deep = Array.from({ length: 250 }, (_, i) => `${i}/${"a/".repeat(2_000)}.env`);
-    for (const [line, fresh] of [
-      [many(() => "git push"), envs],
-      [many(() => "cd a").repeat(3), envs],
-      [many((i) => `git add a${i}`), envs],
-      [many((i) => `echo b${i} >> .gitignore; git add a${i}`), envs],
-      ["echo a/b >> .gitignore; git add a", deep],
+    for (const [line, fresh, times] of [
+      [many(() => "git push"), envs, 1],
+      [many(() => "cd a").repeat(3), envs, 0],
+      [many((i) => `echo b${i} >> .gitignore; git add a`), envs, 1],
+      ["echo a/b >> .gitignore; git add a", deep, 1],
+      [many((i) => `git add a${i}`, 100), envs, 100],
     ] as const) {
       const { said, asked, work } = await judged(line, fresh);
-      expect({ line: line.slice(0, 40), said, asked: Math.min(asked, 2), slow: work > 2_000 }).toEqual({ line: line.slice(0, 40), said: null, asked: line.startsWith("cd") ? 0 : 1, slow: false });
+      expect({ line: line.slice(0, 40), said, asked, slow: work > 2_000 }).toEqual({ line: line.slice(0, 40), said: null, asked: times, slow: false });
     }
   });
 
-  test("finds the file a word covers among many, and no other", async () => {
-    const fresh = ["app/sub/.env.local", "app-old/.env", "notes.txt", "app.d/.env", "b/.env"];
-    const found = Object.fromEntries(await Promise.all(["app", "app/", "app/sub", "app-old", "b//", ".", "-A", "ap", "app/su", "notes.txt", "c"].map(async (word) => [word, (await judged(`git add ${word}`, fresh)).said])));
-    expect(found).toEqual({ app: "app/sub/.env.local", "app/": "app/sub/.env.local", "app/sub": "app/sub/.env.local", "app-old": "app-old/.env", "b//": "b/.env", ".": "app-old/.env", "-A": "app-old/.env", ap: null, "app/su": null, "notes.txt": null, c: null });
+  test("a line that asks it more different things than anybody writes is not run", async () => {
+    const { said, asked } = await judged(many((i) => `git add a${i}`), []);
+    expect([said, asked]).toEqual(["what its git commands would stage or send is looked at first, and this line has more than 100 different ones: split it", 101]);
+    // A shell makes many words of one with braces: asked about as whatever they may be.
+    expect((await judged(`git add ${"{a,b}".repeat(5_000)}`, [])).asked).toBe(1);
   });
 
   test("what the line has ignored before an add is left to it, by a name anywhere or a path as written", async () => {
     const said = async (line: string) => (await judged(line, ["app/sub/.env"])).said;
     for (const rule of [".env", "sub", "app/", "/app/sub", "app/sub/.env"]) expect({ rule, said: await said(`echo ${rule} >> .gitignore; git add app`) }).toEqual({ rule, said: null });
+    for (const rule of [".env*", ".e?v", "s*b"]) expect({ rule, said: await said(`echo '${rule}' >> .gitignore; git add app`) }).toEqual({ rule, said: null });
+    for (const rule of ["!.env*", "app/*", "*env.local"]) expect({ rule, said: await said(`echo '${rule}' >> .gitignore; git add app`) }).toEqual({ rule, said: "app/sub/.env" });
     for (const rule of ["app/su", "sub/.env", "env"]) expect({ rule, said: await said(`echo ${rule} >> .gitignore; git add app`) }).toEqual({ rule, said: "app/sub/.env" });
     expect(await said("git add app; echo app >> .gitignore; git add app; echo .env >> .gitignore")).toBe("app/sub/.env");
     expect(await said("echo app >> .gitignore; git add app; echo app >> .gitignore; git add app")).toBeNull();

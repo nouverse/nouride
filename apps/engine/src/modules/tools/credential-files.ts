@@ -192,8 +192,7 @@ export async function valuesForCommand(argv: readonly string[], cwd: string, ctx
 
 /** Each path a command may read a credential file at, by its words alone, and no more than one past `MOST_NAMED`. */
 export function* credentialFilesNamed(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "privateDir" | "ownCliTool">): Generator<string> {
-  // As the command sees it: an agent with a user of its own has its own folder.
-  const home = !ctx.ownCliTool && ctx.privateDir && agentCommandsHaveOwnUsers() ? ctx.privateDir : process.env.HOME;
+  const home = homeOf(ctx);
   // Relative to where it runs, and to wherever it `cd`s first: `cd app && cat .env` reads app's.
   const bases = [...new Set([cwd, ...workingDirs(argv, cwd, home)])];
   const named = new Set<string>();
@@ -209,6 +208,11 @@ export function* credentialFilesNamed(argv: readonly string[], cwd: string, ctx:
       if (named.size > MOST_NAMED) return;
     }
   }
+}
+
+/** The home folder a command of an agent's has: its own folder where it has a user of its own. */
+export function homeOf(ctx: Pick<ToolContext, "privateDir" | "ownCliTool">): string | undefined {
+  return !ctx.ownCliTool && ctx.privateDir && agentCommandsHaveOwnUsers() ? ctx.privateDir : process.env.HOME;
 }
 
 /** The folders that make one of a name that is none by itself: `config` is a credential file in `.kube` alone. */
@@ -265,9 +269,17 @@ export function foundInCredentials(file: string): boolean {
 
 const ENV_FILE_NAME = /(^|\/)(\.env(\.[^/]+)?|\.envrc)$/;
 
+/** A word with the home folder in its place, where it begins with it as a shell reads one: `~/x`, `$HOME/x`. And `$PWD/x` as `./x`. */
+export function withHome(word: string, home?: string): string {
+  if (!/^[~$]/.test(word)) return word;
+  const here = word.replace(/^\$(?:PWD|\{PWD\})(?=\/|$)/, ".");
+  return home ? here.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, () => home) : here;
+}
+
 /** A path as a shell would read it from `base`. */
 export function pathFrom(base: string, word: string, home?: string): string {
-  return word.startsWith("~/") && home ? join(home, word.slice(2)) : isAbsolute(word) ? word : join(base, word);
+  const said = withHome(word, home);
+  return isAbsolute(said) ? said : join(base, said);
 }
 
 /** Every directory a command moves into with `cd` or `pushd`, in order — what its later words are relative to. */
@@ -284,7 +296,8 @@ function workingDirs(argv: readonly string[], cwd: string, home?: string): strin
 
 /** The words of a command line that could be paths — inside a `-c` script too, split where a path cannot go on. */
 export function commandWords(argv: readonly string[]): string[] {
-  return [...new Set(argv.join(" ").split(/[\s"'`;&|<>(){}=,@]+/))].filter((word) => word && !word.startsWith("-"));
+  // Split at its brackets, `${HOME}/x` would be a path of its own, `/x`.
+  return [...new Set(argv.join(" ").replaceAll("${HOME}", "$HOME").replaceAll("${PWD}", "$PWD").split(/[\s"'`;&|<>(){}=,@]+/))].filter((word) => word && !word.startsWith("-"));
 }
 
 /**
