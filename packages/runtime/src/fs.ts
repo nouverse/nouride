@@ -371,7 +371,7 @@ export function statFile(path: string): FileStat | null {
 /** Whether this process may not look at a path: `statFile` says null of it as of one that is not there, and it may be there. */
 export function isClosed(path: string): boolean {
   try {
-    statSync(path);
+    statSync(path, { throwIfNoEntry: false });
     return false;
   } catch (err) {
     return ["EACCES", "EPERM"].includes(errnoOf(err) ?? "");

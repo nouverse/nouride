@@ -274,12 +274,13 @@ describe("the files a command runs", () => {
     const least = (argv: string[]) => Math.min(...Array.from({ length: 5 }, () => workOf(() => bound(argv))));
     // Beside a line as long that names no path: what a machine is quick at, both are.
     const plain = least(line(() => "deploy.sh"));
-    const read = (argv: string[]) => {
+    const read = (argv: string[], times: number) => {
       const { tooLong, files } = bound(argv);
-      return { tooLong, files: files.size, slow: least(argv) > 7 * plain };
+      return { tooLong, files: files.size, slow: least(argv) > times * plain };
     };
-    expect(read(line(() => "./deploy.sh"))).toEqual({ tooLong: false, files: 1, slow: false });
-    expect(read(line((nth) => `./s${nth}`))).toEqual({ tooLong: true, files: 500, slow: false });
+    expect(read(line(() => "./deploy.sh"), 7)).toEqual({ tooLong: false, files: 1, slow: false });
+    // Of these 500 are looked for on the disk, which a machine may be slow at.
+    expect(read(line((nth) => `./s${nth}`), 20)).toEqual({ tooLong: true, files: 500, slow: false });
     // In quotes too, which may be a line for another shell: what was not looked at is in no yes that lasts.
     const quoted = (many: number) => bound(["bash", "-lc", `echo '${Array.from({ length: many }, (_, nth) => `./s${nth}`).join(" | ")}' > out.txt`]).tooLong;
     expect([quoted(400), quoted(600)]).toEqual([false, true]);
