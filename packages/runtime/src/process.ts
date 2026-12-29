@@ -222,7 +222,7 @@ export function spawnLongLived(
 ): LongLivedProcess {
   if (cmd.length === 0) throw new Error("spawnLongLived: empty command");
 
-  const own = asItsAgent(cmd, opts.agent, opts.cwd);
+  const own = asItsAgent(withOomPreference(cmd), opts.agent, opts.cwd);
   const proc = Bun.spawn({
     // An MCP server is a program somebody else wrote, run for an agent: it goes where an agent's commands go. And it
     // leads a group of its own, so stopping it stops what it started — `uvx` runs the server as a child of `uv`, and a
@@ -345,7 +345,7 @@ export function spawnInteractive(
   const terminal = opts.tty === false ? null : terminalCommand(argv);
 
   // The terminal's `script` runs as the agent too: a pty the session's own user holds.
-  const own = asItsAgent(terminal ?? argv, opts.agent, opts.cwd);
+  const own = asItsAgent(withOomPreference(terminal ?? argv), opts.agent, opts.cwd);
   const proc = Bun.spawn({
     cmd: inCommandsCgroup(own.cmd),
     ...(own.cwd ? { cwd: own.cwd } : {}),
@@ -515,6 +515,9 @@ const BACKGROUND_OOM_SCORE_ADJ = 500;
  * gone for the build that caused it. With the unit's `OOMPolicy=continue` the command is
  * killed alone, and the agent reads an exit it can report. Raising one's own score needs no privilege. Absent `choom`,
  * the command runs as before.
+ *
+ * So is what is started to stay: a coding CLI, an MCP server, a program held in a terminal. Each runs commands of its own,
+ * which have the score it has: a build that a coding CLI ran stood level with the daemon.
  */
 function withOomPreference(cmd: string[]): string[] {
   const choom = findChoom();

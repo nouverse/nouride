@@ -13,6 +13,7 @@ import { existsSync } from "node:fs";
 import {
   shellQuote,
   spawnInteractive,
+  spawnLongLived,
   withBackgroundPriority,
   withLimits,
 } from "../src/process.ts";
@@ -297,6 +298,18 @@ describe("background priority", () => {
     const [program, ...args] = scored;
     const out = spawnSync(program!, args, { encoding: "utf8" });
     expect(out.stdout.trim()).toBe("500");
+  });
+
+  // A coding CLI is an agent's whole shell, and what it starts has the score it has.
+  test.skipIf(!hasChoom)("so is what stays: a coding CLI, an MCP server, a program held in a terminal, and all each starts", async () => {
+    const env = { PATH: process.env.PATH ?? "/usr/bin:/bin" };
+    const score = ["sh", "-c", "sh -c 'cat /proc/self/oom_score_adj'"];
+    const server = spawnLongLived(score, { env });
+    const said: string[] = [];
+    for await (const line of server.lines()) said.push(line);
+    expect(said).toEqual(["500"]);
+    const held = spawnInteractive(score, { env, tty: false });
+    expect((await drainUntil(held, "\n")).trim()).toBe("500");
   });
 
   test("and the wrapped command actually runs", async () => {
