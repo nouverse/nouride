@@ -79,6 +79,7 @@ export function registerSecretImportRoutes(control: ControlApp, deps: ControlDep
     }
     const entries: { name: string; value: string }[] = [];
     const skipped: string[] = [];
+    const names = new Set<string>();
     for (const one of keep) {
       const item = read.items.find((candidate) => candidate.key === one.key);
       if (!item || typeof one.name !== "string") return c.json({ error: "every kept key is one the file holds, with a name", plain: "Something kept is not in the file. Pick it again." }, 400);
@@ -89,6 +90,8 @@ export function registerSecretImportRoutes(control: ControlApp, deps: ControlDep
         if (err instanceof SecretError) return c.json({ error: err.message, plain: `${name} cannot be a secret's name. Change it, and import again.` }, 400);
         throw err;
       }
+      if (names.has(name)) return c.json({ error: `two keys are kept as "${name}"`, plain: `Two of them are named ${name}, and a name holds one value. Give one another name, and import again.` }, 400);
+      names.add(name);
       // A name the store has is replaced only where the person said so: Skip and no answer alike keep it.
       if (deps.secrets.has(name) && one.replace !== true) {
         skipped.push(name);
@@ -101,7 +104,7 @@ export function registerSecretImportRoutes(control: ControlApp, deps: ControlDep
     const actor = principal.kind === "token" ? "the operator" : principal.user?.displayName?.trim() || principal.user?.username || principal.actor;
     const done = await settings.importSecrets({ entries, source: String(body.fileName).split(/[\\/]/).pop() ?? "", actor, day: localTime(Date.now(), deps.ctx.config.daemon.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone).day });
     if (!done.ok) return c.json({ error: done.error, plain: "Nothing was imported: the store refused one of them. Check the names, and try again." }, 400);
-    const names = entries.map((entry) => entry.name);
-    return c.json({ ok: true, imported: names, replaced: done.replaced, skipped, fieldsLeft: done.fieldsLeft, note: `${names.length} stored`, plain: `Imported ${names.length}. None is handed to a command until a pack or a grant names it.` } satisfies SecretImportDone);
+    const imported = entries.map((entry) => entry.name);
+    return c.json({ ok: true, imported, replaced: done.replaced, skipped, fieldsLeft: done.fieldsLeft, note: `${imported.length} stored`, plain: `Imported ${imported.length}. None is handed to a command until a pack or a grant names it.` } satisfies SecretImportDone);
   });
 }
