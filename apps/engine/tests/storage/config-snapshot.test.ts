@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { backupAgents, listSkills, updateExistingSkill } from "@nouride/persona";
@@ -117,20 +117,19 @@ describe("what a snapshot cannot or need not copy", () => {
 });
 
 describe("a snapshot whose process is killed half-way", () => {
-  // Linux's copy of a pipe waits for a writer, a copy that never ends; macOS refuses it at once, and nothing is killed.
-  test.skipIf(process.platform !== "linux")("is not taken for one, and the next snapshot sweeps what it left", async () => {
+  test("is not taken for one, and the next snapshot sweeps what it left", async () => {
     const at = install();
     const root = join(at.dataDir, "backups", "config");
-    // A copy that never ends: a pipe nobody writes to, handed in as a file, then the process killed.
-    const pipe = join(at.home, "pipe");
-    spawnSync("mkfifo", [pipe]);
     // An hour old, so a copy of it is believed the same by its size and time: what a next snapshot would link to.
     const hourAgo = new Date(Date.now() - 3_600_000);
     for (const file of [at.configPath, join(at.home, "people", "ani.toml"), join(at.home, "people", "budi.toml"), join(at.agentsDir, "mcp.toml")]) utimesSync(file, hourAgo, hourAgo);
+    // The first file is copied, and the process stands still as the second one is asked for, until it is killed.
     const script = `import { snapshotFiles } from "@/commons/snapshot-files.ts";
-      snapshotFiles({ root: ${JSON.stringify(root)}, files: [{ rel: "config.toml", abs: ${JSON.stringify(at.configPath)} }, { rel: "pipe", abs: ${JSON.stringify(pipe)} }], keep: 4, now: Date.UTC(2026, 10, 5) });`;
+      const never = { rel: "mcp.toml", get abs() { return Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); } };
+      snapshotFiles({ root: ${JSON.stringify(root)}, files: [{ rel: "config.toml", abs: ${JSON.stringify(at.configPath)} }, never], keep: 4, now: Date.UTC(2026, 10, 5) });`;
     const child = spawn(process.execPath, ["-e", script], { cwd: join(import.meta.dir, "..", "..") });
-    await eventually(() => existsSync(root) && readdirSync(root).length > 0, 8_000, "the snapshot begun");
+    await eventually(() => existsSync(root) && files(root).some((name) => name.endsWith("/config.toml")), 8_000, "the first file copied");
+    expect([child.exitCode, child.signalCode]).toEqual([null, null]);
     child.kill("SIGKILL");
     await new Promise((resolve) => child.once("exit", resolve));
     expect(newestSnapshotAt([root])).toBeNull();
