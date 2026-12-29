@@ -20,7 +20,7 @@ export function cleanName(name: string): string | null {
 }
 
 /** The `Name:` line, with what stands in front of the name kept as it was written. */
-const NAME_LINE = /^(\s*[-*+]?\s*(?:\*\*|__)?name(?:\*\*|__)?\s*:(?:\*\*|__)?)[^\S\n]*.*$/im;
+const NAME_LINE = /^([ \t]*(?:[-*+][ \t]*)?(?:\*\*|__)?name(?:\*\*|__)?[ \t]*:(?:\*\*|__)?).*$/im;
 
 /**
  * IDENTITY.md with its name set: the `Name:` line's words replaced, where there is one. A file with no such line is its
