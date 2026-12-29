@@ -7,7 +7,7 @@
 
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { runAgentCommandsThrough } from "@nouride/runtime";
@@ -258,14 +258,48 @@ describe("a commit or a push that would carry a credential file", () => {
       ...["git add conf", "git add src", "git add ..", "git add ../docs", "git add -A", "git add .", "git add :/docs"].map((command) => `cd app && ${command}`),
       ...["git stage app", "git -C app add conf", "git -C app add src", "git --work-tree=. add app", "git add -A 2>/dev/null", "git add -A > /dev/null 2>&1 < /dev/null", "(cd app; ls); git add docs", "bash -c 'cd app && git add conf'"],
       ...["git commit -qam x", "git commit -q kept -m x", "git commit -qm x -- kept", "git commit -q docs -m x", "git add docs && git commit -qm 'about kept/.env, and git add -A'"],
+      // Where a line is by then: over with a bracket, a pipe or a line in the line, back again, or never gone.
+      ...["(cd docs && ls); git add .", "cd docs; ls; cd -; git add .", "pushd docs; popd; git add .", "x=$(cd docs && pwd); git add .", "cd docs & git add .", "bash -c 'cd docs'; git add .", "if false; then cd docs; fi; git add .", "cd nowhere; git add .", "cd docs || true; git add ."],
+      ...["cd docs && git add .", "(cd docs && git add .)", "cd docs && git add . && git commit -qm x 2>&1 | tail -1", "cd -- app && git add conf", "cd -P app && git add src"],
+      // What reads the list of what is ignored adds nothing to it, and a rule is for what is below its file, or for the one path.
+      ...["ls -a .env .gitignore; git add -A", "cat .gitignore .env creds.json; git add -A", "grep -n conf .gitignore; git add app", "echo '/.env.production' >> .gitignore; git add app", "echo '.env.production' >> docs/.gitignore; git add app", "echo '.env*' >> .gitignore; echo '!.env.production' >> .gitignore; git add app"],
+      ...["echo '.env.production' >> app/.gitignore; git add app", "echo '/conf' >> app/.gitignore; git add app", "cd app && echo conf >> .gitignore && git add .", "echo conf | tee -a .gitignore; git add app", "printf '.env*\\n!.env.example\\n' >> .gitignore; git add app"],
+      // A flag cut short or taken back, a list, and what takes a file another way or is told to by another program.
+      ...["git add --al", "git add --forc ignored", "git add -n --no-dry-run app", "git add --no-ignore-removal", "git add app/conf/.{e..e}nv.production", "git add ~+/app", "git --icase-pathspecs add APP/CONF", "git update-index --add creds.json"],
+      ...["env -S 'git add app'", "find . -name creds.json -exec git add {} +", "find docs -maxdepth 0 -exec git add app \\;", `cd .. && GIT_DIR=${dir}/.git GIT_WORK_TREE=${dir} git add app/conf`],
     ]) {
       const said = await gitGuard(["bash", "-lc", line], dir, ctx());
       spawnSync("bash", ["-c", line], { cwd: dir });
       const taken = git("diff", "--name-only", first, "--cached").split("\n").filter((path) => /env|creds/.test(path));
       if ((said !== null) !== taken.length > 0) wrong.push(`${line}: ${said === null ? "goes" : "refused"}, and git took ${taken.join(" ") || "none"}`);
       git("reset", "-q", first);
+      git("checkout", "-q", "--", ".gitignore");
+      for (const added of ["app/.gitignore", "docs/.gitignore"]) rmSync(join(dir, added), { force: true });
     }
     expect(wrong).toEqual([]);
+    // Renamed to one, and one that only a list elsewhere ignores.
+    expect(await gitGuard(["bash", "-lc", "git mv .gitignore .env.local"], dir, ctx())).toContain("`.env.local` holds credentials");
+    expect(await gitGuard(["bash", "-lc", "git mv .gitignore ignored.txt"], dir, ctx())).toBeNull();
+    writeFileSync(join(dir, "list"), "conf\n");
+    git("config", "core.excludesFile", join(dir, "list"));
+    expect([await gitGuard(["bash", "-lc", "git add app"], dir, ctx()), await gitGuard(["bash", "-lc", "git -c core.excludesFile=/dev/null add app"], dir, ctx())]).toEqual([null, expect.stringContaining("holds credentials")]);
+  });
+
+  test("git is asked within the limits of the command, starts nothing the repository names, and one that does not answer is no yes", async () => {
+    const seen = join(dir, "seen");
+    for (const [name, text] of [["watch.sh", `echo watched >> ${seen}`], ["clean.sh", `ulimit -t >> ${seen}; cat`]] as const) writeFileSync(join(dir, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+    writeFileSync(join(dir, ".gitattributes"), "README.md filter=own\n");
+    git("add", "README.md");
+    git("config", "core.fsmonitor", join(dir, "watch.sh"));
+    git("config", "filter.own.clean", join(dir, "clean.sh"));
+    // Of the same length as before: only then does git read it to see whether it changed.
+    writeFileSync(join(dir, "README.md"), "# DEMO\n");
+    rmSync(seen, { force: true });
+    expect(await gitGuard(["bash", "-lc", "git add README.md"], dir, { ...ctx(), limits: { memoryMb: 0, cpuSeconds: 97 } })).toBeNull();
+    expect([...new Set(readFileSync(seen, "utf8").trim().split("\n"))]).toEqual(["97"]);
+    writeFileSync(join(dir, "clean.sh"), "#!/bin/sh\nexec sleep 20\n");
+    writeFileSync(join(dir, "README.md"), "# Demo\n");
+    expect(await gitGuard(["bash", "-lc", "git add README.md"], dir, { ...ctx(), answersInMs: 300 })).toContain("git takes too long to say what this would stage or send");
   });
 
   test("one in a repository that the line itself makes is refused, in a folder of another repository too, and one it ignores is not", async () => {
@@ -295,8 +329,8 @@ describe("a commit or a push that would carry a credential file", () => {
     roots.push(own);
     writeFileSync(join(own, ".gitconfig"), "[safe]\n\tdirectory = *\n");
     chmodSync(join(dir, ".git"), 0);
-    // A stand-in for the helper: Nouva's own user opens what is Nouva's, and it is another user's repository to git.
-    const opens = (agent: string, cwd?: string) => ["/usr/bin/env", "-C", cwd ?? "/", "/bin/sh", "-c", agent === "nouva" ? 'chmod 700 "$0"; GIT_TEST_ASSUME_DIFFERENT_OWNER=1 "$@"; ended=$?; chmod 000 "$0"; exit $ended' : 'exec "$@"', join(dir, ".git")];
+    // A stand-in for the helper: Nouva's own user opens what is Nouva's, and it is another user's repository to git, whatever this machine's own git settings say.
+    const opens = (agent: string, cwd?: string) => ["/usr/bin/env", "-C", cwd ?? "/", "/bin/sh", "-c", agent === "nouva" ? 'chmod 700 "$0"; GIT_CONFIG_NOSYSTEM=1 GIT_TEST_ASSUME_DIFFERENT_OWNER=1 "$@"; ended=$?; chmod 000 "$0"; exit $ended' : 'exec "$@"', join(dir, ".git")];
     runAgentCommandsThrough({ prefix: opens, put: () => [], putUnder: () => [], getUnder: () => [] });
     try {
       const said = (whose: Partial<ToolContext>) => gitGuard(["bash", "-lc", "git add -A"], dir, { ...ctx(), ...whose });
@@ -331,6 +365,22 @@ describe("a commit or a push that would carry a credential file", () => {
     // One that the line makes is made from where it is.
     expect(await held("git checkout -b made && git push -u origin made")).toBe(true);
     expect(await held("git push origin main")).toBe(false);
+
+    // By a tag, a pattern, or a flag that says where to, and from a branch the line goes to first.
+    git("tag", "v1");
+    git("checkout", "-q", "main");
+    for (const line of ["git push --tags", "git push origin tag v1", "git push origin 'refs/heads/*'", "git push origin :", "git push --mirr", "git push --repo=origin with-one", "git checkout with-one && git push", "git merge with-one; git push", "git switch with-one; git switch main; git switch - && git push", "git reset --hard with-one && git push origin main"]) expect({ line, held: await held(line) }).toEqual({ line, held: true });
+    // And not for a branch beside it that the line has nothing to do with, or a file taken from one.
+    for (const line of ["git push", "git push --repo=origin main", "git push origin main && git checkout with-one", "git checkout main && git push", "git checkout -qb other && git commit -q --allow-empty -m x && git push -u origin other", "git checkout with-one -- README.md && git push"]) expect({ line, held: await held(line) }).toEqual({ line, held: false });
+    // One that a merge itself brings stands in neither of the two it merges.
+    git("checkout", "-qb", "beside");
+    git("commit", "-q", "--allow-empty", "-m", "beside");
+    git("checkout", "-qb", "merged", "main");
+    git("merge", "-q", "--no-ff", "--no-commit", "beside");
+    writeFileSync(join(dir, ".env"), "K=1\n");
+    git("add", "-f", ".env");
+    git("commit", "-qm", "merge");
+    expect(await held("git push origin merged")).toBe(true);
   });
 
   test("`commit -a` that would take a tracked one, and a push of commits that hold one, are refused", async () => {
@@ -380,7 +430,7 @@ describe("a line of many git commands", () => {
 
   test("a line that asks it more different things than anybody writes is not run", async () => {
     const { said, asked } = await judged(many((i) => `git add a${i}`), []);
-    expect([said, asked]).toEqual(["what its git commands would stage or send is looked at first, and this line has more than 100 different ones: split it", 101]);
+    expect([said, asked]).toEqual(["what its git commands would stage or send is looked at first, and this line has more than 100 different ones, or may run one in more than 16 folders: split it", 101]);
     // A shell makes many words of one with braces: asked about as whatever they may be.
     expect((await judged(`git add ${"{a,b}".repeat(5_000)}`, [])).asked).toBe(1);
   });

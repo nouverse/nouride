@@ -22,6 +22,28 @@ const READS_A_SCRIPT = new Set([...SHELLS, "ssh"]);
 /** How deep a line may hold another line: `eval`, and a text handed in. */
 const MAX_DEPTH = 4;
 
+const mark = (sign: string): string[] => Object.freeze([sign]) as string[];
+/** What stands between the commands of a line, among them where a reader asks for it (`marked`), and told from a command by being this very list. */
+export const MARKS = {
+  open: mark("("),
+  close: mark(")"),
+  pipe: mark("|"),
+  and: mark("&&"),
+  or: mark("||"),
+  aside: mark("&"),
+  end: mark(";"),
+  begins: mark("if"),
+  otherwise: mark("else"),
+  ends: mark("fi"),
+} as const;
+const ALL_MARKS = new Set<string[]>(Object.values(MARKS));
+/** The words that begin, divide and end what may be run, or run more than once. */
+const PARTS_OF_ONE = new Map([
+  ...["if", "for", "while", "until", "case", "select"].map((word) => [word, MARKS.begins] as const),
+  ...["else", "elif"].map((word) => [word, MARKS.otherwise] as const),
+  ...["fi", "done", "esac"].map((word) => [word, MARKS.ends] as const),
+]);
+
 /**
  * What a shell is started with, past what its options take (in `bash -euo pipefail -c "…"` the first word that is no
  * option is `pipefail`), and whether that is a line (`-c`), a file, or words for what it reads from its input (`-s`).
@@ -71,10 +93,11 @@ interface Interrupted {
   toAShell: boolean;
 }
 
-/** `text`: the line is a text handed in, of which only a substitution is run. */
-export function shellCommands(script: string, depth = 0, text = false): string[][] {
+/** `text`: the line is a text handed in, of which only a substitution is run. `marked`: with what stands between them (`MARKS`). */
+export function shellCommands(script: string, depth = 0, text = false, marked = false): string[][] {
   if (depth > MAX_DEPTH) return [];
   const found: string[][] = [];
+  const between = (sign: string[]) => void (marked && found.push(sign));
   const around: Interrupted[] = [];
   /** The texts `<<` announced on this line: each starts on the next one. */
   let handedIn: { end: string; asIs: boolean; toAShell: boolean }[] = [];
@@ -98,16 +121,20 @@ export function shellCommands(script: string, depth = 0, text = false): string[]
   const endCommand = () => {
     endWord();
     if (words[0] === "esac") inPattern = false;
+    const part = PARTS_OF_ONE.get(words[0] ?? "");
+    if (part) between(part);
     if (words.length > 0) found.push(words);
     [words, toDrop, toAShell] = [[], false, false];
   };
   const open = (by: Interrupted["by"]) => {
     if (by === "(") endCommand();
+    between(MARKS.open);
     around.push({ by, quoted, words, word, toDrop, inPattern, toAShell });
     [quoted, words, word, toDrop, inPattern, toAShell] = [false, [], null, false, false, false];
   };
   const close = () => {
     endCommand();
+    between(MARKS.close);
     const { by, ...outer } = around.pop()!;
     ({ quoted, words, word, toDrop, inPattern, toAShell } = outer);
     // What a substitution printed is not known here; that there was one is.
@@ -160,14 +187,22 @@ export function shellCommands(script: string, depth = 0, text = false): string[]
       for (const { end, asIs, toAShell: isScript } of handedIn) {
         const body = textUntil(script, i + 1, end, around.length > 0);
         // Given to a shell it is a script. And whatever it is given to, this shell runs its substitutions first.
-        if (isScript) found.push(...shellCommands(body.text, depth + 1));
-        if (!asIs) found.push(...shellCommands(body.text, depth + 1, true));
+        if (isScript) {
+          between(MARKS.open);
+          found.push(...shellCommands(body.text, depth + 1, false, marked));
+          between(MARKS.close);
+        }
+        if (!asIs) found.push(...shellCommands(body.text, depth + 1, true, marked));
         i = body.end;
       }
       handedIn = [];
+      between(MARKS.end);
     } else if (ch === ";" || ch === "|" || ch === "&") {
       endCommand();
       if (ch === ";" && next === ";") inPattern = true;
+      const twice = next === ch;
+      between(ch === ";" ? (twice ? MARKS.otherwise : MARKS.end) : ch === "|" ? (twice ? MARKS.or : MARKS.pipe) : twice ? MARKS.and : MARKS.aside);
+      if (twice || (ch === "|" && next === "&")) i += 1;
     } else if (ch === " " || ch === "\t" || ch === "\r") {
       endWord();
     } else if (ch === "#" && word === null) {
@@ -179,14 +214,15 @@ export function shellCommands(script: string, depth = 0, text = false): string[]
   }
   endCommand();
   while (around.length > 0) {
+    between(MARKS.close);
     ({ words, word, toDrop } = around.pop()!);
     endCommand();
   }
-  return found.flatMap((one) => fromItsProgram(one, depth));
+  return found.flatMap((one) => (ALL_MARKS.has(one) ? [one] : fromItsProgram(one, depth, marked)));
 }
 
 /** A command from its program on: what stands before it left out, and what `eval` is given read as a line of its own. */
-function fromItsProgram(words: readonly string[], depth: number): string[][] {
+function fromItsProgram(words: readonly string[], depth: number, marked: boolean): string[][] {
   let at = 0;
   while (at < words.length) {
     const word = words[at]!;
@@ -202,7 +238,7 @@ function fromItsProgram(words: readonly string[], depth: number): string[][] {
     }
   }
   const command = words.slice(at);
-  if (command[0] === "eval") return shellCommands(command.slice(1).join(" "), depth + 1);
+  if (command[0] === "eval") return shellCommands(command.slice(1).join(" "), depth + 1, false, marked);
   return command.length > 0 ? [command] : [];
 }
 

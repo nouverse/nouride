@@ -438,7 +438,9 @@ run with no conversation to hold them in (a job with no chat) masks them as `[RE
 `set -a; . ./.env; set +a` still works. A
 `git add`, `git commit` or `git push` that would carry one is refused, at every level, naming the file:
 add it to `.gitignore`, or stage the files you mean by name; a person can still commit it themselves.
-It looks at the git commands of the line itself, not at those in a script the line starts.
+It looks at the git commands of the line itself, not at those in a script the line starts. From 0.8.74 it
+follows the line from folder to folder, and refuses one where git takes over 30 seconds to say what it would
+take: name fewer files then.
 And a command that sends one off this machine (`scp`, an upload with `curl`, a gist) asks first,
 under the [secret guard](#the-secret-guard).
 

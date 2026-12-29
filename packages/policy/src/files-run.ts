@@ -149,7 +149,7 @@ const valuesOf = (run: readonly string[], flag: RegExp): string[] =>
  * What a program that runs another may be told to run: each word that may be the other's name, with what follows it, and
  * each line it is given in one word (`flock x -c 'bash x.sh'`). Up to the first that stands behind no flag: that is it.
  */
-function behind(run: readonly string[]): { commands: readonly string[][]; lines: readonly string[] } {
+export function behind(run: readonly string[]): { commands: readonly string[][]; lines: readonly string[] } {
   const first = run[0] ?? "";
   const says = RUNNERS.get(programName(first));
   const found: { commands: string[][]; lines: string[] } = { commands: [], lines: /\s/.test(first) ? [first] : [] };

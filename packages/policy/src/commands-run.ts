@@ -36,7 +36,7 @@ export function* linesIn(text: string, deep = 0): Generator<{ text: string; comm
 }
 
 /** Each command an argv runs, as a shell reads it. */
-export function commandsRun(argv: readonly string[]): readonly (readonly string[])[] {
+function commandsRun(argv: readonly string[]): readonly (readonly string[])[] {
   const { run } = innermost(argv);
   const line = shellScript(run);
   return line === null ? [run] : [...linesIn(line)].flatMap(({ commands }) => commands);

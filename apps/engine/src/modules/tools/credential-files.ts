@@ -276,10 +276,10 @@ export function foundInCredentials(file: string): boolean {
 
 const ENV_FILE_NAME = /(^|\/)(\.env(\.[^/]+)?|\.envrc)$/;
 
-/** A word with the home folder in its place, where it begins with it as a shell reads one: `~/x`, `$HOME/x`. And `$PWD/x` as `./x`. */
+/** A word with the home folder in its place, where it begins with it as a shell reads one: `~/x`, `$HOME/x`. And `$PWD/x` and `~+/x` as `./x`. */
 export function withHome(word: string, home?: string): string {
   if (!/^[~$]/.test(word)) return word;
-  const here = word.replace(/^\$(?:PWD|\{PWD\})(?=\/|$)/, ".");
+  const here = word.replace(/^(?:\$PWD|\$\{PWD\}|~\+)(?=\/|$)/, ".");
   return home ? here.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, () => home) : here;
 }
 

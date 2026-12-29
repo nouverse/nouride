@@ -463,7 +463,8 @@ percakapan untuk memegangnya (job tanpa chat), nilainya disamarkan jadi `[REDACT
 `git add`, `git commit` atau `git push` yang akan membawa file kredensial ditolak, di semua tingkat,
 dengan menyebut file-nya: tambahkan ke `.gitignore`, atau stage file yang dimaksud satu per satu; orang
 tetap bisa meng-commit-nya sendiri. Yang dilihat perintah git di barisnya sendiri, bukan yang ada di dalam
-script yang dijalankan baris itu. Dan perintah yang mengirim file kredensial keluar mesin ini (`scp`,
+script yang dijalankan baris itu. Sejak 0.8.74 baris itu diikuti dari folder ke folder, dan ditolak kalau git
+butuh lebih dari 30 detik untuk bilang apa yang akan dibawanya: sebutkan file yang lebih sedikit. Dan perintah yang mengirim file kredensial keluar mesin ini (`scp`,
 upload dengan `curl`, gist) bertanya dulu, di bawah [secret guard](#secret-guard).
 
 Secret milik Nouride sendiri dijaga lebih ketat. Perintah (atau baris yang diketik ke sebuah session)
