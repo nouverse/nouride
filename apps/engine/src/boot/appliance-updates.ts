@@ -25,7 +25,7 @@ import type { DaemonContext } from "@/commons/context.ts";
 import { rolledBackFrom } from "@/modules/update/confirm.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { failureOutcome } from "@/modules/update/failure.ts";
-import { applyUpdate, checkForUpdate, type UpdateCheck } from "@/modules/update/index.ts";
+import { applyUpdate, checkForUpdate, RestartPending, type UpdateCheck } from "@/modules/update/index.ts";
 
 const log = createLogger("appliance.updates");
 
@@ -210,8 +210,9 @@ export function updateTick(deps: UpdateTickDeps): () => Promise<void> {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       log.warn("automatic update failed: staying on this version", { error: message });
-      // Only a release it actually tried: a check that could not reach the service is not an update failure.
-      if (attempting) {
+      // Only a release it actually tried: a check that could not reach the service is not an update failure, and
+      // neither is one refused because an update already waits for its restart.
+      if (attempting && !(err instanceof RestartPending)) {
         const outcome = failureOutcome(message);
         if (outcome === "failed_verify") refused.add(attempting);
         void deps.report({ tag: attempting, outcome, reason: message }).catch(() => undefined);

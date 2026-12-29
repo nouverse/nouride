@@ -27,6 +27,7 @@ import {
   downloadState,
   EditionChanging,
   pauseDownload,
+  RestartPending,
   startDownload,
   updateSupported,
 } from "@/modules/update/index.ts";
@@ -76,6 +77,15 @@ function rootSetNow(): Pick<UpdateStatus, "root"> {
 
 /** An update asked for while this Nouride changes to another edition. */
 const WAITS = "Nouride is changing to Pro just now, and that brings the newest version with it. There is nothing to update until it is done.";
+
+/** A refusal in the page's words: the two that have their own, else `otherwise`. */
+function refusalWords(err: unknown, otherwise: string): string {
+  if (err instanceof EditionChanging) return WAITS;
+  if (!(err instanceof RestartPending)) return otherwise;
+  return err.installed
+    ? "An update is installed already and takes over when Nouride restarts. To not wait, press Restart, then Restart now."
+    : "An update is being installed just now. Wait for it to finish.";
+}
 
 /** The default turn an update comes back to, when the caller aimed one and said nothing about it. */
 const DEFAULT_FOLLOW_UP = "Confirm the daemon came back on the new version and every gateway reconnected.";
@@ -189,7 +199,7 @@ export function registerUpdateRoutes(control: ControlApp, deps: ControlDeps): vo
       });
       return c.json({ ok: true, ...started } satisfies { ok: true; check: UpdateCheck; download: UpdateDownload });
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err), plain: err instanceof EditionChanging ? WAITS : "The update did not download. Try again in a moment." }, 409);
+      return c.json({ error: err instanceof Error ? err.message : String(err), plain: refusalWords(err, "The update did not download. Try again in a moment.") }, 409);
     }
   });
 
@@ -267,7 +277,7 @@ export function registerUpdateRoutes(control: ControlApp, deps: ControlDeps): vo
       const installed = { ok: true as const, ...result, ...(rootNote ? { note: `${result.note} ${rootNote}` } : {}), plain, wake_in_seconds: followUp.delaySeconds };
       return c.json(installed satisfies { ok: true; to: string; note: string; plain?: string });
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err), plain: err instanceof EditionChanging ? WAITS : "The update did not install. Try again in a moment." }, 409);
+      return c.json({ error: err instanceof Error ? err.message : String(err), plain: refusalWords(err, "The update did not install. Try again in a moment.") }, 409);
     }
   }
 }

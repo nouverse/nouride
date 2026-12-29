@@ -20,7 +20,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { mountControlRoutes } from "@/modules/web/control/index.ts";
 import { followUpFrom, type UpdateOps } from "@/modules/web/control/routes/update.ts";
-import { EditionChanging } from "@/modules/update/index.ts";
+import { EditionChanging, RestartPending } from "@/modules/update/index.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
 import { PROTOCOL_LEVEL } from "@nouride/isolation";
 import { noteHelperBehind } from "@/service/helper-drift.ts";
@@ -220,6 +220,17 @@ describe("taking the update", () => {
       expect(res.status).toBe(409);
       expect(((await res.json()) as { plain: string }).plain).toBe(
         "Nouride is changing to Pro just now, and that brings the newest version with it. There is nothing to update until it is done.",
+      );
+    }
+  });
+
+  test("with an update waiting for its restart, the page says so and how not to wait", async () => {
+    failWith = new RestartPending("v0.7.9");
+    for (const path of ["/update/download", "/update/install", "/update/apply"]) {
+      const res = await call(path, { body: {} });
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { plain: string }).plain).toBe(
+        "An update is installed already and takes over when Nouride restarts. To not wait, press Restart, then Restart now.",
       );
     }
   });

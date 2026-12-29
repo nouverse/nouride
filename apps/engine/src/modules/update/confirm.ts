@@ -135,6 +135,18 @@ export function updatePending(installDir: string): boolean {
   return read(join(installDir, PENDING_FILE)) !== null;
 }
 
+/**
+ * The update that is installed and waits for its restart, or null: one that is marked and is not what runs. The build
+ * that is running and still proving itself is not one. A marker that names no version is read as the running one.
+ */
+export function awaitingRestart(installDir: string, running: { version: string; edition: string }): { version: string; edition: string } | null {
+  const marked = read(join(installDir, PENDING_FILE));
+  if (!marked) return null;
+  const version = marked.to ?? bare(running.version);
+  const edition = marked.editions?.to ?? running.edition;
+  return version === bare(running.version) && edition === running.edition ? null : { version, edition };
+}
+
 export interface UpdateReport {
   tag: string;
   outcome: "installed" | "rolled_back";

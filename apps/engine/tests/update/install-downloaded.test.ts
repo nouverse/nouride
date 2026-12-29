@@ -18,7 +18,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installStagedDownload, type StagedInstallDeps, type UpdateCheck } from "@/modules/update/index.ts";
+import { markPendingUpdate } from "@/modules/update/confirm.ts";
+import { installStagedDownload, RestartPending, type StagedInstallDeps, type UpdateCheck } from "@/modules/update/index.ts";
 import { SWAPPED } from "@/service/update-guard.ts";
 
 let dir = "";
@@ -203,6 +204,36 @@ describe("installing what was downloaded", () => {
     const run = harness(async () => {
       throw new Error("the release channel answered 503 — nothing to install until it is back; download again later");
     });
+    await installStagedDownload(run.deps);
+    expect(run.installs).toHaveLength(1);
+  });
+});
+
+describe("a second install before the restart", () => {
+  test("is refused before the channel is asked, and the build kept as the way back stays", async () => {
+    let asked = 0;
+    const run = harness(async () => {
+      asked += 1;
+      return answer({ plan: plan("v0.7.9") });
+    });
+    await installStagedDownload(run.deps);
+    const kept = readFileSync(join(run.backupDir, "release.json"), "utf8");
+    await expect(installStagedDownload(run.deps)).rejects.toThrow("v0.7.9 is installed already and takes over at the restart");
+    expect({ asked, installs: run.installs.length }).toEqual({ asked: 1, installs: 1 });
+    expect(readFileSync(join(run.backupDir, "release.json"), "utf8")).toBe(kept);
+  });
+
+  test("and so is one asked for while the first is still putting its files in place", async () => {
+    const run = harness(async () => answer({ plan: plan("v0.7.9") }));
+    const [first, second] = await Promise.allSettled([installStagedDownload(run.deps), installStagedDownload(run.deps)]);
+    expect(first.status).toBe("fulfilled");
+    expect(second.status === "rejected" && second.reason).toBeInstanceOf(RestartPending);
+    expect(run.installs).toHaveLength(1);
+  });
+
+  test("the version that is running and still proving itself does not stand in the way", async () => {
+    markPendingUpdate(dir, { from: "0.7.7", to: "0.7.8" });
+    const run = harness(async () => answer({ plan: plan("v0.7.9") }));
     await installStagedDownload(run.deps);
     expect(run.installs).toHaveLength(1);
   });

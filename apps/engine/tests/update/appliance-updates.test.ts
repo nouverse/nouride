@@ -16,6 +16,7 @@ import {
   updateTick,
   type UpdateTickDeps,
 } from "@/boot/appliance-updates.ts";
+import { RestartPending } from "@/modules/update/index.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import { failureOutcome } from "@/modules/update/failure.ts";
 
@@ -89,6 +90,8 @@ function box() {
     rolledBackFrom: null as string | null,
     /** What the next install throws; null installs. */
     failWith: null as string | null,
+    /** An update already waits for its restart. */
+    waiting: false,
     /** An install in progress waits on this, when it is set. */
     hold: null as Promise<void> | null,
     clock: NIGHT,
@@ -102,6 +105,7 @@ function box() {
       const tag = state.offer!.latest;
       state.installs.push(tag);
       await state.hold;
+      if (state.waiting) throw new RestartPending("v0.7.11");
       if (state.failWith) throw new Error(state.failWith);
       return { plan: { to: tag } };
     },
@@ -200,6 +204,16 @@ describe("a look at the channel", () => {
     state.offer = { ...state.offer!, latest: "v0.7.12" };
     await tick();
     expect(state.installs).toEqual(["v0.7.11", "v0.7.12"]);
+  });
+
+  test("an install refused because an update waits for its restart is not reported to the fleet as a failed one", async () => {
+    const { state, tick } = box();
+    state.critical = true;
+    state.waiting = true;
+    await tick();
+    expect(state.installs).toEqual(["v0.7.11"]);
+    expect(state.reports).toEqual([]);
+    expect(state.restarts).toEqual([]);
   });
 
   test("a release that did not download is tried again at the next look", async () => {
