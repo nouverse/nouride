@@ -473,13 +473,15 @@ export class CronScheduler {
   /** A run over, at once or after it waited: written down, its job settled when the run counts for it, a failure told. */
   private async finish(job: Job, runId: string, outcome: RunOutcome, how: { settles: boolean; byHand: boolean; cause: string; startedAt: number }): Promise<void> {
     this.options.store.finishRun(runId, outcome);
-    if (how.settles) this.options.store.settle(job, outcome, this.options.watch?.holdingFor(job.id));
+    if (how.settles) this.options.store.settle(job, outcome, { keptToSay: this.options.watch?.holdingFor(job.id), since: how.startedAt });
     // What its marked steps said is what the next run compares with, once this one ended well: a run that failed before
     // anybody heard keeps nothing, so the next one says it. A person's no, or nobody's answer, was heard.
     if (outcome.said && (outcome.status === "success" || outcome.status === "skipped")) this.options.watch?.keepSaid(job.id, outcome.said);
     // Set to tell once, and it told: off, with why. Held for the quiet hours counts, or the morning would hear it from
     // every run of the night. Not a run by hand: a person trying it out has not been told what it watches for.
-    if (job.delivery.once && job.delivery.mode !== "none" && !how.byHand && outcome.status === "success" && outcome.told) {
+    // Not a one-time job that `settle` left on: it was given another time while this ran, and that one is still to come.
+    const movedOn = job.trigger.kind === "at" && this.options.store.get(job.id)?.enabled === true;
+    if (job.delivery.once && job.delivery.mode !== "none" && !how.byHand && !movedOn && outcome.status === "success" && outcome.told) {
       this.options.store.turnOff(job.id, TOLD);
       log.info("a job set to tell once told, and turned itself off", { job: job.id, name: job.name });
     }

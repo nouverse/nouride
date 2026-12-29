@@ -79,6 +79,14 @@ export interface CronStoreOptions {
 
 export type { RunOutcome, RunState, WaitingRun };
 
+/** What `settle` is told of the run beside how it went. */
+interface Settling {
+  /** Words of it wait for the end of the quiet hours (`quiet.ts`). */
+  keptToSay?: boolean;
+  /** When it started, or went on after a wait: a one-time job whose time is later than that was not run for it. */
+  since?: number;
+}
+
 export class CronStore {
   private readonly history: RunHistory;
 
@@ -560,10 +568,13 @@ export class CronStore {
    * itself. Everything a run can do to its job is in one function so the cases cannot disagree —
    * an earlier draft advanced the schedule in the success path and forgot the error path, which
    * turned one failing job into a job that never ran again and never said so.
+   *
+   * `job` is what the run started with, which can be an hour old: what is written comes from the row as it is now, so a
+   * pause, a new time or a delete made meanwhile is not undone by the run's end.
    */
-  settle(job: Job, outcome: RunOutcome, keptToSay = false): void {
+  settle(job: Job, outcome: RunOutcome, run: Settling = {}): void {
     try {
-      this.advance(job, outcome, keptToSay);
+      this.advance(job, outcome, run);
     } finally {
       this.scheduleChanged();
     }
@@ -584,17 +595,25 @@ export class CronStore {
     this.db.prepare("UPDATE cron_jobs SET proposal = json_remove(proposal, '$.replaces') WHERE json_extract(proposal, '$.replaces') = ?").run(id);
   }
 
-  private advance(job: Job, outcome: RunOutcome, keptToSay: boolean): void {
+  private advance(ran: Job, outcome: RunOutcome, run: Settling): void {
+    const job = this.get(ran.id);
+    if (!job) return;
     const now = this.now;
+    // Given another time while the run went: that time stands. A one-time job whose time is still to come was moved,
+    // also where the run waited, and read the job again after the move.
+    const moved = JSON.stringify(job.trigger) !== JSON.stringify(ran.trigger) || (job.trigger.kind === "at" && run.since !== undefined && job.trigger.at > run.since);
+    const changed = moved || job.delivery.endsAt !== ran.delivery.endsAt;
+    // The time the change gave it, or one counted from now where a wait had taken it.
+    const given = (): number | null => job.nextRunAt ?? this.nextDue(job.trigger, job.delivery, now);
     const success = outcome.status === "success";
     // A skip is neither: the job did not run and nothing was wrong with it. Counting skips as
     // failures would auto-disable a nightly job after ten days of the daemon being off overnight.
     const failed = outcome.status === "error";
 
-    if (job.trigger.kind === "at") {
+    if (job.trigger.kind === "at" && job.enabled && !moved) {
       // One with words kept for the end of the quiet hours stays, off, until they are said: said by its name and
       // where it reports, which only its row knows.
-      if (success && !job.keepAfterRun && !keptToSay) {
+      if (success && !job.keepAfterRun && !run.keptToSay) {
         this.removeRow(job.id);
         log.info("one-shot job fired and removed", { job: job.id, name: job.name });
         return;
@@ -620,8 +639,9 @@ export class CronStore {
     }
 
     const streak = failed ? job.failStreak + 1 : success ? 0 : job.failStreak;
-    const autoDisable = failed && streak >= this.options.config.failStreakLimit;
-    const nextRunAt = autoDisable ? null : (this.nextDue(job.trigger, job.delivery, now) ?? null);
+    // One turned off while the run went stays off, with the reason it was turned off for.
+    const autoDisable = job.enabled && failed && streak >= this.options.config.failStreakLimit;
+    const nextRunAt = autoDisable || !job.enabled ? null : changed ? given() : this.nextDue(job.trigger, job.delivery, now);
 
     this.db
       .prepare(
@@ -635,7 +655,7 @@ export class CronStore {
         failed ? 1 : 0,
         streak,
         autoDisable ? 0 : job.enabled ? 1 : 0,
-        autoDisable ? "consecutive-failures" : null,
+        autoDisable ? "consecutive-failures" : job.enabled ? null : (job.disabledReason ?? null),
         job.id,
       );
 
