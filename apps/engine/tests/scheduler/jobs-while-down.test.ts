@@ -128,6 +128,44 @@ describe("a job that ended while the daemon was down", () => {
     expect(await told(4)).toContain("job_b1111111111111111111");
   });
 
+  /** One start of the daemon: both passes, with every wake-up left in the queue, which is memory. */
+  async function started(expected: number, startAgain = false): Promise<string[]> {
+    const jobs = store();
+    const woken: string[] = [];
+    const again: string[] = [];
+    reportInterruptedJobs({
+      jobs,
+      orphanedJobs: jobs.interruptOrphaned(),
+      pipeline: { wakeForJob: (completion) => void woken.push(completion.job.id), startAgain: (completion) => startAgain && again.push(completion.job.id) > 0 },
+      wakes: new JobWakeStore(db),
+    });
+    await eventually(() => woken.length + again.length >= expected, 4_000, "the wakes");
+    return [...woken, ...again].sort();
+  }
+
+  test("cut off and not yet taken by its agent, it is told again after the next restart", async () => {
+    leftRunning("job_c1111111111111111111");
+    expect(await started(1)).toEqual(["job_c1111111111111111111"]);
+    expect(await started(1)).toEqual(["job_c1111111111111111111"]);
+  });
+
+  test("started again, or passed over as one too many, it is not told at the next restart", async () => {
+    leftRunning("job_d1111111111111111111");
+    expect(await started(1, true)).toEqual(["job_d1111111111111111111"]);
+    // Read back with the pass's own query: a second start that wakes nobody has nothing to wait for.
+    expect(new JobWakeStore(db).unwoken(0, 10)).toEqual([]);
+    for (const n of [1, 2, 3, 4, 5]) leftRunning(`job_e${String(n).repeat(19)}`, null, Date.now() - n * 1_000);
+    expect((await started(3)).length).toBe(3);
+    expect(new JobWakeStore(db).unwoken(0, 10).length).toBe(3);
+  });
+
+  test("one stopped with no process of this daemon's behind it is not reported at the next start", () => {
+    const jobs = store();
+    leftRunning("job_f1111111111111111111");
+    expect(jobs.kill("job_f1111111111111111111", "test")).toBe(true);
+    expect(new JobWakeStore(db).unwoken(0, 10)).toEqual([]);
+  });
+
   test("its code written otherwise is failed with that code", () => {
     writeFileSync(exitPathOf(leftRunning("job_bbbbbbbbbbbbbbbbbbbb")), "3\n");
     expect(store().interruptOrphaned().map((job) => [job.status, job.exitCode])).toEqual([["failed", 3]]);

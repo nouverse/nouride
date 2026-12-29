@@ -23,16 +23,16 @@ export class JobWakeStore {
   }
 
   /**
-   * Jobs that finished since `since` and never woke their agent — a wake-up lost to a restart.
+   * Jobs that ended since `since` and never woke their agent — a wake-up lost to a restart.
    *
-   * `interrupted` is not here: a job the restart itself killed is reported by `reportInterrupted`, and
-   * listing it again would tell the agent twice.
+   * `interrupted` too: the wake-up for a job a restart cut off waits in the same queue, and a second restart loses it
+   * the same way. The boot that cut it off reports it itself, and leaves it out of this list (`boot/jobs.ts`).
    */
   unwoken(since: number, limit: number): string[] {
     return this.db
       .prepare<{ id: string }>(
         `SELECT id FROM jobs
-          WHERE woke_at IS NULL AND ended_at >= ? AND status IN ('succeeded', 'failed', 'killed')
+          WHERE woke_at IS NULL AND ended_at >= ? AND status IN ('succeeded', 'failed', 'killed', 'interrupted')
           ORDER BY ended_at DESC LIMIT ?`,
       )
       .all(since, limit)

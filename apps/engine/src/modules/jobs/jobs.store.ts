@@ -36,6 +36,7 @@ import type { HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
 import { strayLogs } from "./stray-logs.ts";
 import { DEADLINE, JobDeadlines } from "./deadline.ts";
 import { HelperJobs, type HelperRow, type HelperStart, type StartAsk, type StartHelper } from "./helper-jobs.ts";
+import { JobWakeStore } from "./wakes.store.ts";
 import { type JobRow, toRecord } from "./job-record.ts";
 import { type JobSettings, spawnJob } from "./job-spawn.ts";
 import { exitPathOf, followUntilEnded, settledAtStart, cutAtOf } from "./ended-while-down.ts";
@@ -415,6 +416,10 @@ export class JobStore {
       .filter(({ at }) => now - at <= INTERRUPTED_REPORT_WINDOW_MS)
       .sort((a, b) => b.at - a.at)
       .slice(0, INTERRUPTED_REPORT_MAX);
+    // Passed over for good: left unmarked, a daemon that keeps restarting would tell three more of them each time.
+    const wakes = new JobWakeStore(this.options.db);
+    const reporting = new Set(recent.map(({ job }) => job.id));
+    for (const job of orphaned) if (!reporting.has(job.id)) wakes.markWoken(job.id, now);
 
     for (const { job } of recent) {
       // The partial log, the same way a normal completion carries it: a build that died halfway is
@@ -560,7 +565,7 @@ export class JobStore {
         job: duplicate.id,
         pid: duplicate.pid,
       });
-      this.markStatus(duplicate.id, "interrupted", null);
+      this.interruptUntold(duplicate.id);
       this.forget(duplicate.id);
     }
 
@@ -674,7 +679,7 @@ export class JobStore {
     } else {
       // No handle means the process belongs to a previous run of the daemon. The row is corrected so
       // the list stops lying; the process itself died with that daemon.
-      this.markStatus(id, "interrupted", null);
+      this.interruptUntold(id);
       this.forget(id);
     }
 
@@ -851,6 +856,12 @@ export class JobStore {
     this.deadlines.clear(id);
     this.expired.delete(id);
     this.stopping.delete(id);
+  }
+
+  /** A row corrected with nobody to tell: marked as taken, or the next start would report it as a lost wake-up. */
+  private interruptUntold(id: string): void {
+    this.markStatus(id, "interrupted", null);
+    new JobWakeStore(this.options.db).markWoken(id, this.now);
   }
 
   private markStatus(id: string, status: JobStatus, exitCode: number | null): void {
