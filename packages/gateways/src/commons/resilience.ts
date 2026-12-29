@@ -309,7 +309,7 @@ export abstract class BaseGateway implements Gateway {
    * that mean something — the same pattern `setTyping` and `fetchAttachment` follow. `false` reads the
    * same to the engine either way: the message stands as it was.
    */
-  async editMessage(_chatId: string, _messageId: string, _text: string): Promise<boolean> {
+  async editMessage(_chatId: string, _messageId: string, _text: string, _options?: { closing?: boolean }): Promise<boolean> {
     return false;
   }
 

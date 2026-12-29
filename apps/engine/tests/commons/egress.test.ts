@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SecretStore } from "@nouride/secrets";
-import type { ChatParams, LLMProvider, OutboundMessage } from "@nouride/shared";
+import type { ChatParams, Gateway, LLMProvider, OutboundMessage } from "@nouride/shared";
 import { egressValues, maskAll, maskOutbound, maskRequest, withEgressMask } from "@/commons/egress.ts";
 import { ProviderRegistry } from "@/modules/llm/providers.ts";
 import { FakeGateway, noSleep, scriptedOpenAI } from "../helpers.ts";
@@ -91,12 +91,14 @@ describe("a line a chat is sent", () => {
   test("is masked, sent or edited — on the adapter itself, which stays the instance it was", async () => {
     const gateway = new FakeGateway("telegram:nouva");
     const edits: string[] = [];
-    gateway.editMessage = async (_chat: string, _id: string, text: string) => (edits.push(text), true);
+    const options: unknown[] = [];
+    gateway.editMessage = async (_chat: string, _id: string, text: string, how?: unknown) => (edits.push(text), options.push(how), true);
     maskOutbound(gateway, () => known);
     await gateway.send({ gatewayId: "telegram:nouva", chatId: "1", text: `here: ${KEY}` } as OutboundMessage);
-    await gateway.editMessage!("1", "m1", `edited: ${KEY}`);
+    await (gateway as Gateway).editMessage!("1", "m1", `edited: ${KEY}`, { closing: true });
     expect(gateway.sent.map((message) => message.text)).toEqual(["here: [REDACTED:nougate]"]);
     expect(edits).toEqual(["edited: [REDACTED:nougate]"]);
+    expect(options).toEqual([{ closing: true }]);
     expect(gateway).toBeInstanceOf(FakeGateway);
   });
 });

@@ -232,8 +232,11 @@ export interface Gateway {
    * message per step, is what it replaces: a twenty-iteration turn becomes twenty messages and, on a
    * phone, twenty notifications. An edit re-notifies nobody, which is the whole reason this is a
    * capability rather than more `send` calls.
+   *
+   * `closing`: the message's last edit. Refused for now with a time to wait, it is made once that time is over, in the
+   * background; the answer is still `false`, and nothing waits for it.
    */
-  editMessage?(chatId: string, messageId: string, text: string): Promise<boolean>;
+  editMessage?(chatId: string, messageId: string, text: string, options?: { closing?: boolean }): Promise<boolean>;
 
   /**
    * Fetch an inbound attachment: its bytes, its download still on the wire, or `null` when it cannot be retrieved.

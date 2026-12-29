@@ -88,5 +88,5 @@ export function maskOutbound(gateway: Gateway, known: () => Values): void {
   const send = gateway.send.bind(gateway);
   gateway.send = (message) => send({ ...message, text: mask(message.text) });
   const edit = gateway.editMessage?.bind(gateway);
-  if (edit) gateway.editMessage = (chatId, messageId, text) => edit(chatId, messageId, mask(text));
+  if (edit) gateway.editMessage = (chatId, messageId, text, options) => edit(chatId, messageId, mask(text), options);
 }

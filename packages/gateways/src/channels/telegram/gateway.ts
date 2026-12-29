@@ -372,7 +372,7 @@ export class TelegramGateway extends BaseGateway {
    * and running it through the markdown pipeline only creates ways for an unclosed tag to make
    * Telegram reject the edit. Nothing here is worth that risk.
    */
-  override async editMessage(rawChatId: string, messageId: string, text: string): Promise<boolean> {
+  override async editMessage(rawChatId: string, messageId: string, text: string, options: { closing?: boolean } = {}): Promise<boolean> {
     const bot = this.bot;
     if (!bot) return false;
     const { chatId } = splitChatId(rawChatId);
@@ -388,8 +388,19 @@ export class TelegramGateway extends BaseGateway {
       // there, and a progress line that has not changed hits that every time. Never worth a warning,
       // and never worth failing a turn over.
       this.log.debug("edit failed", { chat_id: rawChatId, error: String(err) });
+      const seconds = retryAfterSeconds(err);
+      // Given up on, a progress line's closing edit leaves it saying "running" for good.
+      if (seconds !== null && options.closing) this.editLater(seconds, rawChatId, messageId, text);
       return false;
     }
+  }
+
+  /** An edit made once more after the time Telegram named: not `closing` this time, so it is tried that once. */
+  private editLater(seconds: number, chatId: string, messageId: string, text: string): void {
+    setTimeout(
+      contained(this.log, "could not make an edit that waited", async () => void (await this.editMessage(chatId, messageId, text))),
+      seconds * 1_000,
+    ).unref?.();
   }
 
   /**

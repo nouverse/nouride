@@ -64,7 +64,8 @@ const FIXED_SLEEPS: Record<string, number> = {
   // 12 → 13 (`whatsapp.test.ts`): a WhatsApp logout asked for is shown not to be tried again, which no condition can show.
   // 13 → 14 (`resilience.test.ts`): one connect more asked of a stopped gateway is shown never to come.
   // 14 → 16 (`resilience.test.ts`): a failed connect's own reconnect let run before a stop, and shown never to come after.
-  "packages/gateways": 16,
+  // 16 → 17 (`telegram-edits.test.ts`): an edit Telegram put off is shown not to be tried a third time.
+  "packages/gateways": 17,
   "packages/llm": 2,
   // 0 → 1 (0.8.1, `acp.test.ts`): a refusal written to a peer already gone shown not to reject unhandled.
   "packages/acp": 1,

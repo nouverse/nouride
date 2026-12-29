@@ -424,7 +424,7 @@ export class ChatProgress {
     const steps = plural(this.steps, "step");
     const prefix = this.options.agentLabel ? `[${this.options.agentLabel}] ` : "";
     this.pending = reason === undefined ? `${prefix}✓ ${this.steps} ${steps} · ${seconds}s` : `${prefix}⏸ ${this.steps} ${steps} · ${seconds}s (${stepLine(reason)})`;
-    await this.flush();
+    await this.flush(true);
 
     // Forget the message and start the next bubble's count from zero. The sealed one stays where it is.
     this.messageId = undefined;
@@ -526,7 +526,7 @@ export class ChatProgress {
     const steps = plural(this.steps, "step");
     const prefix = this.options.agentLabel ? `[${this.options.agentLabel}] ` : "";
     this.pending = `${prefix}${outcomeMark} ${this.steps} ${steps} · ${seconds}s`;
-    await this.flush();
+    await this.flush(true);
   }
 
   private schedule(): void {
@@ -545,7 +545,8 @@ export class ChatProgress {
     this.timer.unref?.();
   }
 
-  private flush(): Promise<void> {
+  /** `closing`: the last write this bubble gets (`Gateway.editMessage`). */
+  private flush(closing = false): Promise<void> {
     const text = this.pending;
     if (text === undefined || text === this.shown) return this.inFlight;
     // A cron session (`cron:<jobId>`) is an address on no platform: a status line there is a failed send
@@ -567,7 +568,7 @@ export class ChatProgress {
     this.inFlight = this.inFlight
       .then(async () => {
         if (this.messageId) {
-          await this.options.gateway.editMessage?.(this.options.chatId, this.messageId, text);
+          await this.options.gateway.editMessage?.(this.options.chatId, this.messageId, text, { closing });
         } else {
           const send = () =>
             this.options.gateway.send({
