@@ -69,13 +69,9 @@ export interface KeylessProvider {
   when?(intent: SearchIntent): boolean;
   url(query: string, intent: SearchIntent): string;
   headers?: Record<string, string>;
-  /** Anchor pattern: group 1 is the href, group 2 the title. For page sources. */
-  linkPattern?: RegExp;
-  /** Snippet pattern, paired positionally with the links. Absent means no snippets from this source. */
-  snippetPattern?: RegExp;
-  /** For JSON sources, in place of the patterns. A body that is not JSON contributes nothing. */
+  /** For JSON sources. A body that is not JSON contributes nothing. */
   parse?(body: unknown, intent: SearchIntent): SearchResult[];
-  /** For XML feeds and other text a pattern pair cannot pair up, in place of the patterns. */
+  /** For result pages and feeds, in place of it. */
   parseText?(body: string, intent: SearchIntent): SearchResult[];
   /**
    * An engine that may answer a bot with someone else's results rather than refuse. Its answer is

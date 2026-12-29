@@ -16,6 +16,7 @@ import {
   type SearchKind,
   type SearchResult,
 } from "@/modules/tools/builtins/search-backends.ts";
+import { stripTags } from "@/modules/tools/builtins/keyless-extract.ts";
 import { KEYLESS_PROVIDERS } from "@/modules/tools/builtins/keyless-sources.ts";
 import { DEFAULT_SEARCH_INTENT, SEARCH_GROUPS, type SearchGroup, type SearchIntent } from "@/modules/tools/builtins/keyless-types.ts";
 import { searchKeyless } from "@/modules/tools/builtins/web/keyless-search.ts";
@@ -142,7 +143,8 @@ async function callBackend(
   if (body === null) {
     return { error: "the endpoint did not answer with JSON (if this is SearXNG, add `json` to `search.formats`)" };
   }
-  return { hits: backend.parse(body).slice(0, MAX_SEARCH_RESULTS) };
+  // Services mark the words that matched, and write a sign as an entity: the words are read out of that once, here.
+  return { hits: backend.parse(body).slice(0, MAX_SEARCH_RESULTS).map((hit) => ({ title: stripTags(hit.title), url: hit.url, snippet: stripTags(hit.snippet) })) };
 }
 
 /**
@@ -453,7 +455,7 @@ export function createWebSearchTool(options: WebToolOptions = {}): Tool | null {
       if (results.hits.length === 0) return { ok: true, text: "No results.", metadata: { count: 0 } };
 
       const rendered = results.hits
-        .map((r, i) => `${i + 1}. ${r.title || "(untitled)"}\n   ${r.url}\n   ${stripTags(r.snippet)}`)
+        .map((r, i) => `${i + 1}. ${r.title || "(untitled)"}\n   ${r.url}\n   ${r.snippet}`)
         .join("\n\n");
 
       /**
@@ -484,10 +486,6 @@ export function createWebSearchTool(options: WebToolOptions = {}): Tool | null {
   }
 
   return tool;
-}
-
-function stripTags(text: string): string {
-  return text.replace(/<[^>]+>/g, "").trim();
 }
 
 /** `sources`, `lang` and `recent`, or a sentence saying what is wrong with them. */

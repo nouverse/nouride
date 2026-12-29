@@ -5,7 +5,7 @@
 
 import type { SearchResult } from "@/modules/tools/builtins/search-backends.ts";
 import { newsEdition, wikipediaEdition } from "@/modules/tools/builtins/keyless-editions.ts";
-import { stripTags } from "@/modules/tools/builtins/keyless-extract.ts";
+import { attribute, linkedResults, pieces, stripTags } from "@/modules/tools/builtins/keyless-extract.ts";
 import type { KeylessProvider } from "@/modules/tools/builtins/keyless-types.ts";
 
 /**
@@ -24,8 +24,12 @@ const JSON_HEADERS = { ...KEYLESS_HEADERS, accept: "application/json" };
 /** How many results each community source may contribute. Enough to be found, not enough to crowd. */
 const COMMUNITY_RESULTS = 2;
 
-const DDG_HTML_LINKS = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-const DDG_HTML_SNIPPETS = /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>/gi;
+/** DuckDuckGo's page: both a result and what is said of it are links, told apart by their class. */
+function duckResults(html: string): SearchResult[] {
+  const links = pieces(html, "a");
+  const of = (name: string) => links.filter((link) => attribute(link.tag, "class").split(/\s+/).includes(name));
+  return linkedResults(of("result__a"), of("result__snippet"));
+}
 
 export const KEYLESS_PROVIDERS: KeylessProvider[] = [
   {
@@ -36,20 +40,19 @@ export const KEYLESS_PROVIDERS: KeylessProvider[] = [
     group: "web",
     url: (q) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`,
     headers: KEYLESS_HEADERS,
-    linkPattern: DDG_HTML_LINKS,
-    snippetPattern: DDG_HTML_SNIPPETS,
+    parseText: duckResults,
   },
   {
     // A different index entirely, through the RSS view — markup meant to be parsed rather than
     // rendered, so it is the least likely to change under us. Verified live. Its feed also carries
-    // links back to Bing's own result page, which are not results.
+    // links back to Bing's own result page, which are not results. Read item by item: the feed describes
+    // itself first, and paired by their order each result carried the words of the one before it.
     name: "bing",
     tier: "web",
     group: "web",
     url: (q) => `https://www.bing.com/search?q=${encodeURIComponent(q)}&format=rss`,
     headers: { ...KEYLESS_HEADERS, accept: "application/rss+xml, text/html" },
-    linkPattern: /<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>/gi,
-    snippetPattern: /<description>([\s\S]*?)<\/description>/gi,
+    parseText: (body) => pieces(body, "item").map(({ inner }) => ({ title: tag(inner, "title"), url: tag(inner, "link"), snippet: tag(inner, "description") })),
     keep: (url) => !/^https?:\/\/(?:www\.)?bing\.com(?::\d+)?\/search/i.test(url),
     mayPoison: true,
   },
@@ -66,8 +69,11 @@ export const KEYLESS_PROVIDERS: KeylessProvider[] = [
     group: "web",
     url: (q) => `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(q)}`,
     headers: KEYLESS_HEADERS,
-    linkPattern: /<a[^>]*href="((?:\/\/)?duckduckgo\.com\/l\/\?uddg=[^"]+|\/\/duckduckgo\.com\/l\/\?uddg=[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi,
-    snippetPattern: /<td[^>]*class="[^"]*result-snippet[^"]*"[^>]*>([\s\S]*?)<\/td>/gi,
+    parseText: (body) =>
+      linkedResults(
+        pieces(body, "a").filter((link) => /^(?:https?:)?(?:\/\/)?duckduckgo\.com\/l\/\?uddg=/.test(attribute(link.tag, "href"))),
+        pieces(body, "td").filter((cell) => attribute(cell.tag, "class").split(/\s+/).includes("result-snippet")),
+      ),
   },
   {
     // Repositories. The unauthenticated search API allows 10 a minute per address; past that it
@@ -94,8 +100,7 @@ export const KEYLESS_PROVIDERS: KeylessProvider[] = [
     group: "forum",
     url: (q) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(`site:reddit.com ${q}`)}`,
     headers: KEYLESS_HEADERS,
-    linkPattern: DDG_HTML_LINKS,
-    snippetPattern: DDG_HTML_SNIPPETS,
+    parseText: duckResults,
     // A thread or a subreddit, not reddit's front page — which `site:` returns for a query it has
     // nothing for.
     keep: (url) => /^https?:\/\/(?:[a-z0-9-]+\.)?reddit\.com\/r\/[^/]+/i.test(url),
@@ -132,7 +137,7 @@ export const KEYLESS_PROVIDERS: KeylessProvider[] = [
     maxResults: COMMUNITY_RESULTS,
     parse: (body) =>
       items(body, "items").map((question) => ({
-        title: `${str(question.title)} (Stack Overflow)`,
+        title: `${stripTags(str(question.title))} (Stack Overflow)`,
         url: str(question.link),
         snippet:
           `${Number(question.answer_count) || 0} answers, score ${Number(question.score) || 0}` +
@@ -189,12 +194,12 @@ export const KEYLESS_PROVIDERS: KeylessProvider[] = [
     headers: { ...KEYLESS_HEADERS, accept: "application/atom+xml" },
     maxResults: COMMUNITY_RESULTS,
     parseText: (body) =>
-      [...body.matchAll(/<entry>([\s\S]*?)<\/entry>/gi)].map((m) => {
-        const entry = m[1] ?? "";
+      pieces(body, "entry").map(({ inner: entry }) => {
         const published = /<published>(\d{4}-\d{2}-\d{2})/.exec(entry)?.[1];
+        const page = (entry.match(/<link(?=\s)[^<>]*>/gi) ?? []).find((link) => attribute(link, "rel") === "alternate");
         return {
           title: `${tag(entry, "title")} (arXiv)`,
-          url: /<link[^>]*href="([^"]+)"[^>]*rel="alternate"/.exec(entry)?.[1] ?? tag(entry, "id"),
+          url: page ? attribute(page, "href") : tag(entry, "id"),
           snippet: `${published ? `${published} · ` : ""}${tag(entry, "summary").slice(0, 300)}`,
         };
       }),
@@ -213,8 +218,7 @@ export const KEYLESS_PROVIDERS: KeylessProvider[] = [
     headers: { ...KEYLESS_HEADERS, accept: "application/rss+xml" },
     maxResults: 4,
     parseText: (body) =>
-      [...body.matchAll(/<item>([\s\S]*?)<\/item>/gi)].map((m) => {
-        const item = m[1] ?? "";
+      pieces(body, "item").map(({ inner: item }) => {
         const date = tag(item, "pubDate");
         const day = date ? new Date(date) : null;
         const when = day && !Number.isNaN(day.getTime()) ? day.toISOString().slice(0, 10) : "";
@@ -257,13 +261,13 @@ function wikipediaResults(body: unknown, edition: string): SearchResult[] {
   return items(query, "search").map((page) => ({
     title: `${str(page.title)} (Wikipedia${edition === "en" ? "" : `, ${edition}`})`,
     url: `https://${edition}.wikipedia.org/wiki/${encodeURIComponent(str(page.title).replace(/ /g, "_"))}`,
-    snippet: str(page.snippet),
+    snippet: stripTags(str(page.snippet)),
   }));
 }
 
-/** The text of the first `<name>` element, CDATA and all. */
+/** The words of the first `<name>` element, CDATA and all. */
 function tag(xml: string, name: string): string {
-  return stripTags(new RegExp(`<${name}[^>]*>([\\s\\S]*?)<\\/${name}>`, "i").exec(xml)?.[1] ?? "");
+  return stripTags(pieces(xml, name)[0]?.inner ?? "");
 }
 
 /** The array at `key`, as records — or nothing, whatever shape the body actually had. */
