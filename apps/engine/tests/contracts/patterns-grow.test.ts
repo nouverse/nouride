@@ -55,8 +55,10 @@ function growsOn({ source, flags }: Written): string | null {
       if (took(pattern, text(8_000)) < 1.5) continue;
       const long = least(took, pattern, text(8_000));
       if (long <= 8 * Math.max(0.1, least(took, pattern, text(2_000)))) continue;
-      // The clock is quick to ask, and other programs beside this one can make it seem so. The processor says if it is.
-      if (long > FAR_TOO_LONG || least(worked, pattern, text(32_000)) > 8 * Math.max(0.1, least(worked, pattern, text(8_000)))) return said();
+      // The clock is quick to ask, and other programs beside this one can make it seem so. The processor says if it is. A
+      // core it shares with them is slower too, so eight times the text: straight work is eight times as much, work that
+      // grows 64 times, and half or twice the speed in one of the two leaves them apart.
+      if (long > FAR_TOO_LONG || least(worked, pattern, text(64_000)) > 24 * Math.max(0.1, least(worked, pattern, text(8_000)))) return said();
     }
   }
   return null;
