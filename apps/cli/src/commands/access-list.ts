@@ -50,7 +50,7 @@ export async function allowFrom(client: Client, asked: { from: string | undefine
     ...(done.invalid.count ? [`${count(done.invalid.count)} could not be read`] : []),
   ].join(" · ");
   if (kept === 0 && done.blocked === 0) {
-    fail(`None of the ${count(done.read)} lines is a sender on ${gateway}.`, `For example: ${done.invalid.examples.slice(0, 3).join(", ")}. ${HOW}`);
+    fail(`${done.read === 1 ? "Its one line is no sender" : `None of the ${count(done.read)} lines is a sender`} on ${gateway}.`, `For example: ${done.invalid.examples.slice(0, 3).join(", ")}. ${HOW}`);
   }
   say(dryRun ? `${YELLOW}○${RESET} would allow ${BOLD}${count(done.added)}${RESET} on ${gateway} ${DIM}(${parts}; nothing was written)${RESET}` : `${GREEN}✓${RESET} allowed ${BOLD}${count(done.added)}${RESET} on ${gateway} ${DIM}(${parts})${RESET}`);
   if (done.invalid.count) {

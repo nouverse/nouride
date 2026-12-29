@@ -181,7 +181,7 @@ describe("nouride mcp (the listing)", () => {
   test("a server's tools behind use_tool are said as behind it, with no size per request", async () => {
     await mcp(listed([{ agentId: "nox", server: "notion", connected: true, tools: 5, schemaBytes: 250_000 }]), []);
     const line = printed.find((entry) => entry.includes("nox"))!;
-    expect(line).toContain("5 tool(s) · 5 behind `use_tool`");
+    expect(line).toContain("5 tools · 5 behind `use_tool`");
     expect(line).not.toContain("per request");
     expect(line).not.toContain("large");
   });
@@ -190,6 +190,8 @@ describe("nouride mcp (the listing)", () => {
     await mcp(listed([{ agentId: "nox", server: "notion", connected: true, tools: 5, schemaBytes: 250_000, wholeTools: 2, wholeBytes: 20_000 }]), []);
     const line = printed.find((entry) => entry.includes("nox"))!;
     expect(line).toContain("2 sent whole, 20KB per request · 3 behind `use_tool`");
+    await mcp(listed([{ agentId: "one", server: "notion", connected: true, tools: 1, schemaBytes: 900 }, { agentId: "nox", server: "notion", connected: true, tools: 1, toolsTotal: 1, schemaBytes: 900 }]), []);
+    expect(printed.at(-2)).toContain("· 1 of 1 tool · 1 behind `use_tool`");
     expect(line).toContain("large, see nouride doctor");
   });
 

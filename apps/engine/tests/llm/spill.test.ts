@@ -131,7 +131,8 @@ describe("what does not fit goes to disk", () => {
     const outcome = await keep("x".repeat(100_000), 100);
 
     expect(outcome.path).not.toBeNull();
-    expect(outcome.content).toContain("1 lines");
+    expect(outcome.content).toStartWith("[output too large for the context: 1 line, ~98KB. ");
+    expect(outcome.content).toContain("--- first 1 line ---");
     expect(outcome.content).toContain("xxx");
   });
 

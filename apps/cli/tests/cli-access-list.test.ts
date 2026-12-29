@@ -89,6 +89,8 @@ describe("nouride access allow --from", () => {
     const none = await run(["allow", "--from", file, "--gateway", "whatsapp:main"], { ...DONE, read: 2, added: 0, invalid: { count: 2, examples: ["0812 3456", "abc"] } });
     expect(none.exited).toBe("exit 1");
     expect(none.printed.join("\n")).toContain("None of the 2 lines is a sender on whatsapp:main.");
+    const alone = await run(["allow", "--from", listFile("abc\n"), "--gateway", "whatsapp:main"], { ...DONE, read: 1, added: 0, invalid: { count: 1, examples: ["abc"] } });
+    expect(alone.printed.join("\n")).toContain("Its one line is no sender on whatsapp:main.");
 
     const missing = await run(["allow", "--from", join(tmpdir(), "no-such-list.txt"), "--gateway", "whatsapp:main"], DONE);
     expect(missing.exited).toBe("exit 1");

@@ -13,12 +13,12 @@ const plain = (text: string) => text.replace(/\u001b\[[0-9;]*m/g, "");
 
 test("a skill with no read is 'none on record', and the total says the same", async () => {
   const skill = (name: string, lastUsedAt: number | null) => ({ name, description: "", scope: "shared", path: `/x/${name}/SKILL.md`, requires: [], missing: [], needsTools: [], missingTools: [], lastUsedAt });
-  const agents = [{ agentId: "nouva", skills: [skill("deployment", Date.UTC(2026, 9, 15)), skill("server-report", null)] }];
+  const agents = [{ agentId: "nouva", skills: [skill("deployment", Date.UTC(2026, 9, 15)), skill("server-report", null)] }, { agentId: "nox", skills: [skill("audit", 1)] }];
   const client = { get: async <T>() => ({ agents }) as T } as unknown as Client;
   const lines: string[] = [];
   const log = spyOn(console, "log").mockImplementation((line: string) => void lines.push(plain(String(line ?? ""))));
   try {
-    await skills(client, ["nouva"]);
+    await skills(client, []);
   } finally {
     log.mockRestore();
   }
@@ -27,6 +27,8 @@ test("a skill with no read is 'none on record', and the total says the same", as
   expect(out).toContain("server-report  last read none on record");
   expect(out).toContain("1 of 2 with no read on record");
   expect(out).not.toContain("never");
+  expect(out).toContain("nouva 2 skills\n");
+  expect(out).toContain("nox 1 skill\n");
 });
 
 test("a skill whose tool the agent lacks says the agent cannot use it; one no coding CLI is given is said apart", async () => {

@@ -8,6 +8,7 @@
  * These lines say what answers, the context the CLI says it holds, and the tokens it reported.
  */
 
+import { plural } from "@nouride/shared";
 import type { CliAnswering } from "@/modules/pipeline/brain.ts";
 import { formatTokens } from "./format.ts";
 
@@ -39,7 +40,7 @@ export function cliStatusLines(cli: CliAnswering, own: { model: string; provider
     `Model: ${model}`,
     ...(cli.account ? [`Account: ${cli.account}, of the ones it moves between when one reaches its limit`] : []),
     `Context: kept by ${name} itself, ${context}`,
-    `Transcript: ${transcript} messages, the daemon's record of this chat`,
+    `Transcript: ${transcript} ${plural(transcript, "message")}, the daemon's record of this chat`,
     reported
       ? `Tokens: ${formatTokens(spent.inputTokens)} in${cached} / ${formatTokens(spent.outputTokens)} out, as ${name} reported them, on its own account, outside the daily caps`
       : `Tokens: none reported by ${name} in this conversation yet`,

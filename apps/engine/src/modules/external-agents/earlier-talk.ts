@@ -17,7 +17,7 @@
  * records name them, and to look there first.
  */
 
-import { clip, createLogger, messageText, oneLine, type ChatMessage } from "@nouride/shared";
+import { clip, createLogger, messageText, oneLine, plural, type ChatMessage } from "@nouride/shared";
 import { groupTurns } from "@/modules/llm/context.ts";
 import { withoutOpenedPictures } from "@/modules/llm/opened-pictures.ts";
 import { isSummary, SUMMARY_PREFIX } from "@/modules/llm/summarize.ts";
@@ -156,7 +156,7 @@ export function newSessionOpens(cli: NewSessions, sessionId: string, history: re
       cli.toldEarlier(sessionId);
       if (!earlier) return;
       log.info("a new session was told what its conversation said before it", { agent_id: agentId, shown: earlier.shown, of: earlier.of, chars: earlier.text.length, ...(earlier.wrote !== undefined ? { wrote: earlier.wrote } : {}) });
-      note(`its session began new here, so it was told what was said before: the newest ${earlier.shown} of ${earlier.of} turns${earlier.wrote !== undefined ? `, and where its work is: its folder${earlier.wrote > 0 ? ` and ${earlier.wrote} ${earlier.wrote === 1 ? "step" : "steps"} that wrote a file` : ""}` : ""}`);
+      note(`its session began new here, so it was told what was said before: the newest ${earlier.shown} of ${earlier.of} ${plural(earlier.of, "turn")}${earlier.wrote !== undefined ? `, and where its work is: its folder${earlier.wrote > 0 ? ` and ${earlier.wrote} ${earlier.wrote === 1 ? "step" : "steps"} that wrote a file` : ""}` : ""}`);
     },
   };
 }

@@ -32,7 +32,7 @@
  */
 
 import { agentReadableMode, createHash, ensureDir, fileExistsSync, join, listDir, realPath, removePath, setFileMode, sha256InPieces, sha256Text, statFile, writeBytesSync, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
-import { createLogger, rootSessionOf, type ChatMessage, type SpooledOutput } from "@nouride/shared";
+import { createLogger, plural, rootSessionOf, type ChatMessage, type SpooledOutput } from "@nouride/shared";
 import type { KeepCleared, KeptToolOutput } from "./context.ts";
 
 const log = createLogger("llm.spill");
@@ -262,7 +262,7 @@ export class ToolOutputSpill {
    * excerpt must not have the marker point somewhere else.
    */
   private spilledIn(content: string): KeptToolOutput | null {
-    const header = /^\[output too large for the context(?::| —) (\d+) lines, ~(\d+)KB\./.exec(content); // em-dash-ok: 0.8.15 and older wrote " — ", kept in stored conversations
+    const header = /^\[output too large for the context(?::| —) (\d+) lines?, ~(\d+)KB\./.exec(content); // em-dash-ok: 0.8.15 and older wrote " — ", kept in stored conversations
     const path = /^Full output: (.+)$/m.exec(content)?.[1]?.trim();
     if (!header || !path || !path.startsWith(`${this.dir}/`) || path.includes("/../") || !fileExistsSync(path)) return null;
     return { path, lines: Number(header[1]), kb: Number(header[2]) };
@@ -363,7 +363,7 @@ function render(
   const hidden = Math.max(0, totalLines - head.count - tail.count);
 
   const header =
-    `[output too large for the context: ${totalLines} lines, ~${kb}KB. ` +
+    `[output too large for the context: ${totalLines} ${plural(totalLines, "line")}, ~${kb}KB. ` +
     `The first ${head.count} and last ${tail.count} lines are below; ${hidden} in the middle are not.` +
     (head.cut || tail.cut ? " A line too long to show whole is cut and marked." : "") +
     "]";
@@ -383,10 +383,10 @@ function render(
     header,
     ...where,
     "",
-    `--- first ${head.count} lines ---`,
+    `--- first ${head.count} ${plural(head.count, "line")} ---`,
     head.text,
     "",
-    `--- last ${tail.count} lines ---`,
+    `--- last ${tail.count} ${plural(tail.count, "line")} ---`,
     tail.text,
   ].join("\n");
 }

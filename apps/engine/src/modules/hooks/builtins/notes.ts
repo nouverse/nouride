@@ -25,7 +25,7 @@ export const notesHooks: Hook[] = [
       const tasks = notes.tasks(key);
       const plan = notes.plan(key);
       if (tasks.length === 0) return { handled: true, reply: "No work notes in this chat yet." };
-      const steps = plan ? `\nPlan for "${plan.task}": ${plan.steps.filter((step) => step.state === "done" || step.state === "skipped").length} of ${plan.steps.length} steps done.` : "";
+      const steps = plan ? `\nPlan for "${plan.task}": ${plan.steps.filter((step) => step.state === "done" || step.state === "skipped").length} of ${plan.steps.length} ${plural(plan.steps.length, "step")} done.` : "";
       return { handled: true, reply: `${titled("Work notes", tasks.length)}\n\n${renderNotes(tasks).trim()}${steps}` };
     },
   },

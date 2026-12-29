@@ -50,7 +50,7 @@ export async function skills(client: Client, args: string[]): Promise<void> {
   };
 
   for (const entry of agents) {
-    say(`${BOLD}${entry.agentId}${RESET} ${DIM}${entry.skills.length} skills${RESET}`);
+    say(`${BOLD}${entry.agentId}${RESET} ${DIM}${entry.skills.length} ${plural(entry.skills.length, "skill")}${RESET}`);
     if (entry.skills.length === 0) {
       say(`  ${DIM}none: every skill in agents/skills/ is switched off for this agent${RESET}`);
       say();

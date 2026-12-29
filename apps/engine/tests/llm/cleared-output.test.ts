@@ -88,6 +88,16 @@ describe("a result that was spilled already", () => {
     expect(listDir(spill.rootFor(scope)).map((entry) => entry.name)).toEqual(["c9.txt"]);
   });
 
+  test("one line is said as one, and points at its file too", async () => {
+    const line = "x".repeat(20_000);
+    const spilled = await spill.keep({ ...scope, callId: "c6", toolName: "exec", content: line, maxTokens: 200 });
+    expect(spill.keepCleared({ ...scope, callId: "c6" }, spilled.content)).toMatchObject({ path: spilled.path!, lines: 1 });
+    const room = { maxTokens: 10, targetTokens: 10, keepRecent: 1 };
+    const cleared = (keep?: ReturnType<typeof spill.keeperFor>) => String(trimToolResults([{ role: "user", content: "go" }, ...exchange("c1", line), ...exchange("c2", big("SECOND"))], { ...room, ...(keep ? { keep } : {}) }).messages.find((m) => m.toolCallId === "c1")!.content);
+    expect(cleared(spill.keeperFor(scope))).toStartWith("[earlier tool output moved out of context to make room: 1 line, ~");
+    expect(cleared()).toStartWith("[earlier tool output dropped to make room] (1 line, ~");
+  });
+
   test("an excerpt headed as 0.8.15 and older wrote it, with a dash, still points at its file", async () => {
     // A conversation stored before the upgrade keeps the old header; read wrongly, its excerpt is kept a second time.
     const whole = big("OLDER").repeat(20);

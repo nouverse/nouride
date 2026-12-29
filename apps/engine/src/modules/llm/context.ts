@@ -8,7 +8,7 @@
  */
 
 import { compactionLimitInfo, estimateMessageTokens, estimateMessagesTokens } from "@nouride/llm";
-import { messageText, type ChatMessage, type ToolCall } from "@nouride/shared";
+import { messageText, plural, type ChatMessage, type ToolCall } from "@nouride/shared";
 
 export interface TruncateOptions {
   /** Budget for the conversation alone; the system prompt and tools are already deducted. */
@@ -394,10 +394,11 @@ export function trimToolResults(
  * What a long string an old call carried is replaced with. It says the call ran and points at its result, so the model
  * neither takes the call for a failure nor sends it again; and where the text is now, the file.
  */
-const SHORTENED_ARGUMENT = /^\[sent with this call and left out of the context to make room once it ran: \d+ characters, \d+ lines\. The call's result says what it did; read the file to see it as it is now\]$/;
+const SHORTENED_ARGUMENT = /^\[sent with this call and left out of the context to make room once it ran: \d+ characters, \d+ lines?\. The call's result says what it did; read the file to see it as it is now\]$/;
 
 function shortenedArgument(text: string): string {
-  return `[sent with this call and left out of the context to make room once it ran: ${text.length} characters, ${text.split("\n").length} lines. The call's result says what it did; read the file to see it as it is now]`;
+  const lines = text.split("\n").length;
+  return `[sent with this call and left out of the context to make room once it ran: ${text.length} characters, ${lines} ${plural(lines, "line")}. The call's result says what it did; read the file to see it as it is now]`;
 }
 
 /** A call with every long string in its bulk arguments shortened — an `edit`'s list keeps its shape. The call itself when none is long. */
@@ -509,9 +510,9 @@ export function pruneToolOutputs(
  */
 function trimNotice(content: string, kept?: KeptToolOutput | null): string {
   if (kept) {
-    return `${KEPT_TOOL_PREFIX}: ${kept.lines} lines, ~${kept.kb}KB${KEPT_AT}${kept.path}${READ_WITH}\`read\` (offset/limit) instead of re-running the command]`;
+    return `${KEPT_TOOL_PREFIX}: ${kept.lines} ${plural(kept.lines, "line")}, ~${kept.kb}KB${KEPT_AT}${kept.path}${READ_WITH}\`read\` (offset/limit) instead of re-running the command]`;
   }
   const lines = content.split("\n").length;
   const kb = Math.max(1, Math.round(content.length / 1024));
-  return `${TRIMMED_TOOL_PREFIX} (${lines} lines, ~${kb}KB). If you still need it, read it again: re-read the file or re-run a read-only command; never re-run a command that changed something.`;
+  return `${TRIMMED_TOOL_PREFIX} (${lines} ${plural(lines, "line")}, ~${kb}KB). If you still need it, read it again: re-read the file or re-run a read-only command; never re-run a command that changed something.`;
 }

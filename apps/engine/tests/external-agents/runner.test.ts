@@ -151,7 +151,7 @@ describe("a turn of an external agent", () => {
       "tool:git push",
       "waiting:waiting for approval: fake:Bash",
       "tool_done:Bash ok",
-      "note:its session began new here, so it was told what was said before: the newest 1 of 1 turns, and where its work is: its folder",
+      "note:its session began new here, so it was told what was said before: the newest 1 of 1 turn, and where its work is: its folder",
     ]);
     // The turn's notes after its words, the clock first (0.8.10).
     expect(deltas.join("")).toBe(`Done: ${opening}[telegram · DM · ask_agent: nouva, nox] Mira: push the fix\n\n${CLOCK}`);

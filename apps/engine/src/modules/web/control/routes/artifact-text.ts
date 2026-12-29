@@ -13,6 +13,7 @@
  */
 
 import { createHash } from "@nouride/runtime";
+import { plural } from "@nouride/shared";
 import type { ArtifactText, ArtifactTextSaved } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -85,7 +86,7 @@ export function registerArtifactTextRoutes(control: ControlApp, deps: ControlDep
       const logged = (await writeAsAgent(place, changesPath, new TextEncoder().encode(`${log}${log && !log.endsWith("\n") ? "\n" : ""}${line}\n`), read.changes ? sha256(read.changes) : null)) === "written";
       deps.audit.record({ action: "artifact_edited", actor: principal.actor, details: { agent: place.agent, path: place.path, line: changed.line, logged } });
       const plain = logged ? "Saved." : "Saved, but changes.jsonl was not written, so the agent will not see what changed unless you tell it.";
-      return c.json({ ok: true, sha256: sha256(bytes), logged, note: `${changed.after.length} lines from line ${changed.line}`, plain } satisfies ArtifactTextSaved);
+      return c.json({ ok: true, sha256: sha256(bytes), logged, note: `${changed.after.length} ${plural(changed.after.length, "line")} from line ${changed.line}`, plain } satisfies ArtifactTextSaved);
     });
   });
 }

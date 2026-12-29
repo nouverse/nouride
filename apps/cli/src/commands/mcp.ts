@@ -1,6 +1,6 @@
 import type { AckResponse, McpCatalogEntryResponse, McpCatalogResponse, McpLibraryResponse, McpLoginFinishResponse, McpLoginStartResponse, McpResponse, McpToolsResponse, StatusResponse, Client } from "@nouride/cli-kit";
 import { openLinePrompt, readStdin, type LinePrompt } from "@nouride/runtime";
-import { formatBytes, MCP_SCHEMA_WARN_BYTES } from "@nouride/shared";
+import { formatBytes, MCP_SCHEMA_WARN_BYTES, plural } from "@nouride/shared";
 import { BOLD, DIM, GREEN, RED, RESET, YELLOW, say, usageError, usageLines, fail, flagValue, hasFlag, knownAction } from "@nouride/cli-kit";
 import { saidSaved } from "../saved.ts";
 
@@ -212,7 +212,7 @@ async function list(client: Client): Promise<void> {
       const sent = whole > 0 ? ` · ${whole} sent whole, ${formatBytes(state?.wholeBytes ?? 0)} per request` : "";
       const stood = behind > 0 ? ` · ${behind} behind \`use_tool\`` : "";
       const large = (state?.wholeBytes ?? 0) > MCP_SCHEMA_WARN_BYTES ? ` ${YELLOW}(large, see nouride doctor)${RESET}` : "";
-      const count = state?.toolsTotal === undefined ? `${state?.tools ?? 0} tool(s)` : `${state.tools} of ${state.toolsTotal} tools`;
+      const count = state?.toolsTotal === undefined ? `${state?.tools ?? 0} ${plural(state?.tools ?? 0, "tool")}` : `${state.tools} of ${state.toolsTotal} ${plural(state.toolsTotal, "tool")}`;
       say(`  ${mark} ${agent.id} ${DIM}· ${count}${sent}${stood}${agent.own ? " · its own credential" : ""}${RESET}${large}`);
       // Why it is not up, where a login would not fix it: the server's own answer, or the secret or key it lacks.
       if (state?.error && !state.connected) say(`    ${RED}${state.error}${RESET}`);

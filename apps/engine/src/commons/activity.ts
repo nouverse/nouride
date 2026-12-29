@@ -12,7 +12,7 @@
  * replaced it.
  */
 
-import { elide, type ActivityKind } from "@nouride/shared";
+import { elide, plural, type ActivityKind } from "@nouride/shared";
 
 export type { ActivityKind };
 
@@ -103,7 +103,7 @@ function stepsSaid(steps: unknown[]): string {
   const at = read.findIndex((step) => step.state === "active");
   if (at >= 0) return `step ${at + 1} of ${read.length}: ${read[at]!.text}`;
   const done = read.filter((step) => step.state === "done" || step.state === "skipped").length;
-  return `${done} of ${read.length} steps done`;
+  return `${done} of ${read.length} ${plural(read.length, "step")} done`;
 }
 
 /**
