@@ -179,7 +179,7 @@ async function house() {
     const response = await app.request(path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
   };
-  return { ask, sessions, turns, rooms, dispatched, ended, killed, gadingTurn, answered, gate: approvals };
+  return { ask, sessions, turns, rooms, events, dispatched, ended, killed, gadingTurn, answered, gate: approvals };
 }
 
 const listed = (body: Record<string, unknown>) => (body.sessions as SessionSummary[]).map((one) => one.chatId).sort();
@@ -250,6 +250,23 @@ describe("an operator asking for another person's conversation", () => {
     expect((await h.ask("POST", "/jobs/job_g/kill")).status).toBe(409);
     expect(h.killed).toEqual([]);
   });
+});
+
+test("the event rows, page by page: a page of nothing but other people's is stepped over", async () => {
+  const h = await house();
+  for (let n = 0; n < 6; n++) h.events.append({ kind: "note", turnId: null, agentId: GADING.agentId, gatewayId: GADING.gatewayId, chatId: GADING.chatId, data: { text: `gaji ${n}` } } as never);
+  h.events.append({ kind: "note", turnId: null, agentId: RINA.agentId, gatewayId: RINA.gatewayId, chatId: RINA.chatId, data: { text: "resep opor" } } as never);
+  const read: string[] = [];
+  let since = 0;
+  for (let page = 0; page < 20; page++) {
+    const { events, next, latest } = (await h.ask("GET", `/events?limit=2&since=${since}`)).body as { events: { data: { text?: string } }[]; next: number; latest: number };
+    read.push(...events.flatMap((row) => row.data.text ?? []));
+    since = next;
+    if (next === latest) break;
+  }
+  expect(since).toBe(h.events.latest());
+  expect(read).toContain("resep opor");
+  expect(read.join(" ")).not.toContain("gaji");
 });
 
 describe("a request for a yes belongs to the chat it was asked in", () => {

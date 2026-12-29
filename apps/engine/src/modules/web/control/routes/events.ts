@@ -111,13 +111,14 @@ export function registerEventRoutes(control: ControlApp, deps: ControlDeps): voi
     const visible = eventsFor(deps, readerOf(c.get("principal"), deps.ctx.config.people));
     const filter = askedFilter(deps, c.req.query());
     if ("refused" in filter) return c.json({ error: FROM_WORDS }, 400);
-    const rows = store.list(filter).filter(visible);
+    const rows = store.list(filter);
     c.header("x-event-protocol", EVENT_PROTOCOL_VERSION);
     return c.json({
       version: EVENT_PROTOCOL_VERSION,
       oldest: store.oldest(),
       latest: store.latest(),
-      events: rows.map(wireRow),
+      events: rows.filter(visible).map(wireRow),
+      // After the last row read, the reader's or not: a page of nothing but other people's had them ask for it again for ever.
       next: rows.at(-1)?.seq ?? filter.since ?? 0,
     });
   });
