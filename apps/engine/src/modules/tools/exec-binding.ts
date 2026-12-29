@@ -13,8 +13,8 @@
  * key stored when the operator answers `allow-always`; two computations would drift into a grant that never matches.
  */
 
-import { basename, dirname, fileStamp, isClosed, join, namesIn, privacyAsks, randomHex, resolveWithin, sha256File, sha256InPieces, sha256Text, statFile } from "@nouride/runtime";
-import { commandSegments, completesTo, execGrantKey, filesTold, holdsLine, innermost, looseSegments, MOST_FILES, namedInLine, shellScript } from "@nouride/policy";
+import { basename, dirname, fileStamp, isClosed, join, namesIn, privacyAsks, randomHex, readsAsStream, resolveWithin, sha256File, sha256InPieces, sha256Text, statFile } from "@nouride/runtime";
+import { commandSegments, completesTo, execGrantKey, filesTold, holdsLine, innermost, looseSegments, MOST_FILES, namedInLine, readsInput, shellScript } from "@nouride/policy";
 import type { ToolContext } from "@nouride/shared";
 import { credentialFilesNamed, homeOf, pathFrom, withHome } from "./credential-files.ts";
 import { LONGEST_PATH, noAnswer, unanswered, type LookUp } from "./drives.ts";
@@ -37,6 +37,8 @@ interface FilesRun {
   all: boolean;
   /** Nobody can say all of them: it names more than are looked at, or one that is closed to the daemon. */
   tooMany: boolean;
+  /** A script is read from a stream or a file that is none, whose contents are another each time: nothing can be bound to it. */
+  stream: boolean;
 }
 
 /** What a file was when it was looked at: what the system said of it first (`fileStamp`), and the sha256 of what it held, or null where it could not be read. */
@@ -154,12 +156,17 @@ function shortOnes(): (path: string) => boolean {
   };
 }
 
-/** The grant key, the digest that went into it, whether every file the command runs is in it, and whether one is `tooLong`, or closed to the daemon: no yes to it lasts. */
+/**
+ * The grant key, the digest that went into it, whether every file the command runs is in it, and whether one is `tooLong`,
+ * or closed to the daemon, or a script is read from a `stream` (a pipe, a device, `/proc/self/fd/0`, `bash -s`): no yes to it
+ * lasts, and the key is another each time.
+ */
 export interface GrantBinding {
   key: string;
   digest: { fileSha256?: string };
   pinned: boolean;
   tooLong: boolean;
+  stream: boolean;
   /** The files it names, what each was, and all of them together (`together`). */
   named: readonly (string | null)[];
   files: FilesSeen;
@@ -208,6 +215,8 @@ export async function filesOfCliLine(line: string, cwd: string, within: LookedIn
  * `bash deploy.sh` grant made before still matches; of several, the sha256 of their list. A long one's is in `ahead`. One
  * that nobody read, or that was written to since, is another each time it is asked about, so no yes lasts for it, one
  * given before it was so long neither. So is one that its agent closed to everybody else (`chmod 700 x.sh`).
+ * A script read from a `stream` (`bash -s`, `bash /dev/stdin`, a path under `/proc`, `/dev` or `/sys` by any link, a pipe, a
+ * socket, a device, `bash <(…)`) has no file to hold it: the key is another each time, and no yes to it lasts.
  */
 export function grantBinding(
   argv: readonly string[],
@@ -217,7 +226,7 @@ export function grantBinding(
   secrets: readonly string[] = [],
   ahead: FilesSeen = new Map(),
 ): GrantBinding {
-  const { files, all, tooMany } = filesRun(argv, cwd, within);
+  const { files, all, tooMany, stream } = filesRun(argv, cwd, within);
   /** What each file holds, looked at once however often the command runs it. */
   const known = new Map<string, Seen>();
   const short = shortOnes();
@@ -225,6 +234,11 @@ export function grantBinding(
   const unread = () => sha256Text(randomHex(16));
   const seen = (path: string): Seen => {
     const stamp = fileStamp(path);
+    // What the system makes up is not read: it would be what a script is fed, or nothing, and is another each time.
+    if (readsAsStream(path)) {
+      tooLong = true;
+      return { stamp, sha: unread(), unread: true };
+    }
     const read = short(path) ? { stamp, sha: sha256File(path, MOST_READ) } : ahead.get(path);
     if (read?.stamp === stamp && (read.sha !== null || !(DISK.isFile(path) || DISK.isClosed(path)))) return read;
     tooLong = true;
@@ -232,9 +246,9 @@ export function grantBinding(
   };
   for (const path of files) if (path !== null && !known.has(path)) known.set(path, seen(path));
   const shas = files.map((path) => (path === null ? null : known.get(path)!.sha));
-  const held = [...shas.filter((sha) => sha !== null), ...(tooMany ? [unread()] : [])];
+  const held = [...shas.filter((sha) => sha !== null), ...(tooMany || stream ? [unread()] : [])];
   const digest = held.length === 0 ? {} : { fileSha256: held.length === 1 ? held[0]! : sha256Text(held.join("\n")) };
-  return { key: execGrantKey({ agentId, cwd, argv, ...digest, secrets }), digest, pinned: all && !tooLong && held.length === shas.length, tooLong, named: files, files: known, were: together(known, tooMany) };
+  return { key: execGrantKey({ agentId, cwd, argv, ...digest, secrets }), digest, pinned: all && !tooLong && !stream && held.length === shas.length, tooLong, stream, named: files, files: known, were: together(known, tooMany) };
 }
 
 /** How a command's files are asked for. */
@@ -242,10 +256,12 @@ interface Disk {
   within(root: string, path: string): string;
   isFile(path: string): boolean;
   isClosed(path: string): boolean;
+  /** One whose contents are another each time it is read, or that is no plain file. */
+  streams(path: string): boolean;
   names(folder: string): readonly string[];
 }
 
-const DISK: Disk = { within: resolveWithin, isFile: (path) => statFile(path)?.isDirectory === false, isClosed, names: (folder) => namesIn(folder) ?? [] };
+const DISK: Disk = { within: resolveWithin, isFile: (path) => statFile(path)?.isDirectory === false, isClosed, streams: readsAsStream, names: (folder) => namesIn(folder) ?? [] };
 
 /** A program elsewhere is an installed one, but for one in the home folder or where anybody may put it, and a script by its name. */
 const NOT_INSTALLED = /^\/(?:private\/)?(?:tmp|var\/tmp|dev\/shm)\/|\.(?:[abckz]?sh|py|rb|pl|php|[cm]?[jt]s|lua|tcl|exp|r|ps1|awk)$/i;
@@ -253,7 +269,7 @@ const NOT_INSTALLED = /^\/(?:private\/)?(?:tmp|var\/tmp|dev\/shm)\/|\.(?:[abckz]
 /** Every path `filesRun` asks the disk for, with nothing asked. */
 function pathsAsked(argv: readonly string[], cwd: string, home: string | undefined): Set<string> {
   const asked = new Set<string>();
-  filesRun(argv, cwd, { roots: [], home }, { within: (_, path) => (asked.add(path), path), isFile: (path) => (asked.add(path), false), isClosed: (path) => (asked.add(path), false), names: (folder) => (asked.add(folder), []) });
+  filesRun(argv, cwd, { roots: [], home }, { within: (_, path) => (asked.add(path), path), isFile: (path) => (asked.add(path), false), isClosed: (path) => (asked.add(path), false), streams: () => false, names: (folder) => (asked.add(folder), []) });
   return asked;
 }
 
@@ -262,7 +278,10 @@ function filesRun(argv: readonly string[], cwd: string, { roots, home }: LookedI
   let dir: string | null = cwd;
   /** Where each path was found, asked of the disk once however often the line has it. */
   const known = new Map<string, string | null>();
+  const asked = new Map<string, boolean>();
+  const streams = (path: string): boolean => asked.get(path) ?? (asked.set(path, disk.streams(path)), asked.get(path)!);
   let tooMany = false;
+  let stream = false;
   const absoluteOf = (word: string): string | null => {
     const path = withHome(word, home);
     return path.startsWith("/") ? path : dir === null ? null : join(dir, path);
@@ -295,6 +314,8 @@ function filesRun(argv: readonly string[], cwd: string, { roots, home }: LookedI
     tooMany ||= words.some((word) => disk.isClosed(absoluteOf(word) ?? cwd));
   };
   const files: (string | null)[] = [];
+  // The words of the command itself: a script read from its input, which no file holds.
+  stream ||= readsInput(innermost(argv).run);
   const strict = commandSegments(argv);
   let all = strict !== null;
   let beyond = false;
@@ -305,25 +326,33 @@ function filesRun(argv: readonly string[], cwd: string, { roots, home }: LookedI
     }
     const { run, all: said } = innermost(segment);
     all &&= said && !holdsLine(segment, run);
+
     for (const { words, sure, program } of filesTold(run)) {
-      const path = words.map((word) => found(word, program)).find((path) => path !== null && disk.isFile(path)) ?? null;
-      if (path === null) closed(words);
+      const at = words.findIndex((word) => { const path = found(word, program); return path !== null && disk.isFile(path); });
+      const hit = at === -1 ? null : found(words[at]!, program);
+      // Of what it reads as it runs, nothing is kept to be found again: not even by a path where nothing is yet. What
+      // stands behind the file it runs is its own arguments (`bash x.sh /dev/null`).
+      const read = [...words.slice(0, at === -1 ? words.length : at + 1).map((word) => absoluteOf(word)), hit].some((path) => path !== null && streams(path));
+      stream ||= read;
+      const path = hit;
+      if (path === null && !read) closed(words);
       if (sure || (path !== null && !files.includes(path))) files.push(path);
     }
     const program = run[0] ?? "";
     if (!program.includes("/")) continue;
     // A relative path after a `cd` to somewhere unknown is a file nobody can say, not an installed program.
     const own = found(program, true);
+    stream ||= [absoluteOf(program), own].some((path) => path !== null && streams(path));
     if (own === null) closed([program]);
     if (own !== null || absoluteOf(program) === null) files.push(own);
   }
   const line = all ? null : shellScript(innermost(argv).run);
-  const more = line === null ? [] : filesOfLine(line, cwd, home, disk, closed);
+  const more = line === null ? [] : filesOfLine(line, cwd, home, disk, { missing: closed, streamed: () => (stream = true) });
   for (const { path, program } of more ?? []) {
     const there = found(path, program);
     if (there !== null && !files.includes(there)) files.push(there);
   }
-  return { files, all: all && !beyond, tooMany: tooMany || more === null };
+  return { files, all: all && !beyond, tooMany: tooMany || more === null, stream };
 }
 
 /** The path where it lies inside the first of these that holds it, or null. */
@@ -339,20 +368,30 @@ function insideOf(roots: readonly string[], path: string, disk: Disk): string | 
 }
 
 /** The files of a line that its segments do not show (`namedInLine`), in each folder it goes to: from where it starts, and from the one before. Null for more than is looked at. */
-function filesOfLine(line: string, cwd: string, home: string | undefined, disk: Disk, missing: (paths: readonly string[]) => void): { path: string; program: boolean }[] | null {
+function filesOfLine(line: string, cwd: string, home: string | undefined, disk: Disk, { missing, streamed }: { missing: (paths: readonly string[]) => void; streamed: () => void }): { path: string; program: boolean }[] | null {
   const named = namedInLine(line);
   if (!named) return null;
   const folders = [cwd];
   for (const to of named.folders) for (const from of new Set([cwd, folders.at(-1)!])) folders.push(pathFrom(from, to, home));
+  // A script read from the input is a file only where one is handed to it, and from a substitution or a program never.
+  if (named.inputs.some((words) => !words.some((word) => folders.some((folder) => disk.isFile(pathFrom(folder, word, home)))))) streamed();
   return named.files.flatMap(({ words, as }) => {
     const named = words.map((word) => folders.map((folder) => pathFrom(folder, word, home)));
     // In a text a `*` is anything's: `sed 's/. *//'`.
     const there = named.map((paths) => [...new Set(as === "script" ? paths.flatMap((path) => takenIn(path, disk)) : paths)].filter((path) => disk.isFile(path)));
     const files = there.find((paths) => paths.length > 0);
     if (!files) missing(named.flat());
+    // A word of a line may be where it is written to (`2>/dev/null`): only the files a shell runs are looked at here.
+    if (files?.some((path) => disk.streams(path) && !(as === "word" && WRITTEN_TO.test(path)))) {
+      streamed();
+      return [];
+    }
     return (files ?? []).map((path) => ({ path, program: as === "program" }));
   });
 }
+
+/** Where a line writes to, or reads nothing from. */
+const WRITTEN_TO = /^\/dev\/(?:null|stdout|stderr|tty|fd\/[12])$/;
 
 /** The paths a pattern stands for as it is completed, `./*.sh`, and any other path as it is. */
 function takenIn(path: string, disk: Disk): string[] {

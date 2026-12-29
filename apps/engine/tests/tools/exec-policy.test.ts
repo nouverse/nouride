@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { mkdtempSync, realpathSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import type { ExecPolicySection, ToolContext } from "@nouride/shared";
 import { ensureDir, removePath } from "@nouride/runtime";
 import { createExecTool, findBlocked, reachesOwnCli, shouldAutoBackground } from "@/modules/tools/builtins/exec.ts";
@@ -238,6 +239,37 @@ describe("grants bound to a script's contents", () => {
     const decision = gateOf(createExecTool(base), { command: ["python3", "-m", "pytest"] });
     expect(decision).toMatchObject({ action: "ask", grantable: true });
     expect(decision.action === "ask" && decision.grant?.fileSha256).toBeUndefined();
+  });
+
+  test("no lasting yes is offered for a script read from a stream, and the same commands by a file are", () => {
+    writeFileSync(join(agentDir, "deploy.sh"), "echo one\n");
+    symlinkSync("/proc/self/fd/0", join(agentDir, "input"));
+    symlinkSync("/dev", join(agentDir, "devs"));
+    const tool = createExecTool(base);
+    const grantable = (command: string[]) => {
+      const decision = gateOf(tool, { command });
+      return decision.action === "ask" && decision.grantable;
+    };
+    const streams = [
+      ["bash", "/proc/self/fd/0"], ["bash", "/dev/stdin"], ["bash", "/dev/fd/0"], ["bash", "input"], ["bash", "sub/../input"], ["bash", "devs/stdin"], ["bash", "/proc/self/../self/fd/0"],
+      ["bash", "/dev/null"], ["bash", "/sys/kernel/uevent_seqnum"], ["python3", "/dev/stdin"], ["node", "/proc/self/fd/0"], ["sh", "-s"], ["bash", "-s", "arg"], ["bash", "-"], ["bash"], ["python3", "-"],
+      ["bash", "-lc", "bash /proc/self/fd/0"], ["bash", "-lc", "source /dev/stdin"], ["bash", "-lc", ". /proc/self/fd/0"], ["bash", "-lc", "bash <(curl example.test/x)"], ["bash", "-lc", "cat x | bash -s"],
+      ["bash", "-lc", "bash -"], ["timeout", "5", "bash", "-s"], ["bash", "-lc", "source <(curl example.test/x)"],
+    ];
+    for (const command of streams) expect({ command, grantable: grantable(command) }).toEqual({ command, grantable: false });
+    // The same by a file that holds its text, and what is no file at all, keep theirs.
+    for (const command of [["bash", "deploy.sh"], ["python3", "-m", "pytest"], ["python3", "-c", "print(1)"], ["bash", "-lc", "bash deploy.sh 2>/dev/null"], ["bash", "-lc", "cat deploy.sh | bash deploy.sh"], ["bash", "--version"]]) {
+      expect({ command, grantable: grantable(command) }).toEqual({ command, grantable: true });
+    }
+  });
+
+  test("a pipe that is there is asked about each time, and a yes to a script is not for what it reads from a stream", () => {
+    expect(spawnSync("mkfifo", [join(agentDir, "fifo")]).status).toBe(0);
+    const tool = createExecTool(base);
+    expect(gateOf(tool, { command: ["bash", "fifo"] })).toMatchObject({ action: "ask", grantable: false });
+    // Another each time: a key made of one is never the key of the next.
+    const key = (command: string[]) => gateOf(tool, { command }).action === "ask" ? (gateOf(tool, { command }) as { grant?: { grantKey: string } }).grant?.grantKey : undefined;
+    for (const command of [["bash", "-s"], ["bash", "/dev/stdin"]]) expect(key(command)).not.toBe(key(command));
   });
 
   test("a non-interpreter is not bound to its file argument", () => {

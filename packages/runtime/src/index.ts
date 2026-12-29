@@ -17,6 +17,7 @@ export * from "./db.ts";
 export { sqliteLibrary } from "./sqlite-library.ts";
 export * from "./fs.ts";
 export * from "./read-at-once.ts";
+export * from "./stream-path.ts";
 export * from "./remove.ts";
 export * from "./beneath.ts";
 export * from "./folder-reach.ts";

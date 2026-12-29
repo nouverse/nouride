@@ -292,8 +292,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
 
       const asked = (ask: PolicyAsk): GateAsk => ({
         action: "ask",
-        // A yes that is never found again is not offered as one that lasts.
-        grantable: ask.grantable && !binding.tooLong,
+        // A yes that is never found again is not offered as one that lasts, nor one for a script read from a stream.
+        grantable: ask.grantable && !binding.tooLong && !binding.stream,
         reason: ask.reason,
         /**
          * Carried through, and this line is load-bearing.

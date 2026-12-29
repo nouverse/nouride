@@ -128,7 +128,7 @@ describe("the files a command runs", () => {
       expect({ line, digest: bound(["bash", "-lc", line]).digest }).toEqual({ line, digest: { fileSha256: deploy } });
     }
     // A text may say `*` of anything.
-    for (const line of ["echo 'select * from t' | bash", "sed 's/. *//' notes > out"]) expect({ line, digest: bound(["bash", "-lc", line]).digest }).toEqual({ line, digest: {} });
+    for (const line of ["echo 'select * from t' | bash", "sed 's/. *//' notes > out"]) expect({ line, named: bound(["bash", "-lc", line]).named }).toEqual({ line, named: [] });
     // A file of the name of a flag's value is no script, and a program that is no file takes no yes away.
     writeFileSync(join(cwd, "pipefail"), "x\n");
     expect(bound(["bash", "-o", "pipefail", "deploy.sh"]).digest).toEqual({ fileSha256: deploy });
@@ -295,6 +295,19 @@ describe("the files a command runs", () => {
     for (const [line, unread] of [["./pipe", true], ["bash pipe", true], ["./sub", false]] as const) {
       const { digest, pinned, tooLong, key } = bound(["bash", "-lc", line]);
       expect({ line, digest: digest.fileSha256 !== undefined, pinned, tooLong, again: key === bound(["bash", "-lc", line]).key }).toEqual({ line, digest: unread, pinned: false, tooLong: unread, again: !unread });
+    }
+  });
+
+  test("a script read from a stream, or from a path that is none, has no key that is found again", () => {
+    symlinkSync("/proc/self/fd/0", join(cwd, "input"));
+    expect(spawnSync("mkfifo", [join(cwd, "fifo")]).status).toBe(0);
+    const lines = ["/proc/self/fd/0", "/dev/stdin", "input", "sub/../input", "/dev/null", "/sys/kernel/uevent_seqnum", "fifo"].map((path) => ["bash", path]);
+    for (const argv of [...lines, ["python3", "/dev/stdin"], ["bash"], ["bash", "-s"], ["bash", "-"], ["python3", "-"], ["timeout", "5", "bash", "-s"], ["bash", "-lc", "cat x | bash"], ["bash", "-lc", "source /dev/stdin"], ["bash", "-lc", "bash <(curl x)"]]) {
+      expect({ argv, pinned: bound(argv).pinned, stream: bound(argv).stream, again: bound(argv).key === bound(argv).key }).toEqual({ argv, pinned: false, stream: true, again: false });
+    }
+    // A file's own text, a module, a path that is not there, what a command writes to, and what is handed to a script are not it.
+    for (const argv of [["bash", "deploy.sh"], ["python3", "-m", "pytest"], ["bash", "gone.sh"], ["bash", "-lc", "bash deploy.sh 2>/dev/null"], ["bash", "deploy.sh", "/dev/null"], ["bash", "-lc", "bash <<EOF\necho hi\nEOF"]]) {
+      expect({ argv, stream: bound(argv).stream }).toEqual({ argv, stream: false });
     }
   });
 

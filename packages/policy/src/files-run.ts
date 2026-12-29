@@ -6,7 +6,7 @@
 
 import { programName } from "./shell-segments.ts";
 import { innermost, LINES_DEEP, linesIn } from "./commands-run.ts";
-import { shellCommands, shellScript } from "./shell-commands.ts";
+import { shellCommands, shellFile, shellScript } from "./shell-commands.ts";
 
 /** What stands behind an interpreter's flags: code in the command itself, a value that is no file, and a file that is run beside the script. */
 interface Flags {
@@ -190,8 +190,32 @@ function runsItsInput(run: readonly string[]): boolean {
 
 function itself(run: readonly string[]): boolean {
   if (interpreter(programName(run[0] ?? "")) === null) return false;
-  return run.includes("-s") || run.slice(1).every((word) => INPUT.test(word) || (word.startsWith("-") && !/^-{1,2}(?:c|e|eval|command|p|print|v|V|version|h|help)$/.test(word)));
+  return run.includes("-s") || onlyFlags(run);
 }
+
+/** Whether a command is given flags alone, or where its input is (`python3 -`): no file and no code. */
+const onlyFlags = (run: readonly string[]): boolean => run.slice(1).every((word) => INPUT.test(word) || (word.startsWith("-") && !/^-{1,2}(?:c|e|eval|command|p|print|v|V|version|h|help)$/.test(word)));
+
+/** The interpreters that run what they are read from their input when they are told of no file. */
+const READS_INPUT = /^(?:sh|bash|zsh|dash|ksh|ash|fish|csh|tcsh|mksh|yash|python|pypy|node|nodejs|ruby|perl|php|lua|luajit|tclsh)$/;
+const SHELLS_READ = /^(?:sh|bash|zsh|dash|ksh|ash|fish)$/;
+
+/**
+ * Whether a command is told to run a script that it reads from its input (`bash -s`, `bash -`, `python3 -`, an interpreter
+ * given nothing), which holds what it holds as it runs: it is in no file, and no yes can be bound to it.
+ */
+function readsItsScript(run: readonly string[]): boolean {
+  const named = interpreter(programName(run[0] ?? ""));
+  if (named === null || !READS_INPUT.test(named) || run.slice(1).some((word) => /^-{1,2}(?:version|help|h|V|v)$/.test(word))) return false;
+  if (SHELLS_READ.test(named)) return shellFile(run) === null && shellScript(run) === null;
+  return scriptOperands(run).length === 0 && !run.slice(1).some((word) => INTERPRETERS.get(named)!.code.test(word));
+}
+
+/** One that does, or a program that runs one (`timeout 5 bash -s`). */
+export const readsInput = (run: readonly string[]): boolean => readsItsScript(run) || behind(run).commands.some(readsItsScript);
+
+/** A script that is sourced from a stream: `source <(curl x)`. */
+const SOURCED_FROM_A_STREAM = /(?<![^\s;&|(){}`])(?:source|\.)[ \t]+<\(/;
 
 /** What `.` and `source` run, which the reader of a line's commands leaves out as a word before a command. */
 const SOURCED = /(?<![^\s;&|(){}`])(?:source|\.)[ \t]+["']?([^\s;&|()<>"'`]+)/g;
@@ -210,6 +234,8 @@ interface NamedFile {
 export interface NamedInLine {
   files: readonly NamedFile[];
   folders: readonly string[];
+  /** The words of each part of the line in which a command reads its script from its input: a file among them is what it is fed, and none means a stream. */
+  inputs: readonly (readonly string[])[];
 }
 
 /**
@@ -221,6 +247,7 @@ export interface NamedInLine {
 export function namedInLine(line: string): NamedInLine | null {
   const files = new Map<string, NamedFile>();
   const folders = new Set<string>();
+  const inputs: string[][] = [];
   const add = (words: readonly string[], as: NamedFile["as"]) => {
     const key = words.join("\u0000");
     if (as === "script" || !files.has(key)) files.set(key, { words, as });
@@ -228,6 +255,7 @@ export function namedInLine(line: string): NamedInLine | null {
   const read = (whole: string, deep: number): void => {
     for (const { text, commands } of linesIn(whole)) {
       for (const pattern of [SOURCED, MADE_A_LINE, READ_FIRST]) for (const [, file = ""] of text.matchAll(pattern)) add([file], "word");
+      if (SOURCED_FROM_A_STREAM.test(text)) inputs.push([]);
       for (const run of commands) {
         const [program = "", to] = run;
         if (/^(?:cd|pushd)$/.test(program) && to) folders.add(to);
@@ -235,15 +263,18 @@ export function namedInLine(line: string): NamedInLine | null {
         for (const { words, program } of filesTold(run)) add(words, program ? "program" : "script");
         if (deep < LINES_DEEP) for (const inner of behind(run).lines) read(inner, deep + 1);
       }
-      if (commands.some(runsItsInput)) for (const word of wordsHandedOn(text)) add([word], "word");
+      if (commands.some(runsItsInput)) for (const word of wordsHandedOn(text, runsItsInput).flat()) add([word], "word");
+      // A text written into the line is in what a yes is bound to, whatever reads it.
+      if (commands.some(readsInput)) inputs.push(...wordsHandedOn(text, readsInput, true));
     }
   };
   read(line, 0);
-  return files.size > MOST_FILES || folders.size > MOST_FOLDERS ? null : { files: [...files.values()], folders: [...folders] };
+  return files.size > MOST_FILES || folders.size > MOST_FOLDERS ? null : { files: [...files.values()], folders: [...folders], inputs };
 }
 
-/** Every word of the parts of a line in which a command runs what it is handed: one of them is the file that is. */
-function wordsHandedOn(text: string): string[] {
-  const parts = text.split(/&&|\|\||[;\n]/).filter((part) => shellCommands(part).some((command) => runsItsInput(innermost(command).run)));
-  return parts.flatMap((part) => part.split(/[\s|&()<>"'`]+/)).filter((word) => word !== "");
+/** The words of each part of a line in which a command is one of these: one of them is the file that is handed to it. */
+function wordsHandedOn(text: string, reads: (run: readonly string[]) => boolean, forStream = false): string[][] {
+  const parts = text.split(/&&|\|\||[;\n]/).filter((part) => (!forStream || !part.includes("<<")) && shellCommands(part).some((command) => reads(innermost(command).run)));
+  // What a substitution makes up is no file, whatever it is called with.
+  return parts.map((part) => (forStream && part.includes("<(") ? [] : part.split(/[\s|&()<>"'`]+/).filter((word) => word !== "")));
 }
