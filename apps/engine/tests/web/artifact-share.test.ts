@@ -264,7 +264,7 @@ describe("a guest opens a link", () => {
     expect(frame).toContain(" credentialless ");
     expect(frame).toContain('referrerpolicy="no-referrer"');
     expect(frame).not.toContain("allow=");
-    expect(it.frameOf(html)).toMatch(new RegExp(`^${GUEST_PATH}/${id}/[0-9a-z]{8,11}[A-Za-z0-9_-]{43}/index\\.html$`));
+    expect(it.frameOf(html)).toMatch(new RegExp(`^${GUEST_PATH}/${id}/[0-9a-z]{8,11}[0-9a-f]{8}[A-Za-z0-9_-]{43}/index\\.html$`));
     const policy = answer.headers.get("content-security-policy")!;
     const visit = it.frameOf(html).replace(/index\.html$/, "");
     expect(policy).toBe(
@@ -438,6 +438,18 @@ describe("a guest opens a link", () => {
     await it.open(it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text()), { "sec-fetch-dest": "iframe" });
     expect((await it.listed()).body.links[0].opened).toBe(2);
   });
+
+  test("each opening is counted to the link's end, where every visit ends with the link", async () => {
+    const it = setup();
+    const id = await it.made({ days: 1 });
+    tick(DAY - 6 * 60 * 60 * 1000);
+    for (const opened of [1, 2, 3]) {
+      const frame = it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text());
+      expect((await it.open(frame, { "sec-fetch-dest": "iframe" })).status).toBe(200);
+      expect((await it.listed()).body.links[0]).toMatchObject({ opened, lastOpenedAt: clock });
+      tick(60 * 60 * 1000);
+    }
+  });
 });
 
 describe("a guest reads the sources, and writes nothing", () => {
@@ -608,7 +620,7 @@ describe("a link with a password", () => {
     expect(right.status).toBe(303);
     expect(right.headers.get("location")).toBe(`${GUEST_PATH}/${id}`);
     const cookie = right.headers.get("set-cookie")!;
-    expect(cookie).toMatch(new RegExp(`^nouride_visit=[0-9a-z]{8,11}[A-Za-z0-9_-]{43}; Path=${GUEST_PATH}/${id}; HttpOnly; SameSite=Strict$`));
+    expect(cookie).toMatch(new RegExp(`^nouride_visit=[0-9a-z]{8,11}[0-9a-f]{8}[A-Za-z0-9_-]{43}; Path=${GUEST_PATH}/${id}; HttpOnly; SameSite=Strict$`));
     expect((await it.guest.request(`https://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "password=bread-and-butter" })).headers.get("set-cookie")).toEndWith("; Secure");
 
     const visit = cookie.split(";")[0]!;
