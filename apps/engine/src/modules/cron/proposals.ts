@@ -13,6 +13,7 @@
 import { oneLine, type CommandRuns, type Job, type JobPayload, type JobProposal, type JobStep, type MessageButton, type StepGo, type TogetherStep } from "@nouride/shared";
 import { variableOf } from "@/modules/tools/exec-secrets.ts";
 import type { CronPort, JobInput } from "./cron.store.ts";
+import { CronValidationError } from "./validate.ts";
 import { lastsWords } from "./parse.ts";
 
 /** Proposals an agent may have waiting at once: past it, the oldest is the person's to answer first. */
@@ -191,6 +192,9 @@ export function turnOnProposal(
 ): { job: Job } | { refused: string } {
   const job = store.get(id);
   if (!job?.proposal) return { refused: "That proposal is no longer waiting." };
+  // It waits as long as nobody answers it, past its own time too: turned on then, it would be said to be and never run.
+  const passed = store.passed(job.trigger);
+  if (passed) return { refused: passed };
   const replaces = job.proposal.replaces;
   // A change whose job was removed before this yes holds the whole automation: it is turned on as its own.
   const replaced = replaces ? store.get(replaces) : null;
@@ -199,7 +203,13 @@ export function turnOnProposal(
     // the card would change another person's automation with one press.
     if (by.mayChange && !by.mayChange(replaced)) return { refused: NOT_THEIRS_TO_CHANGE };
     // Changed first, the proposal let go after: a change the store refuses leaves the proposal there to discard.
-    const changed = store.update(replaces, { name: job.name, trigger: job.trigger, payload: job.payload, target: job.target, delivery: job.delivery, session: job.session }, by.actor);
+    let changed: Job | null;
+    try {
+      changed = store.update(replaces, { name: job.name, trigger: job.trigger, payload: job.payload, target: job.target, delivery: job.delivery, session: job.session }, by.actor);
+    } catch (err) {
+      if (err instanceof CronValidationError) return { refused: err.message };
+      throw err;
+    }
     if (!changed) return { refused: `The job it would change, ${replaces}, is gone.` };
     // What it was allowed always was a yes to its old shape: the new one asks again.
     for (const grant of changed.allowed ?? []) store.disallow(replaces, grant.keys[0]!, by.actor);

@@ -34,6 +34,8 @@ let settled: { messageId: string; text: string }[];
 let cards: ProposalCards;
 let tool: Tool;
 const ADMINS = new Set(["admin-7"]);
+/** How far the store's clock is ahead: what a card left unanswered sees. */
+let ahead = 0;
 
 const DM = { agentId: "nouva", gatewayId: "telegram:main", chatId: "8142", senderId: "8142", workspaceRoots: [] } as unknown as ToolContext;
 const ROOM = { agentId: "nouva", gatewayId: "telegram:main", chatId: "-100team", senderId: "8142" } as ToolContext;
@@ -42,7 +44,8 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "proposals-"));
   db = openDatabase(join(dir, "t.db"));
   await migrate(db);
-  store = new CronStore({ db, config: DEFAULT_CONFIG.cron, timezone: "Asia/Jakarta" });
+  ahead = 0;
+  store = new CronStore({ db, config: DEFAULT_CONFIG.cron, timezone: "Asia/Jakarta", now: () => Date.now() + ahead });
   asked = [];
   settled = [];
   cards = new ProposalCards({
@@ -411,23 +414,23 @@ describe("an agent never schedules directly", () => {
   });
 });
 
-describe("from the dashboard", () => {
-  const TOKEN = "control-token-for-tests-0000000000";
-  function control(): Hono {
-    const app = new Hono();
-    mountControlRoutes(app, {
-      ctx: { config: structuredClone(DEFAULT_CONFIG), db, gateways: new Map(), startedAt: Date.now(), status: "ready", agentCount: 1, providerErrors: new Map() },
-      token: TOKEN,
-      audit: new AuditLog(db),
-      users: new UserStore({ db }),
-      files: {},
-      cron: { store, scheduler: { runNow: async () => ({ status: "success" }) }, timezone: "UTC", proposals: cards },
-      registry: { get: () => ({ dir: "/packs/nouva", config: {} }), reload: async () => {} },
-    } as unknown as ControlDeps);
-    return app;
-  }
-  const call = (app: Hono, path: string, method = "POST") => app.request(`/api/control${path}`, { method, headers: { "x-nouride-token": TOKEN } }, { clientAddress: "203.0.113.10" });
+const TOKEN = "control-token-for-tests-0000000000";
+function control(): Hono {
+  const app = new Hono();
+  mountControlRoutes(app, {
+    ctx: { config: structuredClone(DEFAULT_CONFIG), db, gateways: new Map(), startedAt: Date.now(), status: "ready", agentCount: 1, providerErrors: new Map() },
+    token: TOKEN,
+    audit: new AuditLog(db),
+    users: new UserStore({ db }),
+    files: {},
+    cron: { store, scheduler: { runNow: async () => ({ status: "success" }) }, timezone: "UTC", proposals: cards },
+    registry: { get: () => ({ dir: "/packs/nouva", config: {} }), reload: async () => {} },
+  } as unknown as ControlDeps);
+  return app;
+}
+const call = (app: Hono, path: string, method = "POST") => app.request(`/api/control${path}`, { method, headers: { "x-nouride-token": TOKEN } }, { clientAddress: "203.0.113.10" });
 
+describe("from the dashboard", () => {
   test("enable turns a proposal on and its card says so; run waits until it is on; delete discards it", async () => {
     await propose({});
     const job = only();
@@ -446,3 +449,56 @@ describe("from the dashboard", () => {
   });
 });
 
+
+describe("a one-time job whose time has passed", () => {
+  const HOUR = 3_600_000;
+  const WORDS = /^Its time, \d{4}-\d\d-\d\d \d\d:\d\d, has passed: give it a new one\.$/;
+  const once = (at: number, extra: Partial<Parameters<CronStore["create"]>[0]> = {}) =>
+    store.create({ agentId: "nouva", name: "once", trigger: { kind: "at", at }, payload: { kind: "systemEvent", text: "x" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142", ...extra });
+  const proposed = (at: number, replaces?: string) => once(at, { proposal: { by: "nouva", gatewayId: "telegram:main", chatId: "8142", for: "8142", at: Date.now(), ...(replaces ? { replaces } : {}) } });
+
+  test("a card pressed after it is refused with why, and keeps its buttons", async () => {
+    const job = proposed(Date.now() + HOUR);
+    ahead = 2 * HOUR;
+    const answer = await cards.press(press(`job:on:${job.id}`));
+    expect(answer.notice).toMatch(WORDS);
+    expect(answer.settled).toBeUndefined();
+    expect(store.get(job.id)).toMatchObject({ enabled: false });
+    expect(store.get(job.id)?.proposal).toBeDefined();
+  });
+
+  test("a change to a job is refused the same way, and the job stays as it was", async () => {
+    const live = once(Date.now() + 5 * HOUR);
+    const change = proposed(Date.now() + HOUR, live.id);
+    ahead = 2 * HOUR;
+    expect((await cards.press(press(`job:on:${change.id}`))).notice).toMatch(WORDS);
+    expect(store.get(live.id)?.trigger).toEqual(live.trigger);
+    expect(store.get(change.id)?.proposal).toBeDefined();
+  });
+
+  test("a change the store will not take is refused with its words", async () => {
+    const live = once(Date.now() + HOUR);
+    const change = proposed(Date.now() + 5 * HOUR, live.id);
+    db.prepare("UPDATE cron_jobs SET schedule = ? WHERE id = ?").run(JSON.stringify({ kind: "every", everyMs: 1 }), change.id);
+    const answer = await cards.press(press(`job:on:${change.id}`));
+    expect(answer.notice).not.toBe("Turned on.");
+    expect(store.get(change.id)?.proposal).toBeDefined();
+  });
+
+  test("Enable says why it will not, and leaves what is written about it", async () => {
+    const job = once(Date.now() + HOUR);
+    store.turnOff(job.id, "missed");
+    ahead = 2 * HOUR;
+    expect(() => store.setEnabled(job.id, true, "tester")).toThrow(WORDS);
+    const app = control();
+    const res = await call(app, `/cron/${job.id}/enable`);
+    expect(res.status).toBe(409);
+    expect((await res.json()) as object).toEqual({ error: expect.stringMatching(WORDS), plain: "Its time has passed: give it a new one." });
+    expect(store.get(job.id)).toMatchObject({ enabled: false, disabledReason: "missed" });
+    // One still proposed is answered the same, not with a bare "not changed".
+    ahead = 0;
+    const waiting = proposed(Date.now() + HOUR);
+    ahead = 2 * HOUR;
+    expect((await (await call(app, `/cron/${waiting.id}/enable`)).json()) as object).toMatchObject({ plain: "Its time has passed: give it a new one." });
+  });
+});

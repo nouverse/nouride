@@ -16,6 +16,7 @@ import { newId, createLogger, type Job, type JobRun, type StepOutcome, type JobT
 import { RunHistory, type RunOutcome, type RunState, type WaitingRun } from "./runs.store.ts";
 import { randomToken, type SqliteDb } from "@nouride/runtime";
 import type { AuditLog } from "@/commons/audit.store.ts";
+import { localTime, safeTimeZone } from "@/commons/clock.ts";
 import { nextCronOccurrence, parseCronExpr } from "@/modules/cron/expr.ts";
 import { CronValidationError, validateDoes, validateJob, validateLasts, type ValidationRules } from "@/modules/cron/validate.ts";
 import { payloadAudit } from "./job-audit.ts";
@@ -443,9 +444,19 @@ export class CronStore {
     return this.get(id);
   }
 
+  /** Why this cannot be turned on: a one-time job whose time has passed would be on and never run. Null otherwise. */
+  passed(trigger: JobTrigger): string | null {
+    if (trigger.kind !== "at" || trigger.at > this.now) return null;
+    const when = localTime(trigger.at, safeTimeZone(this.options.timezone));
+    return `Its time, ${when.day} ${when.time}, has passed: give it a new one.`;
+  }
+
+  /** Throws `CronValidationError` for one `passed` refuses. */
   setEnabled(id: string, enabled: boolean, actor: string): Job | null {
     const existing = this.get(id);
     if (!existing) return null;
+    const refused = enabled ? this.passed(existing.trigger) : null;
+    if (refused) throw new CronValidationError(refused, "schedule");
 
     // A job that lasts a set time lasts it from now, each time it is turned on: the time it was off is not counted.
     const delivery = enabled ? lastingFrom(existing.delivery, this.now) : existing.delivery;

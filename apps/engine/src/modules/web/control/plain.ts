@@ -116,3 +116,6 @@ function probePlain(probe: ProbeResult): string {
       return "Nouride could not reach that address. Check it, and that this server can reach the internet.";
   }
 }
+
+/** An automation asked to be turned on after the one time it was for. Which time is the route's own words'. */
+export const TIME_PASSED = "Its time has passed: give it a new one.";

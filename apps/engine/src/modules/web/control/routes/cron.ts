@@ -13,7 +13,7 @@ import type { CronField } from "@/modules/cron/validate.ts";
 import type { JobPayload } from "@nouride/shared";
 import { cronInputFrom, cronPatchFrom, cronRefusalField, isCronRefusal, jsonBody } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
-import { NOBODY_TO_HOLD_IT, NOT_CHANGED, NOT_YOURS_TO_HAND, notSaved } from "../plain.ts";
+import { NOBODY_TO_HOLD_IT, NOT_CHANGED, NOT_YOURS_TO_HAND, notSaved, TIME_PASSED } from "../plain.ts";
 import { jobFor, thingOfJob, thingsFor, type Things } from "../whose.ts";
 import { registerCronTryRoute } from "./cron-try.ts";
 
@@ -229,6 +229,8 @@ export function registerCronRoutes(control: ControlApp, deps: ControlDeps): void
     if (!found?.changeable) return c.json({ error: "no such job" }, 404);
     const { job, things } = found;
     if (job.proposal && action === "run") return c.json({ error: "a proposal runs once somebody turns it on" }, 409);
+    const passed = action === "enable" ? deps.cron.store.passed(job.trigger) : null;
+    if (passed) return c.json({ error: passed, plain: TIME_PASSED }, 409);
     /**
      * A proposal is turned on, not enabled (0.8.0): it runs as whoever said yes, a change takes the shape of the job it
      * replaces, and its card in the chat says so. A webhook's is an admin's, as making one is.
