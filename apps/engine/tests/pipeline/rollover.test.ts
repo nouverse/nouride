@@ -45,6 +45,27 @@ describe("evaluateRollover", () => {
     ...over,
   });
 
+  const staleAt = (atHour: number, startedAt: string, now: string) =>
+    evaluateRollover({ startedAt: Date.parse(startedAt), updatedAt: Date.parse(startedAt), now: Date.parse(now), rollover: reset({ atHour }), timezone: "Europe/Berlin" }).stale;
+
+  test("daily: the day the clock jumps over the rollover hour has its boundary where the clock lands", () => {
+    // Berlin has no 02:00 that spring night: 01:59 is followed by 03:00, which is 01:00 UTC.
+    expect(staleAt(2, "2026-03-28T19:00:00Z", "2026-03-29T08:00:00Z")).toBe(true);
+    expect(staleAt(2, "2026-03-29T00:59:00Z", "2026-03-29T01:00:00Z")).toBe(true);
+    expect(staleAt(2, "2026-03-29T01:00:00Z", "2026-03-29T08:00:00Z")).toBe(false);
+  });
+
+  test("daily: where the clock repeats the rollover hour, the boundary is the first of the two", () => {
+    // That autumn night 02:00 comes at 00:00 UTC and again at 01:00 UTC: a conversation begun between them stays.
+    expect(staleAt(2, "2026-10-25T00:30:00Z", "2026-10-25T09:00:00Z")).toBe(false);
+    expect(staleAt(2, "2026-10-24T23:59:00Z", "2026-10-25T09:00:00Z")).toBe(true);
+  });
+
+  test("daily at midnight: every hour of a day is past it, and the boundary is still today's", () => {
+    expect(staleAt(0, "2026-08-20T10:00:00Z", "2026-08-20T12:00:00Z")).toBe(false);
+    expect(staleAt(0, "2026-08-19T20:00:00Z", "2026-08-20T12:00:00Z")).toBe(true);
+  });
+
   test("mode none never rolls over, however old the conversation", () => {
     const decision = evaluateRollover({
       startedAt: AT - 30 * DAY,
