@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -160,6 +160,24 @@ describe("an atomic write syncs the new file before the rename and its folder af
     expect(steps).toEqual(["sync temp"]);
     expect(readFileSync(path, "utf8")).toBe("old\n");
     expect(readdirSync(dir)).toEqual(["secrets.json"]);
+  });
+});
+
+describe("a copy of what is no plain file", () => {
+  test("is refused in words and leaves nothing: a pipe held the whole process until somebody wrote to it", () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "nr-copied-")));
+    const pipe = join(dir, "pipe");
+    expect(spawnSync("mkfifo", [pipe]).status).toBe(0);
+    // Whoever waits for the pipe all the same is let go after a moment, so that this test ends either way.
+    const opener = spawn("sh", ["-c", 'sleep 1; : > "$0"', pipe], { stdio: "ignore" });
+    try {
+      expect(() => copyFileAtomic(pipe, join(dir, "copies", "pipe"))).toThrow("pipe is not a plain file, so it is not copied");
+      expect(() => copyFileAtomic("/dev/zero", join(dir, "copies", "zero"))).toThrow("/dev/zero is not a plain file, so it is not copied");
+      expect(readdirSync(dir)).toEqual(["pipe"]);
+    } finally {
+      opener.kill();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

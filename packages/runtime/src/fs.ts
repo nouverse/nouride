@@ -283,6 +283,8 @@ export function ensureDir(path: string, mode?: number): void {
  */
 export function copyFileAtomic(from: string, to: string): void {
   const before = statSync(from);
+  // Opening a pipe waits for somebody to write to it, and the whole process with it.
+  if (!before.isFile()) throw new Error(`${from} is not a plain file, so it is not copied`);
   ensureDir(dirname(to));
   const tmp = tempPathFor(to);
   try {
