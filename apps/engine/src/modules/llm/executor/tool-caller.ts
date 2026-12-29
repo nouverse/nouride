@@ -26,6 +26,7 @@ import { resolveToolPath } from "@/modules/tools/builtins/files.ts";
 import { coerceArguments } from "@/modules/tools/arguments.ts";
 import { inFoldedWords, openFolded, retiredToolAnswer, unfoldCall } from "@/modules/tools/fold.ts";
 import { logToolThrow } from "@/modules/tools/audited.ts";
+import { reached } from "@/modules/tools/drives.ts";
 import { resultCharsFor } from "@/modules/llm/spill.ts";
 import { keepsNothing, withinRoom } from "./turn-only.ts";
 import { compactResult } from "@/modules/llm/output-by-kind.ts";
@@ -306,7 +307,7 @@ export class ToolCaller {
     // Built before the gate runs, not after: the decision needs the resolved workspace roots to
     // work out which directory a command would run in, and that is the same context `execute`
     // gets. Two constructions would be two chances for them to disagree about the cwd.
-    const ctx: ToolContext = {
+    const whole: ToolContext = {
       agentId: agent.config.id,
       sessionId: req.sessionId,
       chatId: req.chatId,
@@ -342,6 +343,11 @@ export class ToolCaller {
       // Read here, before the gate and any wait for a person: a tool that waits takes what the call has left (`lentLeft`).
       ...(from?.lent ? { lent: true as const, lentSince: Date.now() } : {}), ...(from?.app ? { app: from.app } : {}),
     };
+
+    // A drive that is away is asked for off the daemon's thread before anything here looks at a path on it.
+    const onDrives = await reached(call.arguments, whole, this.deps.lookUp);
+    if ("refused" in onDrives) return { content: `Not run: ${onDrives.refused}`, isError: true };
+    const { ctx } = onDrives;
 
     // What the gate decided — or, for work nobody watches that would send something out after reading outside content,
     // the question the second look puts in its place (0.8.0).

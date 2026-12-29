@@ -16,13 +16,13 @@
 import { fileStamp, join, privacyAsks, randomHex, resolveWithin, sha256File, sha256InPieces, sha256Text, statFile } from "@nouride/runtime";
 import { commandSegments, execGrantKey, innermost, looseSegments, namedInLine, scriptOperands, shellScript } from "@nouride/policy";
 import type { ToolContext } from "@nouride/shared";
+import { credentialFilesNamed } from "./credential-files.ts";
+import { LONGEST_PATH, noAnswer, unanswered, type LookUp } from "./drives.ts";
 
 /** So much of the files one command runs is read at its gate, since everything else waits for that. */
 const MOST_READ = 64 * 1024 * 1024;
 /** And so much of the longer ones ahead of it, in pieces (`readAhead`): more than any program somebody makes. */
 const MOST_READ_AHEAD = 1024 * 1024 * 1024;
-/** No system opens a longer path. A `cd` is followed no further, so a line that only goes down is read in no time. */
-const LONGEST_PATH = 4_096;
 
 /** The files a command runs, in its order: null for one that is not named, or not inside a root. */
 interface FilesRun {
@@ -71,8 +71,30 @@ export async function readAhead(argv: readonly string[], cwd: string, roots: rea
  * given. A yes is for what they held at the gate, and a person may take an hour over it.
  */
 export class FilesOfCalls {
+  private readonly away = new WeakMap<Record<string, unknown>, string>();
   private readonly ahead = new WeakMap<Record<string, unknown>, FilesSeen>();
   private readonly atGate = new WeakMap<Record<string, unknown>, GrantBinding>();
+
+  constructor(private readonly lookUp?: LookUp) {}
+
+  /**
+   * Asks for what is looked at of a command, where it may be on a drive that is away (`drives.ts`): where it runs, the
+   * files it runs and the credential files it names. Before its gate, and again before its run, which may be an hour
+   * later. Why the command is refused, or null.
+   */
+  async ask(args: Record<string, unknown>, argv: readonly string[], ctx: Pick<ToolContext, "workspaceDir" | "privateDir" | "ownCliTool">): Promise<string | null> {
+    const cwd = typeof args.cwd === "string" ? at(ctx.workspaceDir, args.cwd) : ctx.workspaceDir;
+    const needed = [cwd, ...pathsAsked(argv, cwd), ...credentialFilesNamed(argv, cwd, ctx)];
+    const [first] = await unanswered(needed, ctx.workspaceDir, this.lookUp);
+    if (first === undefined) return null;
+    this.away.set(args, noAnswer(first));
+    return noAnswer(first);
+  }
+
+  /** What `ask` said of the call. */
+  refused(args: Record<string, unknown>): string | null {
+    return this.away.get(args) ?? null;
+  }
 
   /** Reads the long ones, where the call is a command and may run where it asks to: the gate says why it is not. */
   async look(args: Record<string, unknown>, command: { argv: string[] } | { error: string }, cwd: { path: string } | { error: string }, ctx: Pick<ToolContext, "workspaceRoots" | "signal">): Promise<void> {
@@ -196,7 +218,22 @@ export function grantBinding(
   return { key: execGrantKey({ agentId, cwd, argv, ...digest, secrets }), digest, pinned: all && !tooLong && held.length === shas.length, tooLong, files: known, were: together(known, tooMany) };
 }
 
-function filesRun(argv: readonly string[], cwd: string, roots: readonly string[]): FilesRun {
+/** How a command's files are asked for. */
+interface Disk {
+  within(root: string, path: string): string;
+  isFile(path: string): boolean;
+}
+
+const DISK: Disk = { within: resolveWithin, isFile: (path) => statFile(path)?.isDirectory === false };
+
+/** Every path `filesRun` asks the disk for, with nothing asked. */
+function pathsAsked(argv: readonly string[], cwd: string): Set<string> {
+  const asked = new Set<string>();
+  filesRun(argv, cwd, [], { within: (_, path) => (asked.add(path), path), isFile: (path) => (asked.add(path), false) });
+  return asked;
+}
+
+function filesRun(argv: readonly string[], cwd: string, roots: readonly string[], disk: Disk = DISK): FilesRun {
   /** Where the segment being read runs: `cwd`, until a `cd` moves it — null once one goes somewhere unknown. */
   let dir: string | null = cwd;
   /** The path inside one of the roots, or null — read only there: a gate must not open a device or a stranger's file. */
@@ -205,7 +242,7 @@ function filesRun(argv: readonly string[], cwd: string, roots: readonly string[]
     if (absolute === null) return null;
     for (const root of [cwd, ...roots]) {
       try {
-        return resolveWithin(root, absolute);
+        return disk.within(root, absolute);
       } catch {
         // Not under this one.
       }
@@ -223,13 +260,13 @@ function filesRun(argv: readonly string[], cwd: string, roots: readonly string[]
     const { run, all: said } = innermost(segment);
     all &&= said && shellScript(run) === null;
     const operands = scriptOperands(run);
-    if (operands.length > 0) files.push(operands.map(inside).find(isFile) ?? null);
+    if (operands.length > 0) files.push(operands.map(inside).find((path) => path !== null && disk.isFile(path)) ?? null);
     const program = run[0] ?? "";
     // A relative path after a `cd` to somewhere unknown is a file nobody can say, not an installed program.
     if (program.includes("/") && (inside(program) || (dir === null && !program.startsWith("/")))) files.push(inside(program));
   }
   const line = all ? null : shellScript(innermost(argv).run);
-  const more = line === null ? [] : filesOfLine(line, cwd);
+  const more = line === null ? [] : filesOfLine(line, cwd, disk);
   for (const path of more ?? []) {
     const found = inside(path);
     if (found !== null && !files.includes(found)) files.push(found);
@@ -237,15 +274,13 @@ function filesRun(argv: readonly string[], cwd: string, roots: readonly string[]
   return { files, all, tooMany: more === null };
 }
 
-const isFile = (path: string | null): path is string => path !== null && statFile(path)?.isDirectory === false;
-
 /** The files of a line that its segments do not show (`namedInLine`), in each folder it goes to: from where it starts, and from the one before. Null for more than is looked at. */
-function filesOfLine(line: string, cwd: string): string[] | null {
+function filesOfLine(line: string, cwd: string, disk: Disk): string[] | null {
   const named = namedInLine(line);
   if (!named) return null;
   const folders = [cwd];
   for (const to of named.folders) for (const from of new Set([cwd, folders.at(-1)!])) folders.push(at(from, to));
-  const found = named.files.map((words) => words.map((word) => [...new Set(folders.map((folder) => at(folder, word)))].filter(isFile)).find((there) => there.length > 0) ?? []);
+  const found = named.files.map((words) => words.map((word) => [...new Set(folders.map((folder) => at(folder, word)))].filter((path) => disk.isFile(path))).find((there) => there.length > 0) ?? []);
   return [...new Set(found.flat())];
 }
 

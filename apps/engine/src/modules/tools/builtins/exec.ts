@@ -21,6 +21,7 @@ import { followerIn, followerRefusal } from "./exec-follow.ts";
 import { OWN_INSTALL_REFUSAL, ownCliRefusal, writesOwnInstall } from "./exec-own-install.ts";
 import { ownUserEnv, TOOLCHAIN_ENV_NAMES } from "@/modules/toolchain/env.ts";
 import { handedIn, secretGate, type ChildEnv } from "@/modules/tools/exec-secrets.ts";
+import type { LookUp } from "@/modules/tools/drives.ts";
 import { FilesOfCalls } from "@/modules/tools/exec-binding.ts";
 import { HANDLE_IN_ARGV, heldForCommand, heldValues, notHeld, SecretGuard, withHeldValues } from "@/modules/tools/held-secrets.ts";
 import { ownSecretRead, valuesForCommand } from "@/modules/tools/credential-files.ts";
@@ -100,6 +101,8 @@ export interface ExecToolOptions {
   canAsk?: () => boolean;
   /** The most a coding CLI's call waits in the foreground (`lentWait`): `FOREGROUND_WAIT_MS`. A test's is shorter. */
   lentWaitMs?: number;
+  /** How a path on another drive is asked for (`drives.ts`). A test's does not answer. */
+  lookUp?: LookUp;
 }
 
 /**
@@ -150,7 +153,7 @@ const ENV_ALLOWLIST = [
 
 export function createExecTool(options: ExecToolOptions): Tool {
   const guard = new SecretGuard();
-  const files = new FilesOfCalls();
+  const files = new FilesOfCalls(options.lookUp);
   return {
     requiresApproval: true,
     definition: {
@@ -224,7 +227,10 @@ export function createExecTool(options: ExecToolOptions): Tool {
     },
 
     /** A long program the command runs is read before the gate, which has to answer at once (`exec-binding.ts`). */
-    beforeGate: (args, ctx) => files.look(args, normalizeCommand(args.command), resolveCwd(args.cwd, ctx), ctx),
+    async beforeGate(args, ctx) {
+      const command = normalizeCommand(args.command);
+      if ("argv" in command && !(await files.ask(args, command.argv, ctx))) await files.look(args, command, resolveCwd(args.cwd, ctx), ctx);
+    },
     runs: (args) => files.were(args),
 
     gate(args, ctx): GateDecision {
@@ -232,6 +238,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // A malformed command cannot be classified, so it cannot be auto-run. `execute` produces
       // the actual explanation; refusing here keeps a broken argv from reaching the gate.
       if ("error" in command) return { action: "refuse", reason: command.error };
+      const away = files.refused(args);
+      if (away) return { action: "refuse", reason: away };
       // Refused at the gate so it never reaches a human for approval: the answer does not depend on
       // who is asked, and an approval prompt for it would teach the operator to wave through the
       // door this closes.
@@ -336,6 +344,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
     async execute(args, ctx) {
       const command = normalizeCommand(args.command);
       if ("error" in command) return { content: command.error, isError: true };
+      const away = await files.ask(args, command.argv, ctx);
+      if (away) return { content: `Not run: ${away}`, isError: true };
 
       // Re-checked here even though `gate` already decided. `execute` is reachable directly in
       // tests and from any future caller that forgets the gate, and this is the one rule that

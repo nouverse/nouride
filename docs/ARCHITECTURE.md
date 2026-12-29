@@ -961,6 +961,9 @@ takes it a second holds all of them up for that second, and a regular expression
   coding CLI to 128 MB (`readAtMost`).
 - A file read at once is at most 16 MB, and neither a pipe nor a device without an end (`runtime/src/read-at-once.ts`).
   What may be longer is read a piece at a time (`readFileBytes`, `sha256InPieces`).
+- A network share that is gone holds whoever looks up a path on it. What a call names on another mount than the system's
+  and the agent's own is asked for off this thread first, for three seconds (`tools/drives.ts`): a call that needs it is
+  refused in words, and an agent's folder there is left out of that call.
 
 **Whole characters for everybody else.** A text cut through an emoji ends in half of a character. `JSON.stringify` writes
 that half by its number, and a model's provider, Telegram and many programs refuse all they were sent for it, so one cut

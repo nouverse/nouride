@@ -169,6 +169,26 @@ export function credentialValues(path: string, text: string): string[] {
  */
 export async function valuesForCommand(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "agentId" | "privateDir" | "ownCliTool">): Promise<{ values: Record<string, string>; unread?: string }> {
   const values: Record<string, string> = {};
+  for (const path of credentialFilesNamed(argv, cwd, ctx)) {
+    const file = statFile(path);
+    if (file && (file.isDirectory || file.size > LARGEST)) continue;
+    let text: string | null;
+    try {
+      text = readTextFileSync(path);
+    } catch (err) {
+      try {
+        text = await readByItself(path, file !== null, err, ctx.agentId);
+      } catch (why) {
+        return { values, unread: `what a credential file holds is masked in what a command prints, and this one could not be read for that: ${why instanceof Error ? why.message : String(why)}` };
+      }
+    }
+    if (text !== null) credentialValues(path, text).forEach((value, index) => (values[`${basename(path)}#${index + 1}`] = value));
+  }
+  return { values };
+}
+
+/** Each path a command may read a credential file at, by its words alone. */
+export function* credentialFilesNamed(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "privateDir" | "ownCliTool">): Generator<string> {
   // As the command sees it: an agent with a user of its own has its own folder.
   const home = !ctx.ownCliTool && ctx.privateDir && agentCommandsHaveOwnUsers() ? ctx.privateDir : process.env.HOME;
   // Relative to where it runs, and to wherever it `cd`s first: `cd app && cat .env` reads app's.
@@ -176,23 +196,9 @@ export async function valuesForCommand(argv: readonly string[], cwd: string, ctx
   for (const word of commandWords(argv)) {
     for (const path of new Set(bases.map((base) => pathFrom(base, word, home)))) {
       const kind = credentialKind(path);
-      if (kind !== "env" && kind !== "credential") continue;
-      const file = statFile(path);
-      if (file && (file.isDirectory || file.size > LARGEST)) continue;
-      let text: string | null;
-      try {
-        text = readTextFileSync(path);
-      } catch (err) {
-        try {
-          text = await readByItself(path, file !== null, err, ctx.agentId);
-        } catch (why) {
-          return { values, unread: `what a credential file holds is masked in what a command prints, and this one could not be read for that: ${why instanceof Error ? why.message : String(why)}` };
-        }
-      }
-      if (text !== null) credentialValues(path, text).forEach((value, index) => (values[`${basename(path)}#${index + 1}`] = value));
+      if (kind === "env" || kind === "credential") yield path;
     }
   }
-  return { values };
 }
 
 /** A credential file is small. What is longer is none, whatever it is called. */

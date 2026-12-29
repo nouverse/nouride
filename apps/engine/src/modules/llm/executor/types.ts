@@ -25,6 +25,7 @@ import type {
 import type { ApprovalLevel, LiveEdit, ToolContext, TurnTime } from "@nouride/shared";
 import type { SharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
+import type { LookUp } from "@/modules/tools/drives.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import type { ImageFit } from "@/modules/llm/images.ts";
 import type { ToolOutputSpill } from "@/modules/llm/spill.ts";
@@ -549,6 +550,8 @@ export interface ExecutorDeps {
    * (`STOPPED_CALL_GRACE_MS`). Injectable so a test of a tool that never stops does not wait real seconds.
    */
   stoppedCallGraceMs?: number;
+  /** How a path on another drive is asked for before a call's gate (`tools/drives.ts`). A test's does not answer. */
+  lookUp?: LookUp;
   /**
    * Each model call the turn makes, as the provider reported it: its own, and the compaction before the first, which
    * says so (`purpose: "compaction"`) — the summary is a call of its own, and it used to be metered by nobody.
