@@ -190,17 +190,20 @@ describe("a call that needs a yes", () => {
     const { value } = b.connect({ scopes: ["agents", "approvals"] });
     const said = ["allow", "deny"];
     const { session, prompt, asked } = await begun(b, value, { answer: () => ({ outcome: "selected", optionId: said.shift()! }) });
-    expect(drawn((await prompt(session, "Clean up")).shown)).toEqual(["c1 begins", "c1 completed", "agent: Gone."]);
+    const { shown } = await prompt(session, "Clean up");
+    expect(drawn(shown)).toEqual(["c1 begins", "c1 completed", "agent: Gone."]);
     expect(asked).toEqual([
       {
         sessionId: session,
-        toolCall: { toolCallId: "c1", title: "exec: rm -r build", content: [{ type: "content", content: { type: "text", text: "it deletes" } }] },
+        toolCall: { toolCallId: "c1", title: "exec rm -r build", content: [{ type: "content", content: { type: "text", text: "it deletes" } }] },
         options: [
           { optionId: "allow", name: "Allow once", kind: "allow_once" },
           { optionId: "deny", name: "Deny", kind: "reject_once" },
         ],
       },
     ]);
+    // The step keeps the name it was shown with.
+    expect(shown.find(({ sessionUpdate }) => sessionUpdate === "tool_call")).toMatchObject({ title: "exec rm -r build" });
     expect(JSON.stringify(b.bench.requests[1])).toContain("ran rm -r build");
     expect(answer((await prompt(session, "And the sources")).shown)).toBe("I left it.");
     expect(JSON.stringify(b.bench.requests[3])).not.toContain("ran rm -r src");
@@ -212,7 +215,7 @@ describe("a call that needs a yes", () => {
     const { session, prompt, asked } = await begun(b, b.connect({ scopes: ["agents", "approvals"] }).value);
     const prompting = prompt(session, "Probe the disk");
     await eventually(() => asked.length === 1);
-    expect(asked[0]!.toolCall).toMatchObject({ toolCallId: "c1", title: expect.stringMatching(/^probe: .*the disk/) });
+    expect(asked[0]!.toolCall).toMatchObject({ toolCallId: "c1", title: expect.stringMatching(/^probe .*the disk/) });
     const [waiting] = b.gate.pending();
     b.gate.resolve(waiting!.id, "allow-once", MIRA_CHAT);
     expect(await prompting).toMatchObject({ ended: "end_turn" });

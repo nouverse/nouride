@@ -36,8 +36,8 @@ export interface Asking {
   question?: string;
 }
 
-/** Such a call as the app's own prompt names it. */
-export const callAsked = ({ tool, what }: Asking): string => (what ? `${tool}: ${what}` : tool);
+/** Such a call as the app's own prompt names it: as the agent's steps do (`commons/activity.ts`), since it is one of them, and whole. */
+export const callAsked = ({ tool, what }: Asking): string => (what ? `${tool} ${what}` : tool);
 
 /** One the app is not to answer for its person, in the answer: what it is, and where they do. */
 export function waitsForYou({ tool, what, question }: Asking, where: string): string {

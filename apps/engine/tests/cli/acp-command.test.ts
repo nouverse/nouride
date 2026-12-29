@@ -429,7 +429,7 @@ describe("a call that needs a yes", () => {
     const { session, prompt, asked } = await begun(h, { answer: () => ({ outcome: "selected", optionId: answers.shift()! }) });
     for (const command of commands) expect((await prompt(session, `Run ${command}`)).ended).toBe("end_turn");
     expect(asked.map(({ toolCall }) => toolCall)).toEqual(
-      commands.map((command, n) => ({ toolCallId: `c${n}`, title: `exec: ${command}`, rawInput: { command }, content: [{ type: "content", content: { type: "text", text: "it deletes" } }] })),
+      commands.map((command, n) => ({ toolCallId: `c${n}`, title: `exec ${command}`, rawInput: { command }, content: [{ type: "content", content: { type: "text", text: "it deletes" } }] })),
     );
     expect(asked[0]!.options.map(({ kind }) => kind)).toEqual(["allow_once", "allow_always", "reject_once"]);
     const told = JSON.stringify(h.bench.requests);
