@@ -30,7 +30,7 @@ import { readsOnly } from "@/commons/lib/by-person";
 import { runOutcomeToast } from "@/commons/lib/run-outcome";
 import { cn } from "@/commons/lib/utils";
 import type { Draft } from "../lib/draft";
-import { endedAndOff, firedAndOff, toldAndOff } from "../lib/watch";
+import { endedAndOff, firedAndOff, missedAndOff, toldAndOff } from "../lib/watch";
 import { START } from "../lib/words";
 import { startOf } from "./StartCard";
 
@@ -244,6 +244,10 @@ export function AutomationHeader({
       ) : automation && firedAndOff(automation) ? (
         <p role="status" data-off="fired" className="rounded-[14px] bg-info/10 px-3 py-2 text-sm text-info">
           It ran at its time, and turned itself off.
+        </p>
+      ) : automation && missedAndOff(automation) ? (
+        <p role="status" data-off="missed" className="rounded-[14px] bg-warning/10 px-3 py-2 text-sm text-warning">
+          Its time passed without a run, so it turned itself off. Give it a new time to run it.
         </p>
       ) : automation && !automation.enabled && automation.disabledReason ? (
         <div data-off="failing" className="rounded-[14px] bg-warning/10 px-3 py-2 text-sm text-warning">

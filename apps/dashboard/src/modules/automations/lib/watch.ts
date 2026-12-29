@@ -23,6 +23,9 @@ export const endedAndOff = (automation: Pick<AutomationSummary, "enabled" | "dis
 /** Whether it is off because it was to run once, and did: the server keeps one so where it was told to, or has words of it still to say. */
 export const firedAndOff = (automation: Pick<AutomationSummary, "enabled" | "disabledReason">): boolean => !automation.enabled && automation.disabledReason === "fired";
 
+/** Whether it is off because its one time passed without a run. */
+export const missedAndOff = (automation: Pick<AutomationSummary, "enabled" | "disabledReason">): boolean => !automation.enabled && automation.disabledReason === "missed";
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 

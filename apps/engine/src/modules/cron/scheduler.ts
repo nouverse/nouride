@@ -358,8 +358,9 @@ export class CronScheduler {
       if (this.inFlight.has(job.id)) continue;
       // A job changed while its run waits is given a time again (`CronStore.update`), and would be found due here
       // every second for as long as the wait lasts, a day or more. Its time is taken back: its run gives it one.
-      if (this.stepRuns.waitingOf(job.id)) {
-        this.options.store.claim(job);
+      const waiting = this.stepRuns.waitingOf(job.id);
+      if (waiting) {
+        if (this.options.store.claim(job) && job.trigger.kind === "at") this.missed(job, waiting.wait.kind === "mission" ? "a mission" : "a person's answer");
         continue;
       }
       if (!this.options.store.claim(job)) continue;
@@ -372,6 +373,16 @@ export class CronScheduler {
       // handled inside `execute`, so nothing escapes here.
       void this.execute(job, "schedule");
     }
+  }
+
+  /**
+   * A one-time job whose time came while an earlier run of it, started by hand, still waited. Nothing gives it that time
+   * again, so it is written down and turned off: left on, it read as one that would still run.
+   */
+  private missed(job: Job, waitsFor: string): void {
+    this.options.store.finishRun(this.options.store.startRun(job.id).id, { status: "skipped", result: `missed: an earlier run of it still waited for ${waitsFor} when its time came` });
+    this.options.store.turnOff(job.id, "missed");
+    log.warn("one-shot job missed its time", { job: job.id, name: job.name });
   }
 
   /** What the quiet hours keep now (`Keeper.kept`): what a page says is waiting, and until when. */

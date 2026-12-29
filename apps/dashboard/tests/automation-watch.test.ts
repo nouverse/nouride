@@ -24,6 +24,7 @@ describe("one that was to run once, and did", () => {
   test("says so in the list, not that a person paused it or that it failed", () => {
     const row = { enabled: false, disabledReason: "fired", failStreak: 0, payload: { kind: "systemEvent", text: "x" } } as unknown as AutomationSummary;
     expect(stateOf(row, (id) => id)).toEqual({ word: "Ran, now off", tone: "quiet" });
+    expect(stateOf({ ...row, disabledReason: "missed" }, (id) => id)).toEqual({ word: "Missed its time", tone: "quiet" });
   });
 });
 

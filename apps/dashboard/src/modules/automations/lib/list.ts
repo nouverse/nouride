@@ -8,7 +8,7 @@ import { answeredBy, readsOnly } from "@/commons/lib/by-person";
 import { stepsOf } from "./draft";
 import { runWords, took, whenWords, type Tone } from "./runs";
 import { mainText, type StepKind } from "./steps";
-import { firedAndOff, toldAndOff } from "./watch";
+import { firedAndOff, missedAndOff, toldAndOff } from "./watch";
 
 export type StartFilter = "all" | AutomationStart;
 
@@ -34,7 +34,7 @@ export function stateOf(automation: AutomationSummary, agentName: (id: string) =
   if (automation.suggested) return { word: "A change is suggested", tone: theirs ? "quiet" : "needs" };
   if (automation.failStreak > 0) return { word: "Failing", tone: "failed" };
   // One that told and turned itself off was paused by nobody: said, so its person does not look for who did.
-  if (!automation.enabled) return { word: toldAndOff(automation) ? "Told you, now off" : firedAndOff(automation) ? "Ran, now off" : "Paused", tone: "quiet" };
+  if (!automation.enabled) return { word: toldAndOff(automation) ? "Told you, now off" : firedAndOff(automation) ? "Ran, now off" : missedAndOff(automation) ? "Missed its time" : "Paused", tone: "quiet" };
   return { word: "On", tone: "done" };
 }
 

@@ -711,3 +711,23 @@ describe("the question in the chat", () => {
     expect(store.waitingRun(runId)!.state.wait.kind).toBe("approval");
   });
 });
+
+describe("a one-time job tried by hand, its run still waiting when its own time comes", () => {
+  test("writes that time down as skipped, turns off as missed, and the waiting run still goes on", async () => {
+    const at = START + 3_600_000;
+    const made = job([wait("a", "go?"), say("b", "hello")], { trigger: { kind: "at", at } });
+    const h = hands();
+    h.scheduler.start();
+    await h.scheduler.runNow(made.id, "person");
+    const byHand = run(made.id).id;
+    clock = at + 1000;
+    await eventually(() => store.runs(made.id).length === 2, 4_000, "its time to be written down");
+    expect(store.get(made.id)).toMatchObject({ enabled: false, disabledReason: "missed" });
+    expect(run(made.id)).toMatchObject({ status: "skipped", result: "missed: an earlier run of it still waited for a person's answer when its time came" });
+
+    h.scheduler.answerRun(byHand, true, "person", "dashboard");
+    await eventually(() => h.delivered.length === 1, 4_000, "the hand run to go on");
+    await h.scheduler.stop();
+    expect(store.get(made.id)).toMatchObject({ enabled: false, disabledReason: "missed" });
+  });
+});
