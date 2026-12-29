@@ -78,12 +78,14 @@ describe("the boot snapshot", () => {
     expect(newestBackupAt(dir)).toBe(NOW);
   });
 
-  test("a snapshot taken before a migration counts — it is the same full copy, seconds old", () => {
+  test("a snapshot taken before a migration is not this week's: the drive gets its own after an upgrade", () => {
+    const drive = join(dir, "usb", "nouride");
+    mkdirSync(drive, { recursive: true });
     mkdirSync(join(dir, "backups", "db"), { recursive: true });
     const stamp = new Date(NOW - 60_000).toISOString().slice(0, 19).replace(/[:T]/g, "-");
     writeFileSync(join(dir, "backups", "db", `nouride-${stamp}-before-049.db`), "");
-    boot(config());
-    expect(listBackups(dir)).toHaveLength(1);
+    boot(config(drive));
+    expect(readdirSync(join(drive, "db"))).toHaveLength(1);
   });
 });
 

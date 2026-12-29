@@ -223,14 +223,16 @@ export function listBackups(dataDir: string, backupDir?: string): { name: string
 }
 
 /**
- * When the newest snapshot was taken, read from its name — or null when there is none.
+ * When the newest snapshot of the rotation was taken, read from its name — or null when there is none. One taken before
+ * a migration is not one: it stays under the data directory and the next replaces it, so counting it left a
+ * `backup_dir` drive with nothing for as long as upgrades came more than weekly.
  *
  * The name and not the mtime, for the reason `sweep` gives: a restored filesystem rewrites mtimes, and
  * the stamp is what this directory's chronology is built on. UTC, as `stamp` wrote it.
  */
 export function newestBackupAt(dataDir: string, backupDir?: string): number | null {
   for (const backup of listBackups(dataDir, backupDir)) {
-    const at = takenAt(backup.name);
+    const at = backup.name.includes(BEFORE) ? null : takenAt(backup.name);
     if (at !== null) return at;
   }
   return null;
