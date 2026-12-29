@@ -275,6 +275,8 @@ export class TelegramGateway extends BaseGateway {
     try {
       // Asked again here where its start has to wait, at this connection's own pace and not the library's (`waits.ts`).
       await untilStarted(() => bot.init(), () => this.starting === bot, this.startPause, (attempt) => backoffDelay(attempt, this.resilience));
+      // Given up while Telegram was answering: polling now would take messages in for a connection nothing can stop.
+      if (this.starting !== bot) throw new Error("the connect was given up before Telegram answered");
     } catch (err) {
       // 401, or 404 for a token Telegram cannot even read: the token, not the network — given up on, not retried.
       if (err instanceof GrammyError && (err.error_code === 401 || err.error_code === 404)) {
