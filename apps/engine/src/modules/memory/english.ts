@@ -64,7 +64,7 @@ const OTHER = new Set(
 );
 
 /** Quoted spans, in the quote styles models and people write. A single quote only after a space — `Sam's` is not a quote. */
-const QUOTED = /"[^"]*"|“[^”]*”|‘[^’]*’|`[^`]*`|(?<=^|\s)'[^'\n]+'(?=$|[\s.,;:!?)])/g;
+const QUOTED = /"[^"]*"|“[^“”]*”|‘[^‘’]*’|`[^`]*`|(?<=^|\s)'[^'\n]+'(?=$|[\s.,;:!?)])/g;
 
 /** Whether `text` reads as English — true for what has no words to judge (empty, numbers, a name). */
 export function memoryTextIsEnglish(text: string): boolean {
@@ -86,11 +86,11 @@ export function memoryTextIsEnglish(text: string): boolean {
 }
 
 /** Quote styles memory's `QUOTED` does not take, in which a person's words come quoted too: « », „ “, 「 」, 『 』. */
-const MORE_QUOTED = /«[^»]*»|„[^“”"]*[“”"]|「[^」]*」|『[^』]*』/g;
+const MORE_QUOTED = /«[^«»]*»|„[^„“”"]*[“”"]|「[^「」]*」|『[^『』]*』/g;
 /** A markdown quote line, a list item's too: a person's message quoted whole. */
 const QUOTE_LINE = /^[ \t]*(?:[-*+][ \t]+)?>.*$/gm;
 /** Sentence punctuation around a word, taken off before it is judged a word. */
-const AROUND = /^[(["'“‘{]+|[)\]"'”’},.;:!?…]+$/gu;
+const AROUND = /^[(["'“‘{]+|(?<![)\]"'”’},.;:!?…])[)\]"'”’},.;:!?…]+$/gu;
 const WORD = /^\p{L}[\p{L}'’]*$/u;
 
 /**

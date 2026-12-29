@@ -130,7 +130,7 @@ export function createManagement(deps: ManageDeps) {
     /** Write what the operator edited, refused if the file is no longer what the editor opened. */
     async writeDocument(subject: string, content: string, expected: string): Promise<WriteOutcome> {
       if (!known(config, subject)) return refuse(subject);
-      const text = content.trim() ? `${content.replace(/\s+$/, "")}\n` : "";
+      const text = content.trim() ? `${content.trimEnd()}\n` : "";
       const result = await rewriteProfile(deps, subject, (existing) =>
         existing === expected ? { text } : { refused: "this changed since it was opened: reload it and edit again" },
       );

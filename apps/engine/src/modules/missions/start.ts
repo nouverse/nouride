@@ -96,7 +96,7 @@ export function briefFilesOf(goal: string): string[] {
   const found = new Set<string>();
   let after = 0;
   for (const match of goal.matchAll(PATH_IN_GOAL)) {
-    const path = match[0].replace(/[.,;:!?]+$/, "");
+    const path = match[0].replace(/(?<![.,;:!?])[.,;:!?]+$/, "");
     // The words before it in its own clause: from the last path or sentence's end, at most 40 characters back.
     const clause = goal.slice(Math.max(after, match.index - 40), match.index).split(/[.;!?\n]\s/).at(-1) ?? "";
     if (/(?:^|[^a-z])brief/i.test(basename(path)) || BRIEF_NOUN.test(clause)) found.add(path);
@@ -301,7 +301,7 @@ export function newMission(
     lastCheck: null,
     answers: [],
     told: [],
-    workdir: request.workdir ?? `${at.privateDir.replace(/\/+$/, "")}/missions/${id}`,
+    workdir: request.workdir ?? `${at.privateDir.replace(/(?<!\/)\/+$/, "")}/missions/${id}`,
     branch: request.branch ?? null,
     parentId: request.parentId ?? null,
     after: request.after ?? null,

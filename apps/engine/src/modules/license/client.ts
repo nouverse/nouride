@@ -230,7 +230,7 @@ function readBuild(said: Raw, secure: boolean): Build {
 
 /** Where the service is: Nouverse's, or the one the environment names. */
 export function licenseServiceUrl(env: Record<string, string | undefined>): string {
-  return (env.NOURIDE_LICENSE_SERVICE_URL?.trim() || LICENSE_SERVICE_URL).replace(/\/+$/, "");
+  return (env.NOURIDE_LICENSE_SERVICE_URL?.trim() || LICENSE_SERVICE_URL).replace(/(?<!\/)\/+$/, "");
 }
 
 export function createLicenseService(base: string, fetchImpl: typeof fetch = fetch): LicenseService {

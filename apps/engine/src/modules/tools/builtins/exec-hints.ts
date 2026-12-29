@@ -56,7 +56,7 @@ const RULES: { when: (tail: string, exitCode: number | null) => boolean; say: (i
     },
   },
   {
-    when: (tail) => /GLIBC_\d|required file not found|ld-linux[\w.-]*: No such file|ld-musl/.test(tail),
+    when: (tail) => /GLIBC_\d|required file not found|ld-linux[\w.-]{0,60}: No such file|ld-musl/.test(tail),
     say: () => `Built for another C library, or a newer glibc than this host has. This host is ${describeHost()}: take the static or musl build of the same release.`,
   },
   {
@@ -64,7 +64,7 @@ const RULES: { when: (tail: string, exitCode: number | null) => boolean; say: (i
     say: () => `Built for another architecture. This host is ${describeHost()}: download that build.`,
   },
   {
-    when: (tail) => /sudo: (command )?not found|sudo: .*(no new privileges|password is required|not in the sudoers|effective uid is not 0)|sudo: unable to/.test(tail),
+    when: (tail) => /sudo: (command )?not found|sudo: .{0,200}(no new privileges|password is required|not in the sudoers|effective uid is not 0)|sudo: unable to/.test(tail),
     say: () =>
       `There is no sudo here, by design. ${noInstallWall()} A system package goes through \`nouride pkg install <pkg>\` where this box allows it; otherwise name it for the operator.`,
   },

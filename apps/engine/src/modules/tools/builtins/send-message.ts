@@ -102,7 +102,7 @@ function fold(name: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-+|(?<!-)-+$/g, "");
 }
 
 /** One chat, in words: "the telegram one-to-one with Sam", "the whatsapp group "keluarga"". */

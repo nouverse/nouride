@@ -50,15 +50,17 @@ export const calledFile = (name: string, at: number): string => (name ? `"${name
 const said = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 /** Base64 as the standard or a URL has it. */
 const BASE64 = /^[A-Za-z0-9+/_-]+={0,2}$/;
-const DATA_URL = /^data:([^;,]*)[^,]*;base64,/i;
+const DATA_URL = /^data:([^;,]*)(?:;[^;,]*)*;base64,/i;
+/** The most a data URL says before its bytes: a type and what belongs to it. */
+const LONGEST_HEAD = 1000;
 
 /** The bytes and the type `data` stands for, or null where it is no base64. */
 function decoded(data: string): { bytes: Uint8Array; type: string } | null {
-  const head = DATA_URL.exec(data);
+  const head = DATA_URL.exec(data.slice(0, LONGEST_HEAD));
   const packed = (head ? data.slice(head[0].length) : data).replace(/\s+/g, "");
   if (packed === "") return { bytes: new Uint8Array(), type: "" };
   // One letter over a whole group of four stands for no byte: it was cut off.
-  if (!BASE64.test(packed) || packed.replace(/=+$/, "").length % 4 === 1) return null;
+  if (!BASE64.test(packed) || packed.replace(/(?<!=)=+$/, "").length % 4 === 1) return null;
   return { bytes: new Uint8Array(Buffer.from(packed, "base64")), type: head?.[1] ?? "" };
 }
 

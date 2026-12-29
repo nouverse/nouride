@@ -43,7 +43,7 @@ function places(text: string, needle: string): { at: number; length: number }[] 
  * and its length are the body's own, so the body's spaces (a markdown line break is two of them) are never touched.
  */
 function placesLoosely(text: string, needle: string): { at: number; length: number }[] {
-  const lines = needle.trim().split("\n").map((line) => line.replace(/[ \t]+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const lines = needle.trim().split("\n").map((line) => line.replace(/(?<![ \t])[ \t]+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (lines.every((line) => !line)) return [];
   return [...text.matchAll(new RegExp(lines.join("[ \\t]*\\n"), "g"))].map((match) => ({ at: match.index, length: match[0].length }));
 }

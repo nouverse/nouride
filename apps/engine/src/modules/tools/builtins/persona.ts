@@ -126,7 +126,7 @@ export function createPersonaTool(options: { files: Pick<FileService, "read" | "
         grantable: false,
         hardline: true,
         hardlineClass: "persona",
-        reason: `${ctx.agentId} asks to change ${what}, its persona, which an admin alone answers. Its reason: ${proposal.reason.replace(/[.!\s]+$/, "")}`,
+        reason: `${ctx.agentId} asks to change ${what}, its persona, which an admin alone answers. Its reason: ${proposal.reason.replace(/(?<![.!\s])[.!\s]+$/, "")}`,
       };
     },
 

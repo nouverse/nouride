@@ -42,7 +42,7 @@ export function cutAtWord(text: string, max: number, floor = Math.floor(max / 2)
   if (text.length <= max) return text;
   const cut = text.slice(0, max - 1);
   const space = cut.lastIndexOf(" ");
-  return `${(space >= floor ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, "")}…`;
+  return `${(space >= floor ? cut.slice(0, space) : cut).replace(/(?<![\s,;:])[\s,;:]+$/, "")}…`;
 }
 
 /**

@@ -98,7 +98,7 @@ export async function listModels(input: {
   let url: string;
   try {
     new URL(input.baseUrl);
-    url = `${input.baseUrl.replace(/\/+$/, "")}/models`;
+    url = `${input.baseUrl.replace(/(?<!\/)\/+$/, "")}/models`;
   } catch {
     return { ok: false, url: input.baseUrl, reason: "invalid_url" };
   }

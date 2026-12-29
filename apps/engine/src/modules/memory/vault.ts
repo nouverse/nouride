@@ -66,9 +66,9 @@ export function slugOf(name: string): string | null {
     .toLowerCase()
     .replace(/\.md$/, "")
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-+|(?<!-)-+$/g, "")
     .slice(0, 64)
-    .replace(/-+$/, "");
+    .replace(/(?<!-)-+$/, "");
   return SEGMENT.test(slug) ? slug : null;
 }
 

@@ -72,7 +72,7 @@ export function createSkillRootTool(options: { roots: Pick<SkillRoots, "check" |
     gate(args, ctx): GateDecision {
       const request = requestOf(args, ctx);
       if ("refused" in request) return { action: "refuse", reason: request.refused };
-      const why = request.reason.replace(/[.!\s]+$/, "");
+      const why = request.reason.replace(/(?<![.!\s])[.!\s]+$/, "");
       const what =
         request.action === "add"
           ? `${ctx.agentId} asks to take the skills in ${request.path} as its own (${request.skills.length > 0 ? request.skills.join(", ") : "none there yet"}): ` +

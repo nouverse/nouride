@@ -27,7 +27,7 @@ export type DashboardPage =
 
 /** `[dashboard] public_url`, trimmed and without a trailing slash; "" where it is not set. */
 export function publicBase(dashboard: { publicUrl: string }): string {
-  return dashboard.publicUrl.trim().replace(/\/+$/, "");
+  return dashboard.publicUrl.trim().replace(/(?<!\/)\/+$/, "");
 }
 
 /** A page's address on the dashboard, or null without `public_url` — never `host:port`. */

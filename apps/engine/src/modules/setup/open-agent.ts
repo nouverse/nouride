@@ -21,8 +21,11 @@ const log = createLogger("setup");
 
 /** Whether an agent's `MEMORY.md` holds anything it wrote down: a line that is not a heading, a comment or blank. */
 export function hasNotes(memory: string | undefined): boolean {
-  return (memory ?? "")
-    .replace(/<!--[\s\S]*?-->/g, "")
+  const parts = (memory ?? "").split("-->");
+  // Each part but the last ends a comment, where one began in it. One that nobody closed is read as the notes it may be.
+  return parts
+    .map((part, at) => (at < parts.length - 1 ? part.replace(/<!--[\s\S]*$/, "") : part))
+    .join("")
     .split("\n")
     .some((line) => line.trim() !== "" && !line.trim().startsWith("#"));
 }

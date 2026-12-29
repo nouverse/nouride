@@ -95,7 +95,7 @@ interface Code extends Pick<Request, "client" | "redirect" | "challenge" | "unti
 }
 
 /** The name an app registers with. Some add in brackets what they call this server: "Claude Code (nouride)". */
-const registeredName = (given: string): string => cleanAppName(given.replace(/\s*\([^()]*\)\s*$/, "")) || cleanAppName(given);
+const registeredName = (given: string): string => cleanAppName(given.trimEnd().replace(/\([^()]*\)$/, "")) || cleanAppName(given);
 
 /** The one value a request has under a name: said twice, it is not said. */
 function said(from: URLSearchParams, name: string): string | undefined {
@@ -124,7 +124,7 @@ const isItsOwn = (client: AppClient, given: string): boolean => client.redirects
 function isForHere(from: URLSearchParams, address: string): boolean {
   return from.getAll("resource").every((one) => {
     const url = URL.parse(one);
-    return url !== null && !url.search && !url.hash && url.origin === address && ["", "/mcp"].includes(url.pathname.replace(/\/+$/, ""));
+    return url !== null && !url.search && !url.hash && url.origin === address && ["", "/mcp"].includes(url.pathname.replace(/(?<!\/)\/+$/, ""));
   });
 }
 

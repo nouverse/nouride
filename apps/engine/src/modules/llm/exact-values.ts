@@ -14,16 +14,16 @@
  */
 
 /** Absolute, home- or dot-relative, or relative with a file extension — "and/or" is not a path. */
-const PATH = /(?<![\w/])(?:~|\.{1,2})?\/?[\w.@-]+(?:\/[\w.@-]+)+/g;
+const PATH = /(?<![\w/.@-])(?:~|\.{1,2})?\/?[\w.@-]+(?:\/[\w.@-]+)+/g;
 const isPath = (value: string) => /^[/~.]/.test(value) || /\.[a-z]\w*$/i.test(value);
 
 const PATTERNS: RegExp[] = [
   /\bhttps?:\/\/[^\s)>\]"'`]+/g,
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,
   /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{2,5})?\b/g,
-  /\b[a-z][\w-]*(?:\.[\w-]+)*:\d{2,5}\b/gi,
+  /\b[a-z][\w-]{0,62}(?:\.[\w-]{1,63}){0,8}:\d{2,5}\b/gi,
   PATH,
-  /\b[a-z_][\w.]*=(?:\d+(?:\.\d+)?|true|false)\b/gi,
+  /\b[a-z_][\w.]{0,99}=(?:\d+(?:\.\d+)?|true|false)\b/gi,
   /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)(?:[0-9a-f]{7,12}|[0-9a-f]{40})\b/g,
 ];
 
@@ -39,7 +39,7 @@ function exactValues(text: string): string[] {
   let rest = text;
   for (const pattern of PATTERNS) {
     for (const match of rest.matchAll(pattern)) {
-      const value = match[0].replace(/[.,:;]+$/, "");
+      const value = match[0].replace(/(?<![.,:;])[.,:;]+$/, "");
       if (value.length < 4 || (pattern === PATH && !isPath(value))) continue;
       found.push({ value, at: match.index ?? 0 });
     }

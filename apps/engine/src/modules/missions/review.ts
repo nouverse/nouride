@@ -66,7 +66,7 @@ export function reviewOf(handoff: Pick<SubAgentHandoff, "status" | "summary">, t
 }
 
 /** Its answer's first line, as a verdict is read from it: what dresses it — `**`, `#`, a full stop — off, in capitals. */
-const headOf = (summary: string): string => (summary.trim().split("\n")[0] ?? "").trim().replace(/^[*#\s`]+|[*`\s.:!]+$/g, "").toUpperCase();
+const headOf = (summary: string): string => (summary.trim().split("\n")[0] ?? "").trim().replace(/^[*#\s`]+|(?<![*`\s.:!])[*`\s.:!]+$/g, "").toUpperCase();
 
 /** Whether its first line is a verdict: PASS, or FAIL with or without what fails after it. */
 function judged(summary: string): boolean {

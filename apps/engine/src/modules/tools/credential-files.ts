@@ -54,7 +54,7 @@ const CREDENTIAL = [
   // libpq's password file: `host:port:db:user:password`, one per line.
   /(^|\/)\.pgpass$/,
   // A cloud service account's key, as the consoles name the download.
-  /(^|\/)[^/]*service[-_]?account[^/]*\.json$/i,
+  /(^|\/)(?=[^/]*\.json$)[^/]*?service[-_]?account/i,
   // `credentials` on its own — AWS's, and the many tools that copied it — and `secrets.env`, `secrets.txt`.
   /(^|\/)credentials$/,
   /(^|\/)secrets?\.(env|txt|properties)$/i,
@@ -66,7 +66,7 @@ const CREDENTIAL = [
    * The coding CLIs keep their logins like this in HOME, and HOME is readable by path. Masking goes by
    * key, so a near miss such as `author.json` loses nothing it should show.
    */
-  /(^|\/)[^/]*(auth|creds?|credentials?|tokens?|secrets?)[^/]*\.(json|ya?ml|toml|ini|conf|cfg)$/i,
+  /(^|\/)(?=[^/]*\.(json|ya?ml|toml|ini|conf|cfg)$)[^/]*?(auth|creds?|credentials?|tokens?|secrets?)/i,
   /\.tfvars(\.json)?$/,
   /(^|\/)id_(rsa|ed25519|ecdsa|dsa)$/,
   /\.(pem|key)$/,
@@ -81,14 +81,14 @@ const CREDENTIAL = [
 let credentialsDir: string | null = null;
 
 export function setCredentialsDir(dir: string): void {
-  credentialsDir = dir.replace(/\/+$/, "");
+  credentialsDir = dir.replace(/(?<!\/)\/+$/, "");
 }
 
 /** `[daemon] data_dir`, set once at boot: where the store and the control token are, as the operator wrote it and as the disk knows it. */
 let dataDirs: readonly string[] = [];
 
 export function setDataDir(dir: string): void {
-  const written = dir.replace(/\/+$/, "");
+  const written = dir.replace(/(?<!\/)\/+$/, "");
   dataDirs = [...new Set([written, realPath(written)])];
 }
 

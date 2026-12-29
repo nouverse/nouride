@@ -157,7 +157,7 @@ function wellKnownRef(text: string): Ref | null {
     const url = new URL(text.trim());
     if (url.protocol !== "https:") return null;
     const match = /\/\.well-known\/skills\/([^/]+)/.exec(url.pathname);
-    const name = match?.[1] && match[1] !== "index.json" ? match[1] : url.pathname.replace(/^\/+|\/+$/g, "") || undefined;
+    const name = match?.[1] && match[1] !== "index.json" ? match[1] : url.pathname.replace(/^\/+|(?<!\/)\/+$/g, "") || undefined;
     return { kind: "well-known", origin: url.origin, ...(name && !name.includes("/") && !name.startsWith(".") ? { name } : {}) };
   } catch {
     return null;

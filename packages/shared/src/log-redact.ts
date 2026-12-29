@@ -82,7 +82,7 @@ export function redactLogText(text: string): string {
     .replace(/\b(Basic)\s+([A-Za-z0-9+/]{4,}={0,2})(?![A-Za-z0-9+/=])/gi, (match, scheme: string, value: string) =>
       decodesToUserinfo(value) ? `${scheme} ${REDACTED}` : match,
     )
-    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@:]+):([^\s/@]+)@/gi, (_match, scheme: string, user: string) => `${scheme}${user}:${REDACTED}@`)
+    .replace(/\b([a-z][a-z0-9+.-]{0,30}:\/\/)([^\s/@:]+):([^\s/@]+)@/gi, (_match, scheme: string, user: string) => `${scheme}${user}:${REDACTED}@`)
     .replace(/(^|[?&;,\s])([A-Za-z_][\w.-]*)=("[^"]*"|'[^']*'|[^&#\s;,"']*)/g, (match, lead: string, name: string, value: string) =>
       value && value !== '""' && value !== "''" && isSecretParam(name) ? `${lead}${name}=${REDACTED}` : match,
     )

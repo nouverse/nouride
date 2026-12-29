@@ -33,7 +33,7 @@ export function parseDotEnv(text: string): Record<string, string> {
       const inner = end > 0 ? rest.slice(1, end) : rest.slice(1);
       out[key] = quote === '"' ? inner.replace(/\\n/g, "\n").replace(/\\"/g, '"') : inner;
     } else {
-      out[key] = rest.replace(/\s+#.*$/, "").trim();
+      out[key] = rest.replace(/(?<!\s)\s+#.*$/, "").trim();
     }
   }
   return out;
@@ -75,7 +75,7 @@ export function loadInstallEnv(root: string, env: Record<string, string | undefi
  * not running. The install's own file is not a stranger's.
  */
 export function installEnvPort(dataDir: string): number | null {
-  const parts = dataDir.replace(/\/+$/, "").split("/");
+  const parts = dataDir.replace(/(?<!\/)\/+$/, "").split("/");
   if (parts.length < 3 || parts.at(-1) !== "data" || parts.at(-2) !== ".nouride") return null;
   const path = join(parts.slice(0, -2).join("/") || "/", ".env");
   if (statFile(path)?.isDirectory !== false) return null;

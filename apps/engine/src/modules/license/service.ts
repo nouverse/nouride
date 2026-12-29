@@ -271,7 +271,7 @@ export class Licenses {
       owner: ownerOn(this.deps.dataDir),
       ended: brought?.state === "ended" ? brought.ended : brought?.state === "unknown" ? { reason: "moved", at: null } : null,
       checkedAt: known?.at ?? null,
-      libraryUrl: `${identity.appUrl.replace(/\/+$/, "")}/vault/library`,
+      libraryUrl: `${identity.appUrl.replace(/(?<!\/)\/+$/, "")}/vault/library`,
       automaticUpdates: null,
     };
     return { license, build: (brought && BRINGS[brought.state]) ?? null, unreachable };

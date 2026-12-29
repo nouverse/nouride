@@ -18,6 +18,7 @@
 
 import { basename, dirname, fileExistsSync, join } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
+import { holdsInOrder } from "@/commons/in-order.ts";
 import { isShellScript } from "./exec-background.ts";
 
 /** What `nouride update` and `install.sh` replace — the same names as the update's swap set. */
@@ -31,7 +32,10 @@ const EDITS_IN_PLACE = new Set(["sed", "perl"]);
 const DOWNLOADS = new Set(["curl", "wget"]);
 const UNPACKS = new Set(["tar", "bsdtar", "unzip"]);
 const INTERPRETERS = new Set(["python", "python3", "node", "perl", "ruby", "php", "bun", "deno"]);
-const WRITE_CALLS = /open\s*\([^)]*['"][wax]b?\+?['"]|write_(text|bytes)|writeFile|copyFile|copyfile|shutil\.(copy|move)|rename|replace\(|unlink|rmtree|rmSync|chmod/;
+const WRITE_CALLS = /write_(text|bytes)|writeFile|copyFile|copyfile|shutil\.(copy|move)|rename|replace\(|unlink|rmtree|rmSync|chmod/;
+/** Whether a script changes files: by a call that does, or by opening one for it, `open(…, "w")`. */
+const writesFiles = (code: string): boolean =>
+  WRITE_CALLS.test(code) || code.split(")").some((part) => holdsInOrder(part, /open\s*\(/, /['"][wax]b?\+?['"]/));
 /** Words that run the rest of the segment: the program is the word after them. */
 const WRAPPERS = new Set(["sudo", "nohup", "env", "exec", "command", "time", "nice"]);
 
@@ -82,12 +86,12 @@ function ownInstall(bin: string | undefined): Install | null {
 }
 
 function inPayload(raw: string, install: Install): boolean {
-  const path = raw.replace(/\/+$/, "");
+  const path = raw.replace(/(?<!\/)\/+$/, "");
   return install.paths.some((payload) => path === payload || path.startsWith(`${payload}/`));
 }
 
 function isInstallDir(raw: string, install: Install): boolean {
-  return raw.replace(/\/+$/, "") === install.dir;
+  return raw.replace(/(?<!\/)\/+$/, "") === install.dir;
 }
 
 /** A script split at its operators, each part into words with the quotes taken off. Rough on purpose: see above. */
@@ -120,7 +124,7 @@ function segmentWrite(words: string[], install: Install): string | null {
     const target = valueAfter(["-t", "--target-directory"]) ?? paths.at(-1) ?? "";
     if (inPayload(target, install)) return target;
     // Into the install directory itself: a payload name among the sources is the binary or a tree replaced.
-    const sources = paths.slice(0, -1).map((path) => basename(path.replace(/\/+$/, "")));
+    const sources = paths.slice(0, -1).map((path) => basename(path.replace(/(?<!\/)\/+$/, "")));
     if (isInstallDir(target, install) && (program === "rsync" || sources.some((name) => PAYLOAD.includes(name)))) return target;
     return null;
   }
@@ -139,7 +143,7 @@ function segmentWrite(words: string[], install: Install): string | null {
   if (INTERPRETERS.has(program)) {
     const code = args.join(" ");
     const named = install.paths.find((payload) => code.includes(payload));
-    return named && WRITE_CALLS.test(code) ? named : null;
+    return named && writesFiles(code) ? named : null;
   }
   return null;
 }

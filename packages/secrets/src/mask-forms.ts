@@ -71,7 +71,7 @@ const PUBLIC_START = /^(?:eyJ[\w-]+\.(?:eyJ[\w-]+\.)?|(?:(?:[a-z]{1,10}|[A-Z]{1,
 const ADDRESS = /[a-z][a-z0-9+.-]{0,30}:\/\/(?:([^\s/?#:]*)(?::([^\s/?#]*))?@)?[^\s/?#]*/gi;
 
 /** What is in a key block, its newlines as such or as JSON has them. */
-const KEY_BLOCK = /-----BEGIN [A-Z0-9 ]+-----([\s\S]*?)-----END/g;
+const KEY_BLOCK = /-----BEGIN [A-Z0-9 ]+-----((?:(?!-----BEGIN )[\s\S])*?)-----END/g;
 
 /** A name that says a credential is under it, so that one a person made up is known for one too: `db_password`. */
 const NAMED_SECRET = /(?:^|[_.-])(?:pass|password|passwd|passphrase|pwd|secret|token|key|apikey|credentials?|pin)(?:$|[_.\d-])/i;

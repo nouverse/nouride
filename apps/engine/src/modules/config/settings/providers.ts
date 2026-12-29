@@ -132,7 +132,7 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
   if (!PROVIDER_KINDS.includes(kind)) {
     return { ok: false, field: "kind", error: `unknown provider kind "${input.kind}"` };
   }
-  const baseUrl = input.baseUrl.trim().replace(/\/+$/, "");
+  const baseUrl = input.baseUrl.trim().replace(/(?<!\/)\/+$/, "");
   if (!baseUrl) return { ok: false, field: "baseUrl", error: "a base URL is required" };
 
   const existing = deps.config.providers[name];

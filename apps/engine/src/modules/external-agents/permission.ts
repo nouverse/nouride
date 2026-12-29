@@ -208,7 +208,7 @@ export function reasonFor(cliName: string, title: string, params: Record<string,
   // `nouride__ask_agent`, `mcp.nouride.ask_agent`, `nouride: ask_agent`.
   if (lent) return `${cliName} asks to use Nouride's ${lent}`;
   const line = commandOf(params)?.trim();
-  const said = title.replace(/^`+|`+$/g, "").trim();
+  const said = title.replace(/^`+|(?<!`)`+$/g, "").trim();
   if (line && (unquoted(line).includes(unquoted(said)) || unquoted(said).includes(unquoted(line)))) return `${cliName} asks to run this command`;
   const verb = kind ? FILE_VERBS[kind] : undefined;
   const path = fileOf(params);

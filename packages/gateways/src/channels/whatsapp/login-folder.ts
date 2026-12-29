@@ -73,7 +73,7 @@ export function removeWhatsAppLogin(folder: string): { left: number } {
 }
 
 export function clearLogin(sessionDir: string, now = Date.now()): LoginCleared {
-  const folder = sessionDir.replace(/[\\/]+$/, "") || sessionDir;
+  const folder = sessionDir.replace(/(?<![\\/])[\\/]+$/, "") || sessionDir;
   if (!statFile(folder)) return { ok: true };
   const { ours, others } = readLogin(folder);
   if (linkTarget(folder) === null && others.length === 0 && !statFile(join(folder, OF_THE_VOLUME))) {

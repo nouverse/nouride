@@ -279,7 +279,7 @@ export function contextWindowInfo(model: string): { tokens: number; known: boole
  * number, and the lower one wins.
  */
 const COMPACTION_LIMITS: { pattern: RegExp; tokens: number; rule: string }[] = [
-  { pattern: /^gemini-([3-9]|\d{2,})[\w.]*-flash/, tokens: 200_000, rule: "gemini-flash" },
+  { pattern: /^gemini-(?:[3-9]|\d{2})[\w.]*-flash/, tokens: 200_000, rule: "gemini-flash" },
 ];
 
 const DEFAULT_COMPACTION_LIMIT = 160_000;

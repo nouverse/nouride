@@ -289,7 +289,7 @@ export class SetupService {
     /** Skip the live check. For a provider that has no model listing, not for convenience. */
     skipProbe?: boolean;
   }): Promise<{ ok: true; models: string[]; secret: string } | { ok: false; error: string }> {
-    const baseUrl = input.baseUrl.trim().replace(/\/+$/, "");
+    const baseUrl = input.baseUrl.trim().replace(/(?<!\/)\/+$/, "");
     if (!baseUrl) return { ok: false, error: "A base URL is required." };
     if (!input.apiKey.trim()) return { ok: false, error: "An API key is required." };
 

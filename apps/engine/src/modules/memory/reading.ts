@@ -30,13 +30,13 @@ function messagesOfRows(rows: readonly MessageRow[], people: readonly Person[], 
 /** An episode file's transcript as messages: each begins at a `HH:MM · Name` line, as a cut writes it. */
 export function messagesOfTranscript(transcript: string): ReadMessage[] {
   const out: ReadMessage[] = [];
-  for (const line of transcript.replace(/\n+$/, "").split("\n")) {
+  for (const line of transcript.replace(/(?<!\n)\n+$/, "").split("\n")) {
     const header = /^(\d{2}:\d{2}) · (.+)$/.exec(line);
     if (header) out.push({ time: header[1]!, name: header[2]!, text: "" });
     else if (out.length) out[out.length - 1]!.text += `${out[out.length - 1]!.text ? "\n" : ""}${line}`;
   }
   // The blank line a transcript puts between two messages is not part of the first one.
-  return out.map((message) => ({ ...message, text: message.text.replace(/\n+$/, "") }));
+  return out.map((message) => ({ ...message, text: message.text.replace(/(?<!\n)\n+$/, "") }));
 }
 
 /** One page: whole messages `from` to `to` (1-based), or `part` of the one message too long for a page. */

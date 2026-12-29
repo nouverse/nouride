@@ -50,7 +50,7 @@ export interface SkillRead {
 }
 
 /** An absolute `SKILL.md` path inside a tool call's recorded arguments — what `read` and `exec cat` of a skill leave. */
-const SKILL_PATH = /\/[^\s"'`\\;|&<>()]*\/SKILL\.md/g;
+const SKILL_PATH = /(?<!\/[^\s"'`\\;|&<>()]*?)\/[^\s"'`\\;|&<>()]*\/SKILL\.md/g;
 
 export class AuditLog {
   private buffer: (AuditEntry & { timestamp: number })[] = [];

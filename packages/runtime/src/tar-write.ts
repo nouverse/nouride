@@ -44,7 +44,7 @@ export async function writeTarGz(out: string, entries: Iterable<TarEntry> | Asyn
     for await (const entry of entries) {
       const mtime = Math.floor((entry.mtimeMs ?? Date.now()) / 1000);
       if ("directory" in entry) {
-        await header(write, { name: `${entry.name.replace(/\/+$/, "")}/`, size: 0, mode: entry.mode ?? 0o755, mtime, type: "5" });
+        await header(write, { name: `${entry.name.replace(/(?<!\/)\/+$/, "")}/`, size: 0, mode: entry.mode ?? 0o755, mtime, type: "5" });
         directories += 1;
       } else if ("bytes" in entry) {
         await header(write, { name: entry.name, size: entry.bytes.length, mode: entry.mode ?? 0o644, mtime, type: "0" });

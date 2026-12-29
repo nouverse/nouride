@@ -14,7 +14,7 @@ const STATED = [
   new RegExp(String.raw`max_model_len${SAID}${NUMBER}`),
   new RegExp(String.raw`maximum number of (?:input )?tokens allowed${SAID}${NUMBER}`),
   new RegExp(String.raw`input tokens exceed the configured limit${SAID}${NUMBER}`),
-  new RegExp(String.raw`\d+(?: tokens?)? > ${NUMBER}`),
+  new RegExp(String.raw`(?<!\d)\d+(?: tokens?)? > ${NUMBER}`),
 ];
 
 /** The window said in `message`, or null when it says none. */

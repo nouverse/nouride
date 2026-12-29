@@ -73,7 +73,7 @@ const NETRC = /\b(password|passwd)(\s+)(\S+)/g;
 /** `docker inspect`'s `"Env": ["KEY=value", …]`. */
 const ENV_STRING = /"([A-Za-z_][A-Za-z0-9_]*)=((?:[^"\\]|\\.)*)"/g;
 /** `kubectl`'s `data:` / `"data": {` — the start of what a Secret holds. */
-const KUBE_SECTION = /^(\s*)"?(?:data|stringData)"?\s*:\s*\{?\s*$/;
+const KUBE_SECTION = /^(\s*)"?(?:data|stringData)"?\s*:\s*(?:\{\s*)?$/;
 /** The same, written inline: the `last-applied-configuration` annotation carries the whole Secret as one line of JSON. */
 const KUBE_INLINE = /("(?:data|stringData)"\s*:\s*\{)([^{}]*)(\})/g;
 const PEM_BEGIN = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;

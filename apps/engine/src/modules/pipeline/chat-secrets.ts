@@ -24,7 +24,7 @@ import { EDIT_WINDOW_MS, quotedId } from "./edit-rules.ts";
 const log = createLogger("pipeline.secrets");
 
 /** `/secret set <name> <value>`: the value is taken whatever it looks like — the person said it is a secret. */
-const KEEP = /^(\/secret(?:@\S+)?\s+(?:set|replace)\s+\S+\s+)(\S[\s\S]*?)\s*$/i;
+const KEEP = /^(\/secret(?:@\S+)?\s+(?:set|replace)\s+\S+\s+)(\S(?:[\s\S]*\S)?)\s*$/i;
 const HANDLE = /^\$TMP_SECRET_[0-9A-F]{12}$/;
 /** As far back as a provider's name is looked for. */
 const LONGEST_PROVIDER = 100;
@@ -109,7 +109,7 @@ export class ChatSecrets {
    */
   private isModel(text: string, { start, value, pattern }: SecretMatch): boolean {
     if (pattern.tier !== "context") return false;
-    const before = /([\w.-]+):$/.exec(text.slice(Math.max(0, start - LONGEST_PROVIDER), start))?.[1];
+    const before = /(?<![\w.-])([\w.-]+):$/.exec(text.slice(Math.max(0, start - LONGEST_PROVIDER), start))?.[1];
     return before !== undefined && this.isProvider(before) && !holdsKey(value, { hex: true });
   }
 

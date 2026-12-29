@@ -139,7 +139,7 @@ function withLists(text: string, lists: Lists): string {
     next = lists[access].length > 0 ? upsertTomlTable(next, "workspace", { [KEYS[access]]: lists[access] }) : removeTomlKey(next, "workspace", KEYS[access]);
   }
   const left = parseToml<{ workspace?: Record<string, unknown> }>(next).workspace;
-  return left && Object.keys(left).length === 0 ? removeTomlTable(next, "workspace").replace(/\n+$/, "\n") : next;
+  return left && Object.keys(left).length === 0 ? removeTomlTable(next, "workspace").replace(/(?<!\n)\n+$/, "\n") : next;
 }
 
 export class Folders {

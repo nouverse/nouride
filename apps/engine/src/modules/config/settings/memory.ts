@@ -299,7 +299,7 @@ const PROBE_TIMEOUT_MS = 60_000;
  * model's vectors are not built to be compared. OpenAI and Gemini refuse a chat model on their own.
  */
 async function ollamaCapabilities(baseUrl: string, model: string): Promise<string[] | null> {
-  const origin = baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
+  const origin = baseUrl.replace(/(?<!\/)\/+$/, "").replace(/\/v1$/, "");
   try {
     const response = await fetch(`${origin}/api/show`, {
       method: "POST",

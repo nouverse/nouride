@@ -183,7 +183,7 @@ function needles(value: string): Buffer[] {
   for (let lead = 0; lead < 3; lead++) {
     // With `lead` bytes before it, the value's own characters start after the ones that mix in what came before, and
     // stop before the ones that mix in what comes after.
-    const whole = Buffer.concat([Buffer.alloc(lead), raw]).toString("base64").replace(/=+$/, "");
+    const whole = Buffer.concat([Buffer.alloc(lead), raw]).toString("base64").replace(/(?<!=)=+$/, "");
     const from = Math.ceil((lead * 8) / 6);
     const to = Math.floor(((lead + raw.length) * 8) / 6);
     const middle = whole.slice(from, to);

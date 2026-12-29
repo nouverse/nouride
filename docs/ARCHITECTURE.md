@@ -950,6 +950,16 @@ installed. A rollback puts the build back and not these: the helper's level only
 is taken away (`docs/contracts/helper-protocol.json`), so the older daemon is served by the newer parts. Whatever is
 still behind is said by `/health`, `nouride doctor` and `nouride update`, with `install.sh` as the one way out.
 
+**One thread for everybody.** Every conversation, page, app and schedule is served by the daemon's one thread, so what
+takes it a second holds all of them up for that second, and a regular expression cannot be stopped once it runs:
+
+- Text from outside (a page, a message, a file, a command, what a model or an app sends) is gone over once: the work
+  grows with its length and no faster. `tests/contracts/patterns-grow.test.ts` tries every pattern of the sources on
+  texts made of its own parts, and `tests/contracts/patterns/long-texts.test.ts` gives the readers that took a pattern's
+  place 400,000 characters each.
+- What is fetched is read to a length: a service's answer to 32 MB (`wholeText`), one message of an MCP server or a
+  coding CLI to 128 MB (`readAtMost`).
+
 ### Compose files
 
 | File | Use |

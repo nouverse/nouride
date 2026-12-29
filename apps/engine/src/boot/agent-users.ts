@@ -159,7 +159,7 @@ const SHORT_CONTROL_PATH = "/tmp/cm-%i-%C";
 
 /** A config's `ControlPath` under HOME, made the short one. */
 function shortControlPaths(config: string): string {
-  return config.replace(/^(\s*ControlPath\s+)(?:\$\{HOME\}|~|%d)\/\S*$/gm, `$1${SHORT_CONTROL_PATH}`);
+  return config.replace(/^([ \t]*ControlPath\s+)(?:\$\{HOME\}|~|%d)\/\S*$/gm, `$1${SHORT_CONTROL_PATH}`);
 }
 
 /** What the shared HOME holds that is not a cache or a program — or what is seeded on its own (`.ssh`). */

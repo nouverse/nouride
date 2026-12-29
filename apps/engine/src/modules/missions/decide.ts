@@ -33,7 +33,7 @@ export function repositoryOf(workdir: string, exists: (path: string) => boolean 
  */
 export function sourceRepositoryOf(workdir: string, readGit: (path: string) => string | null, exists: (path: string) => boolean = fileExistsSync): string {
   const repo = repositoryOf(workdir, exists);
-  const pointer = readGit(join(repo, ".git"))?.match(/^gitdir:\s*(.+?)\s*$/m)?.[1];
+  const pointer = readGit(join(repo, ".git"))?.match(/^gitdir:(.*)$/m)?.[1]?.trim();
   const main = pointer?.match(/^(.*)\/\.git\/worktrees\/[^/]+$/)?.[1];
   return main ?? repo;
 }
@@ -48,7 +48,7 @@ export function openInSameRepository(mission: Mission, open: readonly Mission[],
 
 /** Whether one folder is the other or inside it — two missions there would write each other's files. */
 function overlaps(a: string, b: string): boolean {
-  const inside = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer.replace(/\/+$/, "")}/`);
+  const inside = (outer: string, inner: string) => inner === outer || inner.startsWith(`${outer.replace(/(?<!\/)\/+$/, "")}/`);
   return inside(a, b) || inside(b, a);
 }
 

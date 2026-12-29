@@ -44,12 +44,12 @@ export const NAMING_ASK = [
 /** The model's answer as a name: its first line, without quotes, marks or a closing stop, cut at a word. Empty for none. */
 export function asName(text: string, max = NAME_CHARS): string {
   const line = text.split("\n").map((one) => one.trim()).find((one) => one.length > 0) ?? "";
-  const marks = (text: string) => text.replace(/^[#>*_`"'“”‘’\s-]+|[*_`"'“”‘’\s.!。]+$/g, "");
+  const marks = (text: string) => text.replace(/^[#>*_`"'“”‘’\s-]+|(?<![*_`"'“”‘’\s.!。])[*_`"'“”‘’\s.!。]+$/g, "");
   const bare = marks(marks(line.replace(/[\p{Cc}\p{Cf}]/gu, "")).replace(/^(?:name|title|judul|nama)\s*:\s*/i, "")).replace(/\s+/g, " ");
   if (bare.length <= max) return bare;
   const cut = bare.slice(0, max + 1);
   const space = cut.lastIndexOf(" ");
-  return (space > max / 2 ? cut.slice(0, space) : bare.slice(0, max)).replace(/[\s,;:–-]+$/, "");
+  return (space > max / 2 ? cut.slice(0, space) : bare.slice(0, max)).replace(/(?<![\s,;:–-])[\s,;:–-]+$/, "");
 }
 
 /** Whether this answer is one to name its conversation after: the first of a person's private conversation. */

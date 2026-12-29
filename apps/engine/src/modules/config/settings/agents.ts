@@ -358,7 +358,7 @@ function withoutExecSecret(source: string, name: string): string {
   // The table goes with its last name where its header is all that is left: a secret kept and deleted again left a
   // header with nothing under it in a pack a person keeps in git. One with a comment under it is theirs, and stays.
   if (Object.keys(named).length > 1 || !/(^|\n)\[security\.exec_secrets\]\n(\n|\[|$)/.test(without)) return without;
-  return removeTomlTable(without, "security.exec_secrets").replace(/\n+$/, "\n");
+  return removeTomlTable(without, "security.exec_secrets").replace(/(?<!\n)\n+$/, "\n");
 }
 
 // ── An agent's built-in skills ─────────────────────────────────────────────

@@ -79,7 +79,7 @@ function withRoots(text: string, roots: string[]): string {
   const without = removeTomlKey(text, "workspace", "skill_roots");
   const left = parseToml<{ workspace?: Record<string, unknown> }>(without).workspace;
   // Without the blank line that set the table apart, at the end of the file where adding it put it.
-  return left && Object.keys(left).length === 0 ? removeTomlTable(without, "workspace").replace(/\n+$/, "\n") : without;
+  return left && Object.keys(left).length === 0 ? removeTomlTable(without, "workspace").replace(/(?<!\n)\n+$/, "\n") : without;
 }
 
 export class SkillRoots {

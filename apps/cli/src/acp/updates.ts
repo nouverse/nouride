@@ -187,7 +187,7 @@ export class TurnUpdates {
   }
 
   private say(chunk: string): SessionUpdate[] {
-    const lines = /\n*$/.exec(this.tail)![0].length + /^\n*/.exec(chunk)![0].length;
+    const lines = /(?<!\n)\n*$/.exec(this.tail)![0].length + /^\n*/.exec(chunk)![0].length;
     const between = this.apart && this.tail ? "\n".repeat(Math.max(0, 2 - lines)) : "";
     this.apart = false;
     const said = `${between}${chunk}`;

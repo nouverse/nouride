@@ -72,7 +72,7 @@ class PatternReader {
   private readonly groups: number;
 
   constructor(private readonly source: string, private readonly flags: string) {
-    this.groups = (source.replace(/\[(?:[^\]\\]|\\[^])*\]|\\[^]/g, "").match(/\((?!\?)|\(\?<(?![=!])/g) ?? []).length;
+    this.groups = (source.replace(/\[(?:[^\]\\]|\\[^])*(?:\]|$)|\\[^]/g, "").match(/\((?!\?)|\(\?<(?![=!])/g) ?? []).length;
   }
 
   either(): Part {

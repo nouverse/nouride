@@ -601,7 +601,7 @@ export function reachesOwnCli(argv: string[], roots: readonly string[], depth = 
     // Every command position in the script, because `sh -lc "nouride status"` is the same door with
     // a shell in front of it. Only at a command position: `cd /opt/projects/nouride && bun test`
     // names the word and runs something else.
-    for (const match of script.matchAll(/(?:^|[;&|\n(])\s*([^\s;&|)]+)/g)) if (isOwnCli(match[1] ?? "", roots)) return true;
+    for (const match of script.matchAll(/(?:^|[;&|\n(])[^\S\n]*([^\s;&|)]+)/g)) if (isOwnCli(match[1] ?? "", roots)) return true;
     return shellCommands(script).some((words) => reachesOwnCli(words, roots, depth + 1));
   }
   // A shell given the CLI as its file runs it as surely: in the container image, and behind `install.sh`'s launcher, it is a script.

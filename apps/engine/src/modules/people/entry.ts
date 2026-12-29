@@ -59,15 +59,15 @@ export function freeKey(people: readonly Pick<Person, "key">[], name: string, he
       .toLowerCase()
       .replace(/^(kak|mas|mbak|pak|bu|om|tante)\s+/, "")
       .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
+      .replace(/^-+|(?<!-)-+$/g, "")
       .slice(0, KEY_MAX)
-      .replace(/-+$/, "") || "person";
+      .replace(/(?<!-)-+$/, "") || "person";
   const taken = new Set<string>([SHARED, ...people.map((person) => person.key).filter((key): key is string => Boolean(key))]);
   const free = (key: string) => !taken.has(key) && !held?.(key);
   if (free(base)) return base;
   for (let n = 2; ; n += 1) {
     const suffix = `-${n}`;
-    const candidate = `${base.slice(0, KEY_MAX - suffix.length).replace(/-+$/, "")}${suffix}`;
+    const candidate = `${base.slice(0, KEY_MAX - suffix.length).replace(/(?<!-)-+$/, "")}${suffix}`;
     if (free(candidate)) return candidate;
   }
 }

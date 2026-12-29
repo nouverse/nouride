@@ -284,7 +284,7 @@ export function outsideOf(envelope: Pick<MessageEnvelope, "forwarded" | "outside
 
 /** Without what makes text a mention: `@name`, and the platforms' `<@123>` markup. */
 export function inert(text: string): string {
-  return text.replace(/<[@#!][^>\s]*>/g, "").replace(/@(?=[\p{L}\p{N}_])/gu, "");
+  return text.replace(/<[@#!][^<>\s]*>/g, "").replace(/@(?=[\p{L}\p{N}_])/gu, "");
 }
 
 /** At most this much of each part of a page is said: its address, what the dashboard calls it, what it is about. */

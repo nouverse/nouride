@@ -95,7 +95,7 @@ export class Screen {
       chars += line.length + 1;
       below = "";
     }
-    return lines.reverse().join("\n").replace(/\n+$/, "");
+    return lines.reverse().join("\n").replace(/(?<!\n)\n+$/, "");
   }
 
   /**

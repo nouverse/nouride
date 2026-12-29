@@ -19,7 +19,7 @@ export function cleanAppName(given: string): string {
 
 /** A name as its notes are filed under it: a path segment, so a slug (`mcp:<label>`). */
 export function labelOf(name: string): string {
-  const slug = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32);
+  const slug = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|(?<!_)_+$/g, "").slice(0, 32);
   return slug || "app";
 }
 

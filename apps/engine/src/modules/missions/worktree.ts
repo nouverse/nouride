@@ -19,7 +19,7 @@ export type AsAgent = (argv: string[]) => Promise<{ ok: boolean; out: string }>;
 
 /** The folder the daemon makes for a mission, under its agent's own; the worktree goes inside it. */
 export function ownFolderOf(privateDir: string, missionId: string): string {
-  return `${privateDir.replace(/\/+$/, "")}/missions/${missionId}`;
+  return `${privateDir.replace(/(?<!\/)\/+$/, "")}/missions/${missionId}`;
 }
 
 /** A folder under an agent's `missions/` that is a mission's own, by the id it is named for. */
@@ -31,7 +31,7 @@ const OWN_FOLDER = /^msn_[0-9a-f]+$/;
  * rest of what an agent keeps beside them is its own.
  */
 export function ownFolders(privateDir: string): { id: string; changedAt: number }[] {
-  const missions = `${privateDir.replace(/\/+$/, "")}/missions`;
+  const missions = `${privateDir.replace(/(?<!\/)\/+$/, "")}/missions`;
   return listDir(missions).flatMap((entry) => {
     const stat = entry.isDirectory && OWN_FOLDER.test(entry.name) ? statFile(join(missions, entry.name)) : null;
     return stat ? [{ id: entry.name, changedAt: stat.mtimeMs }] : [];
@@ -176,7 +176,7 @@ export async function removeOwnFolder(own: string, run: AsAgent, how: { keepUnsa
   const real = await run(["sh", "-c", 'cd "$1" && pwd -P', "sh", own]);
   const removed = await run(["rm", "-rf", own]);
   if (!removed.ok) throw new Error(removed.out.trim() || `${own} could not be removed`);
-  const written = own.replace(/\/+$/, "");
+  const written = own.replace(/(?<!\/)\/+$/, "");
   if (common.ok && common.out.trim()) await run(["sh", "-c", PRUNE_OWN, "sh", common.out.trim(), written, (real.ok && real.out.trim()) || written]);
   return [];
 }

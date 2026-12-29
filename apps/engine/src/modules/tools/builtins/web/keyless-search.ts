@@ -174,7 +174,7 @@ function mergeKeyless(answered: SourceHits[], recent: boolean): SearchResult[] {
   const take = (pool: SearchResult[], limit: number) => {
     for (const hit of pool) {
       if (merged.length >= limit) return;
-      const key = hit.url.replace(/^https?:\/\/(www\.)?/, "").replace(/[/#?]+$/, "").toLowerCase();
+      const key = hit.url.replace(/^https?:\/\/(www\.)?/, "").replace(/(?<![/#?])[/#?]+$/, "").toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
       merged.push(hit);

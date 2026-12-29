@@ -44,7 +44,7 @@ export const PROCD_FILE = "nouride.init";
  * seconds.
  */
 export function procdInitScript(params: ProcdParams): string {
-  const dir = params.workingDir.replace(/\/+$/, "");
+  const dir = params.workingDir.replace(/(?<!\/)\/+$/, "");
   const env = {
     // The agents' HOME, inside `.nouride/` with the rest of what they keep — as in the systemd unit.
     HOME: `${dir}/.nouride/home`,

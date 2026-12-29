@@ -14,6 +14,7 @@
 import { PrintedCredentials, type PrintedKind, type TransientSecrets } from "@nouride/secrets";
 import type { TextFilter } from "@nouride/runtime";
 import { plural, type ToolContext } from "@nouride/shared";
+import { holdsInOrder } from "@/commons/in-order.ts";
 import { commandWords, foundInCredentials, namedCredential } from "./credential-files.ts";
 import { secretScope } from "./held-secrets.ts";
 
@@ -26,10 +27,8 @@ export interface PrintedSource {
   words: ReadonlySet<string>;
 }
 
-/** A segment of a command line that ends by printing the environment: `env`, `printenv`, `printenv HOME PATH`. */
-const ENV_DUMP = /(?:^|\s)(printenv(?:\s+[A-Za-z_]\w*)*|env(?:\s+-[0-9A-Za-z-]+)*)\s*$/;
 const DOCKER_INSPECT = /\b(?:docker|podman)\s+(?:container\s+)?inspect\b/;
-const KUBE_SECRET = /\bkubectl\b[^;&|]*\bget\s+secrets?\b[^;&|]*(?:-o\s*|--output[=\s]+)(?:yaml|json)\b/;
+const KUBE_SECRET = [/\bkubectl\b/, /\bget\s+secrets?\b/, /(?:-o\s*|--output[=\s]+)(?:yaml|json)\b/];
 /** A search, which puts the name of a file before each line it found there. */
 const SEARCHES = /(?:^|[\s;&|("'`/])(?:[efz]?grep|rg|ag|ack)\s/;
 /** `ssh`'s options that take a value: the host is the first word after them. */
@@ -79,19 +78,33 @@ export function printedSource(argv: readonly string[]): PrintedSource | null {
   const file = words.find((word) => namedCredential(word) === "file");
   // Named only inside a script the command runs, the file is used, not printed: what comes out is what it fetched.
   if (file) return at(commandWords(argv.map(withoutScripts)).includes(file) ? "file" : "script", file);
-  const dump = text.split(/[;&|\n"'`()]+/).map((segment) => ENV_DUMP.exec(segment.trim())?.[1]).find(Boolean);
-  if (dump) return at("env", dump.split(/\s+/)[0]!);
+  const dump = text.split(/[;&|\n"'`()]+/).map(envDump).find(Boolean);
+  if (dump) return at("env", dump);
   if (DOCKER_INSPECT.test(text)) return at("docker-inspect", "docker inspect");
-  if (KUBE_SECRET.test(text)) return at("kube-secret", "kubectl get secret");
+  if (text.split(/[;&|]/).some((command) => holdsInOrder(command, ...KUBE_SECRET))) return at("kube-secret", "kubectl get secret");
   if (SEARCHES.test(text)) return at("search", "a search");
   const template = words.find((word) => namedCredential(word) === "template");
   return template ? at("template", template) : null;
 }
 
+/** What a command ends by printing the environment with: `env`, `printenv`, `printenv HOME PATH`. Read from its end, once. */
+function envDump(command: string): string | undefined {
+  let dump: string | undefined;
+  let names = true;
+  let options = true;
+  for (const word of command.split(/\s+/).filter(Boolean).reverse()) {
+    if ((names && word === "printenv") || (options && word === "env")) dump = word;
+    names &&= /^[A-Za-z_]\w*$/.test(word);
+    options &&= /^-[0-9A-Za-z-]+$/.test(word);
+    if (!names && !options) break;
+  }
+  return dump;
+}
+
 /** An interpreter given its script in the command line: `python3 - <<'EOF'`, `node <<EOF` — the delimiter. */
-const SCRIPT_HEREDOC = /\b(?:python[\d.]*|node|bun|deno|ruby|perl|php)\b[^\n<]*<<-?\s*(['"]?)([A-Za-z_]\w*)\1/;
+const SCRIPT_HEREDOC = /(?<=\b(?:python[\d.]*|node|bun|deno|ruby|perl|php)\b[^\n<]*)<<-?\s*(['"]?)([A-Za-z_]\w*)\1/;
 /** The same with its script as an argument: `python3 -c "…"`, `node -e '…'`. */
-const SCRIPT_INLINE = /\b(?:python[\d.]*|node|bun|deno|ruby|perl|php)\s+(?:-\w+\s+)*-[ce]\s+(["'])[\s\S]*?\1/g;
+const SCRIPT_INLINE = /\b(?:python[\d.]*|node|bun|deno|ruby|perl|php)\s+(?:-\w+\s+){0,30}-[ce]\s+(["'])[\s\S]*?\1/g;
 
 /**
  * A command line without the scripts it hands an interpreter — their heredoc bodies and their `-c`/`-e` strings. What is
@@ -143,7 +156,7 @@ function withoutWrittenHeredocs(command: string): string {
 
 /** The host an `ssh` in the command line reaches, without its user — what a handle's label says the file was on. */
 function sshHost(text: string): string | undefined {
-  const tokens = text.split(/\s+/).map((token) => token.replace(/^["']+|["']+$/g, ""));
+  const tokens = text.split(/\s+/).map((token) => token.replace(/^["']+|(?<!["'])["']+$/g, ""));
   const ssh = tokens.findIndex((token) => /(^|\/)ssh$/.test(token));
   if (ssh === -1) return undefined;
   for (let i = ssh + 1; i < tokens.length; i += 1) {

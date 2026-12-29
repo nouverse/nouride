@@ -98,7 +98,7 @@ export function apply(text: string, splices: Splice[]): string {
 
 /** A block appended at the end of the file, one blank line after what is there. */
 export function appendBlock(source: string, block: string[]): string {
-  const trimmed = source.replace(/\s*$/, "");
+  const trimmed = source.trimEnd();
   return `${trimmed === "" ? "" : `${trimmed}\n\n`}${block.join("\n")}\n`;
 }
 

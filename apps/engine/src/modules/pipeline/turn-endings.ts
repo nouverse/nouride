@@ -218,5 +218,5 @@ function wayOnFor(ctx: TurnContext, turn: TurnState, cause: InterruptCause): Mes
 
 /** A provider error's own "try again", dropped where the daemon says in the same breath that it will. */
 function withoutRetryAdvice(message: string | undefined): string | undefined {
-  return message?.replace(/\s*(Give me a moment and try again|Try again shortly)\.\s*$/, "");
+  return message?.replace(/(?<!\s)\s*(Give me a moment and try again|Try again shortly)\.\s*$/, "");
 }

@@ -93,8 +93,12 @@ const FENCE = /^\s*(?:```|~~~)/;
  * what they wrap, anywhere in a line, too: the rules between them are kept, and would not be shown. Its closing marker
  * is `COMMENT_END`.
  */
-const STRUCTURE =
-  /^\s*(?:```|~~~)|^\s*(?:=+|-{2,})\s*$|<!--|<\/?(?:h[1-6]|details|summary|div|span|p|template|style|script|noscript|iframe|object|section|font|small|del|s|strike|ins)\b[^>]*>/i;
+const STRUCTURE = /^\s*(?:```|~~~)|^\s*(?:=+|-{2,})\s*$|<!--/;
+const HIDING_TAG = /<\/?(?:h[1-6]|details|summary|div|span|p|template|style|script|noscript|iframe|object|section|font|small|del|s|strike|ins)\b/i;
+function isStructure(line: string): boolean {
+  const tag = HIDING_TAG.exec(line);
+  return STRUCTURE.test(line) || (tag !== null && line.includes(">", tag.index));
+}
 /**
  * `-->` ends an HTML comment, which only a file holding `<!--` has: there it could close one early and bring the rules
  * after it into view, and is refused; anywhere else it is an arrow in prose — `draft --> review` — refused for
@@ -106,9 +110,9 @@ const LIST_ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+\S/;
 /** A plain line that labels what follows it — `Ask Sam first:` — as a bold label does. */
 const PLAIN_LABEL = /^\S.*:$/;
 /** A list item that labels the items after it at its own indent — `- Free to do:`, `- **Free to do:**`. */
-const LABEL_ITEM = /^(?:[-*+]|\d+[.)])\s+.*:(?:\*\*|__)?$/;
+const LABEL_ITEM = /^(?:[-*+]|\d+[.)])\s.*:(?:\*\*|__)?$/;
 /** A table's delimiter row — `|---|:--:|` — under its header row; a line of dashes alone is a rule or an underline. */
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const TABLE_RULE = /^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/;
 
 /** Where a line sits: as the admin is shown it, all of that but the list items it is under, and those items by index. */
 interface Place {
@@ -205,7 +209,7 @@ export function personaChange(before: string, after: string): DiffLine[] | { ref
   const raw = found.reduce((sum, change) => sum + text(change).length, 0);
   if (found.length > MAX_LINES || raw > MAX_CHARS) return { refused: tooLarge(found.length, raw) };
   const opensComment = before.includes("<!--");
-  const structural = found.find((change) => STRUCTURE.test(text(change)) || (opensComment && text(change).includes(COMMENT_END)));
+  const structural = found.find((change) => isStructure(text(change)) || (opensComment && text(change).includes(COMMENT_END)));
   if (structural) {
     return {
       refused:

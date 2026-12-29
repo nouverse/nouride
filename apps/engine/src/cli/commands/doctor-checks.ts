@@ -308,7 +308,7 @@ export function mcpWholeChecks(servers: McpResponse["servers"]): Check[] {
 export function sshReuseCheck(config: string | null): Check | null {
   if (config === null) return null;
   const hosts = config.split("\n").filter((line) => /^\s*Host\s+\S/i.test(line)).length;
-  if (hosts === 0 || /^\s*ControlMaster\s+(auto|autoask|yes)\b/im.test(config)) return null;
+  if (hosts === 0 || /^[ \t]*ControlMaster\s+(auto|autoask|yes)\b/im.test(config)) return null;
   return {
     level: "warn",
     message: `agents' ssh: ${hosts} host(s), and each ssh opens a new connection`,

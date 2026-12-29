@@ -56,7 +56,7 @@ async function doorOf({ connect, daemonPlace, version }: AcpHost, agent: string 
   const key = process.env.NOURIDE_TOKEN ?? "";
   if (!key.startsWith(APP_KEY)) return controlDoor({ daemon: await connect({ soft: true, ...(url ? { url } : {}) }), ...named });
   const address = url || process.env.NOURIDE_URL || `http://localhost:${(await daemonPlace({ soft: true })).port}`;
-  return appDoor({ line: new AppLine({ url: address.replace(/(\/mcp)?\/*$/, "/mcp"), key, version }), ...named });
+  return appDoor({ line: new AppLine({ url: `${address.replace(/(?<!\/)\/+$/, "").replace(/\/mcp$/, "")}/mcp`, key, version }), ...named });
 }
 
 /** The adapter itself, on any door and any line transport — what `acp` runs on stdio. */

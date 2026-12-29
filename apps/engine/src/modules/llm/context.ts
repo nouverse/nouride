@@ -163,6 +163,8 @@ export const TRIMMED_TOOL_PREFIX = "[earlier tool output dropped to make room]";
 
 /** Marks a tool result moved out of the context, with its whole content kept in a file the marker names. */
 const KEPT_TOOL_PREFIX = "[earlier tool output moved out of context to make room";
+const KEPT_AT = ", kept at ";
+const READ_WITH = "; read it with ";
 
 /** Where a cleared result's whole content was put, and how big that content is. */
 export interface KeptToolOutput {
@@ -230,7 +232,9 @@ export function keptPathOf(message: ChatMessage): string | null {
   if (message.role !== "tool") return null;
   const text = messageText(message.content);
   if (!text.startsWith(KEPT_TOOL_PREFIX)) return null;
-  return /, kept at (.+?); read it with /.exec(text)?.[1] ?? null;
+  const from = text.indexOf(KEPT_AT);
+  const to = from < 0 ? -1 : text.indexOf(READ_WITH, from);
+  return to < 0 ? null : text.slice(from + KEPT_AT.length, to);
 }
 
 export function isTrimmedToolResult(message: ChatMessage): boolean {
@@ -505,7 +509,7 @@ export function pruneToolOutputs(
  */
 function trimNotice(content: string, kept?: KeptToolOutput | null): string {
   if (kept) {
-    return `${KEPT_TOOL_PREFIX}: ${kept.lines} lines, ~${kept.kb}KB, kept at ${kept.path}; read it with \`read\` (offset/limit) instead of re-running the command]`;
+    return `${KEPT_TOOL_PREFIX}: ${kept.lines} lines, ~${kept.kb}KB${KEPT_AT}${kept.path}${READ_WITH}\`read\` (offset/limit) instead of re-running the command]`;
   }
   const lines = content.split("\n").length;
   const kb = Math.max(1, Math.round(content.length / 1024));

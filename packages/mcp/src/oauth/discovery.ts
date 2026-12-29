@@ -117,7 +117,7 @@ function resourceMetadataUrls(server: URL, pointer: string | undefined): string[
 /** Where an issuer's metadata may be, in the order MCP 2025-11-25 lists — path insertion first, OpenID Connect after. */
 function authorizationServerUrls(issuer: string): string[] {
   const { origin, pathname } = new URL(issuer);
-  const path = pathname.replace(/\/+$/, "");
+  const path = pathname.replace(/(?<!\/)\/+$/, "");
   if (!path) return [`${origin}/.well-known/oauth-authorization-server`, `${origin}/.well-known/openid-configuration`];
   return [
     `${origin}/.well-known/oauth-authorization-server${path}`,
@@ -157,7 +157,7 @@ function authorizationServerOf(listed: unknown, from: string): string {
 function resourceOf(declared: unknown, server: URL, from: string): string {
   if (declared === undefined) return canonicalResource(server);
   const url = typeof declared === "string" && URL.canParse(declared) ? new URL(declared) : null;
-  const base = url?.pathname.replace(/\/+$/, "") ?? "";
+  const base = url?.pathname.replace(/(?<!\/)\/+$/, "") ?? "";
   const covers = url !== null && !url.hash && url.origin === server.origin && (server.pathname === base || server.pathname.startsWith(`${base}/`));
   if (!covers) {
     throw new OAuthError(`the protected resource metadata at ${from} is for ${JSON.stringify(declared)}, not this server (${canonicalResource(server)})`);

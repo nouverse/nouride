@@ -58,8 +58,9 @@ export interface Provenance {
   readers: Readers;
 }
 
-const HEADING = /^##\s+(.+?)\s*$/;
-const FACT = /^[-*]\s+(.*?)(?:\s+\(\[\[([^\]|]+)\]\]\))?(?:\s+\{([^}]*)\})?\s*$/;
+const HEADING = /^##\s+(\S(?:.*\S)?)\s*$/;
+const FACT = /^[-*]\s+(.*?)(?:(?<!\s)\s+\(\[\[([^[\]|]+)\]\]\))?(?:(?<!\s)\s+\{([^{}]*)\})?$/;
+const factIn = (line: string) => FACT.exec(line.trimEnd());
 /** Where a fact goes when a person or a model names no heading. */
 const DEFAULT_SECTION = "Notes";
 
@@ -95,7 +96,7 @@ export function factsOf(body: string): Fact[] {
       section = heading[1]!;
       continue;
     }
-    const match = FACT.exec(line);
+    const match = factIn(line);
     if (!match || !match[1]!.trim()) continue;
     facts.push({
       n: facts.length + 1,
@@ -133,7 +134,7 @@ function numberedLines(lines: readonly string[]): { n: number; line: number }[] 
   const numbered: { n: number; line: number }[] = [];
   for (const [index, line] of lines.entries()) {
     if (HEADING.test(line)) continue;
-    const match = FACT.exec(line);
+    const match = factIn(line);
     if (match && match[1]!.trim()) numbered.push({ n: numbered.length + 1, line: index });
   }
   return numbered;
@@ -237,7 +238,7 @@ function insertUnder(lines: string[], section: string, added: string[]): string[
 export function withoutSources(body: string, sources: ReadonlySet<string>): { body: string; removed: number } {
   let removed = 0;
   const kept = body.split("\n").filter((line) => {
-    const source = FACT.exec(line)?.[2];
+    const source = factIn(line)?.[2];
     if (source && sources.has(source)) {
       removed += 1;
       return false;

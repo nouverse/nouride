@@ -393,7 +393,9 @@ export async function undoTidy(deps: TidyDeps): Promise<{ restored: number; skip
 export function undoBlock(text: string): Pick<TidyRecord, "episodes" | "stubs"> | null {
   let data: unknown;
   try {
-    data = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(text)?.[1] ?? "");
+    const from = text.indexOf("```json\n");
+    const to = from < 0 ? -1 : text.indexOf("\n```", from + 7);
+    data = JSON.parse(to < 0 ? "" : text.slice(from + 8, to));
   } catch {
     return null;
   }

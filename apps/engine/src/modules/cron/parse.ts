@@ -28,7 +28,7 @@ export function parseDuration(text: string): number | null {
   const trimmed = text.trim().toLowerCase();
   if (!trimmed) return null;
 
-  const matches = [...trimmed.matchAll(/(\d+)\s*([smhdw])/g)];
+  const matches = [...trimmed.matchAll(/(?<!\d)(\d+)\s*([smhdw])/g)];
   if (matches.length === 0) return null;
 
   // The whole string has to be consumed by unit-suffixed numbers. Without this, `2 hours ago`

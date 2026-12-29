@@ -99,14 +99,14 @@ export async function gitGuard(argv: readonly string[], cwd: string, run: GitRun
           isCredential(path) &&
           (tracked || !ignoredBy(path, call.ignored)) &&
           (!updateOnly || tracked) &&
-          (broad || words.some((word) => path === word || path.startsWith(`${word.replace(/\/+$/, "")}/`))),
+          (broad || words.some((word) => path === word || path.startsWith(`${word.replace(/(?<!\/)\/+$/, "")}/`))),
       );
       if (found) return refusal(found.path, "`git add` would stage it");
     }
 
     if (call.command === "commit") {
       // Not its words: a message saying "ignore .env" is not a path.
-      const everything = call.args.some((arg) => arg === "--all" || /^-[a-zA-Z]*a[a-zA-Z]*$/.test(arg));
+      const everything = call.args.some((arg) => arg === "--all" || /^-(?=[a-zA-Z]+$)[^a]*a/.test(arg));
       const staged = (await run(["diff", "--cached", "--name-only", "-z"], call.dir)) ?? "";
       const changed = everything ? statusPaths((await run(["status", "--porcelain=v1", "-z"], call.dir)) ?? "").filter((entry) => entry.tracked).map((entry) => entry.path) : [];
       const found = [...staged.split("\0"), ...changed].find((path) => path && isCredential(path));
@@ -126,7 +126,7 @@ export async function gitGuard(argv: readonly string[], cwd: string, run: GitRun
 /** Whether a pattern the command added to `.gitignore` covers an untracked path: a bare name anywhere, a path as written. */
 function ignoredBy(path: string, patterns: readonly string[]): boolean {
   return patterns.some((pattern) => {
-    const bare = pattern.replace(/^\/+|\/+$/g, "");
+    const bare = pattern.replace(/^\/+|(?<!\/)\/+$/g, "");
     return bare.includes("/") ? path === bare || path.startsWith(`${bare}/`) : path.split("/").includes(bare);
   });
 }

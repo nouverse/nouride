@@ -45,7 +45,7 @@ export async function extractTarGz(tarball: string, into: string): Promise<{ fil
   let directories = 0;
 
   const target = (path: string): string => {
-    const clean = normalize(path.replace(/^\.\/+/, "")).replace(/\/+$/, "");
+    const clean = normalize(path.replace(/^\.\/+/, "")).replace(/(?<!\/)\/+$/, "");
     if (!clean || clean === ".") return into;
     if (isAbsolute(clean) || clean === ".." || clean.startsWith("../")) {
       throw new Error(`refusing "${path}": it is outside the directory being unpacked into`);

@@ -50,7 +50,7 @@ export async function transcribe(localPath: string, deps: TranscribeDeps): Promi
     form.append("file", new Blob([await readFileBytes(localPath)]), basename(localPath));
     form.append("model", deps.media.transcribeModel);
 
-    const response = await (deps.fetchImpl ?? fetch)(`${endpoint.baseUrl.replace(/\/+$/, "")}/audio/transcriptions`, {
+    const response = await (deps.fetchImpl ?? fetch)(`${endpoint.baseUrl.replace(/(?<!\/)\/+$/, "")}/audio/transcriptions`, {
       method: "POST",
       headers: { ...endpoint.headers, authorization: `Bearer ${endpoint.apiKey}` },
       body: form,
