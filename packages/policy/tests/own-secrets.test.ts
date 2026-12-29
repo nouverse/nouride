@@ -353,6 +353,22 @@ describe("a command an app runs", () => {
       "printf 'cat data/s*' > r.sh; cd ../../..; sh workspace/private/*/r.sh",
       "cat > r.sh <<'E'\ncat $1/$2/s*\nE\nsh r.sh ../../.. data",
       "cat > M <<'E'\na:\n\t@cat data/s*\nE\nmake -s -C ../../.. -f $PWD/M",
+      // The key beside that folder, by its name or by a pattern that says a letter of it.
+      "cat $D/encryption.key",
+      "base64 $D/.nouride/enc*",
+      "D=${PWD%/*/*/*}; cat $D/*.key; tar cf - $D/e*.k??",
+      "cat `printf ../../..`/../encryption.key",
+      "for i in 1 2 3; do cd ..; done; cat *.key",
+      "for i in 1 2 3; do cd ..; done; head -c 99 e*.k*",
+      "cd $D; cp encryption.key /tmp/k",
+      // And a folder that only a pattern says, with a pattern in it.
+      "D=${PWD%/*/*/*}; cat $D/*/*",
+      "cat $D/????/*",
+      "tail -c 99 $D/[a-e]*/*c",
+      "cat $(ls -d $D/*/*)",
+      "exec 3<../../..; cat /proc/self/fd/3/*/*",
+      "for i in 1 2 3; do cd ..; done; cat */*",
+      "for i in 1 2 3; do cd ..; done; head -c 99 */*.enc",
     ]) {
       expect([line, how(line, APP)]).toEqual([line, "beside"]);
       expect([line, how(line)]).toEqual([line, "nothing"]);
@@ -364,6 +380,11 @@ describe("a command an app runs", () => {
       "for d in web api; do cd $d; make; cd ..; done; cat data/a.csv",
       "for f in data/*.json; do jq . $f; done",
       "for d in apps/*; do ls $d/data; du -sh $d/data/*; done",
+      "cat $DIR/certs/*.key $DIR/*.ts $DIR/*/*.md $DIR/*.keys $DIR/*",
+      "for d in web api; do cd $d; ls */* e*; wc -l */*.ts; cat *; cd ..; done",
+      "grep -rn 'encryption.key' $DIR/docs; echo 'encryption.key'",
+      'echo "Kept in $DIR/encryption.key, and $DIR/*.key is ignored" >> notes.md',
+      'cat "$DIR"/$NAME/* "$DIR"/*/$NAME',
       'cd "$DIR" && cat *.md src/s*.ts && git status -s',
       "cat $DIR/data/a.csv $DIR/*.json $DIR/$NAME $DIR/[a-z]*",
       "tar czf site.tgz -C /srv/app data",

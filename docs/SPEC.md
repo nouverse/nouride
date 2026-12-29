@@ -1060,7 +1060,8 @@ It is found by their names, by a pattern the shell completes to one (`data/.c*`)
 A link in the agents' workspace that leads there is followed where its name stands or a pattern takes it in, and where a new one would lead is read from the folder it will stand in.
 For a command an app runs by itself a folder further up counts too, and so do the links right in a folder of which all is read and the token's name in a pattern wherever it is looked for.
 A line of an app's that goes to the data folder, or to the one around it, says every path in full: with a `$name`, a `$(…)` or a list handed on in it, nobody can tell what it opens, and it is refused.
-So is one with a path that ends as theirs do and begins where nobody can tell (`$D/data/s*`, or `data/secrets.enc` behind a `cd` in a loop), while a path that a script puts together out of single words is not seen.
+So is one with a path that ends as theirs do and begins where nobody can tell: `$D/data/s*`, `$D/encryption.key`, `$D/*/*`, or `data/secrets.enc` behind a `cd` in a loop.
+Not seen are a path that a script puts together out of single words, a folder that only the shell knows given whole to a program that opens all of it (`tar cf - $D`, `grep -r '' $D`), and a line that is made as it runs (`… | base64 -d | bash`).
 Names and sizes may be looked at there, and what is beside them may be read.
 A script that puts the path together is not seen, so where agents share the daemon's user this is for what is done in the open; where each is its own user the files' permissions close them.
 What the store, the control token and the files of the credentials directory hold is masked out of every tool's result as it is out of what leaves the daemon, where the first characters of a value are not enough (`ownSecretValues`, `tools/secret-mask.ts`).

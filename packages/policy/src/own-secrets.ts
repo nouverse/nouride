@@ -76,6 +76,8 @@ const BY_ITSELF = /(?<![\w-])chdir\b|symlink/i;
 const SOMEWHERE = /[$`…]|^~[^/]|^\/(?:proc|dev(?!\/shm\/))\//;
 /** Or up from what a pattern stands for: `/pro?/self/cwd/..`. */
 const isSomewhere = (folder: string): boolean => SOMEWHERE.test(folder) || (/[*?[]/.test(folder) && folder.includes("/../"));
+/** What the shell completes from the disk, where a variable's name says nothing of it. */
+const PATTERN = /[*?[]/;
 /** No folder is called that: a path from there leads to none that is known. */
 const NOWHERE = "/\u0000";
 /** With one of these set a star takes in hidden names too. */
@@ -155,7 +157,7 @@ export function ownSecretReached(argv: readonly string[], cwd: string, own: OwnS
         if (there === "one") return maybe ?? { path, how: "is" };
         if (there === "completes") {
           // `$1` alone says nothing of where it leads, nor does a comment's `/**`. In a program's code or a search a star is its own, and `{print` too: `select * from turns`.
-          const saysNothing = !/\w/.test(path) || (asText ? /^(?:[${][^/]*|[^\w/]*)$/ : /^(?:-[\w-]*)?\$[^/]*$/).test(word);
+          const saysNothing = !maybe && (!/\w/.test(path) || (asText ? /^(?:[${][^/]*|[^\w/]*)$/ : /^(?:-[\w-]*)?\$[^/]*$/).test(word));
           if (saysNothing) continue;
           if (handedOn || does === "takes all" || does === "reads") return maybe ?? { path, how: "takes in" };
         } else if (there && opens(there, does, handedOn, asText, own.forApp)) return maybe ?? { path, how: "holds" };
@@ -265,14 +267,18 @@ function* paths({ places, here, goesOn, more, asText }: Command, run: readonly s
 
 /**
  * The paths of a command whose beginning nobody can tell, by what stands at their end. `$D/data/s*` of an app's `maybe`
- * leads to the data folder, and so does `$D/$E/s*`, though a text has many an `s*` that is no path. Any other leads to no
- * folder that is known, where a name that is theirs alone still counts.
+ * leads to the data folder, and so do `$D/$E/s*` and `$D/*\/*`, though a text has many an `s*` that is no path. `$D/enc*`
+ * may be the key, which lies beside that folder. Any other leads to no folder that is known, where a name that is theirs
+ * alone still counts.
  */
 function* byTheirEnd({ said, asText }: Command, lost: boolean, moves: boolean, { folders, forApp }: OwnSecrets): Generator<Named> {
   const [data = "/.nouride/data"] = folders;
   const calledSo = (part: string) => [...folders.map(lastOf), "data"].some((name) => fits(part.toLowerCase().replace("…", "*"), name.toLowerCase(), false));
-  // One that is torn says so with more than its last letter.
-  const saysSo = (part: string) => /^(?:…[^$`{]*[a-z]{2}|[^…$`{]*[a-z])/i.test(part.replace(/\[[^\][]*\]/g, "")) && calledSo(part);
+  /** Whether a part says a letter of a name. One that is torn says so with more than its last. */
+  const says = (part: string) => /^(?:…[^$`{]*[a-z]{2}|[^…$`{]*[a-z])/i.test(part.replace(/\[[^\][]*\]/g, ""));
+  const saysSo = (part: string) => says(part) && calledSo(part);
+  const around = upTo(data);
+  const isKey = (last: string, folder: string) => says(last) && fits(last.toLowerCase().replace("…", "*"), KEY, false) && (folder === ".." || HALF_SAID.test(folder) || same(folder, lastOf(around)));
   for (const word of said()) {
     const path = word.replace(/^(?:\{+|[\w.-]*@)/, "").trim();
     if (/^(?:-[\w-]*|\}*)$/.test(path)) continue;
@@ -285,7 +291,8 @@ function* byTheirEnd({ said, asText }: Command, lost: boolean, moves: boolean, {
     let isPath = somewhere;
     if (forApp && saysSo(last)) [maybe, isPath] = [data, somewhere && (!asText || (moves && path.includes("/")))];
     else if (forApp && saysSo(folder)) maybe = `${data}/${last}`;
-    else if (forApp && /^\.?\w/.test(last) && (folder === ".." || calledSo(folder))) [maybe, isPath] = [`${data}/${last}`, !asText];
+    else if (forApp && isKey(last, folder)) [maybe, isPath] = [`${around}/${last}`, somewhere && !asText];
+    else if (forApp && (/^\.?\w/.test(last) ? folder === ".." || calledSo(folder) : PATTERN.test(last) && PATTERN.test(folder) && calledSo(folder))) [maybe, isPath] = [`${data}/${last}`, !asText];
     if (maybe === undefined && !somewhere) continue;
     const leadsTo = maybe ?? `${NOWHERE}/${parts.join("/")}`;
     yield { word, place: { said: leadsTo, opened: leadsTo }, byEnd: maybe === undefined ? "is" : isPath ? "maybe" : "later" };
