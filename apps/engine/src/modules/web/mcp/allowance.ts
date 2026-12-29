@@ -20,6 +20,8 @@ const WORDS_OF_ONE = 10_000;
 const SMALL = 1_000_000;
 /** A request that has come for less than this long is taken to come as fast as any. */
 const JUST_BEGUN_MS = 1_000;
+/** And one of which nothing came for this long stands still, however much of it came before. */
+const STANDS_STILL_MS = 5_000;
 
 /** A file as it came, without what is in it. */
 const wrapping = (file: unknown): unknown => (file && typeof file === "object" ? { ...file, data: undefined, text: undefined } : file);
@@ -50,6 +52,8 @@ interface Coming {
   says: number;
   came: number;
   since: number;
+  /** When the last of it came. */
+  last: number;
   ends: AbortController;
 }
 
@@ -60,9 +64,10 @@ const sum = (requests: readonly Coming[], what: "says" | "came"): number => requ
  * its sender likes: enough of them would leave the daemon none.
  *
  * A connection has as much of that as one request may hold, by what its requests say they are: it waits for its own. All
- * of them have twice as much, by what has come. Where that is full the request that comes the slowest is let go of, and
- * never the others for one that only began: nobody keeps them out with requests that are not finished. Those of up to a
- * million bytes are counted by themselves, so a call like any other waits for no file.
+ * of them have twice as much, by what has come. Where that is full, one that stands still is let go of; and where none
+ * does, the slowest of a connection that has more there than its even part. So nobody keeps the others out with requests
+ * that are not finished, nor one that comes slowly with much that comes fast. Those of up to a million bytes are counted
+ * by themselves, so a call like any other waits for no file.
  */
 export class Reading {
   private readonly coming = new Set<Coming>();
@@ -75,7 +80,8 @@ export class Reading {
 
   /** One request read where there is room for it, or the answer that says why it was not. `takesOn` as `readRequest` has it. */
   async request(c: Context, from: Sender, longest: Longest, takesOn: (came: Came, says: number) => Response | null = () => null): Promise<Asked | Response> {
-    const one: Coming = { from, says: 0, came: 0, since: this.now(), ends: new AbortController() };
+    const now = this.now();
+    const one: Coming = { from, says: 0, came: 0, since: now, last: now, ends: new AbortController() };
     const { signal } = one.ends;
     const busy = () => c.json(fail(null, -32000, "Nouride is reading as much as it can at once. Try again in a few seconds."), 429, { "retry-after": "5" });
     this.coming.add(one);
@@ -85,18 +91,27 @@ export class Reading {
   }
 
   private room(one: Coming, came: number, says: number, longest: number): boolean {
-    [one.came, one.says] = [came, Math.max(one.says, says, came)];
+    [one.came, one.says, one.last] = [came, Math.max(one.says, says, came), this.now()];
     let alike = [...this.coming].filter((other) => other.says > SMALL === one.says > SMALL);
     if (sum(alike.filter(({ from }) => from.id === one.from.id), "says") > longest) return this.turnsAway(one, alike);
     while (sum(alike, "came") > longest * 2) {
-      const slowest = alike.reduce((slow, other) => (this.pace(other) < this.pace(slow) ? other : slow), one);
-      this.turnsAway(slowest, alike);
-      if (slowest === one) return false;
-      this.coming.delete(slowest);
-      slowest.ends.abort();
-      alike = alike.filter((other) => other !== slowest);
+      const gives = this.givesWay(alike, longest * 2);
+      this.turnsAway(gives, alike);
+      if (gives === one) return false;
+      this.coming.delete(gives);
+      gives.ends.abort();
+      alike = alike.filter((other) => other !== gives);
     }
     return true;
+  }
+
+  /** Whose place it is that others get, where there is no more than `room` for all of these and more has come. */
+  private givesWay(among: readonly Coming[], room: number): Coming {
+    const oldest = among.reduce((still, other) => (other.last < still.last ? other : still));
+    if (this.now() - oldest.last >= STANDS_STILL_MS) return oldest;
+    const part = room / new Set(among.map(({ from }) => from.id)).size;
+    // Together they have more than the room, so one of them has more than its part.
+    return among.filter(({ from }) => this.held(from.id, among) > part).reduce((slow, other) => (this.pace(other) < this.pace(slow) ? other : slow));
   }
 
   /** How fast it has come so far. */
@@ -105,9 +120,13 @@ export class Reading {
     return ms < JUST_BEGUN_MS ? Infinity : came / ms;
   }
 
+  /** How much has come of all one connection sends. */
+  private held(id: string, among: readonly Coming[]): number {
+    return sum(among.filter(({ from }) => from.id === id), "came");
+  }
+
   private turnsAway(one: Coming, among: readonly Coming[]): false {
-    const held = (id: string) => sum(among.filter(({ from }) => from.id === id), "came");
-    this.full(one.from, among.reduce((most, { from }) => (held(from.id) > held(most.id) ? from : most), one.from));
+    this.full(one.from, among.reduce((most, { from }) => (this.held(from.id, among) > this.held(most.id, among) ? from : most), one.from));
     return false;
   }
 }

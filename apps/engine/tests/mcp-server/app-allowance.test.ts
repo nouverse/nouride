@@ -375,17 +375,18 @@ describe("at once", () => {
 
     const beside = begun(b, other.value);
     await beside.sends(MOST);
-    // All of them began just now, so none comes slower than this one.
+    // Two of them have more there than a third of it, and this one has not: one of the two makes room.
     const over = begun(b, third.value);
     await over.sends(HALF);
-    expect(await why(await over.answer)).toEqual(BUSY);
+    expect(await why(await first.answer)).toEqual(BUSY);
+    expect([beside.letGo(), over.letGo()]).toEqual([false, false]);
     expect(await calls()).toEqual([200, 200, 200]);
 
     // Read whole or left by its sender, it is held no more.
-    expect(await first.ends()).toBe(400);
+    expect(await beside.ends()).toBe(400);
     const again = begun(b, mine.value);
     await again.sends(MOST);
-    expect(await beside.leaves()).toBe(400);
+    expect(await over.leaves()).toBe(400);
     const now = begun(b, third.value);
     await now.sends(MOST);
     expect([await again.ends(), await now.ends()]).toEqual([400, 400]);
@@ -420,7 +421,7 @@ describe("at once", () => {
     expect(open.map((one) => one.letGo())).toEqual(Array(8).fill(false));
   });
 
-  test("where there is no more, the one that comes the slowest is let go of and hears why: never the one that only began", async () => {
+  test("where there is no more, one that stands still is let go of and hears why: never the one that only began", async () => {
     const { b, mine, other, third } = await three();
     const lines = warnings();
     const slow = begun(b, mine.value);
@@ -439,7 +440,7 @@ describe("at once", () => {
     expect([quick.letGo(), newest.letGo()]).toEqual([false, false]);
     expect(lines).toEqual([["a connected app's request found no room: too much is coming at once", { token_id: mine.id, label: "mine", most_of_it: "mine" }]]);
 
-    // One that is slower than all others is let go of when it brings more itself.
+    // It went first, however little it was.
     const again = begun(b, mine.value);
     await again.sends(HALF);
     b.later(60_000);
@@ -455,25 +456,52 @@ describe("at once", () => {
     expect(lines).toHaveLength(2);
   });
 
-  test("slowest is what came the least in its time, not what began first or is the shortest", async () => {
+  test("where none does, the slowest is: what came the least in its time, not what began first or is the shortest", async () => {
     const { b, mine, other, third } = await three();
     const lines = warnings();
+    const slower = begun(b, other.value);
+    for (let sent = 0; sent < 4; sent++) {
+      await slower.sends(600_000);
+      b.later(4_000);
+    }
     const steady = begun(b, mine.value);
-    for (let sent = 0; sent < 5; sent++) {
-      await steady.sends(500_000);
+    for (let sent = 0; sent < 2; sent++) {
+      await steady.sends(1_100_000);
       b.later(2_000);
     }
-    const stopped = begun(b, other.value);
-    await stopped.sends(1_100_000);
-    b.later(8_000);
-    // 2.5 million in 18 seconds, and 1.1 million in 8.
+    await slower.sends(100_000);
+    // 2.5 million in 20 seconds, and 2.2 million in 4.
     const newest = begun(b, third.value);
     await newest.sends(MOST);
-    await newest.sends(400_000);
-    expect(await why(await stopped.answer)).toEqual(BUSY);
+    expect(await why(await slower.answer)).toEqual(BUSY);
     expect([steady.letGo(), newest.letGo()]).toEqual([false, false]);
     // The log says who held the most of it too.
-    expect(lines).toEqual([["a connected app's request found no room: too much is coming at once", { token_id: other.id, label: "other", most_of_it: "third" }]]);
+    await newest.sends(400_000);
+    await begun(b, third.value, 1_500_000).answer;
+    expect(lines).toEqual([
+      ["a connected app's request found no room: too much is coming at once", { token_id: other.id, label: "other", most_of_it: "other" }],
+      ["a connected app's request found no room: too much is coming at once", { token_id: third.id, label: "third", most_of_it: "third" }],
+    ]);
+  });
+
+  test("and never one of a connection that has less there than its part: a file that comes slowly is not kept out by others that come fast", async () => {
+    const { b, mine, other, third } = await three();
+    const slow = begun(b, mine.value, HALF);
+    for (let second = 0; second < 5; second++) {
+      await slow.sends(100_000);
+      b.later(1_000);
+    }
+    const fast = [];
+    // Each sends as much as it may at once and stops, again and again.
+    for (let time = 0; time < 5; time++) {
+      for (const { value } of [other, third]) fast.push(begun(b, value));
+      for (const one of fast.slice(-2)) await one.sends(2_900_000);
+      b.later(1_000);
+      await slow.sends(200_000);
+      expect(slow.letGo()).toBe(false);
+      for (const one of fast) await one.leaves();
+    }
+    expect(await slow.ends()).toBe(400);
   });
 
   test("over a real connection, one that is idle hears it as well", async () => {
@@ -500,7 +528,15 @@ describe("at once", () => {
     expect(await why(await own.answer)).toEqual(BUSY);
     const over = begun(b, third.value);
     await over.sends(400_000);
-    expect(await why(await over.answer)).toEqual(BUSY);
+    // A small one of another's made room for it.
+    await eventually(() => small.some((one) => one.letGo()));
+    expect(over.letGo()).toBe(false);
+    expect(await over.leaves()).toBe(400);
+    const left = small.filter((one) => !one.letGo());
+    expect(left).toHaveLength(5);
+    const back = begun(b, third.value);
+    await back.sends(1_000_000);
+    small.splice(0, 6, ...left, back);
 
     b.later(5_000);
     const files = [other, third].map(({ value }) => begun(b, value));
