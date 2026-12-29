@@ -108,7 +108,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {
-    lines: 492,
+    lines: 493,
     why: "the WhatsApp adapter's one state machine (bridge up, number linked, sends held) every handler reads and writes, a logout checked, a number linked again, people said on, a send's copy of a file removed",
   },
 };

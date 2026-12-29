@@ -79,3 +79,32 @@ describe("a file sent from bytes", () => {
     expect(await sendOne("error")).toMatchObject({ whileSent: true, after: false });
   });
 });
+
+describe("the words sent with an audio file", () => {
+  const audio = message({ attachments: [{ type: "audio", mimeType: "audio/mpeg", filename: "note.mp3", caption: "Tuesday at nine", buffer: new TextEncoder().encode("bytes") }] });
+
+  test("go as a message of their own, ahead of the audio", async () => {
+    const { gateway, written } = await linked((command) => ("id" in command ? { type: "ack", id: command.id } : undefined));
+    await gateway.send(audio);
+    const sent = written.filter((command) => command.type === "send" || command.type === "send_media");
+    expect(sent.map((command) => [command.type, command.type === "send" ? command.text : command.caption])).toEqual([["send", "Tuesday at nine"], ["send_media", undefined]]);
+  });
+
+  test("are not said twice when the audio fails after them and is sent again", async () => {
+    let refused = 0;
+    const { gateway, sent } = await linked((command) => {
+      if (!("id" in command)) return undefined;
+      if (command.type === "send_media" && refused++ === 0) return { type: "error", id: command.id, message: "upload failed" };
+      return { type: "ack", id: command.id };
+    });
+    await gateway.send(audio);
+    await eventually(() => sent("send_media").length === 2);
+    expect(sent("send")).toHaveLength(1);
+  });
+
+  test("a picture keeps its words as its caption", async () => {
+    const { gateway, sent } = await linked((command) => ("id" in command ? { type: "ack", id: command.id } : undefined));
+    await gateway.send(message({ attachments: [{ type: "image", mimeType: "image/png", caption: "look", buffer: new TextEncoder().encode("bytes") }] }));
+    expect([sent("send").length, sent("send_media")[0]!.caption]).toEqual([0, "look"]);
+  });
+});

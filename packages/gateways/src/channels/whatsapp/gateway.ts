@@ -30,7 +30,7 @@ import { groupPeople, whatsappEnvelope, whatsappSenderId } from "./envelope.ts";
 import { fetchWhatsAppFile } from "./media.ts";
 import { NumberItself } from "./number.ts";
 import { clearLogin } from "./login-folder.ts";
-import { toWhatsAppText } from "./format.ts";
+import { audioWordsAsText, toWhatsAppText } from "./format.ts";
 
 /**
  * How the bridge is reached.
@@ -387,16 +387,17 @@ export class WhatsAppGateway extends BaseGateway {
     await this.awaitLink(LINK_WAIT_MS);
 
     // No buttons here: a link under the message is a line of its text (`OutboundMessage.links`).
-    const text = withLinkLines(msg.text, msg.links);
+    const said = audioWordsAsText(msg);
+    const text = withLinkLines(said.text, msg.links);
     // Same guard as the other two adapters: `chunk("")` yields the "(empty response)" placeholder,
     // which belongs to a reply that produced no text and not to a message whose content is a file.
-    const textParts = sendsText({ ...msg, text })
+    const textParts = sendsText({ ...said, text })
       ? chunkRendered(text, MAX_MESSAGE_CHARS, (part) => toWhatsAppText(parseMarkdown(part)))
       : [];
 
     // Text in parts, then files — and if a part fails after one landed, only what is left goes into the
     // buffer (`deliverInParts`).
-    return await deliverInParts(msg, textParts, {
+    return await deliverInParts(said, textParts, {
       text: async (part, index, ids) => {
         // Chunked as markdown and converted per part, in that order — the same reason Telegram renders
         // after chunking: a byte budget cut through converted output lands inside a mark, and a `*`
