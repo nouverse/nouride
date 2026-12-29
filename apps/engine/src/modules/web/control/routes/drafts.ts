@@ -104,13 +104,13 @@ export function registerDraftRoutes(control: ControlApp, deps: ControlDeps): voi
   control.get("/skills/drafts", (c) => {
     if (!deps.reflection) return c.json({ enabled: false, pending: [], recent: [] } satisfies { enabled: boolean; pending: SkillDraft[]; recent: SkillDraft[] });
 
-    const recent = deps.reflection.recent(50);
     return c.json({
       enabled: true,
-      pending: recent.filter((draft) => draft.status === "pending").map(toJson),
+      // Every one that waits, however many were decided since it was written.
+      pending: deps.reflection.pending().map(toJson),
       // Decided rows only — the pending ones are already above, and repeating them would double
       // every row in a table that is meant to be read at a glance.
-      recent: recent.filter((draft) => draft.status !== "pending").map(toJson),
+      recent: deps.reflection.recent(50).filter((draft) => draft.status !== "pending").map(toJson),
     } satisfies { enabled: boolean; pending: SkillDraft[]; recent: SkillDraft[] });
   });
 

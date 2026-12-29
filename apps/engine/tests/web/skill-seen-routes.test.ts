@@ -13,6 +13,7 @@ import { removePath, type SqliteDb } from "@nouride/runtime";
 import type { LearningSeen } from "@nouride/wire";
 import { openAndMigrate } from "@/db/index.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
+import { DraftStore } from "@/modules/reflection/drafts.store.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import { NOT_LOADED_AFTER_APPROVAL } from "@nouride/shared";
 import { registerDraftRoutes } from "@/modules/web/control/routes/drafts.ts";
@@ -72,6 +73,18 @@ const did = (action: string, details: Record<string, unknown>, agentId = "nouva"
   clock += 1000;
   audit.record({ action, agentId, details });
 };
+
+test("a draft still waiting is in the queue however many were decided since", async () => {
+  const drafts = new DraftStore(db, () => ++clock);
+  const make = (name: string) => drafts.create({ agentId: "nouva", triggerKind: "manual" as never, triggerReason: "asked", name, description: "d", requires: "", body: "b" });
+  const waits = make("site-moving");
+  for (let n = 0; n < 50; n++) db.prepare("UPDATE skill_drafts SET status = 'approved' WHERE id = ?").run(make(`invoice-${n}`).id);
+  const page = new Hono<{ Variables: { principal: unknown } }>();
+  registerDraftRoutes(page as never, { reflection: { pending: () => drafts.pending(), recent: (limit: number) => drafts.recent(limit) } } as never);
+  const shown = (await (await page.request("/skills/drafts")).json()) as { pending: { id: string }[]; recent: { name: string }[] };
+  expect(shown.pending.map((draft) => draft.id)).toEqual([waits.id]);
+  expect([shown.recent.length, shown.recent[0]?.name]).toEqual([50, "invoice-49"]);
+});
 
 describe("what learning holds and did, as the page reads it", () => {
   test("each held kind of work, with how often it was seen and whether it can be written now", async () => {
