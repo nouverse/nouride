@@ -60,12 +60,11 @@ function sendTarget(chatId: string): { to: string; resolved: boolean } {
  *
  * Baileys occasionally never settles — most often uploading media, less often on plain text — and a
  * bridge whose command loop is awaiting it stops answering entirely. Both reference implementations
- * wrap every send in a timeout for exactly this reason; failing loudly at sixty seconds is what lets
- * the engine buffer and retry instead of the whole gateway going quiet.
+ * wrap every send in a timeout for exactly this reason; failing loudly is what lets the engine buffer
+ * and retry instead of the whole gateway going quiet. The command says how long, since the engine
+ * waits for the answer a while longer than that.
  */
-const SEND_TIMEOUT_MS = Number(process.env.NOURIDE_WA_SEND_TIMEOUT_MS ?? 60_000);
-
-export function withTimeout<T>(work: Promise<T>, what: string, ms = SEND_TIMEOUT_MS): Promise<T> {
+export function withTimeout<T>(work: Promise<T>, what: string, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms / 1000}s`)), ms);
@@ -229,7 +228,7 @@ export class Handler {
               ...(mentions.length > 0 ? { mentions } : {}),
             };
             // Its id chosen here and written down first: the install's other number may be handed it before this resolves.
-            sent = await withTimeout(socket.sendMessage(target.to, payload, { messageId: this.link.idToSend() }), "sendMessage");
+            sent = await withTimeout(socket.sendMessage(target.to, payload, { messageId: this.link.idToSend() }), "sendMessage", command.timeoutMs);
           }
           this.say.note("sent", {
             chatId: command.chatId,
@@ -280,7 +279,7 @@ export class Handler {
             ...content,
             ...(mentions.length > 0 ? { mentions } : {}),
           };
-          await withTimeout(socket.sendMessage(sendTarget(command.chatId).to, payload as never, { messageId: this.link.idToSend() }), "sendMedia");
+          await withTimeout(socket.sendMessage(sendTarget(command.chatId).to, payload as never, { messageId: this.link.idToSend() }), "sendMedia", command.timeoutMs);
           this.say.emit({ type: "ack", id: command.id });
           return;
         }

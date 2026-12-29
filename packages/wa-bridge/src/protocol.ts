@@ -13,7 +13,7 @@ export const BRIDGE_PROTOCOL_VERSION = 5;
 
 export type BridgeCommand =
   | { type: "hello"; version: number; sessionDir: string }
-  | { type: "send"; id: string; chatId: string; text: string; replyTo?: string; mentions?: string[] }
+  | { type: "send"; id: string; chatId: string; timeoutMs: number; text: string; replyTo?: string; mentions?: string[] }
   /**
    * `voice` is what makes WhatsApp render a voice note rather than an audio file.
    *
@@ -26,6 +26,8 @@ export type BridgeCommand =
       type: "send_media";
       id: string;
       chatId: string;
+      /** How long this send may take before it is given up: the engine waits longer, so one of the two always knows. */
+      timeoutMs: number;
       path: string;
       /** What the recipient sees a document called. The path is a copy made for the send, under a name of its own. */
       fileName?: string;

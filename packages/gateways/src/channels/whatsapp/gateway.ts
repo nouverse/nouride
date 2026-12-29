@@ -100,8 +100,10 @@ export interface WhatsAppGatewayOptions extends GatewayIdentity {
  */
 const LOGOUT_GRACE_MS = 10_000;
 
-/** How long a `send` waits for its ack before giving up. */
-const ACK_TIMEOUT_MS = 30_000;
+/** How long the bridge gives one send to WhatsApp, a file's upload included: each command says it. */
+const SEND_TIMEOUT_MS = Number(process.env.NOURIDE_WA_SEND_TIMEOUT_MS ?? 60_000);
+/** How long a send waits for its ack: past the bridge's own limit, so a slow upload is never given up here and sent again. */
+const ACK_TIMEOUT_MS = SEND_TIMEOUT_MS + 10_000;
 /**
  * A held file's download: a large one takes longer than a command's ack, and the engine's own deadline bounds it. A
  * backstop past that deadline, which grows by a second a declared megabyte: so does this, or it cut a large file first.
@@ -417,6 +419,7 @@ export class WhatsAppGateway extends BaseGateway {
             type: "send",
             id,
             chatId: msg.chatId,
+            timeoutMs: SEND_TIMEOUT_MS,
             text,
             // Only the first chunk quotes the trigger; repeating the quote on every part is unreadable.
             ...(index === 0 && msg.replyTo ? { replyTo: msg.replyTo } : {}),
@@ -445,6 +448,7 @@ export class WhatsAppGateway extends BaseGateway {
               type: "send_media",
               id,
               chatId: msg.chatId,
+              timeoutMs: SEND_TIMEOUT_MS,
               path: path!,
               mimeType: attachment.mimeType ?? "application/octet-stream",
               ...(attachment.filename ? { fileName: attachment.filename } : {}),

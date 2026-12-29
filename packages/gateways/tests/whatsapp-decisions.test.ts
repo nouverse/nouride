@@ -126,7 +126,7 @@ describe("the connection", () => {
 
   test("a bridge that exits is a reconnect, said as such, and what was waiting is failed with why", async () => {
     const { gateway, fake, events, inner } = await connected();
-    const waiting = inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "x" }));
+    const waiting = inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "x" }));
     fake.end();
     await expect(waiting).rejects.toThrow("the bridge process exited");
     await eventually(() => gateway.status === "reconnecting", 2_000, "the exit to reconnect");
@@ -158,7 +158,7 @@ describe("the connection", () => {
 
   test("stopping tells the bridge to shut down, fails what was waiting, and lets go of the bridge", async () => {
     const { gateway, fake, inner } = await connected();
-    const waiting = inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "x" }));
+    const waiting = inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "x" }));
     await gateway.stop();
     await expect(waiting).rejects.toThrow("the gateway is shutting down");
     expect(fake.written.at(-1)).toEqual({ type: "shutdown" });
@@ -242,8 +242,8 @@ describe("the connection", () => {
 describe("requests and their acks", () => {
   test("two sends in flight have their own ids, and each ack settles only its own", async () => {
     const { fake, inner } = await connected();
-    const first = inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "a" }));
-    const second = inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "b" }));
+    const first = inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "a" }));
+    const second = inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "b" }));
     const ids = fake.written.flatMap((c) => ("id" in c ? [c.id] : []));
     expect(new Set(ids).size).toBe(2);
     fake.push({ type: "ack", id: ids[1]! });
@@ -255,7 +255,7 @@ describe("requests and their acks", () => {
 
   test("a command the bridge cannot be written is failed at once and forgotten", async () => {
     const { inner } = await connected({ refuse: (command) => command.type === "send" });
-    await expect(inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "a" }))).rejects.toThrow("pipe closed (send)");
+    await expect(inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "a" }))).rejects.toThrow("pipe closed (send)");
     expect(inner.pending.size).toBe(0);
   });
 
@@ -263,9 +263,9 @@ describe("requests and their acks", () => {
     const { inner } = await connected();
     const realSetTimeout = globalThis.setTimeout;
     const quick = spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) =>
-      realSetTimeout(fn, ms === 30_000 ? 0 : ms)) as typeof setTimeout);
+      realSetTimeout(fn, ms === 70_000 ? 0 : ms)) as typeof setTimeout);
     try {
-      await expect(inner.request((id) => ({ type: "send", id, chatId: CHAT, text: "a" }))).rejects.toThrow("did not acknowledge within 30000ms");
+      await expect(inner.request((id) => ({ type: "send", id, chatId: CHAT, timeoutMs: 60_000, text: "a" }))).rejects.toThrow("did not acknowledge within 70000ms");
     } finally {
       quick.mockRestore();
     }
@@ -316,7 +316,7 @@ describe("what goes to the bridge", () => {
     const stop = ackAll(fake);
     cleanup.push(stop);
     await inner.deliver({ gatewayId: "whatsapp:main", chatId: CHAT, text: "hai", mentions: ["628777@s.whatsapp.net"] });
-    expect(fake.written.find((c) => c.type === "send")).toEqual({ type: "send", id: expect.any(String), chatId: CHAT, text: "hai" });
+    expect(fake.written.find((c) => c.type === "send")).toEqual({ type: "send", id: expect.any(String), chatId: CHAT, timeoutMs: 60_000, text: "hai" });
   });
 
   test("a local file goes as itself; a voice note says so; an unnamed type is octet-stream", async () => {
@@ -334,8 +334,8 @@ describe("what goes to the bridge", () => {
     });
     const media = fake.written.filter((c) => c.type === "send_media");
     expect(media).toEqual([
-      { type: "send_media", id: expect.any(String), chatId: CHAT, path: "/tmp/v.ogg", mimeType: "audio/ogg", voice: true },
-      { type: "send_media", id: expect.any(String), chatId: CHAT, path: "/tmp/blob", mimeType: "application/octet-stream" },
+      { type: "send_media", id: expect.any(String), chatId: CHAT, timeoutMs: 60_000, path: "/tmp/v.ogg", mimeType: "audio/ogg", voice: true },
+      { type: "send_media", id: expect.any(String), chatId: CHAT, timeoutMs: 60_000, path: "/tmp/blob", mimeType: "application/octet-stream" },
     ]);
   });
 

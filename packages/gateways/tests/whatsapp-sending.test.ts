@@ -1,6 +1,6 @@
 /** What the WhatsApp gateway writes to its bridge for a message going out, and what it leaves behind, on a fake channel. */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { existsSync } from "node:fs";
 import type { BridgeCommand, BridgeEvent, OutboundMessage } from "@nouride/shared";
 import { BRIDGE_PROTOCOL_VERSION } from "@nouride/shared";
@@ -106,5 +106,32 @@ describe("the words sent with an audio file", () => {
     const { gateway, sent } = await linked((command) => ("id" in command ? { type: "ack", id: command.id } : undefined));
     await gateway.send(message({ attachments: [{ type: "image", mimeType: "image/png", caption: "look", buffer: new TextEncoder().encode("bytes") }] }));
     expect([sent("send").length, sent("send_media")[0]!.caption]).toEqual([0, "look"]);
+  });
+});
+
+describe("an upload that takes long", () => {
+  afterEach(() => void jest.useRealTimers());
+
+  test("is still waited for when the bridge's own time for it is up, and goes once", async () => {
+    const { gateway, sent } = await linked(() => undefined);
+    jest.useFakeTimers();
+    let said: unknown = "waiting";
+    const sending = gateway.send(message({ attachments: [{ type: "video", mimeType: "video/mp4", buffer: new TextEncoder().encode("bytes") }] })).then(
+      (ids) => (said = ids),
+      (err) => (said = err),
+    );
+    const turns = async () => {
+      for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+    };
+    await turns();
+    const [command] = sent("send_media");
+    jest.advanceTimersByTime(command!.timeoutMs);
+    await turns();
+    expect([said, sent("send_media").length]).toEqual(["waiting", 1]);
+    jest.advanceTimersByTime(command!.timeoutMs);
+    await turns();
+    // And not for ever: a bridge that never answers is given up.
+    expect(said).not.toBe("waiting");
+    await sending;
   });
 });
