@@ -80,6 +80,11 @@ class FakeGateway extends BaseGateway {
   /** Awaited by `disconnect()`: what happens while the connection is being closed. */
   whileClosing: (() => Promise<void>) | null = null;
 
+  /** Awaited by `connect()`, after it is counted: a login that answers when a test says. */
+  whileConnecting: (() => Promise<void>) | null = null;
+  /** What a connect has opened and no disconnect has closed since. */
+  open_ = false;
+
   /** Report a dropped connection, the way an adapter's error handler does. */
   drop(reason = "socket closed"): void {
     this.handleDisconnect(reason);
@@ -105,11 +110,14 @@ class FakeGateway extends BaseGateway {
   protected async connect(): Promise<void> {
     const outcome = this.connectResults[this.connectCalls] ?? true;
     this.connectCalls += 1;
+    await this.whileConnecting?.();
     if (!outcome) throw new Error("connect refused");
+    this.open_ = true;
   }
 
   protected async disconnect(): Promise<void> {
     this.disconnectCalls += 1;
+    this.open_ = false;
     await this.whileClosing?.();
     if (this.disconnectThrows) throw new Error("close refused");
     if (this.disconnectHangs) await new Promise(() => {});
@@ -760,6 +768,87 @@ describe("the outbound buffer", () => {
     await gateway.send(outbound("after"));
     expect(gateway.delivered.map((m) => m.text)).toEqual(["after"]);
     await gateway.stop();
+  });
+});
+
+describe("a connect that a stop or a restart replaced", () => {
+  /** A gateway whose logins each wait to be answered, and the statuses it goes through. */
+  function slowLogins() {
+    const gateway = new FakeGateway({ resilience: { healthCheckIntervalMs: 3_600_000 } });
+    const logins: PromiseWithResolvers<void>[] = [];
+    gateway.whileConnecting = () => {
+      const login = Promise.withResolvers<void>();
+      logins.push(login);
+      return login.promise;
+    };
+    return { gateway, logins, statuses: trackStatuses(gateway) };
+  }
+
+  /** Stopped and started again with the first login unanswered, as a restart from the dashboard does. */
+  async function restarted() {
+    const { gateway, logins, statuses } = slowLogins();
+    const first = gateway.start();
+    await eventually(() => logins.length === 1, 4_000, "the first login");
+    await gateway.stop();
+    const second = gateway.start();
+    await eventually(() => logins.length === 2, 4_000, "the second login");
+    return { gateway, logins, statuses, first, second };
+  }
+
+  test("its success does not say the new one is connected", async () => {
+    const { gateway, logins, first, second } = await restarted();
+
+    logins[0]!.resolve();
+    await first;
+    expect(gateway.status).toBe("connecting");
+
+    logins[1]!.resolve();
+    await second;
+    expect(gateway.status).toBe("connected");
+    await gateway.stop();
+  });
+
+  test("its failure does not take the new connection down", async () => {
+    const { gateway, logins, statuses, first, second } = await restarted();
+    logins[1]!.resolve();
+    await second;
+
+    logins[0]!.reject(new Error("login timed out"));
+    await first;
+
+    expect(gateway.status).toBe("connected");
+    expect(statuses).not.toContain("reconnecting");
+    await gateway.stop();
+  });
+
+  test("what it opened after a stop is closed", async () => {
+    const { gateway, logins } = slowLogins();
+    const starting = gateway.start();
+    await eventually(() => logins.length === 1, 4_000, "the login");
+    await gateway.stop();
+
+    logins[0]!.resolve();
+    await starting;
+
+    expect(gateway.open_).toBe(false);
+    expect(gateway.status).toBe("disconnected");
+  });
+
+  test("a stop while it still closes the old connection opens no new one", async () => {
+    const gateway = new FakeGateway();
+    const closing = Promise.withResolvers<void>();
+    gateway.whileClosing = () => {
+      gateway.whileClosing = null;
+      return closing.promise;
+    };
+    const starting = gateway.start();
+    await gateway.stop();
+
+    closing.resolve();
+    await starting;
+
+    expect(gateway.connectCalls).toBe(0);
+    expect(gateway.status).toBe("disconnected");
   });
 });
 

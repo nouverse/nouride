@@ -206,7 +206,10 @@ export abstract class BaseGateway implements Gateway {
   private outboundBuffer: OutboundMessage[] = [];
   /** A flush is running. One at a time: a second one sent newer replies ahead of the older ones still on their way. */
   private flushing = false;
-  /** Which connect this is, and how often what was held has been let go of: what a send on its way is checked against. */
+  /**
+   * Which connect this is: one that a stop or a newer one has replaced ends with no effect, and a send on its way over it
+   * is kept. With it, how often what was held has been let go of.
+   */
   private attempt = 0;
   private heldDrops = 0;
   private reconnectAttempts = 0;
@@ -340,6 +343,7 @@ export abstract class BaseGateway implements Gateway {
 
   async stop(): Promise<void> {
     this.stopping = true;
+    this.attempt += 1;
     clearInterval(this.healthTimer);
     clearTimeout(this.reconnectTimer);
     clearTimeout(this.stableTimer);
@@ -564,7 +568,7 @@ export abstract class BaseGateway implements Gateway {
   private async attemptConnect(): Promise<void> {
     // A connect whose timer outlived a stop: a stopped gateway stays stopped.
     if (this.stopping) return;
-    this.attempt += 1;
+    const attempt = ++this.attempt;
     this.setStatus("connecting");
     // A connect nothing has answered says so by itself: "connecting" for an hour is not the whole of what is known.
     this.wait.begin(this.resilience.slowConnectMs ?? SLOW_CONNECT_MS, () => this._status === "connecting");
@@ -592,12 +596,16 @@ export abstract class BaseGateway implements Gateway {
       // leaves the gateway permanently down for a reason nobody would look for here.
       this.log.warn("teardown before connect failed", { error: String(err) });
     }
+    if (attempt !== this.attempt) return;
 
     try {
       await this.connect();
+      if (attempt !== this.attempt) return await this.closeLate();
       this.authFailures = 0;
       if (this.opensOnConnect) await this.opened();
     } catch (err) {
+      // A login replaced long ago that times out now says nothing about the connection that replaced it.
+      if (attempt !== this.attempt) return this.log.debug("a replaced connect failed", { error: String(err) });
       this.authFailures = err instanceof GatewayAuthError ? this.authFailures + 1 : 0;
       if (this.authFailures >= AUTH_FAILURES_TO_DIE) {
         // Refused again: a token that is wrong or revoked answers the same way however often it is asked.
@@ -612,6 +620,19 @@ export abstract class BaseGateway implements Gateway {
       });
       this.setStatus("reconnecting", String(err));
       this.scheduleReconnect();
+    }
+  }
+
+  /**
+   * After a connect that ended once a stop had already closed the connection: what it opened since is closed too. Not
+   * where a newer connect is under way, whose connection `disconnect()` would take for this one's.
+   */
+  private async closeLate(): Promise<void> {
+    if (!this.stopping) return;
+    try {
+      await this.teardown();
+    } catch (err) {
+      this.log.warn("disconnect failed after a late connect", { error: String(err) });
     }
   }
 
