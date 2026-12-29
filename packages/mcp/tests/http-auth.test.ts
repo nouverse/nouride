@@ -257,7 +257,7 @@ describe("a probe: no credential, only to find out whether the server wants a lo
       transport.send(REQUEST);
       await eventually(() => s.refused.length + s.messages.length > 0);
       expect(s.refused).toEqual([]);
-      expect(JSON.parse(s.messages[0]!).error.message).toBe('HTTP 401 (the server rejected the credential): {"error":"sender_required"}');
+      expect(JSON.parse(s.messages[0]!).error.message).toBe("HTTP 401 (the server rejected the credential): sender_required");
       await transport.close();
     }
   });

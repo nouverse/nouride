@@ -491,6 +491,18 @@ function pause(signal: AbortSignal, ms: number): Promise<void> {
   return new Promise((resolve) => either.addEventListener("abort", () => resolve(), { once: true }));
 }
 
+/** What a refusal's body says, where it is JSON with a sentence in it: a JSON-RPC error's, or a plain API's. Else the body as it came. */
+function sentenceIn(body: string): string {
+  if (!body.startsWith("{")) return body;
+  try {
+    const { error, error_description, message, detail } = JSON.parse(body) as Record<string, unknown>;
+    const said = [(error as { message?: unknown } | null | undefined)?.message, error_description, message, detail, error];
+    return said.find((one): one is string => typeof one === "string" && one.trim() !== "")?.trim() ?? body;
+  } catch {
+    return body;
+  }
+}
+
 /**
  * An HTTP failure, said in terms of what the operator has to change.
  *
@@ -500,7 +512,7 @@ function pause(signal: AbortSignal, ms: number): Promise<void> {
  * on a config that worked a minute earlier.
  */
 function describeStatus(status: number, detail: string, hadSession: boolean): string {
-  const trimmed = detail.trim().slice(0, MAX_ERROR_DETAIL);
+  const trimmed = sentenceIn(detail.trim()).slice(0, MAX_ERROR_DETAIL);
   const suffix = trimmed ? `: ${trimmed}` : "";
 
   if (status === 401 || status === 403) {

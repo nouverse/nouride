@@ -505,6 +505,27 @@ describe("streamable-http, each decision", () => {
     await transport.close();
   });
 
+  test("an error body that is JSON is quoted by the sentence it holds, and as it came where it holds none", async () => {
+    const says = [
+      ['{"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"Try again in 5 seconds."}}', "Try again in 5 seconds."],
+      ['{"error":"invalid_token","error_description":"The token has expired."}', "The token has expired."],
+      ['{"statusCode":429,"message":"Too many requests"}', "Too many requests"],
+      ['{"detail":"Not found"}', "Not found"],
+      ['{"error":null,"message":" ","code":7}', '{"error":null,"message":" ","code":7}'],
+      ['{"detail":[{"loc":["body"]}]}', '{"detail":[{"loc":["body"]}]}'],
+      ['{"error": cut', '{"error": cut'],
+    ] as const;
+    for (const [body, said] of says) {
+      stubFetch(() => new Response(body, { status: 429 }));
+      const sink = collector();
+      const transport = streamableHttpTransport({ url: "https://mcp.test/mcp" })(sink.handlers);
+      transport.send(REQUEST);
+      await sink.settled();
+      expect(JSON.parse(sink.messages[0]!).error.message).toBe(`HTTP 429: ${said}`);
+      await transport.close();
+    }
+  });
+
   test("a 403 is the credential too; a 404 is not", async () => {
     let status = 403;
     stubFetch(() => new Response("", { status }));

@@ -13,7 +13,7 @@ import { AgentMcpRow } from "@/modules/agents/components/AgentMcpRow";
 import { LibraryServerCard } from "@/modules/mcp/components/LibraryServerCard";
 import { ToastProvider } from "@/commons/components/ui/toast";
 
-const ANSWER = 'HTTP 401 (the server rejected the credential): {"error":"sender_required"}';
+const ANSWER = "HTTP 401 (the server rejected the credential): sender_required";
 
 function rendered<P extends object>(element: (props: P) => ReactElement, props: P): string {
   const client = new QueryClient();
