@@ -26,6 +26,8 @@ export const OUT_OF_ROUNDS = "iteration cap";
 export const SAME_ANSWER = "same_answer";
 /** Its replies were cut off at the output limit while it still thought (`cutOffThinking`): asked again, it did it again. */
 export const OUT_OF_OUTPUT = "output limit";
+/** The provider declined: a coding CLI's prompt that ended as a refusal, its words still sent to its chat. */
+export const DECLINED = "declined";
 
 export type RoundDecision =
   | { kind: "proceed" }

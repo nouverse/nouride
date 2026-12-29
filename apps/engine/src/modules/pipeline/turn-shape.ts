@@ -10,7 +10,7 @@
 import type { Attachment, MessageEnvelope, ModelTier } from "@nouride/shared";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { TurnResult } from "@/modules/llm/executor/index.ts";
-import { OUT_OF_OUTPUT } from "@/modules/llm/executor/settle.ts";
+import { DECLINED, OUT_OF_OUTPUT } from "@/modules/llm/executor/settle.ts";
 import type { Unattended } from "@/modules/llm/executor/types.ts";
 
 /** How a shaped turn went, for whoever shaped it. */
@@ -98,7 +98,7 @@ export function outcomeOf(result: Pick<TurnResult, "toolCalls" | "toolSteps" | "
     tokens: cli ? (result.externalTokens ?? 0) : result.usage.inputTokens + result.usage.outputTokens,
     ...(cli && result.externalTokens === null ? { tokensUnknown: true } : {}),
     ...(result.wrappedUp === OUT_OF_OUTPUT || (result.stopReason === "max_tokens" && !result.text?.trim()) ? { outOfOutput: true as const } : {}),
-    failed: false,
+    ...(result.wrappedUp === DECLINED ? { failed: true, error: "the provider declined to answer" } : { failed: false }),
     interrupted,
     readOutside: result.toolSteps.some((step) => step.outside === true),
   };

@@ -13,6 +13,7 @@ import { modesOf, sandboxSaid, type CliRow, type CliUse, type McpServer, type Pl
 import { contained, createLogger, effortOnCli, NourideError, type ChatMessage, type ExternalPermissions, type LoadedAgent, type StopReason } from "@nouride/shared";
 import type { ExecutorDeps, TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import { clockNote, withReminders } from "@/modules/llm/executor/reminders.ts";
+import { DECLINED, OUT_OF_ROUNDS } from "@/modules/llm/executor/settle.ts";
 import type { PlanStep } from "@/modules/notes/store.ts";
 import { AccountMoves, asNote, type Attempt } from "./account-moves.ts";
 import { credentialsSaid } from "./credentials.ts";
@@ -336,7 +337,8 @@ export class ExternalTurnRunner {
 
     /** Its CLI was sent nothing in this session yet: its first prompt opens with who is here, and the turn's notes. */
     let first = true;
-    let stop: StopReason = "stop";
+    /** How its last prompt ended (`endedAs`). */
+    let last: AcpStopReason = "end_turn";
     let reader: UpdateReader | undefined;
     /** What the prompt read said, into the turn: at its end, or where the CLI was closed under it. */
     const take = (read: UpdateReader) => {
@@ -505,7 +507,7 @@ export class ExternalTurnRunner {
         }
         reader = undefined;
         await read.settled();
-        if (reason !== "end_turn") stop = reason === "max_tokens" ? "max_tokens" : "stop";
+        last = reason;
         // Asked at each wait from here: a stop may come in any of them.
         const stopped = () => reason === "cancelled" || req.signal?.aborted === true;
         // The line in the agent's own words, said before the next prompt reads what it answers — as mid-prompt.
@@ -550,7 +552,7 @@ export class ExternalTurnRunner {
     // Over with something its CLI had not taken, a turn that was stopped keeps it at least; one that moves takes it along.
     if (ran.left && !ran.cut) so.messages.push(ran.left);
     return {
-      ...this.result(req, so, stop, req.pause?.() === true),
+      ...this.result(req, so, "stop", req.pause?.() === true), ...endedAs(last),
       externalTokens: so.tokens,
       answeredBy: [cli.row.name, this.answering(req.model, key)].filter(Boolean).join(" · "),
     };
@@ -786,6 +788,16 @@ function notYetNote(names: readonly string[]): string {
     `[Kept since your CLI started, and not in your shell this turn: ${listed}. They are kept, so do not ask the person for ` +
     "them again; your shell has them from your next turn. Do now what does not need them, and say what waits for them.]"
   );
+}
+
+/**
+ * How a CLI's last prompt ended, as the turn's result says it: whoever asked for the work is not told it was done when
+ * the CLI ran out of requests or its provider declined (`classify`, `outcomeOf`). Each prompt ends for itself.
+ */
+function endedAs(how: AcpStopReason): Pick<TurnResult, "stopReason" | "wrappedUp"> {
+  if (how === "max_turn_requests") return { stopReason: "stop", wrappedUp: OUT_OF_ROUNDS };
+  if (how === "refusal") return { stopReason: "stop", wrappedUp: DECLINED };
+  return { stopReason: how === "max_tokens" ? "max_tokens" : "stop" };
 }
 
 /**

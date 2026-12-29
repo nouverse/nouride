@@ -44,7 +44,7 @@
  */
 
 import { plural, type StopReason } from "@nouride/shared";
-import { OUT_OF_OUTPUT, OUT_OF_ROUNDS, OUT_OF_TIME, SAME_ANSWER } from "@/modules/llm/executor/settle.ts";
+import { DECLINED, OUT_OF_OUTPUT, OUT_OF_ROUNDS, OUT_OF_TIME, SAME_ANSWER } from "@/modules/llm/executor/settle.ts";
 
 /**
  * Tools whose calls mean "a file on disk is different now".
@@ -180,6 +180,7 @@ function classify(input: {
   if (input.stopReason === "error") {
     return { status: "failed", reason: "the model call failed partway through" };
   }
+  if (input.wrappedUp === DECLINED) return { status: "failed", reason: "the provider declined to answer, so this was not done" };
   if (input.approvalsRefused > 0) {
     return {
       status: "requires_human",

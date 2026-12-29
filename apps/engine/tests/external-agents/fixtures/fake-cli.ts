@@ -18,7 +18,8 @@
  * - `explain` — a turn as Claude Code writes one: its explanation in two chunks, a command announced while its input
  *   still streams, then a closing line (0.8.7);
  * - `look` — answers with the prompt's blocks as it got them, JSON, so a test reads what reached it (0.8.7);
- * - `script` — the updates in `FAKE_SCRIPT`, JSON, sent in order, `{"sleep": ms}` a pause between them (0.8.7);
+ * - `script` — the updates in `FAKE_SCRIPT`, JSON, sent in order, `{"sleep": ms}` a pause between them (0.8.7).
+ *   `FAKE_STOPS`, a list of stop reasons: how each prompt in turn ends;
  * - `steer` (0.8.10) — offers `_session/steering` (`_meta.steering.supported` in its handshake) and answers it with
  *   `FAKE_STEER`: `injected` puts the words into the running prompt, which then answers "Steered: <words>" — or, with no
  *   prompt running, `promptRequired`, as claude-agent-acp does with `idleBehavior`; `promptRequired`, `failed` and
@@ -126,6 +127,8 @@ const servers = new Map<string, McpServer[]>();
 const listedAtOpen = new Map<string, string>();
 /** How many prompts said their context from `FAKE_CONTEXTS`. */
 let contexts = 0;
+/** How many `script` prompts ended, for `FAKE_STOPS`. */
+let scripted = 0;
 const efforts = JSON.parse(process.env.FAKE_EFFORTS ?? "{}") as Record<string, string[]>;
 const settings = new Map<string, { model: string; effort?: string }>();
 const closed = new Set<string>();
@@ -377,7 +380,8 @@ const server = new AcpServer({
           else if (entry.echo === true) channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: text(prompt) } });
           else channel.update(entry as never);
         }
-        return "end_turn";
+        // `FAKE_STOPS`, a list: how each prompt in turn ends.
+        return (process.env.FAKE_STOPS?.split(",")[scripted++] as StopReason | undefined) ?? "end_turn";
       }
       if (mode === "look") {
         channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: JSON.stringify(prompt) } });
