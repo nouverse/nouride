@@ -342,17 +342,21 @@ describe("session", () => {
   test("start and send ask; read, list and close do not", () => {
     // A session is a live process accepting arbitrary input. Approving `ssh prod` once and then
     // typing freely into it would be a weaker gate than `exec` has, not a stronger one.
-    expect(tool.gate?.({ action: "start" }, ctx())).toMatchObject({ action: "ask" });
+    expect(tool.gate?.({ action: "start", command: "cat" }, ctx())).toMatchObject({ action: "ask" });
     expect(tool.gate?.({ action: "send" }, ctx())).toMatchObject({ action: "ask" });
     expect(tool.gate?.({ action: "read" }, ctx())).toMatchObject({ action: "run" });
     expect(tool.gate?.({ action: "list" }, ctx())).toMatchObject({ action: "run" });
     expect(tool.gate?.({ action: "close" }, ctx())).toMatchObject({ action: "run" });
   });
 
+  test("nobody is asked about a start that names no program", () => {
+    expect(tool.gate?.({ action: "start" }, ctx())).toMatchObject({ action: "refuse", reason: expect.stringContaining("`command` must be") });
+  });
+
   test("neither start nor send is grantable", () => {
     // "Always allow typing into this process" is the gate turned off for whatever the process turns
     // out to be.
-    expect(tool.gate?.({ action: "start" }, ctx())).toMatchObject({ grantable: false });
+    expect(tool.gate?.({ action: "start", command: "cat" }, ctx())).toMatchObject({ grantable: false });
     expect(tool.gate?.({ action: "send" }, ctx())).toMatchObject({ grantable: false });
   });
 

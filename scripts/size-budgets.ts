@@ -64,8 +64,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked and what its gate needs first, what its prompt is told; what the daemon hands out itself",
   },
   "apps/engine/src/modules/tools/builtins/exec.ts": {
-    lines: 446,
-    why: "the exec tool's gate and run: each check a command passes before it starts, in order and again in `execute`, its scripts and drives too; a coding CLI's call waits what its minute has left, or is a job",
+    lines: 449,
+    why: "the exec tool's gate and run: each check a command passes before it starts, in order and again in `execute`, its length, scripts and drives too; a coding CLI's call waits its minute, or is a job",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
     lines: 544,

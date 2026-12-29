@@ -10,6 +10,7 @@ import { AGENT_COMMAND, type ExecPolicySection, type GateAsk, type GateDecision,
 import { agentCommandsHaveOwnUsers, dirExists, join, resolveWithin, runCommand, type TextFilter } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
 import { autoApprovable, decideExec, ownCliIn, sendDestinations, sendsOverNetwork, shellCommands, shellFile, shellScript, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
+import { tooLong } from "./command-length.ts";
 import { foregroundTimeoutFor, isService, shouldAutoBackground } from "./exec-background.ts";
 import { OutputCapture } from "./exec-output.ts";
 import { findBlocked } from "./exec-blocked.ts";
@@ -654,6 +655,8 @@ function readByShell(argv: readonly string[]): boolean {
 }
 
 export function normalizeCommand(raw: unknown): { argv: string[] } | { error: string } {
+  const long = tooLong("command", raw);
+  if (long) return { error: `${long}.` };
   if (Array.isArray(raw)) {
     const argv = raw.map(String).filter((part) => part.length > 0);
     if (argv.length === 0) return { error: "`command` array is empty." };

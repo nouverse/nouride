@@ -41,6 +41,7 @@ import {
 import { classifyOnHost } from "@nouride/policy";
 import { agentCommandsHaveOwnUsers, inTurns, spawnInteractive, type InteractiveProcess } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
+import { tooLong } from "./command-length.ts";
 import { lentLeft, lentWait } from "./exec-timeout.ts";
 import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
 import { ownSecretRead } from "@/modules/tools/credential-files.ts";
@@ -406,12 +407,15 @@ export function createSessionTool(options: SessionToolOptions): Tool {
       const action = typeof args.action === "string" ? args.action : "";
       if (action === "start") {
         const command = options.normalizeCommand(args.command);
-        const argv = "argv" in command ? command.argv : null;
+        // One that cannot start is nobody's to answer for.
+        if ("error" in command) return { action: "refuse", reason: command.error };
         const cwd = options.resolveCwd(args.cwd, ctx);
-        return refusedOrAsked("starts a program and keeps its input open", argv, ctx, "path" in cwd ? cwd.path : ctx.workspaceDir);
+        return refusedOrAsked("starts a program and keeps its input open", command.argv, ctx, "path" in cwd ? cwd.path : ctx.workspaceDir);
       }
       if (action === "send") {
         const input = typeof args.input === "string" ? args.input : "";
+        const long = tooLong("input", input);
+        if (long) return { action: "refuse", reason: long };
         // Read as the shell line it most often is. A REPL's input is not one, and the cost of
         // misreading it is a more specific reason on a prompt that was going to be asked anyway.
         const argv = input.trim() ? ["sh", "-c", input] : null;
