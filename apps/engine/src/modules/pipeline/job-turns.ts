@@ -74,6 +74,9 @@ function wordsOf(result: Pick<TurnResult, "text" | "stopReason">): string | null
   return result.text.trim() ? cutAnswer(result.text, { goesOn: false }) : null;
 }
 
+/** What a run stopped by its scheduler answers: the daemon ending, or its job deleted, whose run nobody reads. */
+const CUT_BY_RESTART: JobTurnResult = { text: "", interrupted: "interrupted by a daemon restart" };
+
 export class JobTurns {
   /**
    * `dispatch` is the queue's `push` and nothing else.
@@ -144,8 +147,11 @@ export class JobTurns {
     const busy = () => this.ctx.isBusy(agent.config.id, request.session.chatId, request.session.gatewayId);
     const skipped = { text: "", skipped: `agent busy: ${agent.config.id} was in a turn in that chat` };
     if (busy()) return skipped;
+    /** Whether it may still begin, asked after each wait: a signal that fired in one calls no listener put on it later. */
+    const heldBack = (): JobTurnResult | null => (request.signal.aborted ? CUT_BY_RESTART : busy() ? skipped : null);
     return await this.slot(async () => {
-      if (busy()) return skipped;
+      const held = heldBack();
+      if (held) return held;
       /**
        * A conversation that has gone stale is captured and closed before this turn joins it.
        *
@@ -159,7 +165,7 @@ export class JobTurns {
        * awaited between the last answer and the run taking the agent's place in the chat.
        */
       if (carriesHistory(request.job)) await this.rollOver(agent, { agentId: agent.config.id, ...request.session });
-      return busy() ? skipped : await this.run(request, agent);
+      return heldBack() ?? (await this.run(request, agent));
     });
   }
 
@@ -324,7 +330,7 @@ export class JobTurns {
       if (journal) this.ctx.closeUnfinished({ active, key, history: session.messages, asked, journal, cause, ...(byCli ? { said: byCli.messages } : {}), worked: (record?.worked ?? 0) > 0 }, shut);
       else shut();
       // Interrupted, not failed: nothing about the job went wrong, and a failure report would say it had.
-      if (cause.kind === "restart") return { text: "", interrupted: "interrupted by a daemon restart" };
+      if (cause.kind === "restart") return CUT_BY_RESTART;
       if (cause.kind === "stopped") return { text: "", interrupted: "stopped by a person" };
       return { text: "", error: cause.kind === "silent" ? `it was stopped after ${cause.after} without a step` : cause.message };
     };
