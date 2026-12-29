@@ -441,7 +441,8 @@ mencetak file kredensial (di mesin ini atau mesin lain, `ssh box "cat /srv/app/.
 mendapati tiap nilai di outputnya ditukar dengan handle `$TMP_SECRET_…` sebelum apa pun menyimpannya:
 `DB_URL=$TMP_SECRET_…`, satu handle per nilai, berlabel key dan file-nya (`DB_URL in box:/srv/app/.env`).
 Key, komentar, dan nilai yang jelas bukan rahasia (angka, `true`, `production`, `$OTHER`) tetap seperti
-aslinya. Handle-nya dipegang untuk percakapan itu selama satu jam, persis seperti
+aslinya, dan sejak 0.8.74 begitu juga yang dikatakan sebuah program tentang file itu, misalnya bahwa
+file-nya gak ada. Handle-nya dipegang untuk percakapan itu selama satu jam, persis seperti
 [kredensial yang dikirim lewat chat](/id/docs/manual/chatting/#mengirim-kata-sandi-atau-kunci): agent memakainya di
 perintah, `psql "$TMP_SECRET_…"`, tanpa pernah melihat nilainya; `/secret` menampilkannya, dan `secret_save`
 menyimpannya dengan nama key-nya. Dicetak lagi, nilai yang sama tetap handle yang sama. Kalau tidak ada

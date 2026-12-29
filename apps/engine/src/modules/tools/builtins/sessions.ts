@@ -43,7 +43,7 @@ import type { TransientSecrets } from "@nouride/secrets";
 import { lentLeft, lentWait } from "./exec-timeout.ts";
 import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
 import { ownSecretRead } from "@/modules/tools/credential-files.ts";
-import { printedOutput, printedSource, type PrintedSource } from "@/modules/tools/credential-output.ts";
+import { printedAfter, printedOutput, printedSource, type PrintedSource } from "@/modules/tools/credential-output.ts";
 import { sharedUserFolders } from "@/modules/tools/shared-user.ts";
 
 const log = createLogger("tools.sessions");
@@ -487,6 +487,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
 
         // Read with the session's own command in front, so `ssh box` there names the host the file is on.
         if (printedSource([args.input])) session.printed = printedSource([session.command, args.input]);
+        else if (session.printed) session.printed = printedAfter(session.printed, args.input);
         try {
           session.proc.write(args.newline === false ? args.input : `${args.input}\n`);
         } catch (err) {

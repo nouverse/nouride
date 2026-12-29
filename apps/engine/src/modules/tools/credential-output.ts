@@ -22,6 +22,8 @@ export interface PrintedSource {
   kind: PrintedKind;
   name: string;
   host?: string;
+  /** What the command line says, a path by its last part too (`saysNothingOfIt`). */
+  words: ReadonlySet<string>;
 }
 
 /** A segment of a command line that ends by printing the environment: `env`, `printenv`, `printenv HOME PATH`. */
@@ -33,6 +35,30 @@ const SSH_VALUE_OPTIONS = new Set(["-p", "-i", "-l", "-o", "-J", "-F", "-E", "-c
 /** The password in `scheme://user:password@host` — what a URL value holds that must be masked in any piece of it. */
 const URL_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:([^\s@/]+)@/i;
 
+/** How the system, a shell, `ssh` and `sudo` say that something could not be opened, reached or done. */
+const FAILED = new RegExp(
+  [
+    "no such file(?: or directory)?|script not found|could not access|permission denied|(?:is|not) a directory|operation not permitted|read-only file system",
+    "connect to host \\S+ port \\d+|could not resolve host(?:name)?:? \\S+|could not connect to server|connection (?:refused|timed out|closed|reset by peer)|no route to host|network is unreachable",
+    "name or service not known|no address associated with hostname|temporary failure in name resolution|permanently added '\\S+' \\(\\w+\\) to the list of known hosts",
+    "a password is required|a terminal is required to read the password; either use the -S option to read from standard input or configure an askpass helper",
+    'the "no new privileges" flag is set, which prevents sudo from running as root|if sudo is running in a container, you may need to adjust the container configuration to disable the flag',
+    "setlocale: lc_\\w+: cannot change locale \\([\\w.@-]+\\)|setting locale failed",
+  ].map((said) => `\\b(?:${said})`).join("|"),
+  "gi",
+);
+/** And the words programs put around it. */
+const AROUND = new Set(
+  "a access after at can cannot changing connect connection copy could directory eacces eisdir enoent eperm errno error execute failed fatal file for from ignored in input line ms not of on open opening operation output ownership permissions port read reading remove run server setting standard stat statx t target the times to touch warning while write writing".split(" "),
+);
+/** A shell's own line on a program that is not installed. */
+const NOT_INSTALLED = /^(?:line )?(?:\d+: )?(\S+): (?:command )?not found$/;
+/** A whole number, which is never held (`plainValue`), an address, and the dashes and dots between words. */
+const NUMBER = /^(?:[-.]*|-?\d+|\d{1,3}(?:\.\d{1,3}){3})$/;
+/** What `stat` prints of a file after its name: its size, where it lies, who may open it, when it changed. */
+const STAT =
+  /^(?:\d+\s+Blocks: \d+\s+IO Block: \d+\s+[a-z][a-z ]*|[\da-f]+[,h/][\w/]*\s+Inode: \d+\s+Links: \d+|\(\d{4}\/[\w-]{10}\)\s+Uid: \(\s*\d+\/\s*\S+\)\s+Gid: \(\s*\d+\/\s*\S+\)|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+ [+-]\d{4})$/;
+
 /**
  * What a command prints that is credentials, or null. Read from its words — a `-c` script, an `ssh host "…"`, a
  * `pct exec … --`, a `docker exec`, a `kubectl exec … --` and a `sudo` included, since all of it is text in argv.
@@ -43,10 +69,11 @@ export function printedSource(argv: readonly string[]): PrintedSource | null {
   argv = argv.map(withoutWrittenHeredocs);
   const text = argv.join(" ");
   const host = sshHost(text);
-  const at = (kind: PrintedKind, name: string): PrintedSource => ({ kind, name, ...(host ? { host } : {}) });
+  const said = commandWords(argv);
+  const at = (kind: PrintedKind, name: string): PrintedSource => ({ kind, name, ...(host ? { host } : {}), words: withParts(said) });
   // A word with a backslash is a pattern, not a path: `grep -iE 'credential|\.env|\.key|token'`, split at its `|`, gave
   // `\.key`, and every `key: value` line the command printed was masked — `git log`'s "feat: …" among them (2026-10-23).
-  const words = commandWords(argv).filter((word) => !word.includes("\\"));
+  const words = said.filter((word) => !word.includes("\\"));
   const file = words.find((word) => namedCredential(word) === "file");
   // Named only inside a script the command runs, the file is used, not printed: what comes out is what it fetched.
   if (file) return at(commandWords(argv.map(withoutScripts)).includes(file) ? "file" : "script", file);
@@ -124,6 +151,33 @@ function sshHost(text: string): string | undefined {
   return undefined;
 }
 
+const lastPart = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+const withParts = (words: readonly string[]): Set<string> => new Set([...words, ...words.map(lastPart)].filter(Boolean));
+
+/** The same source once `line` was typed after it, in a session: what it says is no news from then on. */
+export function printedAfter(source: PrintedSource, line: string): PrintedSource {
+  return { ...source, words: new Set([...source.words, ...withParts(commandWords([line]))]) };
+}
+
+/**
+ * Whether what stands after a word and a colon is no value but a program's own line on the file, or on what went wrong:
+ * `cat: .env: No such file or directory`, `ssh: connect to host box port 22: Connection refused`, `stat`'s table. Read as
+ * `key: value`, a file that was not there came back as a credential held for an hour, and its own path was masked out of
+ * everything said after it. Only where the line gives nothing away: beside the system's words it holds words of the
+ * command line and names of credential files. A shell that reads a broken `.env` prints a piece of a value in the same
+ * place (`line 3: horse: command not found`), and that goes.
+ */
+function saysNothingOfIt(value: string, { name, words }: PrintedSource): boolean {
+  if (value === name || STAT.test(value)) return true;
+  const missing = NOT_INSTALLED.exec(value)?.[1];
+  if (missing) return words.has(missing);
+  const rest = value.replace(FAILED, " ");
+  if (rest === value) return false;
+  return rest
+    .split(/[\s"'`‘’“”()[\],;]|:(?=[\s:]|$)/)
+    .every((word) => NUMBER.test(word) || AROUND.has(word.toLowerCase()) || words.has(word) || words.has(lastPart(word)) || namedCredential(word) !== null);
+}
+
 /** Where its values came from, as a handle's label says it: `DB_URL in proxmox:/root/nougate/.env`. */
 function labelFor(source: PrintedSource, key: string): string {
   if (source.kind === "file" || source.kind === "template" || source.kind === "script") return `${key} in ${source.host ? `${source.host}:` : ""}${source.name}`;
@@ -149,6 +203,7 @@ export function printedOutput(
   const knownBy = new Map(Object.entries(o.known).filter(([, value]) => value.length >= 6).map(([name, value]) => [value, name]));
   const swapped = new Set<string>();
   const swap = (value: string, key: string): string => {
+    if (saysNothingOfIt(value, source)) return value;
     const name = knownBy.get(value);
     if (name) return `[REDACTED:${name}]`;
     const out = scope && o.held ? o.held.hold(value, { scope, label: labelFor(source, key), from: o.ctx.senderId || "a command" }) : `[REDACTED:${key}]`;
