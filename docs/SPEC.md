@@ -790,7 +790,8 @@ agent's injected credentials *before* it is written, and memory keeps only a bou
 that is the real end of the output. `tool_max_output_bytes` (100MB) is now a cap on that file: past it
 the command keeps running, the file says where it stopped, and the tail keeps moving. The spill then
 names the file rather than writing a second copy. The runner also drains a pipe past its cap instead
-of closing it, which had killed long builds with SIGPIPE partway through.
+of closing it, which had killed long builds with SIGPIPE partway through. What it has handed on it lets go of,
+and it reads in turns: a command that prints without end takes neither the daemon's memory nor its other work.
 
 **Smaller by kind first (0.8.17, TOKEN_SAVINGS §3.3).** Before the spill, a result loses what no model reads:
 colour and cursor codes, a line redrawn with carriage returns down to its last state, three or more identical lines
