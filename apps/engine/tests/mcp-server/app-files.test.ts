@@ -424,12 +424,32 @@ describe("who may open one", () => {
     for (const parts of changed) expect((await fetch(`${address}?file=${parts.join(".")}`)).status).toBe(404);
     for (const ticketless of ["", "x", zed.id]) expect((await fetch(`${address}?file=${ticketless}`)).status).toBe(404);
     expect((await fetch(link)).status).toBe(200);
-    // Told to a person, who presses it an hour later: in words, with nothing kept of them.
+    // Told to a person, whose address is not one that was given: in words, with nothing kept of them.
     const over = await fetch(`${address}?file=x`);
     expect([await over.text(), over.headers.get("cache-control")]).toEqual(["This link does not open anything any more. Ask the app for the file again.", "no-store"]);
     // A link reads a file, and is no key to anything else here.
     expect((await fetch(link, { method: "POST", body: "{}" })).status).toBe(401);
     expect((await fetch(link, { method: "DELETE" })).status).toBe(405);
+  });
+
+  test("by its link: it opens until the hour is out, and not at it", async () => {
+    // The daemon's own clock, held still: its links take the time from it as it stands when the daemon starts.
+    const [real, hour] = [Date.now(), 60 * 60_000];
+    let skew = 0;
+    const clock = spyOn(Date, "now").mockImplementation(() => real + skew);
+    try {
+      const { link } = await answered();
+      const [address, ticket] = link.split("?file=") as [string, string];
+      skew = hour - 1;
+      expect((await fetch(link)).status).toBe(200);
+      skew = hour;
+      const over = await fetch(link);
+      expect([over.status, await over.text()]).toEqual([404, "This link does not open anything any more. Ask the app for the file again."]);
+      skew = hour + 24 * hour;
+      expect((await fetch(`${address}?file=${ticket}`)).status).toBe(404);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   test.each<[string, (b: AppBench, id: string) => void]>([
