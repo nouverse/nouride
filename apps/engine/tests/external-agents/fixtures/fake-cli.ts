@@ -353,6 +353,11 @@ const server = new AcpServer({
           said("Helper done.");
           process.stderr.write(`helper-done:${sessionId}\n`);
         };
+        // `FAKE_HELPER_ASKS=1`: the helper asks leave for a command of its own before it ends, the turn over by then.
+        if (ended === "helper ended" && process.env.FAKE_HELPER_ASKS === "1") {
+          const asked = await channel.requestPermission({ toolCallId: "h3", title: "git push", kind: "execute", name: "Bash", rawInput: { command: "git push" }, ...helpers } as never, [{ optionId: "ok", name: "Allow", kind: "allow_once" }]);
+          process.stderr.write(`helper-asked:${asked.outcome}\n`);
+        }
         if (ended === "helper ended") finish();
         // Handed off to the next prompt: the helper goes on, and what comes of it is said with no prompt running.
         else setTimeout(finish, Number(process.env.FAKE_HELPER_MS ?? 400));

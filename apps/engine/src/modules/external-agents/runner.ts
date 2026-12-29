@@ -358,45 +358,7 @@ export class ExternalTurnRunner {
       order = next.catch(() => undefined);
       return next;
     };
-    /**
-     * A mission's turn: the folder the daemon made for it, where a delete needs nobody (`inside-delete.ts`). Its worktree
-     * and the folder itself are kept — deleting those is the person's call.
-     */
-    const deleteScope = req.gatewayId === MISSION_GATEWAY_ID && req.privateDir ? missionDeleteScope(ownFolderOf(req.privateDir, req.chatId), req.workdir) : null;
-    const preset = this.host.preset(this.agent.config.external!.permissions);
-    const free = preset === "folder";
-    const admin = this.host.asksAdmin?.(agentId) === true;
-    /** What the CLI asks permission for, asked as the turn's approval, its step announced above the question. */
-    const permit = (read: UpdateReader) => async (asked: RequestPermissionParams) => {
-      const request = read.asked(asked);
-      const lent = preset !== "all" && this.asksOfLent(request, agentId, key);
-      const outcome = await askPermission({
-        cli: cli.row.id,
-        cliName: cli.row.name,
-        request,
-        approvals: this.deps.approvals,
-        asked: {
-          agentId,
-          chatId: req.chatId,
-          gateway: req.gateway,
-          gatewayId: req.gatewayId,
-          senderId: req.senderId,
-          ...(req.turnId ? { turnId: req.turnId } : {}),
-          ...(req.signal ? { signal: req.signal } : {}),
-          ...(req.parkApprovalsMs !== undefined ? { waitMs: 0, answerableMs: req.parkApprovalsMs } : {}),
-        },
-        waiting: (approvalId, tool) => inOrder(() => this.deps.onActivity?.("waiting", `waiting for approval: ${tool}`, { callId: request.toolCall.toolCallId, name: tool, approvalId })),
-        free, lent, admin, folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, folders: this.agent.config.workspaceRoots, home: homeOf(req),
-        ...sharedUserFolders({ ...(req.privateDir ? { privateDir: req.privateDir } : {}), ownFolders: this.agent.config.workspaceRoots }),
-        ...(deleteScope ? { deleteScope } : {}),
-        allowedAlone: (tool, command, targets) => {
-          log.info("a delete inside the mission's folder allowed without asking", { agent_id: agentId, mission: req.chatId, tool, command, targets });
-          void inOrder(() => this.deps.onActivity?.("note", `allowed without asking (${command} inside the mission's folder): ${targets.join(", ")}`));
-        },
-      });
-      if (outcome.outcome !== "selected" || !request.options.find((option) => option.optionId === outcome.optionId)?.kind.startsWith("allow")) so.refused += 1;
-      return outcome;
-    };
+    const permit = this.permits(req, cli, so, key, inOrder);
     // Before the session opens: a CLI lists its MCP tools when it does, from this turn's toolset. A turn that follows
     // the CLI going on by itself lends them too: what it calls of Nouride's then is this turn's.
     const endLending = this.host.lend?.(agentId, key, req, this.deps);
@@ -436,14 +398,16 @@ export class ExternalTurnRunner {
         }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), ...(cli.row.notice ? { notice: cli.row.notice } : {}), fetches: cli.row.fetches ?? [], made: () => this.host.made?.(agentId, key) ?? null, outside: (what) => this.host.lent?.readOutside(agentId, key, what), worksAt: (path) => this.deps.projects?.stepped(req, path) ?? null, madeSince: (since) => this.deps.projects?.madeSince(req, since) ?? null, masked: () => this.kept.printed() });
         reader = read;
         let reason: AcpStopReason = "end_turn";
+        const over = new AbortController();
         if (alone) {
-          const end = cli.follow(sessionId, permit(read));
+          const end = cli.follow(sessionId, permit(read, over.signal));
           const ended = this.atPrompt(cli, req, sessionId);
           try {
             await this.host.ownWords?.follow(ownKey(agentId, sessionId), read, { ...(req.signal ? { signal: req.signal } : {}), gone: () => cli.closed !== null });
           } finally {
             ended();
             end();
+            if (cli.closed) over.abort();
           }
         } else {
           // What the CLI said by itself that no turn read yet comes first, in the order it was said, as its own message.
@@ -478,13 +442,15 @@ export class ExternalTurnRunner {
           // In the agent's own chat the turn ends where the agent's own work did, its CLI's helpers going on (`held.ts`).
           // Looked for only where the CLI's connector says when its own turn ends: no other is ever let go of.
           const lookout = chat && cli.row.ended ? lookForHeld(read, this.host.heldQuietMs) : null;
-          let answered: PromptAnswer & { held?: true };
+          let answered: (PromptAnswer & { held?: true }) | undefined;
           const ended = this.atPrompt(cli, req, sessionId);
           try {
-            answered = await cli.prompt(sessionId, blocks, (update) => read.read(update), permit(read), lookout?.ended);
+            answered = await cli.prompt(sessionId, blocks, (update) => read.read(update), permit(read, over.signal), lookout?.ended);
             earlier?.answered(agentId, (line) => void inOrder(() => this.deps.onActivity?.("note", line)));
             owed?.answered();
           } finally {
+            // Not one let go of for its CLI's helpers: what they ask is still the turn's to answer.
+            if (!answered?.held) over.abort();
             ended();
             lookout?.stop();
             unlisten?.();
@@ -555,6 +521,54 @@ export class ExternalTurnRunner {
       ...this.result(req, so, "stop", req.pause?.() === true), ...endedAs(last),
       externalTokens: so.tokens,
       answeredBy: [cli.row.name, this.answering(req.model, key)].filter(Boolean).join(" · "),
+    };
+  }
+
+  /**
+   * What a CLI asks permission for in this turn, asked as the turn's approval. `over`: the prompt it asks in has ended,
+   * and the question is withdrawn as it is when the turn is stopped.
+   */
+  private permits(req: TurnRequest, cli: CliConnection, so: TurnSoFar, key: string, inOrder: <T>(fn: () => T | Promise<T>) => Promise<T>) {
+    const agentId = this.agent.config.id;
+    /**
+     * A mission's turn: the folder the daemon made for it, where a delete needs nobody (`inside-delete.ts`). Its worktree
+     * and the folder itself are kept — deleting those is the person's call.
+     */
+    const deleteScope = req.gatewayId === MISSION_GATEWAY_ID && req.privateDir ? missionDeleteScope(ownFolderOf(req.privateDir, req.chatId), req.workdir) : null;
+    const preset = this.host.preset(this.agent.config.external!.permissions);
+    const free = preset === "folder";
+    const admin = this.host.asksAdmin?.(agentId) === true;
+    /** What the CLI asks permission for, asked as the turn's approval, its step announced above the question. */
+    return (read: UpdateReader, over: AbortSignal) => async (asked: RequestPermissionParams) => {
+      const request = read.asked(asked);
+      const lent = preset !== "all" && this.asksOfLent(request, agentId, key);
+      const outcome = await askPermission({
+        cli: cli.row.id,
+        cliName: cli.row.name,
+        request,
+        approvals: this.deps.approvals,
+        asked: {
+          agentId,
+          chatId: req.chatId,
+          gateway: req.gateway,
+          gatewayId: req.gatewayId,
+          senderId: req.senderId,
+          ...(req.turnId ? { turnId: req.turnId } : {}),
+          // Withdrawn when its prompt is over too: a CLI that died left its question up, and an Allow ran nothing.
+          signal: req.signal ? AbortSignal.any([req.signal, over]) : over,
+          ...(req.parkApprovalsMs !== undefined ? { waitMs: 0, answerableMs: req.parkApprovalsMs } : {}),
+        },
+        waiting: (approvalId, tool) => inOrder(() => this.deps.onActivity?.("waiting", `waiting for approval: ${tool}`, { callId: request.toolCall.toolCallId, name: tool, approvalId })),
+        free, lent, admin, folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, folders: this.agent.config.workspaceRoots, home: homeOf(req),
+        ...sharedUserFolders({ ...(req.privateDir ? { privateDir: req.privateDir } : {}), ownFolders: this.agent.config.workspaceRoots }),
+        ...(deleteScope ? { deleteScope } : {}),
+        allowedAlone: (tool, command, targets) => {
+          log.info("a delete inside the mission's folder allowed without asking", { agent_id: agentId, mission: req.chatId, tool, command, targets });
+          void inOrder(() => this.deps.onActivity?.("note", `allowed without asking (${command} inside the mission's folder): ${targets.join(", ")}`));
+        },
+      });
+      if (outcome.outcome !== "selected" || !request.options.find((option) => option.optionId === outcome.optionId)?.kind.startsWith("allow")) so.refused += 1;
+      return outcome;
     };
   }
 
