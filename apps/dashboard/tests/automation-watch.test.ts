@@ -5,6 +5,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import type { AutomationSummary } from "@nouride/wire";
+import { stateOf } from "@/modules/automations/lib/list";
 import { atOnceHint, hoursProblem, hoursWords, marksWords, otherClock, toldAndOff } from "@/modules/automations/lib/watch";
 
 describe("one set to tell once", () => {
@@ -15,6 +17,13 @@ describe("one set to tell once", () => {
     expect(toldAndOff({ enabled: false, disabledReason: "5 runs failed in a row" })).toBe(false);
     // Paused by a person: no reason is kept.
     expect(toldAndOff({ enabled: false })).toBe(false);
+  });
+});
+
+describe("one that was to run once, and did", () => {
+  test("says so in the list, not that a person paused it or that it failed", () => {
+    const row = { enabled: false, disabledReason: "fired", failStreak: 0, payload: { kind: "systemEvent", text: "x" } } as unknown as AutomationSummary;
+    expect(stateOf(row, (id) => id)).toEqual({ word: "Ran, now off", tone: "quiet" });
   });
 });
 

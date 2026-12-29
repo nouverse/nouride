@@ -561,12 +561,21 @@ export class CronStore {
    * an earlier draft advanced the schedule in the success path and forgot the error path, which
    * turned one failing job into a job that never ran again and never said so.
    */
-  settle(job: Job, outcome: RunOutcome): void {
+  settle(job: Job, outcome: RunOutcome, keptToSay = false): void {
     try {
-      this.advance(job, outcome);
+      this.advance(job, outcome, keptToSay);
     } finally {
       this.scheduleChanged();
     }
+  }
+
+  /** A one-time job whose row stayed for what it had to say (`advance`): gone, now that was said or given up on. */
+  dropSpent(id: string): void {
+    const job = this.get(id);
+    if (!job || job.trigger.kind !== "at" || job.trigger.at > this.now || job.keepAfterRun || job.enabled) return;
+    if (job.disabledReason !== "fired" && job.disabledReason !== "told") return;
+    this.removeRow(id);
+    this.scheduleChanged();
   }
 
   /** The job's row gone. A proposal that changed it has nothing left to change: it becomes one of its own, which a yes turns on. */
@@ -575,7 +584,7 @@ export class CronStore {
     this.db.prepare("UPDATE cron_jobs SET proposal = json_remove(proposal, '$.replaces') WHERE json_extract(proposal, '$.replaces') = ?").run(id);
   }
 
-  private advance(job: Job, outcome: RunOutcome): void {
+  private advance(job: Job, outcome: RunOutcome, keptToSay: boolean): void {
     const now = this.now;
     const success = outcome.status === "success";
     // A skip is neither: the job did not run and nothing was wrong with it. Counting skips as
@@ -583,7 +592,9 @@ export class CronStore {
     const failed = outcome.status === "error";
 
     if (job.trigger.kind === "at") {
-      if (success && !job.keepAfterRun) {
+      // One with words kept for the end of the quiet hours stays, off, until they are said: said by its name and
+      // where it reports, which only its row knows.
+      if (success && !job.keepAfterRun && !keptToSay) {
         this.removeRow(job.id);
         log.info("one-shot job fired and removed", { job: job.id, name: job.name });
         return;

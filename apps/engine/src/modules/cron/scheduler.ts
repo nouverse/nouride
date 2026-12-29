@@ -473,7 +473,7 @@ export class CronScheduler {
   /** A run over, at once or after it waited: written down, its job settled when the run counts for it, a failure told. */
   private async finish(job: Job, runId: string, outcome: RunOutcome, how: { settles: boolean; byHand: boolean; cause: string; startedAt: number }): Promise<void> {
     this.options.store.finishRun(runId, outcome);
-    if (how.settles) this.options.store.settle(job, outcome);
+    if (how.settles) this.options.store.settle(job, outcome, this.options.watch?.holdingFor(job.id));
     // What its marked steps said is what the next run compares with, once this one ended well: a run that failed before
     // anybody heard keeps nothing, so the next one says it. A person's no, or nobody's answer, was heard.
     if (outcome.said && (outcome.status === "success" || outcome.status === "skipped")) this.options.watch?.keepSaid(job.id, outcome.said);

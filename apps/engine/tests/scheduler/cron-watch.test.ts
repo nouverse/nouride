@@ -598,3 +598,58 @@ describe("quiet hours", () => {
     for (let n = 0; n < 6; n += 1) expect(text).toContain(`**watch ${n}** at 03:10`);
   });
 });
+
+describe("a one-time job whose words are kept for the quiet hours", () => {
+  const AT_NIGHT: Partial<JobInput> = { trigger: { kind: "at", at: NIGHT }, payload: { kind: "systemEvent", text: "take the pills" }, name: "pills" };
+  const reminder = (overrides: Partial<JobInput> = {}) => store.create({ agentId: "nouva", name: "j", trigger: { kind: "webhook" }, payload: { kind: "systemEvent", text: "x" }, target: { gatewayId: "telegram:main", chatId: "12345" }, createdBy: "tester", ...AT_NIGHT, ...overrides } as JobInput);
+  const ran = (id: string) => eventually(() => store.runs(id)[0]?.finishedAt !== undefined, 4_000, "the run");
+
+  test("is said when they end, also by a daemon that was restarted in between, and its row goes then", async () => {
+    hours = "22:00-07:00";
+    const made = reminder();
+    const first = hands();
+    first.scheduler.start();
+    clock = NIGHT;
+    await ran(made.id);
+    await first.scheduler.stop();
+    expect(first.said()).toEqual([]);
+    // Kept, off, as one that ran: nothing went wrong.
+    expect(store.get(made.id)).toMatchObject({ enabled: false, disabledReason: "fired" });
+
+    const second = hands();
+    second.scheduler.start();
+    clock = MORNING;
+    await eventually(() => second.said().length > 0 && store.get(made.id) === null, 4_000, "the words and the row's end");
+    await second.scheduler.stop();
+    expect(second.said().join("\n")).toContain("take the pills");
+  });
+
+  test("goes too where it could not be said, and stays where it was to be kept", async () => {
+    hours = "22:00-07:00";
+    const gone = reminder();
+    const kept = reminder({ name: "kept", keepAfterRun: true });
+    const h = hands(undefined, { deliver: async () => ({ ok: false, reason: "no such chat" }) });
+    h.scheduler.start();
+    clock = NIGHT;
+    await ran(gone.id);
+    await ran(kept.id);
+    clock = MORNING;
+    await eventually(() => store.get(gone.id) === null, 4_000, "the row's end");
+    await h.scheduler.stop();
+    expect(store.get(kept.id)).toMatchObject({ enabled: false, disabledReason: "fired" });
+  });
+
+  test("moved to a later time before it was said, it is kept for that time", async () => {
+    hours = "22:00-07:00";
+    const made = reminder();
+    const h = hands();
+    h.scheduler.start();
+    clock = NIGHT;
+    await ran(made.id);
+    store.update(made.id, { trigger: { kind: "at", at: MORNING + 3_600_000 } }, "tester");
+    clock = MORNING;
+    await eventually(() => h.said().length > 0, 4_000, "the words");
+    await h.scheduler.stop();
+    expect(store.get(made.id)?.trigger).toEqual({ kind: "at", at: MORNING + 3_600_000 });
+  });
+});

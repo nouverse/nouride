@@ -107,9 +107,10 @@ export class Keeper {
   }
 
   /** The hours are over: what was kept is said, and each kept question asked where its job reports. */
-  async say(store: Pick<CronPort, "get">, executors: Pick<CronExecutors, "deliver" | "ask" | "alert">, runs: Pick<StepRuns, "keptAsk">): Promise<void> {
+  async say(store: Pick<CronPort, "get" | "dropSpent">, executors: Pick<CronExecutors, "deliver" | "ask" | "alert">, runs: Pick<StepRuns, "keptAsk">): Promise<void> {
     await sayKept(this.watch, this.quiet, {
       jobs: (id) => store.get(id),
+      said: (id) => store.dropSpent(id),
       deliver: (target, text, said) => executors.deliver(target, text, said),
       ask: async (line) => {
         const kept = line.runId && line.stepId ? runs.keptAsk(line.runId, line.stepId) : null;
@@ -158,6 +159,8 @@ function digests(lines: readonly HeldLine[], jobs: (id: string) => Job | null, q
 /** What saying the kept lines needs. */
 interface KeptHands {
   jobs(id: string): Job | null;
+  /** This job's kept words have been said, or could not be. */
+  said(jobId: string): void;
   deliver(target: JobTarget, text: string, said?: { agentId: string; job: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
   /** A kept question, asked now where its job reports. */
   ask(line: HeldLine): Promise<void>;
@@ -183,6 +186,7 @@ async function sayKept(watch: WatchStore, quiet: Quiet, hands: KeptHands): Promi
       log.warn("what was kept during the quiet hours could not be delivered", { gateway: target.gatewayId, chat: target.chatId, error: String(err) });
     }
   }
+  for (const id of new Set(lines.map((line) => line.jobId))) hands.said(id);
   for (const line of lines) {
     if (line.kind !== "ask") continue;
     try {

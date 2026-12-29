@@ -65,6 +65,16 @@ describe("an automation that told, and turned itself off", () => {
     expect(seen.switches).toBe(1);
   });
 
+  test("one that was to run once, and did, says so as information, not that it kept failing", async () => {
+    answer({ [PAGE]: detail(automation({ enabled: false, disabledReason: "fired" })) });
+    let seen = whyOff(document.body);
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host);
+      seen = whyOff(host);
+    });
+    expect(seen).toEqual({ kind: "fired", said: "It ran at its time, and turned itself off.", info: true, warning: false, details: 0 });
+  });
+
   test("one turned off after it kept failing keeps its warning, with the reason under Details; one a person paused says neither", async () => {
     answer({ [PAGE]: detail(automation({ enabled: false, disabledReason: "5 runs failed in a row" })) });
     const seen = { failing: whyOff(document.body), reason: "", paused: whyOff(document.body) };

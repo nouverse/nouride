@@ -30,7 +30,7 @@ import { readsOnly } from "@/commons/lib/by-person";
 import { runOutcomeToast } from "@/commons/lib/run-outcome";
 import { cn } from "@/commons/lib/utils";
 import type { Draft } from "../lib/draft";
-import { endedAndOff, toldAndOff } from "../lib/watch";
+import { endedAndOff, firedAndOff, toldAndOff } from "../lib/watch";
 import { START } from "../lib/words";
 import { startOf } from "./StartCard";
 
@@ -240,6 +240,10 @@ export function AutomationHeader({
         // Nothing went wrong: it did what it was set to do. Said as information, with no reason to open.
         <p role="status" data-off="told" className="rounded-[14px] bg-info/10 px-3 py-2 text-sm text-info">
           {only ? "It told you, and turned itself off." : "It told you, and turned itself off. Turn it on to be told again."}
+        </p>
+      ) : automation && firedAndOff(automation) ? (
+        <p role="status" data-off="fired" className="rounded-[14px] bg-info/10 px-3 py-2 text-sm text-info">
+          It ran at its time, and turned itself off.
         </p>
       ) : automation && !automation.enabled && automation.disabledReason ? (
         <div data-off="failing" className="rounded-[14px] bg-warning/10 px-3 py-2 text-sm text-warning">
