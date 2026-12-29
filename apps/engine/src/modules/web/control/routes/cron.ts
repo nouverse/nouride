@@ -81,18 +81,12 @@ export function registerCronRoutes(control: ControlApp, deps: ControlDeps): void
   control.get("/cron/runs", (c) => {
     if (!deps.cron) return c.json({ error: "the scheduler is not enabled" }, 501);
     const limit = Number.parseInt(c.req.query("limit") ?? "", 10);
-    // A run is its job's: of the jobs the reader sees. One whose job is gone is an admin's.
+    // A run is its job's: of the jobs the reader sees, one whose job is gone being an admin's. Asked for by those jobs
+    // and not left out afterwards, or another person's job of every few minutes takes every row of the newest.
     const things = thingsFor(deps, c.get("principal"));
-    const seen = new Map<string, boolean>();
-    const mine = (jobId: string): boolean => {
-      if (!seen.has(jobId)) {
-        const job = deps.cron!.store.get(jobId);
-        seen.set(jobId, job ? things.sees(thingOfJob(job)) : things.reader.everyone);
-      }
-      return seen.get(jobId)!;
-    };
+    const mine = things.reader.everyone ? undefined : deps.cron.store.list({ includeDisabled: true }).filter((job) => things.sees(thingOfJob(job))).map((job) => job.id);
     return c.json({
-      runs: deps.cron.store.recentRuns(Number.isFinite(limit) ? limit : 100).filter((run) => mine(run.jobId)),
+      runs: deps.cron.store.recentRuns(Number.isFinite(limit) ? limit : 100, mine),
       timezone: deps.cron.timezone,
     } satisfies { runs: CronRunEntry[]; timezone: string });
   });

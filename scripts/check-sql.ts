@@ -232,6 +232,7 @@ export const INTERPOLATIONS: Record<string, { why: string; planAs?: string }> = 
   "memory-analytics.store.ts column": { why: "one of three fixed column names, picked by `period`", planAs: "e.day" },
   "logs.store.ts where": { why: "`filter()` joins fixed clauses; every value is bound with `?`", planAs: "WHERE component = ?" },
   "sessions.store.ts where": { why: "`filter()` joins fixed clauses; every value is bound with `?`", planAs: "WHERE s.agent_id = ?" },
+  "runs.store.ts ofJobs": { why: "a constant clause for the jobs named, whose ids are bound as one JSON list, or nothing", planAs: "WHERE r.job_id IN (SELECT value FROM json_each(?))" },
   "cron.store.ts where": { why: "fixed clauses joined by `list()`; the agent id is bound", planAs: "WHERE agent_id = ?" },
   "grants.store.ts where": { why: "fixed clauses joined by `list()`; the agent id is bound", planAs: "WHERE agent_id = ? AND revoked_at IS NULL" },
   "chat-attachments.store.ts notThese": { why: "`AND ref NOT IN (?, …)` for the message's own files, or nothing", planAs: "AND ref NOT IN (?)" },

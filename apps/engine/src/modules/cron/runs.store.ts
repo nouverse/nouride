@@ -136,9 +136,10 @@ export class RunHistory {
    *
    * `of(jobId)` answers "how has this one been doing", which is the question a job's own page asks. This answers "what
    * has fired lately", which is the question you ask when something went wrong and you do not yet know which job it
-   * was — and it was not answerable at all without opening every job in turn.
+   * was — and it was not answerable at all without opening every job in turn. `jobIds`: of those jobs alone.
    */
-  recent(limit: number): (JobRun & { jobName: string; agentId: string })[] {
+  recent(limit: number, jobIds?: readonly string[]): (JobRun & { jobName: string; agentId: string })[] {
+    const ofJobs = jobIds ? "WHERE r.job_id IN (SELECT value FROM json_each(?))" : "";
     return this.db
       .prepare<RunRow & { job_name: string | null; agent_id: string | null }>(
         // `r.job_name` first, because the join cannot answer for a job that has been deleted — and a
@@ -146,9 +147,10 @@ export class RunHistory {
         // is genuinely the job's rather than the run's.
         `SELECT r.*, COALESCE(r.job_name, j.name) AS job_name, j.agent_id AS agent_id
          FROM cron_runs r LEFT JOIN cron_jobs j ON j.id = r.job_id
+         ${ofJobs}
          ORDER BY r.started_at DESC LIMIT ?`,
       )
-      .all(Math.max(1, Math.min(limit, 500)))
+      .all(...(jobIds ? [JSON.stringify(jobIds)] : []), Math.max(1, Math.min(limit, 500)))
       .map((row) => ({
         ...toRun(row),
         // A run whose job has since been deleted keeps its history — the row is the record that it

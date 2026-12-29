@@ -730,8 +730,8 @@ export class CronStore {
     return this.history.of(jobId, limit);
   }
 
-  recentRuns(limit = 100): (JobRun & { jobName: string; agentId: string })[] {
-    return this.history.recent(limit);
+  recentRuns(limit = 100, jobIds?: readonly string[]): (JobRun & { jobName: string; agentId: string })[] {
+    return this.history.recent(limit, jobIds);
   }
 
   sweepRuns(): number {

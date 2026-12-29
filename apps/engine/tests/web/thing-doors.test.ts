@@ -214,6 +214,19 @@ describe("an operator's lists", () => {
     expect(await seen()).toEqual([h.jobs.hers.id, h.jobs.his.id, "cron_gone"].sort());
   });
 
+  test("her own run is among the newest however often another person's job ran since", async () => {
+    const h = await house();
+    const run = (n: number, id: string) => db.prepare("INSERT INTO cron_runs (id, job_id, job_name, started_at, finished_at, status) VALUES (?, ?, ?, ?, ?, 'success')").run(`run_${n}`, id, id, n, n);
+    run(1, h.jobs.hers.id);
+    for (let n = 2; n < 12; n++) run(n, h.jobs.his.id);
+    // Paused since: what it did before that is still hers to read.
+    h.store.setEnabled(h.jobs.hers.id, false, "rina");
+    const newest = async () => ((await h.ask("GET", "/cron/runs?limit=5")).body.runs as { id: string }[]).map((one) => one.id);
+    expect(await newest()).toEqual(["run_1"]);
+    as = "gading";
+    expect(await newest()).toEqual(["run_11", "run_10", "run_9", "run_8", "run_7"]);
+  });
+
   test("a step that waits for a person is shown to whoever may answer it, and answered by them", async () => {
     const h = await house();
     h.waiting.push({ runId: "run_hers", jobId: h.jobs.hers.id }, { runId: "run_his", jobId: h.jobs.his.id }, { runId: "run_to_her", jobId: h.jobs.toHer.id });
