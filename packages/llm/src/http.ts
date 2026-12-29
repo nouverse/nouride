@@ -460,6 +460,26 @@ export function reportedFailure(error: unknown, fallback: string): LLMError {
   });
 }
 
+/**
+ * A reply its provider declined: a success on the wire whose finish says `refusal` (Anthropic) or `content_filter`
+ * (OpenAI), with nothing in it or the first part of an answer. Read as any other finish it was an answer of no words,
+ * or half of one as the whole: a person was told that nothing came of it, and a helper's work was handed back as done.
+ * What did arrive is left unread, as the providers ask, and what it cost goes with the error (`LLMError.usage`).
+ */
+export function declined(usage: TokenUsage): LLMError {
+  const { userMessage, ...failure } = classifyFailure({ message: "content_policy" });
+  return new LLMError("the provider declined to answer: its reply ended on its content policy", undefined, { failure, userMessage, usage });
+}
+
+/**
+ * A reply that ended with nothing in it because the conversation filled the model's window: what a provider that counts
+ * first refuses as too long, and answered the same way, by asking again with less of it (`shrink`).
+ */
+export function windowFilled(usage: TokenUsage): LLMError {
+  const { userMessage, ...failure } = classifyFailure({ message: "context_window" });
+  return new LLMError("the conversation filled the model's context window before the reply began", undefined, { failure, userMessage, usage });
+}
+
 /** A stream that ended without saying it was done. */
 export function cutOff(): LLMError {
   return new LLMError("stream ended without a finish: the reply was cut off", 503, {

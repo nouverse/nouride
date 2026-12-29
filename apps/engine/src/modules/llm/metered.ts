@@ -9,7 +9,7 @@
  * The executor meters its own calls, retries and all (`executor/provider-caller.ts`); a runner hands it a meter.
  */
 
-import type { LLMProvider, TokenUsage, UsagePurpose } from "@nouride/shared";
+import { LLMError, type ChatParams, type ChatResponse, type LLMProvider, type TokenUsage, type UsagePurpose } from "@nouride/shared";
 import { reportedCounts, type UsagePort } from "./usage.store.ts";
 
 /** Who a call is charged to, and what it was for. */
@@ -49,6 +49,18 @@ export function meter(usage: Pick<UsagePort, "record"> | undefined, to: MeterFor
     });
 }
 
+/** One whole reply, reported to `record` whether the provider answered or began and declined (`LLMError.usage`). */
+export async function chatCounted(provider: Pick<LLMProvider, "chat">, params: ChatParams, record: (usage: TokenUsage, model: string) => void): Promise<ChatResponse> {
+  try {
+    const response = await provider.chat(params);
+    record(response.usage, response.model || params.model);
+    return response;
+  } catch (err) {
+    if (err instanceof LLMError && err.usage) record(err.usage, params.model);
+    throw err;
+  }
+}
+
 /**
  * `provider`, each call it makes reported to `record` once it is answered: a chat's usage, a stream's closing count,
  * an embedding's input. Recorded before the caller looks at the answer — a summary that came back empty was still
@@ -59,11 +71,7 @@ export function metered(provider: LLMProvider, record: Meter): LLMProvider {
   return {
     kind: provider.kind,
     baseUrl: provider.baseUrl,
-    async chat(params) {
-      const response = await provider.chat(params);
-      record(response.usage, response.model || params.model);
-      return response;
-    },
+    chat: (params) => chatCounted(provider, params, record),
     async *stream(params) {
       for await (const chunk of provider.stream(params)) {
         if (chunk.type === "usage") record(chunk.usage, params.model);

@@ -14,6 +14,7 @@ import { truncateContext } from "@/modules/llm/context.ts";
 import { outputCap } from "@/modules/llm/output-cap.ts";
 import { carriesAudio, resolveAudio, withoutAudio } from "@/modules/llm/audio.ts";
 import { resolveImages } from "@/modules/llm/images.ts";
+import { chatCounted } from "@/modules/llm/metered.ts";
 import { foldDefinitions } from "@/modules/tools/fold.ts";
 import { withoutForgedSections } from "@/modules/llm/prompt/index.ts";
 import { createReasoningStream } from "@/modules/llm/reasoning.ts";
@@ -402,8 +403,7 @@ export class ProviderCaller {
     };
 
     if (!this.deps.llm.streaming.enabled) {
-      const response = await provider.chat(params);
-      counted(response.usage, response.model);
+      const response = await chatCounted(provider, params, counted);
       return answer(response.text, response.toolCalls, response.stopReason, response.cutAtLimit === true);
     }
 
@@ -554,8 +554,9 @@ export class ProviderCaller {
      * kicks off a job now always wraps up, so every screenshot sent to an agent that starts one hit
      * it.
      */
+    const counted = (delta: TokenUsage, model: string): void => this.record(usage, delta, req.agent, model, this.profileFor(req));
     const request = async (offered: boolean) =>
-      await this.providerFor(req).chat({
+      await chatCounted(this.providerFor(req), {
         model: this.modelFor(req),
         system: prompt.blocks,
         // Audio too — the lesson above, not relearned: a voice-note turn that reached the wrap-up would
@@ -584,7 +585,7 @@ export class ProviderCaller {
         maxTokens: outputCap(req.agent.config.llm.maxTokens, this.modelFor(req), this.deps.llm.limits.maxTokensPerTurn, this.deps.outputOf?.(this.modelFor(req)) ?? null),
         ...(req.signal ? { signal: req.signal } : {}),
         onRetry: this.retrying,
-      });
+      }, counted);
     // Through the agent's fallbacks, as the turn's other calls are — the next ask goes to the pair that answered.
     const ask = async (offered: boolean): Promise<ChatResponse> => {
       try {
@@ -596,12 +597,10 @@ export class ProviderCaller {
     };
 
     let response = await ask(true);
-    this.record(usage, response.usage, req.agent, response.model, this.profileFor(req));
     // An endpoint that does not honour `none` can still answer with a call and no words: asked once more with the tools
     // withheld, as this did before, so silence is never what comes back.
     if (!response.text.trim() && response.toolCalls.length > 0) {
       response = await ask(false);
-      this.record(usage, response.usage, req.agent, response.model, this.profileFor(req));
     }
     const cut = response.cutAtLimit === true;
     if (response.text.trim()) return { text: response.text, ...(cut ? { cut } : {}) };
