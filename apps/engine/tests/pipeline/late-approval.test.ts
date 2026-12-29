@@ -58,7 +58,7 @@ describe("a late answer to an approval", () => {
     // The newest of them in each request, which holds the earlier ones as well.
     const told = h.requests.map((request) => JSON.stringify(request).split("[system] Gading has just").at(-1)!);
     expect(told.map((words) => words.includes("run it now, exactly as you asked for it, every argument the same"))).toEqual([true, false, false]);
-    expect(told.map((words) => words.includes("with anything added or changed, they are asked again"))).toEqual([true, false, false]);
+    expect(told.map((words) => words.includes("with anything added or changed, in it or in a script it runs, they are asked again"))).toEqual([true, false, false]);
     expect(told[1]).toContain("run it now, then say what came of it");
   });
 
