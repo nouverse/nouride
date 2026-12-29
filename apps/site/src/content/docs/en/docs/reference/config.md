@@ -649,7 +649,7 @@ has a control for behind **Advanced**. Each works exactly as it always did when 
 | `[daemon] log_pretty` | `false` | Human-readable log lines instead of one JSON object per line. For development. |
 | `[agents] mention_max_hops` | `5` | Agent-to-agent handovers by @mention before the chain stops; a person speaking resets it. Also on the dashboard's Agent Settings, under Advanced. |
 | `[agents] job_wake_max_chain` | `100` | Times a finished background job may wake its agent with nobody having spoken. `0` lifts the ceiling. |
-| `[security] tool_max_output_bytes` | `104857600` | Most of one command's output kept on disk (100 MB). The model sees an excerpt either way. |
+| `[security] tool_max_output_bytes` | `104857600` | Most of one command's output kept on disk (100 MB). The model sees an excerpt either way. From 0.8.74 a background job's log keeps this much from the start, and then only its last lines. |
 | `[security] credentials_dir` | `""` | Where file-shaped credentials live; empty is `<data_dir>/credentials`, created `0700`. No file tool reaches it, only a command through `$NOURIDE_CREDENTIALS_DIR`, and the daemon refuses to start if it lands inside a readable root. |
 | `[security.access] code_ttl_ms` | `900000` | How long a pairing code stays usable. |
 | `[security.access] notify_cooldown_ms` | `300000` | Gap between "I don't know you" replies to the same sender. |

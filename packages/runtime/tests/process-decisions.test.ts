@@ -382,12 +382,12 @@ describe.skipIf(!linux)("activity, measured from /proc", () => {
 
 describe("a background job", () => {
   test("an empty command is refused", () => {
-    expect(() => startBackgroundCommand([], { cwd: dir, env: sandbox.env, logPath: join(dir, "never.log") })).toThrow("startBackgroundCommand: empty command");
+    expect(() => startBackgroundCommand([], { cwd: dir, env: sandbox.env, logPath: join(dir, "never.log"), maxLogBytes: 1_000 })).toThrow("startBackgroundCommand: empty command");
   });
 
   test.skipIf(!linux)("kill with no signal named is a SIGTERM to the whole group", async () => {
     const logPath = join(dir, "kill.log");
-    const job = startBackgroundCommand(["sh", "-c", "sleep 300 & echo started; wait"], { cwd: dir, env: sandbox.env, logPath });
+    const job = startBackgroundCommand(["sh", "-c", "sleep 300 & echo started; wait"], { cwd: dir, env: sandbox.env, logPath, maxLogBytes: 1_000 });
     // Said once the shell has started its `sleep`: a group of two, which only a signal to the whole group ends.
     await eventually(() => existsSync(logPath) && readFileSync(logPath, "utf8").includes("started"), 2_000, "the job to start");
     job.kill();
@@ -399,14 +399,14 @@ describe("a background job", () => {
 
   test("a single byte of output is logged", async () => {
     const logPath = join(dir, "one-byte.log");
-    const job = startBackgroundCommand(["printf", "x"], { cwd: dir, env: sandbox.env, logPath });
+    const job = startBackgroundCommand(["printf", "x"], { cwd: dir, env: sandbox.env, logPath, maxLogBytes: 1_000 });
     await job.exited;
     expect(readFileSync(logPath, "utf8")).toBe("x");
   });
 
   test("its log can be read while it is still running", async () => {
     const logPath = join(dir, "running.log");
-    const job = startBackgroundCommand(["sh", "-c", "echo early; sleep 30"], { cwd: dir, env: sandbox.env, logPath });
+    const job = startBackgroundCommand(["sh", "-c", "echo early; sleep 30"], { cwd: dir, env: sandbox.env, logPath, maxLogBytes: 1_000 });
     try {
       await eventually(() => existsSync(logPath) && readFileSync(logPath, "utf8").includes("early"), 2_000, "its first line in the log");
       expect(readFileSync(logPath, "utf8")).toBe("early\n");

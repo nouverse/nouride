@@ -8,11 +8,25 @@
  */
 
 import { type BackgroundHandle, startBackgroundCommand, type TextFilter } from "@nouride/runtime";
-import type { ExecPolicySection, LeftRunning, SandboxOptions } from "@nouride/shared";
+import type { ExecPolicySection, GlobalConfig, LeftRunning, SandboxOptions } from "@nouride/shared";
 import { SecretMasker } from "@nouride/secrets";
 import { exitPathOf } from "./ended-while-down.ts";
 
 type Ceilings = Pick<ExecPolicySection, "maxMemoryMb" | "maxCpuSeconds">;
+
+/** What `[security]` says of a job, read as each one starts, so that a change needs no restart. */
+export interface JobSettings {
+  /** `[security.exec]`: the ceilings a foreground command gets. */
+  limits: () => Ceilings;
+  /** `tool_max_output_bytes`: what a foreground command may write to disk, and a job's log. */
+  maxLogBytes: () => number;
+  /** `job_max_ms`: how long one that is not a service may run. `0` never stops one. */
+  maxMs: () => number;
+}
+
+export function jobSettings(config: Pick<GlobalConfig, "security">): JobSettings {
+  return { limits: () => config.security.exec, maxLogBytes: () => config.security.toolMaxOutputBytes, maxMs: () => config.security.jobMaxMs };
+}
 
 /**
  * The kernel's ceilings for one job: the operator's, as a foreground command has them — but no CPU seconds for a
@@ -41,7 +55,7 @@ function chain(a: TextFilter | undefined, b: TextFilter | undefined): TextFilter
 export function spawnJob(
   job: { argv: string[]; sandbox: Pick<SandboxOptions, "cwd" | "env" | "agent">; service?: boolean },
   logPath: string,
-  o: { secrets: Record<string, string> | undefined; policy: Ceilings | undefined; filter?: () => TextFilter; onLeft?: (left: LeftRunning) => void },
+  o: { secrets: Record<string, string> | undefined; policy: Ceilings | undefined; maxLogBytes: number; filter?: () => TextFilter; onLeft?: (left: LeftRunning) => void },
 ): BackgroundHandle {
   const secrets = o.secrets;
   const first = o.filter;
@@ -50,6 +64,7 @@ export function spawnJob(
     env: job.sandbox.env,
     ...(job.sandbox.agent ? { agent: job.sandbox.agent } : {}),
     logPath,
+    maxLogBytes: o.maxLogBytes,
     // Its code beside its log, written by a shell that outlives the daemon: the next start reads how it ended.
     exitPath: exitPathOf(logPath),
     limits: jobLimits(o.policy, job.service === true),

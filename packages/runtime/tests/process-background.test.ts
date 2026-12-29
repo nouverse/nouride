@@ -8,7 +8,7 @@
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startBackgroundCommand } from "../src/process-background.ts";
@@ -22,7 +22,7 @@ let count = 0;
 
 function start(cmd: string[], extra: Partial<Parameters<typeof startBackgroundCommand>[1]> = {}) {
   const logPath = join(dir, `job-${count++}.log`);
-  return { handle: startBackgroundCommand(cmd, { cwd: dir, env, logPath, ...extra }), logPath };
+  return { handle: startBackgroundCommand(cmd, { cwd: dir, env, logPath, maxLogBytes: 1_000_000, ...extra }), logPath };
 }
 
 /** `exited`, or `"still running"` once `ms` has passed — so a hang fails the test instead of the run. */
@@ -163,5 +163,61 @@ describe("the exit file", () => {
     const { handle, logPath } = start(["true"]);
     await within(handle.exited, 5_000);
     expect(existsSync(logPath.replace(/\.log$/, ".exit"))).toBe(false);
+  });
+});
+
+describe("a job that prints more than its log takes", () => {
+  /** What the log holds beside its beginning: 64 KB of last lines, and the line that says what is left out. */
+  const BESIDE = 66_000;
+
+  test("keeps its beginning and its last lines, and says how much is left out between them", async () => {
+    const { handle, logPath } = start(["sh", "-c", "echo first line; seq -f 'line %06.0f' 1 200000; echo last line"], { maxLogBytes: 10_000 });
+    expect((await handle.exited).exitCode).toBe(0);
+    const text = readFileSync(logPath, "utf8");
+    expect(text).toStartWith("first line\nline 000001\nline 000002\n");
+    expect(text).toEndWith("\nline 199999\nline 200000\nlast line\n");
+    expect(text.length).toBeLessThan(10_000 + BESIDE);
+    // The lines go on whole under it.
+    const [, leftOut] = /\n\[… (\S+) left out here: this log keeps the first 10KB and the last lines\]\nline \d{6}\n/.exec(text) ?? [];
+    expect(leftOut).toBe("2.2MB");
+  });
+
+  test("a little more than it takes is all there, with nothing said", async () => {
+    const { handle, logPath } = start(["seq", "1", "5000"], { maxLogBytes: 10_000 });
+    await handle.exited;
+    expect(readFileSync(logPath, "utf8").split("\n").filter(Boolean)).toEqual(Array.from({ length: 5_000 }, (_, i) => String(i + 1)));
+  });
+
+  test("printing without end, it takes no more of the disk, and what it says now is in the log while it runs", async () => {
+    // A program that asks for an answer nobody is there to give: its question filled the disk, a gigabyte a second.
+    const { handle, logPath } = start(["sh", "-c", "yes 'Your choice?' | head -c 30000000; echo it listens now; sleep 60"], { maxLogBytes: 100_000 });
+    try {
+      await eventually(() => readFileSync(logPath, "utf8").endsWith("Your choice?\nit listens now\n") || readFileSync(logPath, "utf8").endsWith("it listens now\n"), 10_000, "its last line in the log");
+      expect(statSync(logPath).size).toBeLessThan(100_000 + BESIDE);
+    } finally {
+      await handle.stop(100);
+    }
+    // Written over what stood there, and not under it.
+    expect(readFileSync(logPath, "utf8").match(/left out here/g)).toHaveLength(1);
+  });
+
+  test("with its output masked, everything else gets its turn all the same", async () => {
+    let beats = 0;
+    const beat = setInterval(() => (beats += 1), 1);
+    // A search through short lines, slower than any: a second for a megabyte.
+    const slow = (text: string) => {
+      for (const until = performance.now() + text.length / 1_000; performance.now() < until; );
+      return text;
+    };
+    const { handle, logPath } = start(["sh", "-c", "yes x | head -c 400000"], { maxLogBytes: 3_000_000, filter: () => ({ push: slow, end: () => "" }) });
+    await handle.exited;
+    clearInterval(beat);
+    expect(statSync(logPath).size).toBe(400_000);
+    expect(beats).toBeGreaterThanOrEqual(10);
+  });
+
+  test.skipIf(!existsSync("/dev/full"))("a disk that is full costs the job its log and nothing else", async () => {
+    const handle = startBackgroundCommand(["sh", "-c", "seq 1 100000; exit 3"], { cwd: dir, env, logPath: "/dev/full", maxLogBytes: 1_000 });
+    expect((await handle.exited).exitCode).toBe(3);
   });
 });

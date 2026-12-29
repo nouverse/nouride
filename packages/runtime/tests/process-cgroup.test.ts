@@ -210,7 +210,7 @@ describe("a command", () => {
     expect(await runCommand(["sh", "-c", "echo calm"], options)).not.toHaveProperty("oomKills");
 
     writeFileSync(events, "oom_kill 6\n");
-    const job = startBackgroundCommand(["sh", "-c", bump.replace("6", "7")], { cwd: tmpdir(), env: options.env, logPath: join(box.root, "job.log") });
+    const job = startBackgroundCommand(["sh", "-c", bump.replace("6", "7")], { cwd: tmpdir(), env: options.env, logPath: join(box.root, "job.log"), maxLogBytes: 1_000 });
     expect(await job.exited).toMatchObject({ exitCode: 0, oomKills: 1 });
   });
 

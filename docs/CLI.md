@@ -1041,7 +1041,7 @@ and the answer wakes the asking agent in that chat when it comes; `background: t
 
 | | |
 |---|---|
-| Output | a file, `0600`, in `data/jobs/` — a build log is megabytes, and the agent can `read` it with an offset |
+| Output | a file, `0600`, in `data/jobs/` — a build log is megabytes, and the agent can `read` it with an offset. Past `[security] tool_max_output_bytes` (100MB) it keeps that much from the start and the last 64KB, with a line between them that says how much was left out |
 | Concurrency | 4 commands per agent, and the cap is a **refusal**, not a queue; helpers and asks are counted apart, against `[delegate] max_background` |
 | A restart | kills the children and marks the rows `interrupted`. We cannot tell `bun test` from `docker compose up -d`, and orphaning unknown processes is worse than stopping them. Each job's agent is told after the restart, once the messages that arrived during it have been answered |
 | Running too long | `[security] job_max_ms`, off by default: a job that is not a service and is still running after it is stopped as `kill` stops one, recorded `killed`, and its agent is told it ran out of time and did not finish — the daemon posts that line itself. The agent is told the limit when the job starts (since 0.7.6) |

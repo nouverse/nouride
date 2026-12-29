@@ -93,7 +93,7 @@ async function drain(reader: { read(): Promise<{ done: boolean; value?: Uint8Arr
 const TURN_MS = 20;
 
 /** Called between two pieces of work: gives everything else its turn once `TURN_MS` are over, and `rest` more to that. */
-function turnsFor(rest: () => number = () => 0): () => Promise<void> {
+export function turnsFor(rest: () => number = () => 0): () => Promise<void> {
   let since = performance.now();
   return async () => {
     if (performance.now() - since < TURN_MS) return;
@@ -111,7 +111,7 @@ const PIECE = 16 * 1024;
  * credentials as it comes, line by line: one that printed short lines without end left the daemon no moment to answer
  * anybody.
  */
-function inTurns(take: (piece: string) => void, turn = turnsFor()): (text: string) => Promise<void> {
+export function inTurns(take: (piece: string) => void, turn = turnsFor()): (text: string) => Promise<void> {
   return async (text) => {
     for (let at = 0; at < text.length; ) {
       const cut = at + PIECE;

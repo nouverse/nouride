@@ -664,7 +664,7 @@ ditulis di `config.toml`, dan `nouride config explain <kunci>` menjelaskannya le
 | `[daemon] log_pretty` | `false` | Baris log yang enak dibaca manusia, bukan satu objek JSON per baris. Buat development. |
 | `[agents] mention_max_hops` | `5` | Berapa kali agent saling oper lewat @mention sebelum rantainya berhenti; manusia yang bicara mereset hitungannya. Ada juga di Agent Settings dashboard, di bawah Advanced. |
 | `[agents] job_wake_max_chain` | `100` | Berapa kali background job yang selesai boleh membangunkan agent-nya tanpa ada orang yang bicara. `0` mencabut plafonnya. |
-| `[security] tool_max_output_bytes` | `104857600` | Batas output satu perintah yang disimpan di disk (100 MB). Model tetap cuma melihat cuplikannya. |
+| `[security] tool_max_output_bytes` | `104857600` | Batas output satu perintah yang disimpan di disk (100 MB). Model tetap cuma melihat cuplikannya. Sejak 0.8.74, log background job menyimpan sebanyak ini dari awalnya, lalu cuma baris-baris terakhirnya. |
 | `[security] credentials_dir` | `""` | Tempat kredensial berbentuk file; kosong berarti `<data_dir>/credentials`, dibuat `0700`. Gak ada tool file yang bisa menjangkaunya, hanya perintah lewat `$NOURIDE_CREDENTIALS_DIR`, dan daemon menolak start kalau ia jatuh di dalam root yang bisa dibaca. |
 | `[security.access] code_ttl_ms` | `900000` | Berapa lama kode pairing bisa dipakai. |
 | `[security.access] notify_cooldown_ms` | `300000` | Jeda antar balasan "aku gak kenal kamu" ke pengirim yang sama. |

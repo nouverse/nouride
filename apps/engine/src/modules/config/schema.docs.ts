@@ -85,7 +85,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "security.tool_timeout_ms": { description: "Hard kill for one tool call." },
   "security.tool_max_output_bytes": {
     description:
-      "Most of one command's output kept on disk. The model sees an excerpt of it either way; past this the command keeps running and the file stops.",
+      "Most of one command's output kept on disk. The model sees an excerpt of it either way; past this the command keeps running and the file stops. A background job's log keeps this much from the start, and then only its last lines.",
   },
   "security.approval_timeout_ms": {
     description: "How long a parked approval waits for a human before it expires.",

@@ -30,6 +30,7 @@ import { CronStore } from "@/modules/cron/cron.store.ts";
 import { WatchStore } from "@/modules/cron/watch.store.ts";
 import { EventStore } from "@/modules/events/events.store.ts";
 import { EventedTurnStore } from "@/modules/events/turn-events.store.ts";
+import { jobSettings } from "@/modules/jobs/job-spawn.ts";
 import { JobStore } from "@/modules/jobs/jobs.store.ts";
 import { JobWakeStore } from "@/modules/jobs/wakes.store.ts";
 import { ProviderRegistry } from "@/modules/llm/providers.ts";
@@ -239,7 +240,7 @@ export async function openStores(input: {
   // Constructed before the pipeline, and given its wake-up callback afterwards: the job store needs to
   // reach the pipeline, and the pipeline needs the job store for `exec background: true`.
   const jobWakes = new JobWakeStore(db);
-  const jobs = new JobStore({ db, logDir: kept.jobs, audit, maxConcurrentPerAgent: 4, secrets: childEnv, limits: () => config.security.exec, maxMs: () => config.security.jobMaxMs });
+  const jobs = new JobStore({ db, logDir: kept.jobs, audit, maxConcurrentPerAgent: 4, secrets: childEnv, ...jobSettings(config) });
 
   /**
    * Where the dashboard's files land on the way to becoming attachments.

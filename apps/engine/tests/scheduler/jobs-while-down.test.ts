@@ -124,7 +124,7 @@ describe("a job still at work at the start", () => {
   async function startedBefore(id: string, argv: string[]): Promise<number> {
     const logPath = leftRunning(id);
     const exitPath = exitPathOf(logPath);
-    const handle = startBackgroundCommand(argv, { cwd: dir, env: { PATH: process.env.PATH ?? "" }, logPath: `${logPath}.previous`, exitPath });
+    const handle = startBackgroundCommand(argv, { cwd: dir, env: { PATH: process.env.PATH ?? "" }, logPath: `${logPath}.previous`, exitPath, maxLogBytes: 1_000 });
     db.prepare("UPDATE jobs SET pid = ? WHERE id = ?").run(handle.pid, id);
     await eventually(() => processCommandLine(handle.pid)?.includes(exitPath) === true, 8_000, "its wrapper's command line");
     return handle.pid;

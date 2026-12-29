@@ -270,7 +270,7 @@ Yang membatasinya adalah konfigurasi, jadi batas atasnya setidaknya bisa diketah
 
 | Pengaturan | Default | Mengapa mempengaruhi memori |
 |---|---|---|
-| `tool_max_output_bytes` | 100 MB | Disk, bukan memori: batas file spill satu `exec`. Di memori paling banyak ~64KB plus kepala dan ekor ~96KB per call, berapa pun output-nya. |
+| `tool_max_output_bytes` | 100 MB | Disk, bukan memori: batas file spill satu `exec`, dan log satu background job, yang juga menyimpan 64KB terakhirnya. Di memori paling banyak ~64KB plus kepala dan ekor ~96KB per call, berapa pun output-nya. |
 | `max_tool_iterations` | 250 | Tool call dalam satu turn. 5–9999. Tabel `[llm]` milik agent menimpanya. |
 | `max_conversation_turns` | 200 | Riwayat tersimpan per percakapan. |
 | `max_context_ratio` | 0,8 | Porsi context window model yang diisi. |

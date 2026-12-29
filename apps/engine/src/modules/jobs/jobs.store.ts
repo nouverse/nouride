@@ -28,8 +28,8 @@
  * run that long, recorded `killed` like any stop, and its agent is told it ran out of time (`deadline.ts`).
  */
 
-import { agentReadableMode, type BackgroundHandle, ensureDir, isProcessAlive, join, readTextFile, removePath, setFileMode, signalGroup, type SqliteDb, statFile, type TextFilter } from "@nouride/runtime";
-import { contained, createLogger, newId, type ExecPolicySection, type LeftRunning, type SandboxOptions, type Port } from "@nouride/shared";
+import { agentReadableMode, type BackgroundHandle, ensureDir, isProcessAlive, join, readFileRange, removePath, setFileMode, signalGroup, type SqliteDb, statFile, type TextFilter } from "@nouride/runtime";
+import { contained, createLogger, newId, type LeftRunning, type SandboxOptions, type Port } from "@nouride/shared";
 import type { AuditLog } from "@/commons/audit.store.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import type { HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
@@ -37,7 +37,7 @@ import { strayLogs } from "./stray-logs.ts";
 import { DEADLINE, JobDeadlines } from "./deadline.ts";
 import { HelperJobs, type HelperRow, type HelperStart, type StartAsk, type StartHelper } from "./helper-jobs.ts";
 import { type JobRow, toRecord } from "./job-record.ts";
-import { spawnJob } from "./job-spawn.ts";
+import { type JobSettings, spawnJob } from "./job-spawn.ts";
 import { exitPathOf, followUntilEnded, settledAtStart } from "./ended-while-down.ts";
 
 const log = createLogger("jobs");
@@ -153,7 +153,7 @@ export interface JobCompletion {
  */
 export type JobStop = { by: "deadline"; limitMs: number };
 
-export interface JobStoreOptions {
+export interface JobStoreOptions extends Partial<JobSettings> {
   db: SqliteDb;
   /** `data/jobs`. One log file per job. */
   logDir: string;
@@ -168,10 +168,6 @@ export interface JobStoreOptions {
   now?: () => number;
   /** The agent's credentials, as `exec` hands them to a command — masked out of its jobs' logs as they are written. */
   secrets?: (agentId: string) => Record<string, string>;
-  /** `[security.exec]`, read when a job starts: the ceilings a foreground command gets, which a job now gets too. */
-  limits?: () => Pick<ExecPolicySection, "maxMemoryMb" | "maxCpuSeconds">;
-  /** `[security] job_max_ms`, read when a job starts: how long one that is not a service may run. `0` never stops one. */
-  maxMs?: () => number;
   /** Between a stop's SIGTERM and its SIGKILL. The runtime's five seconds when absent; a test shortens it. */
   stopGraceMs?: number;
   /** The deadline timers, for a test that counts them. */
@@ -580,7 +576,7 @@ export class JobStore {
 
     const secrets = params.mask ? { ...this.options.secrets?.(params.agentId), ...params.mask } : this.options.secrets?.(params.agentId);
     const onLeft = this.leftBy?.(params);
-    const handle = spawnJob(params, logPath, { secrets, policy: this.options.limits?.(), ...(params.filter ? { filter: params.filter } : {}), ...(onLeft ? { onLeft } : {}) });
+    const handle = spawnJob(params, logPath, { secrets, policy: this.options.limits?.(), maxLogBytes: this.options.maxLogBytes?.() ?? Number.POSITIVE_INFINITY, ...(params.filter ? { filter: params.filter } : {}), ...(onLeft ? { onLeft } : {}) });
     // The log can contain anything the command printed, including tokens it was given. Same reasoning
     // as the database and inbound attachments: the daemon's, and its agent's where that agent is its own user.
     setFileMode(logPath, agentReadableMode());
@@ -721,8 +717,9 @@ export class JobStore {
     if (!stat || stat.size === 0) return "";
 
     try {
-      const text = await readTextFile(record.logPath);
-      return text.length > bytes ? `…\n${text.slice(-bytes)}` : text;
+      // The end alone: a long build's log is a hundred megabytes, and a character is four bytes at most.
+      const text = await readFileRange(record.logPath, Math.max(0, stat.size - bytes * 4), stat.size).text();
+      return text.length > bytes || stat.size > bytes * 4 ? `…\n${text.slice(-bytes)}` : text;
     } catch {
       return "";
     }
