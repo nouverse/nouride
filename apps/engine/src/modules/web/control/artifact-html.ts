@@ -166,12 +166,17 @@ export function tokens(html: string): Token[] {
 export function tree(html: string, list = tokens(html)): Element {
   const root: Element = { tag: { kind: "open", name: "#document", start: 0, end: 0, attrs: [], selfClosing: false }, end: html.length, children: [], unsafe: false, blocks: false, parent: null };
   const stack: Element[] = [root];
+  // Where on the stack the open elements of each name stand, the innermost last. The stack is not gone through for a tag:
+  // a page of a few hundred thousand elements in each other took minutes, and is read on the way to every edit.
+  const open = new Map<string, number[]>();
+  const innermost = (names: readonly string[]) => names.reduce((at, name) => Math.max(at, open.get(name)?.at(-1) ?? 0), 0);
   let svg = 0;
   const top = () => stack.at(-1)!;
   const closeTo = (index: number, at: number) => {
     while (stack.length - 1 >= index && stack.length > 1) {
       const done = stack.pop()!;
       done.end = at;
+      open.get(done.tag.name)?.pop();
       if (done.tag.name === "svg") svg = Math.max(0, svg - 1);
     }
   };
@@ -181,25 +186,20 @@ export function tree(html: string, list = tokens(html)): Element {
       continue;
     }
     if (token.kind === "close") {
-      const index = stack.findLastIndex((el, i) => i > 0 && el.tag.name === token.name);
+      const index = innermost([token.name]);
       if (index > 0) closeTo(index, token.end);
       continue;
     }
     if (token.kind !== "open") continue;
     const name = token.name;
     if (CLOSES_P.has(name) && svg === 0) {
-      const p = stack.findLastIndex((el) => el.tag.name === "p");
-      if (p > 0 && !stack.slice(p + 1).some((el) => el.tag.name === "button")) closeTo(p, token.start);
+      const p = innermost(["p"]);
+      if (p > innermost(["button"])) closeTo(p, token.start);
     }
     const rule = entryOf(SIBLINGS, name);
     if (rule) {
-      for (let i = stack.length - 1; i > 0; i -= 1) {
-        if (rule.until.includes(stack[i]!.tag.name)) break;
-        if (rule.closes.includes(stack[i]!.tag.name)) {
-          closeTo(i, token.start);
-          break;
-        }
-      }
+      const nearest = innermost(rule.closes);
+      if (nearest > innermost(rule.until)) closeTo(nearest, token.start);
     }
     const parent = top();
     const inSvg = svg > 0 || name === "svg";
@@ -213,6 +213,9 @@ export function tree(html: string, list = tokens(html)): Element {
       continue;
     }
     if (name === "svg") svg += 1;
+    const same = open.get(name);
+    if (same) same.push(stack.length);
+    else open.set(name, [stack.length]);
     stack.push(el);
   }
   closeTo(1, html.length);
@@ -222,15 +225,13 @@ export function tree(html: string, list = tokens(html)): Element {
 /** Every element under `root`, in the page's order. */
 export function elements(root: Element): Element[] {
   const out: Element[] = [];
-  const walk = (el: Element) => {
-    for (const child of el.children) {
-      if ("tag" in child) {
-        out.push(child);
-        walk(child);
-      }
-    }
-  };
-  walk(root);
+  // By a list of what is left, for a page may be deeper than a function may call itself.
+  const left = root.children.toReversed();
+  for (let next = left.pop(); next; next = left.pop()) {
+    if (!("tag" in next)) continue;
+    out.push(next);
+    for (let i = next.children.length - 1; i >= 0; i -= 1) left.push(next.children[i]!);
+  }
   return out;
 }
 

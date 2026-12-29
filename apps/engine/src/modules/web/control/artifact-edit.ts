@@ -23,10 +23,15 @@ interface Splice {
   text: string;
 }
 
-function apply(html: string, splices: Splice[]): string {
-  let out = html;
-  for (const one of [...splices].sort((a, b) => b.start - a.start || b.end - a.end)) out = out.slice(0, one.start) + one.text + out.slice(one.end);
-  return out;
+/** The page with each splice done, put together once: done one after another on the whole, a page of twenty thousand cells was copied as often. */
+function apply(html: string, splices: readonly Splice[]): string {
+  const out: string[] = [];
+  let at = 0;
+  for (const one of splices.toSorted((a, b) => a.start - b.start || a.end - b.end)) {
+    out.push(html.slice(at, one.start), one.text);
+    at = one.end;
+  }
+  return out.join("") + html.slice(at);
 }
 
 function newId(taken: Set<string>): string {
