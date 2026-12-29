@@ -2782,11 +2782,11 @@ and what they run decides. A credential path (`.ssh/`, `.env`, `.netrc`, `.gnupg
 `/proc/*/environ`) is never an everyday command — `careful` asks it once, grantable — and what it prints is masked at
 every level.
 
-**Through a shell, over ssh, and through a wrapper.** A command inside `sh -c`, a file a shell is given with the words
+**Through a shell, over ssh, and through a wrapper.** A command inside `sh -c` (up to five in one another), a file a shell is given with the words
 after it (`sh /app/nouride …`), a command after `ssh <host>`, after a container wrapper (`pct exec`, `lxc`/`incus exec`, `docker`/`podman exec`, `kubectl exec`,
 `nsenter`), after a privilege wrapper (`sudo`, `runuser`, `chroot`, `pkexec`) or behind a prefix wrapper (`busybox`, `timeout`, `env`, `nohup`, `setsid`, `nice`, `ionice`,
-`stdbuf`, `xargs`, `systemd-run`) is classified by what it would *run*, not by the program on the
-command line. Without that the whole classifier was
+`time`, `chrt`, `taskset`, `flock`, `stdbuf`, `xargs`, `systemd-run`) is classified by what it would *run*, not by the
+program on the command line, however many of these stand in one another up to 32. Deeper than that it is asked about as it is. Without that the whole classifier was
 one indirection away from irrelevant: `rm -rf /x` was refused while `sh -lc "rm -rf /x"` and
 `ssh host "rm -rf /x"` both passed every rule. Neither is exotic — `exec` uses `bash -lc` for anything
 with a pipe, `cron` wraps every `--command` in `sh -lc`, and on a homelab the machines worth breaking are

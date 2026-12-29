@@ -23,8 +23,8 @@ export interface Budget {
 /** Source files over `MAX_CODE_LINES`. */
 export const BUDGET: Record<string, Budget> = {
   "packages/policy/src/hardline.ts": {
-    lines: 561,
-    why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule",
+    lines: 570,
+    why: "a security classifier: what an agent may never do without a human, the list as the host has it, how deep in other commands one is looked for, and credential paths read word by word. It grows by a rule",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
     lines: 509,
