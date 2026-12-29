@@ -515,8 +515,9 @@ export class ExternalTurnRunner {
       endLending?.();
       req.signal?.removeEventListener("abort", cancel);
     }
-    // Over with something its CLI had not taken, a turn that was stopped keeps it at least; one that moves takes it along.
-    if (ran.left && !ran.cut) so.messages.push(ran.left);
+    // Stopped with something its CLI had not taken: the next turn's question, as what waits at a stopped turn's end is. One
+    // that moves takes it along.
+    if (ran.left && !ran.cut) req.unsteer?.(ran.untaken);
     return {
       ...this.result(req, so, "stop", req.pause?.() === true), ...endedAs(last),
       externalTokens: so.tokens,
