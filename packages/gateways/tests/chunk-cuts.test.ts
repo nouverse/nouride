@@ -10,6 +10,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { parseMarkdown, toPlainText } from "../src/commons/markdown.ts";
 import { chunk, chunkRendered } from "../src/commons/text.ts";
 
 describe("where a part ends", () => {
@@ -47,6 +48,50 @@ describe("where a part ends", () => {
   test("text exactly at the limit is one part, and a last part of one character is still sent", () => {
     expect(chunk("abcde", 5)).toEqual(["abcde"]);
     expect(chunk("a".repeat(11), 5)).toEqual(["aaaaa", "aaaaa", "a"]);
+  });
+});
+
+describe("what a cut leaves open", () => {
+  const shown = (part: string) => toPlainText(parseMarkdown(part));
+  const rows = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `| Town ${from + i} | ${20 + i} | ${30 + i} |`).join("\n");
+  const head = "| City | Morning | Evening |\n|---|---|---|";
+
+  test("a listing keeps what its next line is set in by", () => {
+    expect(chunk("```py\ndef a():\n    first = 1\n    second = 2\n\n    third = 3\n```", 48)).toEqual([
+      "```py\ndef a():\n    first = 1\n    second = 2\n```",
+      "```py\n    third = 3\n```",
+    ]);
+  });
+
+  test("a line that would only close the listing is no part of its own", () => {
+    const text = `\`\`\`\n${"q".repeat(30)}\n   \`\`\`\nAnd after it a few words more.`;
+    expect(chunk(text, 39)).toEqual([`\`\`\`\n${"q".repeat(30)}\n\`\`\``, "And after it a few words more."]);
+  });
+
+  test("a table's rows in the next part have its head over them, and the text after it does not", () => {
+    const parts = chunkRendered(`Here it is:\n\n${head}\n${rows(0, 12)}\n\nThat is all.`, 300, shown);
+    expect(parts.length).toBe(2);
+    expect(parts[1]!.startsWith(`${head}\n| Town `)).toBe(true);
+    expect(shown(parts[1]!)).toMatch(/^Town \d+\nMorning: \d+\nEvening: \d+\n/);
+    expect([...(parts.map(shown).join("\n").match(/Town \d+/g) ?? [])]).toEqual(Array.from({ length: 12 }, (_, i) => `Town ${i}`));
+    const after = chunk(`${head}\n${rows(0, 3)}\n\n${"Some words. ".repeat(12)}`, 150);
+    expect(after.length).toBeGreaterThan(1);
+    expect(after.slice(1).some((part) => part.includes("City"))).toBe(false);
+  });
+
+  test("a table's head is not left at the foot of a part, with or without its line of dashes", () => {
+    for (const limit of [70, 82, 100]) {
+      const parts = chunk(`${"Words before it. ".repeat(3).trim()}\n${head}\n${rows(0, 4)}`, limit);
+      expect(parts[0]).toBe("Words before it. Words before it. Words before it.");
+      expect(parts[1]!.startsWith(head)).toBe(true);
+    }
+  });
+
+  test("a table inside a listing is lines of the listing", () => {
+    const parts = chunk(`\`\`\`\n${head}\n${rows(0, 6)}\n\`\`\``, 130);
+    expect(parts.length).toBe(2);
+    expect(parts[1]!.startsWith("```\n| Town ")).toBe(true);
+    expect(parts[1]).not.toContain("City");
   });
 });
 

@@ -535,6 +535,8 @@ interface GatewayResilienceConfig {
 
 **Formatting** (`commons/markdown.ts`): a message's Markdown is read once, from left to right, so the work grows with its length alone, whatever marks it is full of. Quotes nest eight deep, and what they say past that is kept. A row of more than three stars, underscores or tildes is a line somebody drew, and an underscore inside a word is a letter of it (`mcp__nouride__notes`): both arrive as written. A table is written out as records, one for each row, each value under its column's label; labels that would be nearly all of what is sent are said once, above the rows.
 
+**A message over the platform's length** (`commons/text.ts`) is cut at a paragraph, else at a line, else at a word, against the length the platform counts. A listing that is cut is closed, and goes on in the next part under the line it opened with, its next line set in as it was; a table's rows go on under the table's head, and a head never stands alone at the foot of a part.
+
 **Not configurable** (since 0.8.0): each adapter keeps its own pacing — ten attempts from one second, doubling to a
 minute; WhatsApp five, from two seconds to two minutes, its login being the flakiest — and a health check every thirty
 seconds. A gateway's `[resilience]` table set these until 0.8.0; nobody tuned it, and one still in a file is named in a

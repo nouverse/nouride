@@ -6,7 +6,7 @@
  * coupling the adapter boundary exists to prevent.
  */
 
-import { FENCE } from "./markdown.ts";
+import { FENCE, startsTable } from "./markdown.ts";
 
 /**
  * Whether a message's text is sent at all: when there is something to say, or nothing else to send.
@@ -42,6 +42,10 @@ export function withLinkLines(text: string, links: readonly { label: string; url
  * outright. The message that most needs splitting is the one with a long code block in it, so this is
  * the common case rather than the edge one.
  *
+ * A cut between a table's rows writes the table's head again in the next part. Without it those rows were
+ * no table any more: the second message of a long one was a wall of pipes, with nothing to say what a
+ * number was.
+ *
  * `measure` is the length the platform counts — the source's own by default; see `chunkRendered`.
  */
 export function chunk(text: string, limit: number, measure: (part: string) => number = (part) => part.length): string[] {
@@ -49,24 +53,40 @@ export function chunk(text: string, limit: number, measure: (part: string) => nu
 
   const parts: string[] = [];
   let remaining = text;
-  /** The fence line to reopen with, when a cut lands inside a block. */
-  let reopen: string | null = null;
+  let open: Open | null = null;
 
   while (remaining.length > 0) {
-    const part = nextPart(remaining, reopen, limit, measure);
+    const part = nextPart(remaining, open, limit, measure);
     parts.push(part.text);
-    reopen = part.open;
-    remaining = remaining.slice(part.at).trimStart();
+    ({ remaining, open } = whatIsLeft(remaining.slice(part.at), part.open));
   }
 
   return parts;
 }
 
-/** One part: what is sent, how much of the remaining text it took, and the fence it leaves open. */
+/** What a cut leaves open: the lines the next part begins with, and the line this one is closed by, if it needs one. */
+interface Open {
+  again: string;
+  closing: string;
+}
+
+/** One part: what is sent, how much of the remaining text it took, and what it leaves open. */
 interface Part {
   text: string;
   at: number;
-  open: string | null;
+  open: Open | null;
+}
+
+/**
+ * What goes into the parts after a cut. Prose loses the blanks it was cut at; a listing loses its line break alone, since
+ * its next line may be set in, and the line that would only close it goes, or a part of its own would hold nothing.
+ */
+function whatIsLeft(rest: string, open: Open | null): { remaining: string; open: Open | null } {
+  if (!open) return { remaining: rest.trimStart(), open };
+  const remaining = rest.replace(/^ /, "").replace(/^(?:[ \t]*\n)+/, "");
+  const [line = ""] = remaining.split("\n", 1);
+  if (open.closing && line.trim() === open.closing) return { remaining: remaining.slice(line.length).trimStart(), open: null };
+  return { remaining, open };
 }
 
 /** How many times a part may be re-cut before it is sent as-is and left to the platform. */
@@ -78,10 +98,10 @@ const MAX_REFITS = 6;
  * on its own sent its overflow as a message of its own: a long answer went out as a full part, a few words,
  * a full part, a few words — eleven messages where six held it, each paced a second behind the last.
  */
-function nextPart(remaining: string, reopen: string | null, limit: number, measure: (part: string) => number): Part {
+function nextPart(remaining: string, begun: Open | null, limit: number, measure: (part: string) => number): Part {
   let budget = limit;
   for (let refits = 0; ; refits += 1) {
-    const part = cutAt(remaining, reopen, budget);
+    const part = cutAt(remaining, begun, budget);
     const size = measure(part.text);
     // Out of retries, or already as small as a cut can make it: send it and let the log carry the
     // rejection. Truncating here would lose words silently, which is worse than a visible failure.
@@ -91,23 +111,23 @@ function nextPart(remaining: string, reopen: string | null, limit: number, measu
 }
 
 /** The part a source budget of `budget` characters cuts from the front of `remaining`. */
-function cutAt(remaining: string, reopen: string | null, budget: number): Part {
-  const prefix = reopen ? `${reopen}\n` : "";
-  let at = cutPoint(remaining, budget - prefix.length);
-  let open = openFence(prefix + remaining.slice(0, at));
+function cutAt(remaining: string, begun: Open | null, budget: number): Part {
+  const prefix = begun ? `${begun.again}\n` : "";
+  let at = aboveHead(remaining, cutPoint(remaining, budget - prefix.length));
+  let open = leftOpen(prefix + remaining.slice(0, at), remaining.slice(at));
 
-  if (open) {
+  if (open?.closing) {
     // The closing fence is text the platform measures too, so it comes out of the budget rather
     // than being appended past it. A part cut inside a block used to come back `limit + 4`
     // characters long and be rejected outright — and the message that most needs splitting is
     // exactly the one with a long code block in it. Only a cut that actually lands inside a block
     // pays for the second pass.
-    at = cutPoint(remaining, budget - prefix.length - fenceMarker(open).length - 1);
-    open = openFence(prefix + remaining.slice(0, at));
+    at = cutPoint(remaining, budget - prefix.length - open.closing.length - 1);
+    open = leftOpen(prefix + remaining.slice(0, at), remaining.slice(at));
   }
 
   const piece = prefix + remaining.slice(0, at).trimEnd();
-  return { text: open ? `${piece}\n${fenceMarker(open)}` : piece, at, open };
+  return { text: open?.closing ? `${piece}\n${open.closing}` : piece, at, open };
 }
 
 /**
@@ -127,6 +147,16 @@ function cutPoint(text: string, budget: number): number {
     if (cut > budget * 0.5) return cut;
   }
   return Math.max(1, budget);
+}
+
+/** A cut right under a table's head goes above it: at the foot of a part, a head says nothing of the rows in the next one. */
+function aboveHead(text: string, at: number): number {
+  if (text[at] !== "\n") return at;
+  const next = text.slice(at + 1).split("\n", 1)[0] as string;
+  const last = text.lastIndexOf("\n", at - 1);
+  if (last > 0 && startsTable(text.slice(last + 1, at), next)) return last;
+  const first = last > 0 ? text.lastIndexOf("\n", last - 1) : -1;
+  return first > 0 && next.includes("|") && startsTable(text.slice(first + 1, last), text.slice(last + 1, at)) ? first : at;
 }
 
 /**
@@ -151,30 +181,34 @@ export function chunkRendered(
   return chunk(text, limit, (part) => render(part).length);
 }
 
-/** The longest fence line written again at the top of a part: a longer one would be most of every part. */
+/** The longest lines written again at the top of a part: a head longer than this would be most of every part. */
 const LONGEST_AGAIN = 500;
 
 /**
- * The fence line left open at the end of this text, or null.
- *
- * Returns the *opening* line, language tag and all, so the next part resumes with the same
- * highlighting rather than dropping to plain text halfway through a listing. A line too long for that gives its marks.
+ * What stands open at the end of this text, `rest` being what follows it: a fenced block that is not closed, or a table
+ * whose next row comes next.
  */
-function openFence(text: string): string | null {
-  let open: string | null = null;
-  for (const line of text.split("\n")) {
-    const match = FENCE.exec(line);
-    if (!match) continue;
-    if (open === null) {
-      open = line.trim().length > LONGEST_AGAIN ? (match[1] as string) : line.trim();
-    } else if (line.trimStart().startsWith(fenceMarker(open))) {
-      open = null;
+function leftOpen(text: string, rest: string): Open | null {
+  const lines = text.split("\n");
+  let fence: { again: string; closing: string } | null = null;
+  let table: string | null = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] as string;
+    if (fence) {
+      if (line.trimStart().startsWith(fence.closing)) fence = null;
+      continue;
     }
+    const opening = FENCE.exec(line);
+    if (opening) {
+      fence = { again: line.trim().length > LONGEST_AGAIN ? (opening[1] as string) : line.trim(), closing: opening[1] as string };
+      table = null;
+    } else if (table !== null && line.includes("|")) {
+      continue;
+    } else if (startsTable(line, lines[i + 1])) {
+      table = `${line}\n${lines[i + 1] as string}`;
+      i += 1;
+    } else table = null;
   }
-  return open;
-}
-
-/** The backticks or tildes from an opening fence, without its language tag. */
-function fenceMarker(openLine: string): string {
-  return FENCE.exec(openLine)?.[1] ?? "```";
+  if (fence) return fence;
+  return table !== null && table.length <= LONGEST_AGAIN && /^\n[^\n|]*\|/.test(rest) ? { again: table, closing: "" } : null;
 }

@@ -206,7 +206,7 @@ function readTable(lines: string[], start: number): { node: TableNode; end: numb
  * Whether a table begins with this line and the next. A one-column table is legal markdown and never intentional;
  * requiring two is what stops `note | see below` over a `| --- |` from being read as tabular data.
  */
-function startsTable(header: string, delimiter: string | undefined): boolean {
+export function startsTable(header: string, delimiter: string | undefined): boolean {
   return delimiter !== undefined && header.includes("|") && isDelimiterRow(delimiter) && splitRow(header).length >= 2;
 }
 
