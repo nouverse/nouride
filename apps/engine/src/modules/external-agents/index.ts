@@ -564,6 +564,7 @@ export class ExternalAgents implements RunnerHost {
   forgetKey(agentId: string, key: string): void {
     this.contexts.forget(agentId, key);
     this.keptOwn.set(agentId, key, null);
+    this.lent.forget(agentId, key);
     this.moved.forget(agentId, key);
     const open = this.watches.forgot(`${agentId}|${key}`) ? undefined : this.processes.holding(agentId, key)?.cli;
     const sessionId = open?.sessionOf(key);
