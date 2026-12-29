@@ -24,6 +24,9 @@ import { sleep } from "../wait.ts";
 /** How long the fake swap takes. Long enough that "before" and "after" are not the same ms. */
 const SWAP_MS = 20;
 
+/** What the next fake swap throws; null swaps. */
+let swapFails: string | null = null;
+
 /** Called as the fake swap starts — what a test needs to know about the moment nothing has been touched yet. */
 let onSwap: (() => void) | null = null;
 
@@ -54,6 +57,7 @@ mock.module("@/modules/update/index.ts", () => ({
     if (!faking) return await original.applyUpdate(...args);
     onSwap?.();
     await sleep(SWAP_MS);
+    if (swapFails) throw new Error(swapFails);
     return {
       report: { replaced: ["nouride"], backupDir: "/srv/nouride/.nouride-previous", bytes: 1, sha256: "ab" },
       plan: { can: true as const, from: "0.3.1", to: "v0.3.2", artifact: "a", tarballUrl: "u", checksumUrl: "c", checksumFile: "f" },
@@ -178,6 +182,25 @@ describe("the follow-up is created before the swap and armed after it", () => {
     expect(rearmed[0]!.message).toContain("v0.3.2");
     expect(rearmed[0]!.message).toContain("report back");
     expect(rearmed[0]!.message).toContain("no human behind it");
+  });
+
+  test("an install that throws takes its turn away again: no restart comes, and the caller has the error", async () => {
+    const { created, port } = fakeCron();
+    const deleted: string[] = [];
+    const restarts: string[] = [];
+    const cron = { ...(port as object), delete: (id: string) => void deleted.push(id) } as never;
+    swapFails = "the download did not finish: answered 404";
+    try {
+      await expect(
+        runSelfUpdate(
+          { dataDir: "/tmp/x", cron, requestRestart: (reason) => restarts.push(reason), pacing: PACING },
+          { message: "m", delaySeconds: 30, agentId: "a", gatewayId: "g", chatId: "c" },
+        ),
+      ).rejects.toThrow("answered 404");
+    } finally {
+      swapFails = null;
+    }
+    expect({ created: created.length, deleted, restarts }).toEqual({ created: 1, deleted: ["cron_test"], restarts: [] });
   });
 
   test("a watched update schedules nothing at all", async () => {

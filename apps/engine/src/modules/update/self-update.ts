@@ -12,8 +12,8 @@
  * 2. **Swap the files.** Verified, atomic, with the previous version kept beside them.
  * 3. **End the process**, so the supervisor starts the new binary.
  *
- * If step 2 fails, step 1 has left a turn that will arrive and say the version did not
- * change — which is the right outcome, and better than a silent failure. If step 3's
+ * If step 2 throws, whoever asked has the error, and the turn of step 1 is taken away: left
+ * there, it came later and said the daemon had restarted. If step 3's
  * restart never brings the daemon back, the job is still in the table and fires whenever
  * something does.
  */
@@ -244,9 +244,10 @@ export async function runSelfUpdate(
    * because they have different consequences. The agent has one call, having passed one
    * approval that covered both. Same ending either way.
    */
-  const { report, plan } = deps.staged
-    ? await installDownloaded(deps.dataDir)
-    : await applyPluginUpdate(deps.dataDir);
+  const { report, plan } = await (deps.staged ? installDownloaded(deps.dataDir) : applyPluginUpdate(deps.dataDir)).catch((err: unknown) => {
+    if (followUp) dropFollowUp(deps.cron, followUp);
+    throw err;
+  });
 
   /**
    * Armed as the restart happens. Until then it is parked fifteen minutes out.
@@ -296,6 +297,15 @@ export async function runSelfUpdate(
           ? "Restarting as soon as nothing is running, within ten minutes."
           : "Restarting now."),
   };
+}
+
+/** After an install that threw. Its own failure is logged, so that the install's error is the one that is told. */
+function dropFollowUp(cron: CronPort, id: string): void {
+  try {
+    cron.delete(id, "update");
+  } catch (err) {
+    log.warn("could not remove the follow-up of an update that failed, so it still fires", { job: id, error: String(err) });
+  }
 }
 
 /** The turn that comes back. Created before anything is touched — see the header. */
