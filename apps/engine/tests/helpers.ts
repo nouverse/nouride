@@ -312,8 +312,9 @@ export function scriptedOpenAI(
    * `hang`: no answer at all — the request is held until it is aborted, and then fails as `fetch` does.
    * `promptTokens`: the input the provider reports for the request, 10 when unsaid.
    * `refuse`: the provider answers with this HTTP status and an error body, as one whose key or plan ran out does.
+   * `cut`: the reply stopped at the output limit; with no `text` and no call, the model was still thinking.
    */
-  turns: { text?: string; toolCalls?: { id: string; name: string; args: unknown }[]; hang?: boolean; promptTokens?: number; refuse?: number }[],
+  turns: { text?: string; toolCalls?: { id: string; name: string; args: unknown }[]; hang?: boolean; promptTokens?: number; refuse?: number; cut?: true }[],
   options: { models?: Record<string, unknown>[]; names?: { text?: string; refuse?: number }[] } = {},
 ): { fetchImpl: typeof fetch; requests: any[]; namings: { model?: string; messages?: unknown[] }[] } {
   const requests: any[] = [];
@@ -350,7 +351,7 @@ export function scriptedOpenAI(
       return new Response(
         JSON.stringify({
           model: "test-model",
-          choices: [{ message: { content: turn?.text ?? "" }, finish_reason: "stop" }],
+          choices: [{ message: { content: turn?.text ?? "" }, finish_reason: turn?.cut ? "length" : "stop" }],
           usage: { prompt_tokens: turn?.promptTokens ?? 10, completion_tokens: 5 },
         }),
         { headers: { "content-type": "application/json" } },
@@ -386,7 +387,7 @@ export function scriptedOpenAI(
     }
     events.push(
       `data: ${JSON.stringify({
-        choices: [{ delta: {}, finish_reason: turn?.toolCalls?.length ? "tool_calls" : "stop" }],
+        choices: [{ delta: {}, finish_reason: turn?.cut ? "length" : turn?.toolCalls?.length ? "tool_calls" : "stop" }],
         usage: { prompt_tokens: turn?.promptTokens ?? 10, completion_tokens: 5 },
       })}\n\n`,
       "data: [DONE]\n\n",

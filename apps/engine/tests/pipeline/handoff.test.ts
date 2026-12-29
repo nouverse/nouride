@@ -104,6 +104,23 @@ describe("status is derived, not declared", () => {
     expect(h.status).toBe("incomplete");
   });
 
+  test("cut off while it was still thinking is incomplete, with or without closing words", () => {
+    // Live: two helpers in one evening, each handed back `success` because a closing message had words in it.
+    const closed = buildHandoff(source({ result: { ...source().result!, text: "I read two of the five files.", wrappedUp: "output limit" } }));
+    expect(closed.status).toBe("incomplete");
+    expect(closed.reason).toContain("reached the output limit while it was still thinking");
+    expect(closed.summary).toBe("I read two of the five files.");
+    const silent = buildHandoff(source({ result: { ...source().result!, text: "", toolCalls: 0, stopReason: "max_tokens" } }));
+    expect(silent.status).toBe("incomplete");
+    expect(silent.reason).toContain("still thinking");
+  });
+
+  test("the daemon's sentence for a turn with no words is no report of the worker's, and never success", () => {
+    const wordless = buildHandoff(source({ result: { ...source().result!, text: "I did the work but could not put an answer together. Ask me again and I will summarize it.", wrappedUp: "empty reply after tool calls", wordless: true } }));
+    expect(wordless).toMatchObject({ status: "incomplete", summary: "", reason: "it finished without saying anything" });
+    expect(renderHandoff(wordless)).not.toContain("Ask me again");
+  });
+
   test("silence is incomplete, and says so rather than reading as an empty answer", () => {
     const h = buildHandoff(source({ result: { ...source().result!, text: "   " } }));
     expect(h.status).toBe("incomplete");

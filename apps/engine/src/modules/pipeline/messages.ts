@@ -25,6 +25,7 @@ import {
   oneLine,
   type OpenPage,
   plural,
+  type StopReason,
   type TakenSecret,
 } from "@nouride/shared";
 import { duration } from "@/modules/jobs/wake-text.ts";
@@ -38,6 +39,27 @@ import { foldReplies } from "./quoted.ts";
  */
 export function effortRefusedNote(refusal: { effort: string; model: string }): string {
   return `\`${refusal.model}\` refused effort \`${refusal.effort}\`, so it is sent none. \`/effort default\` clears this chat's level.`;
+}
+
+/**
+ * An answer that stopped at the output limit, with a line under it that says so: it ended in the middle of a sentence, or
+ * of a block of code, and was sent as if that were all of it. Where it is a conversation's (`goesOn`), whose history holds
+ * the model's own words and not this line, "continue" is answered from the last of them.
+ */
+export function cutAnswer(text: string, where: { goesOn: boolean }): string {
+  return `${withBlockClosed(text)}\n\n${where.goesOn ? 'This answer stopped at the output limit, so its end is missing. Say "continue" for the rest.' : "This message stopped at the output limit, so its end is missing."}`;
+}
+
+/** A text cut inside a block of code, with the block closed: what goes under it was drawn as one more line of the code. */
+function withBlockClosed(text: string): string {
+  let open = "";
+  for (const line of text.split("\n")) {
+    const [, marks, after] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    if (!marks) continue;
+    if (!open) open = marks;
+    else if (marks.startsWith(open) && !after!.trim()) open = "";
+  }
+  return open ? `${text}\n${open}` : text;
 }
 
 /**
@@ -342,13 +364,19 @@ export function pageNotes(page: OpenPage | undefined, history: readonly ChatMess
  * daemon being broken in some second way. A turn that was cut off is told as what cut it off (`turn-endings.ts`).
  */
 export function emptyTurnMessage(
-  stopReason: string,
+  stopReason: StopReason,
   toolCalls: number,
-  /** Whether whoever reads it may have `/status`: never said by an agent open to everyone, whose strangers do not. */
-  status = true,
+  /**
+   * `status`: whoever reads it may have `/status`, never said by an agent open to everyone, whose strangers do not.
+   * `event`: nobody asked, the turn came to say how something went (`isSystemEvent`).
+   */
+  to: { status: boolean; event: boolean },
 ): string {
-  if (stopReason === "length") {
-    return "I ran out of room before I could answer. Try asking for a smaller piece of it.";
+  // It thought for all of its room, and wrote nothing.
+  if (stopReason === "max_tokens") {
+    return to.event
+      ? "I had something to report here, but ran out of room before I could write it. Ask me how it went."
+      : "I ran out of room before I could answer. Try asking for a smaller piece of it.";
   }
   if (toolCalls > 0) {
     return (
@@ -356,7 +384,7 @@ export function emptyTurnMessage(
       "yours. Ask me what I found and I will summarize it."
     );
   }
-  return `I did not manage to produce an answer for that. Try rephrasing${status ? ", or `/status` to check my state." : "."}`;
+  return `I did not manage to produce an answer for that. Try rephrasing${to.status ? ", or `/status` to check my state." : "."}`;
 }
 
 /**

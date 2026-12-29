@@ -24,7 +24,7 @@ import { cronJobOfChat } from "@/modules/cron/session.ts";
 import { isSystemEvent } from "./deps.ts";
 import { quotedId } from "./edit-rules.ts";
 import { forOperator } from "./fallback-alert.ts";
-import { effortRefusedNote, emptyTurnMessage, handleTools } from "./messages.ts";
+import { cutAnswer, effortRefusedNote, emptyTurnMessage, handleTools } from "./messages.ts";
 import type { AttachmentIntake } from "./attachments.ts";
 import type { RoomMemory } from "./room-memory.ts";
 import type { TurnContext } from "./turn-context.ts";
@@ -55,10 +55,10 @@ interface Settled {
   /** `ActiveTurn.base` as this was stored: another one since, and what was stored is not what the conversation holds. */
   base: TurnState["active"]["base"];
   said: string;
-  /** What the chat is told when the turn said nothing. */
+  /** What the chat is told when the turn said nothing: null where it did, and where nothing is what it may say. */
   notice: string | null;
-  /** The answer with this chat's refused `/effort` said under it, once. */
-  withRefusal: (text: string) => string;
+  /** The answer with what is said under it: that it stopped at the output limit, and this chat's refused `/effort`, once. */
+  withNotes: (text: string) => string;
   stoppedByPerson: boolean;
   /** The turn's answer was a question a tool sent (`choices.ts`): it went out then, and nothing more is said. */
   asked: boolean;
@@ -270,22 +270,30 @@ export class TurnRunner {
     const silent = isSystemEvent(envelope) ? !hasWords(result.text) : answered && !saysSomething(result.text);
     const said = owed || (silent ? "" : result.text);
     const asked = !said.trim() && (this.ctx.choices.hasAsked(record?.id) || answered);
-    const notice = said.trim()
+    // Silence is a valid answer to a system event, and only to one: nobody asked. Not where the model was cut off before
+    // its first word: then the end of a job, or of a helper, was never told to the person who waits for it.
+    const event = isSystemEvent(envelope);
+    const notice = said.trim() || asked || (event && result.stopReason !== "max_tokens")
       ? null
-      : emptyTurnMessage(result.stopReason, result.toolCalls, !isOpenAgent(agent));
+      : emptyTurnMessage(result.stopReason, result.toolCalls, { status: !isOpenAgent(agent), event });
     /**
      * This chat's `/effort` level, refused by its model (0.8.17): said under the answer that met it, once, and kept out of
      * the conversation, which holds the model's own words. Not under an answer nobody is sent, stopped or already said
      * as the opening line: the next answer carries it.
      */
-    const refusal = !stoppedByPerson && said.trim() && !preamble?.alreadySaid(said) && result.effortRefused && this.modelOverrides.refused(session.id, result.effortRefused) ? result.effortRefused : null;
-    const withRefusal = (text: string) => (refusal ? `${text}\n\n${effortRefusedNote(refusal)}` : text);
+    const sent = !stoppedByPerson && said.trim() !== "" && !preamble?.alreadySaid(said);
+    const refusal = sent && result.effortRefused && this.modelOverrides.refused(session.id, result.effortRefused) ? result.effortRefused : null;
+    // And an answer that stopped at the output limit, on the same terms: it ends in the middle, and has to say so.
+    const withNotes = (text: string) => {
+      const whole = sent && result.stopReason === "max_tokens" ? cutAnswer(text, { goesOn: true }) : text;
+      return refusal ? `${whole}\n\n${effortRefusedNote(refusal)}` : whole;
+    };
     /**
      * What the record says the person was told — decided before anything is written. All of it, where some went out
      * before the answer (`TurnResult.told`): kept to the answer alone, a CLI's words before a step were missing from
      * the dashboard, and never reached a person chatting there (0.8.7).
      */
-    const recorded = stoppedByPerson || said.trim() ? withRefusal(result.told ?? said) : isSystemEvent(envelope) || asked ? "" : notice!;
+    const recorded = stoppedByPerson || said.trim() ? withNotes(result.told ?? said) : (notice ?? "");
 
     /**
      * The settle: the conversation, the journal and the record move together.
@@ -312,7 +320,7 @@ export class TurnRunner {
 
     // Reset consecutive failure count on success.
     this.ctx.deps.providerErrors?.set(agent.config.llm.provider, 0);
-    return { stored, base: turn.active.base, said, notice, withRefusal, stoppedByPerson, asked };
+    return { stored, base: turn.active.base, said, notice, withNotes, stoppedByPerson, asked };
   }
 
   /**
@@ -362,7 +370,7 @@ export class TurnRunner {
    */
   private async reply(turn: TurnState, result: TurnResult, answer: Settled): Promise<boolean> {
     const { agent, envelope, controller, progress, preamble, record } = turn;
-    const { said, notice, withRefusal, asked } = answer;
+    const { said, notice, withNotes, asked } = answer;
     // Marks the reply as landed — now, or when a buffered copy is flushed (`TurnContext.markDelivered`).
     const delivered = (): void => this.ctx.markDelivered(record?.id);
 
@@ -377,7 +385,7 @@ export class TurnRunner {
         // No message of its own to go under: still owed.
         this.ctx.pagesOwed.keep(turn.session.id, pages);
         delivered();
-      } else if (await this.ctx.voice.reply(envelope, withRefusal(said), agent.config.id, { onDelivered: delivered, ...(links.length > 0 ? { links } : {}) })) {
+      } else if (await this.ctx.voice.reply(envelope, withNotes(said), agent.config.id, { onDelivered: delivered, ...(links.length > 0 ? { links } : {}) })) {
         delivered();
         if (links.length > 0) this.ctx.pagesOwed.given(turn.session.id, pages);
       }
@@ -394,9 +402,9 @@ export class TurnRunner {
       const quiet = { agent_id: agent.config.id, stop_reason: result.stopReason, tool_calls: result.toolCalls, aborted: controller.signal.aborted, approvals_refused: result.approvalsRefused };
       // A system event may be answered with nothing — "." asks for it (`commons/silence.ts`): that is info, not a
       // warning. Every quiet wake-up counted in a deploy's warn lines on the live box (0.8.12).
-      if (isSystemEvent(envelope)) log.info("a system event's turn said nothing, as it may", quiet);
-      else log.warn("turn produced no text", quiet);
-      // Silence is a valid answer to a system event, and only to one.
+      if (notice) log.warn("turn produced no text", quiet);
+      else log.info("a system event's turn said nothing, as it may", quiet);
+      // Which of the two it is was decided with the answer (`settle`).
       //
       // For a person, saying nothing is the failure this fallback exists for — an approval expired,
       // the model gave up, and the sender got no reply and no error. For a background job reporting
@@ -405,9 +413,9 @@ export class TurnRunner {
       // Recorded either way (above), including for a system event that stays silent in the chat: "the
       // job finished and the agent had nothing to add" is exactly the kind of thing an operator later
       // wants to be able to look up.
-      if (!isSystemEvent(envelope)) {
+      if (notice) {
         await progress?.beforeAnswer(turn.failed ? "failed" : "ok");
-        if (await this.ctx.voice.reply(envelope, notice!, agent.config.id, { onDelivered: delivered })) delivered();
+        if (await this.ctx.voice.reply(envelope, notice, agent.config.id, { onDelivered: delivered })) delivered();
       } else {
         // Nothing said, so nothing of its steps either: a line of them alone reads as a message with nothing in it.
         progress?.drop();

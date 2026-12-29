@@ -593,6 +593,11 @@ User message
     Summarize progress and ask user how to proceed." → one final LLM call
 ```
 
+A reply cut off at the output limit ends as what arrived of it:
+- Nothing, because the model thought for all of it: it is asked again, with its tools and a note of what happened (`executor/cut-off.ts`). A second one in a row ends the turn, its last words asked for as those of work that is not finished. With no work behind it there is nothing to sum up: the person is told that it ran out of room, a schedule's run has failed, and a mission's next turn starts told so.
+- Words that stop in the middle: sent, with a line under them saying that the end is missing. The conversation keeps the model's own words, so "continue" goes on from the last of them.
+- A tool call whose arguments did not arrive whole: answered with the limit, and to send big content in parts.
+
 A turn is stopped when it goes silent, never for being long (`pipeline/turn-clock.ts`): after `[llm.limits] max_turn_duration_ms` (default one hour, which is also the most allowed) without a step, whichever agent answers it, Nouride's own or a coding CLI, and wherever it runs, a chat, a mission or a schedule.
 A step is what the turn reports: the model's words, a tool's call, its lines and its result, and each step of a helper or another agent the turn waits for. What leaves room before that moment, an approval's wait, reads it as the last step left it.
 Work with a longest time in all has that beside it, and wraps up a little before it, the same way as at the last round trip: a helper in the background, a mission's review, and an ask in the background where `[security] job_max_ms` is set.
@@ -2322,7 +2327,7 @@ interface SubAgentHandoff {            // one per task, all returned together as
 **Execution model:**
 1. Parent agent calls `delegate` with up to four tasks
 2. Each helper starts at once, as the parent's agent id — the same tools, model, workspace, grants, approval gate, MCP servers' tools and skills' index (the names and one line each; a body is read when a task needs it) — with a role instead of the persona, its brief as its one message, and no memory or history. The daemon adds what the parent cannot be expected to restate: the workspace and the agent's runtime facts are in its prompt, the conversation's files open as they do for the parent, and a file the brief names is listed with where it is
-3. Each runs to completion with half the parent's tool-iteration budget (at least 3; half of the pack's own number when it names one — it reached a helper whole until 0.7.15), under the parent's approval level — a person on `/approvals balanced` is not asked again for a helper's writes. Its steps are steps of the parent's turn, so that turn goes on for as long as the helper takes them (§6.2); a mission's reviewer, which has no turn above it, has a clock of its own, and wraps up before the review's longest time. One that ran out of rounds or of time hands back `incomplete`, not `success`, though its last words came from the wrap-up
+3. Each runs to completion with half the parent's tool-iteration budget (at least 3; half of the pack's own number when it names one — it reached a helper whole until 0.7.15), under the parent's approval level — a person on `/approvals balanced` is not asked again for a helper's writes. Its steps are steps of the parent's turn, so that turn goes on for as long as the helper takes them (§6.2); a mission's reviewer, which has no turn above it, has a clock of its own, and wraps up before the review's longest time. One that ran out of rounds, of time or of output (§6.2) hands back `incomplete`, not `success`, though its last words came from the wrap-up, and one that had no words for that either hands back no report
 4. All results return to the parent agent together, as one tool result; one helper failing is reported in place and does not fail the others
 5. Nothing of a helper is kept but what it wrote and spilled
 

@@ -481,6 +481,7 @@ export class Missions implements TurnShaper {
       parked: this.deps.parked(mission).length,
       stood,
       finished,
+      outOfOutput: outcome.outOfOutput === true,
       jobRunning: this.awaits(mission),
     });
     if (next.kind === "wait") {

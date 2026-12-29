@@ -55,6 +55,7 @@ import {
 import { prepareTurn } from "./prepare.ts";
 import { roomInTurn, type RoomInTurn } from "./room-in-turn.ts";
 import { beforeRound, capDial, SAME_ANSWER, SETTLE_RULES, wrapUpPrompt } from "./settle.ts";
+import { askedAgain, CUT_OFFS_IN_A_ROW, cutOffThinking } from "./cut-off.ts";
 import { longTurnHelperNote, longWorkNotesNote, nudgeRead, repeatedEditNote, roundShape, SAME_ANSWER_END_AT, SameAnswers, sameAnswerNote, singleCallChainNote, type RoundShape } from "./nudges.ts";
 import { ToolCaller, readToolControl, spilledOf } from "./tool-caller.ts";
 import { COMMAND } from "../project-notes.ts";
@@ -136,10 +137,12 @@ export class TurnExecutor {
       let notesTold = 0;
       let finalText = "";
       let stopReason: StopReason = "stop";
-      /** The final text came from a wrap-up call — see the settle rules — so it is not in `working` yet. */
-      let wrapped = false;
-      /** Why the first wrap-up was asked for — `TurnResult.wrappedUp`. */
+      /** Why the first wrap-up was asked for — `TurnResult.wrappedUp`. Set, the final text came from one, and is not in `working` yet. */
       let wrappedUp: string | undefined;
+      /** The model had no words for its last wrap-up either — `TurnResult.wordless`. */
+      let wordless = false;
+      /** Replies in a row cut off while the model still thought, up to the last one, and the limit that cut it. */
+      let cutOff = { times: 0, at: 0 };
       /** A tool ended the turn with its reply written (`endWith`). */
       let endedByTool = false;
       /** Stopped at a step boundary for a shutdown — see `TurnRequest.pause`. */
@@ -162,6 +165,15 @@ export class TurnExecutor {
       const sayRequest = (messages: ChatMessage[]): void => {
         if (this.deps.onRequest) this.deps.onRequest(lineOf(messages, (plan.overhead + estimateMessagesTokens(messages)) * scale, req.notes?.() !== undefined));
       };
+      /** One closing call, its words the turn's last. */
+      const wrapUp = async (instruction: string, reason: string, how: Parameters<ProviderCaller["wrapUp"]>[6]): Promise<void> => {
+        sayRequest(working);
+        const closing = await this.provider.wrapUp(req, prompt, working, usage, instruction, reason, how);
+        finalText = closing.text;
+        stopReason = closing.cut ? "max_tokens" : "stop";
+        wordless = closing.wordless === true;
+        wrappedUp ??= reason;
+      };
 
       while (iterations < maxIterations) {
         /**
@@ -183,16 +195,9 @@ export class TurnExecutor {
           maxTurnDurationMs: resolveTurnDurationMs(agent.config.llm.maxTurnDurationMs, this.deps.llm.limits.maxTurnDurationMs),
           now: Date.now(),
         });
-        if (next.kind === "stop") {
-          stopReason = "stop";
-          break;
-        }
-        if (next.kind === "wrap_up") {
-          sayRequest(working);
-          finalText = await this.provider.wrapUp(req, prompt, working, usage, next.instruction, next.reason, { notApproved });
-          wrapped = true;
-          wrappedUp ??= next.reason;
-          stopReason = "stop";
+        if (next.kind !== "proceed") {
+          if (next.kind === "wrap_up") await wrapUp(next.instruction, next.reason, { notApproved });
+          else stopReason = "stop";
           break;
         }
         iterations += 1;
@@ -247,8 +252,9 @@ export class TurnExecutor {
         if (stepsSummed !== "failed") stepsSummed = await roomInTurn({ deps: this.deps, req, plan, working, turnStart: window.messages.length, ceilings, last: stepsSummed });
 
         this.deps.onActivity?.("thinking", iterations === 1 ? "thinking" : `thinking (step ${iterations})`);
-        sayRequest(working);
-        const response = await this.provider.call(req, prompt, working, usage, ceilings.budget);
+        const sent = cutOff.times > 0 ? askedAgain(working, cutOff.at, req.toolset.definitions.length > 0) : working;
+        sayRequest(sent);
+        const response = await this.provider.call(req, prompt, sent, usage, ceilings.budget);
         response.toolCalls = withUniqueIds(response.toolCalls, callIds, iterations);
         stopReason = response.stopReason;
 
@@ -262,6 +268,13 @@ export class TurnExecutor {
           // The prompt and tools outweighing the history: what every conversation of this agent shares, so a new one
           // starts from it.
           if (response.counted && plan.overhead >= response.counted.messages) this.deps.tokenScales?.setForAgent(agent.config.id, requested, scale);
+        }
+
+        // Not an answer, and nothing to keep: it is asked again, tools and all, and the second in a row ends the turn (`settle.ts`).
+        cutOff = cutOffThinking(response) ? { times: cutOff.times + 1, at: response.cutAt! } : { times: 0, at: 0 };
+        if (cutOff.times > 0) {
+          if (this.asksAgain(req, requested, cutOff, iterations < maxIterations)) continue;
+          break;
         }
 
         working.push({
@@ -500,7 +513,6 @@ export class TurnExecutor {
         if (endWith !== null) {
           finalText = endWith.reply;
           endedByTool = true;
-          wrapped = true;
           wrappedUp ??= endWith.note;
           stopReason = "stop";
           break;
@@ -510,11 +522,7 @@ export class TurnExecutor {
           // `reason` named, not left at its default: the log called every one of these an "iteration
           // cap" — 18 in one hour on a live box — which is a different failure with a different fix,
           // and it cost real time while reading that journal.
-          sayRequest(working);
-          finalText = await this.provider.wrapUp(req, prompt, working, usage, wrapUpPrompt(finishTurn, { asked: req.asked === true }), finishTurn, { asked: true });
-          wrapped = true;
-          wrappedUp ??= finishTurn;
-          stopReason = "stop";
+          await wrapUp(wrapUpPrompt(finishTurn, { asked: req.asked === true }), finishTurn, { asked: true });
           break;
         }
 
@@ -572,13 +580,8 @@ export class TurnExecutor {
       // What a turn does before it is allowed to be over — see `settle.ts` for each rule and why.
       for (const rule of SETTLE_RULES) {
         if (paused) break;
-        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, endedByTool, answeredInRoom: req.answeredInRoom?.() === true, capDial: capDial(agent.config.id, req.toolset.definitions.map((definition) => definition.name)) });
-        if (!rescue) continue;
-        sayRequest(working);
-        finalText = await this.provider.wrapUp(req, prompt, working, usage, rescue.instruction, rescue.reason, { notApproved });
-        wrapped = true;
-        wrappedUp ??= rescue.reason;
-        stopReason = "stop";
+        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, cutOff: cutOff.times > 0, endedByTool, answeredInRoom: req.answeredInRoom?.() === true, capDial: capDial(agent.config.id, req.toolset.definitions.map((definition) => definition.name)) });
+        if (rescue) await wrapUp(rescue.instruction, rescue.reason, { notApproved });
       }
 
       /**
@@ -590,7 +593,7 @@ export class TurnExecutor {
        * An empty assistant message already at the tail (the empty reply the rescue answered) takes the
        * text in place, so two assistant messages never sit side by side.
        */
-      if (wrapped && finalText.trim()) {
+      if (wrappedUp !== undefined && finalText.trim()) {
         const tail = working.at(-1);
         if (tail?.role === "assistant" && !tail.toolCalls?.length && !messageText(tail.content).trim()) tail.content = finalText;
         else working.push({ role: "assistant", content: finalText, timestamp: Date.now() });
@@ -622,6 +625,7 @@ export class TurnExecutor {
         tokenScale: scale,
         ...(paused ? { paused: true } : {}),
         ...(wrappedUp ? { wrappedUp } : {}),
+        ...(wordless ? { wordless: true as const } : {}),
         ...(effortRefused ? { effortRefused } : {}),
       };
     } finally {
@@ -630,6 +634,14 @@ export class TurnExecutor {
       // "typing" in a chat nobody is working on.
       typing?.stop();
     }
+  }
+
+  /** Whether a reply cut off while the model still thought gets another round: said in the turn's record and the log either way. */
+  private asksAgain(req: TurnRequest, model: string, cutOff: { times: number; at: number }, roundLeft: boolean): boolean {
+    const again = cutOff.times < CUT_OFFS_IN_A_ROW && roundLeft;
+    log.warn("a reply was cut off at the output limit while the model was still thinking", { agent_id: req.agent.config.id, turn_id: req.turnId, model, limit: cutOff.at, asked_again: again });
+    this.deps.onActivity?.("note", `cut off at the output limit of ${cutOff.at.toLocaleString("en-US")} tokens while still thinking${again ? ": asked again" : ""}`);
+    return again;
   }
 }
 

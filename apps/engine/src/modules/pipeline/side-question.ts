@@ -32,7 +32,7 @@ import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { resolveToolset, type AgentToolset } from "@/modules/tools/registry.ts";
 import { conversationSoFar, workInFlight } from "./aside-context.ts";
 import { alertOnFallback } from "./fallback-alert.ts";
-import { composeContent } from "./messages.ts";
+import { composeContent, cutAnswer } from "./messages.ts";
 import { withQuotedContext } from "./quoted.ts";
 import { senderFields } from "./sender-fields.ts";
 import { SideFiles, type SideFilesRead } from "./side-files.ts";
@@ -207,7 +207,7 @@ export class SideQuestions {
         ...senderFields(this.ctx, envelope),
         sessionId,
       }), controller.signal);
-      const answer = result.text.trim();
+      const answer = result.stopReason === "max_tokens" && result.text.trim() ? cutAnswer(result.text.trim(), { goesOn: false }) : result.text.trim();
       log.info("side question answered", {
         agent_id: agent.config.id,
         chat_id: envelope.chatId,

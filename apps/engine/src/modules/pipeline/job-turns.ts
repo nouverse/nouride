@@ -45,6 +45,7 @@ import { type CronExecutors, type Dispatched, type JobTurnRequest, type JobTurnR
 import { jobGoal, unattendedPreamble } from "@/modules/cron/prompts.ts";
 import { secondLookFor } from "@/modules/tools/second-look.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
+import { cutAnswer } from "./messages.ts";
 import { turnClock } from "./turn-clock.ts";
 import { RESTARTING, SILENT, type ActiveTurn, type TurnContext } from "./turn-context.ts";
 import { causeOf, ENDED_AS, saidByCli, spent, whyEnded } from "./turn-endings.ts";
@@ -62,6 +63,15 @@ import { sentSource } from "@/modules/memory/index.ts";
 
 
 const log = createLogger("pipeline.job-turns");
+
+/**
+ * What a run said, as whoever reads it gets it: words cut at the output limit with a line that says so. Null where every
+ * word was cut off, which is a run that failed: it had said nothing, and read "the agent had nothing to report".
+ */
+function wordsOf(result: Pick<TurnResult, "text" | "stopReason">): string | null {
+  if (result.stopReason !== "max_tokens") return result.text;
+  return result.text.trim() ? cutAnswer(result.text, { goesOn: false }) : null;
+}
 
 export class JobTurns {
   /**
@@ -366,6 +376,8 @@ export class JobTurns {
 
       // Stopped at a step: by a shutdown, its own clock or a person.
       if (result.paused || active.stopped) return cutShort(causeOf(this.ctx, { agent, controller, active, clock }), result);
+      const text = wordsOf(result);
+      if (text === null) return cutShort({ kind: "error", message: "it ran out of room before it could answer: its reply reached the output limit while it was still thinking" }, result);
 
       // The conversation, the journal and the record move together, as a chat turn's do.
       this.ctx.atomically(() => {
@@ -373,7 +385,7 @@ export class JobTurns {
           this.ctx.keepIn({ active, key }, result);
           if (journal) this.ctx.deps.journal?.clear(journal.turnId);
         }
-        close({ status: "done", reply: result.text, ...spent({ agent }, result, request.model) });
+        close({ status: "done", reply: text, ...spent({ agent }, result, request.model) });
       });
       this.ctx.deps.providerErrors?.set(agent.config.llm.provider, 0);
 
@@ -385,7 +397,7 @@ export class JobTurns {
         iterations: result.iterations,
         tool_calls: result.toolCalls,
       });
-      return { text: result.text, ...(held.length > 0 ? { held } : {}) };
+      return { text, ...(held.length > 0 ? { held } : {}) };
     } catch (err) {
       // Shaped for a human, like any other error that reaches a chat — this one lands in the run
       // history and, on failure, in the job's chat.

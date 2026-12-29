@@ -353,7 +353,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       });
       if (result.paused) return close({ report: { ...handoff, status: "incomplete", reason: "a restart stopped it before it finished" }, paused: true }, result);
       // An answer it finished, where the room reads it too: said there now, once, waited for or behind the asking turn.
-      const report = await shownReport(ctx, request, peer.config.id, handoff, { stopped: controller.signal.aborted, model });
+      const report = await shownReport(ctx, request, peer.config.id, handoff, { stopped: controller.signal.aborted, model, cut: result.stopReason === "max_tokens" });
       said = report.shown === true;
       return close({ report }, result);
     } catch (err) {

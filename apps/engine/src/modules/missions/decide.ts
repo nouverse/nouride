@@ -365,6 +365,11 @@ export function heldByJobText(jobs: readonly { id: string; command?: string }[])
   );
 }
 
+/** Why a mission's next turn starts, after one whose replies were cut off while the model still thought. */
+const OUT_OF_OUTPUT_WHY =
+  "your last turn ended because your replies reached the output limit while you were still thinking, so nothing of them arrived. " +
+  "Go on from your checklist, one small step in each reply.";
+
 export function afterTurn(input: {
   /** Turns in a row that called no tool and moved no step, this one counted. */
   idle: number;
@@ -377,6 +382,8 @@ export function afterTurn(input: {
   stood: boolean;
   /** This turn finished a step of its checklist — done or skipped, not only a note changed. */
   finished: boolean;
+  /** This turn ended with its replies cut off at the output limit while the model still thought (`TurnOutcome.outOfOutput`). */
+  outOfOutput: boolean;
   /** One of its jobs is still running, or a mission it handed out is still open — its end wakes the mission. */
   jobRunning: boolean;
 }): Next {
@@ -390,7 +397,12 @@ export function afterTurn(input: {
    * reading being a call that worked, the mission went on, a turn a minute.
    */
   if (input.parked > 0 && !input.finished) return { kind: "wait", on: "approval", reason: "the approvals it parked" };
-  if (input.idle >= IDLE_TURNS) return { kind: "wait", on: "stuck", reason: `${IDLE_TURNS} turns in a row called no tool and moved no step` };
+  if (input.idle >= IDLE_TURNS) {
+    const why = input.outOfOutput ? ": its replies reached the output limit while it was still thinking" : "";
+    return { kind: "wait", on: "stuck", reason: `${IDLE_TURNS} turns in a row called no tool and moved no step${why}` };
+  }
   if (input.jobRunning) return { kind: "job" };
+  // The next turn starts fresh, from the page: this is the one place it can learn how the last one ended.
+  if (input.outOfOutput) return { kind: "continue", why: OUT_OF_OUTPUT_WHY };
   return { kind: "continue", why: "continue with the next step." };
 }

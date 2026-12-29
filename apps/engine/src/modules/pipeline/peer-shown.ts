@@ -22,6 +22,7 @@ import type { PeerTurnRequest } from "@/modules/tools/builtins/ask-agent.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import { TurnRecorder } from "@/modules/turns/recorder.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
+import { cutAnswer } from "./messages.ts";
 import type { TurnContext } from "./turn-context.ts";
 
 const log = createLogger("pipeline.peer-turn");
@@ -95,9 +96,11 @@ export function worthSaying(handoff: Pick<SubAgentHandoff, "status" | "summary">
  * What an asked agent handed back, with its answer said in the room where it is one to say there (`shown`). Asked
  * where its turn ends: an agent taken out of the room while it worked is not said into it.
  */
-export async function shownReport(ctx: TurnContext, request: PeerTurnRequest, peerId: string, handoff: SubAgentHandoff, end: { stopped: boolean; model: string }): Promise<SubAgentHandoff> {
+export async function shownReport(ctx: TurnContext, request: PeerTurnRequest, peerId: string, handoff: SubAgentHandoff, end: { stopped: boolean; model: string; cut: boolean }): Promise<SubAgentHandoff> {
   const room = shownIn(ctx, request, peerId);
-  return room && worthSaying(handoff, end.stopped) && (await sayInRoom(ctx, request, peerId, room, handoff.summary, end.model)) ? { ...handoff, shown: true } : handoff;
+  if (!room || !worthSaying(handoff, end.stopped)) return handoff;
+  const text = end.cut ? cutAnswer(handoff.summary, { goesOn: false }) : handoff.summary;
+  return (await sayInRoom(ctx, request, peerId, room, text, end.model)) ? { ...handoff, shown: true } : handoff;
 }
 
 /** Say it there, and keep it as that agent's turn in the chat. True once it was said. */

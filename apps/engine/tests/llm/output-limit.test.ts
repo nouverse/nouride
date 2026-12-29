@@ -10,11 +10,13 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatMessage, ChatParams, ChatResponse, LLMProvider, Tool, ToolCall } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
+import { askedAgain } from "@/modules/llm/executor/cut-off.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
 import { outputCap, plannedOutputTokens } from "@/modules/llm/output-cap.ts";
 import { compactionLimitInfo, contextWindowInfo, outputLimitInfo } from "@nouride/llm";
 import { ceilingsAt, type WindowFacts } from "@/modules/llm/executor/prepare.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
+import type { TurnJournal } from "@/modules/turns/journal.store.ts";
 import { AutoApprovalGate, fakeAgent } from "../helpers.ts";
 
 describe("the room a turn plans for the reply", () => {
@@ -63,9 +65,14 @@ describe("outputCap", () => {
 
 const PARAMETERS = { type: "object", properties: { path: { type: "string" }, content: { type: "string" }, command: { type: "string" } } };
 
-/** A turn whose first reply is `first`, then "done" — what the second request carried, and every `tool_done` row. */
-async function turn(first: Omit<ChatResponse, "usage" | "model">, maxTokens = 0, stated: number | null = null) {
+type Reply = Omit<ChatResponse, "usage" | "model">;
+
+/** A turn whose replies are `first`, one or several in a row, then "done": what its requests carried, and every `tool_done` row. */
+async function turn(first: Reply | Reply[], maxTokens = 0, stated: number | null = null, rounds = 4) {
+  const replies = Array.isArray(first) ? first : [first];
   const requests: ChatParams[] = [];
+  const notes: string[] = [];
+  const journaled: ChatMessage[] = [];
   const ran: Record<string, unknown>[] = [];
   const rows: Array<Record<string, unknown> | undefined> = [];
   const tool = (name: string): Tool => ({
@@ -91,26 +98,28 @@ async function turn(first: Omit<ChatResponse, "usage" | "model">, maxTokens = 0,
     kind: "openai",
     baseUrl: "https://fake.test/v1",
     async chat(params: ChatParams): Promise<ChatResponse> {
-      requests.push(params);
+      // As it was sent: the loop goes on writing into the list it handed over.
+      requests.push({ ...params, messages: structuredClone(params.messages) });
       const usage = { inputTokens: 1, outputTokens: 1 };
-      return requests.length === 1 ? { ...first, usage, model: "x" } : { text: "done", toolCalls: [], stopReason: "stop", usage, model: "x" };
+      return { ...(replies[requests.length - 1] ?? { text: "done", toolCalls: [], stopReason: "stop" }), usage, model: "x" };
     },
   } as unknown as LLMProvider;
   const executor = new TurnExecutor({
     llm: {
       streaming: { enabled: false, typingIndicator: false, progressInChat: false },
-      limits: { maxToolIterations: 4, maxTokensPerTurn: 32_000 },
+      limits: { maxToolIterations: rounds, maxTokensPerTurn: 32_000 },
       context: { maxContextRatio: 0.8, truncationStrategy: "sliding_window", preserveRecentTurns: 1, summaryModel: undefined, compactAtRatio: 0.9, preserveRecentToolResults: 3 },
     } as never,
     approvals: new AutoApprovalGate(),
     timezone: "UTC",
     commands: [],
     ...(stated === null ? {} : { outputOf: () => stated }),
-    onActivity: (kind, _text, detail) => {
+    onActivity: (kind, text, detail) => {
       if (kind === "tool_done") rows.push(detail?.audit as Record<string, unknown> | undefined);
+      if (kind === "note") notes.push(text);
     },
   });
-  await executor.run({
+  const result = await executor.run({
     agent: fakeAgent({ config: { ...fakeAgent().config, llm: { provider: "p", model: "claude-sonnet-5-5", maxTokens, temperature: 0.7 } } }),
     provider,
     toolset,
@@ -122,9 +131,10 @@ async function turn(first: Omit<ChatResponse, "usage" | "model">, maxTokens = 0,
     chatType: "dm",
     sessionId: "s1",
     senderId: "u1",
+    journal: { record: (message: ChatMessage) => journaled.push(structuredClone(message)), started: () => {} } as unknown as TurnJournal,
   });
   const answers = (requests[1]?.messages ?? []).filter((message: ChatMessage) => message.role === "tool").map((message) => String(message.content));
-  return { requests, answers, ran, rows };
+  return { requests, answers, ran, rows, result, notes, journaled };
 }
 
 const document = `{"path":"report.md","content":"${"lorem ipsum ".repeat(400)}`;
@@ -177,5 +187,108 @@ describe("a reply cut at the output limit", () => {
   test("what arrived is kept in the record — capped, never `{}`", async () => {
     const { rows } = await turn({ text: "", toolCalls: [cutWrite], stopReason: "tool_calls", cutAtLimit: true });
     expect(rows[0]).toMatchObject({ callId: "c1", tool: "write", error: true, args: { unparsed: document.slice(0, 2048) } });
+  });
+});
+
+/**
+ * The limit reached while the model still thought: no words, no call. Two helpers each spent the whole of
+ * one reply on thinking, were taken for models that had finished and said nothing, were closed with a message asked for
+ * without tools, and were handed back as `success` with their work half done.
+ */
+describe("a reply cut off while the model was still thinking", () => {
+  const thinking: Reply = { text: "", toolCalls: [], stopReason: "max_tokens", cutAtLimit: true };
+  const call = (id: string): Reply => ({ text: "", toolCalls: [{ id, name: "exec", arguments: { command: "ls" } }], stopReason: "tool_calls" });
+  const lastText = (request: ChatParams | undefined) => String(request?.messages.at(-1)?.content);
+
+  test("is asked again with its tools, and told what was cut and to take one small step", async () => {
+    const { requests, result, ran, notes } = await turn([call("c1"), thinking, call("c2")]);
+    expect(requests).toHaveLength(4);
+    expect(lastText(requests[2])).toContain("Your last reply was cut off at the output limit of 32000 tokens before any of it arrived: no words and no tool call. The work is not finished");
+    expect(lastText(requests[2])).toContain("Go on from here with one small step in this reply: the next tool call, or a few sentences if the work is done.");
+    expect(requests[2]?.tools).toHaveLength(2);
+    expect(requests[2]?.toolChoice).toBeUndefined();
+    // It went on working, and finished as any turn does.
+    expect(ran).toHaveLength(2);
+    expect(result.text).toBe("done");
+    expect(result.stopReason).toBe("stop");
+    expect(result.wrappedUp).toBeUndefined();
+    expect(notes).toContain("cut off at the output limit of 32,000 tokens while still thinking: asked again");
+  });
+
+  test("the note is that request's alone: the next one and what is kept hold neither it nor an empty reply", async () => {
+    const { requests, result, journaled } = await turn([call("c1"), thinking, call("c2")]);
+    // The same conversation as the request that was cut, but for the note: what the provider has cached of it still holds.
+    expect(requests[2]?.messages.slice(0, -1)).toEqual(requests[1]!.messages.slice(0, -1));
+    expect(lastText(requests[2])).toStartWith(lastText(requests[1]));
+    expect(JSON.stringify(requests[3]?.messages)).not.toContain("cut off at the output limit");
+    for (const kept of [result.turnMessages, journaled]) {
+      expect(JSON.stringify(kept)).not.toContain("cut off at the output limit");
+      expect(kept.filter((message) => message.role === "assistant" && !message.toolCalls?.length && message.content === "")).toEqual([]);
+    }
+  });
+
+  test("with no tools to go on with, it is told to answer", async () => {
+    // An aside, a helper of a pack with none: "the next tool call" would ask for what it does not have.
+    const again = askedAgain([{ role: "user", content: "why?" }], 4096, false).at(-1)!;
+    expect(again.content).toContain("one small step in this reply: a few sentences, with the most important first.");
+    expect(again.content).not.toContain("the next tool call");
+  });
+
+  test("twice in a row ends the turn, its last words asked for as unfinished work", async () => {
+    const { requests, result, notes } = await turn([call("c1"), thinking, thinking, { text: "Read one file. The rest is not done.", toolCalls: [], stopReason: "stop" }]);
+    expect(requests).toHaveLength(4);
+    expect(requests[3]?.toolChoice).toBe("none");
+    expect(lastText(requests[3])).toContain("What ran out is the room for one reply, not for the conversation.");
+    expect(lastText(requests[3])).toContain("Do not call the work finished");
+    expect(result.text).toBe("Read one file. The rest is not done.");
+    expect(result.wrappedUp).toBe("output limit");
+    expect(notes.at(-1)).toBe("cut off at the output limit of 32,000 tokens while still thinking");
+  });
+
+  test("a call between two of them starts the count again: only in a row do they end it", async () => {
+    const { requests, result } = await turn([call("c1"), thinking, call("c2"), thinking], 0, null, 8);
+    expect(requests).toHaveLength(5);
+    expect(result.text).toBe("done");
+    expect(result.wrappedUp).toBeUndefined();
+  });
+
+  test("in the last round there is no other to ask it in: the turn ends, and still not as an empty reply", async () => {
+    // Five rounds are the fewest a turn may have: four calls, then the cut in the fifth.
+    const { requests, result, notes } = await turn([call("c1"), call("c2"), call("c3"), call("c4"), thinking, { text: "Four files read.", toolCalls: [], stopReason: "stop" }], 0, null, 5);
+    expect(requests).toHaveLength(6);
+    expect(lastText(requests[5])).toContain("Do not call the work finished");
+    expect(result.wrappedUp).toBe("output limit");
+    // Its record says no more than what happened: it was not asked again.
+    expect(notes).toContain("cut off at the output limit of 32,000 tokens while still thinking");
+  });
+
+  test("with no work behind it the turn ends on the cut, with nothing asked for: there is nothing to sum up", async () => {
+    const { requests, result } = await turn([thinking, thinking]);
+    expect(requests).toHaveLength(2);
+    expect(result).toMatchObject({ text: "", stopReason: "max_tokens", toolCalls: 0 });
+  });
+
+  test("the closing call cut off too: a person reads that it ran out of room, not that the work was done", async () => {
+    const { result } = await turn([call("c1"), thinking, thinking, thinking]);
+    expect(result.text).toStartWith("I ran out of room before I could put an answer together");
+    expect(result.wordless).toBe(true);
+  });
+
+  test("a closing call cut in the middle of its words is one that stopped at the limit", async () => {
+    const { result } = await turn([call("c1"), thinking, thinking, { text: "I read the first", toolCalls: [], stopReason: "max_tokens", cutAtLimit: true }]);
+    expect(result).toMatchObject({ text: "I read the first", stopReason: "max_tokens" });
+    expect(result.wordless).toBeUndefined();
+  });
+
+  test("cut in the middle of its words, it is an answer: nothing is asked again", async () => {
+    const { requests, result } = await turn([call("c1"), { text: "The first part of", toolCalls: [], stopReason: "max_tokens", cutAtLimit: true }]);
+    expect(requests).toHaveLength(2);
+    expect(result).toMatchObject({ text: "The first part of", stopReason: "max_tokens" });
+  });
+
+  test("an empty reply that was not cut is still an empty reply", async () => {
+    const { requests, result } = await turn([call("c1"), { text: "", toolCalls: [], stopReason: "stop" }]);
+    expect(lastText(requests[2])).toContain("Your last reply came back empty");
+    expect(result.wrappedUp).toBe("empty reply after tool calls");
   });
 });

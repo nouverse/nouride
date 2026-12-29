@@ -255,6 +255,21 @@ describe("a turn", () => {
     expect(h.told.at(-1)!.text).toContain("is stuck");
   });
 
+  test("one whose replies were cut off while it thought: the next turn is told so, and the third in a row tells the person why", async () => {
+    // Each turn starts fresh from the page, so a model that thought its whole reply away twice was handed the same page
+    // with "continue with the next step", and did it again; and its person read only that three turns had called no tool.
+    const h = await missionsHarness();
+    const mission = await h.start();
+    h.turn(mission, { worked: 0, outOfOutput: true });
+    expect(h.queued.at(-1)!.text).toStartWith("your last turn ended because your replies reached the output limit while you were still thinking");
+    // A turn that ends any other way is not told it.
+    h.turn(mission, { worked: 1 });
+    expect(h.queued.at(-1)!.text).toBe("continue with the next step.");
+    for (let i = 0; i < 3; i += 1) h.turn(mission, { worked: 0, outOfOutput: true });
+    expect(h.store.get(mission.id)!.waitKind).toBe("stuck");
+    expect(h.told.at(-1)!.text).toContain("3 turns in a row called no tool and moved no step: its replies reached the output limit while it was still thinking");
+  });
+
   test("calls that were all refused are not progress: three such turns and a person is asked", async () => {
     const h = await missionsHarness();
     const mission = await h.start();

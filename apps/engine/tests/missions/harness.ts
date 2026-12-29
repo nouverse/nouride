@@ -276,12 +276,12 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
       return result.mission;
     },
     /** Run the turn its last queued message would start, and end it as given. */
-    turn(mission: Mission, outcome: Partial<{ toolCalls: number; worked: number; tokens: number; tokensUnknown: boolean; failed: boolean; error: string; interrupted: boolean; readOutside: boolean }> = {}, during?: () => void) {
+    turn(mission: Mission, outcome: Partial<{ toolCalls: number; worked: number; tokens: number; tokensUnknown: boolean; failed: boolean; error: string; interrupted: boolean; readOutside: boolean; outOfOutput: true }> = {}, during?: () => void) {
       const shape = missions.shapeFor(mission.agentId, lastQueued(queued, mission));
       if (!shape) return null;
       // What the agent says through `mission` comes while its turn runs.
       during?.();
-      shape.ended({ toolCalls: outcome.toolCalls ?? outcome.worked ?? 1, worked: outcome.worked ?? 1, tokens: outcome.tokens ?? 1000, failed: outcome.failed ?? false, interrupted: outcome.interrupted ?? false, readOutside: outcome.readOutside ?? false, ...(outcome.error ? { error: outcome.error } : {}), ...(outcome.tokensUnknown ? { tokensUnknown: true } : {}) });
+      shape.ended({ toolCalls: outcome.toolCalls ?? outcome.worked ?? 1, worked: outcome.worked ?? 1, tokens: outcome.tokens ?? 1000, failed: outcome.failed ?? false, interrupted: outcome.interrupted ?? false, readOutside: outcome.readOutside ?? false, ...(outcome.error ? { error: outcome.error } : {}), ...(outcome.tokensUnknown ? { tokensUnknown: true } : {}), ...(outcome.outOfOutput ? { outOfOutput: true } : {}) });
       return shape;
     },
     /** A turn in which the agent writes its checklist — kept on disk, so awaited before the turn ends. */

@@ -264,6 +264,17 @@ describe("a mission's turn", () => {
     expect(ended[1]).toMatchObject({ failed: false, worked: 0 });
   });
 
+  test("a turn whose replies were cut off while the model still thought: the next one starts from the page told so", async () => {
+    const d = await missionDaemon([{ cut: true }, { cut: true }, { text: "Smaller steps, then." }, { text: "Nothing left." }]);
+    const started = d.missions().start({ agentId: "nouva", goal: "look once", startedBy: "u1", gatewayId: "telegram:main", chatId: "chat-1" });
+    if ("refused" in started) throw new Error(started.refused);
+    await eventually(() => d.bench.requests.length >= 4, 6_000, "the mission's third turn");
+    // Two requests of the first turn, one of the second: that one is told, and the one after it is not.
+    expect(lastUser(d.bench.requests[2])).toContain("your last turn ended because your replies reached the output limit while you were still thinking");
+    expect(lastUser(d.bench.requests[3])).toContain("continue with the next step.");
+    expect(lastUser(d.bench.requests[3])).not.toContain("your last turn ended because your replies reached");
+  });
+
   test("after a call is parked, three more rounds — then the turn ends, and with no step moved the mission waits", async () => {
     // On the live box a mission read its pending approval every five seconds for minutes, told not to.
     const reads = Array.from({ length: 6 }, (_, i) => ({ toolCalls: [{ id: `r${i}`, name: "read", args: { path: `poll-${i}.txt` } }] }));

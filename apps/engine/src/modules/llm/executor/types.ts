@@ -419,6 +419,7 @@ export interface TurnResult {
    * self-improvement loop exists, and a shape this small is cheaper to restate than to couple to.
    */
   toolSteps: ToolStep[];
+  /** How the last of it ended: `max_tokens` is an answer that stopped at the output limit, its end missing or all of it. */
   stopReason: StopReason;
   contextTokens: number;
   truncated: boolean;
@@ -440,11 +441,16 @@ export interface TurnResult {
    */
   paused?: boolean;
   /**
-   * Why its last words came from a wrap-up call, when they did: `OUT_OF_TIME`, `OUT_OF_ROUNDS` (`settle.ts`), a tool
-   * that asked the turn to end (`background_started`, `helper_started`), an empty reply rescued. The loop ends with
-   * `stop` either way, so this is the only place a delegated turn's handoff can tell "finished" from "ran out".
+   * Why its last words came from a wrap-up call, when they did: `OUT_OF_TIME`, `OUT_OF_ROUNDS`, `OUT_OF_OUTPUT`
+   * (`settle.ts`), a tool that asked the turn to end (`background_started`, `helper_started`), an empty reply rescued. The
+   * loop ends with `stop` either way, so this is the only place a delegated turn's handoff can tell "finished" from "ran out".
    */
   wrappedUp?: string;
+  /**
+   * The model had no words for that call either: `text` is the daemon's own sentence for a person (`Closing.wordless`),
+   * and no report for an agent that asked.
+   */
+  wordless?: true;
   /**
    * The level this chat's `/effort` asked for that the model refused, and the model (0.8.17): its requests went without
    * it (`EffortGuard`), and the chat is told. Only a level the chat set: one from `[llm] effort` is the log's, as before.
