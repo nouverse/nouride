@@ -79,7 +79,7 @@ export async function readAhead(argv: readonly string[], cwd: string, within: Lo
 export class FilesOfCalls {
   private readonly away = new WeakMap<Record<string, unknown>, string>();
   private readonly ahead = new WeakMap<Record<string, unknown>, FilesSeen>();
-  private readonly atGate = new WeakMap<Record<string, unknown>, GrantBinding>();
+  private readonly atGate = new WeakMap<Record<string, unknown>, { binding: GrantBinding; named: () => readonly (string | null)[] }>();
 
   constructor(private readonly lookUp?: LookUp) {}
 
@@ -109,26 +109,39 @@ export class FilesOfCalls {
 
   /** The gate's: what a yes to this call is bound to. */
   bind(args: Record<string, unknown>, argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "workspaceRoots" | "agentId" | "privateDir" | "ownCliTool">, secrets: readonly string[]): GrantBinding {
-    const binding = grantBinding(argv, cwd, { roots: ctx.workspaceRoots, home: homeOf(ctx) }, ctx.agentId, secrets, this.ahead.get(args));
-    this.atGate.set(args, binding);
+    const within = { roots: ctx.workspaceRoots, home: homeOf(ctx) };
+    const binding = grantBinding(argv, cwd, within, ctx.agentId, secrets, this.ahead.get(args));
+    this.atGate.set(args, { binding, named: () => filesRun(argv, cwd, within).files });
     return binding;
   }
 
   /** What they were then, for an answer that comes when the call waits no longer (`Tool.runs`). */
   were(args: Record<string, unknown>): string | null {
-    return this.atGate.get(args)?.were ?? null;
+    return this.atGate.get(args)?.binding.were ?? null;
   }
 
-  /** Why it does not run after all: a file of it holds something else by now. Each is read again, but for a long one of which the system says that nobody wrote to it. */
+  /**
+   * Why it does not run after all: it would run another file by now, since a link leads elsewhere or one is there that was
+   * not, or a file of it holds something else. Each is read again, but for a long one of which the system says that nobody
+   * wrote to it. Past `MOST_FILES` nobody looks.
+   */
   async changed(args: Record<string, unknown>, signal?: AbortSignal): Promise<string | null> {
+    const gate = this.atGate.get(args);
+    if (!gate) return null;
+    const { named: then, files } = gate.binding;
+    const now = gate.named();
+    const other = Array.from({ length: Math.max(now.length, then.length) }, (_, i) => i).find((i) => now[i] !== then[i]);
+    if (other !== undefined) return changedSince(now[other] ?? then[other] ?? "what it runs");
     const short = shortOnes();
-    for (const [path, { stamp, sha, unread }] of this.atGate.get(args)?.files ?? []) {
+    for (const [path, { stamp, sha, unread }] of files) {
       if (((unread || !short(path)) && fileStamp(path) === stamp) || (await sha256InPieces(path, MOST_READ_AHEAD, signal)) === sha) continue;
-      return `Not run: ${path} changed after this command was looked at, so the answer was for something else. Make the same call again, and it is looked at as it is now.`;
+      return changedSince(path);
     }
     return null;
   }
 }
+
+const changedSince = (what: string): string => `Not run: ${what} changed after this command was looked at, so the answer was for something else. Make the same call again, and it is looked at as it is now.`;
 
 /** Says of each file, in the order they are run, whether it is short enough to be read at the gate with those before it. */
 function shortOnes(): (path: string) => boolean {
@@ -147,7 +160,8 @@ export interface GrantBinding {
   digest: { fileSha256?: string };
   pinned: boolean;
   tooLong: boolean;
-  /** What each file was, and all of them together (`together`). */
+  /** The files it names, what each was, and all of them together (`together`). */
+  named: readonly (string | null)[];
   files: FilesSeen;
   were: string | null;
 }
@@ -220,7 +234,7 @@ export function grantBinding(
   const shas = files.map((path) => (path === null ? null : known.get(path)!.sha));
   const held = [...shas.filter((sha) => sha !== null), ...(tooMany ? [unread()] : [])];
   const digest = held.length === 0 ? {} : { fileSha256: held.length === 1 ? held[0]! : sha256Text(held.join("\n")) };
-  return { key: execGrantKey({ agentId, cwd, argv, ...digest, secrets }), digest, pinned: all && !tooLong && held.length === shas.length, tooLong, files: known, were: together(known, tooMany) };
+  return { key: execGrantKey({ agentId, cwd, argv, ...digest, secrets }), digest, pinned: all && !tooLong && held.length === shas.length, tooLong, named: files, files: known, were: together(known, tooMany) };
 }
 
 /** How a command's files are asked for. */

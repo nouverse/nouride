@@ -7,7 +7,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, truncateSync, utimesSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execGrantKey, looseSegments } from "@nouride/policy";
@@ -103,6 +103,35 @@ describe("the files a command runs", () => {
       expect(bound([join(dir, "o.sh")]).digest).toEqual({ fileSha256: deploy });
     } finally {
       rmSync(dir, { recursive: true });
+    }
+  });
+
+  test("a command that would run another file than at its question is not run: a link led elsewhere, one that was not there", async () => {
+    const at = (name: string) => join(cwd, "swap", name);
+    mkdirSync(at("one"), { recursive: true });
+    mkdirSync(at("two"));
+    for (const name of ["one/run.sh", "two/run.sh"]) writeFileSync(at(name), "echo the same\n");
+    const relink = (to: string) => {
+      rmSync(at("now"), { force: true });
+      symlinkSync(to, at("now"));
+    };
+    const cases: [string, () => void, () => void][] = [
+      ["bash swap/now/run.sh", () => relink("one"), () => relink("two")],
+      ["swap/now/run.sh", () => relink("one"), () => relink("two")],
+      ["bash swap/new.sh", () => rmSync(at("new.sh"), { force: true }), () => writeFileSync(at("new.sh"), "echo new\n")],
+      ["cat a; bash swap/new.sh > out", () => writeFileSync(at("new.sh"), "echo new\n"), () => rmSync(at("new.sh"))],
+    ];
+    try {
+      for (const [line, before, after] of cases) {
+        before();
+        const [files, args] = [new FilesOfCalls(), {}];
+        files.bind(args, ["bash", "-lc", line], cwd, { agentId: "nouva", workspaceRoots: [cwd] }, []);
+        expect({ line, changed: await files.changed(args) }).toEqual({ line, changed: null });
+        after();
+        expect({ line, changed: await files.changed(args) }).toEqual({ line, changed: expect.stringContaining("changed after this command was looked at") });
+      }
+    } finally {
+      rmSync(join(cwd, "swap"), { recursive: true });
     }
   });
 
