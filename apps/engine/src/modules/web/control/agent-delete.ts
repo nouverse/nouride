@@ -169,7 +169,9 @@ async function removeFolder(agentId: string, path: string, asAgent = true): Prom
 /** The agent's work ended: its open missions stopped, its jobs killed, its turns cut, its coding CLI and connectors let go. */
 async function endWork(deps: AgentDeleteDeps, agentId: string, by: string): Promise<void> {
   // A mission's end reads "stopped by" whoever is named: the admin, and why, in words that follow that.
-  for (const mission of deps.missions?.stillOpen(agentId) ?? []) deps.missions!.stop(mission.id, `${by}, who deleted its agent ${agentId}`);
+  // The queued ones first: stopping one at work starts the next in line, which then tells its chat it started.
+  const open = (deps.missions?.stillOpen(agentId) ?? []).sort((a, b) => Number(b.status === "queued") - Number(a.status === "queued"));
+  for (const mission of open) deps.missions!.stop(mission.id, `${by}, who deleted its agent ${agentId}`);
   for (const job of deps.jobs?.running(agentId) ?? []) deps.jobs!.kill(job.id, `agent ${agentId} deleted by ${by}`);
   for (const turn of deps.pipeline.runningTurns()) {
     // A mission's turn was cut by its stop above; any other of its turns is cut here, chat by chat.

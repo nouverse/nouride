@@ -295,6 +295,19 @@ describe("what a delete would take", () => {
 });
 
 describe("deleting an agent", () => {
+  test("starts none of its queued missions on the way to stopping them", async () => {
+    const i = await install();
+    // Two at once for one agent here, so the third waits in line.
+    const ids = ["one", "two", "three"].map((goal) => {
+      const started = i.missions.start({ agentId: "rex", goal, startedBy: "8142", gatewayId: "telegram:nouva", chatId: "8142" });
+      if ("refused" in started) throw new Error(started.refused);
+      return started.mission.id;
+    });
+    expect(i.missions.get(ids[2]!)!.status).toBe("queued");
+    expect((await i.call("/agents/rex/delete", { body: { confirm: "rex" } })).status).toBe(200);
+    expect(i.missions.get(ids[2]!)).toMatchObject({ status: "stopped", startedAt: null });
+  });
+
   test("the route wants its id typed again, and refuses the orchestrator whatever is typed: nothing is touched", async () => {
     const i = await install();
     await fill(i, "rex");
