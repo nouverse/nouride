@@ -37,7 +37,7 @@
  */
 
 import { clipTrimmed, entryOf } from "@nouride/shared";
-import { decodeEntities } from "@/modules/tools/builtins/html/entities.ts";
+import { decodeEntities } from "@/commons/entities.ts";
 import { contentChildren, isNoise } from "@/modules/tools/builtins/html/extract.ts";
 import { collapse, collect, findFirst, rawText, type ElementNode } from "@/modules/tools/builtins/html/parse.ts";
 import { absolutize, imageSource, isTrackingPixel, unwrapImageProxy } from "@/modules/tools/builtins/html/urls.ts";

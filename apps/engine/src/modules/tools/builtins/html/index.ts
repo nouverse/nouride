@@ -17,7 +17,7 @@ import { extractMetadata, renderFrontmatter } from "@/modules/tools/builtins/htm
 import { parseHtml } from "@/modules/tools/builtins/html/parse.ts";
 import { nameTabPanels } from "@/modules/tools/builtins/html/tabs.ts";
 
-export { decodeEntities } from "@/modules/tools/builtins/html/entities.ts";
+export { decodeEntities } from "@/commons/entities.ts";
 export { extractMetadata, renderFrontmatter, type MetadataField } from "@/modules/tools/builtins/html/metadata.ts";
 export { parseHtml } from "@/modules/tools/builtins/html/parse.ts";
 

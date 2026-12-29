@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { openAndMigrate } from "@/db/index.ts";
 import type { Audience } from "@/modules/memory/access.ts";
 import { mayUse, parseSettings, readCollections, renderSettings, widens } from "@/modules/memory/knowledge/collections.ts";
-import { htmlText } from "@/modules/memory/knowledge/extract.ts";
+import { htmlText } from "@/modules/memory/knowledge/html-text.ts";
 import { KnowledgeStore, parseItem, sectionItem } from "@/modules/memory/knowledge/knowledge.store.ts";
 import { sectionsOfTable, sectionsOfText, titleOf } from "@/modules/memory/knowledge/sections.ts";
 import { syncKnowledge } from "@/modules/memory/knowledge/sync.ts";

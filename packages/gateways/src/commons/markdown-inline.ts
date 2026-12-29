@@ -2,11 +2,12 @@
  * The marks inside a line: code, bold, italic, struck through, links, and characters a backslash makes literal.
  *
  * Read once, from left to right: the first mark that is closed wins, and what stands in it is read the same way. A mark
- * is closed by the next one of its kind on its line, and where that stands is looked for once (`Marks.next`), so a
- * message costs what its length costs. Looked for again from every mark, a message of 32,000 characters full of marks
- * nobody closed held the daemon up for seconds.
+ * is closed by the next one of its kind on its line, and where that stands is looked for once (`nextOf`), so a message
+ * costs what its length costs. Looked for again from every mark, a message of 32,000 characters full of marks nobody
+ * closed held the daemon up for seconds.
  */
 
+import { nextOf } from "@nouride/shared";
 import type { Node } from "./markdown.ts";
 
 /** The characters a backslash makes literal. */
@@ -21,25 +22,33 @@ export function escapeMarkdown(text: string): string {
   return text.replace(new RegExp(ESCAPABLE, "g"), "\\$&");
 }
 
-/** A text and where the next one of each mark stands in it. */
+/** What a mark is closed by. Two underscores that a letter follows close nothing: `mcp__nouride__notes` is a name. */
+const CLOSED_BY = {
+  "`": /`/,
+  "*": /\*/,
+  "**": /\*\*/,
+  "***": /\*\*\*/,
+  _: /_/,
+  __: /__(?![A-Za-z0-9])/,
+  ___: /___(?![A-Za-z0-9])/,
+  "~~": /~~/,
+  "[": /\]/,
+  line: /\n/,
+} as const;
+type Mark = keyof typeof CLOSED_BY;
+
+/** A text and where what closes each kind of mark stands in it. */
 class Marks {
-  private readonly found = new Map<string, { from: number; at: number }>();
+  private readonly ends = new Map<Mark, (from: number) => number>();
   private target: { from: number; end: number } = { from: -1, end: -1 };
 
   constructor(readonly source: string) {}
 
-  /**
-   * The first `mark` at `from` or after it, or where the text ends. Asked for ever further on, it reads the text once.
-   * Underscores that a letter follows close nothing: `mcp__nouride__notes` is a name.
-   */
-  next(mark: string, from: number): number {
-    const last = this.found.get(mark);
-    if (last && from >= last.from && from <= last.at) return last.at;
-    let at = this.source.indexOf(mark, from);
-    while (mark.length > 1 && mark[0] === "_" && at >= 0 && LETTER.test(this.source[at + mark.length] ?? "")) at = this.source.indexOf(mark, at + 1);
-    const found = { from, at: at < 0 ? this.source.length : at };
-    this.found.set(mark, found);
-    return found.at;
+  /** The first thing that closes `mark` at `from` or after it, or where the text ends. */
+  next(mark: Mark, from: number): number {
+    const next = this.ends.get(mark) ?? nextOf(this.source, CLOSED_BY[mark]);
+    this.ends.set(mark, next);
+    return next(from);
   }
 
   /**
@@ -141,7 +150,7 @@ function markAt(marks: Marks, at: number, to: number, row: number, fresh: boolea
 
 /** Whether what opens at `at` and ends at `end` ends in time, and on its own line. */
 function closed(marks: Marks, at: number, end: number, to: number): boolean {
-  return end <= to && marks.next("\n", at) >= end;
+  return end <= to && marks.next("line", at) >= end;
 }
 
 /** Three in a row, and three where it ends: bold and italic at once. */
@@ -160,7 +169,6 @@ function doubled(marks: Marks, at: number, to: number, row: number, mark: "**" |
 }
 
 const WORD = /[A-Za-z0-9_]/;
-const LETTER = /[A-Za-z0-9]/;
 
 /**
  * One star or one underscore. Something other than a blank has to follow it, so `a * b * c` and a stray star in prose
@@ -178,7 +186,7 @@ function emphasis(marks: Marks, at: number, to: number, mark: "*" | "_"): Found 
 
 function linkAt(marks: Marks, at: number, to: number): Found | null {
   const { source } = marks;
-  const words = marks.next("]", at + 1);
+  const words = marks.next("[", at + 1);
   if (source[words + 1] !== "(" || !closed(marks, at, words + 2, to)) return null;
   const end = marks.targetEnd(words + 2);
   if (end < 0 || end >= to) return null;

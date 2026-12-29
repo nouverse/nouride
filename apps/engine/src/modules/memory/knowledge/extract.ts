@@ -7,6 +7,7 @@
  */
 
 import { basename, extname, readTextFile } from "@nouride/runtime";
+import { htmlText } from "./html-text.ts";
 import { officeKind, readOffice, type OfficeReader } from "./office.ts";
 import { normalizeTags } from "../tags.ts";
 import { sectionsOfTable, sectionsOfText, tagsOf, titleOf, type Section } from "./sections.ts";
@@ -22,25 +23,6 @@ export type Extracted =
   | { kind: "listed" | "unreadable"; title: string; reason: string; needs?: string };
 
 const name = (path: string) => basename(path, extname(path));
-
-/** A web page's words, its headings kept as Markdown's so they still cut the sections. */
-export function htmlText(html: string): string {
-  return html
-    .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, "")
-    .replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (_, level: string, text: string) => `\n\n${"#".repeat(Number(level))} ${text.replace(/<[^>]+>/g, "").trim()}\n\n`)
-    .replace(/<(br|\/p|\/div|\/li|\/tr)[^>]*>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "- ")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
 
 /** The sections of one file, at most `SECTIONS_MAX`, and what a person is told of the rest. */
 function capped(title: string, sections: Section[]): Extracted {

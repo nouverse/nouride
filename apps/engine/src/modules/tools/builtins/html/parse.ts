@@ -10,7 +10,7 @@
  */
 
 import { entryOf } from "@nouride/shared";
-import { decodeEntities } from "@/modules/tools/builtins/html/entities.ts";
+import { decodeEntities } from "@/commons/entities.ts";
 
 const VOID_ELEMENTS = new Set([
   "area", "base", "br", "col", "embed", "hr", "img", "input",

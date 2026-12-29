@@ -14,7 +14,7 @@
  */
 
 import { joinLines } from "@nouride/shared";
-import { decodeEntities } from "@/modules/tools/builtins/html/entities.ts";
+import { decodeEntities } from "@/commons/entities.ts";
 import { contentChildren, isNoise } from "@/modules/tools/builtins/html/extract.ts";
 import { documentTitle } from "@/modules/tools/builtins/html/metadata.ts";
 import { collapse, findFirst, rawText, type ElementNode, type Node } from "@/modules/tools/builtins/html/parse.ts";
