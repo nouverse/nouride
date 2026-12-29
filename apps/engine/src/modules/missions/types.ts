@@ -97,7 +97,7 @@ export interface Answered {
   files?: NoteFile[];
   /**
    * How it was asked, on every question since they leave at the call (`asking.ts`): the mission then waits, or works on
-   * meanwhile (`keep_working`). Absent on one a mission of an earlier version asked.
+   * meanwhile (`keep_working`). Absent on one a mission of an earlier version asked, and on one closed unanswered.
    */
   asked?: "wait" | "meanwhile";
   /**

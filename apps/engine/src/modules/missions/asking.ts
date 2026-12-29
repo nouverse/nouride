@@ -59,6 +59,17 @@ export function openQuestion(mission: Pick<Mission, "answers" | "status" | "wait
 }
 
 /**
+ * A question nobody answered before the mission ended is over: left as it was, it read as open again once the mission
+ * was opened again, which then waited for it without telling anybody and refused every new question.
+ */
+export function closeQuestion(mission: Pick<Mission, "answers">): void {
+  const last = mission.answers.at(-1);
+  if (!last || last.answer !== undefined) return;
+  const { asked: _asked, finished: _finished, ...kept } = last;
+  mission.answers = [...mission.answers.slice(0, -1), kept];
+}
+
+/**
  * Its questions as its record keeps them, the latest `ANSWERS_KEPT`. One that changed a check is the last to go: the
  * mission's page says who agreed to each check it is judged by.
  */

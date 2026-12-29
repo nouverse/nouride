@@ -14,6 +14,7 @@ export { hoursLimit, turnsSaid };
 import { ownFolderHome, worktreeBranch } from "./worktree.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import { noteWords, withIt } from "./note-files.ts";
+import { openQuestion } from "./asking.ts";
 import { AN_AGENTS_WORD, type Mission, type Told } from "./types.ts";
 
 /** A parked approval as the page names it. */
@@ -211,7 +212,7 @@ export function missionPage(input: PageInput): string {
   const asked = mission.answers;
   if (asked.length > 0) {
     const latest = asked.at(-1)!;
-    lines.push(`Asked and answered: ${asked.length}. Latest: "${latest.question}" → ${latest.answer ? noteWords(`"${latest.answer}"`, latest.files) : "(no answer yet)"}`);
+    lines.push(`Asked and answered: ${asked.length}. Latest: "${latest.question}" → ${latest.answer ? noteWords(`"${latest.answer}"`, latest.files) : openQuestion(mission) ? "(no answer yet)" : "(never answered, and no longer waited for)"}`);
   }
   lines.push(...toldLines(mission.told, now));
   if (input.handedOut?.length) lines.push(`Missions you handed out: ${input.handedOut.map(handedOutLine).join("; ")}`);
