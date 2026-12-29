@@ -274,7 +274,8 @@ export class SessionStore {
      * A new conversation started when its first message came, not when its first turn was written at the end: written
      * then, the usage that turn recorded was older than the conversation, and `/status` — which counts usage since it
      * started — said a coding CLI's tokens were "none reported" after its first answer (0.8.13, found live). A row a
-     * choice wrote before any message has not started (`keepModel`), and takes its start from this save.
+     * choice wrote before any message has not started (`keepModel`), and takes its start from this save. So does one
+     * that holds no message yet: dated by `/new` the evening before, its second message rolled the first one away.
      */
     const started = Math.min(now, ...messages.flatMap((message) => (typeof message.timestamp === "number" ? [message.timestamp] : [])));
     const texts = messages.map((message) => JSON.stringify(message));
@@ -290,7 +291,7 @@ export class SessionStore {
            VALUES (?, ?, ?, ?, ?, 'main', 'active', ?, ?, ?, ${FIRST_PERSON})
            ON CONFLICT(id) DO UPDATE SET
              context_token_count = excluded.context_token_count,
-             started_at = CASE WHEN ? OR sessions.started_at = 0 THEN excluded.started_at ELSE sessions.started_at END,
+             started_at = CASE WHEN ? OR NOT EXISTS (SELECT 1 FROM session_messages WHERE session_id = sessions.id) THEN excluded.started_at ELSE sessions.started_at END,
              updated_at = excluded.updated_at,
              opened_by = COALESCE(sessions.opened_by, excluded.opened_by),
              title = CASE WHEN ? THEN NULL ELSE sessions.title END`,
