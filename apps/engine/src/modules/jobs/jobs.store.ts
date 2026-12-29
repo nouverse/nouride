@@ -463,8 +463,10 @@ export class JobStore {
    * The newest first: twenty unless asked, a hundred at most — or, with `all`, every row the retention sweep has left
    * for the Helpers page, which stopped at a hundred where the box held 123: `[retention] job_log_days` bounds it.
    * `agentId`: that agent's own. `with`: those it has a part in, what another agent asked of it too (`runningWith`).
+   * `running`: every one at work and nothing else, however many have started since — what waits for them asks this.
    */
-  list(options: { agentId?: string; with?: string; limit?: number; all?: boolean } = {}): JobRecord[] {
+  list(options: { agentId?: string; with?: string; limit?: number; all?: boolean; running?: boolean } = {}): JobRecord[] {
+    if (options.running) return this.options.db.prepare<JobRow>("SELECT * FROM jobs WHERE status = 'running' ORDER BY started_at DESC").all().map(toRecord);
     const limit = options.all ? -1 : Math.min(options.limit ?? 20, 100);
     if (options.with) {
       return this.options.db

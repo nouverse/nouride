@@ -94,12 +94,11 @@ export interface WorkingJob {
 /**
  * Background jobs still at work. A restart kills them, so an update that waited only for turns cut a
  * forty-minute build or a coding agent's run in half as soon as the turn that started it ended. A service
- * is left out: it serves until it is stopped, so waiting for one could only ever end at the timeout. The
- * newest hundred, as the watchdog reads them — running jobs are recent.
+ * is left out: it serves until it is stopped, so waiting for one could only ever end at the timeout.
  */
 export function workingJobs(jobs: Pick<JobsPort, "listSnapshots"> | undefined, clis?: Partial<CliCommands>): () => WorkingJob[] {
   return () => [
-    ...(jobs?.listSnapshots({ limit: 100 }) ?? [])
+    ...(jobs?.listSnapshots({ running: true }) ?? [])
       .filter((job) => job.status === "running" && !job.service)
       .map(({ id, command, startedAt }) => ({ id, command, startedAt })),
     ...(clis?.cliCommands?.() ?? []),

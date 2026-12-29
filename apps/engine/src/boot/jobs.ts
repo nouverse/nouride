@@ -40,9 +40,7 @@ export function wireJobs(params: {
   if (params.naming) jobs.setOnStarted(jobNamer({ jobs, registry, config: params.config, providers: params.naming.providers, usage: params.naming.usage, turns: params.naming.turns }));
 
   const watchdog = new JobWatchdog({
-    // Newest first and capped at a hundred: running jobs are recent, and a daemon with a hundred
-    // running at once has a problem this is not going to be the one to find.
-    running: () => jobs.listSnapshots({ limit: 100 }).filter((job) => job.status === "running"),
+    running: () => jobs.listSnapshots({ running: true }),
     quietAfterMs: (agentId) =>
       resolveQuietAfterMs(registry.get(agentId)?.config.jobQuietAfterMinutes, params.config().jobs.quietAfterMinutes),
     // A job leads its own process group (`job-spawn.ts`), so its pid names everything it started.

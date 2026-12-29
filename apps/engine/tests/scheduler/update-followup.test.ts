@@ -13,9 +13,12 @@
  */
 
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { join } from "node:path";
+import { removePath } from "@nouride/runtime";
 import { addLogSink, type LogEntry } from "@nouride/shared";
-import type { JobSnapshot } from "@/modules/jobs/jobs.store.ts";
-import { eventually } from "../helpers.ts";
+import { openAndMigrate } from "@/db/index.ts";
+import { JobStore, type JobSnapshot } from "@/modules/jobs/jobs.store.ts";
+import { eventually, tempDir } from "../helpers.ts";
 import { sleep } from "../wait.ts";
 
 /** How long the fake swap takes. Long enough that "before" and "after" are not the same ms. */
@@ -221,6 +224,18 @@ describe("the restart waits for the daemon to go idle", () => {
     left = [];
     expect(busyWith(pipeline, undefined)()).toBe(false);
     expect(workingJobs(undefined, pipeline)()).toEqual([]);
+  });
+
+  test("a job that started before a hundred newer ones is still waited for", async () => {
+    const dir = tempDir("update-old-job");
+    const db = await openAndMigrate(join(dir, "test.db"));
+    const insert = db.prepare("INSERT INTO jobs (id, agent_id, gateway_id, chat_id, command, cwd, status, log_path, started_at) VALUES (?, 'nouva', 'g', 'c', 'make', '/', ?, '/x', ?)");
+    insert.run("job_long", "running", 1);
+    for (let i = 0; i < 100; i++) insert.run(`job_${i}`, "succeeded", i + 2);
+    const jobs = new JobStore({ db, logDir: join(dir, "logs"), maxConcurrentPerAgent: 4 });
+    expect(workingJobs(jobs)().map((job) => job.id)).toEqual(["job_long"]);
+    db.close();
+    removePath(dir);
   });
 
   test("but not for a service: it serves until stopped, so waiting for it could only end at the timeout", () => {
