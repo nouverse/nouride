@@ -177,8 +177,10 @@ path-nya (`./deploy.sh`), dan tiap script yang dijalankan satu baris perintah, s
 dalamnya. Sejak 0.8.74 itu juga berlaku di belakang program lain (`timeout 60 bash deploy.sh`,
 `bash -c './deploy.sh'`, `bun run deploy.ts`), jadi izin lama untuk perintah seperti itu ditanyakan sekali lagi.
 Yang dijalankan sebuah script sendiri, atau dibaca sebuah tool dari file-nya (`npm run build`, `make`), gak ikut
-dilihat: izin untuk perintah itu mencakup apa pun yang dijalankannya. Untuk `write`, `edit` dan tool lain yang
-ditahan, grant berlaku untuk tool itu di mana pun di dalam workspace agent sendiri; path di luarnya selalu bertanya.
+dilihat: izin untuk perintah itu mencakup apa pun yang dijalankannya. Izin sekali jalan juga untuk script seperti
+saat dilihat: kalau isinya berubah selagi pertanyaannya menunggu, script itu gak dijalankan dan agent-nya bertanya
+lagi. Untuk `write`, `edit` dan tool lain yang ditahan, grant berlaku untuk tool itu di mana pun di dalam workspace
+agent sendiri; path di luarnya selalu bertanya.
 
 Tinjau dan cabut:
 

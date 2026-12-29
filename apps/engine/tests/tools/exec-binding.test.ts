@@ -7,10 +7,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, truncateSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, truncateSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execGrantKey, looseSegments } from "@nouride/policy";
+import { fileStamp } from "@nouride/runtime";
 import { grantBinding, readAhead } from "@/modules/tools/exec-binding.ts";
 import { workOf } from "../wait.ts";
 
@@ -133,7 +134,10 @@ describe("the files a command runs", () => {
 
   test("what is no file is nothing to bind, and is not waited for: a pipe", () => {
     expect(spawnSync("mkfifo", [join(cwd, "pipe")]).status).toBe(0);
-    for (const line of ["./pipe", "bash pipe", "./sub"]) expect(bound(["bash", "-lc", line])).toEqual({ key: expect.any(String), digest: {}, pinned: false, tooLong: false });
+    for (const line of ["./pipe", "bash pipe", "./sub"]) {
+      const { digest, pinned, tooLong } = bound(["bash", "-lc", line]);
+      expect({ line, digest, pinned, tooLong }).toEqual({ line, digest: {}, pinned: false, tooLong: false });
+    }
   });
 
   describe("a program too long for the gate", () => {
@@ -144,6 +148,12 @@ describe("the files a command runs", () => {
       writeFileSync(path, "#!/bin/sh\n");
       truncateSync(path, mb * MB);
     };
+    /** Into the middle of it, as a program that keeps it open does. */
+    const write = (path: string, text: string) => {
+      const file = openSync(path, "r+");
+      writeSync(file, text, 40 * MB);
+      closeSync(file);
+    };
     const line = (text: string) => ["bash", "-lc", text];
     /** As the exec tool does it: the long ones read first, then the gate. */
     const asked = async (text: string) => grantBinding(line(text), cwd, [cwd], "nouva", [], await readAhead(line(text), cwd, [cwd]));
@@ -153,7 +163,7 @@ describe("the files a command runs", () => {
       made(other, 8);
       // Each is short enough by itself, and so is one that is run twice. Both together are not.
       expect([await readAhead(line("./long"), cwd, [cwd]), await readAhead(line("./long; ./long; ./deploy.sh"), cwd, [cwd])]).toEqual([new Map(), new Map()]);
-      expect(await readAhead(line("./long; ./other; ./deploy.sh"), cwd, [cwd])).toEqual(new Map([[other, contents(other)]]));
+      expect(await readAhead(line("./long; ./other; ./deploy.sh"), cwd, [cwd])).toEqual(new Map([[other, { stamp: fileStamp(other), sha: contents(other) }]]));
       const both = { digest: { fileSha256: sha(`${contents(long)}\n${contents(other)}`) }, pinned: false, tooLong: false };
       expect(await asked("./long; ./other")).toMatchObject(both);
       // Strictly read, a command of long programs is as pinned as one of short ones.
@@ -161,17 +171,37 @@ describe("the files a command runs", () => {
       expect(grantBinding(["./long"], cwd, [cwd], "nouva", [], await readAhead(["./long"], cwd, [cwd]))).toMatchObject({ digest: { fileSha256: contents(long) }, pinned: true, tooLong: false });
     });
 
-    test("is another after a write that leaves its length, and the same again as a copy of what it was", async () => {
+    test("is another after a write that leaves its length, and the same again once what it held is back", async () => {
       made(long, 65);
-      copyFileSync(long, other);
       const before = await asked("./long");
-      const file = openSync(long, "r+");
-      writeSync(file, "rm -r build\n", 40 * MB);
-      closeSync(file);
+      write(long, "rm -r build\n");
       const after = await asked("./long");
       expect([after.digest.fileSha256, after.key === before.key]).toEqual([contents(long), false]);
-      copyFileSync(other, long);
-      expect(await asked("./long")).toEqual(before);
+      write(long, "\0".repeat(12));
+      expect(await asked("./long")).toMatchObject({ key: before.key, digest: before.digest, tooLong: false });
+    });
+
+    test("written to while it is read, or between that and the gate, is one that nobody read", async () => {
+      made(long, 65);
+      const { key } = await asked("./long");
+      const gate = (read: Awaited<ReturnType<typeof readAhead>>) => {
+        const binding = grantBinding(line("./long"), cwd, [cwd], "nouva", [], read);
+        return { read: [...read.keys()], tooLong: binding.tooLong, same: binding.key === key };
+      };
+      const reading = readAhead(line("./long"), cwd, [cwd]);
+      write(long, "\0");
+      expect(gate(await reading)).toEqual({ read: [long], tooLong: true, same: false });
+      const read = await readAhead(line("./long"), cwd, [cwd]);
+      expect(gate(read)).toEqual({ read: [long], tooLong: false, same: true });
+      write(long, "\0");
+      expect(gate(read)).toEqual({ read: [long], tooLong: true, same: false });
+      // The time of its last write can be put back, and that is seen too.
+      const old = () => utimesSync(long, 1_700_000_000, 1_700_000_000);
+      old();
+      const again = await readAhead(line("./long"), cwd, [cwd]);
+      write(long, "\0");
+      old();
+      expect(gate(again)).toEqual({ read: [long], tooLong: true, same: false });
     });
 
     test("that nobody read is never the same twice, so that no yes lasts for it", async () => {

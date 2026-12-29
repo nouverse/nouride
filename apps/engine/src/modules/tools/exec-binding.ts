@@ -13,7 +13,7 @@
  * key stored when the operator answers `allow-always`; two computations would drift into a grant that never matches.
  */
 
-import { join, randomHex, resolveWithin, sha256File, sha256InPieces, sha256Text, statFile } from "@nouride/runtime";
+import { fileStamp, join, randomHex, resolveWithin, sha256File, sha256InPieces, sha256Text, statFile } from "@nouride/runtime";
 import { commandSegments, execGrantKey, innermost, looseSegments, namedInLine, scriptOperands, shellScript } from "@nouride/policy";
 import type { ToolContext } from "@nouride/shared";
 
@@ -33,16 +33,22 @@ interface FilesRun {
   tooMany: boolean;
 }
 
-/** What the long ones among a command's files hold, by their path. */
-export type ReadAhead = ReadonlyMap<string, string>;
+/** What a file was when it was looked at: what the system said of it first (`fileStamp`), and the sha256 of what it held, or null where it could not be read. */
+interface Seen {
+  stamp: string | null;
+  sha: string | null;
+}
+
+/** A command's files as they were, by their path. */
+export type FilesSeen = ReadonlyMap<string, Seen>;
 
 /**
  * The files that are too long for the gate, read before it. By their contents and nothing less: the size and the times the
  * system keeps stay as they are while a program that holds the file mapped writes into it, and a yes to always run it
  * stood for whatever was written there next.
  */
-export async function readAhead(argv: readonly string[], cwd: string, roots: readonly string[], signal?: AbortSignal): Promise<ReadAhead> {
-  const read = new Map<string, string>();
+export async function readAhead(argv: readonly string[], cwd: string, roots: readonly string[], signal?: AbortSignal): Promise<FilesSeen> {
+  const read = new Map<string, Seen>();
   const short = shortOnes();
   let left = MOST_READ_AHEAD;
   for (const path of new Set(filesRun(argv, cwd, roots).files)) {
@@ -50,23 +56,42 @@ export async function readAhead(argv: readonly string[], cwd: string, roots: rea
     const size = statFile(path)?.size ?? 0;
     if (size > left) continue;
     left -= size;
+    // Before it is read: written to meanwhile, it is not what was read (`grantBinding`).
+    const stamp = fileStamp(path);
     const sha = await sha256InPieces(path, MOST_READ_AHEAD, signal);
-    if (sha) read.set(path, sha);
+    if (sha) read.set(path, { stamp, sha });
   }
   return read;
 }
 
-/** What the long programs of each call hold, from its `beforeGate` to its gate: by the call's own arguments, which both are given. */
-export class LongPrograms {
-  private readonly read = new WeakMap<Record<string, unknown>, ReadAhead>();
+/**
+ * What the files of each call held, from its `beforeGate` to its run: by the call's own arguments, which all three are
+ * given. A yes is for what they held at the gate, and a person may take an hour over it.
+ */
+export class FilesOfCalls {
+  private readonly ahead = new WeakMap<Record<string, unknown>, FilesSeen>();
+  private readonly atGate = new WeakMap<Record<string, unknown>, FilesSeen>();
 
-  /** Reads them, where the call is a command and may run where it asks to: the gate says why it is not. */
+  /** Reads the long ones, where the call is a command and may run where it asks to: the gate says why it is not. */
   async look(args: Record<string, unknown>, command: { argv: string[] } | { error: string }, cwd: { path: string } | { error: string }, ctx: Pick<ToolContext, "workspaceRoots" | "signal">): Promise<void> {
-    if ("argv" in command && "path" in cwd) this.read.set(args, await readAhead(command.argv, cwd.path, ctx.workspaceRoots, ctx.signal));
+    if ("argv" in command && "path" in cwd) this.ahead.set(args, await readAhead(command.argv, cwd.path, ctx.workspaceRoots, ctx.signal));
   }
 
-  of(args: Record<string, unknown>): ReadAhead | undefined {
-    return this.read.get(args);
+  /** The gate's: what a yes to this call is bound to. */
+  bind(args: Record<string, unknown>, argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "workspaceRoots" | "agentId">, secrets: readonly string[]): GrantBinding {
+    const binding = grantBinding(argv, cwd, ctx.workspaceRoots, ctx.agentId, secrets, this.ahead.get(args));
+    this.atGate.set(args, binding.files);
+    return binding;
+  }
+
+  /** Why it does not run after all: a file of it holds something else by now. Each is read again, but for a long one of which the system says that nobody wrote to it. */
+  async changed(args: Record<string, unknown>, signal?: AbortSignal): Promise<string | null> {
+    const short = shortOnes();
+    for (const [path, { stamp, sha }] of this.atGate.get(args) ?? []) {
+      if ((!short(path) && fileStamp(path) === stamp) || (await sha256InPieces(path, MOST_READ_AHEAD, signal)) === sha) continue;
+      return `Not run: ${path} changed after this command was looked at, so the answer was for something else. Make the same call again, and it is looked at as it is now.`;
+    }
+    return null;
   }
 }
 
@@ -81,8 +106,17 @@ function shortOnes(): (path: string) => boolean {
   };
 }
 
+/** The grant key, the digest that went into it, whether every file the command runs is in it, whether one is `tooLong`, and what each file was. */
+export interface GrantBinding {
+  key: string;
+  digest: { fileSha256?: string };
+  pinned: boolean;
+  tooLong: boolean;
+  files: FilesSeen;
+}
+
 /**
- * The grant key, the digest that went into it, whether every file the command runs is in it, and whether one is `tooLong`.
+ * What a yes to a command is bound to.
  *
  * A file that cannot be read, or lies outside the roots, leaves nothing to bind: `pinned` is then false, and a command
  * handed a secret asks every time (`secretGate`). So does a script the strict reader gives up on: it is read loosely
@@ -95,7 +129,8 @@ function shortOnes(): (path: string) => boolean {
  *
  * The digest of one file is that file's sha256, as a grant has recorded since script grants began, so a
  * `bash deploy.sh` grant made before still matches; of several, the sha256 of their list. A long one's is in `ahead`. One
- * that nobody read is another each time it is asked about, so no yes lasts for it, one given before it was so long neither.
+ * that nobody read, or that was written to since, is another each time it is asked about, so no yes lasts for it, one
+ * given before it was so long neither.
  */
 export function grantBinding(
   argv: readonly string[],
@@ -103,25 +138,27 @@ export function grantBinding(
   roots: readonly string[],
   agentId: string,
   secrets: readonly string[] = [],
-  ahead: ReadAhead = new Map(),
-): { key: string; digest: { fileSha256?: string }; pinned: boolean; tooLong: boolean } {
+  ahead: FilesSeen = new Map(),
+): GrantBinding {
   const { files, all, tooMany } = filesRun(argv, cwd, roots);
   /** What each file holds, looked at once however often the command runs it. */
-  const known = new Map<string, string | null>();
+  const known = new Map<string, Seen>();
   const short = shortOnes();
   let tooLong = tooMany;
   const unread = () => sha256Text(randomHex(16));
-  const digestOf = (path: string): string | null => {
-    if (short(path)) return sha256File(path, MOST_READ);
+  const seen = (path: string): Seen => {
+    const stamp = fileStamp(path);
+    if (short(path)) return { stamp, sha: sha256File(path, MOST_READ) };
     const read = ahead.get(path);
-    tooLong ||= read === undefined;
-    return read ?? unread();
+    if (read?.stamp === stamp) return read;
+    tooLong = true;
+    return { stamp, sha: unread() };
   };
-  for (const path of files) if (path !== null && !known.has(path)) known.set(path, digestOf(path));
-  const shas = files.map((path) => (path === null ? null : known.get(path)!));
+  for (const path of files) if (path !== null && !known.has(path)) known.set(path, seen(path));
+  const shas = files.map((path) => (path === null ? null : known.get(path)!.sha));
   const held = [...shas.filter((sha) => sha !== null), ...(tooMany ? [unread()] : [])];
   const digest = held.length === 0 ? {} : { fileSha256: held.length === 1 ? held[0]! : sha256Text(held.join("\n")) };
-  return { key: execGrantKey({ agentId, cwd, argv, ...digest, secrets }), digest, pinned: all && !tooLong && held.length === shas.length, tooLong };
+  return { key: execGrantKey({ agentId, cwd, argv, ...digest, secrets }), digest, pinned: all && !tooLong && held.length === shas.length, tooLong, files: known };
 }
 
 function filesRun(argv: readonly string[], cwd: string, roots: readonly string[]): FilesRun {

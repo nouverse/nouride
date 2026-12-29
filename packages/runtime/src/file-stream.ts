@@ -7,7 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { constants, createReadStream, createWriteStream, mkdtempSync } from "node:fs";
+import { constants, createReadStream, createWriteStream, mkdtempSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -51,6 +51,20 @@ export async function digestFile(path: string): Promise<{ bytes: number; sha256:
     bytes += part.byteLength;
   }
   return { bytes, sha256: hash.digest("hex") };
+}
+
+/**
+ * What the system says of a file without reading it: which one it is, how long, and when it was last written and changed.
+ * The same twice, nobody opened it to write in between, as far as the system tells times apart (some milliseconds); a
+ * program that holds it mapped may have written, and that is not seen. Null where there is none.
+ */
+export function fileStamp(path: string): string | null {
+  try {
+    const file = statSync(path, { bigint: true });
+    return [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(":");
+  } catch {
+    return null;
+  }
 }
 
 /** A piece is read and taken in a millisecond or two, with whatever else is waiting in between. */

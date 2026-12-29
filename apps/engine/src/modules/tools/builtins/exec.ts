@@ -21,7 +21,7 @@ import { followerIn, followerRefusal } from "./exec-follow.ts";
 import { OWN_INSTALL_REFUSAL, ownCliRefusal, writesOwnInstall } from "./exec-own-install.ts";
 import { ownUserEnv, TOOLCHAIN_ENV_NAMES } from "@/modules/toolchain/env.ts";
 import { handedIn, secretGate, type ChildEnv } from "@/modules/tools/exec-secrets.ts";
-import { grantBinding, LongPrograms } from "@/modules/tools/exec-binding.ts";
+import { FilesOfCalls } from "@/modules/tools/exec-binding.ts";
 import { HANDLE_IN_ARGV, heldForCommand, heldValues, notHeld, SecretGuard, withHeldValues } from "@/modules/tools/held-secrets.ts";
 import { ownSecretRead, valuesForCommand } from "@/modules/tools/credential-files.ts";
 import { printedOutput, printedSource } from "@/modules/tools/credential-output.ts";
@@ -150,7 +150,7 @@ const ENV_ALLOWLIST = [
 
 export function createExecTool(options: ExecToolOptions): Tool {
   const guard = new SecretGuard();
-  const longPrograms = new LongPrograms();
+  const files = new FilesOfCalls();
   return {
     requiresApproval: true,
     definition: {
@@ -224,7 +224,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
     },
 
     /** A long program the command runs is read before the gate, which has to answer at once (`exec-binding.ts`). */
-    beforeGate: (args, ctx) => longPrograms.look(args, normalizeCommand(args.command), resolveCwd(args.cwd, ctx), ctx),
+    beforeGate: (args, ctx) => files.look(args, normalizeCommand(args.command), resolveCwd(args.cwd, ctx), ctx),
 
     gate(args, ctx): GateDecision {
       const command = normalizeCommand(args.command);
@@ -263,7 +263,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // Handed a credential it is bound to, it asks whatever else lets it run, and its grant names the credentials.
       // Every grant is bound to the files the command runs.
       const secrets = handedTo(options, ctx, command.argv).bound;
-      const binding = grantBinding(command.argv, cwd.path, ctx.workspaceRoots, ctx.agentId, secrets, longPrograms.of(args));
+      const binding = files.bind(args, command.argv, cwd.path, ctx, secrets);
       const policy = decideExec({
           policy: toExecPolicy(options),
           request: { argv: command.argv, cwd: cwd.path, agentId: ctx.agentId, ...sharedUserFolders(ctx), ...binding.digest },
@@ -373,6 +373,9 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // `read` shows, and `set -a; . ./.env` still works.
       const named = await valuesForCommand(command.argv, cwd.path, ctx);
       if (named.unread) return { content: `Refused: ${named.unread}.`, isError: true };
+      // The yes was for what its scripts held at the gate, which may be an hour ago (`exec-binding.ts`).
+      const changed = await files.changed(args, ctx.signal);
+      if (changed) return { content: changed, isError: true };
       const held = { ...heldValues(options.heldSecrets, ctx), ...named.values };
       // A command that prints credentials — a credential file, here or over `ssh`, or an environment — has every value
       // of its output swapped for a handle before anything keeps it (`tools/credential-output.ts`).

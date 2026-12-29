@@ -169,9 +169,10 @@ the script an interpreter is handed (`bash deploy.sh`), one run by its path (`./
 one a command line runs, after any `cd` in it. From 0.8.74 that holds behind another program too
 (`timeout 60 bash deploy.sh`, `bash -c './deploy.sh'`, `bun run deploy.ts`), so a yes given before for such a
 command is asked for once more. What a script starts by itself, or a tool reads from its own file
-(`npm run build`, `make`), is not looked at: a yes for those covers whatever they run. For `write`, `edit` and
-the other gated tools, a grant covers that tool anywhere in the agent's own workspace; a path outside it asks
-every time.
+(`npm run build`, `make`), is not looked at: a yes for those covers whatever they run. A yes given once is for
+the script as it was, too: if it changed while the question waited, it is not run and the agent asks again. For
+`write`, `edit` and the other gated tools, a grant covers that tool anywhere in the agent's own workspace; a path
+outside it asks every time.
 
 Review and revoke them:
 
