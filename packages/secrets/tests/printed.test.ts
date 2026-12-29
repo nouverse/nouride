@@ -119,6 +119,18 @@ describe("however a line is written", () => {
     expect(performance.now() - began).toBeLessThan(1_500);
   });
 
+  test("a key's first line alone holds back no more than a key takes, each time", () => {
+    const seen: number[] = [];
+    const filter = new PrintedCredentials("file", (value) => `<${seen.push(value.length)}>`);
+    // `head -1 id_rsa; yes`: every line after it was kept in memory for a last one that never came, 900 MB in three seconds.
+    const after = "a line of what was printed next\n".repeat(50_000);
+    const out = filter.push(`${KEY_LINES[0]}\n${after}${KEY_LINES[0]}\n${after}`) + filter.end();
+    expect(out.startsWith("<1>\na line of what was printed next\n")).toBe(true);
+    expect(out).toContain("\n<2>\na line of what was printed next\n");
+    expect(seen.map((length) => Math.round(length / 1024))).toEqual([64, 64]);
+    expect(out.length).toBeGreaterThan(2 * after.length - 150_000);
+  });
+
   test("each key block goes by itself, and one that never ends stays for whoever reads on", () => {
     const block = KEY_LINES.join("\n");
     const seen: string[] = [];

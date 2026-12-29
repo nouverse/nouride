@@ -76,7 +76,7 @@ const KUBE_SECTION = /^(\s*)"?(?:data|stringData)"?\s*:\s*\{?\s*$/;
 const KUBE_INLINE = /("(?:data|stringData)"\s*:\s*\{)([^{}]*)(\})/g;
 const PEM_BEGIN = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
 const PEM_END = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
-/** A line this long with no newline is let go as it is, rather than held for a newline that may never come. */
+/** A line this long with no newline is let go as it is, rather than held for a newline that may never come. A key block too. */
 const MAX_HELD = 64 * 1024;
 
 const unquote = (value: string): { quote: string; inner: string } => {
@@ -117,8 +117,9 @@ export function swapKeyBlocks(text: string, swap: (block: string) => string): st
 /** Streams output through, a line at a time: a value is decided once its line — or its key block — is whole. */
 export class PrintedCredentials {
   private carry = "";
-  /** The lines of a private key so far, while inside one. */
+  /** The lines of a private key so far, while inside one, and how long they are. */
   private key: string[] | null = null;
+  private held = 0;
   /** Inside a Secret's `data:`, the indent its header had. */
   private section: number | null = null;
 
@@ -162,7 +163,9 @@ export class PrintedCredentials {
       const newline = last ? "" : "\n";
       if (this.key) {
         this.key.push(line);
-        if (PEM_END.test(line)) {
+        this.held += line.length + 1;
+        // What goes on for longer than any key does is something printed after one that was cut off.
+        if (PEM_END.test(line) || this.held > MAX_HELD) {
           out += this.swap(this.key.join("\n"), "private key") + newline;
           this.key = null;
         }
@@ -172,6 +175,7 @@ export class PrintedCredentials {
       if (begins !== -1 && !PEM_END.test(line)) {
         out += line.slice(0, begins);
         this.key = [line.slice(begins)];
+        this.held = 0;
         return;
       }
       out += this.line(line) + newline;
