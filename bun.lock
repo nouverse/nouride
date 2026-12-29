@@ -99,6 +99,9 @@
     "packages/acp": {
       "name": "@nouride/acp",
       "version": "0.1.0",
+      "dependencies": {
+        "@nouride/shared": "workspace:*",
+      },
     },
     "packages/cli-kit": {
       "name": "@nouride/cli-kit",

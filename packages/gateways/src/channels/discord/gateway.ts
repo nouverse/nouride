@@ -20,9 +20,11 @@ import {
   type TextBasedChannel,
 } from "discord.js";
 import {
+  clip,
   contained,
   GatewayAuthError,
   GatewayError,
+  startOf,
   type Attachment,
   type AttachmentStream,
   type GatewayResilienceConfig,
@@ -393,7 +395,7 @@ export class DiscordGateway extends BaseGateway {
       const channel = await this.resolveChannel(chatId);
       const message = await channel.messages.fetch(messageId);
       await message.edit({
-        content: text.slice(0, MAX_MESSAGE_CHARS),
+        content: startOf(text, MAX_MESSAGE_CHARS),
         allowedMentions: { parse: [] },
       });
       return true;
@@ -413,7 +415,7 @@ export class DiscordGateway extends BaseGateway {
   override async settleButtons(chatId: string, messageId: string, text: string, keep: readonly MessageButton[] = [], links: readonly MessageLink[] = []): Promise<boolean> {
     try {
       const message = await (await this.resolveChannel(chatId)).messages.fetch(messageId);
-      await message.edit({ content: text.slice(0, MAX_MESSAGE_CHARS), components: buttonRow(keep, false, links), allowedMentions: { parse: [] } });
+      await message.edit({ content: startOf(text, MAX_MESSAGE_CHARS), components: buttonRow(keep, false, links), allowedMentions: { parse: [] } });
       return true;
     } catch (err) {
       if (links.length > 0 && refusedLinks(err)) return await this.settleButtons(chatId, messageId, withLinkLines(text, links), keep);
@@ -504,7 +506,7 @@ export class DiscordGateway extends BaseGateway {
         if (voice) {
           if (attachment.caption) {
             const note = await channel.send({
-              content: attachment.caption.slice(0, MAX_MESSAGE_CHARS),
+              content: startOf(attachment.caption, MAX_MESSAGE_CHARS),
               allowedMentions: { parse: ["users"], repliedUser: true },
             });
             ids.push(note.id);
@@ -541,7 +543,7 @@ export class DiscordGateway extends BaseGateway {
         }
 
         const sent = await channel.send({
-          ...(attachment.caption ? { content: attachment.caption.slice(0, MAX_MESSAGE_CHARS) } : {}),
+          ...(attachment.caption ? { content: startOf(attachment.caption, MAX_MESSAGE_CHARS) } : {}),
           files: [{ attachment: Buffer.from(body), name: attachment.filename ?? "file" }],
           allowedMentions: { parse: ["users"], repliedUser: true },
         });
@@ -608,7 +610,7 @@ export class DiscordGateway extends BaseGateway {
       commands.map((c) => ({
         name: c.command,
         // Cut to what Discord takes, so one long description costs its own tail and not the menu.
-        description: c.description.length > MAX_DESCRIPTION_CHARS ? `${c.description.slice(0, MAX_DESCRIPTION_CHARS - 1)}…` : c.description,
+        description: clip(c.description, MAX_DESCRIPTION_CHARS),
         type: 1, // CHAT_INPUT
         /**
          * One optional free-text option on every command, rather than a schema per command.

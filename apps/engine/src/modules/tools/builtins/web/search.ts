@@ -7,7 +7,7 @@
  * file only knows it has an endpoint, some headers, and something that turns a body into results.
  */
 
-import { type Tool, wholeJson } from "@nouride/shared";
+import { toJson, type Tool, wholeJson } from "@nouride/shared";
 import {
   resolveSearch,
   SEARCH_BACKENDS,
@@ -131,7 +131,7 @@ async function callBackend(
   const init: RequestInit =
     payload === undefined
       ? { headers: backend.headers(apiKey), signal }
-      : { method: "POST", headers: { ...backend.headers(apiKey), "content-type": "application/json" }, body: JSON.stringify(payload), signal };
+      : { method: "POST", headers: { ...backend.headers(apiKey), "content-type": "application/json" }, body: toJson(payload), signal };
   const res = await untilAborted(doFetch(backend.buildUrl(endpoint, query, MAX_SEARCH_RESULTS), init), signal);
 
   if (!res.ok) return { error: httpError(res.status) };

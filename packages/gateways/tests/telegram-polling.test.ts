@@ -109,6 +109,19 @@ describe("the health check, beside a long poll", () => {
     }
   });
 
+  test("what a call says reaches Telegram in whole characters: it refuses a message for half of one", async () => {
+    const { inner, restore } = await started();
+    try {
+      const [record] = inner.bot.api.config.installedTransformers();
+      let sent: unknown;
+      const telegram = async (_method: string, payload: unknown) => ((sent = payload), { ok: true as const, result: {} });
+      await record!(telegram as never, "sendMessage", { chat_id: 7, text: "cut \ud83e" } as never, undefined);
+      expect(sent).toEqual({ chat_id: 7, text: "cut \ufffd" });
+    } finally {
+      await restore();
+    }
+  });
+
   test("a poll gone quiet for two windows is asked about, the way it always was", async () => {
     const { inner, getMe, restore } = await started();
     try {

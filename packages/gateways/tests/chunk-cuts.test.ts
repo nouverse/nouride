@@ -11,7 +11,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { parseMarkdown, toPlainText } from "../src/commons/markdown.ts";
-import { chunk, chunkRendered } from "../src/commons/text.ts";
+import { chunk, chunkRendered, wholeCharacters } from "../src/commons/text.ts";
 
 describe("where a part ends", () => {
   test("at a paragraph break before a later line break or space, when it is in the second half of the window", () => {
@@ -48,6 +48,36 @@ describe("where a part ends", () => {
   test("text exactly at the limit is one part, and a last part of one character is still sent", () => {
     expect(chunk("abcde", 5)).toEqual(["abcde"]);
     expect(chunk("a".repeat(11), 5)).toEqual(["aaaaa", "aaaaa", "a"]);
+  });
+
+  test("never between the halves of an emoji, however little room there is, and nothing is lost", () => {
+    for (const limit of [1, 2, 3, 20, 21]) {
+      for (const text of ["🦊".repeat(50), `a${"🦊".repeat(50)}`]) {
+        const parts = chunk(text, limit);
+        expect([limit, parts.join("")]).toEqual([limit, text]);
+        expect(parts.filter((part) => !part.isWellFormed())).toEqual([]);
+        if (limit > 1) expect(Math.max(...parts.map((part) => part.length))).toBeLessThanOrEqual(limit);
+      }
+    }
+  });
+
+  test("a half that was in the text goes out as the sign for an unreadable character", () => {
+    expect(chunk("cut \ud83e", 100)).toEqual(["cut \ufffd"]);
+    expect(chunk(`cut \ud83e ${"b".repeat(20)}`, 20).join(" ")).toBe(`cut \ufffd ${"b".repeat(14)} ${"b".repeat(6)}`);
+  });
+});
+
+describe("what is handed to a platform", () => {
+  test("has whole characters in every text, however deep, and its files as they are", () => {
+    class Upload {
+      name = "cut \ud83e";
+    }
+    const file = new Upload();
+    const sent = { text: "cut \ud83e", at: 7, none: null, markup: { rows: [[{ text: "\udd8a", url: "https://example.com" }]] }, photo: file };
+    const whole = wholeCharacters(sent);
+    expect(whole).toEqual({ ...sent, text: "cut \ufffd", markup: { rows: [[{ text: "\ufffd", url: "https://example.com" }]] } });
+    expect(whole.photo).toBe(file);
+    expect(wholeCharacters(undefined)).toBeUndefined();
   });
 });
 

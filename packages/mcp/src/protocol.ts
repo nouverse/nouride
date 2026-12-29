@@ -6,7 +6,7 @@
  * turns into text) are testable without spawning anything.
  */
 
-import { oneLine } from "@nouride/shared";
+import { oneLine, toJson } from "@nouride/shared";
 
 /**
  * The version this host asks for: the newest it speaks, MCP 2025-06-18.
@@ -55,21 +55,21 @@ export interface JsonRpcResponse {
 }
 
 export function request(id: number, method: string, params?: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) });
+  return toJson({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) });
 }
 
 export function notification(method: string, params?: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", method, ...(params ? { params } : {}) });
+  return toJson({ jsonrpc: "2.0", method, ...(params ? { params } : {}) });
 }
 
 /** The answer to a request the *server* sent. */
 export function reply(id: JsonRpcId, result: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, result });
+  return toJson({ jsonrpc: "2.0", id, result });
 }
 
 /** A refusal of a request the server sent. */
 export function refusal(id: JsonRpcId, code: number, message: string): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } });
+  return toJson({ jsonrpc: "2.0", id, error: { code, message } });
 }
 
 /** JSON-RPC's "the method does not exist / is not available". */
@@ -82,7 +82,7 @@ const HTTP_FAILURE = "nouride/http";
  * answered at all. The code is JSON-RPC's "server error", for nothing about it came from the peer's own error handling.
  */
 export function httpFailure(id: number, message: string, status?: number): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message, data: { [HTTP_FAILURE]: status ?? null } } });
+  return toJson({ jsonrpc: "2.0", id, error: { code: -32000, message, data: { [HTTP_FAILURE]: status ?? null } } });
 }
 
 /** How such a request failed, read from its error's `data`; null for an error the server itself gave. */

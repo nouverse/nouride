@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { McpClient } from "../src/client.ts";
-import { flattenContent } from "../src/protocol.ts";
+import { flattenContent, notification, refusal, reply, request } from "../src/protocol.ts";
 import { stdioClient } from "./fixtures/clients.ts";
 
 const opened: McpClient[] = [];
@@ -66,6 +66,16 @@ describe("from a real server", () => {
   test("a failure the tool reports is still a result", async () => {
     const client = await connected();
     expect(await client.callTool("no_such_tool", {})).toEqual({ text: "no tool no_such_tool", isError: true, images: [] });
+  });
+});
+
+describe("what is written to a server", () => {
+  test("a text cut through an emoji goes out with whole characters alone, whichever message it is in", () => {
+    const text = "cut \ud83e";
+    for (const line of [request(1, "tools/call", { text }), notification("notifications/cancelled", { text }), reply(1, { text }), refusal(1, -32601, text)]) {
+      expect(line).toContain('"cut \\ufffd"');
+      expect(line).not.toContain("d83e");
+    }
   });
 });
 

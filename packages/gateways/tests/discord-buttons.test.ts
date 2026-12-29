@@ -151,6 +151,13 @@ describe("a message with buttons", () => {
     expect(await withChannel({ editFails: true }).discord.settleButtons("42", "7", "x")).toBe(false);
   });
 
+  test("rewritten longer than Discord takes, it is cut before an emoji, not through it", async () => {
+    const { discord, edits } = withChannel();
+    await discord.settleButtons("42", "7", `${"a".repeat(1999)}🦊`);
+    await discord.editMessage("42", "7", `${"b".repeat(1999)}🦊`);
+    expect(edits.map((edit) => edit.content)).toEqual(["a".repeat(1999), "b".repeat(1999)]);
+  });
+
   test("settled, it goes on opening what it opened: its link under it, or a line of it where Discord will not draw one", async () => {
     const { discord, edits } = withChannel();
     expect(await discord.settleButtons("42", "7", "✏️ changed", BUTTONS, [OPEN])).toBe(true);

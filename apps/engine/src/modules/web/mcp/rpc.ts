@@ -9,7 +9,7 @@
  */
 
 import type { Context } from "hono";
-import { formatBytes } from "@nouride/shared";
+import { formatBytes, toJson } from "@nouride/shared";
 import { MCP_PROTOCOL_VERSIONS } from "@nouride/mcp";
 import { LONGEST_REQUEST } from "@nouride/runtime";
 import type { Say } from "@/modules/mcp-server/tool-group.ts";
@@ -169,5 +169,5 @@ export async function answered(
     if (reply) replies.push(reply);
   }
   if (replies.length === 0) return c.body(null, 202);
-  return c.json(batch ? replies : replies[0]);
+  return c.body(toJson(batch ? replies : replies[0]), 200, { "content-type": "application/json" });
 }

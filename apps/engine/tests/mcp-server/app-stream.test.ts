@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { McpClient, type McpTool, streamableHttpTransport } from "@nouride/mcp";
 import { APP_GATEWAY_ID, LOCAL_GATEWAY_ID, sessionIdFor } from "@nouride/shared";
 import { newAppChat } from "@/modules/gateways/app.ts";
+import { answered } from "@/modules/mcp-server/tool-group.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import type { BeginTurn, FinishTurn } from "@/modules/turns/turns.store.ts";
 import { eventually } from "../helpers.ts";
@@ -78,6 +79,24 @@ describe("a call that waits", () => {
     expect(answers[0]).toMatchObject({ id: "a1", result: { isError: false, structuredContent: { state: "done", reply: "Blue." } } });
     // It is one call, on the record as every other.
     expect(audited(b, "mcp_call")).toHaveLength(1);
+  });
+
+  test("is answered in whole characters alone, in one piece or as it goes: a client may take no other", async () => {
+    const b = await start();
+    const { value } = b.connect();
+    const asked = async (accept: string, meta: object) => {
+      const headers = { authorization: `Bearer ${value}`, "content-type": "application/json", accept };
+      const said = await fetch(b.url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "cut \ud83e", arguments: {}, ...meta } }) });
+      return [said.headers.get("content-type"), await said.text()];
+    };
+    for (const [accept, meta, type] of [
+      ["application/json", {}, "application/json"],
+      ["application/json, text/event-stream", { _meta: { progressToken: "p" } }, "text/event-stream"],
+    ] as const) {
+      expect(await asked(accept, meta)).toEqual([type, expect.stringContaining('"text":"No tool cut \\ufffd."')]);
+    }
+    // The data a client reads out of the words is JSON of its own.
+    expect(answered({ reply: "cut \ud83e" }).text).toBe('{"reply":"cut \\ufffd"}');
   });
 
   test("goes on being heard from while there is nothing new, a step further each time", async () => {

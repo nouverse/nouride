@@ -20,18 +20,34 @@ export function joinLines(text: string): string {
   return text.replace(/\s+/g, (blanks) => (blanks.includes("\n") ? " " : blanks)).trim();
 }
 
+/** Whether a cut at `at` goes through a character that is written as two, an emoji mostly: half of one is none. */
+export function splitsCharacter(text: string, at: number): boolean {
+  return /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(at - 1, at + 1));
+}
+
+/** The first `length` characters of a text, one fewer where the last would be half of one. */
+export function startOf(text: string, length: number): string {
+  return text.slice(0, length > 0 && splitsCharacter(text, length) ? length - 1 : length);
+}
+
+/** The last `length` characters of a text, one fewer where the first would be half of one. */
+function endOf(text: string, length: number): string {
+  const at = text.length - length;
+  return text.slice(splitsCharacter(text, at) ? at + 1 : at);
+}
+
 /**
  * `text` as it is when it fits in `max` characters; past that, its first `keep` characters and a "…". `keep` is
  * `max - 1` unless said, so the "…" is inside the budget and a cut line is never longer than an uncut one. A caller that
  * keeps `max` characters and puts the "…" after them says `keep = max`.
  */
 export function clip(text: string, max: number, keep = max - 1): string {
-  return text.length > max ? `${text.slice(0, keep)}…` : text;
+  return text.length > max ? `${startOf(text, keep)}…` : text;
 }
 
 /** As `clip`, without the space a cut can leave before the "…": "two words…", not "two words …". */
 export function clipTrimmed(text: string, max: number, keep = max - 1): string {
-  return text.length > max ? `${text.slice(0, keep).trimEnd()}…` : text;
+  return text.length > max ? `${startOf(text, keep).trimEnd()}…` : text;
 }
 
 /**
@@ -40,7 +56,7 @@ export function clipTrimmed(text: string, max: number, keep = max - 1): string {
  */
 export function cutAtWord(text: string, max: number, floor = Math.floor(max / 2)): string {
   if (text.length <= max) return text;
-  const cut = text.slice(0, max - 1);
+  const cut = startOf(text, max - 1);
   const space = cut.lastIndexOf(" ");
   return `${(space >= floor ? cut.slice(0, space) : cut).replace(/(?<![\s,;:])[\s,;:]+$/, "")}…`;
 }
@@ -61,7 +77,7 @@ export function elide(text: string, max: number): string {
   const keep = max - 1;
   const tail = Math.floor(keep * TAIL_SHARE);
   const head = keep - tail;
-  return `${text.slice(0, head)}…${text.slice(text.length - tail)}`;
+  return `${startOf(text, head)}…${endOf(text, tail)}`;
 }
 
 /** The words a model reads where `keepEnds` left a middle out. */
@@ -74,7 +90,7 @@ const LEFT_OUT = (left: number) => `[… ${left} characters left out …]`;
 export function keepEnds(text: string, max: number, mark: (left: number) => string = LEFT_OUT): string {
   if (text.length <= max) return text;
   const keep = Math.floor(max / 2);
-  return `${text.slice(0, keep)}\n${mark(text.length - max)}\n${text.slice(text.length - keep)}`;
+  return `${startOf(text, keep)}\n${mark(text.length - max)}\n${endOf(text, keep)}`;
 }
 
 /** The word for `count` of something: `one` for exactly one, else `many`, which is `one` and an "s" unless said. */

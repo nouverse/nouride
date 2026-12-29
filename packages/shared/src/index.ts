@@ -11,6 +11,7 @@ export * from "./errors.ts";
 export * from "./crash.ts";
 export * from "./entry-of.ts";
 export * from "./ids.ts";
+export * from "./json.ts";
 export * from "./quiet-hours.ts";
 export * from "./logger.ts";
 export { redactLogText } from "./log-redact.ts";

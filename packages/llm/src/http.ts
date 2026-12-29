@@ -7,7 +7,7 @@
  * *request* and hands back an untouched `Response`.
  */
 
-import { contained, createLogger, LLMError, parseSse, readStart, redactLogText, SseStalledError, type LLMFailure, type RetryInfo, type SseEvent, type StopReason, type TokenUsage } from "@nouride/shared";
+import { contained, createLogger, LLMError, parseSse, readStart, redactLogText, SseStalledError, toJson, type LLMFailure, type RetryInfo, type SseEvent, type StopReason, type TokenUsage } from "@nouride/shared";
 import { classifyFailure } from "./classify.ts";
 
 const log = createLogger("llm.http");
@@ -254,7 +254,7 @@ export async function postJson(
       res = await doFetch(url, {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
-        body: JSON.stringify(body),
+        body: toJson(body),
         signal: combined,
       });
       // A refusal's body is read under the same deadline: a status followed by silence must not hold the turn.

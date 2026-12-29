@@ -110,6 +110,12 @@ describe("a scheduled run's webhook", () => {
     expect(posted).toEqual([{ host: `hook.invalid:${server.port}`, body: '{"job":"daily"}' }]);
   });
 
+  test("holds whole characters alone, where a text in it was cut through an emoji", async () => {
+    posted.length = 0;
+    await postWebhook(at("hook.invalid", "/hook"), { text: "cut \ud83e" }, { allowPrivate: false }, judgedCheck);
+    expect(posted.map(({ body }) => body)).toEqual(['{"text":"cut \\ufffd"}']);
+  });
+
   test("is not redirected: the redirect is refused with where it pointed, and nothing reaches where it pointed", async () => {
     redirectedTo.length = 0;
     const sent = postWebhook(at("hook.invalid", "/moved"), { job: "daily" }, { allowPrivate: false }, judgedCheck);

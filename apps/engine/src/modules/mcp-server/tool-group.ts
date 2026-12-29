@@ -3,7 +3,7 @@
  * groups together for a token; what each may reach is the group's own to ask, on every call.
  */
 
-import type { LoadedAgent, ToolDefinition } from "@nouride/shared";
+import { toJson, type LoadedAgent, type ToolDefinition } from "@nouride/shared";
 import type { Happened, News } from "./news.ts";
 import type { Scope } from "./scopes.ts";
 import type { McpToken } from "./tokens.store.ts";
@@ -57,7 +57,7 @@ export const refused = (text: string): CallResult => ({ text, isError: true });
 /** For one that was not given what it asks to do. `what`: after "may not". */
 export const mayNot = (what: string): CallResult => refused(`This app may not ${what}. Its owner can allow it on Nouride's Connected apps page.`);
 /** An answer of data: as such, and as text for a client that reads no data. */
-export const answered = (data: Record<string, unknown>): CallResult => ({ text: JSON.stringify(data), isError: false, structured: data });
+export const answered = (data: Record<string, unknown>): CallResult => ({ text: toJson(data), isError: false, structured: data });
 /** The token's agents that are still here: one removed since is offered no more. */
 export const agentsOf = (token: McpToken, from: AgentSource): string[] => token.agents.filter((id) => from.get(id));
 

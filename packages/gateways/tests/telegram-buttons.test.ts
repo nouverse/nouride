@@ -129,6 +129,16 @@ describe("a message with links", () => {
 });
 
 describe("a press", () => {
+  test("a notice and a rewrite longer than Telegram takes are cut before an emoji, not through it", async () => {
+    const t = await started();
+    t.gateway.onPress(async () => ({ notice: `${"n".repeat(199)}🦊`, settled: `${"a".repeat(4095)}🦊` }));
+    await t.update(pressing());
+    await answered(t, 1, 1);
+    await t.gateway.editMessage("42", "7", `${"b".repeat(4095)}🦊`);
+    expect(t.called("answerCallbackQuery").map((call) => call.payload.text)).toEqual(["n".repeat(199)]);
+    expect(t.called("editMessageText").map((call) => call.payload.text)).toEqual(["a".repeat(4095), "b".repeat(4095)]);
+  });
+
   test("goes to the engine as the press it is, is answered with the engine's notice, and settles the message it says to", async () => {
     const t = await started();
     const presses: ButtonPress[] = [];

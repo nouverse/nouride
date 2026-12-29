@@ -143,6 +143,14 @@ describe("Telegram, through its own deliver", () => {
     expect(calls).toEqual(["group:photo(Before)+photo(After)"]);
   });
 
+  test("a caption too long for Telegram is cut before an emoji, not through it", async () => {
+    const { deliver, calls } = telegram();
+    const long = [file("a.png", "image", { caption: `${"a".repeat(1023)}🦊` }), file("b.png")];
+    await deliver({ ...message(long), gatewayId: "telegram:main" });
+    await deliver({ ...message(long, false), gatewayId: "telegram:main" });
+    expect(calls).toEqual([`group:photo(${"a".repeat(1023)})+photo`, `photo:${"a".repeat(1023)}`, "photo"]);
+  });
+
   test("the same files in a message that is no set go one by one, as before", async () => {
     const { deliver, calls } = telegram();
     await deliver({ ...message(slides, false), gatewayId: "telegram:main" });
@@ -205,5 +213,12 @@ describe("Discord", () => {
     sent.length = 0;
     await deliver({ ...message(slides, false), gatewayId: "discord:main" });
     expect(sent.map((one) => one.files)).toEqual([["s1.png"], ["s2.png"], ["s3.png"]]);
+
+    // Too long for Discord, it is cut before an emoji, not through it.
+    sent.length = 0;
+    const long = [file("a.png", "image", { caption: `${"a".repeat(1999)}🦊` }), file("b.png")];
+    await deliver({ ...message(long), gatewayId: "discord:main" });
+    await deliver({ ...message(long, false), gatewayId: "discord:main" });
+    expect(sent.map((one) => one.content)).toEqual(["a".repeat(1999), "a".repeat(1999), undefined]);
   });
 });

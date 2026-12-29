@@ -7,7 +7,7 @@
  */
 
 import { GrammyError, InputFile, InputMediaBuilder, type Api } from "grammy";
-import type { Attachment } from "@nouride/shared";
+import { startOf, type Attachment } from "@nouride/shared";
 
 /** How many files Telegram shows as one album. */
 const ALBUM_MAX = 10;
@@ -50,7 +50,7 @@ export async function sendTelegramAlbum(
 ): Promise<string[]> {
   const media = files.map((file) => {
     const input = new InputFile(file.buffer!, file.filename ?? "file");
-    const said = file.caption ? { caption: file.caption.slice(0, o.captionMax) } : {};
+    const said = file.caption ? { caption: startOf(file.caption, o.captionMax) } : {};
     if (file.type === "image") return InputMediaBuilder.photo(input, said);
     if (file.type === "video") return InputMediaBuilder.video(input, said);
     if (file.type === "audio") return InputMediaBuilder.audio(input, said);

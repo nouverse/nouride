@@ -13,6 +13,7 @@
  * refused instead, with where it pointed, the way a webhook sender is expected to behave.
  */
 
+import { toJson } from "@nouride/shared";
 import { checkUrl, judgedFetch, type UrlPolicy } from "@/modules/tools/url-safety.ts";
 
 export async function postWebhook(
@@ -30,7 +31,7 @@ export async function postWebhook(
     {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      body: toJson(body),
       redirect: "manual",
       // Bounded, because this runs inside a scheduled job: a receiver that accepts the connection
       // and never answers would otherwise hold the run open until the turn deadline.

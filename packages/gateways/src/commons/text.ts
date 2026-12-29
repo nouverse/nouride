@@ -6,6 +6,7 @@
  * coupling the adapter boundary exists to prevent.
  */
 
+import { splitsCharacter } from "@nouride/shared";
 import { FENCE, startsTable } from "./markdown.ts";
 
 /**
@@ -49,10 +50,10 @@ export function withLinkLines(text: string, links: readonly { label: string; url
  * `measure` is the length the platform counts — the source's own by default; see `chunkRendered`.
  */
 export function chunk(text: string, limit: number, measure: (part: string) => number = (part) => part.length): string[] {
-  if (measure(text) <= limit) return [text || "(empty response)"];
+  let remaining = wholeCharacters(text);
+  if (measure(remaining) <= limit) return [remaining || "(empty response)"];
 
   const parts: string[] = [];
-  let remaining = text;
   let open: Open | null = null;
 
   while (remaining.length > 0) {
@@ -146,7 +147,20 @@ function cutPoint(text: string, budget: number): number {
     const cut = window.lastIndexOf(boundary);
     if (cut > budget * 0.5) return cut;
   }
-  return Math.max(1, budget);
+  const hard = Math.max(1, budget);
+  // Between the halves of an emoji it goes before it, or after one that is all there is room for.
+  return !splitsCharacter(text, hard) ? hard : hard > 1 ? hard - 1 : 2;
+}
+
+/**
+ * What is handed to a platform, with no half of a character in any of its texts: one that takes whole characters alone
+ * refuses the message for it, and the message is lost. What is not text, a file above all, is left as it is.
+ */
+export function wholeCharacters<T>(sent: T): T {
+  if (typeof sent === "string") return sent.toWellFormed() as T;
+  if (Array.isArray(sent)) return sent.map(wholeCharacters) as T;
+  if (sent === null || typeof sent !== "object" || Object.getPrototypeOf(sent) !== Object.prototype) return sent;
+  return Object.fromEntries(Object.entries(sent).map(([name, value]) => [name, wholeCharacters(value)])) as T;
 }
 
 /** A cut right under a table's head goes above it: at the foot of a part, a head says nothing of the rows in the next one. */

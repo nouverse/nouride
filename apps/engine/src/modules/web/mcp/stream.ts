@@ -4,7 +4,7 @@
  */
 
 import type { Context } from "hono";
-import { contained, createLogger } from "@nouride/shared";
+import { contained, createLogger, toJson } from "@nouride/shared";
 
 const log = createLogger("web.mcp.stream");
 const encoder = new TextEncoder();
@@ -30,7 +30,7 @@ export class MessageStream {
   }
 
   send(message: object): void {
-    this.write(`event: message\ndata: ${JSON.stringify(message)}\n\n`);
+    this.write(`event: message\ndata: ${toJson(message)}\n\n`);
   }
 
   /** There is nothing to say, and it is still open: what stands in between ends an answer that is silent for long. */

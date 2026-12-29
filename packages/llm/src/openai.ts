@@ -34,6 +34,7 @@ import {
   eventJson,
   LONGEST_MESSAGE,
   SSE_DONE,
+  toJson,
   wholeJson,
   wholeText,
 } from "@nouride/shared";
@@ -479,7 +480,7 @@ function toWireMessage(message: ChatMessage, signsCalls: boolean): WireMessage {
             return {
               id: call.id,
               type: "function" as const,
-              function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+              function: { name: call.name, arguments: toJson(call.arguments) },
               ...(extra ? { extra_content: extra } : {}),
             };
           }),

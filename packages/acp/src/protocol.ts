@@ -10,6 +10,8 @@
  * typed; a field the peer sends that is not named here is carried through untouched, never refused.
  */
 
+import { toJson } from "@nouride/shared";
+
 /** The version spoken: ACP's integer version 1, the one every agent and editor of 2026 answers. */
 export const ACP_PROTOCOL_VERSION = 1;
 
@@ -34,19 +36,19 @@ export const RESOURCE_NOT_FOUND = -32002;
 export const QUOTA_EXCEEDED = -32003;
 
 export function request(id: number, method: string, params?: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) });
+  return toJson({ jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) });
 }
 
 export function notification(method: string, params?: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", method, ...(params === undefined ? {} : { params }) });
+  return toJson({ jsonrpc: "2.0", method, ...(params === undefined ? {} : { params }) });
 }
 
 export function reply(id: JsonRpcId, result: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, result: result ?? null });
+  return toJson({ jsonrpc: "2.0", id, result: result ?? null });
 }
 
 export function refusal(id: JsonRpcId, error: JsonRpcError): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, error });
+  return toJson({ jsonrpc: "2.0", id, error });
 }
 
 /** One message from the peer, by what it is. */

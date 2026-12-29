@@ -268,7 +268,7 @@ apps/engine ──────┬──> packages/wire     ──> packages/shar
                   ├──> packages/gateways ──> packages/runtime, packages/shared
                   ├──> packages/llm      ──> packages/shared
                   ├──> packages/mcp      ──> packages/runtime, packages/shared
-                  ├──> packages/acp      ──> (nothing)
+                  ├──> packages/acp      ──> packages/shared
                   ├──> packages/isolation ──> (nothing)
                   ├──> packages/queue    ──> packages/shared
                   ├──> packages/rate-limit ──> (nothing)
@@ -961,6 +961,11 @@ takes it a second holds all of them up for that second, and a regular expression
   coding CLI to 128 MB (`readAtMost`).
 - A file read at once is at most 16 MB, and neither a pipe nor a device without an end (`runtime/src/read-at-once.ts`).
   What may be longer is read a piece at a time (`readFileBytes`, `sha256InPieces`).
+
+**Whole characters for everybody else.** A text cut through an emoji ends in half of a character. `JSON.stringify` writes
+that half by its number, and a model's provider, Telegram and many programs refuse all they were sent for it, so one cut
+in the wrong place failed a whole conversation. JSON for another program is written with `toJson` (`packages/shared`),
+and a text is cut with `startOf`, `clip` and the others of `text.ts`, which end before such a character.
 
 ### Compose files
 

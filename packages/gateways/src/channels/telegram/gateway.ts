@@ -12,6 +12,7 @@ import {
   contained,
   GatewayAuthError,
   GatewayError,
+  startOf,
   type Attachment,
   type AttachmentStream,
   type GatewayResilienceConfig,
@@ -23,7 +24,7 @@ import {
 import { openDownload } from "../../commons/download.ts";
 import { Pacer, type Rate } from "../../commons/pace.ts";
 import { BaseGateway, type GatewayIdentity, deliverInParts } from "../../commons/resilience.ts";
-import { chunkRendered, sendsText, withLinkLines } from "../../commons/text.ts";
+import { chunkRendered, sendsText, wholeCharacters, withLinkLines } from "../../commons/text.ts";
 import { parseMarkdown, toPlainText } from "../../commons/markdown.ts";
 import { toTelegramHtml } from "./html.ts";
 import { sendTelegramAlbum, telegramAlbumRun } from "./album.ts";
@@ -202,7 +203,7 @@ export class TelegramGateway extends BaseGateway {
     // Every `getUpdates` that answers, empty or not, is the platform saying the connection works — see `alive`.
     // The loop's own each carry a signal. The one that does not is the last, from `bot.stop()`, and gets an end here.
     bot.api.config.use(async (prev, method, payload, signal) => {
-      const result = await prev(method, payload, method === "getUpdates" ? (signal ?? within(LAST_POLL_MS)) : signal);
+      const result = await prev(method, wholeCharacters(payload), method === "getUpdates" ? (signal ?? within(LAST_POLL_MS)) : signal);
       if (method === "getUpdates" && this.bot === bot) this.lastPollAt = Date.now();
       return result;
     });
@@ -239,7 +240,7 @@ export class TelegramGateway extends BaseGateway {
         const press = telegramPress(ctx.callbackQuery, this.id);
         const answer = press ? await this.answerPress(press) : {};
         await ctx
-          .answerCallbackQuery(answer.notice ? { text: answer.notice.slice(0, MAX_PRESS_NOTICE_CHARS) } : undefined)
+          .answerCallbackQuery(answer.notice ? { text: startOf(answer.notice, MAX_PRESS_NOTICE_CHARS) } : undefined)
           .catch((err: unknown) => this.log.debug("could not answer a press", { error: String(err) }));
         if (press && answer.settled) await this.settleButtons(press.chatId, press.messageId, answer.settled, [], answer.links);
       }),
@@ -375,7 +376,7 @@ export class TelegramGateway extends BaseGateway {
     const { chatId } = splitChatId(rawChatId);
 
     try {
-      await bot.api.editMessageText(chatId, Number(messageId), text.slice(0, MAX_MESSAGE_CHARS), {
+      await bot.api.editMessageText(chatId, Number(messageId), startOf(text, MAX_MESSAGE_CHARS), {
         // Always, for edits: the only thing this daemon edits is a status line.
         link_preview_options: { is_disabled: true },
       });
@@ -410,7 +411,7 @@ export class TelegramGateway extends BaseGateway {
     const bot = this.bot;
     if (!bot) return false;
     const { chatId } = splitChatId(rawChatId);
-    const nodes = parseMarkdown(text.slice(0, MAX_MESSAGE_CHARS));
+    const nodes = parseMarkdown(startOf(text, MAX_MESSAGE_CHARS));
     const options = { reply_markup: keep.length + links.length > 0 ? inlineKeyboard(keep, false, links) : NO_BUTTONS, link_preview_options: { is_disabled: true } };
     try {
       await bot.api.editMessageText(chatId, Number(messageId), toTelegramHtml(nodes), { ...options, parse_mode: "HTML" });
@@ -549,7 +550,7 @@ export class TelegramGateway extends BaseGateway {
       ...(threadId ? { message_thread_id: threadId } : {}),
       // Telegram caps a caption at 1024 characters and rejects the whole send past it, so a long
       // caption would lose the file it belongs to.
-      ...(attachment.caption ? { caption: attachment.caption.slice(0, MAX_CAPTION_CHARS) } : {}),
+      ...(attachment.caption ? { caption: startOf(attachment.caption, MAX_CAPTION_CHARS) } : {}),
     };
     const api = this.requireBot().api;
 
