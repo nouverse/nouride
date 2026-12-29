@@ -65,15 +65,16 @@ const MIN_EXTRACTED_CHARS = 200;
  * it sits next to.
  */
 export function findContent(root: ElementNode): ElementNode {
-  const main = findFirst(root, "main") ?? largest(collect(root, "article"));
-  if (main && textLength(main) >= MIN_EXTRACTED_CHARS) return main;
+  const measure = measured(root);
+  const main = findFirst(root, "main") ?? largest(collect(root, "article"), measure);
+  if (main && measure(main).text >= MIN_EXTRACTED_CHARS) return main;
 
   const body = findFirst(root, "body") ?? root;
 
   let best: ElementNode | null = null;
   let bestScore = 0;
   for (const candidate of collect(body, "div", "section", "td")) {
-    const score = scoreOf(candidate);
+    const score = scoreOf(measure(candidate));
     if (score > bestScore) {
       bestScore = score;
       best = candidate;
@@ -82,36 +83,53 @@ export function findContent(root: ElementNode): ElementNode {
 
   // See MIN_EXTRACTED_CHARS: handing back a confidently-chosen sidebar is worse than handing back
   // the whole page, because nothing in the output would say which happened.
-  if (!best || textLength(best) < MIN_EXTRACTED_CHARS) return body;
+  if (!best || measure(best).text < MIN_EXTRACTED_CHARS) return body;
   return best;
 }
 
-function scoreOf(element: ElementNode): number {
-  const total = textLength(element);
-  if (total === 0) return 0;
+/** What counts of an element, with all that stands in it: its characters, those inside links, and its real paragraphs. */
+interface Measure {
+  text: number;
+  links: number;
+  paragraphs: number;
+}
 
-  const links = collect(element, "a").reduce((sum, a) => sum + textLength(a), 0);
-  const paragraphs = collect(element, "p").filter((p) => textLength(p) >= MIN_SCORING_PARAGRAPH);
+/** Every element's measure, read once from the innermost out: counted anew for each, one in a thousand others was counted a thousand times. */
+function measured(root: ElementNode): (element: ElementNode) => Measure {
+  const known = new Map<ElementNode, Measure>();
+  const read = (element: ElementNode): Measure => {
+    const sum: Measure = { text: 0, links: 0, paragraphs: 0 };
+    for (const child of element.children) {
+      if (child.type === "text") {
+        sum.text += child.value.trim().length;
+        continue;
+      }
+      const its = read(child);
+      sum.text += its.text;
+      sum.links += its.links + (child.name === "a" ? its.text : 0);
+      sum.paragraphs += its.paragraphs + (child.name === "p" && its.text >= MIN_SCORING_PARAGRAPH ? 1 : 0);
+    }
+    if (DROPPED_ELEMENTS.has(element.name)) sum.text = 0;
+    known.set(element, sum);
+    return sum;
+  };
+  read(root);
+  return (element) => known.get(element)!;
+}
 
+function scoreOf({ text, links, paragraphs }: Measure): number {
   // A container that is mostly link text is a menu whatever its size. Returned as zero rather than
   // as a small number so it can never win by being enormous.
-  if (links / total > 0.5) return 0;
-
-  return total - links * 3 + paragraphs.length * 100;
+  if (text === 0 || links / text > 0.5) return 0;
+  return text - links * 3 + paragraphs * 100;
 }
 
-function largest(elements: ElementNode[]): ElementNode | null {
+function largest(elements: ElementNode[], measure: (element: ElementNode) => Measure): ElementNode | null {
   let best: ElementNode | null = null;
   for (const element of elements) {
-    if (!best || textLength(element) > textLength(best)) best = element;
+    if (!best || measure(element).text > measure(best).text) best = element;
   }
   return best;
-}
-
-function textLength(node: Node): number {
-  if (node.type === "text") return node.value.trim().length;
-  if (DROPPED_ELEMENTS.has(node.name)) return 0;
-  return node.children.reduce((sum, child) => sum + textLength(child), 0);
 }
 
 /** Furniture, by tag or by what the page called it. */

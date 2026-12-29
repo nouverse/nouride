@@ -17,7 +17,7 @@ export function oneLine(text: string): string {
  * a model's reasoning or a Markdown link's text is joined, not reflowed.
  */
 export function joinLines(text: string): string {
-  return text.replace(/\s*\n\s*/g, " ").trim();
+  return text.replace(/\s+/g, (blanks) => (blanks.includes("\n") ? " " : blanks)).trim();
 }
 
 /**

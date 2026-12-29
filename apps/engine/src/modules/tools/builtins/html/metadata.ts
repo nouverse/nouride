@@ -36,7 +36,7 @@
  * the whole result as such, and this block sits inside that marker.
  */
 
-import { clipTrimmed } from "@nouride/shared";
+import { clipTrimmed, entryOf } from "@nouride/shared";
 import { decodeEntities } from "@/modules/tools/builtins/html/entities.ts";
 import { contentChildren, isNoise } from "@/modules/tools/builtins/html/extract.ts";
 import { collapse, collect, findFirst, rawText, type ElementNode } from "@/modules/tools/builtins/html/parse.ts";
@@ -359,7 +359,7 @@ function feedLinks(root: ElementNode, baseUrl: string | undefined): Array<Record
     const rel = new Set((tag.attrs.rel ?? "").trim().toLowerCase().split(/\s+/));
     if (!rel.has("alternate") && !rel.has("feed")) continue;
 
-    const kind = FEED_TYPES[(tag.attrs.type ?? "").trim().toLowerCase()];
+    const kind = entryOf(FEED_TYPES, (tag.attrs.type ?? "").trim().toLowerCase());
     if (!kind) continue;
 
     const href = clean(absolutize(tag.attrs.href, baseUrl) ?? "", LIMITS.url);

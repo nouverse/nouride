@@ -17,8 +17,18 @@ const VOID_ELEMENTS = new Set([
   "link", "meta", "param", "source", "track", "wbr",
 ]);
 
-/** Their content is text, never markup — a `<` inside them does not open a tag. */
-const RAW_TEXT_ELEMENTS = new Set(["script", "style", "textarea", "title"]);
+/**
+ * Their content is text, never markup: a `<` inside them does not open a tag. Each with where it ends, in whatever case
+ * that is written. Looked for in the page as it is: one put in lower case for each of them was read whole as often as
+ * it had one, and was longer than the page after an `İ`, so what came behind it lost its beginning.
+ */
+const RAW_TEXT_ENDS = new Map(["script", "style", "textarea", "title"].map((name) => [name, new RegExp(`</${name}`, "gi")]));
+
+/**
+ * How many elements one may stand in. Past that it is put beside the last one and not into it, as browsers do further
+ * down: all of a page is still read, and none can have the work of a level done thousands of times.
+ */
+const DEEPEST = 128;
 
 export interface ElementNode {
   type: "element";
@@ -95,15 +105,18 @@ export function parseHtml(html: string): ElementNode {
     }
 
     const element: ElementNode = { type: "element", name, attrs, children: [] };
+    const empty = selfClosing || VOID_ELEMENTS.has(name);
+    const ends = RAW_TEXT_ENDS.get(name);
+    if (!empty && !ends && stack.length > DEEPEST) stack.pop();
     top().children.push(element);
 
-    if (selfClosing || VOID_ELEMENTS.has(name)) continue;
+    if (empty) continue;
 
-    if (RAW_TEXT_ELEMENTS.has(name)) {
+    if (ends) {
       // Everything up to the matching close is text by definition, so scanning for `<` here would
       // find operators in minified JavaScript and parse the rest of the file as tags.
-      const close = html.toLowerCase().indexOf(`</${name}`, index);
-      const end = close === -1 ? html.length : close;
+      ends.lastIndex = index;
+      const end = ends.exec(html)?.index ?? html.length;
       pushText(element, html.slice(index, end));
       index = end;
       continue;

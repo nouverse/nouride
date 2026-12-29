@@ -383,6 +383,12 @@ async function sitemapFromRobots(
 }
 
 /**
+ * A link or a picture as `htmlToMarkdown` writes one: its words, then its address, which may hold parentheses of its own.
+ * The words hold no bracket: with one allowed, each of a page's brackets had the rest of it read for where it ends.
+ */
+const LINKED = /!?\[([^[\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g;
+
+/**
  * A page as flat prose: no tags, and none of the Markdown that replaced them.
  *
  * Derived from the Markdown rather than from the HTML, so it inherits the extraction — the
@@ -395,7 +401,9 @@ function htmlToText(html: string): string {
   return htmlToMarkdown(html)
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/```[a-z0-9+#]*\n?/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    // Twice, since a link may hold a picture.
+    .replace(LINKED, "$1")
+    .replace(LINKED, "$1")
     .replace(/[*_~`>|]/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

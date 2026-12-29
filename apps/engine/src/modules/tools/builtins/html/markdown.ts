@@ -31,11 +31,19 @@ interface Context {
    * is a source the agent cannot open and cannot ask about — see `urls.ts`.
    */
   baseUrl?: string;
+  /** How many quotes and lists this stands in. */
+  within: number;
 }
+
+/**
+ * How deep a quote or a list still marks its lines. Each puts its mark before every line in it, those of the ones inside
+ * it too, so a few hundred in each other made a page many times as long as it came.
+ */
+const DEEPEST_MARK = 16;
 
 /** The chosen content container as Markdown, with the blank lines normalised. */
 export function renderMarkdown(content: ElementNode, baseUrl?: string): string {
-  return tidy(render(content, { pre: false, baseUrl }));
+  return tidy(render(content, { pre: false, baseUrl, within: 0 }));
 }
 
 /**
@@ -48,7 +56,7 @@ export function renderMarkdown(content: ElementNode, baseUrl?: string): string {
 export function pageHeading(root: ElementNode): string {
   const heading = findFirst(root, "h1");
   if (heading) {
-    const text = tidy(render(heading, { pre: false })).replace(/^#+\s*/, "").trim();
+    const text = tidy(render(heading, { pre: false, within: 0 })).replace(/^#+\s*/, "").trim();
     if (text) return text;
   }
   return documentTitle(root);
@@ -71,7 +79,7 @@ function render(node: Node, ctx: Context): string {
     }
 
     case "p": case "div": case "section": case "article": case "main":
-    case "blockquote": case "dl": case "dt": case "dd": case "figure": case "figcaption": {
+    case "dl": case "dt": case "dd": case "figure": case "figcaption": {
       // Inside `<pre>` a block is one line of the code, as highlighters draw them (Expressive Code's `div.ec-line`,
       // Prism's `div.token-line`): ended by one newline, its indentation and an empty line's emptiness kept. As a
       // paragraph it put a blank line under every line of the block and took the indentation off.
@@ -80,11 +88,13 @@ function render(node: Node, ctx: Context): string {
         return line.endsWith("\n") ? line : `${line}\n`;
       }
       const text = inner().trim();
+      return text ? `\n\n${text}\n\n` : "";
+    }
+    case "blockquote": {
+      const text = inner({ within: ctx.within + 1 }).trim();
       if (!text) return "";
-      if (node.name === "blockquote") {
-        return `\n\n${text.split("\n").map((line) => `> ${line}`).join("\n")}\n\n`;
-      }
-      return `\n\n${text}\n\n`;
+      const mark = ctx.within < DEEPEST_MARK ? "> " : "";
+      return `\n\n${text.split("\n").map((line) => `${mark}${line}`).join("\n")}\n\n`;
     }
 
     case "br":
@@ -116,7 +126,7 @@ function render(node: Node, ctx: Context): string {
     }
 
     case "pre": {
-      const text = inner({ pre: true }).replace(/^\n+|\s+$/g, "");
+      const text = inner({ pre: true }).replace(/^\n+/, "").trimEnd();
       if (!text) return "";
       return `\n\n\`\`\`${languageOf(node)}\n${text}\n\`\`\`\n\n`;
     }
@@ -224,18 +234,21 @@ function languageOf(pre: ElementNode): string {
  * A nested list is rendered flat and then indented by its *parent*, as one of that item's
  * continuation lines. The alternative — each level indenting itself by its own depth — is the same
  * indentation applied twice, and produces four spaces per level where markdown wants two. Depth is
- * therefore not tracked at all: it is however many times the recursion has been through here.
+ * therefore not what the indentation is made of: it is however many times the recursion has been through here, up to
+ * `DEEPEST_MARK`.
  */
 function renderList(list: ElementNode, ctx: Context): string {
   const ordered = list.name === "ol";
   const start = Number.parseInt(list.attrs.start ?? "1", 10) || 1;
   const lines: string[] = [];
+  const indent = ctx.within < DEEPEST_MARK ? "  " : "";
+  const inside = { ...ctx, within: ctx.within + 1 };
   let index = start;
 
   for (const child of list.children) {
     if (child.type !== "element" || child.name !== "li" || isNoise(child)) continue;
 
-    const text = child.children.map((node) => render(node, ctx)).join("").trim();
+    const text = child.children.map((node) => render(node, inside)).join("").trim();
     if (!text) continue;
 
     const marker = ordered ? `${index}.` : "-";
@@ -245,7 +258,7 @@ function renderList(list: ElementNode, ctx: Context): string {
     // an item does not read as a sibling of the list.
     const [first = "", ...rest] = text.split("\n");
     lines.push(`${marker} ${first}`);
-    for (const line of rest) lines.push(line.trim() ? `  ${line}` : "");
+    for (const line of rest) lines.push(line.trim() ? `${indent}${line}` : "");
   }
 
   return lines.join("\n");
@@ -264,10 +277,7 @@ function renderTable(table: ElementNode, ctx: Context): string {
     const cells = tr.children
       .filter((c): c is ElementNode => c.type === "element" && (c.name === "td" || c.name === "th"))
       .map((cell) =>
-        render(cell, ctx)
-          .replace(/\s*\n\s*/g, " ")
-          .replace(/\|/g, "\\|")
-          .trim(),
+        joinLines(render(cell, ctx)).replace(/\|/g, "\\|"),
       );
     if (cells.length > 0) rows.push(cells);
   }
@@ -290,15 +300,22 @@ function renderTable(table: ElementNode, ctx: Context): string {
  * stops being nested, and code inside a fence stops being runnable. Nothing needs that rule anyway —
  * text nodes are already collapsed as they are rendered, so the only indentation that reaches here
  * is indentation this file put there on purpose.
+ *
+ * A fenced block is left as the page wrote it: two blank lines in a block of code are the code's. Where one ends is
+ * looked for from where the last end was, so many that never end do not have the rest read again for each.
  */
 function tidy(markdown: string): string {
-  // A fenced block is left as the page wrote it: two blank lines in a block of code are the code's.
-  return markdown
-    .split(FENCED_BLOCK)
-    .map((part, index) => (index % 2 === 1 ? part : part.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n")))
-    .join("")
-    .trim();
+  const lines = markdown.split("\n");
+  const kept: string[] = [];
+  let end = -1;
+  let ends = true;
+  for (const [at, line] of lines.entries()) {
+    if (at > end && ends && line.startsWith("```")) {
+      end = lines.indexOf("```", at + 1);
+      ends = end !== -1;
+    }
+    if (at <= end) kept.push(line);
+    else if (line.trim() || kept.at(-1) !== "") kept.push(line.trimEnd());
+  }
+  return kept.join("\n").trim();
 }
-
-/** A fenced block as `render` writes one for a `<pre>`, captured so `split` keeps it. */
-const FENCED_BLOCK = /((?<=^|\n)```[^\n]*\n[\s\S]*?\n```(?=\n|$))/;
