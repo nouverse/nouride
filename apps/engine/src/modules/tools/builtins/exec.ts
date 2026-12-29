@@ -21,7 +21,7 @@ import { followerIn, followerRefusal } from "./exec-follow.ts";
 import { OWN_INSTALL_REFUSAL, ownCliRefusal, writesOwnInstall } from "./exec-own-install.ts";
 import { ownUserEnv, TOOLCHAIN_ENV_NAMES } from "@/modules/toolchain/env.ts";
 import { handedIn, secretGate, type ChildEnv } from "@/modules/tools/exec-secrets.ts";
-import { grantBinding } from "@/modules/tools/exec-binding.ts";
+import { grantBinding, LongPrograms } from "@/modules/tools/exec-binding.ts";
 import { HANDLE_IN_ARGV, heldForCommand, heldValues, notHeld, SecretGuard, withHeldValues } from "@/modules/tools/held-secrets.ts";
 import { ownSecretRead, valuesForCommand } from "@/modules/tools/credential-files.ts";
 import { printedOutput, printedSource } from "@/modules/tools/credential-output.ts";
@@ -150,6 +150,7 @@ const ENV_ALLOWLIST = [
 
 export function createExecTool(options: ExecToolOptions): Tool {
   const guard = new SecretGuard();
+  const longPrograms = new LongPrograms();
   return {
     requiresApproval: true,
     definition: {
@@ -222,6 +223,9 @@ export function createExecTool(options: ExecToolOptions): Tool {
       return what ? { what, to: sendDestinations(command.argv) ?? [] } : null;
     },
 
+    /** A long program the command runs is read before the gate, which has to answer at once (`exec-binding.ts`). */
+    beforeGate: (args, ctx) => longPrograms.look(args, normalizeCommand(args.command), resolveCwd(args.cwd, ctx), ctx),
+
     gate(args, ctx): GateDecision {
       const command = normalizeCommand(args.command);
       // A malformed command cannot be classified, so it cannot be auto-run. `execute` produces
@@ -259,7 +263,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // Handed a credential it is bound to, it asks whatever else lets it run, and its grant names the credentials.
       // Every grant is bound to the files the command runs.
       const secrets = handedTo(options, ctx, command.argv).bound;
-      const binding = grantBinding(command.argv, cwd.path, ctx.workspaceRoots, ctx.agentId, secrets);
+      const binding = grantBinding(command.argv, cwd.path, ctx.workspaceRoots, ctx.agentId, secrets, longPrograms.of(args));
       const policy = decideExec({
           policy: toExecPolicy(options),
           request: { argv: command.argv, cwd: cwd.path, agentId: ctx.agentId, ...sharedUserFolders(ctx), ...binding.digest },
@@ -278,7 +282,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
 
       const asked = (ask: PolicyAsk): GateAsk => ({
         action: "ask",
-        grantable: ask.grantable,
+        // A yes that is never found again is not offered as one that lasts.
+        grantable: ask.grantable && !binding.tooLong,
         reason: ask.reason,
         /**
          * Carried through, and this line is load-bearing.

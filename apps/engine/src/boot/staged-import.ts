@@ -12,7 +12,7 @@
  * applied: seconds, on the disk that holds the store they are about to be in.
  */
 
-import { dirname, fileExistsSync, join, openAesGcm, randomBytes, readBytesSync, readTextFileSync, removePath, sealAesGcm, writeBytesSync } from "@nouride/runtime";
+import { dirname, fileExistsSync, join, openAesGcm, randomBytes, readBytesSync, readTextFileSync, removePath, sealAesGcm, WHOLE, writeBytesSync } from "@nouride/runtime";
 import type { StoredSecret } from "@nouride/secrets";
 import { createLogger } from "@nouride/shared";
 import { daemonKeyLayout } from "@/boot/secret-store.ts";
@@ -100,7 +100,7 @@ export async function applyStagedImport(now: () => number = Date.now): Promise<"
   try {
     const manifest = JSON.parse(readTextFileSync(join(note.staging, "manifest.json"))) as ExportManifest;
     const sealed = join(note.staging, SECRETS);
-    const secrets = note.key ? (JSON.parse(new TextDecoder().decode(openAesGcm(Buffer.from(note.key, "hex"), readBytesSync(sealed)))) as Record<string, StoredSecret>) : null;
+    const secrets = note.key ? (JSON.parse(new TextDecoder().decode(openAesGcm(Buffer.from(note.key, "hex"), readBytesSync(sealed, WHOLE)))) as Record<string, StoredSecret>) : null;
     removePath(sealed);
     const kept = join(installFolder(dataDir), keptName(now()));
     const done = await applyImport({ opened: { ok: true, manifest, staging: note.staging, secrets }, config, configPath, kept, store: { env: { ...process.env }, layout: daemonKeyLayout({ dataDir, configPath }) }, now });

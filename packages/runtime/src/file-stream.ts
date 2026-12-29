@@ -7,7 +7,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, mkdtempSync } from "node:fs";
+import { constants, createReadStream, createWriteStream, mkdtempSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
 
 export interface FileWriter {
@@ -50,6 +51,34 @@ export async function digestFile(path: string): Promise<{ bytes: number; sha256:
     bytes += part.byteLength;
   }
   return { bytes, sha256: hash.digest("hex") };
+}
+
+/** A piece is read and taken in a millisecond or two, with whatever else is waiting in between. */
+const PIECE = 1024 * 1024;
+
+/**
+ * SHA-256 of a file of any length up to `most`, a piece at a time, so that nothing waits for it. Null for what cannot be
+ * read, is no plain file or is longer, and once `signal` says nobody wants it. A pipe put in its place is not waited for.
+ */
+export async function sha256InPieces(path: string, most: number, signal?: AbortSignal): Promise<string | null> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => null);
+  if (!file) return null;
+  try {
+    if (!(await file.stat()).isFile()) return null;
+    const hash = createHash("sha256");
+    const piece = Buffer.allocUnsafe(PIECE);
+    for (let read = 0; read <= most && !signal?.aborted; ) {
+      const { bytesRead } = await file.read(piece, 0, PIECE, null);
+      if (bytesRead === 0) return hash.digest("hex");
+      hash.update(piece.subarray(0, bytesRead));
+      read += bytesRead;
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    await file.close();
+  }
 }
 
 /** A new, empty directory inside `parent`, named `<prefix><random>`. */

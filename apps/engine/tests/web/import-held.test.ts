@@ -91,10 +91,10 @@ async function daemon(name: string, how: { restarts?: boolean; role?: string } =
 }
 
 /** An export made on the old machine through its routes, and its bytes as a browser would download them. */
-async function exported(folders = false): Promise<{ old: Awaited<ReturnType<typeof daemon>>; file: Uint8Array }> {
+async function exported(folders = false, token = "stand-in-token-one"): Promise<{ old: Awaited<ReturnType<typeof daemon>>; file: Uint8Array }> {
   const old = await daemon("old");
   put(join(old.home, "memory/old/note.md"), "The durian is in the blue box.\n");
-  await old.secrets.set("telegram_old", "stand-in-token-one");
+  await old.secrets.set("telegram_old", token);
   new CronStore({ db: old.db, config: DEFAULT_CONFIG.cron, timezone: "UTC", now: () => NOW }).create({ agentId: "old", name: "Morning note", trigger: { kind: "every", everyMs: 3_600_000 }, target: { gatewayId: "telegram:old", chatId: "8142" }, createdBy: "test", payload: { kind: "systemEvent", text: "good morning" } });
   expect((await old.call("POST", "/transfer/export", { passphrase: PASSPHRASE, folders })).status).toBe(202);
   let state: TransferState | null = null;
@@ -263,6 +263,20 @@ describe("an import from the page", () => {
     const db = openDatabase(join(fresh.data, "nouride.db"));
     open.push(db);
     expect(importedOf(new DaemonStateStore(db))).toMatchObject({ agents: ["old"], secrets: 1, held: { connections: ["telegram:old"], automations: 1 }, live: false });
+  });
+
+  test("a store of secrets longer than any other file read at once goes in whole", async () => {
+    const token = "k".repeat(17 * 1024 * 1024);
+    const { file } = await exported(false, token);
+    const fresh = await daemon("new");
+    await upload(fresh, file, 4 * 1024 * 1024);
+    expect((await fresh.call("POST", "/transfer/import/check", { passphrase: PASSPHRASE })).status).toBe(200);
+    expect((await fresh.call("POST", "/transfer/import/apply", { confirm: "replace" })).status).toBe(200);
+    open.splice(open.indexOf(fresh.db), 1)[0]!.close();
+    process.env.NOURIDE_CONFIG = fresh.configPath;
+    expect(await applyStagedImport(() => NOW)).toBe("applied");
+    const store = await SecretStore.open(fresh.data, {}, { layout: commandKeyLayout({ dataDir: fresh.data, configPath: fresh.configPath }) });
+    expect(store.resolve("telegram_old") === token).toBe(true);
   });
 
   test("one that cannot go in leaves the install as it was, with why for the page", async () => {

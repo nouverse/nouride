@@ -18,7 +18,7 @@
  * turn (`index.ts`), and one refused as signed out meanwhile is too, and sent its message again (`runner.ts`).
  */
 
-import { dirname, ensureDir, fileExistsSync, join, listDir, readBytesSync, removePath, renamePath, runCommand, sha256Text, writeBytesSync } from "@nouride/runtime";
+import { dirname, ensureDir, fileExistsSync, join, listDir, readBytesSync, removePath, renamePath, runCommand, sha256Text, statFile, writeBytesSync } from "@nouride/runtime";
 import { NourideError } from "@nouride/shared";
 import type { CliRow } from "@nouride/acp";
 
@@ -51,9 +51,8 @@ export function signInFiles(row: CliRow, root: string): SignInFile[] {
   const out: SignInFile[] = [];
   const take = (path: string): void => {
     const at = join(root, ...path.split("/"));
-    if (!fileExistsSync(at)) return;
-    const bytes = readBytesSync(at);
-    if (bytes.byteLength <= LARGEST) out.push({ path, data: Buffer.from(bytes).toString("base64") });
+    const file = statFile(at);
+    if (file && !file.isDirectory && file.size <= LARGEST) out.push({ path, data: Buffer.from(readBytesSync(at)).toString("base64") });
   };
   if (row.signInFiles) {
     for (const path of row.signInFiles) take(path);

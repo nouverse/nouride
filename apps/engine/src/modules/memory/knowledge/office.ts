@@ -8,7 +8,7 @@
  * page can offer to have it installed, and is tried again at each sync until it reads.
  */
 
-import { ensureDir, join, randomHex, readTextFile, removePath, runCommand, sha256File, statFile, writeTextFileAtomic } from "@nouride/runtime";
+import { ensureDir, join, randomHex, readTextFile, removePath, runCommand, sha256InPieces, statFile, WHOLE, writeTextFileAtomic } from "@nouride/runtime";
 import { sectionsOfTable, sectionsOfText, TRAIL_MARK, type Section } from "./sections.ts";
 
 /** Where `doc.py` is and where its work and its results go. */
@@ -146,7 +146,7 @@ function renamed(sections: Section[], from: string, to: string): Section[] {
  */
 export async function readOffice(path: string, kind: "pages" | "text" | "book", title: string, reader: OfficeReader, signal?: AbortSignal): Promise<OfficeRead> {
   ensureDir(reader.cacheDir);
-  const hash = sha256File(path);
+  const hash = await sha256InPieces(path, WHOLE, signal);
   const cached = hash ? join(reader.cacheDir, `${hash}.json`) : null;
   if (cached && statFile(cached)) {
     try {

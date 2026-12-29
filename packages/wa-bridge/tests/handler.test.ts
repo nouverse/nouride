@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BridgeExit, type BridgeIo } from "../src/io.ts";
@@ -191,6 +191,12 @@ describe("send_media", () => {
     expect(await sentPayload({ path: file("v.ogg"), mimeType: "audio/ogg", voice: true })).toMatchObject({ mimetype: "audio/ogg", ptt: true });
     events.length = 0;
     expect(await sentPayload({ path: file("v.ogg"), mimeType: "audio/ogg" })).not.toHaveProperty("ptt");
+  });
+
+  test("a file longer than any that is read at once goes out whole", async () => {
+    const path = file("film.mp4");
+    truncateSync(path, 17 * 1024 * 1024);
+    expect(((await sentPayload({ path, mimeType: "video/mp4" })).video as Buffer).length).toBe(17 * 1024 * 1024);
   });
 
   test("anything else is a document named after its file", async () => {

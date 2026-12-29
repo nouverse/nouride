@@ -4,7 +4,7 @@
  * store (`store.ts`) holds what this reads and writes it back.
  */
 
-import { fileExistsSync, join, readBytesSync, readTextFileSync, statFile } from "@nouride/runtime";
+import { fileExistsSync, join, readBytesSync, readTextFileSync, statFile, WHOLE } from "@nouride/runtime";
 import { SecretError } from "./store-error.ts";
 import { decodeStore, ENCRYPTED_FILE, fingerprintNeeded, PLAIN_FILE, secretsOf, type StoredSecret } from "./store-file.ts";
 import type { StoreKey } from "./store-key.ts";
@@ -29,14 +29,14 @@ export function readDisk(dataDir: string, keys: StoreKey[], lookAgain: () => Sto
   // `nouride secret decrypt` for an older version, and changed there, perhaps. The move encrypts it again.
   const plainIsNewer = (statFile(plain)?.mtimeMs ?? -1) > (statFile(enc)?.mtimeMs ?? Number.POSITIVE_INFINITY);
   if (fileExistsSync(enc) && !plainIsNewer) {
-    const bytes = readBytesSync(enc);
+    const bytes = readBytesSync(enc, WHOLE);
     const needed = fingerprintNeeded(bytes, enc);
     const key = keys.find((candidate) => candidate.fingerprint === needed) ?? lookAgain().find((candidate) => candidate.fingerprint === needed);
     if (!key) throw lockedOut(enc, needed, lookAgain());
     return { secrets: decodeStore(bytes, key, enc), format: "encrypted", lockedWith: key };
   }
   if (fileExistsSync(plain)) {
-    const secrets = Object.fromEntries(Object.entries(parseStored(readTextFileSync(plain), plain)).map(([name, value]) => [name, { value, fields: {} }]));
+    const secrets = Object.fromEntries(Object.entries(parseStored(readTextFileSync(plain, WHOLE), plain)).map(([name, value]) => [name, { value, fields: {} }]));
     return { secrets, format: "plain", lockedWith: null };
   }
   return { secrets: {}, format: "encrypted", lockedWith: null };

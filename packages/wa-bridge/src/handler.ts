@@ -6,7 +6,7 @@
  */
 
 import { isLidUser, type WASocket } from "@whiskeysockets/baileys";
-import { readBytesSync } from "@nouride/runtime";
+import { readFileBytes } from "@nouride/runtime";
 import { BridgeExit } from "./io.ts";
 import { cleanMentionText, extractMentions } from "./mentions.ts";
 import { splitMessage } from "./message.ts";
@@ -251,7 +251,7 @@ export class Handler {
           const kind = command.mimeType.split("/")[0];
           const mentions = extractMentions(command.caption ?? "", command.mentions);
           const caption = command.caption ? cleanMentionText(command.caption) : undefined;
-          const fileBuffer = Buffer.from(readBytesSync(command.path));
+          const fileBuffer = Buffer.from(await readFileBytes(command.path));
           const content =
             kind === "image"
               ? { image: fileBuffer, caption }

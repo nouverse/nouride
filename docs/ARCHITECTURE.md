@@ -959,6 +959,8 @@ takes it a second holds all of them up for that second, and a regular expression
   place 400,000 characters each.
 - What is fetched is read to a length: a service's answer to 32 MB (`wholeText`), one message of an MCP server or a
   coding CLI to 128 MB (`readAtMost`).
+- A file read at once is at most 16 MB, and neither a pipe nor a device without an end (`runtime/src/read-at-once.ts`).
+  What may be longer is read a piece at a time (`readFileBytes`, `sha256InPieces`).
 
 ### Compose files
 

@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileStamp, readBytesSync, readPlainTextFile, readTextFileSync, sha256File } from "../src/read-at-once.ts";
-import { eventually } from "./wait.ts";
+import { readBytesSync, readPlainTextFile, readTextFileSync, sha256File, WHOLE } from "../src/read-at-once.ts";
 
 describe("a file that is read while everything else waits", () => {
   let dir = "";
@@ -19,13 +18,13 @@ describe("a file that is read while everything else waits", () => {
   test("is read whole, through a link too, and one that is not there says so", () => {
     for (const name of ["notes.md", "link.md"]) {
       expect([readTextFileSync(join(dir, name)), new TextDecoder().decode(readBytesSync(join(dir, name)))]).toEqual(["a line, é\n", "a line, é\n"]);
-      expect(sha256File(join(dir, name))).toBe(createHash("sha256").update("a line, é\n").digest("hex"));
+      expect(sha256File(join(dir, name), 1_024)).toBe(createHash("sha256").update("a line, é\n").digest("hex"));
     }
     for (const read of [readTextFileSync, readBytesSync]) {
       expect(() => read(join(dir, "missing.md"))).toThrow("ENOENT");
       expect(() => read(dir)).toThrow("EISDIR");
     }
-    expect([sha256File(join(dir, "missing.md")), sha256File(dir)]).toEqual([null, null]);
+    expect([sha256File(join(dir, "missing.md"), 1_024), sha256File(dir, WHOLE)]).toEqual([null, null]);
   });
 
   test("is none where it is a pipe, which nobody waits for", () => {
@@ -38,7 +37,7 @@ describe("a file that is read while everything else waits", () => {
       for (const name of ["pipe", "to-pipe"]) {
         expect(() => readTextFileSync(join(dir, name))).toThrow("is a pipe and no file");
         expect(() => readBytesSync(join(dir, name))).toThrow("is a pipe and no file");
-        expect(sha256File(join(dir, name))).toBeNull();
+        expect(sha256File(join(dir, name), WHOLE)).toBeNull();
       }
       expect(performance.now() - began).toBeLessThan(2_500);
     } finally {
@@ -51,25 +50,27 @@ describe("a file that is read while everything else waits", () => {
     symlinkSync("/dev/null", join(dir, "nothing"));
     expect(() => readTextFileSync(join(dir, "endless"))).toThrow("goes on without an end");
     expect(() => readBytesSync(join(dir, "endless"))).toThrow("goes on without an end");
-    expect(sha256File(join(dir, "endless"))).toBeNull();
+    expect(sha256File(join(dir, "endless"), WHOLE)).toBeNull();
     expect([readTextFileSync(join(dir, "nothing")), readBytesSync(join(dir, "nothing")).length]).toEqual(["", 0]);
   });
 
-  test("one too long for that is known by its stamp, which is another after a write, whatever time it is given", async () => {
+  test("is not read where it is longer than its reader said, or than anything read like this where nobody said", () => {
     const at = join(dir, "notes.md");
-    const old = new Date(1_700_000_000_000);
-    utimesSync(at, old, old);
-    const before = fileStamp(at)!;
-    expect([before.size, fileStamp(at), fileStamp(join(dir, "link.md"))]).toEqual([11, before, before]);
-    // As long as before, and as old by its own word. The system's clock for files moves on every few milliseconds.
-    await eventually(() => {
-      writeFileSync(at, "another li\n");
-      utimesSync(at, old, old);
-      return fileStamp(at)!.stamp !== before.stamp;
-    });
-    expect([fileStamp(at)!.size, statSync(at).mtimeMs]).toEqual([11, old.getTime()]);
-    expect(spawnSync("mkfifo", [join(dir, "pipe")]).status).toBe(0);
-    expect([dir, join(dir, "pipe"), join(dir, "missing.md")].map(fileStamp)).toEqual([null, null, null]);
+    expect([readTextFileSync(at, 11), sha256File(at, 11)]).toEqual(["a line, é\n", expect.any(String)]);
+    expect(() => readTextFileSync(at, 10)).toThrow("is 11B, more than the 10B read at once, so it is not read");
+    expect([() => readBytesSync(at, 10)].map((read) => expect(read).toThrow("more than the 10B"))).toHaveLength(1);
+    expect(sha256File(at, 10)).toBeNull();
+    // As long as a file says it is, with nothing of it on the disk but its first line.
+    truncateSync(at, 1536 * 1024 * 1024);
+    const began = performance.now();
+    for (const read of [readTextFileSync, readBytesSync]) expect(() => read(at)).toThrow("is 1.5GB, more than the 16.0MB read at once");
+    expect(performance.now() - began).toBeLessThan(200);
+    truncateSync(at, 16 * 1024 * 1024);
+    expect([readTextFileSync(at).length, readBytesSync(at).length]).toEqual([16 * 1024 * 1024 - 1, 16 * 1024 * 1024]);
+    // One byte more is too much, but not for who takes it whole.
+    appendFileSync(at, "!");
+    expect(() => readTextFileSync(at)).toThrow("read at once");
+    expect([readTextFileSync(at, WHOLE).endsWith("\0!"), readBytesSync(at, WHOLE).at(-1)]).toEqual([true, 33]);
   });
 
   // Their length is not known before they are read: the system says none.

@@ -15,7 +15,7 @@
  * recovery is a file-by-file job rather than one giant blob that fails as a unit.
  */
 
-import { ensureDir, join, listDir, openAesGcm, readBytesSync, removePath, renamePath, sealAesGcm, writeBytesSync } from "@nouride/runtime";
+import { ensureDir, join, listDir, openAesGcm, readBytesSync, removePath, renamePath, sealAesGcm, WHOLE, writeBytesSync } from "@nouride/runtime";
 import { initAuthCreds, BufferJSON, proto } from "@whiskeysockets/baileys";
 import type { AuthenticationCreds, AuthenticationState, SignalDataTypeMap } from "@whiskeysockets/baileys";
 
@@ -103,7 +103,7 @@ export async function useEncryptedAuthState(
 
   const readData = <T>(name: string): T | null => {
     try {
-      const blob = readBytesSync(fileFor(dir, name));
+      const blob = readBytesSync(fileFor(dir, name), WHOLE);
       return JSON.parse(decrypt(key, blob), BufferJSON.reviver) as T;
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;

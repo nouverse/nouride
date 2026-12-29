@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
@@ -201,6 +201,21 @@ describe("from secrets.json", () => {
     expect(JSON.parse(readFileSync(join(dataDir, "secrets.json"), "utf8"))).toEqual({ nougate: "old-value", telegram: "tok" });
     expect(exists(join(dataDir, "secrets.enc"))).toBe(false);
     expect(store.lock().encrypted).toBe(false);
+  });
+
+  test("a store longer than any other file read at once is read all the same, before the move and after it", async () => {
+    const long = "k".repeat(17 * 1024 * 1024);
+    writeFileSync(join(dataDir, "secrets.json"), JSON.stringify({ long }), { mode: 0o600 });
+    const store = await SecretStore.open(dataDir, {}, { layout });
+    expect(store.resolve("long") === long).toBe(true);
+    expect(await store.encryptAtRest()).toBe(true);
+    expect((await SecretStore.open(dataDir, {}, { layout })).resolve("long") === long).toBe(true);
+    // The plain file a move cut short left behind is compared, and goes.
+    writeFileSync(join(dataDir, "secrets.json"), JSON.stringify({ long }), { mode: 0o600 });
+    const past = new Date(Date.now() - 60_000);
+    utimesSync(join(dataDir, "secrets.json"), past, past);
+    await (await SecretStore.open(dataDir, {}, { layout })).encryptAtRest();
+    expect(exists(join(dataDir, "secrets.json"))).toBe(false);
   });
 
   test("moved: encrypted, read back, then the plain file removed; the fields given meanwhile kept; once only", async () => {

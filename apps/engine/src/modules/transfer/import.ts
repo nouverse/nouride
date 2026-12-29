@@ -15,7 +15,7 @@
  * The places an install names for itself stay this machine's: where its folders are, and where its dashboard listens.
  */
 
-import { databaseVersion, dirExists, ensureDir, extractTarGz, fileExistsSync, join, dirname, openWithPassphrase, parseToml, readBytesSync, readTextFileSync, removePath, renamePath, restrictDatabaseFiles, statFile, writeBytesSync } from "@nouride/runtime";
+import { databaseVersion, dirExists, ensureDir, extractTarGz, fileExistsSync, join, dirname, openWithPassphrase, parseToml, readBytesSync, readTextFileSync, removePath, renamePath, restrictDatabaseFiles, statFile, WHOLE, writeBytesSync } from "@nouride/runtime";
 import { SecretStore, secretsOf, type StoredSecret } from "@nouride/secrets";
 import { createLogger, type GlobalConfig } from "@nouride/shared";
 import type { ImportReport } from "@nouride/wire";
@@ -108,7 +108,7 @@ export async function openImport(input: { file: string; staging: string; passphr
     const sealed = join(input.staging, "secrets.sealed");
     try {
       if (!input.passphrase) throw new Error("no passphrase was given");
-      secrets = secretsOf(JSON.parse(new TextDecoder().decode(openWithPassphrase(input.passphrase, readBytesSync(sealed)))) as unknown, sealed);
+      secrets = secretsOf(JSON.parse(new TextDecoder().decode(openWithPassphrase(input.passphrase, readBytesSync(sealed, WHOLE)))) as unknown, sealed);
     } catch (err) {
       return refuse("passphrase", `the secrets in ${input.file} did not open: ${err instanceof Error ? err.message : String(err)}`, "That password does not open this file's secrets. It is the one typed when the file was made.");
     }

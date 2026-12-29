@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUILT_IN_CLIS } from "@nouride/acp";
@@ -57,6 +57,9 @@ describe("what an account's sign-in is", () => {
     signed(GROK, "x", "state.db", "db");
     signed(GROK, "x", "logs/grok.log", "log");
     signed(GROK, "x", "big.json", "x".repeat(70 * 1024));
+    // Nor is one read to see how long it is: a cache of a CLI's may be as long as a disk.
+    signed(GROK, "x", "models.bin", "x");
+    truncateSync(join(signInRoot(GROK, signIns.home("grok", "x")), "models.bin"), 1024 * 1024 * 1024);
     expect(signInFiles(GROK, signInRoot(GROK, signIns.home("grok", "x"))).map((file) => file.path)).toEqual(["auth.json", "settings/account.json"]);
     signed(CODEX, "work", "config.toml", "check_for_update_on_startup = true");
     expect(signInFiles({ ...CODEX, signInFiles: undefined }, signInRoot(CODEX, signIns.home("codex", "work"))).map((file) => file.path)).toEqual([]);

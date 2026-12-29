@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import type { ExecPolicySection, ToolContext } from "@nouride/shared";
@@ -197,6 +197,40 @@ describe("grants bound to a script's contents", () => {
     writeFileSync(join(agentDir, "deploy.sh"), "echo one\n");
     const decision = gateOf(createExecTool(base), { command: ["bash", "deploy.sh"] });
     expect(decision.action === "ask" && decision.grant?.fileSha256).toBe(createHash("sha256").update("echo one\n").digest("hex"));
+  });
+
+  test("a program too long for the gate is bound to what it holds, and one nobody can read in time is asked for each time", async () => {
+    const program = join(agentDir, "tool");
+    const [args, granted] = [{ command: ["./tool"] }, new Set<string>()];
+    const tool = createExecTool({ ...base, liveGrants: () => granted });
+    /** Each call has arguments of its own, and its gate comes after what is looked up for it. */
+    const called = async () => {
+      const own = { ...args };
+      await tool.beforeGate!(own, ctx());
+      return gateOf(tool, own);
+    };
+    const written = (text: string, mb: number) => {
+      writeFileSync(program, text, { mode: 0o755 });
+      truncateSync(program, mb * 1024 * 1024);
+    };
+    written("#!/bin/sh\necho one\n", 65);
+    const ask = await called();
+    expect(ask).toMatchObject({ action: "ask", grantable: true });
+    granted.add(ask.action === "ask" ? ask.grant!.grantKey : "");
+    expect(await called()).toMatchObject({ action: "run", via: "grant" });
+    written("#!/bin/sh\necho two\n", 65);
+    expect(await called()).toMatchObject({ action: "ask", grantable: true });
+    // Past what is read ahead no yes would be found again, so none that lasts is offered.
+    written("#!/bin/sh\necho one\n", 1025);
+    expect(await called()).toMatchObject({ action: "ask", grantable: false });
+  });
+
+  test("what cannot be a command, or runs outside every root, is left to the gate to say", async () => {
+    const tool = createExecTool(base);
+    for (const args of [{ command: 42 }, { command: ["pwd"], cwd: "/etc" }, {}]) {
+      await tool.beforeGate!(args, ctx());
+      expect(gateOf(tool, args).action).toBe("refuse");
+    }
   });
 
   test("an interpreter's guessed operand that is no file leaves the command grantable, as it was", () => {

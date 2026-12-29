@@ -6,11 +6,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execGrantKey, looseSegments } from "@nouride/policy";
-import { grantBinding } from "@/modules/tools/exec-binding.ts";
+import { grantBinding, readAhead } from "@/modules/tools/exec-binding.ts";
 
 const cwd = realpathSync(mkdtempSync(join(tmpdir(), "nouride-exec-binding-")));
 mkdirSync(join(cwd, "sub"));
@@ -79,29 +79,61 @@ describe("the files a command runs", () => {
 
   test("what is no file is nothing to bind, and is not waited for: a pipe", () => {
     expect(spawnSync("mkfifo", [join(cwd, "pipe")]).status).toBe(0);
-    for (const line of ["./pipe", "bash pipe", "./sub"]) expect(bound(["bash", "-lc", line])).toEqual({ key: expect.any(String), digest: {}, pinned: false });
+    for (const line of ["./pipe", "bash pipe", "./sub"]) expect(bound(["bash", "-lc", line])).toEqual({ key: expect.any(String), digest: {}, pinned: false, tooLong: false });
   });
 
-  test("a program too long to read is known by its stamp: the same as long as nobody writes to it", () => {
+  describe("a program too long for the gate", () => {
+    const MB = 1024 * 1024;
     const [long, other] = [join(cwd, "long"), join(cwd, "other")];
-    for (const [path, mb] of [[long, 60], [other, 8]] as const) {
-      writeFileSync(path, "#!/bin/sh\n");
-      truncateSync(path, mb * 1024 * 1024);
-    }
     const contents = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
-    const digest = (line: string) => bound(["bash", "-lc", line]).digest.fileSha256;
-    // Each is short enough by itself.
-    expect([digest("./long"), digest("./other")]).toEqual([contents(long), contents(other)]);
-    const both = digest("./long; ./other");
-    // One that was read is not read again, and takes nothing more.
-    expect(digest("./long; ./long; ./deploy.sh")).toBe(sha([contents(long), contents(long), sha("echo deploy\n")].join("\n")));
-    expect(both).not.toBe(sha([contents(long), contents(other)].join("\n")));
-    expect(digest("./long; ./other")).toBe(both);
-    appendFileSync(other, "rm -r build\n");
-    truncateSync(other, 8 * 1024 * 1024);
-    expect(digest("./long; ./other")).not.toBe(both);
-    truncateSync(long, 65 * 1024 * 1024);
-    expect(digest("./long")).not.toBe(contents(long));
+    const made = (path: string, mb: number) => {
+      writeFileSync(path, "#!/bin/sh\n");
+      truncateSync(path, mb * MB);
+    };
+    const line = (text: string) => ["bash", "-lc", text];
+    /** As the exec tool does it: the long ones read first, then the gate. */
+    const asked = async (text: string) => grantBinding(line(text), cwd, [cwd], "nouva", [], await readAhead(line(text), cwd, [cwd]));
+
+    test("is read ahead of it, and bound to what it holds, as a short one is", async () => {
+      made(long, 60);
+      made(other, 8);
+      // Each is short enough by itself, and so is one that is run twice. Both together are not.
+      expect([await readAhead(line("./long"), cwd, [cwd]), await readAhead(line("./long; ./long; ./deploy.sh"), cwd, [cwd])]).toEqual([new Map(), new Map()]);
+      expect(await readAhead(line("./long; ./other; ./deploy.sh"), cwd, [cwd])).toEqual(new Map([[other, contents(other)]]));
+      const both = { digest: { fileSha256: sha(`${contents(long)}\n${contents(other)}`) }, pinned: false, tooLong: false };
+      expect(await asked("./long; ./other")).toMatchObject(both);
+      // Strictly read, a command of long programs is as pinned as one of short ones.
+      made(long, 65);
+      expect(grantBinding(["./long"], cwd, [cwd], "nouva", [], await readAhead(["./long"], cwd, [cwd]))).toMatchObject({ digest: { fileSha256: contents(long) }, pinned: true, tooLong: false });
+    });
+
+    test("is another after a write that leaves its length, and the same again as a copy of what it was", async () => {
+      made(long, 65);
+      copyFileSync(long, other);
+      const before = await asked("./long");
+      const file = openSync(long, "r+");
+      writeSync(file, "rm -r build\n", 40 * MB);
+      closeSync(file);
+      const after = await asked("./long");
+      expect([after.digest.fileSha256, after.key === before.key]).toEqual([contents(long), false]);
+      copyFileSync(other, long);
+      expect(await asked("./long")).toEqual(before);
+    });
+
+    test("that nobody read is never the same twice, so that no yes lasts for it", async () => {
+      made(long, 65);
+      const [once, again] = [bound(["./long"]), bound(["./long"])];
+      expect([once.tooLong, once.pinned, once.key === again.key, bound(["./deploy.sh"]).tooLong]).toEqual([true, false, false, false]);
+      // Longer than anything is read ahead: by itself, or with the one before it.
+      made(long, 1025);
+      expect(await readAhead(["./long"], cwd, [cwd])).toEqual(new Map());
+      made(long, 1000);
+      made(other, 70);
+      expect([...(await readAhead(line("./other; ./long; ./deploy.sh"), cwd, [cwd])).keys()]).toEqual([other]);
+      expect((await asked("./other; ./long")).tooLong).toBe(true);
+      // And once the call is over, nothing more is read for it.
+      expect(await readAhead(["./other"], cwd, [cwd], AbortSignal.abort())).toEqual(new Map());
+    });
   });
 
   test("the secrets a command is handed are in its key, and only when there are any", () => {

@@ -4,20 +4,35 @@
  * What has no end is no file here: a pipe, which whoever opens it waits for until somebody writes in it, and a device that
  * goes on for ever. The whole daemon would, for good, at a name an agent made in its own folder. So a file is opened
  * without waiting, what it is is asked of what was opened, and one that does not say how long it is is read so far.
+ *
+ * Nor is a file that is very long read here: a text of 1.5 GB took everything two and a half seconds, and as much memory.
+ * Past `MOST` it is not read, unless the caller says how much it may be: the store of secrets is read `WHOLE`, since a
+ * limit would lock every secret away. What may be long and can be waited for is read in turns (`readFileBytes`,
+ * `sha256InPieces`).
  */
 
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, type Stats } from "node:fs";
+import { formatBytes } from "@nouride/shared";
 
-/** The system's own lists say they are empty and are not, and so do devices. Past this one has no end. */
-const MOST_UNSAID = 16 * 1024 * 1024;
+/** So much is read at once where the caller says nothing: a hundred times the longest note anybody writes by hand. */
+const MOST = 16 * 1024 * 1024;
+/** For a file of the daemon's own that is read however long it is. */
+export const WHOLE = Number.POSITIVE_INFINITY;
 
-function bytesOf(path: string): Buffer {
+/** Says, by throwing it, why a file is not read whole: it is a pipe, or longer than its reader takes. */
+function readableWhole(path: string, file: Stats, most: number): void {
+  if (file.isFIFO()) throw new Error(`${path} is a pipe and no file, so it is not read`);
+  if (file.size > most) throw new Error(`${path} is ${formatBytes(file.size)}, more than the ${formatBytes(most)} read at once, so it is not read`);
+}
+
+function bytesOf(path: string, most: number): Buffer {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const file = fstatSync(fd);
-    if (file.isFIFO()) throw new Error(`${path} is a pipe and no file, so it is not read`);
+    readableWhole(path, file, most);
     if (file.size > 0) return readFileSync(fd);
+    // The system's own lists say they are empty and are not, and so do devices. Past this one has no end.
     let bytes = Buffer.allocUnsafe(4_096);
     let read = 0;
     for (;;) {
@@ -25,7 +40,7 @@ function bytesOf(path: string): Buffer {
       if (got === 0) return bytes.subarray(0, read);
       read += got;
       if (read < bytes.length) continue;
-      if (read >= MOST_UNSAID) throw new Error(`${path} goes on without an end, so it is not read`);
+      if (read >= MOST) throw new Error(`${path} goes on without an end, so it is not read`);
       const longer = Buffer.allocUnsafe(read * 4);
       bytes.copy(longer);
       bytes = longer;
@@ -42,13 +57,13 @@ function bytesOf(path: string): Buffer {
  * decision — building an approval summary inside the tool gate, where returning a promise would mean
  * making the gate async for a cosmetic field.
  */
-export function readTextFileSync(path: string): string {
-  return bytesOf(path).toString("utf-8");
+export function readTextFileSync(path: string, most = MOST): string {
+  return bytesOf(path, most).toString("utf-8");
 }
 
 /** Read a whole file as bytes, synchronously. */
-export function readBytesSync(path: string): Uint8Array {
-  return new Uint8Array(bytesOf(path));
+export function readBytesSync(path: string, most = MOST): Uint8Array {
+  return new Uint8Array(bytesOf(path, most));
 }
 
 /**
@@ -86,7 +101,7 @@ export function readPlainTextFile(path: string, maxBytes: number): string | null
 }
 
 /**
- * sha256 of a file's contents, or `null` when it cannot be read.
+ * sha256 of a file's contents, or `null` when it cannot be read or is longer than `most`.
  *
  * Used to bind a durable exec grant to the *contents* of a script it will run: `bash deploy.sh`
  * approved once must not stay approved after `deploy.sh` is rewritten, or "allow always" becomes
@@ -96,24 +111,9 @@ export function readPlainTextFile(path: string, maxBytes: number): string | null
  * which produces a *different* grant key than any digest would, so an unreadable file fails
  * toward asking again rather than toward matching an existing grant.
  */
-export function sha256File(path: string): string | null {
+export function sha256File(path: string, most: number): string | null {
   try {
-    return createHash("sha256").update(bytesOf(path)).digest("hex");
-  } catch {
-    return null;
-  }
-}
-
-/**
- * How long a file is, and what the system says of it, which is another after a write (but for two within a few
- * milliseconds) and which only the system sets: it stands for the contents of one that is too long to read. Null for
- * what is no file.
- */
-export function fileStamp(path: string): { size: number; stamp: string } | null {
-  try {
-    const file = statSync(path, { bigint: true });
-    if (!file.isFile()) return null;
-    return { size: Number(file.size), stamp: [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(":") };
+    return createHash("sha256").update(bytesOf(path, most)).digest("hex");
   } catch {
     return null;
   }

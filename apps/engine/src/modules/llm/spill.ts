@@ -31,7 +31,7 @@
  * this one caps what enters, that one moves out what is still there later.
  */
 
-import { agentReadableMode, createHash, ensureDir, fileExistsSync, join, listDir, realPath, removePath, setFileMode, sha256File, sha256Text, statFile, writeBytesSync, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
+import { agentReadableMode, createHash, ensureDir, fileExistsSync, join, listDir, realPath, removePath, setFileMode, sha256InPieces, sha256Text, statFile, writeBytesSync, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
 import { createLogger, rootSessionOf, type ChatMessage, type SpooledOutput } from "@nouride/shared";
 import type { KeepCleared, KeptToolOutput } from "./context.ts";
 
@@ -239,7 +239,7 @@ export class ToolOutputSpill {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     try {
       const path = join(this.rootFor(scope), `picture-${sha256}.${safeSegment(extension)}`);
-      if (sha256File(path) !== sha256) await writeFileAtomic(path, bytes, { mode: agentReadableMode() });
+      if ((await sha256InPieces(path, bytes.byteLength)) !== sha256) await writeFileAtomic(path, bytes, { mode: agentReadableMode() });
       // As the kernel has it: a request opens the copy as exactly this file (`openExactly`).
       return { path: realPath(path), sha256 };
     } catch (error) {
