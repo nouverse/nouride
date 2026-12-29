@@ -273,10 +273,11 @@ export class Missions implements TurnShaper {
     // The mission each was told to start after, before any slot (`heldByFirst`): it waits for that one by name, or,
     // that one failed or stopped, its start is its person's to decide and it is passed over here.
     const first = (mission: Mission) => heldByFirst(mission, (id) => open.find((one) => one.id === id) ?? this.deps.store.get(id));
+    const resting = (one: Mission) => !this.inFlight(one) && this.awaited(one).length === 0 && open.some((piece) => piece.parentId === one.id);
     // One started here is marked so in `open` itself: the next one is decided against it.
     for (const mission of open.filter((one) => one.status === "queued" && !first(one)?.ask)) {
       // An asleep agent's missions wait, marked so, and start when it wakes.
-      const blocked = first(mission)?.waits ?? (this.deps.agents.asleep(mission.agentId) ? `${this.deps.agents.nameOf?.(mission.agentId) ?? mission.agentId} is asleep` : blockedBy(mission, open, settings, undefined, this.deps.agents.nameOf));
+      const blocked = first(mission)?.waits ?? (this.deps.agents.asleep(mission.agentId) ? `${this.deps.agents.nameOf?.(mission.agentId) ?? mission.agentId} is asleep` : blockedBy(mission, open, settings, undefined, this.deps.agents.nameOf, resting));
       if (blocked) {
         if (!this.toldQueued.has(mission.id)) {
           this.toldQueued.set(mission.id, blocked);
@@ -491,7 +492,9 @@ export class Missions implements TurnShaper {
     // Paused, said once: the tries after the first are quiet until it answers or a person is needed.
     if (next.kind === "retry") return this.wait(mission, "retry", next.reason, next.attempt === 1);
     this.deps.store.save(mission);
+    // Resting now, on a piece that may be queued for the slot this turn had.
     if (next.kind === "continue") this.queueTurn(mission, next.why);
+    else this.schedule();
   }
 
   /** Its result is in, and what judges it runs now: after its `done`, and once a check it waited on was replaced. */

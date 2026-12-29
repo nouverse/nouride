@@ -152,6 +152,9 @@ const atATime = (count: number): string => (count === 1 ? "one mission" : `${cou
  * Its own parent holds nothing against it: a parent takes no turn until the piece it handed out ends (`afterTurn`), so
  * a piece held behind its parent — handed to the parent's own agent at `per_agent` 1, or to any on a box that runs one
  * at once — stayed queued while its parent waited for it, and neither ever moved.
+ *
+ * Nor does any parent `resting`, with nothing at work but its pieces, hold a slot: two that each handed a piece to the
+ * other's agent held the slot the other's piece waited for, until their time limits.
  */
 export function blockedBy(
   mission: Mission,
@@ -159,9 +162,10 @@ export function blockedBy(
   settings: Pick<MissionsInForce, "perAgent" | "maxRunning" | "slotsOf">,
   repoOf: (workdir: string) => string = repositoryOf,
   nameOf: (agentId: string) => string = (agentId) => agentId,
+  resting: (other: Mission) => boolean = () => false,
 ): string | null {
   const others = open.filter((other) => other.id !== mission.parentId);
-  const busy = others.filter((other) => other.status === "running" || other.status === "checking");
+  const busy = others.filter((other) => other.status === "checking" || (other.status === "running" && !resting(other)));
   // An agent's own slot is its turns' (0.8.11): one being checked runs its checks and a reviewer, a helper, not the agent,
   // and held the slot — a fourth mission waited out msn_b97876's review on 2026-10-31. The box's count still has it.
   const mine = busy.filter((other) => other.agentId === mission.agentId && other.status === "running");
