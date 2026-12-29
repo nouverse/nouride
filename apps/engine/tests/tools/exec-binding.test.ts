@@ -1,6 +1,7 @@
 /**
  * What an exec grant is bound to: every file the command runs, read the same way with a secret or without —
- * a script run by its path, an interpreter's script, each segment of a `bash -lc` line, after any `cd` in it.
+ * a script run by its path, an interpreter's script, each segment of a `bash -lc` line, after any `cd` in it,
+ * behind another program and in a line in that line.
  */
 
 import { afterAll, describe, expect, test } from "bun:test";
@@ -53,11 +54,12 @@ describe("the files a command runs", () => {
   });
 
   test("a cd is followed as far as a path can go, and no further: one that only goes down took seconds", () => {
-    const from = (line: string) => bound(["bash", "-lc", `${line} bash deploy.sh`]).digest;
-    const deployed = { fileSha256: sha("echo deploy\n") };
-    expect([500, 2_000].map((many) => from("cd sub;".repeat(many) + "cd ..;".repeat(many)))).toEqual([deployed, {}]);
+    const from = (line: string) => bound(["bash", "-lc", `${line} python3 build.py`]);
+    const built = { digest: { fileSha256: sha("print('build')\n") }, pinned: true };
+    const back = `cd sub;${"cd ../sub;".repeat(500)}`;
+    expect([from(back), from("cd sub;".repeat(2_000) + back)]).toMatchObject([built, { digest: {}, pinned: false }]);
     // An absolute one says it all again.
-    expect(from(`${"cd sub;".repeat(2_000)} cd ${cwd};`)).toEqual(deployed);
+    expect(from(`${"cd sub;".repeat(2_000)} cd ${join(cwd, "sub")};`)).toMatchObject(built);
     expect(workOf(() => bound(["bash", "-lc", "cd a;".repeat(25_000)]))).toBeLessThan(1_500);
   });
 
@@ -70,6 +72,59 @@ describe("the files a command runs", () => {
       pinned: false,
     });
     expect(bound(["bash", "-lc", "cd sub && ./build.sh > out.txt"])).toMatchObject({ digest: { fileSha256: sha("echo build\n") }, pinned: false });
+  });
+
+  test("a script behind another program, in a line of its own, sourced or handed in is in it too", () => {
+    const contents = sha("echo deploy\n");
+    const lines = [
+      ...["timeout 60 bash deploy.sh", "env A=b nohup nice -n 5 setsid ./deploy.sh", "busybox sh deploy.sh", "sudo -u app ./deploy.sh", "ls | xargs -n1 bash deploy.sh", "/usr/bin/time ./deploy.sh"],
+      ...["bash -ec './deploy.sh'", "timeout 5 sh -c 'exec ./deploy.sh'", "source deploy.sh", ". ./deploy.sh", "bash < deploy.sh", "cat deploy.sh | tr a a | sh", "bash -euo pipefail deploy.sh", "bun run ./deploy.sh"],
+      ...["if ./deploy.sh; then ls; fi", "echo $(./deploy.sh)", "(cd sub && ls) && ./deploy.sh > out.txt"],
+    ];
+    for (const line of lines) expect({ line, ...bound(["bash", "-lc", line]) }).toMatchObject({ line, digest: { fileSha256: contents }, tooLong: false });
+    // Said as words, it is as bound as the script by itself, and one the command does not show is not.
+    expect(bound(["timeout", "60", "bash", "deploy.sh"])).toMatchObject({ digest: { fileSha256: contents }, pinned: true });
+    for (const argv of [["timeout", "60", "bash", "gone.sh"], ["xargs", "bash", "deploy.sh"], ["timeout", "9", "bash", "-c", "./deploy.sh"], ["env", "bun", "run", "build"]]) {
+      expect({ argv, pinned: bound(argv).pinned }).toEqual({ argv, pinned: false });
+    }
+  });
+
+  test("and in the folder a bracket went to, where a line goes on from the one before it", () => {
+    const both = sha(`${sha("echo deploy\n")}\n${sha("echo build\n")}`);
+    expect(bound(["bash", "-lc", "(cd sub; ./build.sh) && ./deploy.sh"]).digest).toEqual({ fileSha256: sha(`${sha("echo build\n")}\n${sha("echo deploy\n")}`) });
+    expect(bound(["bash", "-lc", "./deploy.sh; (cd nowhere; cd ../sub; ./build.sh)"]).digest).toEqual({ fileSha256: both });
+  });
+
+  test("and in a line in a line, from each folder the one around it went to", () => {
+    mkdirSync(join(cwd, "sub", "deep"), { recursive: true });
+    writeFileSync(join(cwd, "sub", "deep", "far.sh"), "echo far\n");
+    for (const [line, contents] of [["cd sub && bash -ec './build.sh'", "echo build\n"], ["cd sub; cd deep; timeout 5 sh -c '. ./far.sh'", "echo far\n"], ["bash -c 'cd sub && cd deep && ./far.sh'", "echo far\n"]] as const) {
+      expect({ line, ...bound(["bash", "-lc", line]) }).toMatchObject({ line, digest: { fileSha256: sha(contents) }, pinned: false });
+    }
+  });
+
+  test("a yes lasts while such a script stays as it was, and no longer", () => {
+    const script = join(cwd, "later.sh");
+    for (const line of ["timeout 60 bash later.sh", "bash < later.sh", "bash -c '. ./later.sh'"]) {
+      const key = () => bound(["bash", "-lc", line]).key;
+      writeFileSync(script, "echo one\n");
+      const before = key();
+      writeFileSync(script, "echo two\n");
+      const after = key();
+      writeFileSync(script, "echo one\n");
+      expect({ line, other: after !== before, back: key() === before }).toEqual({ line, other: true, back: true });
+    }
+  });
+
+  test("what a line only reads or says is not in it", () => {
+    for (const line of ["cat deploy.sh > out.txt", "echo ./deploy.sh > out.txt", "timeout 5 cat deploy.sh", "chmod +x ./deploy.sh > out.txt", "ssh host ./deploy.sh > out.txt"]) {
+      expect({ line, digest: bound(["bash", "-lc", line]).digest }).toEqual({ line, digest: {} });
+    }
+  });
+
+  test("a line of more scripts than are looked at has no yes that lasts", () => {
+    const line = ["bash", "-lc", Array.from({ length: 101 }, (_, nth) => `./s${nth}`).join("; ")];
+    expect([bound(line).tooLong, bound(line).key === bound(line).key]).toEqual([true, false]);
   });
 
   test("a program by a path outside the roots is an installed one: named by the argv, not read", () => {

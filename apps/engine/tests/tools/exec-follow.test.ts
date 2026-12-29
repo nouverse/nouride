@@ -24,6 +24,8 @@ describe("what follows for ever", () => {
     expect(followerIn(["kubectl", "logs", "--follow", "pod/web"])).toBe("`kubectl logs -f`");
     expect(followerIn(["/opt/nouride/nouride", "logs", "-f"])).toBe("`nouride logs -f`");
     expect(followerIn(["bash", "-lc", "cd /srv && watch -n 5 df -h"])).toBe("`watch`");
+    expect(followerIn(["bash", "-lc", "while true; do tail -f app.log; done"])).toBe("`tail -f`");
+    expect(followerIn(["bash", "-lc", "if tail -f \"my app.log\"; then ls; fi"])).toBe("`tail -f`");
   });
 
   test("a flag that only looks like following, a snapshot, and a bounded follow are not", () => {
@@ -35,6 +37,7 @@ describe("what follows for ever", () => {
     expect(followerIn(["kubectl", "logs", "--follow=false", "pod/web"])).toBeNull();
     expect(followerIn(["bash", "-lc", "npm run watch"])).toBeNull();
     expect(followerIn(["timeout", "60", "tail", "-f", "app.log"])).toBeNull();
+    expect(followerIn(["bash", "-lc", "if timeout 60 tail -f app.log; then echo 'tail -f'; fi"])).toBeNull();
   });
 });
 

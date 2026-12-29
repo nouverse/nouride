@@ -38,6 +38,9 @@ const INDIRECT = new Set([
   "fish",
 ]);
 
+/** Words of the shell's own that a command may stand behind: read as a program, one hid that command. */
+const KEYWORDS = new Set(["if", "then", "elif", "else", "fi", "while", "until", "for", "select", "do", "done", "case", "esac", "function", "coproc"]);
+
 const SAFE_REDIRECT = /^(?:[0-2]?>>?|&>)(?:&[0-2]|\s*\/dev\/null)(?![^\s;&|])/;
 const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9_.+-]*(?:\/[A-Za-z0-9_.+-]+)*$|^\/[A-Za-z0-9_.+/-]+$/;
 
@@ -180,7 +183,7 @@ export function scriptSegments(script: string, options: { expansions?: boolean }
     const program = segment[0]!;
     // An assignment prefix (`FOO=1 git ...`) or a glob in the program name: not a literal program.
     if (!PROGRAM.test(program)) return null;
-    if (INDIRECT.has(programName(program))) return null;
+    if (INDIRECT.has(programName(program)) || KEYWORDS.has(program)) return null;
   }
   return segments;
 }

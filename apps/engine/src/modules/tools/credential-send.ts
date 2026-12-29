@@ -8,7 +8,7 @@
  */
 
 import { join } from "@nouride/runtime";
-import { commandSegments, looseSegments } from "@nouride/policy";
+import { commandsSeen } from "@nouride/policy";
 import { entryOf, type GateAsk } from "@nouride/shared";
 import { credentialKind } from "@/modules/tools/credential-files.ts";
 
@@ -32,7 +32,7 @@ const SENDERS: Readonly<Record<string, readonly string[] | null>> = {
 
 /** The credential file a command sends off this machine, or null. */
 export function credentialSent(argv: readonly string[], cwd: string): string | null {
-  for (const segment of commandSegments(argv) ?? looseSegments(argv)) {
+  for (const segment of commandsSeen(argv)) {
     const program = segment[0]?.replace(/^.*\//, "") ?? "";
     const subcommands = entryOf(SENDERS, program);
     if (subcommands === undefined) continue;

@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { execGrantKey, executedFileArgIndex, GRANT_KEY_VERSION } from "../src/grant-key.ts";
+import { execGrantKey, GRANT_KEY_VERSION } from "../src/grant-key.ts";
 
 const base = { agentId: "nouva", cwd: "/ws", argv: ["npm", "run", "build"] };
 
@@ -45,37 +45,5 @@ describe("execGrantKey", () => {
 
   test("an absent file digest is not the same as an empty one", () => {
     expect(execGrantKey({ ...base, fileSha256: undefined })).toBe(execGrantKey(base));
-  });
-});
-
-describe("executedFileArgIndex", () => {
-  test.each([
-    [["bash", "deploy.sh"], 1],
-    [["sh", "-x", "deploy.sh"], 2],
-    [["python3", "-u", "train.py"], 2],
-    [["node", "server.js"], 1],
-    [["bun", "run", "x.ts"], 1],
-    [["/usr/bin/python3", "script.py"], 1],
-  ])("%j → index %i", (argv, expected) => {
-    expect(executedFileArgIndex(argv)).toBe(expected);
-  });
-
-  test("a non-interpreter has no executed file operand", () => {
-    // `cat deploy.sh` reads it; nothing about the grant should depend on its contents.
-    expect(executedFileArgIndex(["cat", "deploy.sh"])).toBeNull();
-    expect(executedFileArgIndex(["git", "status"])).toBeNull();
-  });
-
-  test("inline code has no file operand", () => {
-    // Nothing on disk whose change should revoke the grant — the code is in the argv, which is
-    // already fully bound into the key.
-    expect(executedFileArgIndex(["python3", "-c", "print(1)"])).toBeNull();
-    expect(executedFileArgIndex(["node", "-e", "console.log(1)"])).toBeNull();
-    expect(executedFileArgIndex(["bash", "-c", "ls"])).toBeNull();
-  });
-
-  test("an interpreter with no arguments has no file operand", () => {
-    expect(executedFileArgIndex(["bash"])).toBeNull();
-    expect(executedFileArgIndex(["python3", "-u"])).toBeNull();
   });
 });

@@ -12,7 +12,7 @@
  */
 
 import { runCommand } from "@nouride/runtime";
-import { commandSegments, looseSegments } from "@nouride/policy";
+import { commandSegments, commandsRun, innermost, looseSegments } from "@nouride/policy";
 import { credentialKind, pathFrom } from "@/modules/tools/credential-files.ts";
 
 /** Runs git in a directory and says what it printed, or nothing when it could not — not a repository, no git. */
@@ -42,12 +42,27 @@ const GLOBAL_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--na
  * the command added to a `.gitignore` before it, since the check runs before anything does: `echo .env >> .gitignore
  * && git add -A` is the fix, not the leak.
  */
-function gitCalls(argv: readonly string[], cwd: string): { dir: string; command: string; args: string[]; ignored: string[] }[] {
-  const calls: { dir: string; command: string; args: string[]; ignored: string[] }[] = [];
+interface GitCall {
+  dir: string;
+  command: string;
+  args: readonly string[];
+  ignored: readonly string[];
+}
+
+/** Those of a command: in its parts, where the file a stream goes to is still said, and as a shell reads it, behind a word of its own (`if git push`) or in a line in that line. */
+function gitCalls(argv: readonly string[], cwd: string): GitCall[] {
+  const ignored: string[] = [];
+  const said = callsIn((commandSegments(argv) ?? looseSegments(argv)).map((segment) => innermost(segment).run), cwd, ignored);
+  const others = callsIn(commandsRun(argv), cwd, ignored).filter((one) => !said.some((call) => call.dir === one.dir && call.command === one.command && call.args.join("\u0000") === one.args.join("\u0000")));
+  return [...said, ...others];
+}
+
+/** And of its parts one by one. What they add to a `.gitignore` is put to `ignored`. */
+function callsIn(segments: readonly (readonly string[])[], cwd: string, ignored: string[]): GitCall[] {
+  const calls: GitCall[] = [];
   // Where each runs: `cd app && git add -A` is app's repository, as a shell would have it.
   let here = cwd;
-  const ignored: string[] = [];
-  for (const segment of commandSegments(argv) ?? looseSegments(argv)) {
+  for (const segment of segments) {
     if ((segment[0] === "cd" || segment[0] === "pushd") && segment[1] && segment[1] !== "-") here = pathFrom(here, segment[1], process.env.HOME);
     if (segment.some((word) => /(^|\/)\.gitignore$/.test(word))) {
       ignored.push(...segment.slice(1).flatMap((word) => word.split(/\\n|\n/)).filter((word) => word && !/^(>>?|-\w+|tee)$/.test(word) && !/\.gitignore$/.test(word)));

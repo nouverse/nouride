@@ -11,7 +11,7 @@
  * exactly what goes to the background on purpose. `timeout 60 tail -f …` ends, and is let through.
  */
 
-import { looseSegments } from "@nouride/policy";
+import { looseSegments, shellCommands, shellScript } from "@nouride/policy";
 import { SNAPSHOT_ADVICE } from "./exec-timeout.ts";
 
 /** What runs a program on someone's behalf without bounding it — looked through to the program it runs. */
@@ -41,7 +41,7 @@ function followerOf(segment: readonly string[]): string | null {
 
 /** The first follower in the command — a plain argv, or any segment of a `bash -lc` script — or null. */
 export function followerIn(argv: string[]): string | null {
-  for (const segment of looseSegments(argv)) {
+  for (const segment of [...looseSegments(argv), ...shellCommands(shellScript(argv) ?? "")]) {
     const found = followerOf(segment);
     if (found) return found;
   }

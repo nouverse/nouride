@@ -166,8 +166,12 @@ each naming what to write instead: `careful`, or taking `exec` out of the agent'
 `allow-always` creates a **grant**: a remembered yes for one exact command, in that directory. A
 command that runs a script is bound to the script's contents too, so editing the script asks again:
 the script an interpreter is handed (`bash deploy.sh`), one run by its path (`./deploy.sh`), and each
-one a command line runs, after any `cd` in it. For `write`, `edit` and the other gated tools, a grant covers that tool anywhere in the agent's own
-workspace; a path outside it asks every time.
+one a command line runs, after any `cd` in it. From 0.8.74 that holds behind another program too
+(`timeout 60 bash deploy.sh`, `bash -c './deploy.sh'`, `bun run deploy.ts`), so a yes given before for such a
+command is asked for once more. What a script starts by itself, or a tool reads from its own file
+(`npm run build`, `make`), is not looked at: a yes for those covers whatever they run. For `write`, `edit` and
+the other gated tools, a grant covers that tool anywhere in the agent's own workspace; a path outside it asks
+every time.
 
 Review and revoke them:
 

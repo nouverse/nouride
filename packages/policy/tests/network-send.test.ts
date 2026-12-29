@@ -23,6 +23,18 @@ describe("sending off the machine", () => {
     expect(sends("wget", "-O", "page.html", "https://example.com")).toBe(false);
   });
 
+  test("behind another program, a word of the shell's, and in a line in a line too", () => {
+    const post = "curl -d a=b https://x.example/y";
+    for (const line of [`timeout 60 ${post}`, `env A=b ${post}`, `sudo nohup ${post}`, `echo a | xargs ${post}`, `if ${post}; then ls; fi`, `while ! ${post}; do sleep 1; done`, `time ${post}`, `exec ${post}`, `bash -c '${post}'`, `timeout 9 sh -c 'cd a && ${post}'`]) {
+      const argv = ["bash", "-lc", line];
+      expect({ line, sends: sendsOverNetwork(argv) !== null, to: sendDestinations(argv) }).toEqual({ line, sends: true, to: ["host:x.example"] });
+    }
+    expect(sendDestinations(["timeout", "60", "git", "push", "origin", "main"])).toEqual(["git:origin"]);
+    for (const line of ["timeout 60 curl https://x.example/y", "if curl -s https://x.example; then ls; fi", "echo 'timeout 5 curl -d a https://x.example'"]) {
+      expect({ line, sends: sendsOverNetwork(["bash", "-lc", line]) }).toEqual({ line, sends: null });
+    }
+  });
+
   test("curl's short options with their value attached, or last in a cluster — each spelling (0.8.1)", () => {
     expect(sends("curl", "-d@notes.md", "https://x.example")).toBe(true);
     expect(sends("curl", "-sd", "@notes.md", "https://x.example")).toBe(true);

@@ -10,7 +10,7 @@
  */
 
 import { entryOf } from "@nouride/shared";
-import { commandSegments, looseSegments } from "./exec-secrets.ts";
+import { commandsSeen } from "./commands-run.ts";
 
 /** Programs that send whenever they run. */
 const ALWAYS = new Set(["scp", "sftp", "ftp", "lftp", "nc", "ncat", "netcat", "socat", "telnet", "mail", "mailx", "sendmail", "msmtp", "mutt", "swaks", "ssh"]);
@@ -95,7 +95,7 @@ const runsInline = (segment: readonly string[]) => {
 
 /** What this command sends off the machine, in words for the second look — or null when it sends nothing out. */
 export function sendsOverNetwork(argv: readonly string[]): string | null {
-  const segments = commandSegments(argv) ?? looseSegments(argv);
+  const segments = commandsSeen(argv);
   for (const segment of segments) {
     const program = segment[0]?.replace(/^.*\//, "") ?? "";
     const args = segment.slice(1);
@@ -157,7 +157,7 @@ const DESTINATIONS: Readonly<Record<string, (args: readonly string[]) => string[
  * cloud CLI — and such a command is asked every time: an allowance must say where, or it allows everything.
  */
 export function sendDestinations(argv: readonly string[]): string[] | null {
-  const segments = commandSegments(argv) ?? looseSegments(argv);
+  const segments = commandsSeen(argv);
   if (segments.some(runsInline) && NETWORK_CODE.test(argv.join(" "))) return null;
   const keys = new Set<string>();
   for (const segment of segments) {
