@@ -111,3 +111,16 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
     },
   });
 });
+
+/**
+ * A message sent while the number was not connected (a restart, an update, a dropped link) is delivered by WhatsApp
+ * once, with its receipt given, as `append` and not `notify`. Left there, its sender saw two ticks and got nothing.
+ */
+test("what was sent while the number was not connected is handed up with the time it was sent, and nothing that is not somebody writing", () => {
+  const run = spawnSync(process.execPath, [join(import.meta.dir, "fixtures/offline.ts"), dir], { encoding: "utf8", timeout: 30_000 });
+  expect(run.status).toBe(0);
+  expect(JSON.parse(run.stdout.trim().split("\n").at(-1) ?? "[]")).toEqual([
+    { id: "A1", text: "sent during the restart", timestamp: 1_700_000_000_000 },
+    { id: "A5", text: "sent now", timestamp: 1_700_000_000_000 },
+  ]);
+});

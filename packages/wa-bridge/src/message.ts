@@ -7,7 +7,7 @@
  * `handler.ts` splits a long reply with `splitMessage`.
  */
 
-import { isJidGroup, normalizeMessageContent, proto, type WAMessage } from "@whiskeysockets/baileys";
+import { isJidGroup, isJidNewsletter, normalizeMessageContent, proto, type WAMessage } from "@whiskeysockets/baileys";
 import type { BridgeEvent } from "./protocol.ts";
 
 type MessageEvent = Extract<BridgeEvent, { type: "message" }>;
@@ -175,12 +175,12 @@ export interface Incoming {
  * The message, if it is one the engine is told about.
  *
  * Not one of our own: they come back on the same event, and answering them is how loops start. Not a status
- * broadcast. And not one with nothing to say — no text and no media.
+ * broadcast, nor a post of a channel the account follows, which is nobody writing to it. And not one with nothing to say — no text and no media.
  */
 export function incoming(message: WAMessage): Incoming | null {
   if (message.key.fromMe) return null;
   const chatId = message.key.remoteJid;
-  if (!chatId || chatId === "status@broadcast") return null;
+  if (!chatId || chatId === "status@broadcast" || isJidNewsletter(chatId)) return null;
   const text = textOf(message);
   const media = mediaKind(message);
   if (!text.trim() && !media) return null;

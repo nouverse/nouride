@@ -509,7 +509,8 @@ export class Connection {
       socket.ev.on("messages.upsert", (upsert) => {
         try {
           if (mine !== this.generation) return;
-          if (upsert.type !== "notify") return;
+          // `append` too: what was sent while the number was not connected comes as that, its receipt already given, so
+          // WhatsApp never hands it over again. History of a new link comes on another event, never on this one.
           void Promise.all(
             upsert.messages.map((message) =>
               this.forward(message).catch((err) => this.say.note("could not forward a message", String(err))),

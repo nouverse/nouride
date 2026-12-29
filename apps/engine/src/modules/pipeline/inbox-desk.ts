@@ -27,6 +27,8 @@ export class InboxDesk {
     private readonly batcher: Pick<Batcher, "accept" | "flush" | "joins">,
     /** Whether a message is waiting in a running turn's steers (`TurnContext.holds`). */
     private readonly held: (envelope: MessageEnvelope) => boolean = () => false,
+    /** Whether a message was one to answer, so that one come too late is said to be: a group's talk is not. */
+    private readonly forUs: (envelope: MessageEnvelope) => boolean = () => true,
   ) {}
 
   /**
@@ -48,7 +50,7 @@ export class InboxDesk {
     }
     if (now - sentAt(envelope, now) <= INBOX_FRESH_MS) return true;
     inbox.settle(inboxIds(envelope), "unanswered", "stale", now);
-    this.tellStale(envelope.gatewayId, envelope.chatId, sentAt(envelope, now));
+    if (this.forUs(envelope)) this.tellStale(envelope.gatewayId, envelope.chatId, sentAt(envelope, now));
     return false;
   }
 
@@ -146,7 +148,7 @@ export class InboxDesk {
         counts.interrupted += 1;
       } else if (now - row.sentAt > INBOX_FRESH_MS) {
         this.deps.inbox?.settle([row.id], "unanswered", "stale", now);
-        this.tellStale(row.gatewayId, row.chatId, row.sentAt);
+        if (this.forUs(row.envelope)) this.tellStale(row.gatewayId, row.chatId, row.sentAt);
         counts.stale += 1;
       } else {
         const key = `${row.gatewayId} ${row.chatId} ${row.envelope.senderId}`;

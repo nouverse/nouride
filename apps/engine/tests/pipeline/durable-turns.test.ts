@@ -192,6 +192,8 @@ async function rig(options: {
   attachments?: boolean;
   /** `[daemon] timezone`, as the file says it. */
   timezone?: string;
+  /** `[agents] groups_require_mention`. */
+  requireMention?: boolean;
 }): Promise<Rig> {
   const notices: string[] = [];
   const notifier = {
@@ -216,6 +218,11 @@ async function rig(options: {
       }) as unknown as typeof fetch,
     configure: (config) => {
       if (options.timezone) config.daemon.timezone = options.timezone;
+      if (options.requireMention !== undefined) {
+        config.agents.groupsRequireMention = options.requireMention;
+        // Who answers a room's untagged message here, where no tag is needed.
+        config.daemon.orchestrator = "nouva";
+      }
     },
     deps: ({ dataDir }) => ({
       notifier,
@@ -261,8 +268,8 @@ async function ask(r: Rig, text: string, id = `m-${Math.random()}`): Promise<voi
   await r.pipeline.idle();
 }
 
-const statusOf = (r: Rig, messageId: string) =>
-  r.db.prepare<{ status: string; reason: string | null }>("SELECT status, reason FROM inbox WHERE id = ?").get(`${r.gateway.id}:chat-1:${messageId}`);
+const statusOf = (r: Rig, messageId: string, chatId = "chat-1") =>
+  r.db.prepare<{ status: string; reason: string | null }>("SELECT status, reason FROM inbox WHERE id = ?").get(`${r.gateway.id}:${chatId}:${messageId}`);
 
 
 describe("a turn that ends early keeps what it did", () => {
@@ -461,6 +468,35 @@ describe("a message is written down before anything acts on it", () => {
     expect(r.notices).toHaveLength(1);
     expect(r.notices[0]).toContain("I was offline when you sent your message at");
     expect(statusOf(r, "m2")).toEqual({ status: "unanswered", reason: "stale" });
+  });
+
+  test("a group's talk that came while the daemon was down gets no notice; what was addressed to the agent does", async () => {
+    // Every member's message reaches a number in a group, and after an outage they all arrive at once: "I did not answer
+    // your message" said to people who were talking to each other.
+    const r = await rig({ turns: [{ text: "should not run" }], requireMention: true });
+    const hourAgo = Date.now() - 3_600_000;
+    const talk = { chatType: "group" as const, chatId: "family", text: "dinner at seven?", timestamp: hourAgo };
+    r.gateway.receive(envelope({ ...talk, id: "t1" }));
+    r.gateway.receive(envelope({ ...talk, id: "t2", senderIsBot: true, mentionsSelf: true, text: "another agent's words" }));
+    r.inbox.receive(envelope({ ...talk, id: "t3" }), hourAgo);
+    r.pipeline.inbox.reopen(r.inbox.open(), Date.now());
+    await r.pipeline.idle();
+    expect(r.requests).toHaveLength(0);
+    expect(r.notices).toEqual([]);
+    expect(statusOf(r, "t1", "family")).toEqual({ status: "unanswered", reason: "stale" });
+    r.gateway.receive(envelope({ ...talk, id: "t4", mentionsSelf: true }));
+    await r.pipeline.idle();
+    expect(r.notices).toEqual([expect.stringContaining("I was offline")]);
+  });
+
+  test("a group where no tag is needed is told of an untagged message that came too late, as it would have been answered", async () => {
+    const r = await rig({ turns: [{ text: "should not run" }], requireMention: false });
+    const hourAgo = Date.now() - 3_600_000;
+    r.gateway.receive(envelope({ id: "t1", chatType: "group", chatId: "family", text: "what is on today?", timestamp: hourAgo }));
+    r.inbox.receive(envelope({ id: "t2", chatType: "group", chatId: "other", text: "and tomorrow?", timestamp: hourAgo }), hourAgo);
+    r.pipeline.inbox.reopen(r.inbox.open(), Date.now());
+    await r.pipeline.idle();
+    expect(r.notices).toHaveLength(2);
   });
 
   test("its time is said in the one clock: a zone the runtime does not know reads as UTC, not as no notice", async () => {

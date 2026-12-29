@@ -210,7 +210,12 @@ export class Pipeline {
     this.turnContext.borrowSlot = () => this.queue.borrow();
     this.turnContext.resumeLater = (turn) => this.resumeLater(turn);
     this.turnContext.carryOn = (turn, goes) => this.wakes.carryOn(turn, goes);
-    this.inbox = new InboxDesk(deps, this.batcher, (envelope) => this.turnContext.holds(envelope));
+    // Addressed to this connection, or answered with no tag. A group's other talk that came while the daemon was down,
+    // and another agent's, get no notice.
+    const forUs = (envelope: MessageEnvelope) =>
+      !envelope.senderIsBot &&
+      (this.admission.addressedHere(envelope) || this.inbound.untaggedAnswerer({ gateway: envelope.gateway, gatewayId: envelope.gatewayId, chatId: envelope.chatId }) !== null);
+    this.inbox = new InboxDesk(deps, this.batcher, (envelope) => this.turnContext.holds(envelope), forUs);
     this.turnContext.settleMessage = (envelope) => this.inbox.settleWithTurn(envelope);
     // A delegate in the background that has run long, said to the agent it reports to — the road a quiet job's notice takes.
     this.turnContext.nudgeLead = (jobId, text) => {
