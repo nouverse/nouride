@@ -37,11 +37,16 @@ describe("upgrading a database from before a draft's messages were kept", () => 
     const db = await openAndMigrate(path);
     try {
       expect(MIGRATIONS.find((one) => one.version === 124)?.name).toBe("124_mission_cards.sql");
+      expect(MIGRATIONS.find((one) => one.version === 126)?.name).toBe("126_mission_card_asks.sql");
       expect(db.prepare<Record<string, unknown>>("SELECT * FROM missions ORDER BY id").all()).toMatchObject(before);
       expect(new DraftCardStore(db).of("msn_draft")).toEqual([]);
       const card = { gatewayId: "telegram:nova", chatId: "8142", messageId: "41", buttons: true, whole: true };
       new DraftCardStore(db).add("msn_draft", card);
       expect(new DraftCardStore(db).of("msn_draft")).toEqual([card]);
+      // One of a mission at work is kept with what it asks (migration 126).
+      const asks = { ...card, messageId: "42", asks: "wait:limit" };
+      new DraftCardStore(db).add("msn_done", asks);
+      expect(new DraftCardStore(db).of("msn_done")).toEqual([asks]);
       new MissionStore(db).remove("msn_draft");
       expect(new DraftCardStore(db).of("msn_draft")).toEqual([]);
     } finally {

@@ -105,6 +105,7 @@ import missionByApp from "./migrations/122_mission_by_app.sql" with { type: "tex
 import appSignIn from "./migrations/123_app_sign_in.sql" with { type: "text" };
 import missionCards from "./migrations/124_mission_cards.sql" with { type: "text" };
 import appAccount from "./migrations/125_app_account.sql" with { type: "text" };
+import missionCardAsks from "./migrations/126_mission_card_asks.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -182,6 +183,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 123, name: "123_app_sign_in.sql", sql: appSignIn },
   { version: 124, name: "124_mission_cards.sql", sql: missionCards },
   { version: 125, name: "125_app_account.sql", sql: appAccount },
+  { version: 126, name: "126_mission_card_asks.sql", sql: missionCardAsks },
 ];
 
 /**

@@ -202,7 +202,7 @@ export function buildMissions(params: {
   const similar = new SimilarAllowed();
   /** The chat a mission reports to, on the connection it is heard on there. */
   const reportsTo = (mission: Pick<Mission, "agentId" | "gatewayId" | "chatId">) => ({ gatewayId: late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? mission.gatewayId, chatId: mission.chatId });
-  const { forget, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, cards: new DraftCardStore(params.db), reportsTo, linkFor: params.linkFor, wake: (...woken) => late?.wakeForMission(...woken) });
+  const { forget, moved, answering, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, cards: new DraftCardStore(params.db), reportsTo, linkFor: params.linkFor, wake: (...woken) => late?.wakeForMission(...woken) });
   const gateway = new MissionGateway();
   let late: MissionsLate | undefined;
 
@@ -246,7 +246,7 @@ export function buildMissions(params: {
   const changes = new Heard<Mission>(log, "a mission's change was not heard");
   const missions = new Missions({
     store,
-    changed: (mission) => changes.tell(mission),
+    changed: (mission) => (moved(mission), changes.tell(mission)),
     ...(params.jobAllowed ? { jobAllowed: params.jobAllowed } : {}),
     // Read at each decision: unset, the slots on the box are the machine's, held to the agents that are on
     // (`missions/slots.ts`). Each agent's own `per_agent` is its pack's as loaded now, so a save from its page counts.
@@ -404,7 +404,7 @@ export function buildMissions(params: {
     /** Presses on a mission's buttons (0.8.7): a question's options (`missions/options.ts`), Accept/Continue/Stop (`actions.ts`). */
     presses: (pipeline: Pick<Pipeline, "isAdmin">) => {
       const isAdmin = (who: { gatewayId: string; senderId: string }) => pipeline.isAdmin(who);
-      return [new OptionPresses({ missions, isAdmin, pageOf: telling.pageOf }), new ActionPresses({ missions, isAdmin, pageOf: telling.pageOf })];
+      return answering([new OptionPresses({ missions, isAdmin, pageOf: telling.pageOf }), new ActionPresses({ missions, isAdmin, pageOf: telling.pageOf })]);
     },
     // What the approval gate and its prompts ask of a mission's turn (`missions/gate-side.ts`).
     ...gateSide(store, similar, (mission) => reportsTo(mission).gatewayId),

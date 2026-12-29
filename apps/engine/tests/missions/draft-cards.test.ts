@@ -35,6 +35,18 @@ describe("the messages of a draft", () => {
     expect(read(second.id)).toEqual([card("5")]);
   });
 
+  test("one that asks something is kept with what it asks, and taken out alone", async () => {
+    const cards = new DraftCardStore(h.db);
+    const [mission, other] = [await h.start("one idea"), await h.start("another")];
+    const [limit, question] = [card("9", { asks: "wait:limit" }), card("10", { asks: "question:abc" })];
+    for (const one of [limit, question]) cards.add(mission.id, one);
+    cards.add(other.id, limit);
+    cards.add(mission.id, card("9", { chatId: "77", asks: "wait:limit" }));
+    cards.drop(mission.id, limit);
+    expect(read(mission.id)).toEqual([question, card("9", { chatId: "77", asks: "wait:limit" })]);
+    expect(read(other.id)).toEqual([limit]);
+  });
+
   test("go with the mission, and one that comes after it is gone is not kept", async () => {
     const cards = new DraftCardStore(h.db);
     const mission = await h.start("one idea", { proposed: true });

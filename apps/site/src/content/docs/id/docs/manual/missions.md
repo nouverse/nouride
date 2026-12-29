@@ -463,7 +463,8 @@ melapor, dengan satu tombol per pilihan, dan dijawab di sana dengan kata-katamu 
 `/mission answer <id> <jawaban>`, di halaman misinya, atau dengan bilang ke agent-nya. Agent menaruh yang perlu ia tahu di
 baris pertama dan penjelasannya sesudahnya (0.8.73). Di halamannya kamu bisa memilih satu pilihan dan menambahkan kata-kata,
 dan jawaban untuk pertanyaan yang sudah bukan yang terbuka ditolak di sana, dengan alasannya, bukan dipakai untuk
-pertanyaan berikutnya.
+pertanyaan berikutnya. Kalau dijawab di luar chat itu, pertanyaan di sana menampilkan jawabannya dan tombolnya hilang
+(0.8.74).
 
 Pesan yang dikirim misi sendiri tetap pesan biasa, dan jawaban atas pesan itu gak kembali ke misinya. Karena itu chat
 tempat misi melapor ada di urutan pertama daftar chat yang bisa dikirimi agent, dan ditandai sebagai milik misi itu

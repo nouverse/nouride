@@ -27,7 +27,7 @@ const over = (text: string): Said => ({ text });
 /** Which messages are a draft's, kept: what a daemon started again reads. The real one is `draft-cards.test.ts`'s. */
 function keptCards(): DraftCardsPort {
   const all = new Map<string, DraftCard[]>();
-  return { of: (id) => all.get(id) ?? [], add: (id, card) => void all.set(id, [...(all.get(id) ?? []), card]), forget: (id) => void all.delete(id) };
+  return { of: (id) => all.get(id) ?? [], add: (id, card) => void all.set(id, [...(all.get(id) ?? []), card]), drop: (id, card) => void all.set(id, (all.get(id) ?? []).filter((one) => one !== card)), forget: (id) => void all.delete(id) };
 }
 
 /** A chat that notes what it was asked: `rewrites` as a platform that can rewrite a message, `ids` as what each send posts in turn, one message where it is not said, `sending` what a send waits for, `cards` as an earlier daemon left them. */

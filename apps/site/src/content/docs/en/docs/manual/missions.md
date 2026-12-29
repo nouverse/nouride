@@ -441,7 +441,8 @@ A mission asks through its own question, never through a message it sends. A que
 reports to, with a button for each option, and is answered there in your own words, with a button, with
 `/mission answer <id> <answer>`, on the mission's page, or by telling the agent. The agent puts what it needs to know in
 the first line and what explains it after (0.8.73). On the page you can pick an option and add words to it, and an answer
-to a question that is no longer the open one is refused there, with the reason, rather than given to the next.
+to a question that is no longer the open one is refused there, with the reason, rather than given to the next. Answered
+away from the chat, the question there says the answer, and its buttons go (0.8.74).
 
 A message a mission sends by itself is a message, and an answer to it does not come back to the mission. So the chat
 the mission reports to is the first in the list an agent sends from, and marked as the mission's (0.8.39), and the

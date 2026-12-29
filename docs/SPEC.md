@@ -2467,6 +2467,9 @@ finished mission ran eighteen hours, each at a whole core.
   on (`mission` `run`, `stop`); on the dashboard both are on the page. It is one message: rewritten where it stands when
   the draft changes, and when it is started or dropped, from wherever that was. A chat that rewrites nothing gets a line
   for each. Which messages are its own is kept with the draft while it waits (`mission_cards`), through a restart too.
+- **Answered somewhere else** (`missions/asked-messages.ts`). A notice with buttons is kept the same way, with what its
+  buttons answer. Once that question is answered, on the dashboard or in words, or that wait is over, the message says
+  so where it stands and its buttons go. The one a button was pressed on is rewritten by the answer to the press.
 - **Its agent's own word** (`missions/word.ts`). As a mission ends or comes to wait on its person, the agent they talk
   with in that chat is woken once, with the result and the report before it, to say it in their language: one turn of
   its model for each such moment. It is owed on the mission's record until that turn starts, for six hours at most, so a

@@ -8,6 +8,9 @@
  * Every change used to send the whole draft again. An agent tidies a draft two or three times in its first minutes,
  * and a person's chat held the same goal three times, each a notification on their phone: fifteen of them in two
  * weeks on the live box, beside fourteen drafts.
+ *
+ * What a started mission asks is kept the same way, by its buttons (`asked`): answered on the dashboard, it went on
+ * asking in the chat, with buttons that did nothing.
  */
 
 import type { Said } from "./deps.ts";
@@ -63,11 +66,31 @@ export class DraftNotices {
     });
   }
 
-  private async post(missionId: string, to: Where, said: Said): Promise<void> {
+  /** A started mission asks its person something: kept where its buttons are drawn, by what they answer (`asks`). */
+  asked(missionId: string, to: Where, said: Said, asks: string): Promise<void> {
+    return this.inTurn(missionId, () => this.post(missionId, to, said, asks));
+  }
+
+  /** The mission moved on: `takes` says what takes the place of a message that asks what is no longer asked, null for one that still is. `on` as for `over`. */
+  async answered(missionId: string, takes: (asks: string) => Said | null, on?: string): Promise<void> {
+    // One still on its way is found once it is there.
+    if (!this.saying.has(missionId) && !this.cards.of(missionId).some(({ asks }) => asks && takes(asks))) return;
+    await this.inTurn(missionId, async () => {
+      for (const card of this.cards.of(missionId)) {
+        const said = card.asks ? takes(card.asks) : null;
+        if (!said) continue;
+        this.cards.drop(missionId, card);
+        if (card.messageId !== on) await this.chat.rewrite(card, card.messageId, said, false);
+      }
+    });
+  }
+
+  private async post(missionId: string, to: Where, said: Said, asks?: string): Promise<void> {
     const posted = await this.chat.ask(to, said);
     // The buttons are under the last part of what was sent.
     const messageId = posted?.ids.at(-1);
-    if (posted && messageId) this.cards.add(missionId, { ...to, messageId, buttons: posted.buttons, whole: posted.ids.length === 1 });
+    if (!posted || !messageId || (asks && !posted.buttons)) return;
+    this.cards.add(missionId, { ...to, messageId, buttons: posted.buttons, whole: posted.ids.length === 1, ...(asks ? { asks } : {}) });
   }
 
   /** One thing said of a draft after another. */

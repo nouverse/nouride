@@ -16,9 +16,11 @@ import { formatMissionNotices } from "@/modules/chat-events/format.ts";
 import { LOCAL_GATEWAY_ID, LocalGateway } from "@/modules/gateways/local.ts";
 import { ActionPresses } from "@/modules/missions/actions.ts";
 import { DraftCardStore } from "@/modules/missions/draft-cards.store.ts";
+import { OptionPresses } from "@/modules/missions/options.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { linksFor } from "@/modules/web/links.ts";
 import { FakeGateway, tempDir } from "../helpers.ts";
+import { eventually } from "../wait.ts";
 import { missionsHarness } from "./harness.ts";
 
 const BASE = "https://box.example";
@@ -62,7 +64,7 @@ async function daemon({ publicUrl = BASE, platform = "telegram", edits = true, d
     notifier,
     // A moment for each, as a mission's notices have: two in one millisecond have no order of their own.
     chatEvents: { record: (event) => events.record({ ...event, at: (at += 1) }) },
-    cards: { of: (id) => cards().of(id), add: (id, card) => cards().add(id, card), forget: (id) => cards().forget(id) },
+    cards: { of: (id) => cards().of(id), add: (id, card) => cards().add(id, card), drop: (id, card) => cards().drop(id, card), forget: (id) => cards().forget(id) },
     reportsTo: (mission) => ({ gatewayId: speaksOn(mission.agentId, mission.gatewayId), chatId: mission.chatId }),
     wake: (chat, by, made) => void woken.push({ ...chat, by, text: made()?.text }),
     // The daemon's own rule for a link: an address, and a person who holds an account (the dashboard's chat always does).
@@ -71,7 +73,7 @@ async function daemon({ publicUrl = BASE, platform = "telegram", edits = true, d
   let telling = wired();
   /** The daemon starts again: what was said is in the chat, and nothing of it in memory. */
   const restart = () => void (telling = wired());
-  const { forget, ...ports }: ReturnType<typeof wired> = {
+  const { forget, moved, answering, ...ports }: ReturnType<typeof wired> = {
     tell: (...said) => telling.tell(...said),
     tellDraft: (...said) => telling.tellDraft(...said),
     draftOver: (...said) => telling.draftOver(...said),
@@ -80,11 +82,14 @@ async function daemon({ publicUrl = BASE, platform = "telegram", edits = true, d
     pageOf: (mission) => telling.pageOf(mission),
     word: (...said) => telling.word(...said),
     forget: (missionId) => telling.forget(missionId),
+    moved: (mission) => telling.moved(mission),
+    answering: (presses) => telling.answering(presses),
   };
-  const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, ...options, ports });
+  const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, ...options, ports: { ...ports, changed: moved } });
   // As boot routes a press on a mission's button: 777 is an admin.
-  const presses = new ActionPresses({ missions: h.missions, isAdmin: (who) => who.senderId === "777", pageOf: ports.pageOf });
-  chat.onPress((press) => presses.press(press));
+  const parts = { missions: h.missions, isAdmin: (who: { senderId: string }) => who.senderId === "777", pageOf: ports.pageOf };
+  const presses = answering([new ActionPresses(parts), new OptionPresses(parts)]);
+  chat.onPress((press) => presses.find((one) => one.owns(press.data))!.press(press));
   /** Somebody presses a button under a message of the chat, the newest with buttons unless `at` says which. */
   const press = async (label: string, { at = chat.sent.findLastIndex((one) => one.buttons), ...who }: Partial<ButtonPress> & { at?: number } = {}) => {
     const { data } = chat.sent[at]!.buttons!.find((button) => button.label === label)!;
@@ -237,6 +242,87 @@ for (const platform of ["telegram", "discord"] as const) {
     });
   });
 }
+
+describe("a question or a wait that is answered somewhere else", () => {
+  const PICK = { question: "Which picture first?", options: ["the front", "the box"] };
+  const ASKED = "❓ **The shop page**\nAsks you\n\nWhich picture first?\n\nA) the front\nB) the box\n\nTap an answer, or reply to this in your own words.";
+  const sam = { name: "Sam" };
+  /** A mission that asks, and what its chat holds of the question. */
+  async function asking(how: Chat = {}, meanwhile = false) {
+    const it = await daemon(how);
+    const mission = await it.h.start("Put the product on the shop.", { title: TITLE });
+    it.h.turn(mission, {}, () => void it.h.missions.ask(mission.id, { ...PICK, meanwhile }));
+    await it.h.settle();
+    return { ...it, mission, answer: (text: string) => it.h.missions.answer(mission.id, text, sam) };
+  }
+
+  test("the question in the chat says the answer, its buttons gone and its page still a tap away", async () => {
+    const it = await asking();
+    expect(shown(it.chat)[1]).toEqual({ text: ASKED, buttons: ["A: the front", "B: the box"], links: ["Open page"] });
+    it.answer("the box");
+    await it.h.settle();
+    expect(shown(it.chat)[1]).toEqual({ text: "❓ **The shop page**\nAnswered by Sam: the box\n\nWhich picture first?", buttons: [], links: ["Open page"] });
+    // Rewritten, and nothing new is said.
+    expect(it.chat.sent).toHaveLength(2);
+  });
+
+  test("so it does after a restart, and as a line where the page does not open from there", async () => {
+    const it = await asking({ account: false });
+    it.restart();
+    it.answer("the box");
+    await it.h.settle();
+    expect(shown(it.chat)[1]).toEqual({ text: `❓ The shop page (${it.mission.id.slice(0, 10)}), answered by Sam: the box`, buttons: [], links: [] });
+  });
+
+  test("answered by a press, the message pressed is rewritten by the answer to the press alone, and another of the same question with it", async () => {
+    const it = await asking();
+    // Hours later it is asked again, in a message of its own.
+    await it.ports.tell(it.h.store.get(it.mission.id)!, "Still waiting.", { buttons: it.chat.sent[1]!.buttons! });
+    expect(await it.press("B: the box")).toMatchObject({ notice: "Answered B." });
+    const over = { text: "❓ **The shop page**\nAnswered by Sam: the box\n\nWhich picture first?", buttons: [], links: ["Open page"] };
+    await eventually(() => it.chat.settled.length === 2, 2_000, "both rewritten");
+    expect(shown(it.chat).slice(1)).toEqual([over, over]);
+    expect(it.chat.settled.map((one) => one.messageId).sort()).toEqual([`${it.chat.id}#2`, `${it.chat.id}#3`]);
+  });
+
+  test("a question it works on beside stays, until it is answered or the mission ends", async () => {
+    const it = await asking({}, true);
+    it.h.missions.tell(it.mission.id, "Use the big one.", sam);
+    await it.h.settle();
+    expect(shown(it.chat)[1]!.buttons).toEqual(["A: the front", "B: the box"]);
+    it.h.missions.stop(it.mission.id, "Sam");
+    await it.h.settle();
+    expect(shown(it.chat)[1]).toEqual({ text: "▶ **The shop page**\nHas ended", buttons: [], links: ["Open page"] });
+  });
+
+  test("a wait that is over says so, and an open question beside it is asked still", async () => {
+    const it = await asking({}, true);
+    it.h.missions.wait(it.h.store.get(it.mission.id)!, "limit", "its time limit (8h of work)");
+    await it.h.settle();
+    const limit = it.chat.sent.length - 1;
+    // Told something meanwhile, it waits as before.
+    it.h.missions.tell(it.mission.id, "Use the big one.", sam);
+    await it.h.settle();
+    expect(shown(it.chat)[limit]!.buttons).toEqual(["Continue", "Accept as it is", "Stop"]);
+    it.h.missions.continueMission(it.mission.id, sam);
+    await it.h.settle();
+    expect(shown(it.chat)[limit]).toEqual({ text: "▶ **The shop page**\nGoes on", buttons: [], links: ["Open page"] });
+    expect(shown(it.chat)[1]!.buttons).toEqual(["A: the front", "B: the box"]);
+  });
+
+  test("answered while the question is still on its way to the chat, it says so once it is there", async () => {
+    let there = () => {};
+    const it = await daemon();
+    const mission = await it.h.start("Put the product on the shop.", { title: TITLE });
+    await it.h.settle();
+    const send = it.chat.send.bind(it.chat);
+    it.chat.send = async (message) => (await new Promise<void>((resolve) => (there = resolve)), send(message));
+    it.h.turn(mission, {}, () => void it.h.missions.ask(mission.id, PICK));
+    it.h.missions.answer(mission.id, "the front", sam);
+    await eventually(() => (there(), it.chat.settled.length > 0), 4_000, "the question settled");
+    expect(shown(it.chat)[1]).toMatchObject({ text: "❓ **The shop page**\nAnswered by Sam: the front\n\nWhich picture first?", buttons: [] });
+  });
+});
 
 /** The one an agent talks to in the chat its draft is in, passed on in the turn their own message started. */
 async function reply(it: Awaited<ReturnType<typeof daemon>>, args: Record<string, unknown>) {
