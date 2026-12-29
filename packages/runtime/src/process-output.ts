@@ -126,6 +126,44 @@ export function inTurns(take: (piece: string) => void, turn = turnsFor()): (text
   };
 }
 
+/** The longest message of a program that is spoken to in lines: more than one with a large file in it. */
+const LONGEST_MESSAGE = 128 * 1024 * 1024;
+/** What it says beside its messages, for a log to keep: a longer line, a progress bar say, is handed on in pieces of this. */
+const LONGEST_REMARK = 64 * 1024;
+
+/**
+ * Each line of what a program prints, without the blanks at its end, and no empty one. Whoever takes them is given one at
+ * a time, and everything else its turn between: a program that prints lines without end left no other work a moment.
+ * Where they are messages, one that goes past `LONGEST_MESSAGE` ends it all, and `endless` is told.
+ */
+export async function* linesOf(stream: ReadableStream<Uint8Array>, endless?: () => void): AsyncIterableIterator<string> {
+  const decoder = new TextDecoder();
+  const turn = turnsFor();
+  /** The pieces of a line that goes on: put together once it ends, since a long one comes in a thousand of them. */
+  let begun: string[] = [];
+  let length = 0;
+  for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {
+    const text = decoder.decode(chunk, { stream: true });
+    let at = 0;
+    for (let end = text.indexOf("\n"); end >= 0; end = text.indexOf("\n", at)) {
+      const line = (begun.join("") + text.slice(at, end)).trimEnd();
+      [begun, length, at] = [[], 0, end + 1];
+      if (line) yield line;
+      await turn();
+    }
+    begun.push(text.slice(at));
+    length += text.length - at;
+    if (endless && length > LONGEST_MESSAGE) return endless();
+    if (!endless && length > LONGEST_REMARK) {
+      yield begun.join("");
+      [begun, length] = [[], 0];
+    }
+    await turn();
+  }
+  const tail = begun.join("").trim();
+  if (tail) yield tail;
+}
+
 /**
  * Read a stream, keeping at most `maxBytes` of it.
  *

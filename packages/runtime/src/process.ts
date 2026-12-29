@@ -4,7 +4,7 @@
  */
 
 import { contained, createLogger, type SandboxOptions, type SandboxResult } from "@nouride/shared";
-import { forward, readCapped, settledAfter, turnsFor, UNREAD_REST_MS } from "./process-output.ts";
+import { forward, linesOf, readCapped, settledAfter, turnsFor, UNREAD_REST_MS } from "./process-output.ts";
 import { processGroupActivity } from "./process-activity.ts";
 import { commandsOomKills, inCommandsCgroup, oomKillsSince } from "./process-cgroup.ts";
 
@@ -231,6 +231,11 @@ export function spawnLongLived(
   trackCommand(proc.pid, own.pidFile);
   void proc.exited.then(() => untrackCommand(proc.pid));
   const encoder = new TextEncoder();
+  // Whoever talks to it learns that it exited; why, the log says.
+  const endless = (): void => {
+    log.warn("a program that speaks in lines sent one without an end, and was stopped", { pid: proc.pid, program: cmd[0] });
+    signalTree(proc, "SIGKILL");
+  };
 
   return {
     pid: proc.pid,
@@ -238,8 +243,8 @@ export function spawnLongLived(
       proc.stdin.write(encoder.encode(`${line}\n`));
       proc.stdin.flush();
     },
-    lines: () => iterateLines(proc.stdout),
-    stderrLines: () => iterateLines(proc.stderr),
+    lines: () => linesOf(proc.stdout, endless),
+    stderrLines: () => linesOf(proc.stderr),
     exited: proc.exited,
     endInput: () => {
       try {
@@ -250,22 +255,6 @@ export function spawnLongLived(
     },
     kill: (signal = "SIGTERM") => signalTree(proc, signal),
   };
-}
-
-async function* iterateLines(stream: ReadableStream<Uint8Array>): AsyncIterableIterator<string> {
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {
-    buffer += decoder.decode(chunk, { stream: true });
-    let index: number;
-    while ((index = buffer.indexOf("\n")) >= 0) {
-      const line = buffer.slice(0, index).trimEnd();
-      buffer = buffer.slice(index + 1);
-      if (line) yield line;
-    }
-  }
-  const tail = buffer.trim();
-  if (tail) yield tail;
 }
 
 

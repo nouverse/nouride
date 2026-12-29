@@ -105,6 +105,47 @@ describe("a long-lived process speaks in lines", () => {
     expect(await collect(proc.lines())).toEqual(["got ping"]);
     expect(await collect(proc.stderrLines())).toEqual(["oops"]);
   });
+
+  test("a message of millions of characters is put together once, and the next one is a line of its own", async () => {
+    const began = performance.now();
+    const long = "head -c 50000000 /dev/zero | tr '\\0' a; echo";
+    const proc = spawnLongLived(["sh", "-c", `${long}; ${long}; ${long}; echo next`]);
+    // More than one message may have, in all: that is counted anew with each.
+    expect((await collect(proc.lines())).map((line) => line.length)).toEqual([50_000_000, 50_000_000, 50_000_000, 4]);
+    // Every piece of one was searched from its start again: ten seconds.
+    expect(performance.now() - began).toBeLessThan(5_000);
+  });
+
+  test("one that prints lines without end leaves everything else its turn", async () => {
+    // A command that is no MCP server, saved as one: two turns in four seconds were left for the whole daemon.
+    const proc = spawnLongLived(["yes"]);
+    let [turns, lines] = [0, 0];
+    const beat = setInterval(() => (turns += 1), 5);
+    for await (const _line of proc.lines()) {
+      // What reading one as a message takes. The pipe hands over thirty thousand of them at once.
+      for (const until = performance.now() + 0.02; performance.now() < until; );
+      if ((lines += 1) >= 100_000 || turns >= 10) break;
+    }
+    clearInterval(beat);
+    proc.kill("SIGKILL");
+    expect(turns).toBeGreaterThanOrEqual(10);
+  });
+
+  test("a long line beside its messages is handed on in pieces, and the program goes on", async () => {
+    const proc = spawnLongLived(["sh", "-c", "head -c 200000000 /dev/zero | tr '\\0' . >&2; echo done"]);
+    const [said, pieces] = [collect(proc.lines()), collect(proc.stderrLines())];
+    expect(await said).toEqual(["done"]);
+    const lengths = (await pieces).map((piece) => piece.length);
+    expect(lengths.reduce((sum, length) => sum + length, 0)).toBe(200_000_000);
+    expect(Math.max(...lengths)).toBeLessThan(2_000_000);
+    expect(await proc.exited).toBe(0);
+  });
+
+  test("one whose message never ends is stopped", async () => {
+    const proc = spawnLongLived(["head", "-c", "200000000", "/dev/zero"]);
+    expect((await collect(proc.lines())).map((line) => line.length)).toEqual([]);
+    expect(await proc.exited).toBe(137);
+  });
 });
 
 describe("runCommand", () => {
