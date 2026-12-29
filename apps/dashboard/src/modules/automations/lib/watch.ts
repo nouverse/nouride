@@ -26,6 +26,19 @@ export const firedAndOff = (automation: Pick<AutomationSummary, "enabled" | "dis
 /** Whether it is off because its one time passed without a run. */
 export const missedAndOff = (automation: Pick<AutomationSummary, "enabled" | "disabledReason">): boolean => !automation.enabled && automation.disabledReason === "missed";
 
+/** What one is off for that something went wrong with, by the server's word for it: the line, and what a person who may change it does then. */
+const WENT_WRONG = new Map([
+  ["consecutive-failures", ["It was turned off after it kept failing.", "Turn it on to try again."]],
+  ["one-shot failed", ["It failed at its time, and turned itself off.", "Give it a new time to run it again."]],
+  ["interrupted", ["Its run was cut off, and it turned itself off.", "Give it a new time to run it again."]],
+]);
+
+/** Why it is off, where that is none of the four above. What the server gives as a sentence of its own is said as it is. */
+export function turnedOffWords(reason: string, only: boolean): string {
+  const words = WENT_WRONG.get(reason);
+  return words ? words.slice(0, only ? 1 : 2).join(" ") : reason;
+}
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 

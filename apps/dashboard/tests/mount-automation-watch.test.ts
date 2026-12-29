@@ -85,23 +85,30 @@ describe("an automation that told, and turned itself off", () => {
     expect(seen).toEqual({ kind: "missed", said: "Its time passed without a run, so it turned itself off. Give it a new time to run it.", info: false, warning: true, details: 0 });
   });
 
-  test("one turned off after it kept failing keeps its warning, with the reason under Details; one a person paused says neither", async () => {
-    answer({ [PAGE]: detail(automation({ enabled: false, disabledReason: "5 runs failed in a row" })) });
-    const seen = { failing: whyOff(document.body), reason: "", paused: whyOff(document.body) };
+  const DELETED = "A step of it was given to nox, an agent that has been deleted. Give that step to another agent, then turn it on again.";
+  test.each([
+    ["consecutive-failures", "It was turned off after it kept failing. Turn it on to try again."],
+    ["one-shot failed", "It failed at its time, and turned itself off. Give it a new time to run it again."],
+    ["interrupted", "Its run was cut off, and it turned itself off. Give it a new time to run it again."],
+    [DELETED, DELETED],
+  ])("one turned off for %p says so as a warning, and that it kept failing only where it did", async (disabledReason, said) => {
+    answer({ [PAGE]: detail(automation({ enabled: false, disabledReason })) });
+    let seen = whyOff(document.body);
     await renderPage(PAGE, async (host) => {
       await flowDrawn(host);
-      seen.failing = whyOff(host);
-      seen.reason = host.querySelector("main header [data-off] details")?.textContent ?? "";
+      seen = whyOff(host);
     });
-    expect(seen.failing).toEqual({ kind: "failing", said: "It was turned off after it kept failing. Turn it on to try again.", info: false, warning: true, details: 1 });
-    expect(seen.reason).toContain("5 runs failed in a row");
+    expect(seen).toEqual({ kind: "failing", said, info: false, warning: true, details: 0 });
+  });
 
+  test("one a person paused says nothing of why", async () => {
+    let paused = whyOff(document.body);
     answer({ [PAGE]: detail(automation({ enabled: false })) });
     await renderPage(PAGE, async (host) => {
       await flowDrawn(host);
-      seen.paused = whyOff(host);
+      paused = whyOff(host);
     });
-    expect(seen.paused.kind).toBeNull();
+    expect(paused.kind).toBeNull();
   });
 
   test("turned on again it says nothing of having told", async () => {

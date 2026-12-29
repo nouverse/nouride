@@ -7,14 +7,14 @@
 import { describe, expect, test } from "bun:test";
 import type { AutomationSummary } from "@nouride/wire";
 import { stateOf } from "@/modules/automations/lib/list";
-import { atOnceHint, hoursProblem, hoursWords, marksWords, otherClock, toldAndOff } from "@/modules/automations/lib/watch";
+import { atOnceHint, hoursProblem, hoursWords, marksWords, otherClock, toldAndOff, turnedOffWords } from "@/modules/automations/lib/watch";
 
 describe("one set to tell once", () => {
   test("is off because it told only while it is off, and for that reason alone", () => {
     expect(toldAndOff({ enabled: false, disabledReason: "told" })).toBe(true);
     // Turned on again: it will tell once more, and is not off.
     expect(toldAndOff({ enabled: true, disabledReason: "told" })).toBe(false);
-    expect(toldAndOff({ enabled: false, disabledReason: "5 runs failed in a row" })).toBe(false);
+    expect(toldAndOff({ enabled: false, disabledReason: "consecutive-failures" })).toBe(false);
     // Paused by a person: no reason is kept.
     expect(toldAndOff({ enabled: false })).toBe(false);
   });
@@ -25,6 +25,8 @@ describe("one that was to run once, and did", () => {
     const row = { enabled: false, disabledReason: "fired", failStreak: 0, payload: { kind: "systemEvent", text: "x" } } as unknown as AutomationSummary;
     expect(stateOf(row, (id) => id)).toEqual({ word: "Ran, now off", tone: "quiet" });
     expect(stateOf({ ...row, disabledReason: "missed" }, (id) => id)).toEqual({ word: "Missed its time", tone: "quiet" });
+    // To one who only reads it: what happened, and nothing to do about it.
+    expect(turnedOffWords("one-shot failed", true)).toBe("It failed at its time, and turned itself off.");
   });
 });
 

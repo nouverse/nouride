@@ -44,9 +44,9 @@ describe("the state a row says", () => {
 
   test("one that told and turned itself off says so, quietly: nobody paused it, and nothing failed", () => {
     expect(stateOf(one("a", { enabled: false, disabledReason: "told" }), name)).toEqual({ word: "Told you, now off", tone: "quiet" });
-    // Turned on again it is on, whatever it was off for; off for another reason it is paused.
+    // Turned on again it is on, whatever it was off for; off for another reason it is not paused either.
     expect(stateOf(one("a", { enabled: true, disabledReason: "told" }), name)).toEqual({ word: "On", tone: "done" });
-    expect(stateOf(one("a", { enabled: false, disabledReason: "5 runs failed in a row" }), name)).toEqual({ word: "Paused", tone: "quiet" });
+    expect(stateOf(one("a", { enabled: false, disabledReason: "one-shot failed" }), name)).toEqual({ word: "Turned off", tone: "quiet" });
   });
 });
 
