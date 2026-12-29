@@ -17,6 +17,7 @@
 
 import { basename, dirname } from "@nouride/runtime";
 import { completesTo, innermost, shellScript } from "@nouride/policy";
+import { holdsInOrder } from "@/commons/in-order.ts";
 
 /** A line that a command adds to a `.gitignore`, and the folder of that file: it covers what is below it. */
 export interface Ignoring {
@@ -80,8 +81,12 @@ const CHANGES_ALL = new Set(["alias", "eval", "source", ".", "trap", "function",
 const LIST = ".gitignore";
 /** Each one there is, where a text that is not read says no more than that one may go. */
 const EACH: Rewritten = { folder: "/", below: true, rules: [], back: false };
-/** Such a text: it names one behind what empties a file, takes it away or puts another in its place. */
-const MAY_REWRITE = /(?:(?<!>)>(?!>)|\b(?:tee|rm|mv|cp|ln|install|unlink|shred|truncate|dd|curl|wget|find(?=[^\n;|&]{0,1000}(?:-delete|\brm)\b))\b)[^\n;|&]{0,1000}\.gitignore(?![\w./-])/;
+/** What empties a file, takes it away or puts another in its place, by the way it is named. */
+const WRITES = /(?<!>)>(?!>)|\b(?:tee|rm|mv|cp|ln|install|unlink|shred|truncate|dd|curl|wget)\b/;
+const NAMES_LIST = /\.gitignore(?![\w./-])/;
+/** Whether such a text may rewrite one: a command in it names one behind what writes, or has `find` take away what it finds. */
+const mayRewrite = (text: string): boolean =>
+  text.split(/[\n;&]|(?<!>)\|/).some((command) => holdsInOrder(command, WRITES, NAMES_LIST) || (holdsInOrder(command, /\bfind\b/, NAMES_LIST) && holdsInOrder(command, /\bfind\b/, /(?:-delete|\brm)\b/)));
 /** How deep a line may hold another: `bash -c '…'`. */
 const LINES_DEEP = 5;
 /** So many files a line may write anew: each is held against each file that one of them keeps out. */
@@ -373,7 +378,7 @@ class Reading {
   /** What a text may do that is read no further. */
   leaves(text: string): void {
     const back = text.includes(LIST) && this.takesBackIn(text);
-    if (back || MAY_REWRITE.test(text)) this.rewritten.push({ ...EACH, back });
+    if (back || mayRewrite(text)) this.rewritten.push({ ...EACH, back });
   }
 
   private takesBackIn(text: string): boolean {
