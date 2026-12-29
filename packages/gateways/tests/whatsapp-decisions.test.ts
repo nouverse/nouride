@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import type { Attachment, BridgeCommand, BridgeEvent, GatewayEvent, MessageEnvelope, OutboundMessage } from "@nouride/shared";
 import { BRIDGE_PROTOCOL_VERSION } from "@nouride/shared";
 import { maskedNumber, WhatsAppGateway, type BridgeChannel } from "../src/channels/whatsapp/gateway.ts";
@@ -103,12 +103,13 @@ async function connected(options: { linked?: boolean; refuse?: (command: BridgeC
 const statusErrors = (events: GatewayEvent[]) => events.flatMap((e) => (e.type === "status" && e.error ? [e.error] : []));
 
 /** Acknowledge every command the fake was sent that has an id, as they arrive. */
-function ackAll(fake: ReturnType<typeof fakeChannel>): () => void {
+function ackAll(fake: ReturnType<typeof fakeChannel>, read: (command: BridgeCommand) => void = () => {}): () => void {
   const acked = new Set<string>();
   const timer = setInterval(() => {
     for (const command of fake.written) {
       if ("id" in command && !acked.has(command.id)) {
         acked.add(command.id);
+        read(command);
         fake.push({ type: "ack", id: command.id });
       }
     }
@@ -346,15 +347,16 @@ describe("what goes to the bridge", () => {
     expect(fake.written.filter((c) => c.type === "send_media")).toEqual([]);
   });
 
-  test("a buffer is written to a temp file named after it, or `file` when it has no name", async () => {
+  test("a buffer is written to a temp file for the bridge to read, and the command names no file it was not given", async () => {
     const { fake, inner } = await connected();
-    const stop = ackAll(fake);
+    const sent: { fileName?: string; bytes: string }[] = [];
+    // Read as the bridge does, before it acknowledges: the copy is gone once the send is over.
+    const stop = ackAll(fake, (command) => {
+      if (command.type === "send_media") sent.push({ fileName: command.fileName, bytes: readFileSync(command.path, "utf8") });
+    });
     cleanup.push(stop);
     await inner.deliver({ gatewayId: "whatsapp:main", chatId: CHAT, text: "", attachments: [{ type: "file", buffer: new Uint8Array([104, 105]), mimeType: "text/plain" }] });
-    const media = fake.written.find((c) => c.type === "send_media") as { path: string };
-    cleanup.push(() => rmSync(media.path, { force: true }));
-    expect(media.path.endsWith("_file")).toBe(true);
-    expect(existsSync(media.path) && readFileSync(media.path, "utf8")).toBe("hi");
+    expect(sent).toEqual([{ fileName: undefined, bytes: "hi" }]);
   });
 
   test("a reply of exactly WhatsApp's ceiling goes as one message; one character more as two", async () => {

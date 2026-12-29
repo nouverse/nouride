@@ -193,6 +193,12 @@ describe("send_media", () => {
     expect(await sentPayload({ path: file("v.ogg"), mimeType: "audio/ogg" })).not.toHaveProperty("ptt");
   });
 
+  test("a document is called what the command says, and by its file's name where it says none", async () => {
+    expect(await sentPayload({ path: file("wa_out_1"), fileName: "report.pdf", mimeType: "application/pdf" })).toMatchObject({ fileName: "report.pdf" });
+    events.length = 0;
+    expect(await sentPayload({ path: file("notes.txt"), mimeType: "text/plain" })).toMatchObject({ fileName: "notes.txt" });
+  });
+
   test("a file longer than any that is read at once goes out whole", async () => {
     const path = file("film.mp4");
     truncateSync(path, 17 * 1024 * 1024);

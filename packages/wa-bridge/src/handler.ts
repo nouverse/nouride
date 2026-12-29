@@ -273,7 +273,7 @@ export class Handler {
                   : {
                       document: fileBuffer,
                       mimetype: command.mimeType,
-                      fileName: command.path.split("/").pop() ?? "file",
+                      fileName: command.fileName ?? command.path.split("/").pop() ?? "file",
                       caption,
                     };
           const payload = {

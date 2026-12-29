@@ -428,28 +428,35 @@ export class WhatsAppGateway extends BaseGateway {
         let path = attachment.url;
         if (path && /^https?:\/\//i.test(path)) path = undefined;
 
-        if (!path && attachment.buffer) {
-          const tmpName = `wa_out_${randomUuid()}_${attachment.filename ?? "file"}`;
-          path = join(tempDir(), tmpName);
-          writeBytesSync(path, attachment.buffer);
+        // Bytes go to the bridge through a file of this send's own, gone when the send is over: left, each send and
+        // each retry kept a copy of somebody's file in the temp folder for good.
+        let copy: string | undefined;
+        try {
+          if (!path && attachment.buffer) {
+            path = copy = join(tempDir(), `wa_out_${randomUuid()}`);
+            writeBytesSync(copy, attachment.buffer);
+          }
+
+          if (!path) return;
+
+          ids.push(
+            await this.request((id) => ({
+              type: "send_media",
+              id,
+              chatId: msg.chatId,
+              path: path!,
+              mimeType: attachment.mimeType ?? "application/octet-stream",
+              ...(attachment.filename ? { fileName: attachment.filename } : {}),
+              // The intent, which the mime type cannot express: `audio/ogg` is both a voice note and an
+              // audio file, and only one of them gets the push-to-talk bubble.
+              ...(attachment.type === "voice" ? { voice: true } : {}),
+              ...(attachment.caption ? { caption: attachment.caption } : {}),
+              ...(msg.mentions?.length ? { mentions: msg.mentions } : {}),
+            })),
+          );
+        } finally {
+          if (copy) removePath(copy);
         }
-
-        if (!path) return;
-
-        ids.push(
-          await this.request((id) => ({
-            type: "send_media",
-            id,
-            chatId: msg.chatId,
-            path: path!,
-            mimeType: attachment.mimeType ?? "application/octet-stream",
-            // The intent, which the mime type cannot express: `audio/ogg` is both a voice note and an
-            // audio file, and only one of them gets the push-to-talk bubble.
-            ...(attachment.type === "voice" ? { voice: true } : {}),
-            ...(attachment.caption ? { caption: attachment.caption } : {}),
-            ...(msg.mentions?.length ? { mentions: msg.mentions } : {}),
-          })),
-        );
       },
     });
   }

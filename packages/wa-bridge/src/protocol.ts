@@ -27,6 +27,8 @@ export type BridgeCommand =
       id: string;
       chatId: string;
       path: string;
+      /** What the recipient sees a document called. The path is a copy made for the send, under a name of its own. */
+      fileName?: string;
       mimeType: string;
       caption?: string;
       mentions?: string[];

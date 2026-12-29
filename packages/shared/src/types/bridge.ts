@@ -19,7 +19,7 @@ export type BridgeCommand =
   | { type: "hello"; version: number; sessionDir: string }
   | { type: "send"; id: string; chatId: string; text: string; replyTo?: string; mentions?: string[] }
   /** `voice`: render it as a voice note, not an audio file — both are `audio/ogg`, so the mime type cannot say. */
-  | { type: "send_media"; id: string; chatId: string; path: string; mimeType: string; caption?: string; mentions?: string[]; voice?: boolean }
+  | { type: "send_media"; id: string; chatId: string; path: string; fileName?: string; mimeType: string; caption?: string; mentions?: string[]; voice?: boolean }
   | { type: "typing"; chatId: string }
   /** Mark an inbound message read — sent only once the engine has accepted it. */
   | { type: "read"; chatId: string; messageId: string; participant?: string }

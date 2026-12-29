@@ -1,0 +1,81 @@
+/** What the WhatsApp gateway writes to its bridge for a message going out, and what it leaves behind, on a fake channel. */
+
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import type { BridgeCommand, BridgeEvent, OutboundMessage } from "@nouride/shared";
+import { BRIDGE_PROTOCOL_VERSION } from "@nouride/shared";
+import { WhatsAppGateway, type BridgeChannel } from "../src/channels/whatsapp/gateway.ts";
+import { eventually } from "./wait.ts";
+
+const CHAT = "628111@s.whatsapp.net";
+type Command<T extends BridgeCommand["type"]> = Extract<BridgeCommand, { type: T }>;
+
+const built: WhatsAppGateway[] = [];
+afterEach(async () => {
+  for (const gateway of built.splice(0)) await gateway.stop();
+});
+
+/** A linked gateway whose bridge is this: each command goes to `answer`, and what that returns comes back. */
+async function linked(answer: (command: BridgeCommand) => BridgeEvent | undefined | Promise<BridgeEvent | undefined>) {
+  const written: BridgeCommand[] = [];
+  const lines: string[] = [];
+  let wake = () => {};
+  let done = false;
+  const push = (event: BridgeEvent) => {
+    lines.push(JSON.stringify(event));
+    wake();
+  };
+  const channel: BridgeChannel = {
+    writeLine: (line) => {
+      const command = JSON.parse(line) as BridgeCommand;
+      written.push(command);
+      void Promise.resolve(answer(command)).then((event) => event && push(event));
+    },
+    async *lines() {
+      while (!done) {
+        const next = lines.shift();
+        if (next !== undefined) yield next;
+        else await new Promise<void>((resolve) => (wake = resolve));
+      }
+    },
+    close: () => {
+      done = true;
+      wake();
+    },
+    closed: new Promise(() => {}),
+  };
+  const gateway = new WhatsAppGateway({ id: "whatsapp:main", platform: "whatsapp", sessionDir: "/tmp/wa-session", encryptionKey: "a".repeat(64), openChannel: () => channel });
+  built.push(gateway);
+  await gateway.start();
+  push({ type: "ready", version: BRIDGE_PROTOCOL_VERSION, jid: "628999@s.whatsapp.net" });
+  await eventually(() => gateway.status === "connected");
+  const sent = <T extends "send" | "send_media">(type: T) => written.filter((command): command is Command<T> => command.type === type);
+  return { gateway, written, sent };
+}
+
+const message = (parts: Partial<OutboundMessage>): OutboundMessage => ({ gatewayId: "whatsapp:main", chatId: CHAT, text: "", ...parts });
+
+describe("a file sent from bytes", () => {
+  const document = message({ attachments: [{ type: "file", mimeType: "application/pdf", filename: "report.pdf", buffer: new TextEncoder().encode("bytes") }] });
+
+  /** One document sent, the bridge saying `outcome`: the command it was given, and whether its copy was there then and after. */
+  async function sendOne(outcome: "ack" | "error") {
+    let whileSent = false;
+    const { gateway, sent } = await linked((command) => {
+      if (command.type !== "send_media") return undefined;
+      whileSent = existsSync(command.path);
+      return outcome === "ack" ? { type: "ack", id: command.id } : { type: "error", id: command.id, message: "upload failed" };
+    });
+    await gateway.send(document).catch(() => {});
+    const { path, fileName } = sent("send_media")[0]!;
+    return { fileName, whileSent, after: existsSync(path) };
+  }
+
+  test("goes under its own name, and its copy is gone once WhatsApp has it", async () => {
+    expect(await sendOne("ack")).toEqual({ fileName: "report.pdf", whileSent: true, after: false });
+  });
+
+  test("leaves no copy behind when the send fails", async () => {
+    expect(await sendOne("error")).toMatchObject({ whileSent: true, after: false });
+  });
+});
