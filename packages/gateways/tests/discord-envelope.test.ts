@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { ChannelType } from "discord.js";
+import { ChannelType, MessageType } from "discord.js";
 import type { MessageEnvelope } from "@nouride/shared";
 import { discordEnvelope, stripLeadingSelfMention } from "../src/channels/discord/envelope.ts";
 
@@ -94,6 +94,12 @@ describe("a Discord message, as an envelope", () => {
 
   test("nothing said, nothing attached and nobody tagged is not a message", async () => {
     expect(await envelopeOf({ content: "  " })).toBeNull();
+  });
+
+  test("what Discord posts of its own is not a message, though it is in a person's name and holds words", async () => {
+    // A thread renamed and one started: the words are its title. discord.js says `system` of every such type.
+    for (const type of [MessageType.ChannelNameChange, MessageType.ThreadCreated]) expect(await envelopeOf({ type, system: true, content: "Trip to Bali" })).toBeNull();
+    expect((await envelopeOf({ type: MessageType.Reply, system: false, content: "Trip to Bali" }))?.text).toBe("Trip to Bali");
   });
 
   test("the collections discord.js may leave out are read as empty", async () => {

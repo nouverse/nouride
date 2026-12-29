@@ -11,6 +11,10 @@ import { discordAttachments } from "./attachments.ts";
 import { referencedContext } from "./references.ts";
 
 export async function discordEnvelope(message: Message, gatewayId: string): Promise<MessageEnvelope | null> {
+  // What Discord posts of its own is in the name of whoever caused it, and may hold words: a thread started or renamed
+  // is its title. Read as theirs, an agent that needs no tag there answered the title.
+  if (message.system) return null;
+
   // Read off the live client rather than cached at ready: a reconnect builds a new client, and a
   // stored id from the previous one would silently stop matching.
   const selfId = message.client.user?.id;
