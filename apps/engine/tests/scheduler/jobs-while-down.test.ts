@@ -19,6 +19,7 @@ import { exitPathOf } from "@/modules/jobs/ended-while-down.ts";
 import { JobWakeStore } from "@/modules/jobs/wakes.store.ts";
 import { JobStore, type JobCompletion } from "@/modules/jobs/jobs.store.ts";
 import { jobWakeMessage } from "@/modules/jobs/wake-text.ts";
+import { DEADLINE, JobDeadlines } from "@/modules/jobs/deadline.ts";
 import { tempDir } from "../helpers.ts";
 import { eventually } from "../wait.ts";
 
@@ -236,4 +237,54 @@ describe("a job still at work at the start", () => {
     expect(woken[0]!.job.status).toBe("killed");
     expect(() => process.kill(pid, 0)).toThrow();
    }, 20_000);
+});
+
+describe("a job that outlives the daemon keeps what it was started with", () => {
+  /** Started by a daemon's own store, which then only holds it: its deadlines are never reached, as a dead daemon's. */
+  async function startedByADaemon(service: boolean): Promise<{ id: string; pid: number }> {
+    const jobs = store();
+    const job = jobs.start({ agentId: "nouva", gatewayId: "telegram:main", chatId: "chat-1", argv: ["sleep", "30"], sandbox: { cwd: dir, env: { PATH: process.env.PATH ?? "" } }, ...(service ? { service: true } : {}) });
+    await eventually(() => processCommandLine(job.pid!)?.includes(exitPathOf(job.logPath)) === true, 8_000, "its wrapper's command line");
+    return { id: job.id, pid: job.pid! };
+  }
+
+  function next(maxMs: number): { jobs: JobStore; deadlines: JobDeadlines; woken: JobCompletion[] } {
+    const deadlines = new JobDeadlines();
+    const jobs = new JobStore({ db, logDir: join(dir, "logs"), maxConcurrentPerAgent: 4, maxMs: () => maxMs, deadlines });
+    stores.push(jobs);
+    const woken: JobCompletion[] = [];
+    jobs.setOnComplete((completion) => woken.push(completion));
+    jobs.interruptOrphaned();
+    return { jobs, deadlines, woken };
+  }
+
+  test("its deadline: stopped when its time is up, and its agent told it was the deadline", async () => {
+    const { id, pid } = await startedByADaemon(false);
+    const { jobs, woken } = next(1);
+    await eventually(() => woken.length === 1, 8_000, "its end");
+    expect(woken[0]!.stop).toEqual({ by: "deadline", limitMs: 1 });
+    expect(jobs.get(id)).toMatchObject({ status: "killed", stoppedBy: DEADLINE });
+    expect(() => process.kill(pid, 0)).toThrow();
+  }, 20_000);
+
+  test("its deadline is what is left of it, not a new whole one", async () => {
+    await startedByADaemon(false);
+    db.prepare("UPDATE jobs SET started_at = ?").run(Date.now() - 2 * 3_600_000);
+    const { woken } = next(3_600_000);
+    await eventually(() => woken.length === 1, 8_000, "its end");
+    expect(woken[0]!.stop?.by).toBe("deadline");
+  }, 20_000);
+
+  test("its mark as a service: no deadline, and it stays one", async () => {
+    const { id } = await startedByADaemon(true);
+    const { jobs, deadlines } = next(1);
+    expect(jobs.isService(id)).toBe(true);
+    expect(deadlines.pending()).toBe(0);
+  }, 20_000);
+
+  test("one with nothing on record of which it is, from an older build, is left to run", async () => {
+    await startedByADaemon(false);
+    db.prepare("UPDATE jobs SET brief = NULL").run();
+    expect(next(1).deadlines.pending()).toBe(0);
+  }, 20_000);
 });

@@ -377,11 +377,18 @@ export class JobStore {
       if (how.kind === "ended" && !this.stopping.has(job.id)) return this.settle(job.id, how.exitCode, null, undefined, true);
       // Stopped from here, it is killed; gone with nothing written, cut off. Read before `forget` clears the stop.
       const status: JobStatus = this.stopping.has(job.id) ? "killed" : "interrupted";
+      const limitMs = this.expired.get(job.id);
       this.forget(job.id);
       this.markStatus(job.id, status, null);
-      this.tell(job.id, { whileDown: true });
+      this.tell(job.id, { whileDown: true, ...(limitMs !== undefined ? { stop: { by: "deadline", limitMs } } : {}) });
     });
     this.orphans.set(job.id, { stop, pid: job.pid! });
+    // One with no word of which it is was started before that was kept, and may be a service: left to run.
+    const kept = this.options.db.prepare<{ service: number | null }>("SELECT json_extract(brief, '$.service') AS service FROM jobs WHERE id = ?").get(job.id)?.service;
+    if (kept === 1) this.services.add(job.id);
+    const limitMs = this.options.maxMs?.() ?? 0;
+    // What is left of it: a whole one again at each start would let a runaway outlive any number of them.
+    if (kept === 0 && limitMs > 0) this.deadlines.arm(job.id, Math.max(0, limitMs - (this.now - job.startedAt)), () => this.expire(job.id, limitMs));
     log.info("following a job the previous daemon started, still at work", { job: job.id, pid: job.pid });
   }
 
@@ -594,8 +601,8 @@ export class JobStore {
     this.options.db
       .prepare(
         `INSERT INTO jobs
-           (id, agent_id, gateway_id, chat_id, command, cwd, status, pid, log_path, started_at, on_complete, turn_id, sender_id)
-         VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)`,
+           (id, agent_id, gateway_id, chat_id, command, cwd, status, pid, log_path, started_at, on_complete, turn_id, sender_id, brief)
+         VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -610,6 +617,8 @@ export class JobStore {
         params.onComplete ?? null,
         params.turnId ?? null,
         params.senderId ?? null,
+        // Which it is, for a start that finds it still at work: a command's `brief` is nothing else.
+        JSON.stringify({ service: params.service === true }),
       );
 
     this.handles.set(id, handle);
@@ -658,6 +667,14 @@ export class JobStore {
     return this.services.has(id);
   }
 
+  /** SIGTERM to a followed command's group, SIGKILL after the grace; `followOrphan` settles it as it goes. */
+  private haltOrphan(id: string): void {
+    this.stopping.add(id);
+    const group = this.orphans.get(id)!.pid;
+    signalGroup(group, "SIGTERM");
+    setTimeout(contained(log, "could not stop a job the previous daemon started", () => void (this.orphans.has(id) && signalGroup(group, "SIGKILL")), { job: id }), this.options.stopGraceMs ?? 5_000).unref?.();
+  }
+
   /** Stop a running job. Returns false when it is unknown or already finished. `by`: who asked, for the audit log and its row. */
   kill(id: string, by: string): boolean {
     const handle = this.handles.get(id);
@@ -674,10 +691,7 @@ export class JobStore {
     } else if (this.orphans.has(id)) {
       // Started by the previous daemon and still at work: its group is stopped as `halt` stops one, SIGTERM and then
       // SIGKILL after the grace, and `followOrphan` settles it.
-      this.stopping.add(id);
-      const group = this.orphans.get(id)!.pid;
-      signalGroup(group, "SIGTERM");
-      setTimeout(contained(log, "could not stop a job the previous daemon started", () => void (this.orphans.has(id) && signalGroup(group, "SIGKILL")), { job: id }), this.options.stopGraceMs ?? 5_000).unref?.();
+      this.haltOrphan(id);
     } else {
       // No handle means the process belongs to a previous run of the daemon. The row is corrected so
       // the list stops lying; the process itself died with that daemon.
@@ -810,8 +824,9 @@ export class JobStore {
   private expire(id: string, limitMs: number): void {
     if (this.closed || this.stopping.has(id)) return;
     const handle = this.handles.get(id);
-    const record = handle ? this.get(id) : null;
-    if (!handle || record?.status !== "running") return;
+    const followed = this.orphans.has(id);
+    const record = handle || followed ? this.get(id) : null;
+    if (record?.status !== "running") return;
     this.expired.set(id, limitMs);
     log.warn("a background job ran for job_max_ms, stopping it", { job: id, agent_id: record.agentId, max_ms: limitMs });
     this.options.audit?.record({
@@ -822,7 +837,8 @@ export class JobStore {
       details: { job: id, command: record.command, max_ms: limitMs },
     });
     this.keepStopper(id, DEADLINE);
-    this.halt(id, handle);
+    if (handle) this.halt(id, handle);
+    else this.haltOrphan(id);
   }
 
   /**
