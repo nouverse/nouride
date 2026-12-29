@@ -141,7 +141,7 @@ describe("a draft's title", () => {
     const mission = h.store.recent(1)[0]!;
     expect(made.content).toStartWith(`Drafted mission ${mission.id.slice(0, 10)}, "The viewers for 0.8.39": Nouride v0.8.39 groups A, C and E`);
     // The notice: its name, then the goal whole, since the goal is what the person decides on.
-    expect(h.told.at(-1)!.text).toStartWith(`📝 Draft ${mission.id.slice(0, 10)} · nova: The viewers for 0.8.39\n\n${LONG}\n\n1 check · `);
+    expect(h.told.at(-1)!.text).toStartWith(`📝 Draft ${mission.id.slice(0, 10)} · Nova: The viewers for 0.8.39\n\n${LONG}\n\n1 check · `);
   });
 
   test("is changed before it starts, by its agent and from the dashboard; emptied, it is named from its goal", async () => {
@@ -195,7 +195,7 @@ describe("every place that names a mission to a person", () => {
     const typed = async (text: string) =>
       (
         await missionHooks[0]!.handler({
-          deps: { missions: h.missions, isAdmin: () => false },
+          deps: { missions: h.missions, isAdmin: () => false, registry: { get: () => ({ config: { displayName: "Nova" } }) } },
           args: text.split(/\s+/).slice(1),
           gatewayId: "telegram:nova",
           chatId: "8142",
@@ -207,7 +207,7 @@ describe("every place that names a mission to a person", () => {
     expect(await typed("/mission")).toContain(`• The viewers for 0.8.39 · \`${id}\` · running`);
     expect(await typed("/mission")).not.toContain("groups A, C and E");
     const shown = await typed(`/mission show ${id}`);
-    expect(shown).toStartWith(`The viewers for 0.8.39 · ${id} · nova · running\nGoal: ${LONG}`);
+    expect(shown).toStartWith(`The viewers for 0.8.39 · ${id} · Nova · running\nGoal: ${LONG}`);
 
     const work = createMissionTools(h.missions, { speaker: () => ({ name: "Gading", admin: false }) }).chat;
     const ctx = { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", senderId: "8142" } as ToolContext;

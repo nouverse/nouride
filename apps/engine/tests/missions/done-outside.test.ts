@@ -18,7 +18,7 @@ import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 async function typed(h: Awaited<ReturnType<typeof missionsHarness>>, text: string): Promise<string | undefined> {
   const args = text.split(/\s+/).slice(1);
   const ctx = {
-    deps: { missions: h.missions },
+    deps: { missions: h.missions, registry: { get: () => undefined } },
     args,
     gatewayId: "telegram:nova",
     chatId: "8142",

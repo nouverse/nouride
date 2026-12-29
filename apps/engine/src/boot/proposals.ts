@@ -56,6 +56,7 @@ export function buildProposals(params: {
     voice: (agentId, gatewayId, chatId) => params.pipeline().voiceGatewayId(agentId, gatewayId, chatId),
     isAdmin: (who) => params.pipeline().isAdmin(who),
     isOwner: (who, owner) => senderIsOwner(params.people(), who, owner),
+    nameOf: (agentId) => params.registry.get(agentId)?.config.displayName || agentId,
     when: (job) => describeTrigger(job.trigger, params.timezone()),
     results: (job) => (job.delivery.gatewayId && job.delivery.chatId ? describeAddress(chats(job.agentId), { gatewayId: job.delivery.gatewayId, chatId: job.delivery.chatId }) : null),
   });

@@ -368,9 +368,9 @@ tiap langkah meneruskan jalannya. Agent menulisnya lengkap, membiarkannya mati, 
 chat, tiap langkah di barisnya sendiri:
 
 ```
-📋 nouva proposes a scheduled job: Customer mail
+📋 Nouva proposes a scheduled job: Customer mail
 When: cron `0 9 * * 1` (Asia/Jakarta)
-Does: a mission for nouva: "Sum up last week's customer mail for the team.", then a reviewer agrees
+Does: a mission for Nouva: "Sum up last week's customer mail for the team.", then a reviewer agrees
 Results: here
 It stays off until somebody turns it on.          [Turn on] [Discard]
 ```

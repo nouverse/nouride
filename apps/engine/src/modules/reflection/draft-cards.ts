@@ -55,12 +55,12 @@ export function listButtons(pending: readonly Pick<SkillDraft, "id">[]): Message
 }
 
 /** One draft in full, as `/drafts show` and a press on Show say it: what it is, who drafted it and why, then its text. */
-export function draftInFull(draft: Pick<SkillDraft, "name" | "description" | "requires" | "body" | "agentId" | "triggerReason">): string {
+export function draftInFull(draft: Pick<SkillDraft, "name" | "description" | "requires" | "body" | "agentId" | "triggerReason">, nameOf: (agentId: string) => string): string {
   return [
     `**${draft.name}**`,
     draft.description,
     ...(draft.requires ? [`Needs: ${draft.requires}`] : []),
-    `Drafted by ${draft.agentId}: ${draft.triggerReason}`,
+    `Drafted by ${nameOf(draft.agentId)}: ${draft.triggerReason}`,
     "",
     "---",
     "",
@@ -84,6 +84,8 @@ export interface DraftCardsDeps {
   };
   /** Whether this person's typed `/drafts` would be taken: an admin, or somebody the door lets in to type commands. */
   mayAnswer: (press: Pick<ButtonPress, "gatewayId" | "chatId" | "senderId">) => boolean;
+  /** An agent's name, for the draft shown whole. */
+  nameOf: (agentId: string) => string;
 }
 
 interface Posted {
@@ -181,7 +183,8 @@ export class DraftCards {
   private async show(press: ButtonPress, draft: SkillDraft): Promise<PressAnswer> {
     const waits = draft.status === "pending";
     const target = { gatewayId: press.gatewayId, chatId: press.chatId, replyTo: press.messageId };
-    const said = await this.post(target, draft, () => (waits ? draftInFull(draft) : `${draftInFull(draft)}\n\n---\n\nAlready ${draft.status}.`), waits ? draftButtons(draft, false) : []);
+    const whole = draftInFull(draft, this.deps.nameOf);
+    const said = await this.post(target, draft, () => (waits ? whole : `${whole}\n\n---\n\nAlready ${draft.status}.`), waits ? draftButtons(draft, false) : []);
     return { notice: said ? "Shown below." : "Could not show it here." };
   }
 }

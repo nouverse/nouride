@@ -64,7 +64,7 @@ export async function announceDraft(deps: MissionsDeps, mission: Mission, { brie
   const onPage = pageOpens(deps, mission);
   const card = draftCard(mission, namesOf(deps), changed);
   const buttons = draftAnswered(deps, mission) === "page" ? [] : buttonsFor(mission);
-  const whole = saidIn(deps, mission, { typed: draftNotice(mission, has, changed, behind, ownLimits(mission, deps.settings())), card }, buttons);
+  const whole = saidIn(deps, mission, { typed: draftNotice(mission, namesOf(deps), has, changed, behind, ownLimits(mission, deps.settings())), card }, buttons);
   // Its one notice: sent when it is made, rewritten where it stands when it changes (`draft-notices.ts`). A daemon
   // with no such chat (a test bench) says it as any notice.
   if (deps.tellDraft) await deps.tellDraft(mission, whole, changed.length > 0 ? saidIn(deps, mission, { typed: draftChangedLine(mission, changed), card: draftChangedCard(card, retold) }, buttons) : null);

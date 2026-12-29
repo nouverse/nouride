@@ -14,7 +14,7 @@ import { isDraft } from "@/modules/missions/drafts.ts";
 import { missionOffFor, missionOffRefusal } from "@/modules/missions/start.ts";
 import { inChat, isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
 import type { Hook, HookContext } from "../types.ts";
-import { uses } from "../format.ts";
+import { agentNamed, uses } from "../format.ts";
 
 /** What `/mission` reaches of the missions. */
 export type MissionCommands = Pick<Missions, "start" | "stop" | "pause" | "continueMission" | "answer" | "accept" | "acceptOutside" | "tell" | "bringing" | "find" | "forChat" | "openFor" | "now" | "limitsLine" | "forStatus" | "load" | "running" | "retryAttempt" | "queuedFor">;
@@ -41,9 +41,9 @@ const USAGE = [
 ].join("\n");
 
 /** One mission in full: what decides it is done, where it stands, and the whole of what it asks. */
-function show(mission: Mission, limits: string): string {
+function show(mission: Mission, limits: string, nameOf: (agentId: string) => string): string {
   const lines = [
-    `${mission.title} · ${shortId(mission.id)} · ${mission.agentId} · ${state(mission)}`,
+    `${mission.title} · ${shortId(mission.id)} · ${nameOf(mission.agentId)} · ${state(mission)}`,
     `Goal: ${mission.goal}`,
     `Done when: ${doneWhen(mission)}.`,
     `Limits: ${limits}`,
@@ -126,9 +126,9 @@ function listed(missions: MissionCommands, ctx: HookContext): Mission[] {
 /**
  * The list a chat reads: what has not ended, by stage, a stage with nothing in it left out. Ended ones are not listed.
  * A stage's name stands out and a blank line parts the stages; a mission is one line that leads with its name, the
- * words a person knows it by, then its id and where it stands. `roomy` adds whose it is: a room holds several agents'.
+ * words a person knows it by, then its id and where it stands. `whose` names its agent: a room holds several agents'.
  */
-export function missionsSaid(open: readonly Mission[], isHere: (mission: Mission) => boolean, roomy = false): string {
+export function missionsSaid(open: readonly Mission[], isHere: (mission: Mission) => boolean, whose?: (agentId: string) => string): string {
   // How one is asked for, and no more: the whole usage under an empty list was six long lines about missions there are none of.
   if (open.length === 0) return `No mission is in the backlog, at work or waiting here.\n\n${ASK}`;
   const stages: string[] = [];
@@ -137,14 +137,14 @@ export function missionsSaid(open: readonly Mission[], isHere: (mission: Mission
     if (inIt.length === 0) continue;
     // A draft started from here is started from here; the way is said once, beside the stage's name.
     const start = stage.id === "backlog" && inIt.some(isHere) ? " · /mission accept <id> starts one" : "";
-    const lines = inIt.map((mission) => `• ${mission.title.trim() || "untitled"} · \`${shortId(mission.id)}\`${roomy ? ` · ${mission.agentId}` : ""} · ${state(mission)}${isHere(mission) ? "" : " · started in another chat"}`);
+    const lines = inIt.map((mission) => `• ${mission.title.trim() || "untitled"} · \`${shortId(mission.id)}\`${whose ? ` · ${whose(mission.agentId)}` : ""} · ${state(mission)}${isHere(mission) ? "" : " · started in another chat"}`);
     stages.push([`**${stage.title}** (${inIt.length})${start}`, ...lines].join("\n"));
   }
   return stages.join("\n\n");
 }
 
 function list(missions: MissionCommands, ctx: HookContext): string {
-  return missionsSaid(listed(missions, ctx), (mission) => mission.gatewayId === ctx.gatewayId && mission.chatId === ctx.chatId, ctx.envelope.chatType !== "dm");
+  return missionsSaid(listed(missions, ctx), (mission) => mission.gatewayId === ctx.gatewayId && mission.chatId === ctx.chatId, ctx.envelope.chatType === "dm" ? undefined : agentNamed(ctx));
 }
 
 /** The three that say something to a mission, which take the files of their message with them. */
@@ -198,7 +198,7 @@ const missionHook: Hook = {
     if (!second) return { handled: true, reply: `Which mission?\n\n${USAGE}` };
     const mission = missions.find(second);
     if (!mission || !mayAct(ctx, mission)) return { handled: true, reply: `No mission ${second} here that you can act on.` };
-    if (verb === "show") return { handled: true, reply: show(mission, missions.limitsLine(mission)) };
+    if (verb === "show") return { handled: true, reply: show(mission, missions.limitsLine(mission), agentNamed(ctx)) };
     // Words for it, while it works or as it waits: the answer says where they went, and what moves it if it is waiting.
     const saying = SAYING.find((one) => one === verb);
     if (saying) {

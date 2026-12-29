@@ -52,6 +52,7 @@ beforeEach(async () => {
     voice: (_agentId, gatewayId) => gatewayId,
     isAdmin: () => false,
     isOwner: () => true,
+    nameOf: String,
     when: () => "every day at 07:00",
     // As the daemon wires it: the job's own chat for results, in the words of the agent that runs it.
     results: (job) => (job.delivery.gatewayId && job.delivery.chatId ? describeAddress(chats(job.agentId), { gatewayId: job.delivery.gatewayId, chatId: job.delivery.chatId }) : null),

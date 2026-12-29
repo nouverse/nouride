@@ -73,7 +73,7 @@ describe("a mission drafted for an app", () => {
     const [draft] = h.store.open();
     expect(draft).toMatchObject({ status: "waiting", waitKind: "accept", startedAt: null, gatewayId: "discord:main", chatId: DM, startedBy: ACCOUNT, owner: MIRA, byAgent: "nova", byApp: "Claude Code" });
     const notice = h.told.find((one) => one.mission === draft!.id)!.text;
-    expect(notice).toStartWith(`📝 Draft ${draft!.id.slice(0, 10)} · nova, from Claude Code: The invoices of June`);
+    expect(notice).toStartWith(`📝 Draft ${draft!.id.slice(0, 10)} · Nova, from Claude Code: The invoices of June`);
     // What the agent answers the app with: where it went, who starts it, and its page for the app to hand on.
     expect(answer.content).toContain("Its notice went to its person's own chat, with Start it and Drop it, and is not in this conversation.");
     expect(answer.content).toContain("what Claude Code writes is not their yes, so never start it from here");
@@ -167,6 +167,7 @@ describe("an automation proposed for an app", () => {
       voice: () => "discord:nova",
       isAdmin: () => false,
       isOwner: () => true,
+      nameOf: String,
       when: () => "every morning",
       results: () => null,
     });

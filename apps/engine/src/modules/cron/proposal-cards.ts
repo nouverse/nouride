@@ -24,6 +24,8 @@ export interface ProposalCardsDeps {
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
   /** Whether a job's owner is this sender, by People: whose yes a change to that job takes. */
   isOwner: (who: { gatewayId: string; senderId: string }, owner: string | undefined) => boolean;
+  /** An agent's name, as its person knows it. */
+  nameOf: (agentId: string) => string;
   /** When a job runs, in words — `describeTrigger` in the daemon's zone. */
   when: (job: Job) => string;
   /** Where a job's results go when that is not the chat it reports from, in words; null for there. */
@@ -63,7 +65,7 @@ export class ProposalCards {
     if (!proposal) return false;
     const target = { gatewayId: this.heardOn(proposal), chatId: proposal.chatId };
     const results = this.deps.results(job) ?? undefined;
-    const sent = await this.deps.notifier.ask(target, (buttons) => proposalCard(job, this.deps.when(job), { buttons, results }), proposalButtons(job.id));
+    const sent = await this.deps.notifier.ask(target, (buttons) => proposalCard(job, this.deps.when(job), { buttons, nameOf: this.deps.nameOf, results }), proposalButtons(job.id));
     if (!sent) {
       log.warn("a proposal's card was not delivered: answer it from the dashboard", { job: job.id, gateway_id: target.gatewayId });
       return false;

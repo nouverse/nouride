@@ -81,7 +81,7 @@ describe("starting", () => {
     expect(h.queued).toHaveLength(0);
     // Said as what it is — a draft nothing has run of — not as a result that passed its checks (0.8.11, `drafts.ts`).
     const id = mission.id.slice(0, 10);
-    expect(h.told.at(-1)!.text).toBe(`📝 Draft ${id} · nova: tidy the logs\n\ntidy the logs\n\nno checks · signed off by: the reviewer · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
+    expect(h.told.at(-1)!.text).toBe(`📝 Draft ${id} · Nova: tidy the logs\n\ntidy the logs\n\nno checks · signed off by: the reviewer · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
     h.missions.accept(mission.id, "Gading");
     await h.settle();
     expect(h.store.get(mission.id)!.status).toBe("running");

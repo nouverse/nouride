@@ -54,8 +54,8 @@ describe("what /mission lists", () => {
 
   test("a room's list says whose each is; a direct chat's does not repeat the agent it is talking to", () => {
     const work = mission({ title: "Some work" });
-    expect(missionsSaid([work], isHere, true)).toContain(`• Some work · \`${work.id.slice(0, 10)}\` · nouva · running`);
-    expect(missionsSaid([work], isHere)).not.toContain("nouva");
+    expect(missionsSaid([work], isHere, (id) => (id === work.agentId ? "Nouva" : id))).toContain(`• Some work · \`${work.id.slice(0, 10)}\` · Nouva · running`);
+    expect(missionsSaid([work], isHere)).not.toMatch(/nouva/i);
   });
 
   test("a draft is said as a draft, not as a result to accept", () => {
@@ -99,6 +99,7 @@ describe("whose missions a chat is shown", () => {
       args: [],
       envelope: { gateway: "telegram", gatewayId: "telegram:nouva", chatId: "555", chatType: options.chatType },
       deps: {
+        registry: { get: () => ({ config: { displayName: "Nouva" } }) },
         isAdmin: () => options.admin === true,
         missions: { forChat: () => here, openFor: (agentId: string) => (asked.push(agentId), [...here.filter((one) => one.status === "running"), ...elsewhere]) },
       },
@@ -126,7 +127,7 @@ describe("whose missions a chat is shown", () => {
   });
 
   test("a room's lines say whose each mission is, a direct chat's do not", async () => {
-    expect(await reply({ chatType: "group" })).toMatch(/^• Here, at work · `msn_[0-9a]+` · nouva · running$/m);
+    expect(await reply({ chatType: "group" })).toMatch(/^• Here, at work · `msn_[0-9a]+` · Nouva · running$/m);
     expect(await reply({ chatType: "dm" })).toMatch(/^• Here, at work · `msn_[0-9a]+` · running$/m);
   });
 

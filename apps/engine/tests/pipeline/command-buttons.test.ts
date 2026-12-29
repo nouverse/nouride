@@ -37,7 +37,7 @@ async function withDraft(options: { buttons: boolean; config?: Record<string, un
     ...(options.agents ? { agents: options.agents } : {}),
     deps: ({ db, agentsDir, registry, providers, gateways }) => {
       const notifier = new Notifier({ gateways });
-      cards = new DraftCards({ notifier, drafts: () => engine, mayAnswer: (press) => bench.pipeline.isAdmin(press) || bench.pipeline.takesCommandsFrom(press) });
+      cards = new DraftCards({ notifier, drafts: () => engine, mayAnswer: (press) => bench.pipeline.isAdmin(press) || bench.pipeline.takesCommandsFrom(press), nameOf: (id) => registry.get(id)?.config.displayName || id });
       engine = new ReflectionEngine({
         config: { mode: "ask", model: "", notifyChat: true },
         drafts: new DraftStore(db),
@@ -78,9 +78,11 @@ async function withDraft(options: { buttons: boolean; config?: Record<string, un
 
 describe("`/drafts` typed in a chat", () => {
   test("leaves with the draft's three buttons where the connection carries them, and a press on one decides", async () => {
-    const { gateway, engine, draft, typed } = await withDraft({ buttons: true });
+    const { bench, gateway, engine, draft, typed } = await withDraft({ buttons: true });
     const said = await typed("/drafts");
     expect(said.text).toContain("**restart-stuck-ingress**");
+    // Whose it is, by the name its person knows the agent by.
+    expect(said.text).toContain(`\n_${bench.registry.get(draft.agentId)!.config.displayName}, `);
     expect(said.text).not.toContain("/drafts");
     expect((said.buttons ?? []).map((button) => [button.label, button.data])).toEqual([
       ["Approve", `draft:yes:${draft.id}`],

@@ -48,7 +48,7 @@ describe("D1 — a chat's mission is a draft", () => {
     expect(h.queued).toHaveLength(0);
     const id = mission!.id.slice(0, 10);
     const notice = h.told.at(-1)!;
-    expect(notice.text).toBe(`📝 Draft ${id} · nova: A test mission\n\nRevise the RFC to the owner's answers\n\n1 check · signed off by: its checks · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
+    expect(notice.text).toBe(`📝 Draft ${id} · Nova: A test mission\n\nRevise the RFC to the owner's answers\n\n1 check · signed off by: its checks · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
     expect(notice.buttons?.map((one) => one.label)).toEqual(["Start it", "Drop it"]);
     expect(answer.content).toStartWith(`Drafted mission ${id}, "A test mission": Revise the RFC`);
     expect(answer.content).toContain('Nothing runs until the person starts it: a tap on Start it here in the chat, /mission accept');
@@ -62,7 +62,7 @@ describe("D1 — a chat's mission is a draft", () => {
     const { mission } = await draft({ goal: "the room" });
     const id = mission!.id.slice(0, 10);
     expect(h.told.at(-1)!.text).toBe(
-      `📝 Draft ${id} · nova: A test mission\n\nthe room\n\n1 check · signed off by: its checks · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}\n\nStarted now, it waits its turn: Nova works on one mission at a time and is on "${first.title}". It then starts by itself.`,
+      `📝 Draft ${id} · Nova: A test mission\n\nthe room\n\n1 check · signed off by: its checks · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}\n\nStarted now, it waits its turn: Nova works on one mission at a time and is on "${first.title}". It then starts by itself.`,
     );
     // And it does: started, it is queued behind the first, and runs when that one ends.
     h.missions.accept(mission!.id, "Gading");

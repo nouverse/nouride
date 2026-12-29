@@ -55,6 +55,7 @@ beforeEach(async () => {
     isAdmin: (who) => ADMINS.has(who.senderId),
     // People, as far as these tests go: a sender owns what was made or turned on under their Telegram id.
     isOwner: (who, owner) => owner === `telegram:${who.senderId}`,
+    nameOf: (id) => id[0]!.toUpperCase() + id.slice(1),
     when: (job) => (job.trigger.kind === "cron" ? `cron ${job.trigger.expr}` : job.trigger.kind),
     results: () => null,
   });
@@ -171,13 +172,13 @@ describe("proposing", () => {
     await propose({ name: "mail", text: undefined, mission: "Sum up the customer mail.", checks: ["test -s summary.md"], no_review: true, when: "cron 0 9 * * 1" });
     const texts = asked.map((one) => one.text);
     expect(texts[0]).toContain("Does: runs `sh -lc scripts/idle.sh --off` on this machine, with no model");
-    expect(texts[1]).toContain('Does: nouva works on: "Report the server\'s health."');
-    expect(texts[2]).toContain('Does: a mission for nouva: "Sum up the customer mail.", done when `test -s summary.md` pass, no reviewer');
+    expect(texts[1]).toContain('Does: Nouva works on: "Report the server\'s health."');
+    expect(texts[2]).toContain('Does: a mission for Nouva: "Sum up the customer mail.", done when `test -s summary.md` pass, no reviewer');
     expect(texts[2]).toContain("It stays off until somebody turns it on.");
     // Without buttons, the card says the words that answer it.
     const job = store.list({ includeDisabled: true }).find((one) => one.name === "mail")!;
-    expect(proposalCard(job, "every Monday", { buttons: false })).toContain(`Turn on: /schedule on ${job.id}`);
-    expect(texts[2]).toContain("proposes a scheduled job: **mail**");
+    expect(proposalCard(job, "every Monday", { buttons: false, nameOf: String })).toContain(`Turn on: /schedule on ${job.id}`);
+    expect(texts[2]).toStartWith("📋 **Nouva** proposes a scheduled job: **mail**");
   });
 
   test("a proposed webhook is called one on its card, and its URL waits until it is on", async () => {

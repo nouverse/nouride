@@ -310,12 +310,12 @@ describe("an agent proposes a list", () => {
         { mission: "Restart the shop.", agent: "nix" },
       ],
     });
-    const card = proposalCard(posted[0]!, "cron 0 9 * * 1", { buttons: true });
+    const card = proposalCard(posted[0]!, "cron 0 9 * * 1", { buttons: true, nameOf: (id) => id[0]!.toUpperCase() + id.slice(1) });
     expect(card).toContain("Does: in order, each handed what the one before said:");
     expect(card).toContain("1. runs `sh -lc curl -sf https://shop.example.com/health` on this machine, with no model. Once done, the run ends there. If it fails, the run goes to step 2. With nothing to say, the run ends there.");
-    expect(card).toContain('2. nix works on: "The shop is down: find out why." With nothing to say, the run goes to step 4.');
+    expect(card).toContain('2. Nix works on: "The shop is down: find out why." With nothing to say, the run goes to step 4.');
     expect(card).toContain('3. waits for a person\'s yes to: "Restart the shop?" On a no, or no answer, the run ends.');
-    expect(card).toContain('4. a mission for nix: "Restart the shop.", then a reviewer agrees');
+    expect(card).toContain('4. a mission for Nix: "Restart the shop.", then a reviewer agrees');
     expect(card).toContain("It stays off until somebody turns it on.");
   });
 
@@ -330,15 +330,15 @@ describe("an agent proposes a list", () => {
     const steps = (posted[0]!.payload as unknown as { steps: Record<string, unknown>[] }).steps;
     expect(steps[1]).toEqual({ id: "s2", kind: "mission", goal: "Fix them.", draft: true, agentId: "nix" });
     expect(steps[2]).toEqual({ id: "s3", kind: "mission", goal: "Report on them." });
-    const card = proposalCard(posted[0]!, "cron 0 9 * * 1", { buttons: true });
+    const card = proposalCard(posted[0]!, "cron 0 9 * * 1", { buttons: true, nameOf: String });
     expect(card).toContain('2. drafts a mission, which waits in the Backlog until a person starts it, for nix: "Fix them.", then a reviewer agrees');
     expect(card).toContain('3. a mission for nouva: "Report on them.", then a reviewer agrees');
     // A job that is one mission takes it the same way.
     expect((await propose({ mission: "Sum up the week.", draft: true })).isError).toBe(false);
     expect(posted[1]!.payload).toEqual({ kind: "mission", goal: "Sum up the week.", draft: true });
-    expect(proposalCard(posted[1]!, "cron 0 9 * * 1", { buttons: true })).toContain('Does: drafts a mission, which waits in the Backlog until a person starts it, for nouva: "Sum up the week.", then a reviewer agrees');
+    expect(proposalCard(posted[1]!, "cron 0 9 * * 1", { buttons: true, nameOf: String })).toContain('Does: drafts a mission, which waits in the Backlog until a person starts it, for nouva: "Sum up the week.", then a reviewer agrees');
     // No reviewer is said only of a run that has checks: one kept with neither, from before that was refused, has the reviewer.
-    const alone = (more: Record<string, unknown>) => proposalCard({ ...posted[1]!, payload: { kind: "mission", goal: "Sum up the week.", review: false, ...more } } as never, "cron 0 9 * * 1", { buttons: true });
+    const alone = (more: Record<string, unknown>) => proposalCard({ ...posted[1]!, payload: { kind: "mission", goal: "Sum up the week.", review: false, ...more } } as never, "cron 0 9 * * 1", { buttons: true, nameOf: String });
     expect(alone({})).toContain('Does: a mission for nouva: "Sum up the week.", then a reviewer agrees');
     expect(alone({ checks: ["test -s week.md"] })).toContain('Does: a mission for nouva: "Sum up the week.", done when `test -s week.md` pass, no reviewer');
     // What the agent reads: the field, for a job and for a step, and what it does to the run.
@@ -365,7 +365,7 @@ describe("an agent proposes a list", () => {
     const { propose, posted } = tool();
     expect((await propose({ when: "manual", steps: [{ text: "Started." }] })).isError).toBe(false);
     expect(posted[0]!.trigger).toEqual({ kind: "manual" });
-    const card = proposalCard(posted[0]!, "", { buttons: true });
+    const card = proposalCard(posted[0]!, "", { buttons: true, nameOf: String });
     expect(card).toContain("proposes work started by hand: **weekly**");
     expect(card).toContain("When: when somebody presses Run now");
   });

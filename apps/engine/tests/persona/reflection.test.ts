@@ -1995,7 +1995,7 @@ describe("/drafts", () => {
     return {
       senderId: "gading",
       args,
-      deps: { ...(engine ? { drafts: engine } : {}) },
+      deps: { registry: { get: () => ({ config: { displayName: "Nouva" } }) }, ...(engine ? { drafts: engine } : {}) },
     } as unknown as HookContext;
   }
 

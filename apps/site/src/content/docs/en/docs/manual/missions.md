@@ -40,7 +40,7 @@ A chat app the page cannot be opened from (no public address is set, or you hold
 answer it:
 
 ```text
-📝 Draft msn_3f2a91 · nix: Revise the RFC
+📝 Draft msn_3f2a91 · Nix: Revise the RFC
 
 Revise the RFC to the owner's answers of today, section by section, and say what changed in each.
 

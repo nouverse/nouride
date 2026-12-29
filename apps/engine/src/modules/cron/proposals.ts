@@ -21,6 +21,8 @@ const OPEN_PROPOSALS = 10;
 /** What a press on a card carries: `job:on:<id>` or `job:no:<id>`, well under Telegram's 64 bytes. */
 const PRESS = /^job:(on|no):(cron_[A-Za-z0-9]+)$/;
 
+type NameOf = (agentId: string) => string;
+
 export function proposalButtons(id: string): MessageButton[] {
   return [
     { label: "Turn on", data: `job:on:${id}`, style: "positive" },
@@ -36,14 +38,14 @@ export function proposalPressed(data: string): { id: string; on: boolean } | nul
 /**
  * What a job does, in a line a person decides on — the command written out whole, since it runs with no model. A job
  * of several steps says each on a line of its own, numbered, in the order they run, with where the run goes from it
- * when that is not simply the next step: every one is read before a yes.
+ * when that is not simply the next step: every one is read before a yes. `nameOf`: its agents by name; by id without.
  */
-export function doesLine(agentId: string, payload: JobPayload | JobStep | TogetherStep): string {
+export function doesLine(agentId: string, payload: JobPayload | JobStep | TogetherStep, nameOf: NameOf = (id) => id): string {
   switch (payload.kind) {
     case "systemEvent":
       return `sends the text "${payload.text}"`;
     case "agentTurn":
-      return `${("agentId" in payload && payload.agentId) || agentId} works on: "${payload.message}"`;
+      return `${nameOf(("agentId" in payload && payload.agentId) || agentId)} works on: "${payload.message}"`;
     case "command":
       return payload.script ? scriptLine(payload) : `runs \`${payload.argv.join(" ")}\` on this machine, with no model`;
     case "mission": {
@@ -51,14 +53,14 @@ export function doesLine(agentId: string, payload: JobPayload | JobStep | Togeth
       const review = payload.review === false && payload.checks?.length ? ", no reviewer" : ", then a reviewer agrees";
       // A draft starts nothing: said first, since it is what the person turning this on would be surprised by.
       const what = payload.draft ? "drafts a mission, which waits in the Backlog until a person starts it, for" : "a mission for";
-      return `${what} ${("agentId" in payload && payload.agentId) || agentId}: "${payload.goal}"${checks}${review}`;
+      return `${what} ${nameOf(("agentId" in payload && payload.agentId) || agentId)}: "${payload.goal}"${checks}${review}`;
     }
     case "approval":
       return `waits for a person's yes to: "${payload.ask}"`;
     case "parallel":
-      return ["at the same time, their words joined:", ...payload.steps.map((part) => `   - ${doesLine(agentId, part)}`)].join("\n");
+      return ["at the same time, their words joined:", ...payload.steps.map((part) => `   - ${doesLine(agentId, part, nameOf)}`)].join("\n");
     case "steps": {
-      const lines = payload.steps.map((step, index) => stepLine(agentId, step, index, payload.steps));
+      const lines = payload.steps.map((step, index) => stepLine(agentId, step, index, payload.steps, nameOf));
       // A list of one is that one thing, said as it is: a watch is a single script, and its card read "in order,
       // each handed what the one before said: 1." with nothing before it and nothing after.
       return lines.length === 1 ? lines[0]! : ["in order, each handed what the one before said:", ...lines.map((line, index) => `${index + 1}. ${line}`)].join("\n");
@@ -74,12 +76,12 @@ const withSaid = (line: string, said: readonly string[]): string => (said.length
  * differs, where the run goes from it). For a script those come before its text: a sentence after the end of a
  * fence is no sentence to a chat app, and every script in a list lost its paths that way.
  */
-function stepLine(agentId: string, step: JobStep, index: number, steps: readonly JobStep[]): string {
+function stepLine(agentId: string, step: JobStep, index: number, steps: readonly JobStep[], nameOf: NameOf): string {
   const said = [...(step.onlyChanged ? ["It goes on only when this differs from the last run."] : []), ...exitsOf(step, index, steps)];
   if (step.kind === "command" && step.script) return scriptLine(step, said);
-  if (step.kind !== "parallel") return withSaid(doesLine(agentId, step), said);
+  if (step.kind !== "parallel") return withSaid(doesLine(agentId, step, nameOf), said);
   // Said of all of them, so on their heading: after the last of them it read as that one's alone.
-  const [heading, ...each] = doesLine(agentId, step).split("\n");
+  const [heading, ...each] = doesLine(agentId, step, nameOf).split("\n");
   return [said.length > 0 ? withSaid(heading!.replace(/:$/, ""), said) : heading!, ...each].join("\n");
 }
 
@@ -124,12 +126,12 @@ function exitsOf(step: JobStep, index: number, steps: readonly JobStep[]): strin
 }
 
 /** The card: who proposes what, when it runs, and where it reports — and how to answer it without buttons. */
-export function proposalCard(job: Job, when: string, shown: { buttons: boolean; /** Where its results go when not here, in words. */ results?: string | undefined }): string {
+export function proposalCard(job: Job, when: string, shown: { buttons: boolean; nameOf: NameOf; /** Where its results go when not here, in words. */ results?: string | undefined }): string {
   const change = job.proposal?.replaces ? ` (a change to job ${job.proposal.replaces})` : "";
   const lines = [
-    `📋 **${job.proposal?.by ?? job.agentId}** proposes ${job.trigger.kind === "webhook" ? "a webhook" : job.trigger.kind === "manual" ? "work started by hand" : "a scheduled job"}: **${job.name}**${change}`,
+    `📋 **${shown.nameOf(job.proposal?.by ?? job.agentId)}** proposes ${job.trigger.kind === "webhook" ? "a webhook" : job.trigger.kind === "manual" ? "work started by hand" : "a scheduled job"}: **${job.name}**${change}`,
     `When: ${job.trigger.kind === "webhook" ? "a request to its own URL, shown once it is on" : job.trigger.kind === "manual" ? "when somebody presses Run now" : when}`,
-    `Does: ${doesLine(job.agentId, job.payload)}`,
+    `Does: ${doesLine(job.agentId, job.payload, shown.nameOf)}`,
     // Read in the person's own chat, where they asked for nothing.
     ...(job.proposal?.app ? [`Asked for ${job.proposal.app}, a connected app.`] : []),
     // Named on the card a person turns on, since that is their yes to it: results sent elsewhere are not asked about again.

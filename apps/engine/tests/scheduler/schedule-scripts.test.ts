@@ -41,6 +41,7 @@ beforeEach(async () => {
     voice: (_agentId, gatewayId) => gatewayId,
     isAdmin: () => false,
     isOwner: () => false,
+    nameOf: String,
     when: (job) => (job.trigger.kind === "every" ? "every 10m" : job.trigger.kind),
     results: () => null,
   });

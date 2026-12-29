@@ -15,7 +15,7 @@ import { plural, approvedSentence, draftVerb, NOT_LOADED_AFTER_APPROVAL } from "
 import { draftButtons, draftInFull, listButtons } from "@/modules/reflection/draft-cards.ts";
 import type { SkillDraft } from "@/modules/reflection/types.ts";
 import type { Hook, HookContext, HookResult } from "../types.ts";
-import { titled, uses } from "../format.ts";
+import { agentNamed, titled, uses } from "../format.ts";
 
 export const draftHooks: Hook[] = [
   {
@@ -166,7 +166,7 @@ function listed(ctx: HookContext, pending: SkillDraft[]): HookResult {
     const age = describeAge(Date.now() - draft.createdAt);
     // What approving moves, first: `/drafts approve` takes the whole queue, and an archive must not read as a new skill.
     const verb = draftVerb(draft);
-    return `${numbered && index < buttons.length ? `${index + 1}.` : "•"} ${verb ? `${verb} ` : ""}**${draft.name}**\n${draft.description}\n_${draft.agentId}, ${age}_`;
+    return `${numbered && index < buttons.length ? `${index + 1}.` : "•"} ${verb ? `${verb} ` : ""}**${draft.name}**\n${draft.description}\n_${agentNamed(ctx)(draft.agentId)}, ${age}_`;
   });
   // `approve` on its own is offered here and not on a single-draft view: it only means anything
   // when there is a queue, and this is the only screen that shows one.
@@ -193,11 +193,12 @@ function listed(ctx: HookContext, pending: SkillDraft[]): HookResult {
 
 /** One draft in full: with Approve and Deny under it while it waits, and the commands where no button goes. */
 function shown(ctx: HookContext, draft: SkillDraft): HookResult {
-  if (draft.status !== "pending") return { handled: true, reply: [draftInFull(draft), "", "---", "", `Already ${draft.status}.`].join("\n") };
-  if (ctx.buttons) return { handled: true, reply: draftInFull(draft), buttons: draftButtons(draft, false), sent: postedFor(ctx, draft) };
+  const whole = draftInFull(draft, agentNamed(ctx));
+  if (draft.status !== "pending") return { handled: true, reply: [whole, "", "---", "", `Already ${draft.status}.`].join("\n") };
+  if (ctx.buttons) return { handled: true, reply: whole, buttons: draftButtons(draft, false), sent: postedFor(ctx, draft) };
   return {
     handled: true,
-    reply: [draftInFull(draft), "", "---", "", uses([[`/drafts approve ${draft.name}`, "add it to the skills"], [`/drafts deny ${draft.name}`, "drop it"]])].join("\n"),
+    reply: [whole, "", "---", "", uses([[`/drafts approve ${draft.name}`, "add it to the skills"], [`/drafts deny ${draft.name}`, "drop it"]])].join("\n"),
   };
 }
 

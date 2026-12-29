@@ -293,7 +293,7 @@ describe("pause through `mission`", () => {
 describe("the ways a person pauses one", () => {
   const hook = (h: Harness, args: string[], sender = "8142", chatType = "dm") =>
     missionHooks[0]!.handler({
-      deps: { missions: h.missions, isAdmin: () => false },
+      deps: { missions: h.missions, isAdmin: () => false, registry: { get: () => undefined } },
       args,
       gatewayId: "telegram:nova",
       chatId: "8142",

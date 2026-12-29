@@ -197,7 +197,7 @@ describe("a job's run that drafts", () => {
     expect(run.said).toBe(`Drafted the mission "customer mail" (${mission.id.slice(0, 10)}). It waits in the Backlog and runs once it is started.`);
     // Its notice is a draft's: what it will do, how it is judged done, and the two buttons.
     const notice = h.told.at(-1)!;
-    expect(notice.text).toStartWith(`📝 Draft ${mission.id.slice(0, 10)} · nova: customer mail`);
+    expect(notice.text).toStartWith(`📝 Draft ${mission.id.slice(0, 10)} · Nova: customer mail`);
     expect(notice.text).toContain("1 check · signed off by: its checks");
     expect(notice.buttons?.map((one) => one.label)).toEqual(["Start it", "Drop it"]);
   });
@@ -265,6 +265,6 @@ describe("a job's run that drafts", () => {
     const run = begin(h);
     if (!("drafted" in run)) throw new Error(JSON.stringify(run));
     await run.announced;
-    expect(h.told.at(-1)?.text).toStartWith(`📝 Draft ${run.drafted.slice(0, 10)} · nova: customer mail`);
+    expect(h.told.at(-1)?.text).toStartWith(`📝 Draft ${run.drafted.slice(0, 10)} · Nova: customer mail`);
   });
 });

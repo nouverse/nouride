@@ -349,9 +349,9 @@ Ask in a chat ("every Monday at 9, sum up the customer mail for the team") and t
 writes the whole of it, keeps it switched off, and posts a card in the chat, each step on a line of its own:
 
 ```
-📋 nouva proposes a scheduled job: Customer mail
+📋 Nouva proposes a scheduled job: Customer mail
 When: cron `0 9 * * 1` (Asia/Jakarta)
-Does: a mission for nouva: "Sum up last week's customer mail for the team.", then a reviewer agrees
+Does: a mission for Nouva: "Sum up last week's customer mail for the team.", then a reviewer agrees
 Results: here
 It stays off until somebody turns it on.          [Turn on] [Discard]
 ```

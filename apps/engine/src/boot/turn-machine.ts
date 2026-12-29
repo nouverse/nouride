@@ -186,6 +186,7 @@ export function buildTurnParts(
     notifier,
     drafts: () => reflection,
     mayAnswer: (press) => input.pipeline().isAdmin(press) || input.pipeline().takesCommandsFrom(press),
+    nameOf: (agentId) => registry.get(agentId)?.config.displayName || agentId,
   });
   const reflection: ReflectionEngine = new ReflectionEngine({
     config: config.skills.learning,

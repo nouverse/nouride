@@ -74,9 +74,9 @@ export function ownLimits(mission: Pick<Mission, "limits">, settings: LimitSetti
  * words. A person who wanted two drafts to follow the mission at work left them unstarted, since nothing said that
  * a start then is a place in the queue and not a second mission at once.
  */
-export function draftNotice(mission: Pick<Mission, "id" | "title" | "goal" | "agentId" | "byAgent" | "byApp" | "checks" | "reviewOn">, brief: boolean, changed: readonly string[] = [], behind: string | null = null, limits: string | null = null): string {
+export function draftNotice(mission: Pick<Mission, "id" | "title" | "goal" | "agentId" | "byAgent" | "byApp" | "checks" | "reviewOn">, nameOf: (agentId: string) => string, brief: boolean, changed: readonly string[] = [], behind: string | null = null, limits: string | null = null): string {
   const id = shortId(mission.id);
-  const who = mission.byAgent && mission.byAgent !== mission.agentId ? `${mission.agentId}, drafted by ${mission.byAgent}` : mission.agentId;
+  const who = `${nameOf(mission.agentId)}${mission.byAgent && mission.byAgent !== mission.agentId ? `, drafted by ${nameOf(mission.byAgent)}` : ""}`;
   const checks = mission.checks.length === 0 ? "no checks" : `${mission.checks.length} ${plural(mission.checks.length, "check")}`;
   return [
     ...(changed.length > 0 ? [`✎ Draft ${id} changed: ${changed.join(", ")}.`] : []),
