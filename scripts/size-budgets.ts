@@ -64,12 +64,12 @@ export const BUDGET: Record<string, Budget> = {
     why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked and what its gate needs first, what its prompt is told; what the daemon hands out itself",
   },
   "apps/engine/src/modules/tools/builtins/exec.ts": {
-    lines: 436,
-    why: "the exec tool's gate and run: each check a command passes before it starts, in order and rechecked in `execute`; a coding CLI's call waits what its minute has left after a person's answer, or is a job",
+    lines: 437,
+    why: "the exec tool's gate and run: each check a command passes before it starts, in order and rechecked in `execute`, its scripts read again; a coding CLI's call waits what its minute has left, or is a job",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
-    lines: 542,
-    why: "the approval gate: one table and the requests in flight, asked and for which agent, queued per chat, answered once, kept across a restart, a late answer too, and what a chat said no to",
+    lines: 544,
+    why: "the approval gate: one table and the requests in flight, asked and for whom, queued per chat, answered once, kept over a restart, a late answer too, gone where its scripts changed; what a chat refused",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
     lines: 497,

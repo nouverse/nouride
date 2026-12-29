@@ -376,7 +376,7 @@ export class ExternalTurnRunner {
           ...(req.parkApprovalsMs !== undefined ? { waitMs: 0, answerableMs: req.parkApprovalsMs } : {}),
         },
         waiting: (approvalId, tool) => inOrder(() => this.deps.onActivity?.("waiting", `waiting for approval: ${tool}`, { callId: request.toolCall.toolCallId, name: tool, approvalId })),
-        free, lent, admin, folder: req.workdir ?? req.privateDir ?? cli.launch.cwd,
+        free, lent, admin, folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, folders: this.agent.config.workspaceRoots,
         ...sharedUserFolders({ ...(req.privateDir ? { privateDir: req.privateDir } : {}), ownFolders: this.agent.config.workspaceRoots }),
         ...(deleteScope ? { deleteScope } : {}),
         allowedAlone: (tool, command, targets) => {

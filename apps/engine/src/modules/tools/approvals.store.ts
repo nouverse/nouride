@@ -26,7 +26,7 @@ import type { SqliteDb } from "@nouride/runtime";
 import type { Answerer, ApprovalAsk, ApprovalGate, ApprovalOutcome, JobGrantPayload, Settlement } from "@/modules/tools/approval.ts";
 import { ApprovalFloor, chatKey, type HeldPrompt } from "@/modules/tools/approval-floor.ts";
 import { rowExtras, toRequest, type ApprovalRow } from "@/modules/tools/approval-rows.ts";
-import { askedExtras, callKey, KEEP_AT_LEAST_MS, type KeptExtras, type KeptFile } from "@/modules/tools/approvals-kept.ts";
+import { askedExtras, callKey, filesDiffer, KEEP_AT_LEAST_MS, type KeptExtras, type KeptFile } from "@/modules/tools/approvals-kept.ts";
 import type { GrantStore } from "@/modules/tools/grants.store.ts";
 import { type LateAnswer, UnclaimedAnswers } from "@/modules/tools/unclaimed-answers.store.ts";
 import type { ToolGrantStore } from "@/modules/tools/tool-grants.store.ts";
@@ -211,7 +211,7 @@ export class SqliteApprovalGate implements ApprovalGate {
       this.restore(request.id, own ?? handed[request.id]);
       if (!own && handed[request.id]) this.keep(request.id);
       if (request.grantable && !this.pendingGrants.has(request.id) && !this.pendingToolGrants.has(request.id) && !this.pendingJobGrants.has(request.id)) this.grantsLost.add(request.id);
-      this.calls.set(request.id, callKey({ ...request, gatewayId: request.gateway }));
+      this.calls.set(request.id, callKey({ ...request, gatewayId: request.gateway, runs: own?.runs }));
       this.carried.add(request.id);
       kept.push(request);
       log.info("an approval asked before the restart is kept: it will be asked again", { approval: request.id, tool: request.tool, agent_id: request.agentId, turn_id: this.turnIds.get(request.id), left_ms: left });
@@ -320,6 +320,8 @@ export class SqliteApprovalGate implements ApprovalGate {
       log.info("a call is waiting on the same question, still open, so not asking twice", { approval: open, tool: ask.tool, agent_id: ask.agentId, turn_id: ask.turnId });
       return await this.wait(open, ask);
     }
+    // Nor is there anything to wait for in one asked about while its scripts held something else: a yes to it runs nothing.
+    for (const [id, key] of this.calls) if (filesDiffer(key, call) && !this.waiters.has(id)) this.finish(id, "expired", "system");
 
     const id = newId("apr");
     const requestedAt = this.now();
@@ -412,7 +414,7 @@ export class SqliteApprovalGate implements ApprovalGate {
     const grant = this.pendingGrants.get(id);
     const toolGrant = this.pendingToolGrants.get(id);
     const jobGrant = this.pendingJobGrants.get(id);
-    const askedBy = this.get(id)?.askedBy;
+    const { askedBy, runs } = rowExtras(this.row(id) ?? { extras_json: null }) ?? {};
     const extras: KeptExtras = {
       ...(this.requesters.has(id) ? { requestedBy: this.requesters.get(id)! } : {}),
       ...(this.turnIds.has(id) ? { turnId: this.turnIds.get(id)! } : {}),
@@ -420,6 +422,7 @@ export class SqliteApprovalGate implements ApprovalGate {
       ...(grant ? { grant } : {}),
       ...(toolGrant ? { toolGrant } : {}),
       ...(jobGrant ? { jobGrant } : {}),
+      ...(runs ? { runs } : {}),
     };
     this.options.db.prepare("UPDATE approvals SET extras_json = ? WHERE id = ?").run(JSON.stringify(extras), id);
   }

@@ -124,7 +124,7 @@ describe("the files a command runs", () => {
   });
 
   test("a line of more scripts than are looked at has no yes that lasts", () => {
-    const line = ["bash", "-lc", Array.from({ length: 101 }, (_, nth) => `./s${nth}`).join("; ")];
+    const line = ["bash", "-lc", Array.from({ length: 501 }, (_, nth) => `./s${nth}`).join("; ")];
     expect([bound(line).tooLong, bound(line).key === bound(line).key]).toEqual([true, false]);
   });
 

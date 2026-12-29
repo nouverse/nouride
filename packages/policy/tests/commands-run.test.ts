@@ -78,7 +78,7 @@ describe("the files a line names", () => {
   test("every folder it goes to, and no line of more than is looked at", () => {
     expect(namedInLine("cd a && (pushd b; ./x.sh); cd")!.folders).toEqual(["a", "b"]);
     const many = (count: number, one: (nth: number) => string) => namedInLine(Array.from({ length: count }, (_, nth) => one(nth)).join(";"));
-    expect([many(100, (nth) => `./x${nth}`) === null, many(101, (nth) => `./x${nth}`) === null]).toEqual([false, true]);
+    expect([many(500, (nth) => `./x${nth}`) === null, many(501, (nth) => `./x${nth}`) === null]).toEqual([false, true]);
     expect([many(16, (nth) => `cd d${nth}`) === null, many(17, (nth) => `cd d${nth}`) === null]).toEqual([false, true]);
     // The same one again is one.
     expect(many(5_000, () => "./x.sh")!.files).toEqual([["./x.sh"]]);

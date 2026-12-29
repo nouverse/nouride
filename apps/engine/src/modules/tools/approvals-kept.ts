@@ -11,7 +11,8 @@
  * Two rules make a kept question worth keeping, and they hold for any question nobody is waiting on, restart or not:
  *
  * - **The same call waits on the same question.** A request for exactly a call still open in that conversation — the
- *   resumed turn making the call it was cut off in — waits on the open one rather than asking twice (`callKey`).
+ *   resumed turn making the call it was cut off in — waits on the open one rather than asking twice (`callKey`). Where a
+ *   script it runs was rewritten since, it is another call: that question goes, and the call is asked about as it is.
  * - **An answer nobody was waiting for is the answer to that call, once.** It still wakes the agent; and when the agent
  *   makes the call, it runs (or is refused) on that answer, instead of the person being asked again what they have just
  *   answered (`unclaimed-answers.store.ts`).
@@ -39,6 +40,8 @@ export interface KeptExtras {
   toolGrant?: ToolGrantPayload;
   /** What *always for this job* writes on a job (0.8.0). */
   jobGrant?: JobGrantPayload;
+  /** What the files its call runs were as it was asked about (`ApprovalAsk.runs`). */
+  runs?: string;
   /** Answered with nobody waiting, and by whom: until a call takes the answer (`unclaimed-answers.store.ts`). */
   unclaimed?: string;
 }
@@ -52,6 +55,7 @@ export function askedExtras(ask: ApprovalAsk): KeptExtras {
     ...(ask.grant && ask.grantable ? { grant: ask.grant } : {}),
     ...(ask.toolGrant && ask.grantable ? { toolGrant: ask.toolGrant } : {}),
     ...(ask.jobGrant && ask.grantable ? { jobGrant: ask.jobGrant } : {}),
+    ...(ask.runs ? { runs: ask.runs } : {}),
   };
 }
 
@@ -91,10 +95,16 @@ export function keptApprovalsFile(dataDir: string): KeptFile {
   };
 }
 
-/** A call, as "the same question" means it: agent, conversation, tool, and arguments with their keys in order. */
-export function callKey(call: { agentId: string; gatewayId: string; chatId: string; tool: string; params: unknown }): string {
-  return JSON.stringify([call.agentId, call.gatewayId, call.chatId, call.tool, ordered(call.params)]);
+/**
+ * A call, as "the same question" means it: agent, conversation, tool, arguments with their keys in order, and what the
+ * files it runs were. By its words alone, a yes to `bash deploy.sh` ran whatever was in deploy.sh an hour later.
+ */
+export function callKey(call: { agentId: string; gatewayId: string; chatId: string; tool: string; params: unknown; runs?: string | undefined }): string {
+  return JSON.stringify([call.agentId, call.gatewayId, call.chatId, call.tool, ordered(call.params), call.runs ?? null]);
 }
+
+/** Whether two keys are of one call whose files were not the same: alike but for the last of them, which has no comma in it. */
+export const filesDiffer = (one: string, other: string): boolean => one !== other && one.slice(0, one.lastIndexOf(",")) === other.slice(0, other.lastIndexOf(","));
 
 function ordered(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(ordered);

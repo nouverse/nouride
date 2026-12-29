@@ -225,6 +225,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
 
     /** A long program the command runs is read before the gate, which has to answer at once (`exec-binding.ts`). */
     beforeGate: (args, ctx) => files.look(args, normalizeCommand(args.command), resolveCwd(args.cwd, ctx), ctx),
+    runs: (args) => files.were(args),
 
     gate(args, ctx): GateDecision {
       const command = normalizeCommand(args.command);

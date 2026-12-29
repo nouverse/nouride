@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { PermissionOption, RequestPermissionParams } from "@nouride/acp";
 import { askPermission, chosen, lentToolNamed, lentToolOf } from "@/modules/external-agents/permission.ts";
 import type { ApprovalAsk, ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
@@ -55,6 +56,26 @@ describe("the question", () => {
       chatId: "msn_1",
     });
     expect(waited).toEqual(["apr_7 claude-code:Bash"]);
+  });
+
+  test("carries what the scripts of its command are, wherever the agent keeps them, so that a late yes is for those", async () => {
+    const [folder, other] = [tempDir("permission-runs"), tempDir("permission-runs-other")];
+    const runs = async (command: string, where: { folder?: string; folders?: string[] } = { folder, folders: [other] }) => {
+      const { approvals, asks } = gate({ status: "approved", by: "555", decision: "allow-once" });
+      const call = { ...request(), toolCall: { ...request().toolCall, title: command, rawInput: { command } } };
+      await askPermission({ cli: "claude-code", cliName: "Claude Code", request: call, asked: ASKED, approvals, waiting: () => {}, ...where });
+      return asks[0]!.runs;
+    };
+    for (const [command, at] of [["bash deploy.sh", folder], ["timeout 60 ./deploy.sh", folder], [`bash ${join(other, "deploy.sh")}`, other]] as const) {
+      writeFileSync(join(at, "deploy.sh"), "echo one\n");
+      const one = await runs(command);
+      writeFileSync(join(at, "deploy.sh"), "echo two\n");
+      expect({ command, one, two: (await runs(command)) === one }).toEqual({ command, one: expect.stringMatching(/^[0-9a-f]{64}$/), two: false });
+      writeFileSync(join(at, "deploy.sh"), "echo one\n");
+      expect(await runs(command)).toBe(one);
+    }
+    // Known by its words alone: one that runs no file, and one whose folder is not said.
+    expect([await runs("git push origin main"), await runs("bash deploy.sh", {})]).toEqual([undefined, undefined]);
   });
 
   test("a command its title spells without the shell's quoting is said once, in the block above, and another command is still named", async () => {

@@ -18,9 +18,9 @@ const TOLD_TO_RUN = new Set(["bun", "deno"]);
 /** So many words before its file an interpreter's flags take, and so many programs one stands in. */
 const FLAG_VALUES = 4;
 const PROGRAMS_DEEP = 32;
-/** So many lines a script stands in, one in another, and so many files and folders of one line are looked at. */
+/** So many lines a script stands in, one in another, and so many files and folders of one line are looked at: several times what the longest line somebody wrote names. */
 const LINES_DEEP = 5;
-const MOST_FILES = 100;
+const MOST_FILES = 500;
 const MOST_FOLDERS = 16;
 
 /** What a program that runs another runs: `bash x.sh` of `sudo timeout 60 bash x.sh`. `all`: nothing is added to it as it runs, as `xargs` does. */

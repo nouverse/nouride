@@ -77,6 +77,8 @@ export interface ApprovalAsk {
   hint?: string;
   /** Precomputed grant, persisted only on `allow-always` when `grantable`. */
   grant?: ExecGrantPayload;
+  /** What the files the call runs were as it was asked about (`Tool.runs`): the same call with others is another question. */
+  runs?: string;
   /** What the human is being asked to approve, summarised at request time. */
   preview?: ApprovalPreview;
   /** Precomputed directory-scoped grant, for a tool that is not `exec`. */

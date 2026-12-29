@@ -72,7 +72,7 @@ export class UnclaimedAnswers {
       .all();
     return rows.map((row) => {
       const request = toRequest(row);
-      this.answers.set(callKey({ ...request, gatewayId: request.gateway }), { id: request.id, outcome: outcomeOf(request), at: request.resolvedAt ?? 0 });
+      this.answers.set(callKey({ ...request, gatewayId: request.gateway, runs: rowExtras(row)?.runs }), { id: request.id, outcome: outcomeOf(request), at: request.resolvedAt ?? 0 });
       return { request, by: rowExtras(row)?.unclaimed ?? "" };
     });
   }

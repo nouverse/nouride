@@ -410,6 +410,7 @@ export class ToolCaller {
       const approvalStartedAt = Date.now();
       const hint = this.deps.carefulHint?.();
       const jobGrant = jobGrantFor(req, decision, tool.sendsOut?.(call.arguments, ctx) ?? null);
+      const runs = tool.runs?.(call.arguments);
       /** The approval this call waits on, once the gate has one — what a parked call is told, and one left waiting (`lastLeftOpen`). */
       let parkedAs: string | undefined;
       const outcome = await this.deps.approvals.request({
@@ -438,7 +439,7 @@ export class ToolCaller {
         ...(req.signal ? { signal: req.signal } : {}),
         ...(waitMs !== undefined ? { waitMs } : {}),
         ...(parked ? { answerableMs: req.parkApprovalsMs } : {}),
-        ...(decision.grant ? { grant: decision.grant } : {}),
+        ...(decision.grant ? { grant: decision.grant } : {}), ...(runs ? { runs } : {}),
         ...(decision.toolGrant ? { toolGrant: decision.toolGrant } : {}),
         /**
          * The `waiting` step, once the gate has a request for it to name (`approvalId`, stream 1.2) — and awaited by

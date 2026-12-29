@@ -16,7 +16,8 @@
  * everything*, where the person asked for every question.
  *
  * The tool's name and arguments are the CLI's, stable from one ask to the next, so an answer that arrives after a
- * parked question — nobody waiting — is kept, and the CLI's repeat of that call is allowed once (`approvals-kept.ts`).
+ * parked question — nobody waiting — is kept, and the CLI's repeat of that call is allowed once (`approvals-kept.ts`):
+ * while the scripts its command runs are what they were (`scriptsOf`).
  */
 
 import type { PermissionOption, PermissionOutcome, RequestPermissionParams, ToolCall } from "@nouride/acp";
@@ -24,6 +25,7 @@ import { anothersFolder, anothersFolderSaid, type OwnFolders } from "@nouride/po
 import { folderReach, lookedUpWithin, privacyAsks, resolve, statFile } from "@nouride/runtime";
 import { buildApprovalPreview, commandOf, contentOf, fileOf, type ApprovalPreview, type GatewayName } from "@nouride/shared";
 import { countFileLines } from "@/modules/llm/executor/workspace-view.ts";
+import { filesOfCliLine } from "@/modules/tools/exec-binding.ts";
 import type { ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { insideDelete, type DeleteScope } from "./inside-delete.ts";
 
@@ -95,6 +97,8 @@ export async function askPermission(input: {
    */
   own?: OwnFolders;
   folder?: string;
+  /** The agent's other folders, where a script its command runs may lie. */
+  folders?: readonly string[];
   /** A mission's turn: its own folder, where a delete is allowed without a person (`inside-delete.ts`). */
   deleteScope?: DeleteScope;
   /** Told of a delete allowed that way — what ran without a person is said where the turn's steps are. */
@@ -120,7 +124,7 @@ export async function askPermission(input: {
   const params = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : { title };
   const offersAlways = whose === null && request.options.some((option) => option.kind === "allow_always");
   const reason = reasonFor(input.cliName, title, params, request.toolCall.kind, lentToolOf(request.toolCall));
-  const preview = await shownAs(tool, params, input.folder);
+  const [preview, runs] = [await shownAs(tool, params, input.folder), await scriptsOf(params, input.folder, input.folders)];
   const outcome = await input.approvals.request({
     agentId: asked.agentId,
     chatId: asked.chatId,
@@ -136,6 +140,7 @@ export async function askPermission(input: {
     ...(whose !== null ? { hardlineClass: "agent-copy" as const } : input.admin ? { hardlineClass: "orchestrator-cli" as const } : {}),
     reason: whose === null ? reason : `${reason}: it ${anothersFolderSaid(whose)}`,
     ...(preview ? { preview } : {}),
+    ...(runs ? { runs } : {}),
     ...(asked.signal ? { signal: asked.signal } : {}),
     ...(asked.waitMs !== undefined ? { waitMs: asked.waitMs } : {}),
     ...(asked.answerableMs !== undefined ? { answerableMs: asked.answerableMs } : {}),
@@ -148,6 +153,20 @@ export async function askPermission(input: {
 
 /** How long the file a call writes is looked for: the question waits on it, and a drive may not answer. */
 const FILE_LOOK_MS = 1_000;
+/** So many places a command names are looked up for it. */
+const MOST_PLACES = 50;
+
+/**
+ * What the scripts a call's command runs are as it is asked about (`ApprovalAsk.runs`). Null where it runs none, and
+ * where a place it names does not answer: such a call is known by its words alone.
+ */
+async function scriptsOf(params: Record<string, unknown>, folder: string | undefined, folders: readonly string[] = []): Promise<string | null> {
+  const line = commandOf(params);
+  if (!line || !folder) return null;
+  const places = [folder, ...folders, ...(line.match(/(?<![^\s"'=<>|&;(])\/[^\s"'<>|&;()]+/g) ?? [])].slice(0, MOST_PLACES);
+  const answer = await Promise.all(places.map((place) => lookedUpWithin(place, FILE_LOOK_MS)));
+  return answer.every(Boolean) ? await filesOfCliLine(line, folder, folders) : null;
+}
 
 /**
  * What is asked, as a question about one of Nouride's own tools shows it: the command, the change to a file, the file

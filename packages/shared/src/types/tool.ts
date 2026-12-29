@@ -402,6 +402,11 @@ export interface Tool {
    */
   beforeGate?(args: Record<string, unknown>, ctx: ToolContext): Promise<void>;
   /**
+   * What the files this call runs were as its gate looked at them, in one text, or null where it runs none. An answer
+   * that comes when the call waits no longer is for those, and not for what they hold by the time it is made again.
+   */
+  runs?(args: Record<string, unknown>): string | null;
+  /**
    * What the person deciding is shown, where the arguments' shape says too little (`buildApprovalPreview` reads `path`,
    * `content`, `old_string`, `command`): the `persona` tool's diff against the file as it stands (0.8.8). Null: the
    * shape's preview.

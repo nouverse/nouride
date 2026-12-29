@@ -21,7 +21,7 @@ export const lateAnswerId = (approvalId: string): string => `approval:${approval
 const GO_ON: Record<Exclude<ApprovalDecision, "deny">, string> = {
   "allow-once":
     "run it now, exactly as you asked for it, every argument the same, then say what came of it. The yes is for that " +
-    "call alone: with anything added or changed, they are asked again.",
+    "call alone: with anything added or changed, in it or in a script it runs, they are asked again.",
   "allow-always": "run it now, then say what came of it.",
 };
 
