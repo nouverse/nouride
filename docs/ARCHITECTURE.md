@@ -959,8 +959,10 @@ takes it a second holds all of them up for that second, and a regular expression
   place 400,000 characters each.
 - What is fetched is read to a length: a service's answer to 32 MB (`wholeText`), one message of an MCP server or a
   coding CLI to 128 MB (`readAtMost`).
-- A file read at once is at most 16 MB, and neither a pipe nor a device without an end (`runtime/src/read-at-once.ts`).
-  What may be longer is read a piece at a time (`readFileBytes`, `sha256InPieces`).
+- A file from outside that is read at once is at most 16 MB, the scripts of one command 64 MB together
+  (`tools/exec-binding.ts`), and none is a pipe or a device without an end (`runtime/src/read-at-once.ts`). What may be
+  longer is read a piece at a time (`readFileBytes`, `sha256InPieces`). The daemon's own stores, which nobody else
+  writes, are read whole.
 - A network share that is gone holds whoever looks up a path on it. What a call names on another mount than the system's
   and the agent's own is asked for off this thread first, for three seconds (`tools/drives.ts`): a call that needs it is
   refused in words, and an agent's folder there is left out of that call.
