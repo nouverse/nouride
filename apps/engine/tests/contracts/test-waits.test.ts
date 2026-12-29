@@ -52,7 +52,9 @@ const FIXED_SLEEPS: Record<string, number> = {
   // the fake's first word, which a message sent before it must wait for, and one holds a person's approval open while
   // a message comes, the refusal under test. 222 → 223 for a stand-in person's time to answer (`lent-parity.test.ts`):
   // a coding CLI's call is shown to count from before the answer was waited on, which no condition can show.
-  "apps/engine": 223,
+  // 223 → 224 for a daemon stopping while something else asks it to stop (`fixtures/stopping-daemon.ts`): its drain
+  // is held while a second signal that must not be sent would arrive.
+  "apps/engine": 224,
   // 37 → 38 for a page shown again but not from the back/forward cache (`chat-event-stream.test.ts`): it opens no second
   // stream, shown by nothing new in a render's time. 38 → 39 (`mount-artifact-gone.test.ts`): a page that is not
   // there is shown to stay said, with nothing asked of it, which no condition can show.
