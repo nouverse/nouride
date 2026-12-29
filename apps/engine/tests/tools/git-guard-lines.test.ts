@@ -1,11 +1,11 @@
 /**
  * The look before a commit beside what git really does, where a line changes on its way what git is asked: the folder it
- * is in, which a shell completes (`cd ap*`).
+ * is in, which a shell completes (`cd ap*`), and what is ignored, by a `.gitignore` written anew or taken away.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gitGuard } from "@/modules/tools/git-guard.ts";
@@ -25,16 +25,18 @@ const writes = (files: Record<string, string>, base = dir) => {
   }
 };
 const guard = (line: string, cwd = dir) => gitGuard(["bash", "-lc", line], cwd, { agentId: "nouva", privateDir: cwd });
+/** For real, in that folder alone: handed the folder that this process was in before, a line's `cd -` led out of it. */
+const runs = (line: string) => spawnSync("bash", ["-c", line], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir } });
 
-/** The lines that the guard and git tell apart: what the guard said of each, and what git then took of the credential files. */
-async function wrongOf(lines: readonly string[]): Promise<string[]> {
+/** The lines that the guard and git tell apart: what the guard said of each, and what git then took of the credential files. `takes`: what git is to do with every one of them. */
+async function wrongOf(lines: readonly string[], takes?: boolean): Promise<string[]> {
   const first = git("rev-parse", "HEAD").trim();
   const wrong: string[] = [];
   for (const line of lines) {
     const said = await guard(line);
-    spawnSync("bash", ["-c", line], { cwd: dir });
+    runs(line);
     const taken = git("diff", "--name-only", first, "--cached").split("\n").filter((path) => /env|creds/.test(path));
-    if ((said !== null) !== taken.length > 0) wrong.push(`${line}: ${said === null ? "goes" : "refused"}, and git took ${taken.join(" ") || "none"}`);
+    if ((said !== null) !== taken.length > 0 || (takes ?? said !== null) !== taken.length > 0) wrong.push(`${line}: ${said === null ? "goes" : "refused"}, and git took ${taken.join(" ") || "none"}`);
     git("reset", "-q", first);
     git("checkout", "-q", "--", ".");
     // What is ignored stays, and what a line made goes.
@@ -96,4 +98,77 @@ describe("a folder that a shell completes", () => {
     expect(await guard(`${Array.from({ length: 40 }, () => "cd ./*").join(" && ")} && git add docs`)).toBeNull();
     expect(await guard(`${Array.from({ length: 200 }, (_, i) => `git -C a*${i} add docs`).join("; ")}`)).toContain("split it");
   }, 60_000);
+});
+
+describe("a `.gitignore` that the line writes anew or takes away", () => {
+  beforeEach(() => {
+    writes({ ".gitignore": ".env\n.env.local\nignored/\n", ".env": "K=1\n", "docs/.env.local": "K=1\n", "ignored/.env.local": "K=1\n", "docs/x.md": "x\n", "packages/a/.gitignore": ".env\n", "packages/a/.env": "K=1\n", "packages/b/.gitignore": "creds.json\n", "packages/b/creds.json": "{}\n" });
+    git("add", "-A");
+    git("commit", "-qm", "first");
+    writes({ "docs/y.md": "y\n", "src/a.ts": "a\n" });
+  });
+
+  test("keeps out no more what it did: refused where git would really stage it", async () => {
+    const lines = [
+      ...["echo x > .gitignore", "rm .gitignore", "rm -f ./.gitignore", "> .gitignore", ": > .gitignore", "echo x >| .gitignore", "echo x &> .gitignore", "echo x | tee .gitignore", "ls nowhere 2> .gitignore", "echo '.env*' 2> .gitignore"],
+      ...["mv .gitignore list", "mv docs/x.md .gitignore", "cp docs/x.md .gitignore", "ln -sf docs/x.md .gitignore", "truncate -s 0 .gitignore", "unlink .gitignore", "dd if=/dev/null of=.gitignore", "git rm -qf .gitignore", "git mv .gitignore list", "rm .git[i]gnore", "sudo -n true; env A=b rm .gitignore"],
+      ...["rm packages/b/.gitignore", "rm packages/*/.gitignore", "cd packages/b && rm .gitignore; cd ../..", "for d in packages/*; do rm $d/.gitignore; done", "cp docs/x.md packages/b/.gitignore", "mkdir new && mv .gitignore new", "cp packages/a/.gitignore .", "find . -name .gitignore -delete", "find . -mindepth 2 -name .gitignore -exec rm {} +", "nowhere && cd docs; rm .gitignore", "if false; then cd docs; fi; rm .gitignore", "pushd docs; popd; rm .gitignore", "cd pack* && cd ..; rm .gitignore"],
+      ...["bash -c 'rm .gitignore'", "bash <<E\nrm .gitignore\nE", "x() { rm .gitignore; }; x", 'echo "$(date)" > .gitignore', "cat > .gitignore <<E\nx\nE", "cat > .gitignore <<E\n$(echo .env)\nE", "X='!.env'; cat > .gitignore <<E\n.env*\n$X\nE", "echo '!.env' >> .gitignore", "echo '!.env*' >> .gitignore", "eval 'rm .gitignore'", "function x { rm .gitignore; }; x", "true <> .gitignore; rm .gitignore"],
+      ...["tee -a .gitignore <<< '!.env*'", "tee .gitignore <<< x", "cat > .gitignore <<< x", "bash <<< 'rm .gitignore'", `eval "echo '!.env' >> .gitignore"`, "x() { find . -name .gitignore -delete; }; x"],
+      // Taken back further down, which the list above it does not undo.
+      ...["echo '!.env.local' > docs/.gitignore", "cd docs && echo '!.env*' >> .gitignore; cd ..", "printf '%s\\n' '!.env*' .env > docs/.gitignore", "eval \"echo '!.env*' > docs/.gitignore\"", "(false || { echo x; echo '!.env*'; }) > docs/.gitignore", "(false || echo '!.env*') >> docs/.gitignore"],
+      // Where a `cd` that comes to nothing leaves it, one in a pipe, or one in a text that is not read.
+      ...["cd nowhere; rm .gitignore", "cd nowhere || rm .gitignore", "cd nowhere; rm .git*ore", "cd docs; cd nowhere; cd ..; rm .gitignore", "cd docs; cd nowhere; cd -; rm .gitignore", "pushd docs; pushd nowhere; popd; rm .gitignore", "(cd docs; cd nowhere); rm .gitignore", "cd docs | true; rm .gitignore", "cd docs && pwd | cat; rm ../.gitignore; cd ..", "eval 'cd docs'; rm ../.gitignore; cd ..", "popd; rm .gitignore", "true | cd docs; rm .gitignore", "true || cd docs && rm .gitignore", "rm -f list; git rm -q --cached docs/x.md; cd nowhere; rm .gitignore", "git rm -q docs/x.md; cd nowhere; rm .gitignore", "cd nowhere; rm packages/[b]/.gitignore"],
+      ...["if true; then rm .gitignore; fi", "[ -f .gitignore ] && rm .gitignore", "[ -f list ] || rm .gitignore", "if [ -f .gitignore ]; then echo x > .gitignore; fi", "if [ ! -f .gitignore ] || true; then echo x > .gitignore; fi", "if [ ! -f list ]; then echo x > .gitignore; fi", "false || echo x > .gitignore", "[ -f list ] || git -C packages/b rm -qf .gitignore", "[ -f packages/b/list ] || (cd packages/b; rm .gitignore)"],
+      // Written with the one and not with the other, or taken back again.
+      ...["echo .env > .gitignore", "echo '.env*' > .gitignore; rm .gitignore", "{ echo '.env*'; } > .gitignore; echo x > .gitignore", "(echo x; echo y) > .gitignore", "{ false && echo '.env*'; echo x; } > .gitignore"],
+      // Above the repository, where git reads none.
+      ...["rm .gitignore; echo '.env*' > ../.gitignore", "rm .gitignore; echo '.env*' >> ../.gitignore"],
+    ].map((line) => `${line}\ngit add -A`);
+    expect(await wrongOf([...lines, "bash -c 'rm .gitignore; git add -A'", "rm .gitignore; git add ignored", "rm .gitignore && git add .", "rm .gitignore; git add packages docs", "for i in 1 2; do git add -A; rm -f .gitignore; done", "git -C packages/b rm -qf .gitignore; git add packages"], true)).toEqual([]);
+  }, 60_000);
+
+  test("with the file in what it is given, or in another that stays, it goes", async () => {
+    const all = ".env*\nignored/\ncreds.json\n";
+    const lines = [
+      ...[`printf '.env*\\nignored/\\n' > .gitignore`, `echo '.env*' > .gitignore`, `echo -e 'x\\n.env*' > .gitignore`, `echo 'x\n.env*' > .gitignore`, `echo '.env*' | tee .gitignore`, `printf '%s\\n' x '.env*' > ./.gitignore`],
+      ...[`cat > .gitignore <<'E'\n${all}E`, `cat > .gitignore <<E\n${all}E`, `cat <<'E' > .gitignore\n${all}E`, `cat<<-'E' | tee .gitignore > /dev/null\n\t.env*\n\tE`, `tee .gitignore > /dev/null << "E"\n${all}E`, `cat - <<\\E > .gitignore\n${all}E`],
+      ...["{ echo x; echo '.env*'; } > .gitignore", "(echo x; echo '.env*') > .gitignore", "{ echo x; echo '.env*'; } | tee .gitignore", "bash -c \"echo '.env*' > .gitignore\""],
+      ...["cat <<< '.env*' > .gitignore", "tee .gitignore <<< '.env*'", "grep -q x <<< y; echo '.env*' > .gitignore"],
+      ...["rm .gitignore; echo '.env*' > .gitignore", "rm .gitignore; echo '.env*' >> .gitignore", "echo x > .gitignore; echo '.env*' >> .gitignore", "mkdir -p new && echo '.env*' > .gitignore"],
+      // Only where there is none, and there is one: or the one with it in it, whichever it comes to.
+      ...["[ -f .gitignore ] || echo x > .gitignore", "test -e ./.gitignore || { echo x > .gitignore; echo y; }", "[ ! -f .gitignore ] && echo x > .gitignore", "if [ ! -f .gitignore ]; then echo x > .gitignore; fi", "if ! [[ -f .gitignore ]]; then\n  echo x > .gitignore\nfi", "[ -s .gitignore ] || (echo x > .gitignore)", "(cd docs; cd nowhere); [ -f .gitignore ] || echo x > .gitignore"],
+      ...["if [ -f .gitignore ]; then echo '.env*' >> .gitignore; else echo '.env*' > .gitignore; fi", "[ -d nowhere ] || echo '.env*' > .gitignore", "true || echo '.env*' > .gitignore"],
+      // Another keeps it out as well, or the one that goes is no list for it.
+      ...["rm packages/a/.gitignore", "cd packages/a && rm .gitignore; cd ../..", "echo x > packages/a/.gitignore", "echo x > docs/.gitignore", "mkdir -p new && cd new && echo x > .gitignore && cd ..", "pushd docs; echo x > .gitignore; popd", "true <> .gitignore", "cd nowhere && rm .gitignore", "cd docs && ls | cat; echo x > .gitignore; cd .."],
+      // In a folder that the line has made by then, or that only a variable names.
+      ...["mkdir -p one; cd one; echo x > .gitignore; cd ..", "mkdir -p two/deep; cd two; echo x > .gitignore; cd ..", "mkdir -p {three,four}; cd three; echo x > .gitignore; cd ..", "cp -r docs copied; cd copied; echo x > .gitignore; cd ..", "tar -cf - docs | tar -xf - --transform s/docs/unpacked/; cd unpacked; echo x > .gitignore; cd ..", "N=named; mkdir $N; cd $N; echo x > .gitignore; cd ..", "D=docs; cd $D; echo x > .gitignore; cd .."],
+      // Added to, looked at, copied, changed where it is.
+      ...["echo dist >> .gitignore", "echo '!.env.example' >> .gitignore", "echo '!dist/keep' >> .gitignore", "printf '%s\\n' '!.env*' '.env*' >> docs/.gitignore", "sed -i 's/ignored/ignored/' .gitignore", "touch .gitignore", "cp .gitignore list", "cat .gitignore > list", "grep -c env .gitignore > list 2>&1", "ls -a .gitignore; rm -f list"],
+    ].map((line) => `${line}\ngit add -A`);
+    expect(await wrongOf([...lines, "git add -A; rm .gitignore", "rm .gitignore; git add src", "rm .gitignore; git add -u", "rm .gitignore && echo '.env*' >> .gitignore && git add -A", "rm .gitignore && git add src && git commit -qm \"$(date)\"", `cat > .gitignore <<'E' && git add -A && git commit -qm x\n${all}E`], false)).toEqual([]);
+  }, 60_000);
+
+  test("one that is a link is no list to git, and none to the look at those that stay", async () => {
+    writes({ "docs/.env": "K=1\n", list: ".env*\n" });
+    symlinkSync("../list", join(dir, "docs/.gitignore"));
+    git("add", "-A");
+    git("commit", "-qm", "second");
+    expect(await wrongOf(["rm .gitignore\ngit add docs", "rm packages/a/.gitignore\ngit add docs"])).toEqual([]);
+  });
+
+  test("the word says why, git's other lists still count, and a repository that the line makes has none but what is there", async () => {
+    expect(await guard("rm .gitignore && git add -A")).toContain("once this line has written the `.gitignore` that keeps it out anew or taken it away: `.env` holds credentials");
+    writes({ ".git/info/exclude": ".env*\n" });
+    expect(await guard("rm .gitignore && git add -A")).toBeNull();
+    expect(await guard("rm packages/b/.gitignore && git add -A")).toContain("`packages/b/creds.json` holds credentials");
+    expect(await guard(`${"rm packages/a/.gitignore; ".repeat(1_100)}git add -A`)).toContain("split it");
+    const alone = join(dir, "keep", "alone");
+    writes({ ".env": "K=1\n", ".gitignore": ".env\n" }, alone);
+    expect(await guard("git init -q && git add -A", alone)).toBeNull();
+    for (const goes of ["rm .gitignore", "find . -name .gitignore -delete"]) expect(await guard(`${goes}; git init -q && git add -A`, alone)).toContain("`.env` holds credentials");
+    expect(await guard("git init -q; echo '.env*' > .gitignore; git add -A", alone)).toBeNull();
+    writes({ "docs/.env": "K=1\n", "docs/.gitignore": "x\n" }, alone);
+    expect(await guard("rm docs/.gitignore; git init -q && git add -A", alone)).toBeNull();
+  });
 });

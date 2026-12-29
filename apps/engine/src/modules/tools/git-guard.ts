@@ -9,16 +9,17 @@
  *
  * A check in the daemon rather than a hook in the repository: nothing is written into anybody's git setup, and it holds
  * at every approval level. What it does not see is what is known only as the command runs: git in a script it starts,
- * words a variable or `xargs` hands on, a file it makes before it adds. Nor does it read what other files say — a key
- * pasted into source is the egress guard's and the reviewer's to catch, not a path's.
+ * words a variable or `xargs` hands on, a file it makes before it adds, a `.gitignore` that it changes where it is
+ * (`sed -i`). Nor does it read what other files say — a key pasted into source is the egress guard's and the reviewer's
+ * to catch, not a path's.
  */
 
 import { readPlainTextFile } from "@nouride/runtime";
 import { behind, commandSegments, innermost, looseSegments, MOST_PLACES, placedIn, shellScript, type Placed } from "@nouride/policy";
 import { homeOf, pathFrom, withHome } from "@/modules/tools/credential-files.ts";
 import { LONGEST_PATH } from "@/modules/tools/drives.ts";
-import { Answers, foldersAs, gitAs, isCredential, NoAnswer, type FolderRunner, type GitRunner, type Whose } from "@/modules/tools/git-answers.ts";
-import { ignoredIn, type Ignoring } from "@/modules/tools/git-ignoring.ts";
+import { Answers, foldersAs, gitAs, isCredential, NoAnswer, takesBack, type FolderRunner, type GitRunner, type Whose } from "@/modules/tools/git-answers.ts";
+import { ignoredIn, MOST_REWRITTEN, type Ignoring, type Rewritten } from "@/modules/tools/git-ignoring.ts";
 
 /** Options git reads before its command, and whether each takes the next word. */
 const GLOBAL_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--attr-source", "--config-env"]);
@@ -124,22 +125,34 @@ function unended(path: string): string {
   }
 }
 
+/** What stands by the time an add runs: so many of the lines for certain, and these of the files written anew. */
+interface Standing {
+  ignored: number;
+  rewritten: readonly Rewritten[];
+}
+
 /**
- * What a command has ignored for certain by the time each of its adds runs (`git-ignoring.ts`). Only that reading says
- * which file a stream goes to, and only as a shell reads it does the line say what git is given: the adds of the one are
- * the adds of the other, in their order. Where that cannot be told, only what stands before every one of them counts.
+ * What a command has done to the lists of what is ignored by the time each of its adds runs (`git-ignoring.ts`). Only
+ * that reading says which file a stream goes to, and only as a shell reads it does the line say what git is given: the
+ * adds of the one are the adds of the other, in their order. Where that cannot be told, of the lines only what stands
+ * before every one of them counts, and each file that the line writes anew does.
  */
-function ignoredBy(argv: readonly string[], adds: readonly GitCall[], cwd: string, go: Go): { lines: readonly Ignoring[]; before: (call: GitCall) => number } {
+function ignoredBy(argv: readonly string[], adds: readonly GitCall[], cwd: string, go: Go, isThere: (folder: string) => boolean): { lines: readonly Ignoring[]; rewritten: readonly Rewritten[]; takes: boolean; before: (call: GitCall) => Standing } {
   const script = shellScript(innermost(argv).run);
-  if (script === null || adds.length === 0) return { lines: [], before: () => 0 };
-  const { lines, adds: shown, whole } = ignoredIn(script, cwd, { go, isAdd: namesAnAdd, unended, gitCommand: commandOf });
+  if (script === null || adds.length === 0) return { lines: [], rewritten: [], takes: false, before: () => ({ ignored: 0, rewritten: [] }) };
+  const { lines, rewritten, adds: shown, whole, takes } = ignoredIn(script, cwd, { go, isAdd: namesAnAdd, unended, gitCommand: (run, from) => callOf({ run, dirs: [from], or: [] }, undefined, go), takesBack, isThere });
   const inStep = (whole ? shown.length === adds.length : shown.length <= adds.length) && shown.every(({ said }, at) => adds[at]!.args.every((arg) => said.includes(arg)));
   const least = whole && shown.length > 0 ? shown.reduce((few, { ignored }) => Math.min(few, ignored), Infinity) : 0;
   const order = new Map(adds.map((call, at) => [call, at]));
-  return { lines, before: (call) => (inStep ? (shown[order.get(call) ?? -1]?.ignored ?? 0) : least) };
+  const otherwise: Standing = { ignored: inStep ? 0 : least, rewritten };
+  const before = (call: GitCall) => {
+    const seen = inStep ? shown[order.get(call) ?? -1] : undefined;
+    return seen ? { ignored: seen.ignored, rewritten: rewritten.slice(0, seen.rewritten) } : otherwise;
+  };
+  return { lines, rewritten, takes, before };
 }
 
-/** What a line does: the git commands in it, what it has ignored, and the folders it makes a repository of. */
+/** What a line does: the git commands in it, what it does to the lists of what is ignored, and the folders it makes a repository of. */
 interface Line {
   calls: readonly GitCall[];
   ignored: ReturnType<typeof ignoredBy>;
@@ -159,14 +172,23 @@ async function read(argv: readonly string[], cwd: string, home: string | undefin
   const known = new Map<string, readonly string[]>();
   for (let round = 0; round <= MOST_PLACES; round += 1) {
     const open = new Map<string, readonly [from: string, to: string]>();
+    const doubted = new Map<string, readonly [from: string, to: string]>();
     const go: Go = (from, to) => {
       if (!isPattern(to)) return [folderFrom(from, to, home)];
       const asked = `${from}\0${to}`;
       if (!known.has(asked)) open.set(asked, [from, to]);
       return known.get(asked) ?? [];
     };
+    const isThere = (folder: string) => {
+      const asked = `${folder}\0.`;
+      if (`${cwd}/`.startsWith(`${folder}/`)) return true;
+      if (!known.has(asked)) doubted.set(asked, [folder, "."]);
+      return known.get(asked)?.length !== 0;
+    };
     const calls = gitCalls(argv, cwd, home, go);
-    const line = { calls, ignored: ignoredBy(argv, calls.filter(isAdd), cwd, go), made: new Set(calls.filter(({ command }) => command === "init").flatMap((call) => madeIn(call, go))) };
+    const line = { calls, ignored: ignoredBy(argv, calls.filter(isAdd), cwd, go, isThere), made: new Set(calls.filter(({ command }) => command === "init").flatMap((call) => madeIn(call, go))) };
+    // Where a `cd` that comes to nothing leaves the line is asked only for one that takes such a file from where it is.
+    if (line.ignored.takes) for (const [asked, folder] of doubted) open.set(asked, folder);
     if (open.size === 0 || !argv.some((word) => word.includes("git"))) return line;
     if (known.size + open.size > MOST_ASKED) return null;
     for (const [asked, [from, to]] of open) {
@@ -199,7 +221,7 @@ async function refusedOf(argv: readonly string[], cwd: string, home: string | un
   const answers = new Answers(run, made, ignored.lines);
   const taken: string[] = [];
   for (const call of calls) {
-    if (answers.asked > MOST_ASKED || call.dirs.length > MOST_PLACES) return TOO_MANY;
+    if (answers.asked > MOST_ASKED || call.dirs.length > MOST_PLACES || ignored.rewritten.length > MOST_REWRITTEN) return TOO_MANY;
     const why = isAdd(call)
       ? await addRefused(call, home, ignored.before(call), answers)
       : call.command === "commit"
@@ -222,7 +244,7 @@ const has = (args: readonly string[], letter: string, name: string): boolean =>
 /** A path that `git add` is told to leave out: `':!.env'`. */
 const LEFT_OUT = /^:(?:[!^]|\([^)]*exclude)/;
 
-async function addRefused(call: GitCall, home: string | undefined, ignored: number, answers: Answers): Promise<string | null> {
+async function addRefused(call: GitCall, home: string | undefined, { ignored, rewritten }: Standing, answers: Answers): Promise<string | null> {
   // `update-index` takes what is ignored too, and a file as `100644,<its hash>,<its path>`.
   const plain = call.command === "update-index";
   const words = wordsOf(call.args, home).map((word) => (plain ? word.replace(/^.*,/s, "") : word));
@@ -233,9 +255,12 @@ async function addRefused(call: GitCall, home: string | undefined, ignored: numb
   // Its words are paths: one that names a credential file is refused before git is asked anything.
   const named = words.find((word) => !LEFT_OUT.test(word) && isCredential(word));
   if (named) return refusal(named, "`git add` would stage it");
-  const files = await answers.news(call, words.flatMap(asPaths), forced);
+  const paths = words.flatMap(asPaths);
+  const files = await (forced || updateOnly ? answers.news(call, paths, forced) : answers.newsWithout(call, paths, rewritten));
   const found = files.find((file) => file.tracked || (!updateOnly && (forced || file.ignored >= ignored)));
-  return found ? refusal(found.path, forced && !found.tracked ? "`git add -f` would stage it, ignored or not" : "`git add` would stage it") : null;
+  if (!found) return null;
+  if (forced && !found.tracked) return refusal(found.path, "`git add -f` would stage it, ignored or not");
+  return refusal(found.path, found.kept ? "`git add` would stage it, once this line has written the `.gitignore` that keeps it out anew or taken it away" : "`git add` would stage it");
 }
 
 async function commitRefused(call: GitCall, home: string | undefined, answers: Answers): Promise<string | null> {
