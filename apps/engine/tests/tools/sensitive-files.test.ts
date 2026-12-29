@@ -14,7 +14,7 @@ import { runAgentCommandsThrough } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { buildSystemPrompt } from "@/modules/llm/prompt/index.ts";
-import { credentialValues, valuesForCommand } from "@/modules/tools/credential-files.ts";
+import { credentialFilesNamed, credentialValues, valuesForCommand } from "@/modules/tools/credential-files.ts";
 import { credentialSent } from "@/modules/tools/credential-send.ts";
 import { gitGuard } from "@/modules/tools/git-guard.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
@@ -72,6 +72,27 @@ describe("a command that reads a credential file", () => {
     };
     await work(1_000);
     expect(await work(16_000)).toBeLessThan(3_000);
+  });
+
+  test("a line of many folders and many names is read in no time, and one that may read a thousand of them is not run", async () => {
+    // Every name was held against every folder: four seconds for 32,000 characters, and sixteen times that for four times as many.
+    const line = (folders: number, names: string[]) => ["bash", "-lc", `${Array.from({ length: folders }, (_, i) => `cd /b${i}; `).join("")}cat ${names.join(" ")}`];
+    const many = (name: (i: number) => string) => Array.from({ length: 6_000 }, (_, i) => name(i));
+    let found: string[] = [];
+    expect(workOf(() => (found = [...credentialFilesNamed(line(6_000, many((i) => `w${i}`)), dir, ctx())]))).toBeLessThan(1_500);
+    expect(found).toEqual([]);
+    expect((await valuesForCommand(line(20, [".env", "w1"]), dir, ctx())).unread).toBeUndefined();
+    const files = line(20, many((i) => `${i}.env`));
+    expect([...credentialFilesNamed(files, dir, ctx())]).toHaveLength(1_001);
+    expect((await valuesForCommand(files, dir, ctx())).unread).toContain("may read more than 1000 of them");
+    expect(await run(`${"cd /b1; cd /b2; cd /b3; ".repeat(2)}cat ${many((i) => `${i}.env`).join(" ")}`)).toContain("Refused: what credential files hold");
+  });
+
+  test("a name that is one in a folder of its own alone is found there, by a `cd` too", () => {
+    const home = process.env.HOME!;
+    const named = (command: string) => [...credentialFilesNamed(["bash", "-lc", command], dir, ctx())];
+    expect(named("cd ~/.kube; cat config; cd ../.docker && cat config.json; cat ~/.config/gh/hosts.yml")).toEqual([`${home}/.kube/config`, `${home}/.docker/config.json`, `${home}/.config/gh/hosts.yml`]);
+    expect(named("cd app; cat config config.json hosts.yml; cat .env ./.env")).toEqual([join(dir, ".env"), join(dir, "app/.env")]);
   });
 
   test("read from where it `cd`s to, as a shell reads it", async () => {

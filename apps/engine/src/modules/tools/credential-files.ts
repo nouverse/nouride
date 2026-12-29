@@ -170,7 +170,9 @@ export function credentialValues(path: string, text: string): string[] {
  */
 export async function valuesForCommand(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "agentId" | "privateDir" | "ownCliTool">): Promise<{ values: Record<string, string>; unread?: string }> {
   const values: Record<string, string> = {};
+  let looked = 0;
   for (const path of credentialFilesNamed(argv, cwd, ctx)) {
+    if (++looked > MOST_NAMED) return { values, unread: `what credential files hold is masked in what a command prints, and this line may read more than ${MOST_NAMED} of them: split it` };
     const file = statFile(path);
     if (file && (file.isDirectory || file.size > LARGEST)) continue;
     let text: string | null;
@@ -188,20 +190,31 @@ export async function valuesForCommand(argv: readonly string[], cwd: string, ctx
   return { values };
 }
 
-/** Each path a command may read a credential file at, by its words alone. */
+/** Each path a command may read a credential file at, by its words alone, and no more than one past `MOST_NAMED`. */
 export function* credentialFilesNamed(argv: readonly string[], cwd: string, ctx: Pick<ToolContext, "privateDir" | "ownCliTool">): Generator<string> {
   // As the command sees it: an agent with a user of its own has its own folder.
   const home = !ctx.ownCliTool && ctx.privateDir && agentCommandsHaveOwnUsers() ? ctx.privateDir : process.env.HOME;
   // Relative to where it runs, and to wherever it `cd`s first: `cd app && cat .env` reads app's.
-  const bases = [cwd, ...workingDirs(argv, cwd, home)];
+  const bases = [...new Set([cwd, ...workingDirs(argv, cwd, home)])];
+  const named = new Set<string>();
   for (const word of commandWords(argv)) {
-    for (const path of new Set(bases.map((base) => pathFrom(base, word, home)))) {
-      // By its last two names first, which are all that tell one: a path may be 4,000 characters long, and a line name thousands.
-      const kind = credentialKind(path.slice(path.lastIndexOf("/", path.lastIndexOf("/") - 1) + 1)) && credentialKind(path);
-      if (kind === "env" || kind === "credential") yield path;
+    // Most words are no such name in any folder. Each was held against every folder of the line, which took minutes.
+    if (!TELLING_FOLDERS.some((folder) => credentialKind(`${folder}/${basename(word)}`))) continue;
+    for (const base of bases) {
+      const path = pathFrom(base, word, home);
+      const kind = credentialKind(path);
+      if ((kind !== "env" && kind !== "credential") || named.has(path)) continue;
+      named.add(path);
+      yield path;
+      if (named.size > MOST_NAMED) return;
     }
   }
 }
+
+/** The folders that make one of a name that is none by itself: `config` is a credential file in `.kube` alone. */
+const TELLING_FOLDERS = [".kube", ".docker", "gh"];
+/** So many credential files of one line are looked for: many times what anybody names in one. */
+const MOST_NAMED = 1_000;
 
 /** A credential file is small. What is longer is none, whatever it is called. */
 const LARGEST = 256 * 1024;
