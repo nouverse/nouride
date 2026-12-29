@@ -13,63 +13,12 @@
  * pasted into source is the egress guard's and the reviewer's to catch, not a path's.
  */
 
-import { readPlainTextFile, runCommand } from "@nouride/runtime";
-import { behind, commandSegments, completesTo, innermost, looseSegments, MOST_PLACES, placedIn, shellScript, type Placed } from "@nouride/policy";
-import type { ToolContext } from "@nouride/shared";
-import { credentialKind, homeOf, pathFrom, withHome } from "@/modules/tools/credential-files.ts";
+import { readPlainTextFile } from "@nouride/runtime";
+import { behind, commandSegments, innermost, looseSegments, MOST_PLACES, placedIn, shellScript, type Placed } from "@nouride/policy";
+import { homeOf, pathFrom, withHome } from "@/modules/tools/credential-files.ts";
 import { LONGEST_PATH } from "@/modules/tools/drives.ts";
+import { Answers, foldersAs, gitAs, isCredential, NoAnswer, type FolderRunner, type GitRunner, type Whose } from "@/modules/tools/git-answers.ts";
 import { ignoredIn, type Ignoring } from "@/modules/tools/git-ignoring.ts";
-
-/**
- * Runs git in a directory and says what it printed, or nothing when it could not — not a repository, no git. `anew`: as
- * if that directory had just been made one.
- */
-type GitRunner = (args: readonly string[], cwd: string, anew?: boolean) => Promise<string | null>;
-
-/** Whose command it is, what it is held to, and how long git may take to answer. */
-type Whose = Pick<ToolContext, "agentId" | "privateDir" | "ownCliTool"> & { limits?: { memoryMb: number; cpuSeconds: number }; answersInMs?: number };
-
-/** Git was asked what a command would stage or send, and did not say in time. */
-class NoAnswer extends Error {
-  override name = "NoAnswer";
-}
-/** Longer than git takes over any repository but the largest, whose files can be named. */
-const LONGEST_LOOK_MS = 30_000;
-
-/** An empty repository for one question about a directory that has none, gone once git has answered. */
-const ANEW = 'made=$(mktemp -d) || exit 1; git init -q --bare --template= "$made" && git --git-dir="$made" --work-tree=. "$@"; said=$?; rm -rf "$made"; exit $said';
-
-/** What git lists of some hundred thousand files. */
-const LONGEST_LIST = 32 * 1024 * 1024;
-
-/**
- * Git as the agent's own commands have it: its user, where it has one of its own, its home, and nothing of the daemon's.
- * Asked as the daemon it said nothing there, since it reads no repository of another user's, and nothing such an agent
- * committed was ever refused.
- *
- * A directory that does not exist yet is nothing known, not an error: the check runs before the command, and
- * `git worktree add … && cd <it> && git commit` or `cd "$(mktemp -d)"` makes its directory first. Spawning git there
- * threw, and the whole command failed with "Something went wrong" (2026-10-23).
- */
-const gitAs = (ctx: Whose): GitRunner => async (args, cwd, anew = false) => {
-  try {
-    // Nor does it start what the repository names to watch its files, and every path is from the repository's top.
-    const result = await runCommand([...(anew ? ["sh", "-c", ANEW] : []), "git", "-c", "core.fsmonitor=false", "-c", "diff.relative=false", ...args], {
-      cwd,
-      timeoutMs: ctx.answersInMs ?? LONGEST_LOOK_MS,
-      maxOutputBytes: LONGEST_LIST,
-      // It only looks: a lock taken to write down what it saw would stand in the way of the agent's own git.
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: homeOf(ctx) ?? "/", GIT_OPTIONAL_LOCKS: "0" },
-      ...(ctx.ownCliTool ? {} : { agent: ctx.agentId }),
-      ...(ctx.limits ? { limits: ctx.limits } : {}),
-    });
-    if (result.timedOut) throw new NoAnswer();
-    return result.exitCode === 0 ? result.stdout : null;
-  } catch (err) {
-    if (err instanceof NoAnswer) throw err;
-    return null;
-  }
-};
 
 /** Options git reads before its command, and whether each takes the next word. */
 const GLOBAL_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--attr-source", "--config-env"]);
@@ -89,12 +38,15 @@ const isAdd = ({ command, args }: Pick<GitCall, "command" | "args">) => command 
 /** Where a word leads from a folder, or that folder where no path could. */
 function folderFrom(here: string, word: string, home: string | undefined): string {
   if (here.length + word.length > LONGEST_PATH && !/^[/~$]|\.\./.test(word)) return here;
-  const to = pathFrom(here, word, home);
+  const to = pathFrom(here, word, home).replace(/(?<!\/)\/+$/, "");
   return to.length <= LONGEST_PATH ? to : here;
 }
 
+/** The folders that a word leads to from one: each that a shell completes it to, where it is a pattern. */
+type Go = (from: string, to: string) => readonly string[];
+
 /** The git invocation some words are, where a shell would run them: `cd app && git add -A` is app's repository. Null for any other command. */
-function callOf({ run, dirs, or }: Placed, home: string | undefined, named: readonly string[] = []): GitCall | null {
+function callOf({ run, dirs, or }: Placed, home: string | undefined, go: Go, named: readonly string[] = []): GitCall | null {
   if (!isGit(run)) return null;
   const repository = [...named];
   let [there, elsewhere] = [dirs, or];
@@ -102,7 +54,7 @@ function callOf({ run, dirs, or }: Placed, home: string | undefined, named: read
   while (at < run.length && run[at]!.startsWith("-")) {
     const word = run[at]!;
     const next = run[at + 1] ?? "";
-    if (word === "-C" && next) [there, elsewhere] = [there, elsewhere].map((folders) => folders.map((folder) => folderFrom(folder, next, home))) as [string[], string[]];
+    if (word === "-C" && next) [there, elsewhere] = [there, elsewhere].map((folders) => folders.flatMap((folder) => go(folder, next))) as [string[], string[]];
     const [flag, value = next] = word.split(/=(.*)/s);
     if (flag === "--git-dir" || flag === "--work-tree") repository.push(`${flag}=${withHome(value, home)}`);
     if (READS_WORDS.test(word)) repository.push(word);
@@ -116,26 +68,25 @@ function callOf({ run, dirs, or }: Placed, home: string | undefined, named: read
 const NAMED_REPOSITORY = /(?<![\w$])GIT_(DIR|WORK_TREE)=(?:"([^"]*)"|'([^']*)'|([^\s;&|()<>"']*))/g;
 
 /** Every git invocation of a command, by the words a shell would hand it. Lines that a shell is fed (`cat <<EOF | sh`) stand in its parts alone. */
-function gitCalls(argv: readonly string[], cwd: string, home: string | undefined): GitCall[] {
-  const go = (from: string, to: string) => folderFrom(from, to, home);
+function gitCalls(argv: readonly string[], cwd: string, home: string | undefined, go: Go): GitCall[] {
   const { run } = innermost(argv);
   const line = shellScript(run);
   const calls = (line === null ? [{ run, dirs: [cwd], or: [] }] : placedIn(line, cwd, go)).flatMap((one) => callsBehind(one, go));
   const named = [...(line ?? "").matchAll(NAMED_REPOSITORY)].map(([, what, ...values]) => `--${what === "DIR" ? "git-dir" : "work-tree"}=${withHome(values.find((value) => value !== undefined) ?? "", home)}`);
-  const found = calls.flatMap((one) => [callOf(one, home), ...(named.length > 0 ? [callOf(one, home, named)] : [])]).filter((call) => call !== null);
+  const found = calls.flatMap((one) => [callOf(one, home, go), ...(named.length > 0 ? [callOf(one, home, go, named)] : [])]).filter((call) => call !== null);
   if (!argv.some((word) => word.includes("<<"))) return found;
   const said = ({ dirs, command, args }: GitCall) => [dirs[0], command, ...args].join("\u0000");
   const known = new Set(found.map(said));
-  let here = cwd;
+  let here: readonly string[] = [cwd];
   const fed = partsOf(argv).flatMap((words) => {
-    if ((words[0] === "cd" || words[0] === "pushd") && words[1] && words[1] !== "-") here = go(here, words[1]);
-    return callOf({ run: words, dirs: [here], or: [] }, home) ?? [];
+    if ((words[0] === "cd" || words[0] === "pushd") && words[1] && words[1] !== "-") here = go(here[0] ?? cwd, words[1]);
+    return callOf({ run: words, dirs: here, or: [] }, home, go) ?? [];
   });
   return [...found, ...fed.filter((call) => !known.has(said(call)))];
 }
 
 /** A command, or each git that a program which runs another is told to: `flock x -c 'git add .'`, `find . -name .env -exec git add {} +`. */
-function callsBehind(one: Placed, go: (from: string, to: string) => string): readonly Placed[] {
+function callsBehind(one: Placed, go: Go): readonly Placed[] {
   if (isGit(one.run)) return [one];
   const { commands, lines } = behind(one.run);
   // What a search hands on is what it was told to look for.
@@ -146,12 +97,15 @@ function callsBehind(one: Placed, go: (from: string, to: string) => string): rea
   ];
 }
 
+/** Which git command some words are, wherever they run. */
+const commandOf = (run: readonly string[]): GitCall | null => callOf({ run, dirs: [], or: [] }, undefined, () => []);
+
 /** The parts of a command between its operators, each from the program that it runs in the end. */
 const partsOf = (argv: readonly string[]) => (commandSegments(argv) ?? looseSegments(argv)).map((part) => innermost(part).run);
 
 /** Whether a part of a command is a `git add`, or may hold one behind a word of the shell's or in a line of its own. */
 function namesAnAdd(words: readonly string[]): boolean {
-  if (isGit(words)) return isAdd(callOf({ run: words, dirs: [], or: [] }, undefined) ?? { command: "", args: [] });
+  if (isGit(words)) return isAdd(commandOf(words) ?? { command: "", args: [] });
   if (words[0] === "echo" || words[0] === "printf") return false;
   const said = words.join(" ");
   const git = said.indexOf("git");
@@ -175,156 +129,52 @@ function unended(path: string): string {
  * which file a stream goes to, and only as a shell reads it does the line say what git is given: the adds of the one are
  * the adds of the other, in their order. Where that cannot be told, only what stands before every one of them counts.
  */
-function ignoredBy(argv: readonly string[], adds: readonly GitCall[], cwd: string, home: string | undefined): { lines: readonly Ignoring[]; before: (call: GitCall) => number } {
+function ignoredBy(argv: readonly string[], adds: readonly GitCall[], cwd: string, go: Go): { lines: readonly Ignoring[]; before: (call: GitCall) => number } {
   const script = shellScript(innermost(argv).run);
   if (script === null || adds.length === 0) return { lines: [], before: () => 0 };
-  const { lines, adds: shown, whole } = ignoredIn(script, cwd, { go: (from, to) => folderFrom(from, to, home), isAdd: namesAnAdd, unended, gitCommand: (run) => callOf({ run, dirs: [], or: [] }, undefined) });
+  const { lines, adds: shown, whole } = ignoredIn(script, cwd, { go, isAdd: namesAnAdd, unended, gitCommand: commandOf });
   const inStep = (whole ? shown.length === adds.length : shown.length <= adds.length) && shown.every(({ said }, at) => adds[at]!.args.every((arg) => said.includes(arg)));
   const least = whole && shown.length > 0 ? shown.reduce((few, { ignored }) => Math.min(few, ignored), Infinity) : 0;
   const order = new Map(adds.map((call, at) => [call, at]));
   return { lines, before: (call) => (inStep ? (shown[order.get(call) ?? -1]?.ignored ?? 0) : least) };
 }
 
-const isCredential = (path: string) => {
-  const kind = credentialKind(path);
-  return kind === "env" || kind === "credential";
-};
-
-/** A path git names, whether it is in the repository already, and from which line of the command's own `.gitignore` on it is ignored. */
-interface Named {
-  path: string;
-  tracked: boolean;
-  ignored: number;
+/** What a line does: the git commands in it, what it has ignored, and the folders it makes a repository of. */
+interface Line {
+  calls: readonly GitCall[];
+  ignored: ReturnType<typeof ignoredBy>;
+  made: ReadonlySet<string>;
 }
 
-/** The paths of a list of names, as `git diff` and `git log` print one. */
-const listed = (output: string): Pick<Named, "path" | "tracked">[] => output.split(/[\0\n]/).filter(Boolean).map((path) => ({ path, tracked: true }));
+/** Whether a shell completes a word by what is there, or makes several of it: `ap*`, `[a]pp`, `@(a|b)`, `{a,b}`. */
+const isPattern = (word: string): boolean => /[*?[]|[@+!]\(/.test(word) || [...word.matchAll(/\{[^{}]*\}/g)].some(([braces]) => /,|\.\./.test(braces));
 
-/** `git status -z`'s paths, with the two of a rename: what is new or changed, tracked or not, and what is ignored where that was asked for. */
-function statusPaths(output: string): Pick<Named, "path" | "tracked">[] {
-  const entries = output.split("\0").filter(Boolean);
-  const paths: Pick<Named, "path" | "tracked">[] = [];
-  for (let i = 0; i < entries.length; i += 1) {
-    const entry = entries[i]!;
-    paths.push({ path: entry.slice(3), tracked: !/^(?:\?\?|!!)/.test(entry) });
-    // A rename's old name follows as an entry of its own.
-    if (entry[0] === "R" || entry[0] === "C") i += 1;
-  }
-  return paths;
-}
-
-/** So many patterns of a line's own are held against each file. One past them covers none, and the add is refused. */
-const MOST_PATTERNS = 50;
-
-/** What one `.gitignore` is given: names and patterns for one anywhere below it, and paths from it on. Each with the first line that has it. */
-interface Rules {
-  names: Map<string, number>;
-  paths: Map<string, number>;
-  patterns: { rule: string; at: number; anywhere: boolean }[];
-}
-
-/** Which of the lines the command adds to a `.gitignore` is the first to cover a file, if one does: a bare name or a pattern for one anywhere below it (`.env*`), a path as written (`/.env`, `app/.env`). */
-function coverage(lines: readonly Ignoring[]): (file: string) => number {
-  const byFolder = new Map<string, Rules>();
-  for (const [at, { folder, rule }] of lines.entries()) {
-    // One taken back is covered by nothing before it: `!.env`. A template is not one: `!.env.example`.
-    const takenBack = rule.startsWith("!") && isCredential(rule.slice(1));
-    const rules: Rules = (takenBack ? undefined : byFolder.get(folder)) ?? { names: new Map(), paths: new Map(), patterns: [] };
-    byFolder.set(folder, rules);
-    const said = rule.replace(/(?<!\/)\/+$/, "");
-    const anywhere = !said.includes("/");
-    const name = said.replace(/^\/+/, "");
-    const kept = anywhere ? rules.names : rules.paths;
-    if (!kept.has(name)) kept.set(name, at);
-    if (/^[^/!]*[*?[][^/]*$/.test(name) && rules.patterns.length < MOST_PATTERNS) rules.patterns.push({ rule: name, at, anywhere });
-  }
-  return (file) => {
-    let first = Infinity;
-    for (let cut = file.indexOf("/"); cut >= 0; cut = file.indexOf("/", cut + 1)) {
-      const rules = byFolder.get(file.slice(0, cut) || "/");
-      if (!rules) continue;
-      const path = file.slice(cut + 1);
-      const names = path.split("/");
-      let end = -1;
-      for (const name of names) first = Math.min(first, rules.names.get(name) ?? Infinity, rules.paths.get(path.slice(0, (end += name.length + 1))) ?? Infinity);
-      const pattern = rules.patterns.find(({ rule, anywhere }) => (anywhere ? names : names.slice(0, 1)).some((name) => completesTo(rule, name)));
-      first = Math.min(first, pattern?.at ?? Infinity);
+/**
+ * Reads a line with each folder that a shell completes in it, `cd ap*`, in place of the pattern: git was asked in a
+ * folder of that name, which there is none of, and what it would have said was not known. A shell is asked for them, and
+ * the line read again with what it said, for as long as one of them leads on to another: `cd ap* && cd c*`. Null for a
+ * line that goes on like that longer than anybody writes.
+ */
+async function read(argv: readonly string[], cwd: string, home: string | undefined, completed: FolderRunner): Promise<Line | null> {
+  const known = new Map<string, readonly string[]>();
+  for (let round = 0; round <= MOST_PLACES; round += 1) {
+    const open = new Map<string, readonly [from: string, to: string]>();
+    const go: Go = (from, to) => {
+      if (!isPattern(to)) return [folderFrom(from, to, home)];
+      const asked = `${from}\0${to}`;
+      if (!known.has(asked)) open.set(asked, [from, to]);
+      return known.get(asked) ?? [];
+    };
+    const calls = gitCalls(argv, cwd, home, go);
+    const line = { calls, ignored: ignoredBy(argv, calls.filter(isAdd), cwd, go), made: new Set(calls.filter(({ command }) => command === "init").flatMap((call) => madeIn(call, go))) };
+    if (open.size === 0 || !argv.some((word) => word.includes("git"))) return line;
+    if (known.size + open.size > MOST_ASKED) return null;
+    for (const [asked, [from, to]] of open) {
+      const word = withHome(to, home);
+      known.set(asked, [...new Set((await completed(word, ofBraces(word), from)).map((folder) => folderFrom(from, folder, home)))]);
     }
-    return first;
-  };
-}
-
-/** What git says to a line's questions: the credential files among what it lists. */
-class Answers {
-  // Nothing of the command has run yet, so git says the same each time: it is asked a thing once, however often the line has it.
-  private readonly known = new Map<string, readonly Named[] | null>();
-  private readonly ignoredSince: ((file: string) => number) | null;
-
-  /** `made`: where the line makes a repository itself. */
-  constructor(private readonly run: GitRunner, private readonly made: ReadonlySet<string>, ignored: readonly Ignoring[]) {
-    this.ignoredSince = ignored.length > 0 ? coverage(ignored) : null;
   }
-
-  get asked(): number {
-    return this.known.size;
-  }
-
-  /** What is new or changed, of what these words name as git reads them, or all of it for none. */
-  async news(call: GitCall, words: readonly string[], ...flags: string[]): Promise<readonly Named[]> {
-    return (await this.to(call, ["status", "--porcelain=v1", "-z", "--untracked-files=all", ...flags, "--", ...words], statusPaths)) ?? [];
-  }
-
-  async staged(call: GitCall): Promise<readonly Named[]> {
-    return (await this.to(call, ["diff", "--cached", "--name-only", "-z"], listed)) ?? [];
-  }
-
-  /** What is in commits that no remote has yet, made a moment ago by this command or an earlier one. Null for a branch there is none of. */
-  unsent(call: GitCall, from: readonly string[]): Promise<readonly Named[] | null> {
-    // With `-c`, what a merge itself brings: in neither of the two it merges.
-    return this.to(call, ["log", "-c", "--name-only", "--format=", "-z", ...from, "--not", "--remotes", "--"], listed);
-  }
-
-  /** In each folder the call may run in, or where git knows none of them, in the one it is left in then. */
-  private async to({ dirs, or, repository }: GitCall, args: readonly string[], read: typeof listed): Promise<readonly Named[] | null> {
-    const asked = [...repository, ...args];
-    return (await this.inAnyOf(dirs, asked, read)) ?? (await this.inAnyOf(or, asked, read));
-  }
-
-  private async inAnyOf(dirs: readonly string[], asked: readonly string[], read: typeof listed): Promise<readonly Named[] | null> {
-    let found: Named[] | null = null;
-    for (const dir of new Set(dirs)) {
-      const question = [dir, ...asked].join("\0");
-      if (!this.known.has(question)) {
-        const said = await (read === statusPaths ? this.asOneToBe(asked, dir) : this.run(asked, dir));
-        const files = said === null ? null : read(said).filter(({ path }) => isCredential(path));
-        const top = files?.length && this.ignoredSince ? await this.topFrom(dir) : "";
-        this.known.set(question, files && files.map((file) => ({ ...file, ignored: this.ignoredSince?.(`${top}/${file.path}`) ?? Infinity })));
-      }
-      const files = this.known.get(question);
-      if (files) found = [...(found ?? []), ...files];
-    }
-    return found;
-  }
-
-  /** The top of the repository a folder is in, as that folder is written: git names its files from there. */
-  private async topFrom(dir: string): Promise<string> {
-    const here = dir.replace(/(?<!\/)\/+$/, "");
-    const below = this.made.has(dir) ? "" : ((await this.run(["rev-parse", "--show-prefix"], dir)) ?? "").trim().replace(/\/$/, "");
-    return below !== "" && here.endsWith(`/${below}`) ? here.slice(0, -below.length - 1) : here;
-  }
-
-  /**
-   * What git says there, and where the line makes a repository, what it would say once there is one: `git init && git
-   * add -A` has it by the time it adds, and a `.env` in it went along unseen.
-   */
-  private async asOneToBe(args: readonly string[], dir: string): Promise<string | null> {
-    const own = this.made.has(dir);
-    const said = own ? null : await this.run(args, dir);
-    if (said !== null || this.made.size === 0) return said;
-    // Empty at a repository's top, and the way there from below it.
-    const below = await this.run(["rev-parse", "--show-prefix"], dir);
-    return this.run(args, dir, below === null || (own && below.trim() !== ""));
-  }
+  return null;
 }
 
 /** So many different things a line asks git: more than anybody writes, and each is a program started. */
@@ -333,20 +183,23 @@ const MOST_ASKED = 100;
 /** Why this command may not run — the credential file it would commit or send — or null. */
 export async function gitGuard(argv: readonly string[], cwd: string, ctx: Whose, run: GitRunner = gitAs(ctx)): Promise<string | null> {
   try {
-    return await refusedOf(argv, cwd, homeOf(ctx), run);
+    return await refusedOf(argv, cwd, homeOf(ctx), run, foldersAs(ctx));
   } catch (err) {
     if (!(err instanceof NoAnswer)) throw err;
     return "git takes too long to say what this would stage or send, and a credential file would stay in the history for good: name the files, or a folder of them, by themselves";
   }
 }
 
-async function refusedOf(argv: readonly string[], cwd: string, home: string | undefined, run: GitRunner): Promise<string | null> {
-  const calls = gitCalls(argv, cwd, home);
-  const ignored = ignoredBy(argv, calls.filter(isAdd), cwd, home);
-  const answers = new Answers(run, new Set(calls.filter(({ command }) => command === "init").flatMap((call) => madeIn(call, home))), ignored.lines);
+const TOO_MANY = `what its git commands would stage or send is looked at first, and this line has more than ${MOST_ASKED} different ones, or may run one in more than ${MOST_PLACES} folders: split it`;
+
+async function refusedOf(argv: readonly string[], cwd: string, home: string | undefined, run: GitRunner, completed: FolderRunner): Promise<string | null> {
+  const line = await read(argv, cwd, home, completed);
+  if (line === null) return TOO_MANY;
+  const { calls, ignored, made } = line;
+  const answers = new Answers(run, made, ignored.lines);
   const taken: string[] = [];
   for (const call of calls) {
-    if (answers.asked > MOST_ASKED || call.dirs.length > MOST_PLACES) return `what its git commands would stage or send is looked at first, and this line has more than ${MOST_ASKED} different ones, or may run one in more than ${MOST_PLACES} folders: split it`;
+    if (answers.asked > MOST_ASKED || call.dirs.length > MOST_PLACES) return TOO_MANY;
     const why = isAdd(call)
       ? await addRefused(call, home, ignored.before(call), answers)
       : call.command === "commit"
@@ -380,7 +233,7 @@ async function addRefused(call: GitCall, home: string | undefined, ignored: numb
   // Its words are paths: one that names a credential file is refused before git is asked anything.
   const named = words.find((word) => !LEFT_OUT.test(word) && isCredential(word));
   if (named) return refusal(named, "`git add` would stage it");
-  const files = await answers.news(call, words.flatMap(asPaths), ...(forced ? ["--ignored"] : []));
+  const files = await answers.news(call, words.flatMap(asPaths), forced);
   const found = files.find((file) => file.tracked || (!updateOnly && (forced || file.ignored >= ignored)));
   return found ? refusal(found.path, forced && !found.tracked ? "`git add -f` would stage it, ignored or not" : "`git add` would stage it") : null;
 }
@@ -425,8 +278,11 @@ const MOST_OF_ONE = 64;
 /** The innermost pattern with a bracket, `@(a|b)`: one of these, `?` for none as well, and with any other sign it may be anything. */
 const ONE_OF = /([@?+*!])\(([^()]*)\)/;
 
-/** What git is asked about for a word that a shell makes others of: `app/{a,b}`, `app/@(a|b)`, and a pattern for the folder it is completed to. */
-function asPaths(word: string): string[] {
+/** What git is asked about for a word that a shell makes others of, and a pattern for the folder it is completed to. */
+const asPaths = (word: string): string[] => ofBraces(word).flatMap((path) => (/[*?[]/.test(path) ? [path, `${path}/*`] : [path]));
+
+/** The words that a shell makes of one, `app/{a,b}` or `app/@(a|b)`, each with a star where it may be more than is written. */
+function ofBraces(word: string): string[] {
   let paths = [word.replace(BETWEEN, "*")];
   while (paths.some((path) => BRACES.test(path) || ONE_OF.test(path))) {
     paths = paths.flatMap((path) => {
@@ -441,13 +297,13 @@ function asPaths(word: string): string[] {
       return inside.split(",").map((one) => path.replace(group, () => one));
     });
   }
-  return paths.flatMap((path) => (/[*?[]/.test(path) ? [path, `${path}/*`] : [path]));
+  return paths;
 }
 
 /** Where a `git init` makes a repository. */
-function madeIn({ dirs, args }: GitCall, home: string | undefined): readonly string[] {
+function madeIn({ dirs, args }: GitCall, go: Go): readonly string[] {
   const to = args.filter((arg, at) => !arg.startsWith("-") && !/^(?:-b|--initial-branch|--template|--separate-git-dir|--object-format|--ref-format)$/.test(args[at - 1] ?? "")).at(-1);
-  return to ? dirs.map((dir) => folderFrom(dir, to, home)) : dirs;
+  return to ? dirs.flatMap((dir) => go(dir, to)) : dirs;
 }
 
 function refusal(path: string, how: string): string {

@@ -3,7 +3,7 @@
  *
  * As a shell goes: a `cd` in brackets, in a pipe or in the background is over with them, `cd -` and `popd` go back, and
  * one that may not have been run, behind `&&` or in an `if`, leaves the line in either folder. A folder that only the
- * line knows as it runs, `cd "$X"`, is what `go` makes of it.
+ * line knows as it runs, `cd "$X"` or `cd ap*`, is what `go` makes of it.
  */
 
 import { innermost, LINES_DEEP } from "./commands-run.ts";
@@ -19,8 +19,8 @@ export interface Placed {
   or: readonly string[];
 }
 
-/** Where a word leads from a folder. */
-type Go = (from: string, to: string) => string;
+/** Where a word leads from a folder, or each folder that it may lead to: a pattern to those that a shell completes it to. */
+type Go = (from: string, to: string) => string | readonly string[];
 
 interface Place {
   here: readonly string[];
@@ -119,7 +119,14 @@ function movedTo(run: readonly string[], { at, list, went, behind }: Reading, go
     return { ...moved, here: back, pushed: program === "popd" ? pushed : [at.here, ...pushed] };
   }
   if (to === "-") return { ...moved, here: at.last };
-  const lead = (folders: readonly string[]) => oneOfEach(folders.map((folder) => go(folder, to ?? "~")));
+  // Handed more than one, bash moves to none of them, and another shell to the first. The first may be the name as it is written.
+  const lead = (folders: readonly string[]) =>
+    oneOfEach(
+      folders.flatMap((folder) => {
+        const there = [go(folder, to ?? "~")].flat();
+        return there.length > 1 ? [...there.slice(0, 2), folder] : there;
+      }),
+    );
   // Behind `||` it is where the line was before, or any folder it was in since.
   const here = behind === "||" ? oneOfEach(at.here, lead(oneOfEach(at.here, list.here, ...went))) : lead(at.here);
   return { ...moved, here, or: lead(at.or), pushed: program === "pushd" ? [at.here, ...at.pushed.slice(0, MOST_PLACES)] : at.pushed };

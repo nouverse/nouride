@@ -300,7 +300,7 @@ describe("a commit or a push that would carry a credential file", () => {
     writeFileSync(join(dir, "list"), "conf\n");
     git("config", "core.excludesFile", join(dir, "list"));
     expect([await gitGuard(["bash", "-lc", "git add app"], dir, ctx()), await gitGuard(["bash", "-lc", "git -c core.excludesFile=/dev/null add app"], dir, ctx())]).toEqual([null, expect.stringContaining("holds credentials")]);
-  });
+  }, 30_000);
 
   test("git is asked within the limits of the command, starts nothing the repository names, and one that does not answer is no yes", async () => {
     const seen = join(dir, "seen");

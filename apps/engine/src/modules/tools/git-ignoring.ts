@@ -30,9 +30,9 @@ export interface Ignored {
   whole: boolean;
 }
 
-/** What the reading asks of the guard: where a folder leads, whether some words are an add, and which git command they are. */
+/** What the reading asks of the guard: which folders a word leads to, whether some words are an add, and which git command they are. */
 export interface Asks {
-  go: (from: string, to: string) => string;
+  go: (from: string, to: string) => readonly string[];
   isAdd: (words: readonly string[]) => boolean;
   /** The last line of a file where nothing ends it, so that what is added goes on with it. */
   unended: (path: string) => string;
@@ -232,7 +232,10 @@ class Reading {
     // One that may not have run leaves it open which folder the next line is for.
     if (this.within.at(-1)?.from === null) this.lost = true;
     else if (!this.sure) this.onlyBehind = true;
-    [this.here, this.last] = [to === "-" ? this.last : this.asks.go(this.here, to ?? "~"), this.here];
+    const there = to === "-" ? [this.last] : this.asks.go(this.here, to ?? "~");
+    // Handed more than one, it goes to the first of them or to none.
+    if (there.length > 1) this.lost = true;
+    [this.here, this.last] = [there[0] ?? `${this.here}/${to}`, this.here];
   }
 
   /** What each file ends in, behind its last line's end. */
@@ -245,7 +248,7 @@ class Reading {
     if (this.lines.length > 0 && (anew || !counts)) this.lost = true;
     if (!counts) return;
     if (!this.sure) this.onlyBehind = true;
-    const folder = this.asks.go(this.here, dirname(to.text));
+    const folder = this.asks.go(this.here, dirname(to.text))[0] ?? this.here;
     const rules = `${anew ? "" : (this.ends.get(folder) ?? this.asks.unended(`${folder}/.gitignore`))}${text}`.split("\n");
     // One that this text goes on with is another rule from here on.
     if (this.ends.get(folder) && !text.startsWith("\n")) this.lost = true;

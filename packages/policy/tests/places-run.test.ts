@@ -69,6 +69,19 @@ describe("where each command of a line is run", () => {
     expect(wrong).toEqual([]);
   });
 
+  test.each([
+    // One folder that a pattern stands for, none, and more than one: bash goes to none of those, and another shell to the first.
+    ["cd su* && x", "sub"],
+    ["cd su*; cd ..; x", "."],
+    ["cd none*; x", ""],
+    ["cd *; x", "a app ."],
+    ["pushd su*; popd; x", "."],
+    ["cd a || cd su*; x", "a a/sub sub"],
+  ])("%j, where a pattern stands for what is there", (line, places) => {
+    const completes = (from: string, to: string) => (to === "*" ? ["a", "app", "b"].map((one) => join(from, one)) : to === "su*" ? [join(from, "sub")] : to === "none*" ? [] : go(from, to));
+    expect(placedIn(line, root, completes).filter(({ run }) => run[0] === "x").map(({ dirs }) => short(dirs)).join(", ")).toBe(places);
+  });
+
   test("a line that goes everywhere is read in no time, and says of no command more folders than are looked at", () => {
     const start = performance.now();
     for (const token of ["cd a;", "true && cd a;", "(cd a;", "if cd a; then cd b; fi;", "pushd a;", "cd a || ", "cd a | "]) {

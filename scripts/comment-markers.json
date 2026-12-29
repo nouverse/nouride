@@ -660,7 +660,7 @@
   "apps/engine/src/modules/tools/credential-output.ts": { "version": 1, "date": 3 },
   "apps/engine/src/modules/tools/credential-send.ts": { "version": 1 },
   "apps/engine/src/modules/tools/exec-secrets.ts": { "version": 1 },
-  "apps/engine/src/modules/tools/git-guard.ts": { "version": 1, "date": 1 },
+  "apps/engine/src/modules/tools/git-guard.ts": { "version": 1 },
   "apps/engine/src/modules/tools/handoff.ts": { "version": 1 },
   "apps/engine/src/modules/tools/held-secrets.ts": { "version": 3, "date": 2 },
   "apps/engine/src/modules/tools/mcp-tools.ts": { "version": 4, "date": 1 },
