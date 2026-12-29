@@ -95,6 +95,10 @@ describe("describeToolResult", () => {
     expect(describeToolResult({ isError: false, metadata: { count: 3 } })).toBe("3 found");
   });
 
+  test("a call that was only given its folder has not run", () => {
+    expect(describeToolResult({ isError: false, metadata: { folderGiven: true } })).toBe("not run yet, folder given");
+  });
+
   test("a tool with no count keeps ok rather than inventing one", () => {
     expect(describeToolResult({ isError: false })).toBe("ok");
     expect(describeToolResult({ isError: false, metadata: { path: "/x" } })).toBe("ok");

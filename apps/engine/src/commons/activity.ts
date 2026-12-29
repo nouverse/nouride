@@ -159,6 +159,9 @@ export function describeToolResult(result: {
     return "failed";
   }
 
+  // Its folder was asked for and given, and the call itself is still to be made: read as `write ok`, the file was there.
+  if (result.metadata?.folderGiven === true) return "not run yet, folder given";
+
   // A batch of pages: how many came back, and the slowest one — set against the call's own duration,
   // which follows this, it shows whether they ran together (about equal) or one after another.
   const pages = result.metadata?.pages;

@@ -258,7 +258,7 @@ export function withFolderAsk(name: string, tool: Tool, asks: FolderAsks): Tool 
       if (!ctx.approved) return { content: `${first} is outside your folders. Ask for it with \`folder\`.`, isError: true };
       const answered = await asks.give(ctx, question);
       if (!answered.ok) return { content: answered.error, isError: true };
-      return { content: `${answered.said} ${answered.opens ? AFTER_RESTART : GO_ON}`, isError: false };
+      return { content: `${answered.said} ${answered.opens ? AFTER_RESTART : GO_ON}`, isError: false, metadata: { folderGiven: true } };
     },
   };
 }
