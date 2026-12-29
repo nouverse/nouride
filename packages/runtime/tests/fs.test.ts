@@ -67,7 +67,7 @@ describe("a path that is not there yet", () => {
       expect(() => resolveWithin(dir, join("out", rest))).toThrow(/escapes workspace/);
     }
     expect(["kept/one/x/y", "kept/file/x", "gone/x", "link/one/two", "nowhere"].map((path) => nearestThere(join(dir, path)))).toEqual(["kept/one", "kept/file", "", "link/one/two", ""].map((path) => join(dir, path)));
-    expect(["/", "/nowhere-at-all", "/nowhere-at-all/x/y"].map(nearestThere)).toEqual(["/", "/", "/"]);
+    expect(["/", "/nowhere-at-all", "/nowhere-at-all/x/y"].map((path) => nearestThere(path))).toEqual(["/", "/", "/"]);
   });
 
   test("costs little however many folders it names: each was asked for, with the whole path over it", () => {

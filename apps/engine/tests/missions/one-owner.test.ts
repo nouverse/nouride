@@ -56,12 +56,22 @@ describe("the tool's guidance", () => {
 
 describe("the repository a folder's work belongs to", () => {
   const files: Record<string, string> = { "/repo/.git": "", "/m/worktree/.git": "gitdir: /repo/.git/worktrees/worktree\n" };
-  const exists = (path: string) => path in files;
+  /** The files, and every folder over one. */
+  const exists = (path: string) => Object.keys(files).some((file) => file === path || file.startsWith(`${path}/`));
   const read = (path: string) => (files[path] ? files[path]! : null);
 
   test("a folder in a repository is that repository; a worktree is followed to the one it was made from", () => {
     expect(sourceRepositoryOf("/repo/app/src", read, exists)).toBe("/repo");
     expect(sourceRepositoryOf("/m/worktree/app", read, exists)).toBe("/repo");
     expect(sourceRepositoryOf("/plain/folder", read, exists)).toBe("/plain/folder");
+  });
+
+  test("of a folder not made yet, it is looked for from the nearest one that is there", () => {
+    const asked: string[] = [];
+    const far = `/repo/${"a/".repeat(1_000)}new`;
+    expect(sourceRepositoryOf(far, read, (path) => (asked.push(path), exists(path)))).toBe("/repo");
+    // Each folder was looked in for its `.git`: a thousand of them, where a handful of looks find the last that is there.
+    expect(asked.length).toBeLessThan(20);
+    expect(sourceRepositoryOf(`/plain/${far}`, read, exists)).toBe(`/plain/${far}`);
   });
 });

@@ -76,4 +76,6 @@ export const WORD_LATE_MS = 6 * HOUR;
 export const WORDS_LATE = 3;
 export const CHECKS_MAX = 10;
 export const CHECK_MAX = 500;
+/** The longest path Linux opens: a longer one is no folder, and none can be made there. */
+export const WORKDIR_MAX = 4_096;
 export const REVIEW_MAX = 1000;

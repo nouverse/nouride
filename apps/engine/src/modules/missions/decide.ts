@@ -2,7 +2,7 @@
  * The dispatcher's decisions, apart from what it does with them — pure, so each rule is one test.
  */
 
-import { dirname, fileExistsSync, join } from "@nouride/runtime";
+import { dirname, fileExistsSync, join, nearestThere } from "@nouride/runtime";
 import type { MissionWaitKind } from "@nouride/wire";
 import { plural } from "@nouride/shared";
 import type { KeptPlan } from "@/modules/notes/store.ts";
@@ -13,10 +13,11 @@ import { isFinal, type Mission } from "./types.ts";
 
 /**
  * Where a mission's repository is: the nearest folder above its workdir holding `.git`, or the workdir itself. A
- * mission's worktree holds a `.git` of its own, so it is a repository apart, and two of them never share one.
+ * mission's worktree holds a `.git` of its own, so it is a repository apart, and two of them never share one. Of a folder
+ * not made yet, what is not there holds none, so none of that is looked in.
  */
 export function repositoryOf(workdir: string, exists: (path: string) => boolean = fileExistsSync): string {
-  let dir = workdir;
+  let dir = nearestThere(workdir, exists);
   for (;;) {
     if (exists(join(dir, ".git"))) return dir;
     const up = dirname(dir);

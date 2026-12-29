@@ -586,19 +586,20 @@ function safeRealpath(target: string): string {
 /**
  * The nearest folder that is there: `path`, or one over it. Looked for by halves, since below a folder that is not there
  * nothing is: a path of ten thousand folders had every one of them asked for, each with the whole path before it.
+ * `there` says what is, where that is not the disk's to say.
  */
-export function nearestThere(path: string): string {
-  if (fileExistsSync(path)) return path;
+export function nearestThere(path: string, there: (path: string) => boolean = fileExistsSync): string {
+  if (there(path)) return path;
   /** Where each folder over it ends. */
   const ends = [...path.matchAll(/\//g)].map((slash) => slash.index).slice(1);
-  let there = 0;
+  let found = 0;
   let missing = ends.length;
-  while (there < missing) {
-    const middle = (there + missing) >> 1;
-    if (fileExistsSync(path.slice(0, ends[middle]))) there = middle + 1;
+  while (found < missing) {
+    const middle = (found + missing) >> 1;
+    if (there(path.slice(0, ends[middle]))) found = middle + 1;
     else missing = middle;
   }
-  return there === 0 ? "/" : path.slice(0, ends[there - 1]);
+  return found === 0 ? "/" : path.slice(0, ends[found - 1]);
 }
 
 /**

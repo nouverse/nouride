@@ -6,7 +6,7 @@
 import { basename } from "@nouride/runtime";
 import { cutAtWord, MISSION_TITLE_MAX, missionLimitRefusal, ownerIdentity, titleFromGoal, type MissionLimitKey, type MissionsSection } from "@nouride/shared";
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
-import { AGENT_MISSIONS_PER_DAY, APP_DRAFTS_PER_DAY, CHECK_MAX, CHECKS_MAX, GIST_MAX, GOAL_MAX, REVIEW_MAX } from "./limits.ts";
+import { AGENT_MISSIONS_PER_DAY, APP_DRAFTS_PER_DAY, CHECK_MAX, CHECKS_MAX, GIST_MAX, GOAL_MAX, REVIEW_MAX, WORKDIR_MAX } from "./limits.ts";
 import type { MissionsPort } from "./missions.store.ts";
 import { afterRefusal } from "./decide.ts";
 import type { MissionsDeps } from "./deps.ts";
@@ -227,6 +227,7 @@ export function startRefusal(
   const limits = limitsRefusal(request.limits, request.proposed === true || request.byAgent === undefined);
   if (limits) return limits;
   if (request.workdir !== undefined && !request.workdir.startsWith("/")) return "`workdir` is an absolute path to a folder the agent can reach.";
+  if ((request.workdir?.length ?? 0) > WORKDIR_MAX) return `\`workdir\` is a folder's path, at most ${WORKDIR_MAX} characters.`;
   // A worktree is made only for a folder given in a repository: the mission's own folder is never one.
   if (request.branch !== undefined && request.workdir === undefined) return "`branch` names the worktree's branch, so it needs a `workdir` in a git repository.";
   // An agent starting work is counted; a person starting it is not.

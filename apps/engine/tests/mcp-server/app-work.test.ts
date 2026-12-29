@@ -279,6 +279,7 @@ describe("a mission drafted by an app", () => {
     // The missions' own rules hold for an app's as for anybody's.
     expect((await draft({ title: "x".repeat(61) })).text).toContain("at most 60 characters");
     expect((await draft({ workdir: "books" })).text).toContain("`workdir` is an absolute path");
+    expect(await draft({ workdir: "/a".repeat(2_049) })).toMatchObject({ isError: true, text: "`workdir` is a folder's path, at most 4096 characters." });
     h.missionOff.add("nova");
     expect((await draft({})).text).toBe("Nova's `mission` tool is off, so it cannot be given a mission. Turn it on in its Tools tab.");
     expect(h.store.recent(5)).toEqual([]);
