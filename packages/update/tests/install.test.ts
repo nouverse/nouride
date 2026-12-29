@@ -16,7 +16,7 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync }
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installStaged, checksumFor } from "../src/install.ts";
+import { installStaged, checksumFor, VerificationFailed } from "../src/install.ts";
 import { eventually, sleep } from "./wait.ts";
 
 let root: string;
@@ -231,9 +231,10 @@ describe("applying an update", () => {
     const { path } = buildTarball("NEW");
     const wrong = "0".repeat(64);
 
-    await expect(
-      installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${wrong}  ./${URLS.artifact}.tar.gz`) }),
-    ).rejects.toThrow(/checksum mismatch/);
+    const refused = installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${wrong}  ./${URLS.artifact}.tar.gz`) });
+    await expect(refused).rejects.toThrow(/checksum mismatch/);
+    // What the caller throws the download away by.
+    await expect(refused).rejects.toBeInstanceOf(VerificationFailed);
 
     expect(readFileSync(join(installDir, "nouride"), "utf8")).toContain("OLD");
     expect(existsSync(join(installDir, ".nouride-previous", "nouride"))).toBe(false);

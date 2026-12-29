@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { markPendingUpdate } from "@/modules/update/confirm.ts";
 import { installStagedDownload, RestartPending, type StagedInstallDeps, type UpdateCheck } from "@/modules/update/index.ts";
 import { SWAPPED } from "@/service/update-guard.ts";
+import { VerificationFailed } from "../../../../packages/update/src/index.ts";
 
 let dir = "";
 beforeEach(() => {
@@ -80,6 +81,7 @@ function harness(check: () => Promise<UpdateCheck>, staged: Partial<ReturnType<S
       checksumName: (edition) => (edition === "basic" ? "SHA256SUMS" : `SHA256SUMS-${edition}`),
       // From 0.7.4 on every public release is signed — the rule is the plugin's; the engine hands it the tag.
       requiresSignature: (edition, tag) => edition !== "basic" || tag === "v0.7.9",
+      VerificationFailed,
     } as StagedInstallDeps["mod"],
     source,
     facts: facts(),
@@ -237,4 +239,20 @@ describe("a second install before the restart", () => {
     await installStagedDownload(run.deps);
     expect(run.installs).toHaveLength(1);
   });
+});
+
+describe("a download that does not check out", () => {
+  for (const [name, error, gone] of [
+    ["is thrown away, so the next try fetches it again", new VerificationFailed("the download is not what the release says"), 1],
+    ["is kept where the install failed for another reason, whatever its message says", new Error("checksum mismatch, or so a full disk words it"), 0],
+  ] as const) {
+    test(name, async () => {
+      const run = harness(async () => answer({ plan: plan("v0.7.9") }));
+      run.deps.mod.installStaged = async () => {
+        throw error;
+      };
+      await expect(installStagedDownload(run.deps)).rejects.toBe(error);
+      expect({ discarded: run.discarded(), pending: existsSync(pending()) }).toEqual({ discarded: gone, pending: false });
+    });
+  }
 });

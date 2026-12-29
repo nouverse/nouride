@@ -267,7 +267,7 @@ class StagedReleaseRefused extends Error {
 
 /** What `installStagedDownload` reads: the plugin, where releases come from, this install, and the transfer. */
 export interface StagedInstallDeps {
-  mod: Pick<UpdateModule, "checkForUpdate" | "installStaged" | "checksumName" | "requiresSignature">;
+  mod: Pick<UpdateModule, "checkForUpdate" | "installStaged" | "checksumName" | "requiresSignature" | "VerificationFailed">;
   source: import("nouride-update").ReleaseSource;
   facts: InstallFacts;
   /** The edition of what was downloaded, where it is not the one installed. */
@@ -357,6 +357,10 @@ async function swapStaged(deps: StagedInstallDeps): Promise<{ report: ApplyRepor
     // check said — including when no fresh check could be made.
     from: facts.version,
     fetchImpl: deps.fetchImpl,
+  }).catch(async (err: unknown) => {
+    // Kept, a file that failed its check was the one every next try installed: the same tag and size is not fetched again.
+    if (err instanceof mod.VerificationFailed) await deps.download.discard();
+    throw err;
   });
   log.info("update installed", { replaced: report.replaced, sha256: report.sha256, backup: report.backupDir });
   // What was kept, by whom and when, so `nouride update --rollback` can name it, tell it is the build before this

@@ -75,6 +75,14 @@ export interface ApplyReport {
 }
 
 /**
+ * What was downloaded, or what vouches for it, did not check out: the checksum file's signature, or the tarball against
+ * that file. A class of its own so that the caller throws the download away, where any other failure keeps it.
+ */
+export class VerificationFailed extends Error {
+  override name = "VerificationFailed";
+}
+
+/**
  * Verify, extract, swap.
  *
  * Throws on every failure with a sentence naming the step, because the caller's job is to put
@@ -103,7 +111,7 @@ export async function installStaged(input: InstallInput): Promise<ApplyReport> {
   if (input.signatureUrl) {
     const signature = await fetchText(input.signatureUrl, input.fetchImpl, waits);
     if (!verifyChecksums(checksums, signature, input.trustedKeys)) {
-      throw new Error("the release's checksum file is not signed by Nouverse; refusing to install it");
+      throw new VerificationFailed("the release's checksum file is not signed by Nouverse; refusing to install it");
     }
   } else if (input.edition && requiresSignature(input.edition, input.tag)) {
     throw new Error(
@@ -125,7 +133,7 @@ export async function installStaged(input: InstallInput): Promise<ApplyReport> {
 
   const expected = checksumFor(checksums, input.artifact);
   if (expected !== sha256) {
-    throw new Error(
+    throw new VerificationFailed(
       `checksum mismatch for ${input.artifact}: the channel says ${expected}, the download is ${sha256}`,
     );
   }

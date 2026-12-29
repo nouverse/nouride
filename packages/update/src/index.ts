@@ -55,7 +55,7 @@ export {
   type ReleaseSource,
 } from "./release.ts";
 export type { InstallFacts, UpdatePlan } from "./plan.ts";
-export { installStaged, type ApplyReport } from "./install.ts";
+export { installStaged, VerificationFailed, type ApplyReport } from "./install.ts";
 export { requiresSignature } from "./signing.ts";
 export type { UpdateTrack } from "./track.ts";
 export { ReleaseDownload, type DownloadSnapshot, type DownloadStatus } from "./download.ts";

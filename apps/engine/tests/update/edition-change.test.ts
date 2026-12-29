@@ -97,6 +97,7 @@ function deps(change: EditionChange, fetchImpl: typeof fetch, over: Partial<Take
       checkForUpdate: plugin.checkForUpdate,
       checksumName: plugin.checksumName,
       requiresSignature: plugin.requiresSignature,
+      VerificationFailed: plugin.VerificationFailed,
       installStaged: async (input) => {
         // Read here: the transfer throws its file away once it is installed.
         installed.push({ ...input, bytes: new Uint8Array(readFileSync(input.tarball)) });
