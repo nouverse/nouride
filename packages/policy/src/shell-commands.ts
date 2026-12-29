@@ -84,7 +84,9 @@ export function shellFile(argv: readonly string[]): string[] | null {
 
 /** A bracket or a substitution being read, and what it interrupted. */
 interface Interrupted {
-  by: "(" | "$(" | "`";
+  by: "(" | "$(" | "`" | "@(";
+  /** Where it starts: a pattern is the word it stands in, too. */
+  from: number;
   quoted: boolean;
   words: string[];
   word: string | null;
@@ -126,19 +128,20 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
     if (words.length > 0) found.push(words);
     [words, toDrop, toAShell] = [[], false, false];
   };
-  const open = (by: Interrupted["by"]) => {
+  const open = (by: Interrupted["by"], from: number) => {
     if (by === "(") endCommand();
     between(MARKS.open);
-    around.push({ by, quoted, words, word, toDrop, inPattern, toAShell });
+    around.push({ by, from, quoted, words, word, toDrop, inPattern, toAShell });
     [quoted, words, word, toDrop, inPattern, toAShell] = [false, [], null, false, false, false];
   };
-  const close = () => {
+  const close = (at: number) => {
     endCommand();
     between(MARKS.close);
-    const { by, ...outer } = around.pop()!;
+    const { by, from, ...outer } = around.pop()!;
     ({ quoted, words, word, toDrop, inPattern, toAShell } = outer);
     // What a substitution printed is not known here; that there was one is.
-    if (by !== "(") add("$()");
+    if (by === "@(") add(patternSaid(script.slice(from, at + 1), around.at(-1)?.by === "@("));
+    else if (by !== "(") add("$()");
   };
 
   for (let i = 0; i < script.length; i++) {
@@ -149,10 +152,10 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
       if (next === undefined || next === "\n") continue;
       add(quoted && !'$`"\\'.includes(next) ? ch + next : next);
     } else if (ch === "`") {
-      if (around.at(-1)?.by === "`") close();
-      else open("`");
+      if (around.at(-1)?.by === "`") close(i);
+      else open("`", i);
     } else if (ch === "$" && next === "(") {
-      open("$(");
+      open("$(", i);
       i += 1;
     } else if (ch === '"' && !(text && around.length === 0)) {
       quoted = !quoted;
@@ -164,11 +167,13 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
       add(read.text);
       i = read.end;
     } else if (ch === "(") {
-      open("(");
+      // Behind one of these it is a pattern in bash and zsh, `@(a|b)`, and in fish a command: read as both. `!(a)` runs one where a command may start.
+      const pattern = word !== null && "@?+*!".includes(script[i - 1]!) && !(word === "!" && words.every((one) => BEFORE_A_COMMAND.has(one)));
+      open(pattern ? "@(" : "(", i);
     } else if (ch === ")") {
       endWord();
-      const pattern = words[0] === "case" || (inPattern && words[0] !== "esac");
-      if (!pattern && around.length > 0 && around.at(-1)!.by !== "`") close();
+      const pattern = around.at(-1)?.by !== "@(" && (words[0] === "case" || (inPattern && words[0] !== "esac"));
+      if (!pattern && around.length > 0 && around.at(-1)!.by !== "`") close(i);
       else endCommand();
       inPattern = false;
     } else if (ch === ">" || ch === "<" || (ch === "&" && next === ">")) {
@@ -205,7 +210,7 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
       if (twice || (ch === "|" && next === "&")) i += 1;
     } else if (ch === " " || ch === "\t" || ch === "\r") {
       endWord();
-    } else if (ch === "#" && word === null) {
+    } else if (ch === "#" && word === null && around.at(-1)?.by !== "@(") {
       const end = script.indexOf("\n", i);
       i = end === -1 ? script.length : end - 1;
     } else {
@@ -219,6 +224,15 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
     endCommand();
   }
   return found.flatMap((one) => (ALL_MARKS.has(one) ? [one] : fromItsProgram(one, depth, marked)));
+}
+
+/** Longer than a pattern that anybody writes by hand. */
+const LONGEST_PATTERN = 1_000;
+
+/** What stands in the brackets of a pattern, with the quotes gone, as the word it is part of has it. One in another is left to that. */
+function patternSaid(text: string, within: boolean): string {
+  if (text.length > LONGEST_PATTERN) return "(*)";
+  return within ? text : text.replace(/\\([\s\S])|["']/g, "$1");
 }
 
 /** A command from its program on: what stands before it left out, and what `eval` is given read as a line of its own. */

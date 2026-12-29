@@ -98,6 +98,27 @@ describe("a command is seen", () => {
   });
 });
 
+test("a pattern in brackets is a part of its word, whatever stands in it", () => {
+  // Bash completes these from the folder, where nothing fits: each comes back as it was written.
+  for (const [line, words] of [
+    ["one @(no|nay) z", ["one", "@(no|nay)", "z"]],
+    ["one no/?(a|b)c 'z'", ["one", "no/?(a|b)c", "z"]],
+    ["one no+(a|@(b|!(c))) z", ["one", "no+(a|@(b|!(c)))", "z"]],
+    ["one no@(#a|b) !(*)x*(;|&) z", ["one", "no@(#a|b)", "!(*)x*(;|&)", "z"]],
+  ] as const) {
+    expect(ran(`shopt -s extglob\n${line}`)).toEqual([[...words]]);
+    expect(seen(line)).toEqual([[...words]]);
+  }
+  // Told by a quote, it is words; and what stands in it is seen as a command too, which it is in fish.
+  expect(seen("one '@(two a)'")).toEqual([["one", "@(two a)"]]);
+  expect(seen("one no+(two a)")).toEqual([["two", "a"], ["one", "no+(two a)"]]);
+  // Where a command may start it is one that is turned round, and a substitution in one is run.
+  for (const line of ["!(one a 'b c')", "if !(one a 'b c') then true; fi", "if !(false) then one a 'b c'; fi", "shopt -s extglob\ntrue @($(one a 'b c')|x)"]) {
+    expect(ran(line)).toEqual([ONE]);
+    expect(seen(line)).toEqual([ONE]);
+  }
+});
+
 describe("what only names one is not one", () => {
   test.each([
     ["echo 'one; one a'"],
@@ -148,6 +169,7 @@ test("a line made to hold itself over and over ends, and so does one with every 
   const started = performance.now();
   expect(shellCommands(`${"eval ".repeat(5_000)}one`)).toEqual([]);
   expect(shellCommands("$(".repeat(50_000)).length).toBe(0);
+  for (const pattern of ["@(".repeat(50_000), `${"@(".repeat(50_000)}${")".repeat(50_000)}`, `${"'a'@($('b' ".repeat(15_000)}${"))".repeat(15_000)}`]) expect(shellCommands(`one ${pattern}`).length).toBeGreaterThan(0);
   expect(shellCommands("cat <<E $(\n".repeat(5_000)).length).toBeGreaterThan(0);
   expect(performance.now() - started).toBeLessThan(3_000);
 });

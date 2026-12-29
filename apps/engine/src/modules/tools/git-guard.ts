@@ -390,7 +390,7 @@ async function commitRefused(call: GitCall, home: string | undefined, answers: A
   // The paths it is given, less what its flags take: a message that says "ignore .env" is none.
   const words = wordsOf(call.args.filter((_, at) => !COMMIT_WITH_VALUE.test(call.args[at - 1] ?? "")), home);
   const [staged] = await answers.staged(call);
-  const changed = everything || words.length > 0 ? (await answers.news(call, everything ? [] : words)).find((file) => file.tracked) : undefined;
+  const changed = everything || words.length > 0 ? (await answers.news(call, everything ? [] : words.flatMap(asPaths))).find((file) => file.tracked) : undefined;
   const found = staged ?? changed;
   return found ? refusal(found.path, "`git commit` would commit it") : null;
 }
@@ -422,11 +422,19 @@ const BETWEEN = /\{[^{},]{1,20}\.\.[^{},]{1,20}\}/g;
 /** So many words a shell makes of one are asked about by themselves. */
 const MOST_OF_ONE = 64;
 
-/** What git is asked about for a word that a shell makes others of: `app/{a,b}`, and a pattern for the folder it is completed to. */
+/** The innermost pattern with a bracket, `@(a|b)`: one of these, `?` for none as well, and with any other sign it may be anything. */
+const ONE_OF = /([@?+*!])\(([^()]*)\)/;
+
+/** What git is asked about for a word that a shell makes others of: `app/{a,b}`, `app/@(a|b)`, and a pattern for the folder it is completed to. */
 function asPaths(word: string): string[] {
   let paths = [word.replace(BETWEEN, "*")];
-  while (paths.some((path) => BRACES.test(path))) {
+  while (paths.some((path) => BRACES.test(path) || ONE_OF.test(path))) {
     paths = paths.flatMap((path) => {
+      const [pattern, sign, either] = ONE_OF.exec(path) ?? [];
+      if (pattern !== undefined && either !== undefined) {
+        if (paths.length > MOST_OF_ONE || !/[@?]/.test(sign!)) return [path.replace(pattern, "*")];
+        return [...(sign === "?" ? [""] : []), ...either.split("|")].map((one) => path.replace(pattern, () => one)).filter(Boolean);
+      }
       const [group, inside] = BRACES.exec(path) ?? [];
       if (group === undefined || inside === undefined) return [path];
       if (paths.length > MOST_OF_ONE) return [`${path.slice(0, path.indexOf("{"))}*`];
