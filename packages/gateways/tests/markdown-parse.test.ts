@@ -41,7 +41,9 @@ describe("headings and quotes", () => {
       const [node] = parseMarkdown(source);
       return node?.type === "heading" ? toPlainText(node.children) : null;
     };
-    expect(["## Title ##", "# a # #", "# #", "# ###", "#\ta b\t#\t", "# C#"].map(title)).toEqual(["Title", "a #", "#", "#", "a b", "C"]);
+    expect(["## Title ##", "# a # #", "# #", "# ###", "#\ta b\t#\t"].map(title)).toEqual(["Title", "a #", "#", "###", "a b"]);
+    // A sign that belongs to the last word closes nothing.
+    expect(["# C#", "## C# ##", "### F# and C#", "# a ##b##"].map(title)).toEqual(["C#", "C#", "F# and C#", "a ##b##"]);
     expect(["#  ", "# ", "#a", "####### a"].map(title)).toEqual([null, null, null, null]);
     expect(parse("#  \nnext")).toEqual([text("#  \nnext")]);
   });

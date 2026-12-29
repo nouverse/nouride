@@ -1,5 +1,6 @@
 /**
- * Putting text somewhere it would otherwise be read as syntax: a regular expression, a SQL `LIKE` pattern.
+ * Text and what is syntax in it: put into a regular expression or a SQL `LIKE` pattern as itself, and a Markdown heading
+ * read.
  *
  * One copy each. The router, the gateway rename and the memory rename each had their own `escapeRegex`, and two
  * stores their own `likeLiteral` — identical today, and a fix to one would have reached none of the others.
@@ -8,6 +9,13 @@
 /** `value` matched as itself inside a `RegExp`. */
 export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** What a line says as a Markdown heading, and how deep, or null. The signs that may close it are no part of it; the one of `# C#` is. */
+export function headingIn(line: string): { level: number; words: string } | null {
+  const opens = /^ {0,3}(#{1,6})[ \t]+(?=\S)/.exec(line);
+  const words = opens && line.slice(opens[0].length).trimEnd().replace(/(?<!\s)\s+#+$/, "");
+  return words && !/^#+$/.test(words) ? { level: opens[1]!.length, words } : null;
 }
 
 /** `text` matched as itself inside a `LIKE … ESCAPE '\'` pattern: someone searching for `100%` means it. */

@@ -98,6 +98,10 @@ describe("what a page is called, and whether it changed", () => {
     expect((await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.sha256).toBe(first.body.sha256);
     writeFileSync(join(nova, "artifacts/menu/index.html"), "<!doctype html><title>Pempek Cek Ayu</title><h1>Menu, pedas</h1>");
     expect((await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.sha256).not.toBe(first.body.sha256);
+    // A document's is its first heading, without what closes it.
+    writeFileSync(join(nova, "artifacts/menu/index.md"), "Intro.\n\n## **C#** for cooks ##\n\nWords.\n");
+    expect((await app().get({ agent: "nova", path: "artifacts/menu/index.md" }, "about")).body.title).toBe("C# for cooks");
+    rmSync(join(nova, "artifacts/menu/index.md"));
     // A page with no title of its own is named by its folder on the card.
     writeFileSync(join(nova, "artifacts/menu/index.html"), "<h1>Menu</h1>");
     expect((await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.title).toBeNull();

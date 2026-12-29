@@ -9,6 +9,8 @@
  * Pure.
  */
 
+import { headingIn } from "@/commons/text.ts";
+
 /** Characters past which a section is cut again at a paragraph break. A design value, set by the bench. */
 const SECTION_MAX = 1_500;
 /** Rows of a table per section: enough to answer from, few enough to rank. */
@@ -27,7 +29,6 @@ export interface Section {
 /** A trail's parts joined as a person reads them. */
 export const TRAIL_MARK = " › ";
 
-const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const FENCE = /^\s*(```|~~~)/;
 
 /** The text without a leading `---` frontmatter block: what a file's own metadata says is not what it says. */
@@ -55,13 +56,13 @@ export function tagsOf(text: string): string[] {
 /** A document's title: its frontmatter's `title`, its first heading, else the name it was given. */
 export function titleOf(text: string, fallback: string): string {
   const { body, frontmatter } = withoutFrontmatter(text);
-  const fromFront = /^title:\s*["']?(.+?)["']?\s*$/m.exec(frontmatter)?.[1]?.trim();
+  const fromFront = /^title:(.*)$/m.exec(frontmatter)?.[1]?.trim().replace(/^["']|["']$/g, "").trim();
   if (fromFront) return fromFront;
   let fenced = false;
   for (const line of body.split("\n")) {
     if (FENCE.test(line)) fenced = !fenced;
-    const heading = !fenced && HEADING.exec(line);
-    if (heading) return heading[2]!.trim();
+    const heading = !fenced && headingIn(line);
+    if (heading) return heading.words;
   }
   return fallback;
 }
@@ -111,11 +112,11 @@ export function sectionsOfText(text: string, title: string, max = SECTION_MAX): 
   let fenced = false;
   for (const line of body.split("\n")) {
     if (FENCE.test(line)) fenced = !fenced;
-    const heading = !fenced && HEADING.exec(line);
+    const heading = !fenced && headingIn(line);
     if (heading) {
-      const level = heading[1]!.length;
+      const { level, words } = heading;
       while (headings.length && headings[headings.length - 1]!.level >= level) headings.pop();
-      headings.push({ level, text: heading[2]!.trim() });
+      headings.push({ level, text: words });
       blocks.push({ trail: headings.map((h) => h.text), lines: [] });
       continue;
     }

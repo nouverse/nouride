@@ -160,12 +160,12 @@ function parseBlocks(lines: string[], deep: number): Node[] {
 
 const HEADING = /^ {0,3}(#{1,6})[ \t]+([^ \t].*)$/;
 
-/** Trailing hashes are a closing marker, not content: `## Title ##` is titled "Title", and `# #` is titled "#". */
+/** Trailing hashes that stand apart are a closing marker, not content: `## Title ##` is titled "Title", `# C#` keeps its own. */
 function titleOf(rest: string): string {
   const line = rest.trimEnd();
   let end = line.length;
   while (end > 1 && line[end - 1] === "#") end -= 1;
-  return line.slice(0, end).trimEnd();
+  return /[ \t]/.test(line[end - 1] ?? "") ? line.slice(0, end).trimEnd() : line;
 }
 
 /** The space after `>` is optional in CommonMark, and models write it both ways. */

@@ -16,6 +16,7 @@
 import { createHash, isAbsolute, readUnder, realPathStrict, sha256Text, statFile } from "@nouride/runtime";
 import { sessionId } from "@nouride/shared";
 import type { ArtifactAbout, ArtifactChecked, ArtifactLink } from "@nouride/wire";
+import { headingIn } from "@/commons/text.ts";
 import { pagesWith } from "@/modules/web/artifact-pages.ts";
 import { dashboardLink, pagePath } from "@/modules/web/links.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -74,14 +75,17 @@ async function checked(place: Placed, html: string): Promise<{ textElements: num
 
 /** A page's `<title>`, its words as a person reads them: the few entities a title holds written out, its spaces one. */
 function titleOf(html: string): string | null {
-  const raw = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
-  const words = raw?.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+  const open = /<title[^<>]*>/i.exec(html);
+  const rest = open ? html.slice(open.index + open[0].length) : "";
+  const ends = rest.search(/<\/title>/i);
+  const words = ends < 0 ? "" : rest.slice(0, ends).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
   return words ? words.slice(0, 120) : null;
 }
 
 /** A markdown file's first heading, as a title's words: its marks left out, cut as a title is. */
 function headingOf(words: string): string | null {
-  const heading = /^ {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$/m.exec(words)?.[1]?.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+  const line = /^ {0,3}#{1,6}[ \t]+\S.*$/m.exec(words)?.[0] ?? "";
+  const heading = headingIn(line)?.words.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
   return heading ? heading.slice(0, 120) : null;
 }
 
