@@ -29,7 +29,9 @@ type GitRunner = (args: readonly string[], cwd: string, anew?: boolean) => Promi
 type Whose = Pick<ToolContext, "agentId" | "privateDir" | "ownCliTool"> & { limits?: { memoryMb: number; cpuSeconds: number }; answersInMs?: number };
 
 /** Git was asked what a command would stage or send, and did not say in time. */
-class NoAnswer extends Error {}
+class NoAnswer extends Error {
+  override name = "NoAnswer";
+}
 /** Longer than git takes over any repository but the largest, whose files can be named. */
 const LONGEST_LOOK_MS = 30_000;
 
@@ -320,7 +322,7 @@ class Answers {
 
   /** The top of the repository a folder is in, as that folder is written: git names its files from there. */
   private async topFrom(dir: string): Promise<string> {
-    const here = dir.replace(/\/+$/, "");
+    const here = dir.replace(/(?<!\/)\/+$/, "");
     const below = this.made.has(dir) ? "" : ((await this.run(["rev-parse", "--show-prefix"], dir)) ?? "").trim().replace(/\/$/, "");
     return below !== "" && here.endsWith(`/${below}`) ? here.slice(0, -below.length - 1) : here;
   }
@@ -430,7 +432,7 @@ const wordsOf = (args: readonly string[], home: string | undefined): string[] =>
 
 /** The innermost list in braces of a word, and what stands between two ends: `{a..z}`. */
 const BRACES = /\{([^{},]*,[^{}]*)\}/;
-const BETWEEN = /\{[^{},]*\.\.[^{},]*\}/g;
+const BETWEEN = /\{[^{},]{1,20}\.\.[^{},]{1,20}\}/g;
 /** So many words a shell makes of one are asked about by themselves. */
 const MOST_OF_ONE = 64;
 
