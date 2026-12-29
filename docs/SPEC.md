@@ -1003,7 +1003,7 @@ A pack that names no tools gets the read-only default set: `read`, `glob`, `grep
 | Tool | Description | Approval |
 |---|---|---|
 | `exec` | Run a command. `background: true` (or an obviously long command) runs it as a job and the agent is told when it ends; `keep_working` lets the turn carry on beside it; `service: true` is for a server that runs until stopped. A follower — `tail -f`, `journalctl -f`, `docker`/`kubectl`/`nouride logs -f`, `watch` — is refused in the background unless it is a service, with the snapshot to take instead (`exec-follow.ts`) | ✅ Required |
-| `session` | Run a program with its input kept open — a password prompt, a REPL, anything needing a terminal | ✅ Required |
+| `session` | Run a program with its input kept open — a password prompt, a REPL, anything needing a terminal. `start` and `send` answer when it goes quiet, or after 64 KB or 45 seconds, saying that it goes on | ✅ Required |
 | `nouride` | The daemon's own CLI, with `argv[0]` fixed to this install's binary. An agent also updates the daemon (`nouride update --start`), finds an MCP server (`nouride mcp search <words>`) and adds one on an admin's yes (`nouride mcp add`), and switches a skill on or off for an agent (`nouride skills on` / `off`) through it | ✅ Required — forwards to `exec`'s decision |
 | `read` | Read text files, one or several per call, with offset and limit. A PNG, JPEG, GIF or WebP is shown as a picture under `[media]`: `native` puts it in front of the model, `described` asks the image model, `off` says it was not read; over `max_image_bytes` it is refused with how to make a smaller copy | Auto |
 | `glob` · `grep` | Find files by name, and lines by content, across the workspace | Auto |

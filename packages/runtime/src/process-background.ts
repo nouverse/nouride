@@ -22,7 +22,7 @@ import { trackCommand, untrackCommand } from "./process-agents.ts";
 import { commandsOomKills } from "./process-cgroup.ts";
 import { leadsOwnGroup, ownGroupSpawnOptions, signalTree } from "./process-group.ts";
 import { leftRunning } from "./process-left.ts";
-import { inTurns, turnsFor } from "./process-output.ts";
+import { inTurns, turnsFor, UNREAD_REST_MS } from "./process-output.ts";
 
 /**
  * How long a job is given to stop on SIGTERM before the group is killed outright.
@@ -31,8 +31,6 @@ import { inTurns, turnsFor } from "./process-output.ts";
  * waiting on a job that ignores SIGTERM is still well inside the unit's stop timeout.
  */
 const STOP_GRACE_MS = 5_000;
-/** The pause after every twenty milliseconds at a job's output once its log is full: nearly all of it is thrown away. */
-const FULL_LOG_REST_MS = 80;
 
 export interface BackgroundHandle {
   pid: number;
@@ -126,7 +124,7 @@ export function startBackgroundCommand(
   // came after.
   const pump = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
     const filter = opts.filter?.();
-    const turn = turnsFor(() => (log.full() ? FULL_LOG_REST_MS : 0));
+    const turn = turnsFor(() => (log.full() ? UNREAD_REST_MS : 0));
     if (!filter) {
       for await (const chunk of stream) {
         log.write(chunk);

@@ -129,6 +129,44 @@ describe("session wait, called by a coding CLI over MCP", () => {
   });
 });
 
+describe("a program that never goes quiet", () => {
+  const STILL = "[it is still printing: read or wait for more]";
+
+  test("is answered for once there is as much as a wait collects, and goes on", async () => {
+    // `yes` typed into a session: the call never came back, and the daemon kept all it printed.
+    const started = await tool.execute({ action: "start", command: ["yes", "hello"] }, ctx());
+    expect(started.content.length).toBeGreaterThan(64 * 1024);
+    expect(started.content.length).toBeLessThan(700 * 1024);
+    expect(started.content.endsWith(`\n${STILL}`)).toBe(true);
+    const id = started.metadata?.session as string;
+    const sent = await tool.execute({ action: "send", id, input: "stop" }, ctx());
+    expect(sent.content.endsWith(`\n${STILL}`)).toBe(true);
+    expect(sent.metadata?.running).toBe(true);
+  });
+
+  test("a server that logs without a pause is waited on no longer than a lent call waits", async () => {
+    const lentTool = createSessionTool({ normalizeCommand, resolveCwd, env: (c) => commandEnv(c), findBlocked: () => undefined, lentWaitMs: 400 });
+    const began = Date.now();
+    const started = await lentTool.execute({ action: "start", command: ["sh", "-c", "while :; do echo tick; sleep 0.02; done"] }, { ...ctx(), lent: true } as ToolContext);
+    expect(Date.now() - began).toBeLessThan(3_000);
+    expect(started.content).toContain("tick");
+    expect(started.content).toContain(STILL);
+  });
+
+  test("and no longer than its turn goes on", async () => {
+    const turn = new AbortController();
+    setTimeout(() => turn.abort(), 300);
+    const started = await tool.execute({ action: "start", command: ["sh", "-c", "while :; do echo tick; sleep 0.02; done"] }, { ...ctx(), signal: turn.signal });
+    expect(started.content).toContain(STILL);
+  });
+
+  test("one that says its line and waits is not said to go on", async () => {
+    const started = await tool.execute({ action: "start", command: ["sh", "-c", "echo ready; cat"] }, ctx());
+    expect(started.content).toContain("ready");
+    expect(started.content).not.toContain(STILL);
+  });
+});
+
 describe("session wait", () => {
   test("it waits for output that arrives later than send would ever have waited", async () => {
     // 1.2s is past `FIRST_OUTPUT_TIMEOUT_MS` (500ms) by enough that `send` provably cannot see it,

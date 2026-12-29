@@ -38,7 +38,7 @@ import {
   type ToolResult,
 } from "@nouride/shared";
 import { classifyOnHost } from "@nouride/policy";
-import { agentCommandsHaveOwnUsers, spawnInteractive, type InteractiveProcess } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, inTurns, spawnInteractive, type InteractiveProcess } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
 import { lentLeft, lentWait } from "./exec-timeout.ts";
 import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
@@ -97,6 +97,8 @@ const WAIT_MAX_MS = 600_000;
  * running and the agent is told so, so the next `read` picks up where this left off.
  */
 const WAIT_MAX_OUTPUT = 64 * 1024;
+/** Said after `start` and `send` where the program had not gone quiet: a server that logs without a pause never does. */
+const GOES_ON = "[it is still printing: read or wait for more]";
 
 /** Nothing may be held open forever: a session nobody closed is a process nobody is watching. */
 const IDLE_TIMEOUT_MS = 10 * 60_000;
@@ -128,10 +130,12 @@ function sleep(ms: number): Promise<void> {
  *
  * Returns as soon as the program has gone quiet, so an interactive exchange stays interactive. The
  * timeout is only for the case where it says nothing — a program that is thinking, or one that wants
- * input it has not asked for.
+ * input it has not asked for. One that never goes quiet is listened to for `most` milliseconds and as
+ * much as a `wait` collects (`goesOn`): the call never came back, and all it printed was kept.
  */
-async function collect(proc: InteractiveProcess): Promise<string> {
-  const deadline = Date.now() + FIRST_OUTPUT_TIMEOUT_MS;
+async function collect(proc: InteractiveProcess, most: number, signal: AbortSignal): Promise<{ output: string; goesOn: boolean }> {
+  const began = Date.now();
+  const deadline = began + FIRST_OUTPUT_TIMEOUT_MS;
   let out = "";
   let lastArrival = 0;
 
@@ -143,10 +147,11 @@ async function collect(proc: InteractiveProcess): Promise<string> {
     }
 
     if (out) {
-      if (Date.now() - lastArrival >= QUIET_MS) return out;
+      if (Date.now() - lastArrival >= QUIET_MS) return { output: out, goesOn: false };
+      if (out.length >= WAIT_MAX_OUTPUT || Date.now() - began >= most || signal.aborted) return { output: out, goesOn: proc.running() };
     } else if (Date.now() >= deadline || !proc.running()) {
       // A process that has already exited will produce nothing more, so there is nothing to wait for.
-      return proc.drain();
+      return { output: proc.drain(), goesOn: false };
     }
 
     await sleep(POLL_MS);
@@ -298,17 +303,31 @@ function clampMs(raw: unknown, fallback: number, max: number): number {
   return Math.max(POLL_MS, Math.min(max, value));
 }
 
-export function createSessionTool(options: SessionToolOptions): Tool {
-  /** What a session's output may show: as printed, or — once it was given something that prints credentials — with every value a handle. */
-  const shown = (session: Session, text: string, ctx: ToolContext): string => {
-    if (!session.printed || !text) return text;
-    const printed = printedOutput(session.printed, { held: options.heldSecrets, ctx, known: options.known?.(ctx) ?? {} });
-    const filter = printed.filter();
-    const out = filter.push(text) + filter.end();
-    const note = printed.note();
-    return note ? `${out}\n${note}` : out;
-  };
+/** What a session's output may show: as printed, or — once it was given something that prints credentials — with every value a handle. */
+async function shown(session: Session, text: string, ctx: ToolContext, options: SessionToolOptions): Promise<string> {
+  if (!session.printed || !text) return text;
+  const printed = printedOutput(session.printed, { held: options.heldSecrets, ctx, known: options.known?.(ctx) ?? {} });
+  const filter = printed.filter();
+  let out = "";
+  await inTurns((piece) => (out += filter.push(piece)))(text);
+  out += filter.end();
+  const note = printed.note();
+  return note ? `${out}\n${note}` : out;
+}
 
+/** How long a call may wait for a program: a coding CLI's no longer than the CLI waits for it (`lentWait`). */
+function within(ms: number, ctx: ToolContext, { lentWaitMs = FOREGROUND_WAIT_MS }: SessionToolOptions): number {
+  return ctx.lent ? lentWait(ms, lentLeft(ctx.lentSince, lentWaitMs)).wait : ms;
+}
+
+/** What a program says to being started or typed to. */
+async function answered(session: Session, ctx: ToolContext, options: SessionToolOptions): Promise<string> {
+  const { output, goesOn } = await collect(session.proc, within(FOREGROUND_WAIT_MS, ctx, options), ctx.signal);
+  const said = await shown(session, output, ctx, options);
+  return goesOn ? `${said}\n${GOES_ON}` : said;
+}
+
+export function createSessionTool(options: SessionToolOptions): Tool {
   return {
     requiresApproval: true,
     definition: {
@@ -433,7 +452,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
 
         // Wait for the prompt before answering. Without this the first read is almost always empty and
         // the model sends into a program that has not asked anything yet.
-        const output = shown(sessions.get(id)!, await collect(proc), ctx);
+        const output = await answered(sessions.get(id)!, ctx, options);
 
         log.info("session started", {
           agent_id: ctx.agentId,
@@ -466,7 +485,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
       }
 
       if (action === "read") {
-        const output = shown(session, session.proc.drain(), ctx);
+        const output = await shown(session, session.proc.drain(), ctx, options);
         const running = session.proc.running();
         // Said explicitly. "(nothing new)" from a process that has ended reads as "still working",
         // which is the state this tool exists to make distinguishable.
@@ -480,7 +499,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           // Reported rather than silently swallowed: writing to a dead process throws on some
           // platforms and does nothing on others, and either way the model would wait for a reply
           // that cannot come.
-          const tail = shown(session, session.proc.drain(), ctx);
+          const tail = await shown(session, session.proc.drain(), ctx, options);
           sessions.delete(id);
           return fail(`Session ${id} has exited.${tail ? `\n${tail}` : ""}`);
         }
@@ -496,22 +515,20 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           return fail(`Could not write to it: ${String(err instanceof Error ? err.message : err)}`);
         }
 
-        const output = shown(session, await collect(session.proc), ctx);
+        const output = await answered(session, ctx, options);
         return ok(output || "(no output)", { running: session.proc.running() });
       }
 
       if (action === "wait") {
         if (!session.proc.running()) {
-          const tail = shown(session, session.proc.drain(), ctx);
+          const tail = await shown(session, session.proc.drain(), ctx, options);
           sessions.delete(id);
           return ok(`Session ${id} has already exited.${tail ? `\n${tail}` : ""}`, {
             running: false,
           });
         }
 
-        // A coding CLI's call is waited on no longer than the CLI waits for it: it is told to wait again (`lentWait`).
-        const asked = clampMs(args.timeout_ms, WAIT_DEFAULT_MS, WAIT_MAX_MS);
-        const timeoutMs = ctx.lent ? lentWait(asked, lentLeft(ctx.lentSince, options.lentWaitMs ?? FOREGROUND_WAIT_MS)).wait : asked;
+        const timeoutMs = within(clampMs(args.timeout_ms, WAIT_DEFAULT_MS, WAIT_MAX_MS), ctx, options);
         const result = await waitFor(session, {
           timeoutMs,
           quietMs: clampMs(args.quiet_ms, WAIT_QUIET_MS, timeoutMs),
@@ -529,7 +546,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           capped: "[stopped collecting at 64KB, still running: read again for the rest]",
           cancelled: "[the turn was stopped, so this wait was cut short. The process is still running]",
         }[result.reason];
-        return ok(`${shown(session, result.output, ctx) || "(nothing new)"}\n${note}`, {
+        return ok(`${(await shown(session, result.output, ctx, options)) || "(nothing new)"}\n${note}`, {
           running,
           reason: result.reason,
         });

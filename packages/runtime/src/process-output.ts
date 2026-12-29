@@ -91,6 +91,8 @@ async function drain(reader: { read(): Promise<{ done: boolean; value?: Uint8Arr
 
 /** How long one command's output is worked on before everything else gets its turn. */
 const TURN_MS = 20;
+/** And the pause after each such turn where what is read is thrown away: a job's full log, a session nobody reads. */
+export const UNREAD_REST_MS = 80;
 
 /** Called between two pieces of work: gives everything else its turn once `TURN_MS` are over, and `rest` more to that. */
 export function turnsFor(rest: () => number = () => 0): () => Promise<void> {

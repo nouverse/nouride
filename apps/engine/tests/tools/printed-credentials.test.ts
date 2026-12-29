@@ -220,6 +220,17 @@ describe("the interactive session", () => {
     expect(shown.content).toContain("held as $TMP_SECRET_… handles");
   });
 
+  test("a last line with no end to it is read too", async () => {
+    const own = new TransientSecrets();
+    const session = createBuiltinTools({ ...base, heldSecrets: own }).get("session")!;
+    const started = await session.execute({ action: "start", command: ["sh", "-c", "read line; printf DOOR=plum-at-the-end; sleep 20"] }, ctx());
+    const id = /Session (\S+) started/.exec(started.content)![1]!;
+    const shown = await session.execute({ action: "send", id, input: "cat not-here/.env" }, ctx());
+    await session.execute({ action: "close", id }, ctx());
+    expect(shown.content).toMatch(/DOOR=\$TMP_SECRET_[0-9A-F]{12}/);
+    expect(Object.values(own.values())).toEqual(["plum-at-the-end"]);
+  });
+
   test("and a search on a later line says no less of what is still printed", async () => {
     const own = new TransientSecrets();
     const session = createBuiltinTools({ ...base, heldSecrets: own }).get("session")!;

@@ -72,7 +72,7 @@ export function terminalCommand(argv: string[], platform: string = process.platf
  * The newest output is what a caller waiting on a prompt needs; the oldest is what it has most likely already seen.
  * Marked rather than silently trimmed, because a truncated transcript that does not say so is one that will be misread.
  */
-export function outputBuffer(cap: number): { append(text: string): void; drain(): string } {
+export function outputBuffer(cap: number): { append(text: string): void; drain(): string; full(): boolean } {
   let buffer = "";
   let dropped = false;
   return {
@@ -89,5 +89,7 @@ export function outputBuffer(cap: number): { append(text: string): void; drain()
       dropped = false;
       return out;
     },
+    /** Whether what comes now pushes out what nobody has seen. */
+    full: () => dropped,
   };
 }

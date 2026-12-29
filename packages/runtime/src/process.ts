@@ -4,7 +4,7 @@
  */
 
 import { contained, createLogger, type SandboxOptions, type SandboxResult } from "@nouride/shared";
-import { forward, readCapped, settledAfter } from "./process-output.ts";
+import { forward, readCapped, settledAfter, turnsFor, UNREAD_REST_MS } from "./process-output.ts";
 import { processGroupActivity } from "./process-activity.ts";
 import { commandsOomKills, inCommandsCgroup, oomKillsSince } from "./process-cgroup.ts";
 
@@ -365,9 +365,11 @@ export function spawnInteractive(
   /** stdout and stderr interleave into one buffer: that is what a terminal shows, and prompts use both. */
   const pump = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
     const decoder = new TextDecoder();
+    const turn = turnsFor(() => (output.full() ? UNREAD_REST_MS : 0));
     try {
       for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {
         output.append(decoder.decode(chunk, { stream: true }));
+        await turn();
       }
     } catch {
       // The process ended mid-read. Whatever arrived is still in the buffer, which is what matters.
