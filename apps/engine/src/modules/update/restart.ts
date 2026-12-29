@@ -15,19 +15,12 @@
 import { createLogger } from "@nouride/shared";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
-import { describeJobs, restartWhenIdle, type RestartPacing, type WorkingJob } from "./self-update.ts";
+import { describeJobs, PARKED_SECONDS, restartWhenIdle, type RestartPacing, type WorkingJob } from "./self-update.ts";
 
 const log = createLogger("daemon");
 
 /** After the restart, when the follow-up fires: long enough for the gateways to be listening again. */
 const FOLLOW_UP_SECONDS = 10;
-
-/**
- * Where a follow-up waits until the process actually ends — `FALLBACK_SECONDS` in `self-update.ts`, for
- * the same reason. It has to exist before the restart, and a live row can fire: counted from the request,
- * a restart that waited for a long turn would be reported before it happened.
- */
-const PARKED_SECONDS = 900;
 
 /** Who hears about it once the daemon is back, and where. */
 export type RestartFollowUp =
@@ -155,6 +148,9 @@ export class DaemonRestart {
     restartWhenIdle({
       busy: () => !pending.now && this.deps.busy(),
       jobs: () => (pending.now ? [] : (this.deps.jobs?.() ?? [])),
+      // A follow-up waits `PARKED_SECONDS` out until the process ends: it has to exist before the restart, and a live
+      // row can fire. Moved on while this waits, so it fires there only where the process died.
+      repark: () => this.move(pending.followUps, () => PARKED_SECONDS),
       restart: () => {
         this.arm(pending.followUps);
         this.deps.requestRestart("asked for");
@@ -186,12 +182,16 @@ export class DaemonRestart {
 
   /** As the process ends: each follow-up counted from now, which is when "after the restart" starts. */
   private arm(followUps: { id: string; seconds: number }[]): void {
-    for (const { id, seconds } of followUps) {
+    this.move(followUps, (followUp) => followUp.seconds);
+  }
+
+  private move(followUps: { id: string; seconds: number }[], from: (followUp: { id: string; seconds: number }) => number): void {
+    for (const followUp of followUps) {
       try {
-        this.deps.cron?.update(id, { trigger: { kind: "at", at: Date.now() + seconds * 1000 } }, "restart");
+        this.deps.cron?.update(followUp.id, { trigger: { kind: "at", at: Date.now() + from(followUp) * 1000 } }, "restart");
       } catch (err) {
-        // Still parked, so it fires late rather than never.
-        log.warn("could not arm a restart follow-up, so it fires at its parked time instead", { job: id, error: String(err) });
+        // Still where it was, so it fires at that time rather than never.
+        log.warn("could not move a restart follow-up, so it fires at its earlier time", { job: followUp.id, error: String(err) });
       }
     }
   }

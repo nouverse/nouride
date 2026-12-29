@@ -307,11 +307,44 @@ describe("the restart waits for the daemon to go idle", () => {
       { message: "m", delaySeconds: 30, agentId: "a", gatewayId: "g", chatId: "c" },
     );
     await eventually(() => turn.looks() >= 3, 4_000, "three looks at a busy daemon");
-    expect(rearmed).toHaveLength(0);
+    // Only moved further out so far: an arming carries the turn's words.
+    const armed = () => rearmed.filter((change) => change.message);
+    expect(armed()).toHaveLength(0);
     busy = false;
     await restarted(restarts);
     expect(restarts).toHaveLength(1);
+    expect(armed()).toHaveLength(1);
+  });
+});
+
+describe("a follow-up parked for a restart that waits", () => {
+  test("is moved on each time half its time has passed, not at every look", async () => {
+    const { rearmed, port } = fakeCron();
+    const restarts: string[] = [];
+    let clock = 0;
+    let busy = true;
+    const turn = counted(() => busy);
+    const looked = (more: number) => {
+      const target = turn.looks() + more;
+      return eventually(() => turn.looks() >= target, 4_000, `${more} more looks`);
+    };
+    const started = Date.now();
+    await runSelfUpdate(
+      // Jobs keep it waiting past the limit a turn has; `busy` is what counts the looks.
+      { dataDir: "/tmp/x", cron: port, requestRestart: (reason) => restarts.push(reason), busy: turn.busy, pacing: { ...PACING, now: () => clock } },
+      { message: "m", delaySeconds: 30, agentId: "a", gatewayId: "g", chatId: "c" },
+    );
+    await looked(3);
     expect(rearmed).toHaveLength(1);
+    clock = 449_000;
+    await looked(3);
+    expect(rearmed).toHaveLength(1);
+    clock = 450_000;
+    await looked(3);
+    expect(rearmed).toHaveLength(2);
+    expect(rearmed[1]!.at - started).toBeGreaterThanOrEqual(900_000);
+    busy = false;
+    await restarted(restarts);
   });
 });
 
