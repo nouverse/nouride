@@ -360,7 +360,7 @@ describe("what goes to the bridge", () => {
   });
 
   test("a reply of exactly WhatsApp's ceiling goes as one message; one character more as two", async () => {
-    for (const [length, parts] of [[65_536, 1], [65_537, 2]] as const) {
+    for (const [length, parts] of [[4096, 1], [4097, 2]] as const) {
       const { fake, inner, gateway } = await connected();
       const stop = ackAll(fake);
       await inner.deliver({ gatewayId: "whatsapp:main", chatId: CHAT, text: "a".repeat(length) });

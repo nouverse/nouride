@@ -135,3 +135,32 @@ describe("an upload that takes long", () => {
     await sending;
   });
 });
+
+describe("a long reply", () => {
+  const code = Array.from({ length: 300 }, (_, line) => `const value${line} = ${line};`).join("\n");
+  const long = message({ text: `Here it is:\n\n\`\`\`ts\n${code}\n\`\`\`\n\nThat is all.` });
+
+  test("is cut into parts that each close the code block they open", async () => {
+    const { gateway, sent } = await linked((command) => ("id" in command ? { type: "ack", id: command.id } : undefined));
+    await gateway.send(long);
+    const parts = sent("send").map((command) => command.text);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts) {
+      expect(part.length).toBeLessThanOrEqual(4096);
+      expect((part.match(/^```/gm)?.length ?? 0) % 2).toBe(0);
+    }
+  });
+
+  test("sends a part that failed again, and none of those before it", async () => {
+    let asked = 0;
+    const { gateway, sent } = await linked((command) => {
+      if (!("id" in command)) return undefined;
+      return ++asked === 2 ? { type: "error", id: command.id, message: "socket closed" } : { type: "ack", id: command.id };
+    });
+    await gateway.send(long);
+    await eventually(() => sent("send").at(-1)?.text.includes("That is all.") === true);
+    const parts = sent("send").map((command) => command.text);
+    expect(parts.filter((part) => part.startsWith("Here it is:"))).toHaveLength(1);
+    expect(parts.filter((part) => part.includes("const value299 "))).toHaveLength(1);
+  });
+});

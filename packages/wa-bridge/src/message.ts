@@ -3,43 +3,13 @@
  *
  * How an incoming message becomes text, a quote, mentions and media decides what the agent is told, and it used to sit
  * inside the code that holds the connection, where nothing could reach it without a live WhatsApp session. Here it is
- * plain functions of the message: `connection.ts` forwards what arrives through `incoming` and `messageEvent`, and
- * `handler.ts` splits a long reply with `splitMessage`.
+ * plain functions of the message: `connection.ts` forwards what arrives through `incoming` and `messageEvent`.
  */
 
 import { isJidGroup, isJidNewsletter, normalizeMessageContent, proto, type WAMessage } from "@whiskeysockets/baileys";
 import type { BridgeEvent } from "./protocol.ts";
 
 type MessageEvent = Extract<BridgeEvent, { type: "message" }>;
-
-/** WhatsApp refuses anything longer, and a reply from a model routinely exceeds it. */
-const MAX_MESSAGE_LENGTH = 4096;
-
-/**
- * A reply cut into pieces WhatsApp will take.
- *
- * Each cut is at the last whitespace in the window — a paragraph break, a line break or a space, whichever comes last —
- * as long as that is past the window's middle; cutting mid-word is the last resort. The pieces are trimmed where they
- * were cut.
- */
-export function splitMessage(text: string, max = MAX_MESSAGE_LENGTH): string[] {
-  if (text.length <= max) return [text];
-  const chunks: string[] = [];
-  let rest = text;
-  while (rest.length > max) {
-    const window = rest.slice(0, max);
-    const boundary = Math.max(
-      window.lastIndexOf("\n\n"),
-      window.lastIndexOf("\n"),
-      window.lastIndexOf(" "),
-    );
-    const at = boundary > max * 0.5 ? boundary : max;
-    chunks.push(rest.slice(0, at).trimEnd());
-    rest = rest.slice(at).trimStart();
-  }
-  if (rest) chunks.push(rest);
-  return chunks;
-}
 
 /**
  * What a message carries, under WhatsApp's wrappers.

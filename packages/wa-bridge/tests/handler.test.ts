@@ -152,12 +152,11 @@ describe("send", () => {
     expect(events).toEqual([{ type: "ack", id: "c1" }]);
   });
 
-  test("a reply past WhatsApp's limit goes in pieces, in order, with one ack", async () => {
+  test("a long text goes as the one message it was given: the engine has cut it already", async () => {
     const { handler, calls } = await helloed();
     const text = `${"a".repeat(4000)}\n\n${"b".repeat(200)}`;
     await handler.handleLine(JSON.stringify({ type: "send", id: "long", chatId: CHAT, text }));
-    const texts = calls.filter((c) => c.op === "sendMessage").map((c) => (c.args[1] as { text: string }).text);
-    expect(texts).toEqual(["a".repeat(4000), "b".repeat(200)]);
+    expect(calls.filter((c) => c.op === "sendMessage").map((c) => (c.args[1] as { text: string }).text)).toEqual([text]);
     expect(events).toEqual([{ type: "ack", id: "long" }]);
   });
 

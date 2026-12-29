@@ -9,7 +9,6 @@ import { isLidUser, type WASocket } from "@whiskeysockets/baileys";
 import { readFileBytes } from "@nouride/runtime";
 import { BridgeExit } from "./io.ts";
 import { cleanMentionText, extractMentions } from "./mentions.ts";
-import { splitMessage } from "./message.ts";
 import { BRIDGE_PROTOCOL_VERSION, type BridgeCommand } from "./protocol.ts";
 import type { Speaker } from "./say.ts";
 
@@ -71,9 +70,6 @@ export function withTimeout<T>(work: Promise<T>, what: string, ms: number): Prom
   });
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer)) as Promise<T>;
 }
-
-/** Between chunks, so a split reply arrives in order rather than interleaved. */
-const CHUNK_DELAY_MS = 300;
 
 /** Where the session lives, before the engine's `hello` says otherwise, and the key it is encrypted under. */
 export interface Settings {
@@ -209,7 +205,7 @@ export class Handler {
       switch (command.type) {
         case "send": {
           /**
-           * Chunked, timed out, and logged.
+           * Timed out, and logged.
            *
            * `sendMessage` resolving is not delivery — it returns the message it built, and one built
            * for an address whose session cannot be established is accepted and then goes nowhere. That
@@ -218,24 +214,18 @@ export class Handler {
            * evidence that separates "sent" from "accepted and lost".
            */
           const target = sendTarget(command.chatId);
-          const chunks = splitMessage(command.text);
           const mentions = extractMentions(command.text, command.mentions);
-          let sent: Awaited<ReturnType<typeof socket.sendMessage>> | undefined;
-          for (const [index, chunk] of chunks.entries()) {
-            if (index > 0) await new Promise((resolve) => setTimeout(resolve, CHUNK_DELAY_MS));
-            const payload: Parameters<typeof socket.sendMessage>[1] = {
-              text: cleanMentionText(chunk),
-              ...(mentions.length > 0 ? { mentions } : {}),
-            };
-            // Its id chosen here and written down first: the install's other number may be handed it before this resolves.
-            sent = await withTimeout(socket.sendMessage(target.to, payload, { messageId: this.link.idToSend() }), "sendMessage", command.timeoutMs);
-          }
+          const payload: Parameters<typeof socket.sendMessage>[1] = {
+            text: cleanMentionText(command.text),
+            ...(mentions.length > 0 ? { mentions } : {}),
+          };
+          // Its id chosen here and written down first: the install's other number may be handed it before this resolves.
+          const sent = await withTimeout(socket.sendMessage(target.to, payload, { messageId: this.link.idToSend() }), "sendMessage", command.timeoutMs);
           this.say.note("sent", {
             chatId: command.chatId,
             to: target.to,
             isLid: isLidUser(command.chatId) ?? false,
             phoneBehindLid: isLidUser(command.chatId) ? this.link.phoneForLid(command.chatId) : null,
-            chunks: chunks.length,
             mentions: mentions.length,
             id: sent?.key?.id ?? null,
           });

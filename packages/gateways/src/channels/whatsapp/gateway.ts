@@ -131,16 +131,11 @@ const LINK_LOST_MS = 3 * 60_000;
 const LOGOUT_CHECK_MS = 20_000;
 
 /**
- * WhatsApp's own ceiling on a text message.
- *
- * The platform's limit, not a readability choice — a smaller number here would split messages
- * WhatsApp would have delivered whole, and chunking exists to stop a send being *rejected*, not to
- * enforce brevity. Keeping a reply short enough to read on a phone is the prompt's job, and it says
- * so. Larger than Discord's 2000 and Telegram's 4096 by a wide margin, which is why this adapter went
- * without chunking at all and nothing visibly broke: a reply long enough to hit it is rare, and the
- * failure when it arrives is the whole message being refused.
+ * The longest text sent as one message; a longer reply goes in parts, each closing and opening again the code block it
+ * cuts (`chunk`). Cut here and nowhere after: a second cut in the bridge left a block open in one message and closed in
+ * the next, and a part that failed there took the ones before it out again.
  */
-const MAX_MESSAGE_CHARS = 65_536;
+const MAX_MESSAGE_CHARS = 4096;
 
 interface Pending {
   resolve: (id: string) => void;
