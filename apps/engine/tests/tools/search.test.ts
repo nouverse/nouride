@@ -165,6 +165,30 @@ describe("grep", () => {
     expect(result.content).toContain("long.md:1");
     expect(result.content.length).toBeLessThan(1000);
   });
+
+  test("of a line too long to show, shows the part that matched, and marks where it is cut", async () => {
+    // An answer kept whole is often one line of data: its first characters are the same whatever was looked for.
+    const data = `  {"rows":[${Array.from({ length: 4000 }, (_, n) => `{"id":${n},"name":"row ${n}"}`).join(",")}]}`;
+    writeFileSync(join(root, "answer.json"), data);
+    const shown = async (pattern: string, more: Record<string, unknown> = {}) => {
+      const { content } = await grepTool.execute({ pattern, path: "answer.json", ...more }, ctx());
+      return String(content).split("\n").at(-1)!;
+    };
+
+    const middle = await shown('"id":2718,');
+    expect(middle).toMatch(/^answer\.json:1: ….{200}…$/);
+    expect(middle).toContain('{"id":2717,"name":"row 2717"},{"id":2718,"name":"row 2718"},{"id":2719,');
+    // One with too many ways through it to ask the engine is found at the same place.
+    expect(await shown("(\\w+\\W+)+2718,")).toContain('{"id":2718,"name":"row 2718"},{"id":2719,');
+    expect(await shown('^\\s*.."rows')).toBe(`answer.json:1: ${data.trim().slice(0, 200)}…`);
+    expect(await shown('"row 3999"')).toBe(`answer.json:1: …${data.slice(-200)}`);
+    expect(await shown('"id":2718,', { context: 1 })).toMatch(/^ {2}> 1 \| ….{200}…$/);
+
+    // What it is indented by is not shown, and does not count.
+    writeFileSync(join(root, "deep.txt"), `${" ".repeat(300)}${"x".repeat(50)}needle${"y".repeat(400)}`);
+    const deep = await grepTool.execute({ pattern: "needle", path: "deep.txt" }, ctx());
+    expect(String(deep.content).split("\n").at(-1)).toBe(`deep.txt:1: ${"x".repeat(50)}needle${"y".repeat(144)}…`);
+  });
 });
 
 describe("write refuses to overwrite a file nobody read", () => {

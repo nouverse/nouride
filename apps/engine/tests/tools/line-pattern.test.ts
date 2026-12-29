@@ -7,8 +7,11 @@ import { describe, expect, test } from "bun:test";
 import { linePattern } from "@/modules/tools/builtins/line-pattern.ts";
 
 const noTurn = async () => {};
+type Holds = (line: string, turn: () => Promise<void>) => Promise<boolean>;
+/** Whether it is there at all, which is all most of these ask. */
+const holding = (find: ReturnType<typeof linePattern>): Holds => async (line, turn) => (await find(line, turn)) >= 0;
 /** The pattern followed place by place, however easy it is: never the engine asked. */
-const followed = (source: string, ignoreCase = false) => linePattern(source, ignoreCase, 0);
+const followed = (source: string, ignoreCase = false) => holding(linePattern(source, ignoreCase, 0));
 const LONGEST_MS = 3000;
 
 /** The same numbers in every run. */
@@ -50,7 +53,7 @@ describe("what a pattern means", () => {
       } catch {
         continue;
       }
-      let holds: ReturnType<typeof linePattern>;
+      let holds: Holds;
       try {
         holds = followed(source, flags === "i");
       } catch (err) {
@@ -84,6 +87,16 @@ describe("what a pattern means", () => {
   });
 });
 
+describe("where a match is", () => {
+  test("is one of its ends: where it begins as the engine has it, where the first one ends as it is followed", async () => {
+    const line = `${"x".repeat(500)} width=42; ${"y".repeat(500)} width=77;`;
+    expect(await linePattern("width=\\d+;", false)(line, noTurn)).toBe(501);
+    expect(await linePattern("width=\\d+;", false, 0)(line, noTurn)).toBe(501 + "width=42;".length);
+    expect(await linePattern("width=9", false)(line, noTurn)).toBe(-1);
+    expect(await linePattern("width=9", false, 0)(line, noTurn)).toBe(-1);
+  });
+});
+
 describe("a pattern the engine would not come back from", () => {
   test("is looked for in the time its line takes, and found where it is there", async () => {
     const words = "the quick brown fox jumps ".repeat(4000);
@@ -99,7 +112,7 @@ describe("a pattern the engine would not come back from", () => {
       ["a*a*a*b", "a".repeat(800), false],
     ] as const) {
       const began = performance.now();
-      expect([source, await linePattern(source, true)(line, noTurn)]).toEqual([source, wanted]);
+      expect([source, await holding(linePattern(source, true))(line, noTurn)]).toEqual([source, wanted]);
       expect(performance.now() - began).toBeLessThan(LONGEST_MS);
     }
   });
@@ -107,7 +120,7 @@ describe("a pattern the engine would not come back from", () => {
   test("gives everything else its turn on a long line, more often the more there is to follow", async () => {
     const turnsOver = async (source: string, line: string) => {
       let turns = 0;
-      expect(await linePattern(source, false)(line, async () => void (turns += 1))).toBe(false);
+      expect(await linePattern(source, false)(line, async () => void (turns += 1))).toBe(-1);
       return turns;
     };
     const next = numbers(5);

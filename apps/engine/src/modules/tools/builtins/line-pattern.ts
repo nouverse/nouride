@@ -246,10 +246,10 @@ class Follower {
 }
 
 /**
- * Whether a line has a match for `source`, asked line by line. A long one may take a while: `turn` is awaited in between.
- * Throws where the pattern is none, or is one this cannot follow.
+ * Where a line has a match for `source`, asked line by line: a place at one end of it, or -1 where there is none. A long
+ * line may take a while: `turn` is awaited in between. Throws where the pattern is none, or is one this cannot follow.
  */
-export function linePattern(source: string, ignoreCase: boolean, mostTries = MOST_TRIES): (line: string, turn: () => Promise<void>) => boolean | Promise<boolean> {
+export function linePattern(source: string, ignoreCase: boolean, mostTries = MOST_TRIES): (line: string, turn: () => Promise<void>) => number | Promise<number> {
   const flags = ignoreCase ? "i" : "";
   const engine = new RegExp(source, flags);
   const pattern = new PatternReader(source, flags).either();
@@ -263,20 +263,20 @@ export function linePattern(source: string, ignoreCase: boolean, mostTries = MOS
     if ((length + 1) * ways(pattern, length) * whole.places.length <= mostTries) quick = length;
   }
 
-  function* followed(line: string): Generator<void, boolean> {
+  function* followed(line: string): Generator<void, number> {
     const holds: Uint8Array[] = [];
     for (const look of looks) {
       const table = new Uint8Array(line.length + 1);
       yield* look.over(line, holds, (at) => ((table[at] = 1), false));
       holds.push(table);
     }
-    let found = false;
-    yield* whole.over(line, holds, () => (found = true));
+    let found = -1;
+    yield* whole.over(line, holds, (at) => ((found = at), true));
     return found;
   }
 
   return (line, turn) => {
-    if (line.length <= quick) return engine.test(line);
+    if (line.length <= quick) return line.search(engine);
     const run = followed(line);
     const first = run.next();
     if (first.done) return first.value;

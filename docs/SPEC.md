@@ -1047,6 +1047,7 @@ A pack that names no tools gets the read-only default set: `read`, `glob`, `grep
 
 **What the file tools may reach.** An agent's own pack and its `[workspace] roots`, read and write.
 `grep`'s pattern is of a model's own making, and nothing can stop a regular expression once it runs in the daemon's one thread. The engine is asked where a pattern leaves it few ways to try on a line; where it leaves many, all of them are followed at once (`builtins/line-pattern.ts`), so the work grows with the text alone. Everything else gets its turn between, the search ends with its turn, and a pattern that refers back to what a group found (`\1`) is refused, since it cannot be followed so.
+Of a line longer than 200 characters `grep` shows the part around the match, with `…` where it is cut: an output kept whole is often one line of data.
 For an agent with a shell, `read`, `glob` and `grep` also open its HOME and `.nouride/bin`, `lib` and `opt` by path, read-only; a search with no path skips them, and a path outside every root is refused with the way that works.
 A credential file — a `.env`, `.npmrc`, `.netrc`, a cloud or coding CLI's login, a private key — is read with its secret values hidden: which keys are set and how the file is laid out, never the values.
 Nouride's own — the secret store, the control token, the credentials directory — are not read at all.

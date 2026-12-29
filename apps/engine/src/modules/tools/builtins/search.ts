@@ -52,6 +52,18 @@ const MAX_NAMED_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_GREP_FILES = 2000;
 /** Lines looked at before it is asked whether anything else is waiting, which costs more than looking at one. */
 const LINES_A_TURN = 500;
+/** Shown of one line: the file and the line's number are the useful part, and a long one would crowd out the others. */
+const LINE_SHOWN = 200;
+/** Of that, what stands before the match: enough to read what it is part of. */
+const BEFORE_MATCH = 60;
+
+/** A line as it is shown. Of a long one, the part around `at`: a page of data in one line has its match far from its start. */
+function shown(line: string, at = 0): string {
+  if (line.length <= LINE_SHOWN) return line;
+  const from = Math.max(0, Math.min(at - BEFORE_MATCH, line.length - LINE_SHOWN));
+  const to = from + LINE_SHOWN;
+  return `${from > 0 ? "…" : ""}${line.slice(from, to)}${to < line.length ? "…" : ""}`;
+}
 
 function fail(message: string): ToolResult {
   return { content: message, isError: true };
@@ -199,10 +211,10 @@ export const grepTool: Tool = {
       return fail(`${wanted.length} patterns, and the limit is ${MAX_GREP_PATTERNS} per call.`);
     }
 
-    const patterns: { source: string; holds: ReturnType<typeof linePattern> }[] = [];
+    const patterns: { source: string; find: ReturnType<typeof linePattern> }[] = [];
     for (const source of wanted) {
       try {
-        patterns.push({ source, holds: linePattern(source, args.case_sensitive !== true) });
+        patterns.push({ source, find: linePattern(source, args.case_sensitive !== true) });
       } catch (err) {
         // Returned as a result, not thrown: the model wrote the pattern and can fix it, and the error
         // from the engine says exactly what is wrong with it. Named, because with several patterns
@@ -286,11 +298,12 @@ export const grepTool: Tool = {
           const line = lines[i] ?? "";
           // The first pattern that matches labels the line. A line matching two of them is one line,
           // and reporting it twice would spend the shared match budget on a duplicate.
-          let hit: { source: string } | undefined;
-          for (const pattern of patterns) {
-            const holds = pattern.holds(line, turn);
-            if (typeof holds === "boolean" ? holds : await holds) {
-              hit = pattern;
+          let hit: { source: string; at: number } | undefined;
+          for (const { source, find } of patterns) {
+            const place = find(line, turn);
+            const at = typeof place === "number" ? place : await place;
+            if (at >= 0) {
+              hit = { source, at };
               break;
             }
           }
@@ -300,9 +313,8 @@ export const grepTool: Tool = {
           const where = relative(root, absolute);
           const label = patterns.length > 1 ? `[${hit.source}] ` : "";
           if (context === 0) {
-            // Long lines are clipped per line rather than dropped: the file and line number are the
-            // useful part, and a 4,000-character match would crowd out every other result.
-            matches.push(`${label}${where}:${i + 1}: ${line.trim().slice(0, 200)}`);
+            const indent = line.length - line.trimStart().length;
+            matches.push(`${label}${where}:${i + 1}: ${shown(line.trim(), hit.at - indent)}`);
             continue;
           }
 
@@ -314,7 +326,7 @@ export const grepTool: Tool = {
           const block: string[] = [`${label}${where}:${i + 1}:`];
           for (let n = from; n <= to; n += 1) {
             const mark = n === i ? ">" : " ";
-            block.push(`  ${mark} ${n + 1} | ${(lines[n] ?? "").slice(0, 200)}`);
+            block.push(`  ${mark} ${n + 1} | ${shown(lines[n] ?? "", n === i ? hit.at : 0)}`);
           }
           matches.push(block.join("\n"));
         }
