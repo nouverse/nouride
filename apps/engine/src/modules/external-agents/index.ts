@@ -204,7 +204,7 @@ export class ExternalAgents implements RunnerHost {
   /** The sessions conversations left in a CLI their agent moved out of (`moved-sessions.ts`). */
   readonly moved: MovedSessions;
   /** The one being started for an agent, what with, and the turns that take it the moment it is there. */
-  private readonly starting = new Map<string, { stamp: string; takers: ((process: CliProcess) => void)[]; process: Promise<CliProcess> }>();
+  private readonly starting = new Map<string, { cli: string; stamp: string; takers: ((process: CliProcess) => void)[]; process: Promise<CliProcess> }>();
   private readonly reasons = new Map<string, string>();
   /**
    * Why an agent's CLI refused the last message it had taken, until one is answered: an account in a mode the maker does
@@ -307,6 +307,7 @@ export class ExternalAgents implements RunnerHost {
     this.groups = new SessionGroups(deps.groupOs ?? MACHINE_GROUPS);
     this.updates = new CliUpdates({
       runningEntries: () => this.processes.running().map((one) => [one.cli.agentId, one.cli]),
+      startingOf: (cliId) => [...this.starting.values()].filter((one) => one.cli === cliId).length,
       occupied: (cli) => cli.busy || cli.held || this.processes.commandsOf(cli) > 0,
       stopAgent: (agentId) => this.stop(agentId),
       connection: (agent) => this.connection(agent),
@@ -704,7 +705,7 @@ export class ExternalAgents implements RunnerHost {
           void current.cli.close();
         }
         const takers: ((process: CliProcess) => void)[] = [];
-        starting = { stamp, takers, process: this.begin(row, who, model, { account, stamp, secrets }, takers) };
+        starting = { cli: row.id, stamp, takers, process: this.begin(row, who, model, { account, stamp, secrets }, takers) };
         this.starting.set(agentId, starting);
         const over = () => void this.starting.delete(agentId);
         starting.process.then(over, over);

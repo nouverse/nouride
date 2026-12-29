@@ -97,6 +97,7 @@ function host(entries: [string, CliConnection][], connect: (agent: LoadedAgent) 
   const h: UpdateHost = {
     forgetScan: () => void stopped.push("scan forgotten"),
     runningEntries: () => [...live],
+    startingOf: () => 0,
     occupied: (cli) => cli.busy,
     stopAgent: async (id) => void (stopped.push(id), live.delete(id)),
     connection: connect,
