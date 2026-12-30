@@ -16,10 +16,7 @@ export function commandTurnMessage(job: Job, output: string): string {
   return [
     `The scheduled command for **${job.name}** has already run. This is its output:`,
     "",
-    "```",
-    `$ ${argv}`,
-    output.trim() || "(no output)",
-    "```",
+    ...fenced(`$ ${argv}\n${output.trim() || "(no output)"}`),
     "",
     "Report what it means. You do not need to run it again.",
   ].join("\n");
