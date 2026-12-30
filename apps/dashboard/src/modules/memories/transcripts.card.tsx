@@ -43,6 +43,8 @@ export function TranscriptsCard({ editable }: { editable: boolean }) {
   const forever = current.transcriptDays === 0;
   const commit = () => {
     const next = Number(days);
+    // Emptied to be typed again reads as 0, which is "for ever" and has its own switch: the number that holds is shown.
+    if (!(next >= 1)) return setDays(String(current.transcriptDays));
     if (next !== current.transcriptDays) save.mutate({ transcriptDays: next });
   };
   return (
