@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { whichBinary } from "@nouride/runtime";
 import { openAndMigrate } from "@/db/index.ts";
@@ -22,7 +22,7 @@ const DOC_PY = join(import.meta.dir, "../../../../content/skills/document-readin
  * A stand-in `doc.py`: what it is asked is counted in a file, and it answers as the real one does — a PDF's text with
  * its page markers, a workbook's sheets one CSV each, or exit 3 naming the program it needs.
  */
-function standIn(dir: string, behaviour: "ok" | "missing" | "no-python" | "scan"): { script: string; calls: () => number } {
+function standIn(dir: string, behaviour: "ok" | "missing" | "no-python" | "scan" | "disk-full" | "damaged" | "killed"): { script: string; calls: () => number } {
   const script = join(dir, "doc.py");
   const counter = join(dir, "calls");
   writeFileSync(
@@ -33,6 +33,12 @@ if ${behaviour === "missing" ? "True" : "False"}:
     sys.stderr.write("extracting PDF text needs pdftotext (\`nouride pkg install poppler-utils\`)\\n"); sys.exit(3)
 if ${behaviour === "no-python" ? "True" : "False"}:
     sys.stderr.write("nice: can't execute 'python3': No such file or directory\\n"); sys.exit(127)
+if ${behaviour === "killed" ? "True" : "False"}:
+    os.kill(os.getpid(), 9)
+if ${behaviour === "disk-full" ? "True" : "False"}:
+    sys.stderr.write("doc.py: No space left on device: /tmp/x - not the document; check $TMPDIR or the output path\\n"); sys.exit(1)
+if ${behaviour === "damaged" ? "True" : "False"}:
+    sys.stderr.write("doc.py: cannot read it: damaged\\n"); sys.exit(2)
 path = sys.argv[2]
 if path.endswith(".pdf"):
     out = sys.argv[sys.argv.index("--out") + 1]
@@ -119,6 +125,64 @@ describe("read by doc.py", () => {
     const now = standIn(join(dir, "b"), "ok");
     expect((await syncKnowledge({ root, store, now: () => 2, office: { script: now.script, cacheDir: join(dir, "cache") } })).indexed).toBe(1);
     expect(store.document("finance", "policy.pdf")).toMatchObject({ status: "indexed", sections: 1 });
+  });
+
+  // A full disk or a time limit at the first read left the document unread until its size or its time moved.
+  test("a read that failed for a passing reason is tried again at the next sync; a damaged file is not", async () => {
+    const dir = tempDir("knowledge-office");
+    const root = join(dir, "knowledge");
+    mkdirSync(join(root, "finance"), { recursive: true });
+    writeFileSync(join(root, "finance", "policy.pdf"), "%PDF-1.4 stand-in");
+    const db = await openAndMigrate(join(dir, "data", "test.db"));
+    const store = new KnowledgeStore(db);
+    const sync = async (behaviour: "ok" | "disk-full" | "damaged") => {
+      mkdirSync(join(dir, behaviour), { recursive: true });
+      const reader = standIn(join(dir, behaviour), behaviour);
+      const report = await syncKnowledge({ root, store, now: () => 1, office: { script: reader.script, cacheDir: join(dir, "cache") } });
+      return { report, calls: reader.calls() };
+    };
+    await sync("disk-full");
+    expect(store.document("finance", "policy.pdf")).toMatchObject({ status: "unreadable" });
+    expect((await sync("ok")).report.indexed).toBe(1);
+
+    writeFileSync(join(root, "finance", "policy.pdf"), "%PDF-1.4 stand-in, broken");
+    await sync("damaged");
+    // Not asked again: the one call counted is the read after the full disk.
+    expect(await sync("ok")).toMatchObject({ report: { unchanged: 1 }, calls: 1 });
+  });
+
+  // Read again at every look, a file that runs past its limit would hold a core for ever and every upload behind it.
+  test("a read that was killed is not run again at the next sync", async () => {
+    const dir = tempDir("knowledge-office");
+    const root = join(dir, "knowledge");
+    mkdirSync(join(root, "finance"), { recursive: true });
+    writeFileSync(join(root, "finance", "policy.pdf"), "%PDF-1.4 stand-in");
+    const db = await openAndMigrate(join(dir, "data", "test.db"));
+    const store = new KnowledgeStore(db);
+    const reader = standIn(dir, "killed");
+    const office = { script: reader.script, cacheDir: join(dir, "cache") };
+    await syncKnowledge({ root, store, now: () => 1, office });
+    expect(store.document("finance", "policy.pdf")).toMatchObject({ status: "unreadable" });
+    expect((await syncKnowledge({ root, store, now: () => 2, office })).unchanged).toBe(1);
+    expect(reader.calls()).toBe(1);
+  });
+
+  // What throws here (the disk, at the cache or the read itself) is not the file's fault either.
+  test("a read that threw is tried again at the next sync", async () => {
+    const dir = tempDir("knowledge-office");
+    const root = join(dir, "knowledge");
+    mkdirSync(join(root, "finance"), { recursive: true });
+    writeFileSync(join(root, "finance", "policy.pdf"), "%PDF-1.4 stand-in");
+    const db = await openAndMigrate(join(dir, "data", "test.db"));
+    const store = new KnowledgeStore(db);
+    const reader = standIn(dir, "ok");
+    const cacheDir = join(dir, "cache");
+    // A file where the cache's folder goes: the read throws before `doc.py` is asked.
+    writeFileSync(cacheDir, "");
+    await syncKnowledge({ root, store, now: () => 1, office: { script: reader.script, cacheDir } });
+    expect(store.document("finance", "policy.pdf")).toMatchObject({ status: "unreadable" });
+    rmSync(cacheDir);
+    expect((await syncKnowledge({ root, store, now: () => 2, office: { script: reader.script, cacheDir } })).indexed).toBe(1);
   });
 
   // A scanned PDF reads without an error and without a word: the real doc.py notes "almost no text came out" and exits 0.

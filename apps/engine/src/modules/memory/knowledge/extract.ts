@@ -19,8 +19,11 @@ const SECTIONS_MAX = 2_000;
 
 export type Extracted =
   | { kind: "read"; title: string; sections: Section[]; note?: string; tags?: string[] }
-  /** Kept and shown, its words not read, and why, for a person; `needs`, the program that would read it, when one is missing. */
-  | { kind: "listed" | "unreadable"; title: string; reason: string; needs?: string };
+  /**
+   * Kept and shown, its words not read, and why, for a person; `needs`, the program that would read it, when one is
+   * missing; `passing`, where the read failed for a reason that is not the file's, so that it is read again.
+   */
+  | { kind: "listed" | "unreadable"; title: string; reason: string; needs?: string; passing?: true };
 
 const name = (path: string) => basename(path, extname(path));
 

@@ -27,7 +27,7 @@ export function docPyIn(builtinSkillsDir: string): string {
 /** What a read gave: sections, or why there are none, and the program that would read it when one is missing. */
 export type OfficeRead =
   | { kind: "read"; title: string; sections: Section[] }
-  | { kind: "unreadable"; title: string; reason: string; needs?: string };
+  | { kind: "unreadable"; title: string; reason: string; needs?: string; passing?: true };
 
 /** The kinds `doc.py` reads, by extension, and how its output is cut. */
 const KINDS: Record<string, "pages" | "text" | "book"> = {
@@ -109,7 +109,7 @@ function neededFrom(stderr: string): string | undefined {
 const NO_PYTHON = { reason: "Reading this kind of file needs Python, which this box does not have yet.", needs: "python3" } as const;
 
 /** Why a file could not be read, in a sentence a person reads: `doc.py`'s own words are for whoever runs the box. */
-function reasonFrom(code: number | null, stderr: string): { reason: string; needs?: string } {
+function reasonFrom(code: number | null, stderr: string): { reason: string; needs?: string; passing?: true } {
   // 127, the program was not found: python3 is started through `nice` and the like (`commandLine`), which start and then
   // say so this way. In the container image, which has no Python, every PDF and Office file said only that it could not
   // be read, offered nothing to install, and was never tried again (0.8.20's check on the image).
@@ -120,7 +120,9 @@ function reasonFrom(code: number | null, stderr: string): { reason: string; need
   }
   if (/password/i.test(stderr)) return { reason: "It is protected by a password, so its words are not read." };
   if (code === 2) return { reason: "It looks empty or damaged, so its words are not read." };
-  return { reason: "Its words could not be read." };
+  // 1 is `doc.py`'s own for a fault beside the document, as a full disk: read again at the next sync. Not one stopped at
+  // its time limit or killed, which would be run again at every look at the folder, holding a core and every upload.
+  return { reason: "Its words could not be read.", ...(code === 1 ? { passing: true as const } : {}) };
 }
 
 async function run(reader: OfficeReader, args: string[], env: Record<string, string>, signal?: AbortSignal) {
