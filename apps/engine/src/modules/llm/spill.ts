@@ -31,7 +31,7 @@
  * this one caps what enters, that one moves out what is still there later.
  */
 
-import { agentReadableMode, createHash, ensureDir, fileExistsSync, join, listDir, realPath, removePath, setFileMode, sha256InPieces, sha256Text, statFile, writeBytesSync, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
+import { agentReadableMode, createHash, ensureDir, fileExistsSync, join, listDir, randomHex, realPath, removePath, setFileMode, sha256InPieces, sha256Text, statFile, writeBytesSync, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
 import { createLogger, plural, rootSessionOf, type ChatMessage, type SpooledOutput } from "@nouride/shared";
 import type { KeepCleared, KeptToolOutput } from "./context.ts";
 
@@ -58,7 +58,7 @@ export interface SpillRequest {
   agentId: string;
   /** Scopes the file, so a `/new` or a retention sweep can reason about one conversation. */
   sessionId: string;
-  /** The provider's tool-call id — unique within a turn, so two big results never collide. */
+  /** The provider's tool-call id — unique within a turn. */
   callId: string;
   toolName: string;
   content: string;
@@ -134,9 +134,12 @@ export class ToolOutputSpill {
     return this.keepsNothingFor(scope.agentId) ? [] : [this.rootFor(scope)];
   }
 
-  /** Where one call's full output goes. Only a path; nothing is created until someone writes it. */
+  /**
+   * Where one call's full output goes, new at each asking: a call id is unique within a turn only, and a later turn's
+   * `call_0` wrote over the file an earlier result still names. Only a path; nothing is created until someone writes it.
+   */
   pathFor(scope: SpillScope & { callId: string }): string {
-    return join(this.rootFor(scope), `${safeSegment(scope.callId)}.txt`);
+    return join(this.rootFor(scope), `${safeSegment(scope.callId)}-${randomHex(4)}.txt`);
   }
 
   /**

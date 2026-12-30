@@ -65,6 +65,15 @@ describe("what does not fit goes to disk", () => {
     expect(await readTextFileIfExists(outcome.path!)).toBe(content);
   });
 
+  test("a later turn's call under the same id has a file of its own", async () => {
+    // A provider that sends no call ids names the first call of every turn alike.
+    const first = await keep(`first turn line\n${lines(5_000)}`);
+    const second = await keep(`second turn line\n${lines(5_000)}`);
+
+    expect(await readTextFileIfExists(first.path!)).toStartWith("first turn line");
+    expect(second.content).toContain(`Full output: ${second.path}`);
+  });
+
   test("the model gets the head and the tail, not the middle", async () => {
     // A long log carries its signal at the two ends — what it set out to do, and whether it worked.
     const outcome = await keep(lines(5_000));

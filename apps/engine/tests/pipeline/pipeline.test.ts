@@ -3298,7 +3298,7 @@ describe("a tool that outgrows the context", () => {
     expect(mine[0]).not.toBe(spillRoot);
     expect(mine[0]!.startsWith(join(spillRoot, "nouva") + "/")).toBe(true);
     // And the file the excerpt names is inside it, so the pointer can actually be followed.
-    expect(JSON.stringify(h.requests.at(-1))).toContain(`${mine[0]}/c1.txt`);
+    expect(JSON.stringify(h.requests.at(-1))).toContain(`${mine[0]}/c1-`);
   });
 
   test("a delegate helper can open what it spilled, and so can the lead", async () => {
@@ -3346,7 +3346,7 @@ describe("a tool that outgrows the context", () => {
 
     h.gateway.receive(envelope({ id: "m1", text: "go" }));
     await h.pipeline.idle();
-    const path = /tool-output[^"\\]*c1\.txt/.exec(JSON.stringify(h.requests.at(-1)))?.[0];
+    const path = /tool-output[^"\\]*c1-[0-9a-f]+\.txt/.exec(JSON.stringify(h.requests.at(-1)))?.[0];
     expect(path).toBeDefined();
     expect(statFile(join(h.dataDir, path!))).not.toBeNull();
 
@@ -3375,7 +3375,7 @@ describe("a tool that outgrows the context", () => {
 
     const handedBack = JSON.stringify(h.requests.at(-1));
     expect(handedBack).toContain("Full output of its large tool results");
-    expect(handedBack).toMatch(/tool-output[^"]*c1\.txt/);
+    expect(handedBack).toMatch(/tool-output[^"]*c1-[0-9a-f]+\.txt/);
   });
 });
 

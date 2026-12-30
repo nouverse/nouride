@@ -196,12 +196,14 @@ describe("deleting a conversation from the dashboard", () => {
     // Two agents in one group, each with its own conversation.
     const NIX: SessionKey = { ...NOUVA, agentId: "nix" };
     const answers: Promise<{ status: string }>[] = [];
+    const kept: string[] = [];
     for (const key of [NOUVA, NIX]) {
       const id = sessionIdFor(key);
       sessions.save(key, [{ role: "user", content: "hi" }], 1);
       const turn = turns.begin({ sessionId: id, ...key, prompt: "hi" });
       turns.finish(turn, { status: "done", reply: "hello" });
-      writeFileSync(spill.pathFor({ agentId: key.agentId, sessionId: id, callId: "call_1" }), "a large output");
+      kept.push(spill.pathFor({ agentId: key.agentId, sessionId: id, callId: "call_1" }));
+      writeFileSync(kept.at(-1)!, "a large output");
       overrides.set(key, "a-cheaper-model");
       answers.push(gate.request(ask(key.agentId)));
     }
@@ -231,8 +233,7 @@ describe("deleting a conversation from the dashboard", () => {
     expect(count("SELECT COUNT(*) AS n FROM events WHERE agent_id = 'nouva'")).toBe(0);
     expect(count("SELECT COUNT(*) AS n FROM events WHERE agent_id = 'nix'")).toBeGreaterThan(0);
     // The files the next conversation in this chat would otherwise have been handed.
-    expect(existsSync(spill.pathFor({ agentId: "nouva", sessionId: nouva, callId: "call_1" }))).toBe(false);
-    expect(existsSync(spill.pathFor({ agentId: "nix", sessionId: nix, callId: "call_1" }))).toBe(true);
+    expect(kept.map((path) => existsSync(path))).toEqual([false, true]);
     expect([overrides.get(nouva), overrides.get(nix)]).toEqual([undefined, "a-cheaper-model"]);
     // The question it was waiting on is closed, and a late answer has nothing left to wake.
     expect((await answers[0])!.status).toBe("expired");

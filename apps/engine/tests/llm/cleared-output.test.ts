@@ -85,7 +85,7 @@ describe("a result that was spilled already", () => {
     expect(kept?.path).toBe(spilled.path!);
     // The whole output's size, from the excerpt's header — not the excerpt's own.
     expect(kept?.lines).toBe(whole.split("\n").length);
-    expect(listDir(spill.rootFor(scope)).map((entry) => entry.name)).toEqual(["c9.txt"]);
+    expect(listDir(spill.rootFor(scope)).map((entry) => entry.name)).toEqual([spilled.path!.split("/").at(-1)!]);
   });
 
   test("one line is said as one, and points at its file too", async () => {
@@ -108,7 +108,7 @@ describe("a result that was spilled already", () => {
     const kept = spill.keepCleared({ ...scope, callId: "c7" }, older);
     expect(kept?.path).toBe(spilled.path!);
     expect(kept?.lines).toBe(whole.split("\n").length);
-    expect(listDir(spill.rootFor(scope)).map((entry) => entry.name)).toEqual(["c7.txt"]);
+    expect(listDir(spill.rootFor(scope)).map((entry) => entry.name)).toEqual([spilled.path!.split("/").at(-1)!]);
   });
 
   test("an excerpt naming a file outside the store is not trusted — the content is kept as it is", async () => {
