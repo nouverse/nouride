@@ -1,4 +1,4 @@
-import { type ApprovalRequest, clip, adminOnly, adminOnlyChanges } from "@nouride/shared";
+import { type ApprovalRequest, clip, adminOnly, adminOnlyChanges, writtenOnOneLine } from "@nouride/shared";
 import type { AckResponse, ApprovalResponse, ApprovalsResponse, Client } from "@nouride/cli-kit";
 import { BOLD, DIM, GREEN, RED, RESET, YELLOW, fail, say, knownAction, hasFlag } from "@nouride/cli-kit";
 
@@ -95,15 +95,15 @@ function clipped(text: string, whole: boolean): string {
 function showOne(request: ApprovalRequest, whole = true): void {
   if (request.status === "pending") {
     const waited = Math.round((Date.now() - request.requestedAt) / 1000);
-    say(`${YELLOW}●${RESET} ${BOLD}${request.tool}${RESET} ${DIM}${request.id} · ${request.agentId} · ${waited}s ago${RESET}`);
+    say(`${YELLOW}●${RESET} ${BOLD}${writtenOnOneLine(request.tool)}${RESET} ${DIM}${request.id} · ${request.agentId} · ${waited}s ago${RESET}`);
   } else {
     const how = request.decision ?? request.status;
     const mark = how === "deny" || request.status === "denied" ? `${RED}✗${RESET}` : request.status === "approved" ? `${GREEN}✓${RESET}` : `${DIM}–${RESET}`;
     const when = new Date(request.resolvedAt ?? request.requestedAt).toISOString().replace("T", " ").slice(0, 16);
-    say(`${mark} ${BOLD}${request.tool}${RESET} ${DIM}${request.id} · ${request.agentId} · ${how}${request.resolvedBy ? ` by ${request.resolvedBy}` : ""} · ${when}${RESET}`);
+    say(`${mark} ${BOLD}${writtenOnOneLine(request.tool)}${RESET} ${DIM}${request.id} · ${request.agentId} · ${how}${request.resolvedBy ? ` by ${request.resolvedBy}` : ""} · ${when}${RESET}`);
   }
-  if (request.reason) say(`    ${DIM}${clipped(request.reason, whole)}${RESET}`);
-  say(`    ${DIM}${clipped(JSON.stringify(request.params), whole)}${RESET}`);
+  if (request.reason) say(`    ${DIM}${writtenOnOneLine(clipped(request.reason, whole))}${RESET}`);
+  say(`    ${DIM}${writtenOnOneLine(clipped(JSON.stringify(request.params), whole))}${RESET}`);
   if (request.status === "pending" && request.grantable === false) {
     say(`    ${DIM}allow-always is not available for this one${RESET}`);
   }

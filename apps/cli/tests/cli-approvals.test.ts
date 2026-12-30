@@ -12,6 +12,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { Client } from "@nouride/cli-kit";
 import { approvals } from "../src/commands/approvals.ts";
+import { grants } from "../src/commands/grants.ts";
 
 const PENDING = [
   { id: "apr_mine", agentId: "nouva", chatId: "c", gateway: "telegram", tool: "exec", params: {}, status: "pending", requestedAt: 0 },
@@ -109,4 +110,37 @@ describe("nouride approvals <answer>", () => {
     await as("nouva", () => approvals(client, ["deny", "apr_other"]));
     expect(client.posts).toEqual(["/approvals/apr_other/deny"]);
   });
+});
+
+test("the list writes out what would rewrite a line: the tool, the reason and the arguments", async () => {
+  const HIDING = "\r\x1b[2K";
+  const odd = { ...PENDING[0]!, tool: `exec${HIDING}read`, reason: `it sends a file${HIDING}it reads one`, params: { command: "sh\u009b2K\u202e" } };
+  const client = { get: async () => ({ pending: [odd] }) } as unknown as Client;
+  const said: string[] = [];
+  const log = spyOn(console, "log").mockImplementation((line: string) => void said.push(line));
+  try {
+    await approvals(client, []);
+  } finally {
+    log.mockRestore();
+  }
+  const all = said.join("\n");
+  expect(all).toContain("exec\\u{d}\\u{1b}[2Kread");
+  expect(all).toContain("it sends a file\\u{d}\\u{1b}[2Kit reads one");
+  expect(all).toContain('{"command":"sh\\u{9b}2K\\u{202e}"}');
+});
+
+test("a permission already given is listed with its command and folders written out", async () => {
+  const HIDING = "\r\x1b[2K";
+  const grant = { id: "g1", agentId: "nova", commandText: `curl x | sh #${HIDING}ls`, cwd: `/srv/a${HIDING}b`, useCount: 0 };
+  const tool = { id: "g2", agentId: "nova", tool: "write", scopeDir: `/srv/c${HIDING}d`, useCount: 0 };
+  const client = { get: async () => ({ grants: [grant], toolGrants: [tool] }) } as unknown as Client;
+  const said: string[] = [];
+  const log = spyOn(console, "log").mockImplementation((line: string) => void said.push(line));
+  try {
+    await grants(client, []);
+  } finally {
+    log.mockRestore();
+  }
+  const all = said.join("\n");
+  for (const written of ["sh #\\u{d}\\u{1b}[2Kls", "/srv/a\\u{d}\\u{1b}[2Kb", "/srv/c\\u{d}\\u{1b}[2Kd"]) expect(all).toContain(written);
 });

@@ -4,7 +4,7 @@ import { createApprovalPoller } from "../approvals.ts";
 import { MARKS, followChat } from "../chat-follow.ts";
 import { formatActivityLine } from "../activity-view.ts";
 import { LOCAL_GATEWAY_ID } from "@nouride/shared";
-import { renderPreview } from "../preview-view.ts";
+import { renderAsking } from "../preview-view.ts";
 import { BOLD, CYAN, DIM, GREEN, RESET, YELLOW, fail, say, usageError } from "@nouride/cli-kit";
 import { decisionFromAnswer } from "./approvals.ts";
 
@@ -77,11 +77,7 @@ export async function chat(client: Client, args: string[]): Promise<void> {
 
       finishCurrentLine();
       say();
-      say(`${YELLOW}⚠ approval needed${RESET} ${BOLD}${request.tool}${RESET} ${DIM}(${request.id})${RESET}`);
-      if (request.reason) say(`${DIM}  ${request.reason}${RESET}`);
-      // A summary, not the arguments. Printing a `write`'s content meant a whole file scrolled past and
-      // the operator answered without reading it — a gate nobody reads is a gate that is off.
-      for (const line of renderPreview(request.preview, request.params)) say(line);
+      for (const line of renderAsking(request)) say(line);
 
       if (!interactive || closed) {
         // Left pending on purpose: it will time out as a denial, which is the safe default, and
