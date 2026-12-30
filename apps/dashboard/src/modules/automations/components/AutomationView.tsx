@@ -230,7 +230,7 @@ export function AutomationView({ detail, blank, home }: { detail: AutomationDeta
           saving={saving.pending}
           lacks={problems[0]?.message ?? null}
           // Opened on what was left unsaved: said, with when, since nothing else on the page tells it from what is saved.
-          notes={[...(editor.keptAt !== null ? [`You left this unsaved (${whenWords(editor.keptAt)}). It was kept in this browser.`] : []), ...turnsIntoList(fresh ? null : loaded, draft)]}
+          notes={[...(editor.twice.length > 0 ? [`Changed elsewhere too while you worked on it: ${editor.twice.join(", ")}. Save keeps yours and drops the other change.`] : []), ...(editor.keptAt !== null ? [`You left this unsaved (${whenWords(editor.keptAt)}). It was kept in this browser.`] : []), ...turnsIntoList(fresh ? null : loaded, draft)]}
           error={saving.error}
           onSave={saving.save}
           onLacks={showLack}

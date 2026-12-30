@@ -8,8 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { answer, buttons, dropdown, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { addStep, automation, barButton, detail, drawn, editStep, field, flowDrawn, labelled, ok, saveBar, stepCard, STEPS, TWO_AGENTS } from "./automation-fixtures.ts";
 import { eventually } from "./wait.ts";
-import { draftOf, READS_OUTPUT } from "@/modules/automations/lib/draft";
-import { baseOf } from "@/modules/automations/lib/kept-draft";
+import { READS_OUTPUT } from "@/modules/automations/lib/draft";
 
 useMountHarness();
 
@@ -375,13 +374,13 @@ describe("one that starts once, on a browser east of the server", () => {
 describe("changed elsewhere while this page holds a draft", () => {
   const elsewhere = detail(automation({ name: "Renamed elsewhere", target: { gatewayId: "telegram:nouva", chatId: "-999" } }));
 
-  /** The third step's question rewritten, then another tab's rename and new chat brought in by a refresh (the switch's). */
-  async function rewriteThenRefresh(host: HTMLElement) {
+  /** The third step's question rewritten, then what another tab saved (a rename and a new chat) brought in by a refresh (the switch's). */
+  async function rewriteThenRefresh(host: HTMLElement, saved = elsewhere) {
     await flowDrawn(host);
     editStep(host, 2).click();
     await eventually(() => host.textContent?.includes("What to ask") === true, 2_000, "fields");
     type(field(host, "What to ask"), "Look into it.");
-    answer({ [PAGE]: elsewhere, ...TWO_AGENTS });
+    answer({ [PAGE]: saved, ...TWO_AGENTS });
     const record = recordPosts({ "/cron/cron_e/disable": job });
     host.querySelector<HTMLInputElement>('input[role="switch"]')!.click();
     await eventually(() => host.textContent?.includes("Renamed elsewhere") === true, 2_000, "what was changed elsewhere, shown");
@@ -392,18 +391,21 @@ describe("changed elsewhere while this page holds a draft", () => {
     answer({ [PAGE]: detail(automation()), ...TWO_AGENTS });
     let sent: { path: string; body: unknown }[] = [];
     let step = "";
+    let bar = "";
     await renderPage(PAGE, async (host) => {
       await rewriteThenRefresh(host);
       step = field(host, "What to ask").value;
+      bar = saveBar(host)!.textContent ?? "";
       sent = await save(host);
     });
     expect(step).toBe("Look into it.");
+    expect(bar).not.toContain("Changed elsewhere");
     expect(sent.map((post) => Object.keys(post.body as object))).toEqual([["payload"]]);
   });
 
   test("and the draft left like that opens again as it was left, not as an older one to ask about", async () => {
     answer({ [PAGE]: detail(automation()), ...TWO_AGENTS });
-    await renderPage(PAGE, rewriteThenRefresh);
+    await renderPage(PAGE, (host) => rewriteThenRefresh(host));
     let bar = "";
     let sent: { path: string; body: unknown }[] = [];
     await renderPage(PAGE, async (host) => {
@@ -416,27 +418,24 @@ describe("changed elsewhere while this page holds a draft", () => {
     expect(sent.map((post) => Object.keys(post.body as object))).toEqual([["payload"]]);
   });
 
-  test("the same where all that changed elsewhere is what was changed here too", async () => {
+  test("what somebody else changed as well is named by the bar before a save drops it, and asked about where the page was left", async () => {
+    // Somebody else rewrites that same step, and the name with it.
+    const theirs = detail(automation({ name: "Renamed elsewhere", payload: { kind: "steps", steps: STEPS.map((step) => (step.id === "find" ? { ...step, message: "Theirs." } : step)) } }));
     answer({ [PAGE]: detail(automation()), ...TWO_AGENTS });
+    const seen = { step: "", bar: "", asked: "", drawn: "" };
+    await renderPage(PAGE, async (host) => {
+      await rewriteThenRefresh(host, theirs);
+      seen.step = field(host, "What to ask").value;
+      seen.bar = saveBar(host)!.textContent ?? "";
+    });
     await renderPage(PAGE, async (host) => {
       await flowDrawn(host);
-      editStep(host, 2).click();
-      await eventually(() => host.textContent?.includes("What to ask") === true, 2_000, "fields");
-      type(field(host, "What to ask"), "Look into it.");
-      // Somebody else rewrites that same step: the page holds the words typed here.
-      answer({ [PAGE]: detail(automation({ payload: { kind: "steps", steps: STEPS.map((step) => (step.id === "find" ? { ...step, message: "Theirs." } : step)) }, runCount: 1 })), ...TWO_AGENTS });
-      const record = recordPosts({ "/cron/cron_e/disable": job });
-      host.querySelector<HTMLInputElement>('input[role="switch"]')!.click();
-      await eventually(() => record.posts.length > 0, 2_000, "a refresh asked");
-      record.restore();
-      await eventually(() => Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith("nouride.automation-drafts"))!) ?? "{}") as Record<string, { base: string }>)[0]?.base === baseOf(draftOf(automation({ payload: { kind: "steps", steps: STEPS.map((step) => (step.id === "find" ? { ...step, message: "Theirs." } : step)) } }), "UTC")), 2_000, "kept as of the newer one");
+      seen.asked = host.querySelector("[data-older-draft]")?.textContent ?? "";
+      seen.drawn = stepCard(host, "find").textContent ?? "";
     });
-    let bar = "";
-    await renderPage(PAGE, async (host) => {
-      await flowDrawn(host);
-      await eventually(() => saveBar(host) !== null, 2_000, "the bar");
-      bar = saveBar(host)!.textContent ?? "";
-    });
-    expect(bar).toContain("You left this unsaved");
+    expect(seen.step).toBe("Look into it.");
+    expect(seen.bar).toContain("Changed elsewhere too while you worked on it: its steps. Save keeps yours and drops the other change.");
+    expect(seen.asked).toContain("You left changes here that were never saved");
+    expect(seen.drawn).toContain("Theirs.");
   });
 });

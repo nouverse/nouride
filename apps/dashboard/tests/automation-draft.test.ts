@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AutomationChange, AutomationSummary } from "@nouride/wire";
 import {
-  READS_OUTPUT, blankDraft, carried, changed, createBody, deliveryOf, draftAfter, draftOf, draftProblems, listedSteps, openValue, patchBody, payloadOf, savesAsList, sessionOf, settled, stepsOf, turnsIntoList, withMark, type Draft,
+  READS_OUTPUT, blankDraft, carried, changed, createBody, deliveryOf, differing, draftAfter, draftOf, draftProblems, listedSteps, openValue, patchBody, payloadOf, savesAsList, sessionOf, settled, stepsOf, turnsIntoList, withMark, type Draft,
 } from "@/modules/automations/lib/draft";
 import type { Step } from "@/modules/automations/lib/steps";
 
@@ -303,4 +303,11 @@ test("carried onto a newer copy, each part the person changed stays theirs and t
   expect(Object.keys(patchBody(saved, out)).sort()).toEqual(["name", "payload"]);
   // Nothing moved, nothing made: whoever holds the draft by itself still holds it.
   expect(carried(from, draft, from)).toBe(draft);
+});
+
+test("the parts two drafts differ in, as the page calls them; the same marks of a delivery in another order are no difference", () => {
+  const one = loaded({ delivery: { mode: "announce", once: true, atOnce: true } });
+  const other = { ...one, name: "Other", chatId: "-999", delivery: { atOnce: true as const, once: true as const, mode: "announce" as const } };
+  expect(differing(one, other)).toEqual(["its name", "the chat it reports to"]);
+  expect(differing(one, { ...one })).toEqual([]);
 });

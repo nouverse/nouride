@@ -281,8 +281,22 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 /** A delivery's fields in one order: the same marks set in another order are the same delivery, and not a change to save. */
 const ordered = (delivery: Delivery): [string, unknown][] => Object.entries(delivery).sort(([a], [b]) => a.localeCompare(b));
 
-/** The fields of a draft that are changed together: one of them the person's makes the rest theirs too. */
-const PARTS: (keyof Draft)[][] = [["name"], ["agentId"], ["start", "trigger", "keepAfterRun"], ["gatewayId", "chatId"], ["delivery"], ["session"], ["steps", "then", "list"]];
+/** The fields of a draft that are changed together, under what the page calls them: one of them the person's makes the rest theirs too. */
+const PARTS: Record<string, (keyof Draft)[]> = {
+  "its name": ["name"],
+  "its agent": ["agentId"],
+  "when it starts": ["start", "trigger", "keepAfterRun"],
+  "the chat it reports to": ["gatewayId", "chatId"],
+  "how it sends its results": ["delivery"],
+  "what it keeps between runs": ["session"],
+  "its steps": ["steps", "then", "list"],
+};
+
+/** The parts two drafts differ in, as the page calls them. */
+export function differing(one: Draft, other: Draft): string[] {
+  const held = (draft: Draft, key: keyof Draft) => (key === "delivery" ? ordered(draft.delivery) : draft[key]);
+  return Object.keys(PARTS).filter((part) => PARTS[part]!.some((key) => !same(held(one, key), held(other, key))));
+}
 
 /**
  * A draft begun on `from`, carried onto the automation as it is saved now: what the person changed stays as they have
@@ -290,12 +304,9 @@ const PARTS: (keyof Draft)[][] = [["name"], ["agentId"], ["start", "trigger", "k
  * nothing of it moves.
  */
 export function carried(from: Draft, draft: Draft, saved: Draft): Draft {
-  let out = draft;
-  for (const keys of PARTS) {
-    const part = (one: Draft) => keys.map((key) => one[key]);
-    if (same(part(draft), part(from)) && !same(part(draft), part(saved))) out = { ...out, ...Object.fromEntries(keys.map((key) => [key, saved[key]])) };
-  }
-  return out;
+  const mine = differing(from, draft);
+  const newer = differing(draft, saved).filter((part) => !mine.includes(part));
+  return newer.reduce<Draft>((out, part) => ({ ...out, ...Object.fromEntries(PARTS[part]!.map((key) => [key, saved[key]])) }), draft);
 }
 
 /** What a save sends for an automation that exists: each part that differs from what was loaded, and no other. */
