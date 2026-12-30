@@ -76,7 +76,7 @@ const pairsOf = (list: typeof THINGS): Set<string> => new Set(list.flatMap(([pro
 const OF_A_THING = pairsOf(THINGS);
 /** Of the programs of `WITH_SUBCOMMAND`, what has commands or tasks of its own behind it, or takes a branch and a file alike: `git checkout a.ts` puts a file back. */
 const EVERY_WORD_OF = pairsOf([
-  ["cargo", "sqlx xtask make"],
+  ["cargo", "sqlx xtask make rustc rustdoc"],
   ["docker podman nerdctl", "model checkpoint sandbox desktop namespace kube artifact"],
   ["git", "checkout subtree svn flow"],
   ["npm", "audit"],

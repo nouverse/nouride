@@ -161,6 +161,7 @@ describe("a yes covers a command with the same options, in the same folder", () 
       ['./deploy.sh "a b" c', './deploy.sh a "b c"'],
       ["cargo sqlx migrate info", "cargo sqlx database drop"],
       ["cargo xtask check", "cargo xtask release"],
+      ["cargo rustc -- -C opt-level=3", "cargo rustc -- -C linker=/tmp/x"],
       ["gh repo deploy-key list", "gh repo deploy-key delete 5"],
       ["podman kube play a.yaml", "podman kube down a.yaml"],
       ["docker model ls", "docker model rm a"],
