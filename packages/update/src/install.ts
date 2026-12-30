@@ -287,10 +287,13 @@ async function swap(
       const live = join(installDir, name);
       const hadPrevious = exists(live);
       if (hadPrevious) renamePath(live, join(backupDir, name));
-      renamePath(staged, live);
+      // Before the new one goes in: a failure there has already taken the old one away.
       moved.push({ name, hadPrevious });
+      renamePath(staged, live);
     }
   } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    const stuck: string[] = [];
     for (const { name, hadPrevious } of moved.reverse()) {
       const live = join(installDir, name);
       // Best effort, each on its own: a rollback that stops at the first failure strands the rest.
@@ -298,10 +301,12 @@ async function swap(
         removePath(live);
         if (hadPrevious) renamePath(join(backupDir, name), live);
       } catch {
-        // The error being reported is the one that started this.
+        // The error being reported is the one that started this; what stayed undone is named with it.
+        stuck.push(hadPrevious ? `${live} was not put back, its old copy is at ${join(backupDir, name)}` : `${live} could not be removed`);
       }
     }
-    throw new Error(`the swap failed and was rolled back: ${err instanceof Error ? err.message : String(err)}`);
+    if (stuck.length > 0) throw new Error(`the swap failed and could not be undone: ${why}. Before restarting, see to this: ${stuck.join("; ")}.`);
+    throw new Error(`the swap failed and was rolled back: ${why}`);
   }
 
   return { replaced: moved.map((entry) => entry.name), backupDir };

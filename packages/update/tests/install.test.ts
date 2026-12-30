@@ -273,6 +273,59 @@ describe("applying an update", () => {
   });
 });
 
+// A folder that may not be written cannot be moved to another parent, or emptied, unless it is root asking.
+describe.skipIf(process.getuid?.() === 0)("a new file that cannot be moved in", () => {
+  const locked: string[] = [];
+  afterEach(() => {
+    for (const path of locked.splice(0)) if (existsSync(path)) chmodSync(path, 0o755);
+  });
+  const lock = (...paths: string[]) => {
+    for (const path of paths) chmodSync(path, 0o500);
+    locked.push(...paths);
+  };
+
+  test("the old one of that name is put back with the rest, the binary too", async () => {
+    existingInstall("OLD");
+    rmSync(join(releaseDir, "dashboard", "index.html"), { force: true });
+    mkdirSync(join(releaseDir, "skills"));
+    const marker = "NEW";
+    writeFileSync(join(releaseDir, "nouride"), `#!/bin/sh\necho ${marker}\n`);
+    lock(join(releaseDir, "dashboard"));
+    const path = join(root, "release.tar.gz");
+    expect(spawnSync("tar", ["-czf", path, "-C", releaseDir, "."]).status).toBe(0);
+    const sha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
+
+    const failed = installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${sha256}  ./nouride-linux-x64.tar.gz\n`) });
+    await expect(failed).rejects.toThrow("the swap failed and was rolled back");
+    expect(readFileSync(join(installDir, "nouride"), "utf8")).toContain("OLD");
+    expect(readFileSync(join(installDir, "dashboard", "index.html"), "utf8")).toBe("OLD");
+  });
+
+  test("what cannot be put back is named with where its old copy is, and nothing says rolled back", async () => {
+    existingInstall("OLD");
+    mkdirSync(join(releaseDir, "skills", "kept"), { recursive: true });
+    writeFileSync(join(releaseDir, "skills", "kept", "a.md"), "x");
+    writeFileSync(join(releaseDir, "nouride"), "#!/bin/sh\necho NEW\n");
+    rmSync(join(releaseDir, "dashboard", "index.html"), { force: true });
+    // `skills` goes in and cannot be taken out again; `dashboard`, after it, cannot go in.
+    lock(join(releaseDir, "skills", "kept"), join(releaseDir, "dashboard"));
+    locked.push(join(installDir, "skills", "kept"));
+    const path = join(root, "release.tar.gz");
+    expect(spawnSync("tar", ["-czf", path, "-C", releaseDir, "."]).status).toBe(0);
+    const sha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
+
+    const said = await installStaged({ installDir, tarball: path, ...URLS, swap: ["nouride", "skills", "dashboard"], fetchImpl: serve(path, `${sha256}  ./nouride-linux-x64.tar.gz\n`) }).then(
+      () => "installed",
+      (err: Error) => err.message,
+    );
+    expect(said).toContain("could not be undone");
+    expect(said).not.toContain("rolled back");
+    expect(said).toContain(`${join(installDir, "skills")} was not put back, its old copy is at ${join(installDir, ".nouride-previous", "skills")}`);
+    expect(readFileSync(join(installDir, "nouride"), "utf8")).toContain("OLD");
+    expect(readFileSync(join(installDir, "dashboard", "index.html"), "utf8")).toBe("OLD");
+  });
+});
+
 describe("the assumption the whole design rests on", () => {
   test("a rename over a running executable does not disturb the running process", async () => {
     /**
