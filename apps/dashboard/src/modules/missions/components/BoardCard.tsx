@@ -22,6 +22,7 @@ import { isHeldUp } from "@/commons/lib/mission-road";
 import { openQuestion } from "@/commons/lib/mission-waits";
 import { actionsFor } from "../lib/mission";
 import { badgeOf, barFill, cardLine, columnOf, outcomeOf } from "../lib/board";
+import { TwoChecks } from "./CheckChange";
 import { WhenLine } from "./WhenLine";
 
 /** The badge's tint by column, and by how a finished one ended. */
@@ -41,7 +42,8 @@ export function BoardCard({ mission, motion = "", writable, showWhose }: { missi
   const act = useMissionAct(mission.id);
   const [answering, setAnswering] = useState(false);
   // Words are one question's: under another they are not shown, and the answer names the one it is for.
-  const asked = openQuestion(mission)?.at;
+  const question = openQuestion(mission);
+  const asked = question?.at;
   const [written, setWritten] = useState<{ of: number | undefined; text: string }>({ of: undefined, text: "" });
   const answer = written.of === asked ? written.text : "";
   const setAnswer = (text: string) => setWritten({ of: asked, text });
@@ -119,7 +121,22 @@ export function BoardCard({ mission, motion = "", writable, showWhose }: { missi
         </div>
       ) : null}
 
-      {answering ? (
+      {answering && question?.check ? (
+        // Its two words and no others, as on its page, over what a yes would change.
+        <div className="relative z-10 space-y-2">
+          <TwoChecks change={question.check} />
+          <div className="flex gap-2">
+            {(["Refuse", "Agree"] as const).map((word) => (
+              <button key={word} type="button" className={cn("btn btn-sm min-h-11 rounded-xl sm:min-h-8", word === "Agree" ? "btn-primary" : "btn-ghost")} disabled={act.isPending} onClick={() => act.mutate({ verb: "answer", text: word, question: question.at }, { onSuccess: () => setAnswering(false) })}>
+                {word}
+              </button>
+            ))}
+            <button type="button" className="btn btn-ghost btn-sm min-h-11 rounded-xl sm:min-h-8" onClick={() => setAnswering(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : answering ? (
         <form
           className="relative z-10 space-y-2"
           onSubmit={(event) => {
