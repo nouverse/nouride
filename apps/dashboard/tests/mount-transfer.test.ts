@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ExportPlan, ImportChecked, ImportReport, TransferState } from "@nouride/wire";
 import { didNotCome } from "@/modules/transfer/components/ImportedCard";
+import { following, restartDaemon } from "@/commons/lib/restart";
 import { holdsLines, waitingLine } from "@/commons/lib/transfer-words";
 import { answer, dom, RESPONSES, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
@@ -387,6 +388,23 @@ describe("after an import", () => {
     expect(seen.kept).toContain("2 sign-ins and 1 device were ended");
     expect(seen.kept).toContain(REPORT.kept);
     expect(record!.sent).toEqual([{ method: "POST", path: "/transfer/live", body: {} }]);
+  });
+
+  test("Go live is sent while a restart waits for running work, and Restart pressed again only joins the one that waits", async () => {
+    answer({ "/transfer": { status: 200, body: { ...STATE, imported: REPORT, held: true } } });
+    await renderPage("/transfer", async (host) => {
+      await eventually(() => card(host, "data-go-live") !== null, 3_000, "the report");
+      record = recordWrites({
+        "/restart": () => ({ status: 200, body: { ok: true, supervisor: "systemd", waiting: true, note: "Once the running work is done." } }),
+        "/transfer/live": () => ({ status: 200, body: { report: { ...REPORT, live: true }, restarting: false, restart: true } }),
+      });
+      await restartDaemon();
+      expect(following()).toBe(true);
+      await restartDaemon();
+      button(host, "Go live")!.click();
+      await eventually(() => record!.sent.length === 2, 3_000, "Go live, beside the restart that waits");
+    });
+    expect(record!.sent.map((one) => one.path)).toEqual(["/restart", "/transfer/live"]);
   });
 
   test("once live it says so, offers no Go live, and the note can be put away", async () => {

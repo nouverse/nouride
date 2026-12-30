@@ -299,6 +299,7 @@ const browser: RestartIo = {
  * route's own reason. A second press while one is followed joins it.
  */
 export async function restartDaemon(): Promise<void> {
+  if (following()) return;
   await restartThrough(async () => {
     const ack = await api.restartDaemon();
     return { waiting: ack.waiting, note: ack.plain ?? ack.note };
@@ -309,12 +310,15 @@ export async function restartDaemon(): Promise<void> {
  * A restart another request asks for, followed as Restart's is: `ask` makes the request and answers the restart it
  * started, or null when it started none — turning the LLM gateway off, which restarts only where something runs.
  * Rejects with the request's own refusal.
+ *
+ * The request is made whatever is followed already. While a restart waited for running work, up to hours, Go live, an
+ * import's Replace everything and Nougate's Turn off were not sent, and ended as if they had been. The restart they ask
+ * for is the one that waits: the daemon goes down once, and one follower brings the page back.
  */
 export async function restartThrough(ask: () => Promise<{ waiting: boolean; note: string } | null>): Promise<void> {
-  if (following()) return;
   const before = await api.health().then((health) => health.uptime).catch(() => null);
   const ack = await ask();
-  if (!ack) return;
+  if (!ack || following()) return;
   void follow(browser, { kind: "restart", before, note: ack.waiting ? ack.note : null, held: !ack.waiting });
 }
 
