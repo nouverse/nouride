@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { answer, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, press, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -43,6 +43,15 @@ describe("a request that failed is said", () => {
     await renderPage("/system", async (host) => {
       await eventually(() => host.textContent?.includes(WORDS) === true, 4_000, "the error");
       expect(host.textContent).not.toContain("Counting how much");
+    });
+  }, 20_000);
+
+  test("/update: Check again that did not go through", async () => {
+    await renderPage("/update", async (host) => {
+      await eventually(() => [...host.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Check again"), 4_000, "the page");
+      answer({ "/update": { status: 500, body: { error: "boom", plain: WORDS } } });
+      press(host, "Check again");
+      await eventually(() => host.textContent?.includes(WORDS) === true, 4_000, "the error");
     });
   }, 20_000);
 });
