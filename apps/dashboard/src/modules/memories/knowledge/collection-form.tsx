@@ -103,6 +103,9 @@ export function CollectionForm({ collection, names, admin, onClose, onSaved }: {
   const { pickOf } = useAgentPicks();
   const toast = useToast();
   const making = !collection;
+  // As it was when the form opened. The save is what was changed from this: compared with the collection as it is read
+  // now, a field nobody here touched put back what another admin had since changed, who may be answered from it too.
+  const [opened] = useState(collection);
   const start = collection ? choiceOf(collection.readers, names.me) : { choice: "me" as Choice, group: "", people: [] as string[] };
   const [name, setName] = useState(collection?.name ?? "");
   const [description, setDescription] = useState(collection?.description ?? "");
@@ -131,12 +134,12 @@ export function CollectionForm({ collection, names, admin, onClose, onSaved }: {
         return made.collection?.id ?? null;
       }
       const patch: CollectionInput = {};
-      if (name.trim() !== collection.name) patch.name = name.trim();
-      if (description.trim() !== collection.description) patch.description = description.trim();
-      if (!same(agents, collection.agents)) patch.agents = agents;
-      if (!same(about, collection.about)) patch.about = about;
-      if (admin && readers && JSON.stringify(readers) !== JSON.stringify(collection.readers)) patch.readers = readers;
-      if (inGroups !== inGroupsOf(collection.inGroups)) patch.inGroups = inGroupsSent(inGroups);
+      if (name.trim() !== opened!.name) patch.name = name.trim();
+      if (description.trim() !== opened!.description) patch.description = description.trim();
+      if (!same(agents, opened!.agents)) patch.agents = agents;
+      if (!same(about, opened!.about)) patch.about = about;
+      if (admin && readers && JSON.stringify(readers) !== JSON.stringify(opened!.readers)) patch.readers = readers;
+      if (inGroups !== inGroupsOf(opened!.inGroups)) patch.inGroups = inGroupsSent(inGroups);
       await api.updateCollection(collection.id, patch);
       return collection.id;
     },

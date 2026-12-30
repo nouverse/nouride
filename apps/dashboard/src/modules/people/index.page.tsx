@@ -263,6 +263,8 @@ function PersonForm({
    * Until 0.7.0 the first account was the person, so the form marked it "primary", would not let the
    * last original one go, and could not add somebody without one. The key is the person now.
    */
+  // As they were when the form opened: what the fields below are compared with, however the list is read meanwhile.
+  const [opened] = useState(existing);
   const [ids, setIds] = useState<string[]>(() => existing?.ids ?? []);
   const [draft, setDraft] = useState("");
   const [name, setName] = useState(existing?.name ?? "");
@@ -297,13 +299,14 @@ function PersonForm({
     mutationFn: () =>
       api.savePerson({
         key,
-        name: name.trim(),
+        // Untouched, it is theirs as it is now, not as it was: another admin's new name is not undone.
+        name: existing && name === opened?.name ? existing.name : name.trim(),
         // Always sent, including empty — the daemon reads an empty list as "no account" and an absent
         // one as "leave it". Dropping it meant an emptied list did nothing.
         ids: allIds,
         // With what it opened with: a list replaces theirs, so an account paired while this was open is
         // refused (409) rather than taken away again.
-        ...(existing ? { expectedIds: existing.ids ?? [] } : {}),
+        ...(existing ? { expectedIds: opened?.ids ?? [] } : {}),
         ...(existing ? {} : { notes: notes.trim(), create: true }),
       }),
     onSuccess: (answer) => {

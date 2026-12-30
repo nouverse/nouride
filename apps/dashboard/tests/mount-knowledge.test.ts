@@ -199,6 +199,29 @@ describe("the Knowledge tab", () => {
   });
 });
 
+describe("a collection's settings", () => {
+  test("saved after another admin narrowed its readers: only what was changed here is sent", async () => {
+    const listing = WIRE["/knowledge"] as { collections: Record<string, unknown>[] };
+    const house = listing.collections.find((collection) => collection.id === "house")!;
+    const sent = watch({ "PATCH /knowledge/house": ok({ collection: null }) });
+    await renderPage("/memories", async (_host, app) => {
+      await open("House");
+      const settings = () => [...body().querySelectorAll("button")].filter((one) => one.textContent?.trim() === "Settings" && one.getAttribute("role") !== "tab");
+      await eventually(() => settings().length > 0, 3_000, "its Settings button");
+      settings().at(-1)!.click();
+      const dialog = () => body().querySelector('[role="dialog"][aria-label="Settings of House"]') as HTMLElement;
+      await eventually(() => dialog() !== null, 2_000, "the settings");
+      answer({ "/knowledge": ok({ collections: listing.collections.map((one) => (one === house ? { ...house, readers: { kind: "admins" } } : one)) }) });
+      await app.queryClient.invalidateQueries({ queryKey: ["knowledge"] });
+      await shows("answer only the admins from it", "the narrowed readers read, on the page behind the form");
+      type(dialog().querySelectorAll<HTMLInputElement>("input.input")[1]!, "The router and the boiler");
+      click("Save");
+      await eventually(() => sent.some((request) => request.method === "PATCH"), 2_000, "the save");
+    });
+    expect(sent.find((request) => request.method === "PATCH")?.body).toEqual({ description: "The router and the boiler" });
+  });
+});
+
 describe("documents", () => {
   test("files dropped on a card are added, being read until they are, then said", async () => {
     let release!: () => void;
