@@ -9,7 +9,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -284,6 +284,18 @@ describe("nouride export", () => {
     } finally {
       chmodSync(join(own, "closed"), 0o700);
     }
+  });
+
+  test("one that does not fit on this machine's disk is said to want room, and not to be broken", async () => {
+    if (!dir) dir = mkdtempSync(join(tmpdir(), "export-import-"));
+    const file = join(dir, "large.tar.gz");
+    await writeTarGz(file, [{ name: "memory/large.bin", bytes: new Uint8Array(1_000_000) }]);
+    const script = join(dir, "open.ts");
+    const source = join(import.meta.dir, "../../src/modules/transfer/import.ts");
+    writeFileSync(script, `import { openImport } from ${JSON.stringify(source)};\nconsole.log(JSON.stringify(await openImport(${JSON.stringify({ file, staging: join(dir, "staging"), version: VERSION })})));\n`);
+    // No file over 100 KB, as on a disk that is full by then.
+    const ran = spawnSync("bash", ["-c", 'trap "" XFSZ; ulimit -f 100; exec "$0" "$1"', process.execPath, script], { encoding: "utf8" });
+    expect(JSON.parse(ran.stdout.trim().split("\n").at(-1)!)).toMatchObject({ ok: false, why: "no-room", plain: expect.stringContaining("not enough room") });
   });
 
   test("without the folders and without secrets, each said before the file is made; never over a file that is there", async () => {

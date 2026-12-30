@@ -33,9 +33,12 @@ import { automationsOn, endEverySignIn } from "./transfer.store.ts";
 
 const log = createLogger("transfer");
 
+/** A write that failed for want of room: the disk, the account's share of it, or the largest file it may make. */
+const NO_ROOM = new Set(["ENOSPC", "EDQUOT", "EFBIG"]);
+
 export type ImportRefusal = {
   ok: false;
-  why: "not-an-export" | "cut-short" | "damaged" | "newer" | "older" | "passphrase";
+  why: "not-an-export" | "cut-short" | "no-room" | "damaged" | "newer" | "older" | "passphrase";
   /** For the log. */
   error: string;
   /** In everyday words, as the terminal says it; the page's are written at its route, from `why`. */
@@ -81,6 +84,9 @@ export async function openImport(input: { file: string; staging: string; passphr
   try {
     await extractTarGz(input.file, input.staging);
   } catch (err) {
+    if (NO_ROOM.has((err as NodeJS.ErrnoException).code ?? "")) {
+      return refuse("no-room", `${input.file} could not be unpacked: ${String(err)}`, "There is not enough room on this machine's disk to open the file. Free some, then try again: the file itself may be fine.");
+    }
     return refuse("cut-short", `${input.file} could not be unpacked: ${err instanceof Error ? err.message : String(err)}`, "This file could not be read to its end. It may not be an export of Nouride, or it was cut short on its way here.");
   }
   let manifest: ExportManifest;

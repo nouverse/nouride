@@ -108,9 +108,11 @@ export function registerTransferRoutes(control: ControlApp, deps: ControlDeps, g
               ? "This file was made by a Nouride too old to bring in here. Update the old machine first, then make the file again."
               : checked.why === "damaged"
                 ? "The database in this file is damaged. Make the file again on the old machine."
-                : checked.why === "cut-short"
-                  ? "This file could not be read to its end. It may have been cut short on its way here."
-                  : "This file is not one Nouride made.";
+                : checked.why === "no-room"
+                  ? "There is not enough room on this machine's disk to open the file. Free some, then try again: the file itself may be fine."
+                  : checked.why === "cut-short"
+                    ? "This file could not be read to its end. It may have been cut short on its way here."
+                    : "This file is not one Nouride made.";
       // A file that only wants its password is told apart by its status: the page then asks for one, and says no error.
       return c.json({ error: checked.error, plain, why: checked.why }, checked.why === "passphrase" ? 422 : 400);
     }
