@@ -424,9 +424,10 @@ class Reading {
       } else if (/^(?:then|else|elif)$/.test(text)) {
         if (inside) inside.missing = text === "then" && inside.test?.there === false ? this.at(inside.test.path) : null;
       } else if (text === "!") negated = !negated;
-      // `command sort` runs `sort`; `command -v sort` only looks for it.
-      else if (/^(?:command|builtin)$/.test(text) && !/^-p?[vV]/.test(all[at + 1]?.text ?? "")) at += all[at + 1]?.text === "-p" ? 1 : 0;
-      else if (!/^(?:do|time|[A-Za-z_]\w*=.*)$/s.test(text)) break;
+      // `command sort` runs `sort`, `command -p -- sort` too; `command -v sort` only looks for it.
+      else if (/^(?:command|builtin)$/.test(text) && !/^-p?[vV]/.test(all[at + 1]?.text ?? "")) {
+        while (/^-[p-]$/.test(all[at + 1]?.text ?? "")) at += 1;
+      } else if (!/^(?:do|time|[A-Za-z_]\w*=.*)$/s.test(text)) break;
       if (text === "for") return [];
     }
     const own = all.slice(at);

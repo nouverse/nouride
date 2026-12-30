@@ -23,8 +23,8 @@ const valuesOf = (args: readonly string[], option: RegExp): string[] =>
     const found = option.exec(arg)?.[0];
     return found === undefined ? [] : [arg.slice(found.length) || (args[at + 1] ?? "")];
   });
-/** The words that are neither an option nor the value of one that takes the next word. */
-const operands = (args: readonly string[], valued: RegExp): string[] => args.filter((arg, at) => !arg.startsWith("-") && !valued.test(args[at - 1] ?? ""));
+/** The words that are neither an option nor the value of one that takes the next word. A dash alone is what it is fed. */
+const operands = (args: readonly string[], valued: RegExp): string[] => args.filter((arg, at) => (arg === "-" || !arg.startsWith("-")) && !valued.test(args[at - 1] ?? ""));
 
 /** The files that one of `KEEPS`, or `iconv`, writes over by what it is told: a redirect by another name. `sort -o x x` keeps every line of `x`. */
 export function writtenOver([first = "", ...args]: readonly string[]): string[] {
