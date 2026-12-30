@@ -391,4 +391,16 @@ describe("removing an account", () => {
     expect(said(inside(host, "claude-code"))).not.toContain("No agent uses it yet");
     expect(inside(host, "claude-code").querySelector('[aria-label="Remove the account work"]')).toBeNull();
   });
+
+  test("the trash asks first, and only Remove deletes the sign-in", async () => {
+    const { host, daemon } = await mount([CLAUDE], { open: "claude-code" });
+    const trash = () => inside(host, "claude-code").querySelector('[aria-label="Remove the account spare"]') as HTMLButtonElement;
+    const gone = "/api/control/cli-accounts/claude-code/spare";
+    trash().click();
+    const question = () => [...host.querySelectorAll("dialog")].find((one) => said(one).includes("Remove the account spare?"));
+    await eventually(() => question() !== undefined, 2_000, "the question");
+    expect(daemon.reads[gone]).toBeUndefined();
+    button(question()!, "Remove")!.click();
+    await eventually(() => daemon.reads[gone] === 1, 2_000, "removed");
+  });
 });

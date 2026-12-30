@@ -42,6 +42,7 @@ import { standingWords } from "@/commons/lib/cli-standing";
 import { cn } from "@/commons/lib/utils";
 import { ListLoading, Spinner } from "@/commons/components/ui/Spinner";
 import { ExperimentalBadge, ExperimentalNote } from "@/commons/components/agents/ExperimentalCli";
+import { useConfirm } from "@/commons/components/ui/confirm";
 import { AccountUse } from "./AccountUse";
 
 const ACCOUNT_NAME = /^[a-z0-9][a-z0-9-]{0,23}$/;
@@ -329,6 +330,7 @@ function CliGlance({ cli, job, signing }: { cli: CliAccountsView; job: ReturnTyp
 function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli: CliAccountsView; account: CliAccountView; admin: boolean; signing: boolean; onSignIn: () => void; onChanged: () => void }) {
   const start = useShownMutation({ mutationFn: () => api.startAccountLogin(cli.id, account.name), onSuccess: onSignIn });
   const remove = useShownMutation({ mutationFn: () => api.removeCliAccount(cli.id, account.name), onSuccess: onChanged });
+  const { ask, dialog } = useConfirm();
   const stands = accountStands(account);
   const agents = useAgentOrder(account.agents, (agent) => agent.id);
   return (
@@ -355,7 +357,10 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
             </button>
           ) : null}
           {account.agents.length === 0 && !account.next ? (
-            <button type="button" className="btn btn-ghost btn-xs gap-1" disabled={!admin || remove.isPending} onClick={() => remove.mutate()} aria-label={`Remove the account ${account.name}`}>
+            <button type="button" className="btn btn-ghost btn-xs gap-1" disabled={!admin || remove.isPending} onClick={async () => {
+              const yes = await ask({ title: `Remove the account ${account.name}?`, body: `Its ${cli.name} sign-in is deleted. To use it again, you sign in again.`, confirmLabel: "Remove" });
+              if (yes) remove.mutate();
+            }} aria-label={`Remove the account ${account.name}`}>
               <Trash2 size={13} aria-hidden="true" />
             </button>
           ) : null}
@@ -404,6 +409,7 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
           </p>
         ))}
       <ErrorNote error={start.error ?? remove.error} />
+      {dialog}
     </li>
   );
 }
