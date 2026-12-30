@@ -143,6 +143,8 @@ export const sessionHooks: Hook[] = [
     {
       command: "/stop",
       description: "Stop what this agent is doing, and put it to sleep",
+      // Asleep, its helpers and the agents it asked are still at work, and this is what ends them.
+      worksWhilePaused: true,
       handler: async (ctx) => {
         const paused = ctx.deps.registry.pause(ctx.agent.config.id);
         // Interrupt the turn in flight too. Pausing only future messages left whatever was
@@ -160,9 +162,7 @@ export const sessionHooks: Hook[] = [
         return {
           handled: true,
           reply: !paused
-            ? stoppedHelpers
-              ? `Already asleep.${stoppedHelpers}`
-              : "Already asleep."
+            ? `Already asleep.${cancelled ? " Cancelled what I was still doing." : ""}${stoppedHelpers}`
             : cancelled
               ? `Asleep, and cancelled what I was doing.${stoppedHelpers} I stay asleep until /wake, through a restart too.`
               : stoppedHelpers
