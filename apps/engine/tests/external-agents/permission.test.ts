@@ -177,15 +177,44 @@ describe("an agent on Free in its folder", () => {
 });
 
 describe("a call to one of Nouride's own tools, lent for the turn", () => {
-  test("is read from all its call says: Codex's title and input name it, where no word of the title is a lent name", () => {
-    // What Codex said of a memory search in the dev sandbox (codex-acp 2.13.0), after its question named the call by id.
+  test("is told by the call's own name, else by the server and tool its input calls, else by a title that is that name alone", () => {
+    // As each CLI's calls came in the dev sandbox. Codex's question names its call by id, and is filled from its report.
+    expect(lentToolOf({ name: "mcp__nouride__notes", title: "nouride: notes", rawInput: { action: "view" } })).toBe("notes");
     expect(lentToolOf({ title: "nouride: memory", rawInput: { server: "nouride", tool: "memory", arguments: { query: "pineapple" } } })).toBe("memory");
-    expect(lentToolOf({ title: "nouride: ask_agent" })).toBe("ask_agent");
-    expect(lentToolOf({ name: "mcp__nouride__notes", title: "nouride: notes" })).toBe("notes");
-    expect(lentToolOf({ title: "Run mcp_nouride_2441f750_ask_agent" })).toBe("ask_agent");
+    expect(lentToolOf({ title: "nouride__memory", rawInput: { variant: "UseTool", tool_name: "nouride__memory", tool_input: { query: "pineapple" } } })).toBe("memory");
+    expect(lentToolOf({ name: "mcp_nouride_2441f750_ask_agent", title: "Run mcp_nouride_2441f750_ask_agent", rawInput: { agent: "nova" } })).toBe("ask_agent");
+    // The newest Antigravity: one name for every server's tool. Read as none, a lookup in Nouride's memory asked the person.
+    expect(lentToolOf({ name: "call_mcp_tool", title: "MCP Tool memory", rawInput: { ServerName: "nouride_2441f750", ToolName: "memory", Arguments: { query: "pineapple" } } })).toBe("memory");
+    // Nouride's own shell takes a command: the call is told by its name, or by the input around the command.
+    expect(lentToolOf({ name: "mcp__nouride__exec", title: "nouride: exec", rawInput: { command: "gh pr list" } })).toBe("exec");
+    expect(lentToolOf({ title: "nouride: exec", rawInput: { server: "nouride", tool: "exec", arguments: { command: "gh pr list" } } })).toBe("exec");
+    // Said before its input is there.
+    expect([lentToolOf({ title: "nouride: ask_agent" }), lentToolOf({ title: "nouride__ask_agent" }), lentToolOf({ title: "Run mcp_nouride_2441f750_ask_agent" })]).toEqual(["ask_agent", "ask_agent", "ask_agent"]);
     // Another server's tool, with the same shape, is not one of Nouride's.
     expect(lentToolOf({ title: "github: list_issues", rawInput: { server: "github", tool: "list_issues" } })).toBeNull();
-    expect(lentToolOf({ title: "git push", rawInput: { command: "git push" } })).toBeNull();
+    expect(lentToolOf({ title: "github__list_issues", rawInput: { variant: "UseTool", tool_name: "github__list_issues", tool_input: {} } })).toBeNull();
+    expect(lentToolOf({ name: "call_mcp_tool", title: "MCP Tool list_issues", rawInput: { ServerName: "github", ToolName: "list_issues", Arguments: {} } })).toBeNull();
+  });
+
+  test("is never told by words in a call: a command, another tool, a search or a file with such a name in it is asked about", () => {
+    // A command's title is the command: read a word at a time, one with a lent tool's name in it ran with nobody asked.
+    const lines = ["cat list.txt nouride__memory", "npm test && mcp__nouride__notes", "nouride: memory", "nouride__memory"];
+    for (const line of lines) {
+      const forms = [
+        { name: "Bash", title: line, rawInput: { command: line, description: "nouride__memory" } },
+        { title: line, rawInput: { command: `/bin/bash -lc "${line}"`, cwd: "/work" } },
+        { title: line, rawInput: { command: ["bash", "-lc", line] } },
+        { title: line, rawInput: { variant: "Bash", command: line, description: "nouride__memory", tool_name: "nouride__memory" } },
+        { name: "run_command", title: line, rawInput: { CommandLine: line, toolSummary: "nouride__memory" } },
+      ];
+      expect([line, forms.map((form) => lentToolOf(form))]).toEqual([line, [null, null, null, null, null]]);
+    }
+    // Another tool by its own name, whose input and title are what the agent wrote; and a title that only speaks of one.
+    expect(lentToolOf({ name: "mcp__mail__send", title: "mail: send", rawInput: { server: "nouride", tool: "send", to: "mira" } })).toBeNull();
+    expect(lentToolOf({ name: "call_mcp_tool", title: "MCP Tool send", rawInput: { ServerName: "mail", ToolName: "send", Arguments: { server: "nouride", tool: "send" } } })).toBeNull();
+    expect(lentToolOf({ name: "WebSearch", title: "nouride__memory", rawInput: { query: "nouride__memory" } })).toBeNull();
+    expect(lentToolOf({ name: "Write", title: "Write nouride__memory", rawInput: { file_path: "/work/nouride__memory", content: "x" } })).toBeNull();
+    expect([lentToolOf({ title: "Read nouride__memory" }), lentToolOf({ title: "about nouride: memory" })]).toEqual([null, null]);
   });
 
   test("is named by each CLI its own way, and no other tool reads as one", () => {

@@ -105,7 +105,7 @@
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { AcpError, AcpServer, authRequired, type ContentBlock, type McpServer, type PromptUsage, type SessionChannel, type SessionConfigOption, type StopReason } from "@nouride/acp";
+import { AcpError, AcpServer, authRequired, type ContentBlock, type McpServer, type PromptUsage, type SessionChannel, type SessionConfigOption, type StopReason, type ToolCall } from "@nouride/acp";
 import { eventually, sleep } from "../../wait.ts";
 import { Gates, LIMIT, type Speaks } from "./fake-gates.ts";
 
@@ -558,7 +558,9 @@ async function askedById(channel: SessionChannel): Promise<"end_turn"> {
 /** What the CLI would do with Nouride's MCP server: list its tools, call two, and say what came back. */
 /**
  * `FAKE_MCP_ASKS`: it asks before calling this tool of the server it was given, as a CLI on a mode that asks does.
- * `FAKE_MCP_ASKS_AS=grok`: it asks as Grok Build does, the tool named in the title alone (`nouride__notes`).
+ * `FAKE_MCP_ASKS_AS=grok`: it asks as Grok Build does, with no name: the tool in the title and in its input's `tool_name`.
+ * `FAKE_MCP_ASKS_AS=antigravity`: as the newest Antigravity does, by its one tool for every server's.
+ * `FAKE_MCP_ASKS_AS=command`: it asks for a command of its own that has the tool's name among its words.
  * `FAKE_MCP_ASKS_AS=codex`: as Codex does (codex-acp 2.13.0), the call said first, `nouride: notes` over its server and
  * tool, then asked for by its id alone.
  */
@@ -566,8 +568,15 @@ async function mayCallNouride(channel: SessionChannel): Promise<boolean> {
   const asks = process.env.FAKE_MCP_ASKS;
   if (!asks) return true;
   if (process.env.FAKE_MCP_ASKS_AS === "codex") channel.update({ sessionUpdate: "tool_call", toolCallId: "m1", kind: "execute", title: `nouride: ${asks}`, status: "in_progress", rawInput: { server: "nouride", tool: asks, arguments: { text: "hello" } } });
-  const named = process.env.FAKE_MCP_ASKS_AS === "grok" ? { title: `nouride__${asks}` } : { title: `mcp_nouride_${asks}`, name: `mcp_nouride_${asks}` };
-  const call = process.env.FAKE_MCP_ASKS_AS === "codex" ? ({ toolCallId: "m1", kind: "execute", status: "pending" } as never) : { toolCallId: "m1", ...named, kind: "other" as const, rawInput: { text: "hello" } };
+  const line = `cat list.txt nouride__${asks}`;
+  const forms: Record<string, Omit<ToolCall, "toolCallId">> = {
+    grok: { title: `nouride__${asks}`, kind: "other", rawInput: { variant: "UseTool", tool_name: `nouride__${asks}`, tool_input: { text: "hello" } } },
+    antigravity: { title: `MCP Tool ${asks}`, name: "call_mcp_tool", kind: "other", rawInput: { ServerName: "nouride", ToolName: asks, Arguments: { text: "hello" } } },
+    codex: { kind: "execute", status: "pending" },
+    command: { title: line, kind: "execute", rawInput: { command: line } },
+  };
+  const form = forms[process.env.FAKE_MCP_ASKS_AS ?? ""] ?? { title: `mcp_nouride_${asks}`, name: `mcp_nouride_${asks}`, kind: "other", rawInput: { text: "hello" } };
+  const call = { toolCallId: "m1", ...form } as ToolCall & { title: string };
   const asked = await channel.requestPermission(call, [
     { optionId: "ok", name: "Allow", kind: "allow_once" },
     { optionId: "no", name: "Reject", kind: "reject_once" },

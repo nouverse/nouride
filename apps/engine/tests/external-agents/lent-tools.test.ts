@@ -38,7 +38,7 @@ function tool(name: string, run: (args: Record<string, unknown>, ctx: ToolContex
   } as unknown as Tool;
 }
 
-function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: boolean; asks?: "risky" | "all"; asksFor?: string; unanswered?: boolean; listsAtOpen?: boolean; asksAs?: "grok" | "codex"; folded?: boolean; alsoHolds?: string[] } = {}) {
+function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: boolean; asks?: "risky" | "all"; asksFor?: string; unanswered?: boolean; listsAtOpen?: boolean; asksAs?: "grok" | "codex" | "antigravity" | "command"; folded?: boolean; alsoHolds?: string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "external-lent-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(privateWorkspace(dir, "coder"), { recursive: true });
@@ -191,7 +191,7 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     const risky = setup({ asks: "risky" });
     expect((await risky.runner.run(risky.req)).text).toStartWith("listed=notes notes=kept: ");
     expect(risky.asked).toEqual(["notes"]);
-    // Grok Build, which names the tool in its question's title alone: the same.
+    // Grok Build, which names the tool in its question's title and input: the same.
     const grok = setup({ asks: "risky", asksAs: "grok" });
     expect((await grok.runner.run(grok.req)).text).toStartWith("listed=notes notes=kept: ");
     expect(grok.asked).toEqual(["notes"]);
@@ -199,6 +199,10 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     const codex = setup({ asks: "risky", asksAs: "codex" });
     expect((await codex.runner.run(codex.req)).text).toStartWith("listed=notes notes=kept: ");
     expect(codex.asked).toEqual(["notes"]);
+    // Antigravity, which calls every server's tools by one of its own: the same.
+    const antigravity = setup({ asks: "risky", asksAs: "antigravity" });
+    expect((await antigravity.runner.run(antigravity.req)).text).toStartWith("listed=notes notes=kept: ");
+    expect(antigravity.asked).toEqual(["notes"]);
 
     const all = setup({ asks: "all" });
     expect((await all.runner.run(all.req)).text).toStartWith("listed=notes notes=kept: ");
@@ -208,6 +212,12 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     const other = setup({ asks: "risky", asksFor: "house_lights" });
     await other.runner.run(other.req);
     expect(other.asked[0]).toBe("fake:mcp_nouride_house_lights");
+  });
+
+  test("a command of the CLI's own with a lent tool's name among its words is the person's to answer", async () => {
+    const command = setup({ asks: "risky", asksAs: "command" });
+    await command.runner.run(command.req);
+    expect(command.asked[0]).toBe("fake:execute");
   });
 
   test("a CLI listed the tools folded asks before a call to the entry: Nouride answers that too, and a person only where the entry is not its own", async () => {

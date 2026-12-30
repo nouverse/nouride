@@ -53,17 +53,30 @@ export function lentToolNamed(name: string | null | undefined): string | null {
   return /^(?:mcp(?:__|_|\.)nouride(?:_[0-9a-f]{8})?(?:__|_|\.)|nouride__)([a-z][\w-]*)$/i.exec(name?.trim() ?? "")?.[1] ?? null;
 }
 
+/** What Antigravity calls its one tool for every MCP server's, with the server and the tool in that call's input. */
+const CALLS_ANY = "call_mcp_tool";
+
 /**
- * The tool of Nouride's a call is to, from all it says: its name, a word of its title, or Codex's own form, a title
- * `nouride: memory` over an input `{ server: "nouride", tool: "memory", arguments }` (codex-acp 2.13.0
- * in the dev sandbox). Null for any other.
+ * The tool of Nouride's a call is to, null for any other: a person is not asked about one, so this holds for the call
+ * itself, never for words in it. By the CLI's own name for it (`lentToolNamed`). Where the CLI gives none, or one for
+ * all MCP tools, by the server and tool its input names: Codex's `{ server: "nouride", tool: "memory", arguments }`,
+ * Antigravity's `{ ServerName: "nouride_2441f750", ToolName: "memory" }`, Grok Build's `{ tool_name: "nouride__memory" }`.
+ * Where the input names none either, by a title that is that name and nothing else.
+ *
+ * Never a call that runs a command: its title is the command, and one that had such a name among its words ran with
+ * nobody asked. Nor one by another tool's name, whose title and input may be what a page told the agent to write.
  */
 export function lentToolOf(call: Pick<ToolCall, "name" | "title" | "rawInput">): string | null {
-  const input = call.rawInput && typeof call.rawInput === "object" ? (call.rawInput as Record<string, unknown>) : {};
-  if (typeof input.tool === "string" && typeof input.server === "string" && /^nouride(?:_[0-9a-z]{8})?$/i.test(input.server)) return input.tool;
+  const name = call.name?.trim();
+  const byName = lentToolNamed(name);
+  if (byName !== null || (name && name !== CALLS_ANY)) return byName;
+  const input = call.rawInput && typeof call.rawInput === "object" && !Array.isArray(call.rawInput) ? (call.rawInput as Record<string, unknown>) : {};
+  if (commandOf(input) !== undefined) return null;
+  const [server, tool] = [input.server ?? input.ServerName, input.tool ?? input.ToolName];
+  if (typeof server === "string" && typeof tool === "string") return /^nouride(?:_[0-9a-z]{8})?$/i.test(server) ? tool : null;
+  if (typeof input.tool_name === "string") return lentToolNamed(input.tool_name);
   const title = call.title?.trim() ?? "";
-  const named = [call.name, ...title.split(/\s+/)].map((word) => lentToolNamed(word)).find((own) => own !== null);
-  return named ?? /^nouride:\s*([a-z][\w-]*)$/i.exec(title)?.[1] ?? null;
+  return lentToolNamed(title.replace(/^Run /, "")) ?? /^nouride:\s*([a-z][\w-]*)$/i.exec(title)?.[1] ?? null;
 }
 
 /** The tool's name as the gate keeps it: the CLI's, prefixed, so it never matches a Nouride tool's rules or grants. */
