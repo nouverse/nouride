@@ -327,7 +327,10 @@ export function stripAddressPrefix(text: string, agent: LoadedAgent): string {
   const names = [agent.config.id, agent.config.displayName].sort((a, b) => b.length - a.length).map(escapeRegex);
   // The name ends where a letter, digit or `_` does not follow: "@NexaNourideBot" is a bot's handle, not "@Nexa" with
   // "NourideBot …" after it. Without it Nexa was handed "NourideBot Sam udah approve…" by Nouva's tag (2026-11-01).
-  const pattern = new RegExp(`^\\s*@?(${names.join("|")})(?![\\p{L}\\p{N}_])\\s*[:,]?\\s*`, "iu");
+  const name = `(?:${names.join("|")})(?![\\p{L}\\p{N}_]|['’]\\p{L})`;
+  // With no @ before it, and no colon, comma or command after it, the name is a word of the sentence: "Claude Code keeps
+  // crashing" reached an agent called Claude as "Code keeps crashing".
+  const pattern = new RegExp(`^\\s*(?:@${name}\\s*[:,]?|${name}\\s*(?:[:,]|(?=/\\p{L})))\\s*`, "iu");
   return text.replace(pattern, "").trimStart() || text.trim();
 }
 

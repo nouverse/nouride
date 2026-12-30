@@ -435,6 +435,16 @@ describe("an agent's own tag, taken off what it is handed", () => {
     expect(stripAddressPrefix("@Nexa, render ulang", nexa)).toBe("render ulang");
   });
 
+  test("a name that is a word of the sentence stays in it: no @ before it, and no colon, comma or command after it", () => {
+    const nexa = registry.get("nexa")!;
+    const claude = { ...nexa, config: { ...nexa.config, id: "claude", displayName: "Claude" } };
+    expect(stripAddressPrefix("Claude Code keeps crashing on my laptop", claude)).toBe("Claude Code keeps crashing on my laptop");
+    expect(stripAddressPrefix("Claude's answer was cut off", claude)).toBe("Claude's answer was cut off");
+    expect(stripAddressPrefix("@Claude's answer was cut off", claude)).toBe("@Claude's answer was cut off");
+    expect(stripAddressPrefix("claude, why does Claude Code crash?", claude)).toBe("why does Claude Code crash?");
+    expect(stripAddressPrefix("Claude /new", claude)).toBe("/new");
+  });
+
   test("a name that begins with the agent's id is taken off whole", () => {
     const nero = registry.get("nero")!;
     const named = { ...nero, config: { ...nero.config, displayName: "Nero | Infra Agent" } };
