@@ -128,6 +128,18 @@ describe("who and where", () => {
     expect(seen.quiet).toBe(true);
     expect(seen.hint).toContain("A mission tells its chat when it is done or needs someone, so this stays on.");
   });
+
+  test("and another chat, where whoever reads it may not see which: not this one, nor one still to be picked", async () => {
+    answer({ [PAGE]: detail(automation({ changeable: false, delivery: { mode: "announce", elsewhere: true }, target: { gatewayId: "telegram:nouva", chatId: "5550001111" } })) });
+    const seen = { head: "", who: "" };
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host);
+      seen.head = host.querySelector("main header")?.textContent ?? "";
+      seen.who = host.querySelector<HTMLElement>('[aria-label="Who and where"]')?.textContent ?? "";
+    });
+    expect(seen.head).toContain("sends to another chat");
+    expect(seen.who).toBe("Results go to another chatThe one its automation sends them to now.");
+  });
 });
 
 describe("the picker of where it reports", () => {

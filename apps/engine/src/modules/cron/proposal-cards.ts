@@ -11,7 +11,7 @@ import { actsIn, createLogger, ownerIdentity, type ButtonPress, type ChatType, t
 import type { Notifier } from "@/commons/notify.ts";
 import { mayAnswer } from "@/modules/tools/approval-answerers.ts";
 import type { CronPort } from "./cron.store.ts";
-import { changeRefusal, proposalButtons, proposalCard, proposalPressed, settledCard, turnOnProposal } from "./proposals.ts";
+import { changeRefusal, leavesResults, proposalButtons, proposalCard, proposalPressed, settledCard, turnOnProposal } from "./proposals.ts";
 
 const log = createLogger("cron.proposals");
 
@@ -64,7 +64,8 @@ export class ProposalCards {
     const proposal = job.proposal;
     if (!proposal) return false;
     const target = { gatewayId: this.heardOn(proposal), chatId: proposal.chatId };
-    const results = this.deps.results(job) ?? undefined;
+    const elsewhere = this.deps.results(job) ?? undefined;
+    const results = elsewhere && leavesResults(this.deps.store, job) ? "the chat they go to now" : elsewhere;
     const sent = await this.deps.notifier.ask(target, (buttons) => proposalCard(job, this.deps.when(job), { buttons, nameOf: this.deps.nameOf, results }), proposalButtons(job.id));
     if (!sent) {
       log.warn("a proposal's card was not delivered: answer it from the dashboard", { job: job.id, gateway_id: target.gatewayId });

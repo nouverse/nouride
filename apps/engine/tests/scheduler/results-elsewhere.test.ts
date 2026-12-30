@@ -148,12 +148,25 @@ describe("a job's results", () => {
     await propose({ replaces: first.id, when: "cron 0 6 * * *" });
     const sameChat = jobs().find((job) => job.proposal?.replaces === first.id)!;
     expect(sameChat.delivery).toMatchObject({ gatewayId: "whatsapp:nouva", chatId: "2671@lid" });
-    expect(cardsSaid[0]).toContain("Results: sent to the whatsapp one-to-one with Gading, not here");
+    expect(cardsSaid[0]).toContain("Results: sent to the chat they go to now, not here");
     store.delete(sameChat.id, "t");
 
     await propose({ replaces: first.id, to: "Keluarga Besar" });
     const moved = jobs().find((job) => job.proposal?.replaces === first.id)!;
     expect(moved.delivery).toMatchObject({ gatewayId: "whatsapp:nouva", chatId: "1203@g.us" });
+    expect(cardsSaid[1]).toContain('Results: sent to the whatsapp group "Keluarga Besar" (Mira), not here');
+  });
+
+  test("the chat they stay in is named to nobody who asks for a change from another one: it may be a person's number", async () => {
+    const hers = store.create({ agentId: "nouva", name: "Berita", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "x" }, target: { gatewayId: "web:dashboard", chatId: "web-9" }, delivery: { mode: "announce", gatewayId: "whatsapp:nouva", chatId: "62811000222@s.whatsapp.net" }, owner: "web:u1", createdBy: "cli" });
+    const { content } = await propose({ replaces: hers.id });
+    expect([content, cardsSaid.at(-1)!].filter((said) => said.includes("62811000222"))).toEqual([]);
+    expect(content).toContain("Each run's result goes to the chat it goes to now, not here.");
+    expect(cardsSaid.at(-1)).toContain("Results: sent to the chat they go to now, not here");
+    // Changed again while it waits, the card posted anew says no more.
+    await propose({ replaces: jobs().find((job) => job.proposal)!.id, when: "cron 0 5 * * *" });
+    expect(cardsSaid).toHaveLength(2);
+    expect(cardsSaid.at(-1)).not.toContain("62811000222");
   });
 
   test("a change asked for from another chat keeps where they went and the job its own chat; one that names that chat moves them alone", async () => {
@@ -169,8 +182,8 @@ describe("a job's results", () => {
     };
 
     const later = await accepted({ when: "cron 0 6 * * *" });
-    expect(cardsSaid.at(-1)).toContain('Results: sent to the whatsapp group "Keluarga Besar" (Mira), not here');
-    expect(later.answer.content).toContain('Each run\'s result goes to the whatsapp group "Keluarga Besar" (Mira), not here.');
+    expect(cardsSaid.at(-1)).toContain("Results: sent to the chat they go to now, not here");
+    expect(later.answer.content).toContain("Each run's result goes to the chat it goes to now, not here.");
     // Its own chat is also where what it remembers between runs is kept.
     expect(later.job).toMatchObject({ id: digest.id, trigger: { expr: "0 6 * * *" }, target: digest.target, session: "isolated" });
     expect(later.job!.delivery).toEqual({ mode: "announce" });

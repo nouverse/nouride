@@ -134,6 +134,18 @@ function resultsSaid(mode: Job["delivery"]["mode"], elsewhere: string | undefine
   return elsewhere ? `sent to ${elsewhere}, not here` : "here";
 }
 
+/**
+ * Whether a change leaves its results in the chat where the job it would rewrite sends them. It is then not named, on
+ * the card or to the agent: it can be another person's, and this one is asked for and read where that job is not to be
+ * seen. No yes to it is asked either, since it stays as it is.
+ */
+export function leavesResults(store: Pick<CronPort, "get">, job: Job): boolean {
+  const replaced = job.proposal?.replaces ? store.get(job.proposal.replaces) : null;
+  if (!replaced) return false;
+  const [now, then] = [deliveryTarget(replaced), deliveryTarget(job)];
+  return now.gatewayId === then.gatewayId && now.chatId === then.chatId;
+}
+
 /** The card: who proposes what, when it runs, and where it reports — and how to answer it without buttons. */
 export function proposalCard(job: Job, when: string, shown: { buttons: boolean; nameOf: NameOf; /** Where its results go when not here, in words. */ results?: string | undefined }): string {
   const change = job.proposal?.replaces ? ` (a change to job ${job.proposal.replaces})` : "";

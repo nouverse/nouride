@@ -52,6 +52,7 @@ function resultsWords(draft: Draft, labelOf: (gatewayId: string, chatId: string)
   const delivery = deliveryOf(draft);
   if (delivery.mode === "none") return { title: "Results stay here", line: "Each run is kept, and nothing is sent.", quiet: true };
   if (delivery.mode === "webhook") return { title: "Results go to another app", line: "Each run's result is sent on as it was set up.", quiet: false };
+  if (delivery.elsewhere) return { title: "Results go to another chat", line: "The one its automation sends them to now.", quiet: false };
   const { gatewayId, chatId } = whereTo(draft);
   if (!gatewayId || !chatId) return { title: "Pick where results go", line: "The chat that is told how each run went.", quiet: false };
   const app = appOf(gatewayId);
@@ -63,6 +64,7 @@ export function reportsWords(draft: Draft, labelOf: (gatewayId: string, chatId: 
   const delivery = deliveryOf(draft);
   if (delivery.mode === "none") return "tells nobody";
   if (delivery.mode === "webhook") return "sends to another app";
+  if (delivery.elsewhere) return "sends to another chat";
   const { gatewayId, chatId } = whereTo(draft);
   if (!gatewayId || !chatId) return null;
   const named = labelOf(gatewayId, chatId);

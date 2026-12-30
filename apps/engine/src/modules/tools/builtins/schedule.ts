@@ -22,7 +22,7 @@ import { parseDuration, parseScheduleInput } from "@/modules/cron/parse.ts";
 import { stepsFrom } from "@/modules/cron/step-input.ts";
 import type { CronPort, JobInput } from "@/modules/cron/cron.store.ts";
 import { SCRIPT_MAX_BYTES } from "@/modules/cron/job-command.ts";
-import { proposalFor, proposalRefusal } from "@/modules/cron/proposals.ts";
+import { leavesResults, proposalFor, proposalRefusal } from "@/modules/cron/proposals.ts";
 import { assertScriptsRun, type ScriptFacts } from "@/modules/cron/scripts.ts";
 import { briefFilesOf } from "@/modules/missions/start.ts";
 import { pagePath, type LinkFor } from "@/modules/web/links.ts";
@@ -490,7 +490,7 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
         const what = waiting ? `Your proposal ${job.id} is changed, and still waits.` : `Proposed as ${job.id}, an automation, not a mission.`;
         // Read once as "the old one is a duplicate now", the job was removed and the change had nothing left to change.
         const runs = replaces && !waiting ? ` ${replaces} keeps running as it is until then, and this change then replaces it: never remove it.` : "";
-        const goesTo = elsewhere && job.delivery.mode === "announce" ? describeAddress(options.chats(agentId), elsewhere) : null;
+        const goesTo = !elsewhere || job.delivery.mode !== "announce" ? null : leavesResults(options.store, job) ? "the chat it goes to now" : describeAddress(options.chats(agentId), elsewhere);
         const told = toldWhere(ctx, { there, app, posted, goesTo });
         return {
           content: `${what}${told}${runs} Say so in one line; do not ask them again.${page ? ` Its page: ${page}` : ""}`,

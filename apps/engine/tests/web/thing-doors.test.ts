@@ -209,6 +209,24 @@ describe("an operator's lists", () => {
     expect(await Promise.all(paths.map(holds))).toEqual(paths.map((path) => ({ path, status: 200, holds: true })));
   });
 
+  test("nor the chat an automation she may not open reports to, by a change to it proposed in her chat: only that it is another", async () => {
+    const h = await house();
+    const delivery = { mode: "announce" as const, gatewayId: "whatsapp:nouva", chatId: "62811000222@s.whatsapp.net", lasts: 60_000 };
+    const his = h.store.create(job({ name: "his", owner: "web:u1", delivery }));
+    const change = h.store.create(job({ name: "change", createdBy: "agent:nova", target: HER_WEB, delivery, proposal: proposalFor("nova", { ...HER_WEB, senderId: "u2" }, 1, { replaces: his.id }) }));
+    const sentTo = async (path: string) => {
+      const { body } = await h.ask("GET", path);
+      const one = (body.automation ?? body.job) as AutomationSummary;
+      return { names: JSON.stringify(body).includes("62811000222"), delivery: { ...one.delivery, endsAt: 0 } };
+    };
+    const paths = [`/cron/${change.id}`, `/automations/${change.id}`];
+    expect(await Promise.all(paths.map(sentTo))).toEqual(paths.map(() => ({ names: false, delivery: { mode: "announce", lasts: 60_000, elsewhere: true, endsAt: 0 } })));
+    expect(JSON.stringify((await h.ask("GET", "/automations")).body)).not.toContain("62811000222");
+    expect((await h.ask("GET", `/automations/${his.id}`)).status).toBe(404);
+    as = "gading";
+    expect((await Promise.all(paths.map(sentTo))).map((one) => one.names)).toEqual([true, true]);
+  });
+
   test("missions: her own, the one that reports to her chat, and the one proposed there", async () => {
     const h = await house();
     expect(await h.names("/missions", "missions")).toEqual(["hers", "proposed", "to her"]);
