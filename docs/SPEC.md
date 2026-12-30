@@ -2111,6 +2111,7 @@ What stays is outside memory: the vault's weekly snapshots taken before, until `
 
 **Who may see what** is decided by who was in the conversation, never by a model:
 a DM with a person sees what that person took part in, on any agent, and a group sees what was said in that group.
+What somebody said before they were in People is filed under the account they wrote from, and is theirs to read from their DM once People says that account is theirs (`Audience.accounts`).
 A fact carries its source conversation's audience, and a fact a person wrote by hand is readable wherever its subject is present.
 Search, recall and `memory` with `id` all filter by the chat they are asked from, so nothing from anyone's DM reaches a group.
 

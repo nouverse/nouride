@@ -217,7 +217,7 @@ sebelumnya: tinggal satu undo.
 
 | Di mana agent sedang bicara | Percakapan yang boleh diingatnya |
 |---|---|
-| DM dengan seseorang | Yang diikuti orang itu, di agent mana pun: DM-nya dan grup-grupnya |
+| DM dengan seseorang | Yang diikuti orang itu, di agent mana pun: DM-nya dan grup-grupnya, juga dari sebelum kamu menambahkannya ke People |
 | Sebuah grup | Milik grup itu sendiri |
 | Token MCP untuk seseorang | Seperti DM dengan orang itu, dibatasi ke agent yang disebut token tersebut |
 

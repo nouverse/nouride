@@ -70,7 +70,7 @@ export function searchArchive(deps: ArchiveSearchDeps, request: ArchiveRequest):
   const match = ftsQuery(request.query);
   if (!match) return [];
   const { audience } = request;
-  const scope = audience.kind === "dm" ? { chat: audience.chat, participant: audience.person, spans: spokenIn(deps, audience.person, request.live) } : { chat: audience.chat };
+  const scope = { ...scopeOf(audience), ...(audience.kind === "dm" ? { spans: spokenIn(deps, audience.person, request.live) } : {}) };
   const ranked = deps.messages.rank(match, scope, { ...(request.since ? { since: request.since } : {}), ...(request.until ? { until: request.until } : {}) }, CANDIDATES);
   if (ranked.length === 0) return [];
   const best = Math.max(...ranked.map((hit) => hit.score)) || 1;

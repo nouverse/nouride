@@ -83,8 +83,8 @@ function message(row: Row): MessageRow {
 /** Who may read which rows, already decided by the caller (`archive-search.ts`), as SQL over `m`: never the asking chat's talk not cut yet. */
 export interface MessageScope {
   chat: string;
-  /** In a person's direct chat: the episodes they took part in are theirs to read, by this identity. */
-  participant?: string;
+  /** In a person's direct chat: the episodes they took part in are theirs to read, by any of these identities. */
+  participants?: readonly string[];
   /** And the talk not in an episode they spoke in, by its chat and day. */
   spans?: readonly { chat: string; day: string }[];
 }
@@ -92,9 +92,9 @@ export interface MessageScope {
 function scopeSql(scope: MessageScope, days: { since?: string; until?: string }): { sql: string; params: unknown[] } {
   const reach = ["m.chat = ?"];
   const params: unknown[] = [scope.chat];
-  if (scope.participant) {
-    reach.push("(m.episode IS NOT NULL AND EXISTS (SELECT 1 FROM memory_episode_people p WHERE p.episode_id = m.episode AND p.role = 'participant' AND p.person = ?))");
-    params.push(scope.participant);
+  if (scope.participants?.length) {
+    reach.push(`(m.episode IS NOT NULL AND EXISTS (SELECT 1 FROM memory_episode_people p WHERE p.episode_id = m.episode AND p.role = 'participant' AND p.person IN (${marks(scope.participants)})))`);
+    params.push(...scope.participants);
   }
   if (scope.spans?.length) {
     reach.push("(m.episode IS NULL AND EXISTS (SELECT 1 FROM json_each(?) s WHERE s.value = m.chat || ' ' || m.day))");

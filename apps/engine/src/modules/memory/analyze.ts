@@ -10,6 +10,7 @@
 import type { Person } from "@nouride/shared";
 import type { MemoryAnalyticsPort, Period } from "./memory-analytics.store.ts";
 import type { EpisodeFilter } from "./episode-filter.ts";
+import { identitiesOf } from "./people.ts";
 import { normalizeTag } from "./tags.ts";
 
 export type AnalyzeField = "tags" | "people";
@@ -47,7 +48,7 @@ export function sought(field: AnalyzeField, value: string, names: AnalyzeNames):
 }
 
 /** A person as the index holds them: by their key, whichever of their names was said. */
-export function soughtPerson(value: string, people: AnalyzeNames["people"]): Sought {
+function soughtPerson(value: string, people: AnalyzeNames["people"]): Sought {
   // A platform id is how someone without a key is filed, its letters as the platform has them.
   if (value.includes(":")) return { value: value.trim() };
   const asked = normal(value);
@@ -60,6 +61,11 @@ export function soughtPerson(value: string, people: AnalyzeNames["people"]): Sou
     only((person) => person.name.toLowerCase() === asked) ??
     only((person) => person.name.toLowerCase().split(/\s+/).includes(asked));
   return key ? { value: key } : { value: asked, unknown: value.trim() };
+}
+
+/** The people a search names, each by everything their conversations may be filed under. */
+export function soughtPeople(names: readonly string[], people: readonly Person[]): string[] {
+  return names.flatMap((name) => identitiesOf(people, soughtPerson(name, people).value));
 }
 
 function narrowed(filter: EpisodeFilter, field?: AnalyzeField, asked?: Sought): EpisodeFilter {

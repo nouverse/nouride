@@ -33,7 +33,7 @@ export function tagBook(deps: { analytics: Pick<MemoryAnalyticsPort, "tagUse" | 
   const vocabularies = new Map<string, Vocabulary>();
   return {
     vocabulary(scope) {
-      const key = `${scope.chat}\u0000${scope.participant ?? ""}`;
+      const key = [scope.chat, ...(scope.participants ?? [])].join("\u0000");
       let vocabulary = vocabularies.get(key);
       if (!vocabulary) {
         vocabulary = vocabularyOf(deps.analytics.tagUse({ scope }), deps.now(), deps.analytics.taggedIn({ scope }));

@@ -32,11 +32,11 @@ export function marks(values: readonly unknown[]): string {
 export function where(filter: Omit<EpisodeFilter, "scope"> & { scope?: EpisodeScope }): { sql: string; params: unknown[] } {
   const clauses: string[] = [];
   const params: unknown[] = [];
-  if (filter.scope?.participant) {
+  if (filter.scope?.participants?.length) {
     clauses.push(
-      `(e.chat = ? OR EXISTS (SELECT 1 FROM memory_episode_people p WHERE p.episode_id = e.id AND p.role = 'participant' AND p.person = ?))`,
+      `(e.chat = ? OR EXISTS (SELECT 1 FROM memory_episode_people p WHERE p.episode_id = e.id AND p.role = 'participant' AND p.person IN (${marks(filter.scope.participants)})))`,
     );
-    params.push(filter.scope.chat, filter.scope.participant);
+    params.push(filter.scope.chat, ...filter.scope.participants);
   } else if (filter.scope) {
     clauses.push("e.chat = ?");
     params.push(filter.scope.chat);

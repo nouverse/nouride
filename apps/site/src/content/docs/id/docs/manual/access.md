@@ -473,7 +473,8 @@ nama. **Person Key** terisi sendiri dari nama itu (`Kak Sam` → `sam`) dan bisa
 huruf kecil dan angka, kata-katanya disambung `-`, dan gak boleh sama dengan milik orang lain. Key itu
 adalah orangnya sekaligus nama file memorinya (`people/sam.md`), jadi gak bisa diubah setelah disimpan.
 Akunnya opsional: saat dia chat ke salah satu bot-mu dan minta pairing, **Approve as…** di halaman Access
-menampilkan semua orang di People, jadi akunnya masuk ke orang yang sudah kamu tambahkan.
+menampilkan semua orang di People, jadi akunnya masuk ke orang yang sudah kamu tambahkan. Sejak itu dia
+juga bisa mencari lagi, di DM-nya sendiri, apa yang pernah dia katakan dari akun itu.
 
 Notes berupa markdown, sepanjang yang diperlukan. Di halaman People,
 **Notes** di tiap baris membukanya untuk dibaca dan diedit, dialog yang sama dengan di Memory. Admin

@@ -2,7 +2,7 @@
  * Who may see what — `docs/SPEC.md` §12.3. One rule for conversations and for the facts learned
  * from them, decided by who was in the conversation and never by a model:
  *
- * - **A DM with P** sees what P took part in, on any agent.
+ * - **A DM with P** sees what P took part in, on any agent, from before they were in People too.
  * - **A group** sees what was said in that group.
  *
  * A fact carries its source conversation's audience (`profile.ts`, `Readers`), so it is readable
@@ -23,8 +23,11 @@ import { APP_GATEWAY_ID, type ChatType } from "@nouride/shared";
 import type { Readers } from "./profile.ts";
 
 export type Audience =
-  /** One person. `person` is their identity: a person key, or a platform id. */
-  | { kind: "dm"; chat: string; person: string }
+  /**
+   * One person. `person` is their identity: a person key, or a platform id. `accounts` are those People has as theirs:
+   * what they said before it did is filed under the account they wrote from (`identityOf`).
+   */
+  | { kind: "dm"; chat: string; person: string; accounts?: readonly string[] }
   /**
    * A group: its chat, and the people known to be speaking in it. `speaker` is whose turn this is, by the identity
    * the platform's sender id gives, where there is a turn: what the group may read never depends on it.
@@ -55,14 +58,19 @@ export function writtenByApp(chat: string): boolean {
   return chat.startsWith(`${SAVED_GATEWAY}:`) && !chat.startsWith(`${SAVED_GATEWAY}:${MISSION_RECORD}:`);
 }
 
-export function audienceOf(input: { chat: string; chatType: ChatType; person: string; present?: readonly string[] }): Audience {
-  if (input.chatType === "dm") return { kind: "dm", chat: input.chat, person: input.person };
+export function audienceOf(input: { chat: string; chatType: ChatType; person: string; accounts?: readonly string[]; present?: readonly string[] }): Audience {
+  if (input.chatType === "dm") return { kind: "dm", chat: input.chat, person: input.person, ...(input.accounts?.length ? { accounts: input.accounts } : {}) };
   return { kind: "group", chat: input.chat, present: [...new Set([input.person, ...(input.present ?? [])])] };
+}
+
+/** Everything one person's conversations may be filed under. */
+function filedUnder(audience: Extract<Audience, { kind: "dm" }>): string[] {
+  return [audience.person, ...(audience.accounts ?? [])];
 }
 
 export function canSeeEpisode(episode: { chat: string; people: readonly string[] }, audience: Audience): boolean {
   if (episode.chat === audience.chat) return true;
-  return audience.kind === "dm" && episode.people.includes(audience.person);
+  return audience.kind === "dm" && filedUnder(audience).some((who) => episode.people.includes(who));
 }
 
 /**
@@ -72,17 +80,18 @@ export function canSeeEpisode(episode: { chat: string; people: readonly string[]
  */
 export interface EpisodeScope {
   chat: string;
-  participant?: string;
+  /** One person, by everything their conversations may be filed under. */
+  participants?: readonly string[];
 }
 
 export function scopeOf(audience: Audience): EpisodeScope {
-  return audience.kind === "dm" ? { chat: audience.chat, participant: audience.person } : { chat: audience.chat };
+  return audience.kind === "dm" ? { chat: audience.chat, participants: filedUnder(audience) } : { chat: audience.chat };
 }
 
 export function canSeeFact(fact: { readers?: Readers }, subject: string, audience: Audience): boolean {
   if (!fact.readers) return audience.kind === "dm" ? audience.person === subject : audience.present.includes(subject);
-  if (audience.kind === "dm") return fact.readers.people.includes(audience.person);
-  return fact.readers.chat === audience.chat;
+  const { people, chat } = fact.readers;
+  return audience.kind === "dm" ? filedUnder(audience).some((who) => people.includes(who)) : chat === audience.chat;
 }
 
 /**

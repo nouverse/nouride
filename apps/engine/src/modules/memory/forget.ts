@@ -32,8 +32,7 @@ import { anonymize, asWritten, mentionsAny, namesOf, namesThem, ordinaryWords, w
 import { deleteEpisodes, refreshDays } from "./maintain.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
-import { identityOf } from "./people.ts";
-import { idsOf } from "@/modules/people/match.ts";
+import { identitiesOf, identityOf } from "./people.ts";
 import type { Person } from "@nouride/shared";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
@@ -121,16 +120,6 @@ async function* weighed(deps: Pick<ForgetDeps, "vault" | "messages">, key: strin
     if (!episode?.summary) continue;
     yield { about: episode.mentions.includes(key) || namesThem(episode.summary, asWritten(names)), said: [episode.transcript, ...deps.messages.ofEpisode(id).map((row) => row.text)] };
   }
-}
-
-/**
- * Every identity a conversation of theirs may be filed under: their key, and each account People has for them. One cut
- * before they were in People, or before that account was theirs, names the account they wrote from (`identityOf`) for
- * good: looked for by the key alone it stayed, whole, after the person had been forgotten.
- */
-function identitiesOf(people: readonly Person[], key: string): string[] {
-  const entry = people.find((person) => person.key === key);
-  return [key, ...(entry ? idsOf(entry) : [])];
 }
 
 export async function forgetPerson(deps: ForgetDeps, person: { key: string; name: string; aliases?: string[] }, mode: ForgetMode): Promise<ForgetReport> {

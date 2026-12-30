@@ -442,7 +442,8 @@ needed. The **Person Key** fills itself in from it (`Kak Sam` → `sam`) and can
 save: lowercase letters and digits, words joined by `-`, and never one somebody else has. It is the
 person, and the name of their memory file (`people/sam.md`), so it is fixed once saved. Their accounts
 are optional: when they message one of your bots and ask to pair, **Approve as…** on the Access page
-lists everybody in People, so their account lands on the person you already added.
+lists everybody in People, so their account lands on the person you already added. From then on they
+can also find, in their own direct chat, what they said from that account before.
 
 Notes are markdown, as long as they need to be. On the People page,
 **Notes** on a row opens them to read and edit, the same dialog as in Memory. An admin edits anyone's there.

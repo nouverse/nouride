@@ -31,6 +31,16 @@ export function identityOf(people: readonly Person[], sender: Sender): string {
   return forms[forms.length - 1] ?? `${sender.gatewayId}:${sender.senderId}`;
 }
 
+/**
+ * Every identity a conversation of theirs may be filed under: their key, and each account People has for them. One cut
+ * before they were in People, or before that account was theirs, names the account they wrote from (`identityOf`) for
+ * good: looked for by the key alone it was not found, nor forgotten with the person.
+ */
+export function identitiesOf(people: readonly Person[], key: string): string[] {
+  const entry = people.find((person) => person.key === key);
+  return [key, ...(entry ? idsOf(entry) : [])];
+}
+
 /** Whether an identity is a person key (a profile can exist) rather than a platform id. */
 export function isKey(identity: string): boolean {
   return !identity.includes(":");

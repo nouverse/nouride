@@ -206,7 +206,7 @@ replaced and why, and shown as Recent changes. Each profile keeps its previous v
 
 | Where the agent is talking | Conversations it may recall |
 |---|---|
-| A DM with a person | The ones that person took part in, on any agent: their DMs and their groups |
+| A DM with a person | The ones that person took part in, on any agent: their DMs and their groups, also from before you added them to People |
 | A group | That group's own |
 | An MCP token for a person | As a DM with them, limited to the agents the token names |
 
