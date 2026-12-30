@@ -30,7 +30,7 @@ import { agentCommandsHaveOwnUsers, basename, dirname, isAbsolute, join, linkAt,
 import { clip, plural, type ToolContext } from "@nouride/shared";
 import { containsSecret, maskSecrets, swapKeyBlocks } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
-import { isWords, looksHeld, saysLittle } from "./credential-words.ts";
+import { besideAccount, isWords, looksHeld, saysLittle } from "./credential-words.ts";
 import { LONGEST_PATH } from "./drives.ts";
 
 export type CredentialKind = "own" | "env" | "credential";
@@ -420,7 +420,7 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
   let hidden = 0;
   // Of a page's words, `"password": "Password"` is one to read, and "your password again" is no login's `password again`.
   const page = lies === undefined && saysLittle(path);
-  const isSecret = (key: string, value: string) => isSecretKey(key) && !PLACEHOLDER.test(value) && !isAddress(key, value) && !(page && isWords(value));
+  const isSecret = (key: string, value: string, all: string, at: number) => isSecretKey(key) && !PLACEHOLDER.test(value) && !isAddress(key, value) && !(page && isWords(value) && !besideAccount(all, at));
   const hide = (value: string) => {
     hidden += 1;
     seen?.(value);
@@ -441,8 +441,8 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
   out = out.replace(/(:\/\/[^\s:/@'"]*:)([^\s@/'"]+)(?=@)/g, (_m, head: string, secret: string) => `${head}${hide(secret)}`);
   // JSON pairs wherever they are — a login file is often one minified line, which the line pass below,
   // reading `key: value` from the start of a line, never sees into.
-  out = out.replace(/"([^"\\]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"/g, (whole, key: string, colon: string, value: string) =>
-    isSecret(key, value) ? `"${key}"${colon}"${hide(value)}"` : whole,
+  out = out.replace(/"([^"\\]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"/g, (whole, key: string, colon: string, value: string, at: number, all: string) =>
+    isSecret(key, value, all, at) ? `"${key}"${colon}"${hide(value)}"` : whole,
   );
   // `.netrc`: `machine x login y password z`, on one line or several.
   out = out.replace(/\b(password|passwd)(\s+)(\S+)/g, (whole, word: string, space: string, secret: string) =>
@@ -463,15 +463,19 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
     return `${head}${quote}${lines.join("")}${quote}`;
   });
 
-  out = out
+  const all = out;
+  let from = 0;
+  out = all
     .split("\n")
     .map((line) => {
+      const at = from;
+      from += line.length + 1;
       const match = ASSIGNMENTS.map((pattern) => pattern.exec(line)).find((found) => found !== null);
       if (!match || /^\s*[#;]/.test(line) || !isSecretKey(match[2] ?? "")) return line;
       const value = match[3] ?? "";
       const quoted = /^(["'])(.*)\1(,?)\s*$/.exec(value);
       const bare = quoted ? (quoted[2] ?? "") : value.replace(/,\s*$/, "").trim();
-      if (/^["']*<hidden/.test(bare) || !isSecret(match[2] ?? "", bare)) return line;
+      if (/^["']*<hidden/.test(bare) || !isSecret(match[2] ?? "", bare, all, at)) return line;
       return quoted ? `${match[1]}${quoted[1]}${hide(bare)}${quoted[1]}${quoted[3]}` : `${match[1]}${hide(bare)}${value.trimEnd().endsWith(",") ? "," : ""}`;
     })
     .join("\n");

@@ -91,6 +91,27 @@ describe("what is in the file", () => {
     for (const [what, text] of Object.entries(held)) expect({ what, held: holdsCredentials("/srv/web/auth.yaml", text) }).toEqual({ what, held: true });
   });
 
+  test("is a login where an account or a server stands beside it, though its password reads like words", () => {
+    const held = {
+      "beside a user": JSON.stringify({ db: { user: "root", password: "correct horse battery staple" } }),
+      "beside an address, over several lines": JSON.stringify({ password: "Sunshine", options: { tls: true }, email: "me@mail.test" }, null, 2),
+      "beside a server, in lines": "db:\n  host: db.internal:5432\n  password: Correct Horse\n",
+      "in an INI file": "[db]\nusername = app-1\npassword = 'correct horse battery staple'\n",
+    };
+    for (const [what, text] of Object.entries(held)) expect({ what, held: holdsCredentials("/srv/web/auth.yaml", text), values: credentialValues("/srv/web/auth.yaml", text).length }).toEqual({ what, held: true, values: 1 });
+
+    const none = {
+      "the words of a form": JSON.stringify({ user: "User", username: "username", email: "you@example.com", host: "Host name", password: "Enter your password" }),
+      "words in small letters": "username: user name\nuser: null\npassword: Your password\n",
+      "one in another object": JSON.stringify({ password: "Your password", demo: { user: "root" }, email: { label: "me@mail.test" } }),
+      "words for one": JSON.stringify({ username: "Nickname", email: "Write to me@mail.test", host: "Your server, db.internal for one", password: "Enter your password" }),
+      "one past an empty line": "password: Your password\n\nhost: db.internal:5432\n",
+      "one above an empty line": "user: root\n\npassword: Your password\n",
+      "one a long way off": `{"password":"Your password","note":"${"word ".repeat(200)}","user":"root"}`,
+    };
+    for (const [what, text] of Object.entries(none)) expect({ what, held: holdsCredentials("/srv/web/auth.yaml", text) }).toEqual({ what, held: false });
+  });
+
   test("is not asked where the name says enough, and never makes a credential file of another", () => {
     for (const path of ["/srv/web/credentials.json", "/srv/web/secrets.yaml", "/home/me/.codex/auth.json", "/srv/web/.env"]) expect({ path, held: holdsCredentials(path, "title: Sign in\n") }).toEqual({ path, held: true });
     expect(holdsCredentials("/srv/web/notes.json", LOGIN)).toBe(false);
@@ -154,6 +175,9 @@ describe("a commit and a push", () => {
     writes({ "locales/en/auth.json": SIGN_IN, "locales/id/auth.json": SIGN_IN, "design/tokens.json": COLOURS, "server/auth.json": LOGIN });
     expect((await guard("git add -A"))!).toContain("`server/auth.json` holds credentials");
     expect(await guard("git add locales design")).toBeNull();
+    // And one whose password reads like words, beside its account.
+    writes({ "server/auth.json": JSON.stringify({ db: { user: "root", password: "correct horse battery staple" } }) });
+    expect((await guard("git add -A"))!).toContain("`server/auth.json` holds credentials");
   });
 
   test("go by what is staged, where the commit takes that", async () => {

@@ -44,3 +44,34 @@ export function isWords(value: string): boolean {
   const several = /\S\s+\S/.test(said) && /\p{L}{2}/u.test(said);
   return several || ONE_WORD.test(said) || (NO_CASE.test(said) && /\p{Lo}/u.test(said));
 }
+
+/** What says whose a login is, and what stands there as it is written on one line. */
+const NAMED = /(?<![\w-])["']?(user|username|email|host|hostname)["']?[ \t]*[:=][ \t]*("[^"\n]*"|'[^'\n]*'|[^\s"',{}[\]][^,{}\n]*)/gi;
+/** So much on either side of a value is looked at for the rest of its login. */
+const NEAR = 500;
+
+/** Whether it is an account or a server, and not a page's word for one (`Username`), nor an example of one. */
+function isAccount(name: string, value: string): boolean {
+  if (/\s|example|^(?:null|none|true|false)$/i.test(value) || value.toLowerCase() === name.toLowerCase()) return false;
+  if (/^email$/i.test(name)) return /.@\w/.test(value);
+  return /^host/i.test(name) ? /^localhost\b|\w[.:]\w/i.test(value) : /^[a-z\d][a-z\d._@-]*$/.test(value);
+}
+
+/**
+ * Whether an account or a server is named beside the value at `at`, in the object it stands in or on the lines around it
+ * up to an empty one: then it is a login's, whatever it reads like, and `correct horse battery staple` is a password.
+ */
+export function besideAccount(text: string, at: number): boolean {
+  let near = "";
+  for (const step of [-1, 1]) {
+    let deep = 0;
+    for (let on = step < 0 ? at - 1 : at, left = NEAR; left > 0 && on >= 0 && on < text.length; on += step, left -= 1) {
+      const sign = text[on]!;
+      if (sign === (step < 0 ? "{" : "}") && (deep -= 1) < 0) break;
+      if (sign === "\n" && text[on + step] === "\n") break;
+      if (deep === 0) near = step < 0 ? sign + near : near + sign;
+      if (sign === (step < 0 ? "}" : "{")) deep += 1;
+    }
+  }
+  return [...near.matchAll(NAMED)].some(([, name, value]) => isAccount(name!, value!.replace(/^["']|["']$/g, "").trim()));
+}
