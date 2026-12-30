@@ -32,8 +32,7 @@ import type { BudgetVerdict } from "@/modules/llm/budget.ts";
 import type { AuditPort, SkillRead } from "@/commons/audit.store.ts";
 import type { Notifier } from "@/commons/notify.ts";
 import { REASON_SEPARATOR, ToolMemory, lessonOf, type DraftsPort } from "./drafts.store.ts";
-import { redact } from "@nouride/secrets";
-import { redactAll } from "./draft-fields.ts";
+import { carriedOver, redactAll } from "./draft-fields.ts";
 import { detectTrigger } from "./trigger.ts";
 import { authorSkill, synthesizeSkill, type SynthesisInput, type SynthesisResult } from "./synthesis.ts";
 import { buildTranscript } from "./transcript.ts";
@@ -514,6 +513,13 @@ export class ReflectionEngine {
      * decision instead of four that quietly cancel each other.
      */
     const waiting = undecided(this.deps.drafts.pendingByName(synthesized.name));
+    // Somebody asked for that skill from a hub and has not answered: the lesson is not written over it, and its files
+    // do not go into the pool under a lesson's name.
+    if (waiting?.triggerKind === "external_install") {
+      log.info("reflection proposed a skill whose install waits for an answer", { skill: synthesized.name, draft: waiting.id });
+      made.said?.(`"${synthesized.name}" waits to be installed: decide on that first`);
+      return null;
+    }
     if (waiting) {
       // Hard-deleted rather than left as history: it was never decided, and a reviewer scrolling two
       // versions of the same unapproved proposal cannot tell which one the daemon means.
@@ -562,25 +568,7 @@ export class ReflectionEngine {
       ...(synthesized.target ? { target: synthesized.target } : {}),
       // Built on a waiting draft's body, it holds what that one was written from and no more.
       basedOn: waiting ? waiting.basedOn : basisOf(made.texts, [synthesized.target]),
-      /**
-       * The superseded draft's files come along, unless this one replaces them by name.
-       *
-       * The body is inherited through `readSkill`, but support files are not in the body — they were
-       * only ever attached to a draft that is about to be deleted. Without this, an improvement that
-       * retires a draft shipping `references/grafana.md` writes a body pointing at a file nobody
-       * ever creates. Both live drafts on the box carried one, so this was one approval away.
-       *
-       * Scrubbed like the body: a reference file is written into the pool and read by every agent
-       * that follows the pointer, so it is exactly as bad a place for a credential.
-       */
-      ...(() => {
-        const carried = new Map<string, string>();
-        for (const file of waiting?.files ?? []) carried.set(file.path, file.content);
-        for (const file of synthesized.files) carried.set(file.path, redact(file.content).text);
-        return carried.size > 0
-          ? { files: [...carried].map(([path, content]) => ({ path, content })) }
-          : {};
-      })(),
+      ...carriedOver(waiting, { name: synthesized.name, files: synthesized.files }),
       transcript,
       model,
     });
@@ -621,8 +609,11 @@ export class ReflectionEngine {
      * A failure here is logged and nothing else: the draft stays pending, which is the same state
      * `ask` would have left it in, so the worst case is that somebody has to press the
      * button. The turn it came from is long finished and there is nobody to tell.
+     *
+     * Not one written over a draft that waited. That draft stood there for a person, the weekly review's merge of two
+     * skills for one, and this one holds its text: approved here, the merge was in the pool and nobody had been asked.
      */
-    if (this.autonomous) {
+    if (this.autonomous && !waiting) {
       const outcome = await this.approve(draft.id, "skill-learning:auto");
       if (outcome.ok) {
         log.info("skill draft approved without asking", {
