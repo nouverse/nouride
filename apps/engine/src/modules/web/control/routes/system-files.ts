@@ -245,6 +245,8 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     if (!found.ok) return c.json(refusal(found.reason).body, refusal(found.reason).status);
     const by = usedBy(found, root, working);
     if (by) return c.json(refusal("in-use", WORKING[by]).body, 409);
+    // Each of a project's many thousands of files is counted before this answers.
+    c.env?.keepOpen?.(0);
     return c.json((await weigh(found)) satisfies SystemFileWeight);
   });
 

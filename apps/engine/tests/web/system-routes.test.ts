@@ -450,6 +450,10 @@ describe("deleting what agents left behind", () => {
     );
     expect(folder).toMatchObject({ entry: { name: "report", path: "workspace/shared/report", kind: "folder" }, files: 3, more: false });
     expect((await weighed("workspace/shared/report/BRIEF.md")).body).toMatchObject({ entry: { name: "BRIEF.md", kind: "file" }, files: 1, more: false, bytes: 10 });
+    // A folder of many thousands of files is counted for longer than a silent connection is kept.
+    const kept: number[] = [];
+    await app.request("/system/files/weigh?path=workspace/shared/report", {}, { keepOpen: (seconds: number) => void kept.push(seconds) });
+    expect(kept).toEqual([0]);
     // Asking deletes nothing.
     expect(existsSync(join(root, "workspace/shared/report/BRIEF.md"))).toBe(true);
     expect(audited).toEqual([]);
