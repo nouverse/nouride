@@ -1567,6 +1567,8 @@ nouride logs --component gateway.telegram -f
 ```
 
 The daemon's recent lines, from the daemon itself rather than the platform, so it works under Docker, launchd or an LXC without a journal, and from another machine.
+`-n` is how many lines are printed first; `-f` then prints every new one, and says how many it missed where the daemon dropped lines before they were read.
+`--level` takes `debug`, `info`, `warn` or `error` and shows that level and above; any other word is refused with exit code 2.
 The full history is still the platform's log (`journalctl -u nouride`, `docker logs`), and the dashboard's System Logs reads the daemon's own log table.
 
 ### `nouride service`
