@@ -7,8 +7,8 @@
  * buffer, and each write waits for the one before it to drain.
  */
 
-import { constants, createReadStream, createWriteStream } from "node:fs";
-import { open } from "node:fs/promises";
+import { constants, createReadStream, createWriteStream, type Stats } from "node:fs";
+import { open, realpath, stat } from "node:fs/promises";
 import { once } from "node:events";
 import { createGzip } from "node:zlib";
 import { contained, createLogger } from "@nouride/shared";
@@ -21,7 +21,8 @@ const USTAR_MAX = 0o77777777777;
 
 /**
  * One thing to put in the archive: a folder, a file read from disk, or bytes made here. `live`: a file others go on
- * writing after it was listed, taken as it is when its turn comes, and left out where it is gone by then.
+ * writing after it was listed, taken as it is when its turn comes, and left out where it is gone by then. Its `from` has
+ * its links resolved, and is held to that.
  */
 export type TarEntry =
   | { name: string; directory: true; mode?: number; mtimeMs?: number }
@@ -33,17 +34,25 @@ const GONE = new Set(["ENOENT", "ENOTDIR", "ELOOP"]);
 
 /**
  * A `live` file as it is now, held open, so that one removed or replaced from here on is still read whole. Null: gone,
- * or a plain file no more. A link put in its place is not followed: it can name any file this process may read.
+ * or a plain file no more. A link put in its place, or in that of a folder above it, is not followed: it can name any
+ * file this process may read.
  */
 async function asItIs(from: string) {
   const file = await open(from, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW).catch((err: unknown) => {
     if (GONE.has((err as NodeJS.ErrnoException).code ?? "")) return null;
     throw err;
   });
-  const stat = await file?.stat();
-  if (file && stat?.isFile()) return { file, size: stat.size };
+  const opened = await file?.stat();
+  if (file && opened?.isFile() && (await isAt(from, opened))) return { file, size: opened.size };
   await file?.close();
   return null;
+}
+
+/** Whether the file opened by this path is the one that stands there, no folder on the way a link by now. */
+async function isAt(path: string, opened: Stats): Promise<boolean> {
+  if ((await realpath(path).catch(() => null)) !== path) return false;
+  const there = await stat(path).catch(() => null);
+  return there?.ino === opened.ino && there.dev === opened.dev;
 }
 
 /**

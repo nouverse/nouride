@@ -255,16 +255,17 @@ describe("nouride export", () => {
   test("made while agents work: a file they remove, replace or cut short in the meantime does not fail it", async () => {
     const old = await oldMachine();
     const own = join(old.home, "workspace/private/rex");
-    for (const name of ["run.lock", "build/out.js", "notes.md"]) put(join(own, name), "held");
+    for (const name of ["run.lock", "build/out.js", "notes.md", "plans/may.md"]) put(join(own, name), "held");
     put(join(own, "run.log"), "a long line\n".repeat(1_000));
-    put(join(dir, "elsewhere"), "not the agent's");
+    put(join(dir, "elsewhere/may.md"), "not the agent's");
     const made = await unpacked(old, () => {
-      for (const name of ["run.lock", "build", "notes.md"]) rmSync(join(own, name), { recursive: true });
+      for (const name of ["run.lock", "build", "notes.md", "plans"]) rmSync(join(own, name), { recursive: true });
       writeFileSync(join(own, "build"), "a file now");
-      symlinkSync(join(dir, "elsewhere"), join(own, "notes.md"));
+      symlinkSync(join(dir, "elsewhere/may.md"), join(own, "notes.md"));
+      symlinkSync(join(dir, "elsewhere"), join(own, "plans"));
       writeFileSync(join(own, "run.log"), "short\n");
     });
-    expect(["run.lock", "build/out.js", "notes.md"].map(made.has)).toEqual([false, false, false]);
+    expect(["run.lock", "build/out.js", "notes.md", "plans/may.md"].map(made.has)).toEqual([false, false, false, false]);
     expect(made.read("run.log")).toBe("short\n");
   });
 

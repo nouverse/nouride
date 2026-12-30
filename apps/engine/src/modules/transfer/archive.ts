@@ -16,7 +16,7 @@
  * chat app's own session, and the files this machine is known by (its control token, its key).
  */
 
-import { ensureDir, isReadable, isReadableDir, join, listDir, removePath, renamePath, resolve, sealKeyFromPassphrase, sealToKey, statFile, writeTarGz, type TarEntry } from "@nouride/runtime";
+import { ensureDir, isReadable, isReadableDir, join, listDir, realPath, removePath, renamePath, resolve, sealKeyFromPassphrase, sealToKey, statFile, writeTarGz, type TarEntry } from "@nouride/runtime";
 import { sharedWorkspace } from "@nouride/persona";
 import { createLogger, type GlobalConfig } from "@nouride/shared";
 import { keptFolders } from "@/boot/kept-folders.ts";
@@ -103,8 +103,8 @@ export function placesOf(config: GlobalConfig, configPath: string, folders: bool
   ];
 }
 
-/** The credentials folder as the walk meets it: one whole path, whatever the config's spelling of it. */
-const credentialsOf = (config: GlobalConfig): string => resolve(keptFolders(config).credentials);
+/** The credentials folder as the walk meets it: one whole path, its links resolved, whatever the config's spelling of it. */
+const credentialsOf = (config: GlobalConfig): string => realPath(resolve(keptFolders(config).credentials));
 
 /**
  * How many entries a walk reads before it lets the daemon do something else. Read in one go, the count of a large
@@ -145,8 +145,10 @@ async function gather(place: Place, leftOut: HoldsCredential, never: string): Pr
     found.files += 1;
     found.bytes += stat.size;
   };
+  // Its links resolved: a listed file is held to its path when its turn comes (`tar-write.ts`).
+  const root = realPath(resolve(place.path));
   if (place.kind === "file") {
-    take(place.path, place.name);
+    take(root, place.name);
     return found;
   }
   const agentsOwn = place.part === "workspace";
@@ -171,7 +173,7 @@ async function gather(place: Place, leftOut: HoldsCredential, never: string): Pr
       else take(join(dir, entry.name), `${place.name}/${path}`);
     }
   };
-  await walk(place.path, "");
+  await walk(root, "");
   return found;
 }
 
