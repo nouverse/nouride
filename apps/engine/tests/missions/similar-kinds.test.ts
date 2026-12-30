@@ -45,8 +45,8 @@ describe("a command that is handed another one to run", () => {
       "git clone --depth 1 --single-branch -b main a b": "git clone --depth --single-branch -b",
       "git grep -n -E word": "git grep -E -n",
       "git rebase -Xtheirs main": "git rebase -X…",
-      "tar -xzf a.tgz -C out": "tar -C -xzf",
-      "tar xzf a.tgz": "tar",
+      "tar -xzf a.tgz -C out": "tar -xzf a.tgz -C out",
+      "tar xzf a.tgz": "tar xzf a.tgz",
       "rsync -av --exclude=.git a b": "rsync --exclude=… -av",
       "scp -P 2222 -i key -o StrictHostKeyChecking=no a b:": "scp -P -i -o",
       "go test -run TestExec ./...": "go test -run",
@@ -69,7 +69,7 @@ describe("a command that is handed another one to run", () => {
         ...["psql -c '\\! rm x'", "sqlite3 a.db '.shell rm x'", "mysql -e 'system rm x'", "sed '1e rm x' a", "vim -c ':!rm x' a", "crontab a", "tmux new -d 'rm x'", "npx cross-env A=1 rm x", "nix-shell --run 'rm x'"],
       ]),
     ).toEqual([]);
-    expect(["poetry install", "bundle install --quiet", "nix build .", "composer install", "npm config get registry", "pnpm config get registry"].map((one) => kind(one))).toEqual(["poetry install", "bundle install --quiet", "nix build", "composer install", "npm config get", "pnpm config"]);
+    expect(["poetry install", "bundle install --quiet", "nix build .", "composer install", "npm config get registry", "pnpm config get registry"].map((one) => kind(one))).toEqual(["poetry install", "bundle install --quiet", "nix build", "composer install", "npm config get", "pnpm config get registry"]);
   });
 
   test("nor one that is handed one behind an option whose value is a word of its own", () => {
@@ -106,8 +106,53 @@ describe("a yes covers a command with the same options, in the same folder", () 
       ["apt list", "apt install a"],
       ["ip addr show", "ip link delete a"],
       ["pm2 list", "pm2 delete all"],
+      ["poetry env list", "poetry env remove a"],
+      ["nix profile list", "nix profile remove a"],
+      ["brew services list", "brew services stop a"],
+      ["uv cache dir", "uv cache clean"],
+      ["pip cache dir", "pip cache purge"],
+      ["pnpm store path", "pnpm store prune"],
+      ["dnf history list", "dnf history undo 5"],
+      ["kubectl scale --replicas=3 deploy/a", "kubectl scale --replicas=0 deploy/a"],
+      ["kubectl scale --replicas 3 deploy/a", "kubectl scale --replicas 0 deploy/a"],
+      ["kubectl delete pod a", "kubectl delete namespace a"],
+      ["aws s3 rm s3://a --exclude a --include b", "aws s3 rm s3://a --include a --exclude b"],
+      ["dotnet ef database update", "dotnet ef database drop"],
     ];
     expect(others.filter(([yes, next]) => kind(yes) === null || covers(yes, next))).toEqual([]);
+  });
+
+  test("a program that is on no list, and a script, is covered as it was asked and in no other words", () => {
+    const others: [string, string][] = [
+      ["bunx prisma migrate status", "bunx prisma migrate reset"],
+      ["drizzle-kit check", "drizzle-kit drop"],
+      ["rails db:version", "rails db:drop"],
+      ["python manage.py check", "python manage.py flush"],
+      ["bash deploy.sh staging", "bash deploy.sh production"],
+      ["./deploy.sh staging", "./deploy.sh production"],
+      ["npm run deploy staging", "npm run deploy production"],
+      ["bun run deploy staging", "bun run deploy production"],
+      ["pnpm run db -- --step=1", "pnpm run db -- --step=9"],
+      ["yarn release minor", "yarn release major"],
+      ["deno task seed a", "deno task seed b"],
+      ["gh workflow run deploy.yml -f env=staging", "gh workflow run deploy.yml -f env=production"],
+      ["alembic current", "alembic downgrade base"],
+      ["redis-cli get a", "redis-cli del a"],
+      ["hcloud server list", "hcloud server delete a"],
+      ["cdk diff", "cdk destroy"],
+      ["btrfs subvolume list /", "btrfs subvolume delete /a"],
+      ["nft list ruleset", "nft flush ruleset"],
+      ["supervisorctl status", "supervisorctl stop all"],
+      ["restic snapshots", "restic forget a"],
+      ["vault read a", "vault delete a"],
+      ["tar tf a.tar", "tar xf a.tar"],
+      ["chmod 600 a", "chmod 777 a"],
+      ["kill -0 5", "kill -9 5"],
+      ["useradd --uid=1000 a", "useradd --uid=0 a"],
+      ["tool --timeout=5 a", "tool --timeout=0 a"],
+      ["tool --set.a=1", "tool --set.a=2"],
+    ];
+    expect(others.filter(([yes, next]) => kind(yes) === null || covers(yes, next) || !covers(yes, yes) || !covers(next, next))).toEqual([]);
   });
 
   test("the same ones cover it, in any order and with another number: what they are used on is free", () => {
@@ -120,6 +165,18 @@ describe("a yes covers a command with the same options, in the same folder", () 
       ["rm -rf dist", "rm -rf build"],
       ["make test -j4", "make test -j8"],
       ["curl -fsSL https://a.test", "curl -fsSL https://b.test"],
+      ["kubectl get pods -n x", "kubectl get pods -n y"],
+      ["docker logs --tail=50 a", "docker logs --tail=200 b"],
+      ["pytest -k one tests", "pytest -k two tests"],
+      ["npx eslint src", "npx eslint tests"],
+      ["pnpm add a", "pnpm add b"],
+      ["yarn test a.test.ts", "yarn test b.test.ts"],
+      ["bun run test ./apps", "bun run test ./packages"],
+      ["npm run lint:css -- a.css", "npm run lint:css -- b.css"],
+      ["pnpm run typecheck a", "pnpm run typecheck b"],
+      ["deno task test a", "deno task test b"],
+      ["grep -rn one src", "grep -rn two src"],
+      ["ruff check src", "ruff check tests"],
     ];
     expect(same.filter(([yes, next]) => !covers(yes, next))).toEqual([]);
   });
@@ -130,8 +187,9 @@ describe("a yes covers a command with the same options, in the same folder", () 
   });
 
   test("a value written on to an option is not said on the prompt, and a kind too long to read is none", () => {
-    expect([kind("mysqldump --password=hunter2 a"), kind("mysqldump -phunter2 a")]).toEqual(["mysqldump --password=…", "mysqldump -p…"]);
-    expect(similarKind("exec", { command: "mysqldump --password=hunter2 a" })).not.toContain("hunter2");
+    expect([kind("mysqldump --password=hunter2 a"), kind("mysqldump -phunter2 a")]).toEqual(["mysqldump --password=… a", "mysqldump -p… a"]);
+    expect(kind("tool --set.password=hunter2")).toBe("tool --set.password=…");
+    expect(similarKind("exec", { command: "mysqldump --password=hunter2 --set.password=hunter2 a" })).not.toContain("hunter2");
     expect(kind(`make ${"a-target ".repeat(40)}`)).toBeNull();
   });
 });
@@ -147,9 +205,9 @@ describe("what is done is the kind", () => {
 
   test("every target and every word of a cloud's command is in it, and a workflow has its name", () => {
     expect(["make test", "make test deploy", "make -j4 test", "make test -j4 deploy", "make test SHELL=/tmp/x", "just deploy prod", "mvn test deploy", "aws s3 ls", "aws s3 rm s3://a/b --recursive", "aws ec2 --region x terminate-instances"].map((one) => kind(one))).toEqual([
-      ...["make test", "make test deploy", null, "make test deploy -j", "make test SHELL=/tmp/x", "just deploy prod", "mvn test deploy", "aws s3 ls", "aws s3 rm s3://a/b --recursive", "aws ec2 x terminate-instances --region"],
+      ...["make test", "make test deploy", null, "make test -j deploy", "make test SHELL=/tmp/x", "just deploy prod", "mvn test deploy", "aws s3 ls", "aws s3 rm s3://a/b --recursive", "aws ec2 --region x terminate-instances"],
     ]);
-    expect(["gh workflow run ci.yml --ref a", "gh workflow run deploy.yml", "gh workflow run", "gh workflow list", "gh run view 1", "go tool cover -html=a", "go tool"].map((one) => kind(one))).toEqual(["gh workflow run ci.yml --ref", "gh workflow run deploy.yml", null, null, "gh run view", "go tool cover -html=…", null]);
+    expect(["gh workflow run ci.yml --ref a", "gh workflow run deploy.yml", "gh workflow run", "gh workflow list", "gh run view 1", "go tool cover -html=a", "go tool"].map((one) => kind(one))).toEqual(["gh workflow run ci.yml --ref a", "gh workflow run deploy.yml", null, null, "gh run view", "go tool cover -html=…", null]);
   });
 
   test("two programs of one name are two, by the path they are run with; the system's own go by their name", () => {

@@ -4,7 +4,8 @@
  * twenty buttons for one decision.
  *
  * "Like it" is the tool, the command's first words — `git push`, `bun test`, `rm` — its options, and the folder it is told
- * to run in: a yes to `rm x` is none to `rm -r x`, nor one to `make test` here to another folder's. The words are read as
+ * to run in: a yes to `rm x` is none to `rm -r x`, nor one to `make test` here to another folder's. Of a program whose
+ * words are not known here, and of a script or a task, every word counts: the yes is to that line again. The words are read as
  * literal ones (`inside-delete.ts` `literalWords`): a command with a chain, a variable or a subshell has no kind, is never
  * offered the button, and is never covered by one. Nor is one that is handed a command of its own to run (`set-apart.ts`).
  * Kept in memory: a restart forgets it, and the next such command is asked again — the safe way to lose it. No table, no
@@ -17,30 +18,71 @@ import { setApart } from "./set-apart.ts";
 
 /** Programs whose second word names what they do — `git push` is not `git status`. */
 const WITH_SUBCOMMAND = new Set([
-  ...["nerdctl", "apt", "apt-get", "dnf", "yum", "apk", "snap", "flatpak", "dotnet", "flutter", "openssl"],
-  ...["git", "bun", "npm", "pnpm", "yarn", "npx", "bunx", "cargo", "go", "docker", "podman", "kubectl", "uv", "pip", "gh", "systemctl"],
+  ...["nerdctl", "apt", "apt-get", "dnf", "yum", "apk", "snap", "flatpak", "flutter", "openssl"],
+  ...["git", "bun", "npm", "pnpm", "yarn", "npx", "bunx", "cargo", "go", "docker", "podman", "kubectl", "uv", "pip", "gh", "systemctl", "ruff", "biome", "playwright"],
   ...["terraform", "tofu", "terragrunt", "pulumi", "helm", "poetry", "pdm", "pipenv", "hatch", "rye", "pixi", "conda", "mamba", "bundle", "gem", "mise", "asdf", "nix", "composer", "brew"],
 ]);
-/** Programs whose every word names what is done, however many there are: `make test deploy` is not `make test`, nor `aws s3 rm` `aws s3 ls`. */
+/**
+ * Programs whose every word names what is done, however many there are: `make test deploy` is not `make test`, nor `aws
+ * s3 rm` `aws s3 ls`. One that stands on no list here is read so too: nobody can say which of its words is a look.
+ */
 const EVERY_WORD = new Set([
   ...["make", "gmake", "just", "task", "rake", "ant", "gradle", "gradlew", "mvn", "mvnw", "aws", "gcloud", "az", "service"],
-  ...["ip", "zfs", "zpool", "pm2", "fly", "flyctl", "vercel", "netlify", "heroku", "wrangler", "firebase", "supabase", "doctl", "rclone", "gsutil", "virsh", "nmcli", "ufw", "launchctl"],
+  ...["ip", "zfs", "zpool", "pm2", "fly", "flyctl", "vercel", "netlify", "heroku", "wrangler", "firebase", "supabase", "doctl", "rclone", "gsutil", "virsh", "nmcli", "ufw", "launchctl", "kubectl", "dotnet"],
 ]);
-/** Of those, the ones whose second word is a thing and the third what is done to it: `gh pr view` is not `gh pr merge`. */
-const OF_A_THING = new Set([
-  ...["container", "image", "volume", "network", "system", "context", "builder", "buildx", "secret", "service", "stack", "plugin", "node", "config", "swarm", "manifest", "pod"].flatMap((thing) => [`docker ${thing}`, `podman ${thing}`, `nerdctl ${thing}`]),
-  ...["state", "workspace", "providers"].flatMap((thing) => [`terraform ${thing}`, `tofu ${thing}`, `terragrunt ${thing}`]),
-  ...["pulumi stack", "pulumi config", "pulumi state", "pulumi plugin", "helm repo", "helm plugin", "helm dependency"],
-  ...["git stash", "git remote", "git worktree", "git reflog", "uv pip", "kubectl rollout", "kubectl config", "npm config", "npm cache", "npm pkg", "npm token", "npm owner", "npm dist-tag", "bun pm"],
+/** Of those, what only looks: which one it looks at is free. */
+const LOOKS = new Set(["kubectl get", "kubectl logs", "kubectl describe", "kubectl top", "kubectl explain"]);
+/** Programs whose words are only what they are used on: what they do to it is in their name and their options. */
+const USED_ON = new Set([
+  ...["ls", "cat", "tac", "nl", "head", "tail", "less", "more", "bat", "wc", "tree", "stat", "file", "du", "df", "cksum", "md5sum", "sha1sum", "sha256sum", "sha512sum", "shasum"],
+  ...["sort", "uniq", "cut", "paste", "comm", "diff", "diff3", "cmp", "column", "fold", "fmt", "split", "grep", "egrep", "fgrep", "rg", "ag", "ack", "fd", "fdfind", "jq", "strings", "xxd", "hexdump", "od", "base64"],
+  ...["echo", "printf", "basename", "dirname", "realpath", "readlink", "sleep", "seq", "id", "which", "man", "mkdir", "rmdir", "touch", "rm", "cp", "mv", "ln", "zip", "rsync", "scp", "sftp", "curl", "wget"],
+  ...["ping", "dig", "host", "nslookup", "whois", "traceroute", "ps", "pgrep", "free", "lsof", "ss", "journalctl", "ffprobe", "identify", "pdftotext", "pdfinfo"],
+  ...["pytest", "mypy", "pyright", "black", "isort", "flake8", "pylint", "eslint", "prettier", "tsc", "jest", "mocha", "vitest", "stylelint", "oxlint", "shellcheck", "shfmt", "gofmt", "rustfmt", "clang-format", "clang-tidy"],
+  ...["hadolint", "yamllint", "markdownlint", "actionlint", "gcc", "g++", "cc", "c++", "clang", "clang++", "rustc", "javac"],
 ]);
-/** Runners of a project's tasks: the task is of the kind too, `npm run test` is not `npm run deploy`. */
+/** The programs of `WITH_SUBCOMMAND` whose second word can be a thing, by those things: the third is what is done to it, `git stash list` is not `git stash drop`. */
+const THINGS: readonly (readonly [programs: string, things: string])[] = [
+  ["docker podman nerdctl", "container image volume network system context builder buildx secret service stack plugin node config swarm manifest pod trust"],
+  ["terraform tofu terragrunt", "state workspace providers"],
+  ["pulumi", "stack config state plugin org policy"],
+  ["helm", "repo plugin dependency registry"],
+  ["git", "stash remote worktree reflog notes lfs bundle sparse-checkout maintenance"],
+  ["npm", "config cache pkg token owner dist-tag access team org hook profile"],
+  ["bun", "pm"],
+  ["go", "mod work"],
+  ["cargo", "owner"],
+  ["uv", "pip cache python self tool"],
+  ["pip", "cache config"],
+  ["poetry", "env source self cache config"],
+  ["pdm", "venv config cache self plugin python"],
+  ["hatch", "env config dep self python"],
+  ["rye", "config toolchain self tools"],
+  ["pixi", "global project workspace config auth"],
+  ["conda mamba", "env config"],
+  ["bundle", "config plugin"],
+  ["gem", "sources owner cert"],
+  ["mise", "settings config plugins cache alias tasks sync registry"],
+  ["asdf", "plugin"],
+  ["nix", "profile flake store registry config derivation key"],
+  ["composer", "config global"],
+  ["brew", "services bundle"],
+  ["dnf yum", "history module group groups copr"],
+  ["flutter", "pub config channel emulators"],
+];
+const OF_A_THING = new Set(THINGS.flatMap(([programs, things]) => programs.split(" ").flatMap((program) => things.split(" ").map((thing) => `${program} ${thing}`))));
+/** Runners of a project's tasks: what stands behind a task says what that does, `npm run deploy staging` is not `… production`. */
 const RUNS_TASK = new Set(["npm run", "npm run-script", "npm rum", "npm urn", "pnpm run", "pnpm run-script", "deno task", "composer run", "composer run-script", "go tool"]);
 /**
  * Runners of a task or, where none has the name, of a program of the machine: `bun run git push`, `yarn sudo x`. The
  * kind is the one those words have alone, so none where they have none.
  */
 const RUNS_PROGRAM = new Set(["bun run", "yarn run", "yarn", "pnpm", "npx", "bunx", "pnpx"]);
-/** Programs that run the code they are given: their second word is the script, and `-c`/`-e` code has no kind. */
+/** Tasks that look over what stands behind them: `bun run test a` and `bun run test b` are one. */
+const CHECKS = /^(?:tests?|lint|type-?check|check|format|fmt)(?::[\w.:-]+)?$/;
+/** What `pnpm` and `yarn` do themselves, to the packages or the tests that stand behind it. */
+const THEIR_OWN = new Set(["install", "i", "add", "remove", "rm", "uninstall", "update", "up", "upgrade", "test", "t", "outdated", "list", "ls", "why", "audit", "info", "view", "link", "unlink", "dedupe", "prune"]);
+/** Programs that run the code they are given: their second word is the script, what stands behind it says what that does, and `-c`/`-e` code has no kind. */
 const RUNS_CODE = new Set([
   ...["sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "fish", "csh", "tcsh", "pwsh", "python", "pypy", "node", "nodejs", "tsx", "ts-node", "deno"],
   ...["perl", "ruby", "php", "lua", "luajit", "tclsh", "expect", "osascript", "Rscript", "julia"],
@@ -67,8 +109,8 @@ const RUNS_ANOTHER = new Set([
 const OF_THE_SYSTEM = /^(?:\/usr(?:\/local)?)?\/s?bin\/[^/]+$/;
 
 /**
- * The kind of a call — `<tool> <program> [<subcommand or script> [<what that runs>]]` — or null where it has none. A
- * program that takes a subcommand or runs a script has a kind only when one follows its name: a flag first (`git -C …
+ * The kind of a call — `<tool> <program> [<subcommand or script> [<what that runs>]]`, with its options — or null where it
+ * has none. A program that takes a subcommand or runs a script has a kind only when one follows its name: a flag first (`git -C …
  * push`, `bash -c …`, `node -e …`) decides what it does by more than its name, and `bash ./test.sh` approved as similar
  * must not cover `bash -c "<anything>"`.
  */
@@ -84,21 +126,23 @@ export function similarKind(tool: string, params: Record<string, unknown>): stri
 /** A longer one says nothing to who reads it on the prompt. */
 const LONGEST_KIND = 200;
 /** An option's name, and what is written on to it. A cluster of short ones is a name. */
-const OPTION = /^(--?[A-Za-z][\w-]*=|--[\w-]*$|-[A-Za-z]{1,5}$|-[A-Za-z])([\s\S]*)$/;
+const OPTION = /^(--?[A-Za-z][^=\s]*=|--[\w-]*$|-[A-Za-z]{1,5}$|-[A-Za-z])([\s\S]*)$/;
+/** Options that say how long, how much is shown or how many at once: with another number behind it, it is no other command. */
+const HOW_MUCH = /^(?:--(?:(?:[\w-]*-)?timeout|tail|lines|limit|max-count|depth|context|unified|jobs|(?:max-)?workers|maxWorkers|parallel|retries|width|bail|max-warnings)=|-[nCABUjw])$/;
 const DIGEST = /~[0-9a-f]{12}(?= |$)/g;
 
 /**
  * An option as a kind holds it: by its name, and by what is written on to it, `--pre=x`. That is held by its digest,
- * since the kind is read on the prompt and it can be a password, and a number not at all: `--timeout=60000` is no other
- * command than `--timeout=30000`. `counts`: it says how many are made, `--count=5`.
+ * since the kind is read on the prompt and it can be a password. A number is none where the option only says how much
+ * (`HOW_MUCH`), of a program this knows: `--timeout=60000` is no other command than `--timeout=30000`, `--replicas=0` is.
  */
-function optionSaid(word: string, counts: boolean): string {
+function optionSaid(word: string, known: boolean): string {
   const [, name = word, value = ""] = OPTION.exec(word) ?? [];
-  return !value || (/^\d+$/.test(value) && !(counts && name.endsWith("="))) ? name : `${name}~${sha256Text(value).slice(0, 12)}`;
+  return !value || (known && /^\d+$/.test(value) && HOW_MUCH.test(name)) ? name : `${name}~${sha256Text(value).slice(0, 12)}`;
 }
 
 /** The options among these words, each once and in one order. */
-const optionsOf = (words: readonly string[], counts = false): string[] => [...new Set(words.filter((word) => /^-./.test(word)).map((word) => optionSaid(word, counts)))].sort();
+const optionsOf = (words: readonly string[]): string[] => [...new Set(words.filter((word) => /^-./.test(word)).map((word) => optionSaid(word, true)))].sort();
 
 /** The kind of these words alone, the first of them said as `named`: a program by its name, and by its path where a runner was given one. */
 function kindOf(words: readonly string[], named: string): string | null {
@@ -111,18 +155,27 @@ function kindOf(words: readonly string[], named: string): string | null {
   const runner = RUNS_TASK.has(both) ? undefined : [both, program].find((said) => RUNS_PROGRAM.has(said));
   if (runner) {
     const rest = words.slice(runner === both ? 2 : 1);
+    const theirs = /^(?:pnpm|yarn)$/.test(runner) && THEIR_OWN.has(rest[0] ?? "");
+    if (theirs || (/^(?:bun|yarn|pnpm)\b/.test(runner) && CHECKS.test(rest[0] ?? ""))) return [runner, rest[0], ...optionsOf(rest.slice(1))].join(" ");
     const run = kindOf(rest, rest[0] ?? "");
     return run && `${runner} ${run}`;
   }
   const given = words.slice(1);
-  if (EVERY_WORD.has(program)) return sub && !sub.startsWith("-") ? [named, ...given.filter((word) => !word.startsWith("-")), ...optionsOf(given, true)].join(" ") : null;
+  const begins = sub !== undefined && !sub.startsWith("-");
+  // All of it in its order: with two options changed about, each has the other's value behind it.
+  const whole = (known: boolean) => [named, ...given.map((word) => (/^-./.test(word) ? optionSaid(word, known) : word))].join(" ");
+  if (EVERY_WORD.has(program) && !LOOKS.has(both)) return begins ? whole(true) : null;
   // `python3.11` is python. The run of digits is begun where it begins, or a long name of them is looked through again from each.
   const plain = program.replace(/(?<![\d.])[\d.]+$/, "");
-  if (!WITH_SUBCOMMAND.has(plain) && !RUNS_CODE.has(plain)) return [named, ...optionsOf(given)].join(" ");
+  if (RUNS_CODE.has(plain) && !RUNS_TASK.has(both)) return begins ? whole(false) : null;
+  if (USED_ON.has(program)) return [named, ...optionsOf(given)].join(" ");
+  if (!WITH_SUBCOMMAND.has(plain) && !RUNS_TASK.has(both)) return whole(false);
   // A workflow is a task of the repository, with its name behind `run`.
   const deep = both === "gh workflow" ? 3 : program === "gh" || RUNS_TASK.has(both) || OF_A_THING.has(both) ? 2 : 1;
   const said = words.slice(1, 1 + deep);
-  return said.length === deep && said.every((word) => !word.startsWith("-")) ? [named, ...said, ...optionsOf(words.slice(1 + deep))].join(" ") : null;
+  if (said.length < deep || said.some((word) => word.startsWith("-"))) return null;
+  const task = both === "gh workflow" || (RUNS_TASK.has(both) && !CHECKS.test(third ?? ""));
+  return task ? whole(false) : [named, ...said, ...optionsOf(words.slice(1 + deep))].join(" ");
 }
 
 /** The kind as a person reads it on the prompt: the command's part, without the tool, and the folder by its name. */
