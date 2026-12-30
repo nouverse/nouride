@@ -59,7 +59,41 @@ function sentWords(program: string, args: readonly string[]): string[] {
       return arg.match(/^--(?:post|body)-file=(.+)$/)?.slice(1) ?? [];
     });
   }
-  return args.filter((arg) => !arg.startsWith("-") && !arg.includes("://") && !/^[\w.@-]+:/.test(arg));
+  let words = args;
+  if (program === "scp" || program === "sftp") {
+    const signing = signingWords(args, program);
+    words = args.filter((_, i) => !signing.has(i));
+  }
+  if (program === "rsync") words = args.map((arg, i) => (/^(-[^-BefMT]*e|--rsh)$/.test(args[i - 1] ?? "") ? remoteShell(arg) : arg));
+  return words.filter((arg) => !arg.startsWith("-") && !arg.includes("://") && !/^[\w.@-]+:/.test(arg));
+}
+
+/** The short options that take a value, so a value is not read as an option, nor an option's value as one that signs in. */
+const VALUED = { scp: "cDFiJloPSX", sftp: "BbcDFiJloPRSsX", ssh: "BbcDEeFIiJLlmOoPpQRSWw" } as const;
+
+/**
+ * Where a command names the key or config it signs in with (`-i`, `-F`, `-o IdentityFile=`): read here, not sent.
+ * Only before the first other word, since past it `scp` takes `-i` for a file's name and sends what follows.
+ */
+function signingWords(args: readonly string[], program: keyof typeof VALUED): Set<number> {
+  const found = new Set<number>();
+  for (let i = 0; i < args.length && args[i]!.startsWith("-") && args[i] !== "--"; i++) {
+    const letters = args[i]!.match(/^-([A-Za-z0-9]+)$/)?.[1] ?? "";
+    const at = [...letters].findIndex((letter) => VALUED[program].includes(letter));
+    if (at < 0 || at !== letters.length - 1) continue;
+    const value = args[++i];
+    if (value === undefined) break;
+    if (letters[at] === "i" || letters[at] === "F" || (letters[at] === "o" && /^IdentityFile=/i.test(value))) found.add(i);
+  }
+  return found;
+}
+
+/** `rsync -e`'s command without the key `ssh` signs in with. Another program, or quoting not read here, stays whole. */
+function remoteShell(command: string): string {
+  if (!/^ssh\s/.test(command) || /["'\\]/.test(command)) return command;
+  const [ssh, ...args] = command.split(/\s+/);
+  const signing = signingWords(args, "ssh");
+  return [ssh, ...args.filter((_, i) => !signing.has(i))].join(" ");
 }
 
 /** The question for it: the secret guard's — no grant covers it, and of the levels only `trusted` answers it. */
