@@ -22,6 +22,13 @@ export type { ActivityKind };
 const DETAIL_MAX = 120;
 
 /**
+ * How much of one argument is looked through for its line, half from each end: far more than the line shows, or a key of
+ * many lines is long. Whole, a file of a megabyte held the daemon for 50 ms, again for every call of a conversation
+ * each time its page was opened.
+ */
+const ARGUMENT_MAX = 32_768;
+
+/**
  * A tool call as one readable line.
  *
  * Shaped like a terminal would show it — `exec bun test`, not `exec {"command":["bun","test"]}`. Someone
@@ -32,7 +39,7 @@ const DETAIL_MAX = 120;
  * The arguments first, since a token the cut of a long line went through no longer reads as one.
  */
 export function describeToolCall(name: string, args: Record<string, unknown>): string {
-  return redact(lineOf(name, auditableArgs(args))).text;
+  return redact(lineOf(name, auditableArgs(args, ARGUMENT_MAX))).text;
 }
 
 function lineOf(name: string, args: Record<string, unknown>): string {

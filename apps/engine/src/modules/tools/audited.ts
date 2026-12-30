@@ -40,29 +40,31 @@ export const NOT_RECORDED = "[not recorded]";
  * The rest is redacted rather than dropped. A command line is the most useful thing in this table,
  * so it stays; a credential-shaped run inside one does not. An agent that pastes a token inline has
  * already been told not to, and this is what stops it being permanent when it does anyway.
+ *
+ * `longest`: for who shows only the ends of a text, each is cut to its ends before it is looked through.
  */
-export function auditableArgs(args: Record<string, unknown>): Record<string, unknown> {
-  return auditableFields(args, new Set());
+export function auditableArgs(args: Record<string, unknown>, longest = Number.POSITIVE_INFINITY): Record<string, unknown> {
+  return auditableFields(args, new Set(), longest);
 }
 
 /** Past this a value is not walked: one nested thousands deep threw out of the recursion, and its call left no row. */
 const MAX_DEPTH = 32;
 
-function auditableFields(fields: object, above: Set<object>): Record<string, unknown> {
+function auditableFields(fields: object, above: Set<object>, longest: number): Record<string, unknown> {
   above.add(fields);
-  const out = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, key === "stdin" ? NOT_RECORDED : auditable(value, above)]));
+  const out = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, key === "stdin" ? NOT_RECORDED : auditable(value, above, longest)]));
   above.delete(fields);
   return out;
 }
 
 /** At any depth: `edit`'s `edits` and an MCP tool's `headers` carry a credential as readily as a top-level string. */
-function auditable(value: unknown, above: Set<object>): unknown {
-  if (typeof value === "string") return redact(value).text;
+function auditable(value: unknown, above: Set<object>, longest: number): unknown {
+  if (typeof value === "string") return redact(value.length > longest ? `${value.slice(0, longest / 2)} … ${value.slice(-longest / 2)}` : value).text;
   if (value === null || typeof value !== "object") return value;
   if (above.has(value) || above.size >= MAX_DEPTH) return NOT_RECORDED;
-  if (!Array.isArray(value)) return auditableFields(value, above);
+  if (!Array.isArray(value)) return auditableFields(value, above, longest);
   above.add(value);
-  const out = value.map((item) => auditable(item, above));
+  const out = value.map((item) => auditable(item, above, longest));
   above.delete(value);
   return out;
 }

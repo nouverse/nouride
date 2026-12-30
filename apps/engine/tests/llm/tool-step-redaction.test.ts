@@ -16,6 +16,16 @@ import { AutoApprovalGate, fakeAgent } from "../helpers.ts";
 const TOKEN = "ghp_0123456789abcdefghijABCDEFGHIJ012345";
 
 describe("the step text of a tool call", () => {
+  test("a large file is not looked through whole for a line that shows its ends, and both ends are", () => {
+    const words = "the quick brown fox jumps over the lazy dog ".repeat(100_000);
+    const from = process.cpuUsage();
+    const line = describeToolCall("unknown_tool", { a: `${TOKEN} ${words}`, z: `${words} ${TOKEN}` });
+    const spent = process.cpuUsage(from).user / 1_000;
+    expect(line).not.toContain("ghp_");
+    // Whole, these 8.8 MB take hundreds of milliseconds.
+    expect(spent).toBeLessThan(120);
+  });
+
   test("keeps no credential the command carried — one call and two at once alike", async () => {
     let round = 0;
     const provider = {
