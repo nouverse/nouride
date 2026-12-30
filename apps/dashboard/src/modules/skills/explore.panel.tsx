@@ -50,17 +50,22 @@ export function ExplorePanel({ editable, onReview }: { editable: boolean; onRevi
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [ref, setRef] = useState("");
-  /** The last install's outcome, keyed by what was installed, so it shows beside that row. */
-  const [outcome, setOutcome] = useState<{ ref: string; result: SkillHubInstall } | null>(null);
+  /** Each install's outcome, by what was installed, so it shows beside that row. */
+  const [outcomes, setOutcomes] = useState<Record<string, SkillHubInstall>>({});
+  const note = (target: string, result: SkillHubInstall) => setOutcomes((was) => ({ ...was, [target]: result }));
+  // Every install still running: the mutation itself knows only the last one started.
+  const [running, setRunning] = useState<string[]>([]);
 
   const search = useMutation({ mutationFn: (words: string) => api.skillHubSearch(words) });
   const install = useMutation({
     mutationFn: (target: string) => api.skillHubInstall(target),
+    onMutate: (target) => setRunning((was) => [...was, target]),
+    onSettled: (_result, _error, target) => setRunning((was) => was.filter((one) => one !== target)),
     onSuccess: (result, target) => {
-      setOutcome({ ref: target, result });
+      note(target, result);
       void queryClient.invalidateQueries({ queryKey: ["skill-drafts"] });
     },
-    onError: (error, target) => setOutcome({ ref: target, result: { ok: false, error: error instanceof Error ? error.message : String(error) } }),
+    onError: (error, target) => note(target, { ok: false, error: error instanceof Error ? error.message : String(error) }),
   });
 
   const installRef = (event: FormEvent) => {
@@ -92,17 +97,17 @@ export function ExplorePanel({ editable, onReview }: { editable: boolean; onRevi
               spellCheck={false}
             />
           </label>
-          <button type="submit" className="btn btn-primary rounded-xl gap-2" disabled={!editable || !ref.trim() || install.isPending}>
-            {install.isPending && install.variables === ref.trim() ? <span className="loading loading-spinner loading-xs" /> : <Download size={15} />} Fetch
+          <button type="submit" className="btn btn-primary rounded-xl gap-2" disabled={!editable || !ref.trim() || running.length > 0}>
+            {running.includes(ref.trim()) ? <span className="loading loading-spinner loading-xs" /> : <Download size={15} />} Fetch
           </button>
         </form>
         {/* The forms a reference takes, for whoever knows them (0.8.19). */}
         <Details className="mt-2">
           <p>A folder with a SKILL.md. Also takes clawhub:slug, skills.sh:owner/repo/skill and well-known:https://site.</p>
         </Details>
-        {outcome && outcome.ref === ref.trim() ? (
+        {outcomes[ref.trim()] ? (
           <div className="mt-4">
-            <Outcome result={outcome.result} onReview={onReview} />
+            <Outcome result={outcomes[ref.trim()]!} onReview={onReview} />
           </div>
         ) : null}
       </Card>
@@ -142,8 +147,8 @@ export function ExplorePanel({ editable, onReview }: { editable: boolean; onRevi
               key={hit.ref}
               hit={hit}
               editable={editable}
-              installing={install.isPending && install.variables === hit.ref}
-              outcome={outcome?.ref === hit.ref ? outcome.result : undefined}
+              installing={running.includes(hit.ref)}
+              outcome={outcomes[hit.ref]}
               onInstall={() => install.mutate(hit.ref)}
               onReview={onReview}
             />
