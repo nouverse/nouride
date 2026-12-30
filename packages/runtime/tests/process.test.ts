@@ -12,7 +12,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
-import { canElevate, runCommand, whichBinary } from "../src/process.ts";
+import { canElevate, runCommand, spawnInteractive, spawnLongLived, whichBinary } from "../src/process.ts";
 import { eventually } from "./wait.ts";
 
 // `env: {}` and not the daemon's own: the environment holds every API key and a sandboxed command
@@ -28,6 +28,31 @@ describe("stdin", () => {
     expect(result.stdout.trim()).toBe("sk-not-a-real-token");
     expect(result.exitCode).toBe(0);
     expect(result.timedOut).toBe(false);
+  });
+
+  test("a command that ends without reading a large one leaves nothing unhandled", async () => {
+    // The runner fails a test a rejection escapes from.
+    const result = await runCommand(["true"], { ...sandbox, stdin: "x".repeat(5_000_000) });
+    expect(result.exitCode).toBe(0);
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+
+  test("a long line to a program that ends without reading it leaves nothing unhandled", async () => {
+    const program = spawnLongLived(["true"], { env: {} });
+    program.writeLine("x".repeat(5_000_000));
+    await program.exited;
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+
+  test("a line to a program that has ended, or whose input was closed, goes nowhere and breaks nothing", async () => {
+    const program = spawnLongLived(["cat"], { env: {} });
+    program.endInput();
+    program.writeLine("after its input was closed");
+    await program.exited;
+    program.writeLine("after its end");
+    const session = spawnInteractive(["true"], { env: {} });
+    await session.exited;
+    session.write("typed after its end\n");
   });
 
   test("an empty string is still a value, and still closes", async () => {

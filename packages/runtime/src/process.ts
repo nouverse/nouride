@@ -132,6 +132,14 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
 }
 
 /**
+ * A write nobody waits for, to a program that may have ended: `exited` says so, and a broken pipe says no more. Only a
+ * promise is caught: a closed input answers with `true`, which its type does not say.
+ */
+function unawaited(write: unknown): void {
+  if (write instanceof Promise) write.catch(() => {});
+}
+
+/**
  * `input` written to a command and closed, and what broke the write where that is an error of the run: the command is
  * ended for it (`stop`), as it would wait for the rest. Never rejects.
  *
@@ -142,7 +150,8 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
  */
 async function fedTo(stdin: Bun.FileSink | undefined, input: string | Uint8Array, stop: () => void): Promise<unknown> {
   try {
-    stdin?.write(typeof input === "string" ? new TextEncoder().encode(input) : input);
+    // Awaited: a write larger than the pipe is a promise, and its broken pipe went unhandled.
+    await stdin?.write(typeof input === "string" ? new TextEncoder().encode(input) : input);
     await stdin?.end();
     return null;
   } catch (err) {
@@ -248,8 +257,8 @@ export function spawnLongLived(
   return {
     pid: proc.pid,
     writeLine(line) {
-      proc.stdin.write(encoder.encode(`${line}\n`));
-      proc.stdin.flush();
+      unawaited(proc.stdin.write(encoder.encode(`${line}\n`)));
+      unawaited(proc.stdin.flush());
     },
     lines: () => linesOf(proc.stdout, endless),
     stderrLines: () => linesOf(proc.stderr),
@@ -385,8 +394,8 @@ export function spawnInteractive(
     pid: proc.pid,
     tty: terminal !== null,
     write(data) {
-      proc.stdin.write(encoder.encode(data));
-      proc.stdin.flush();
+      unawaited(proc.stdin.write(encoder.encode(data)));
+      unawaited(proc.stdin.flush());
     },
     drain: () => output.drain(),
     running: () => alive,
