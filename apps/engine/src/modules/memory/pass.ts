@@ -30,7 +30,7 @@ import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import { ADDS_PER_PERSON, buildPassPrompt, inEnglishPrompt, nonEnglishParts, parsePassAnswer, SHARED_MIN_IMPORTANCE, SHARED_PER_EPISODE, withoutNonEnglish, type PassAnswer, type PassPrompt, type PromptFact, type PromptPerson } from "./pass-prompt.ts";
 import { factsModeFor, nameOf } from "./people.ts";
-import { factsOf, findFact, keptDirect, readProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
+import { factsOf, findFact, keptOn, readProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
 import { listProposals, propose, type Proposal } from "./proposals.ts";
 import { fuse, rankByMeaning, type Semantic } from "./semantic.ts";
 import { SAME_FACT, wordOverlap } from "./terms.ts";
@@ -351,7 +351,7 @@ async function applyAnswer(
         gone = operations.length - found.length;
         return found;
       },
-      provenance: (replaced) => keptDirect(context.provenance, replaced),
+      provenance: (replaced) => keptOn(context.provenance, replaced),
       cause: "pass",
       secondhand: !episode.people.includes(subject),
       name: nameOf(deps.config.people, subject),

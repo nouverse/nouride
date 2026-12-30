@@ -34,7 +34,7 @@ export function textHash(text: string): string {
   return hash.toString(16).padStart(8, "0");
 }
 
-function factId(subject: string, text: string): string {
+export function factId(subject: string, text: string): string {
   return `fact:${subject}:${textHash(text.toLowerCase())}`;
 }
 

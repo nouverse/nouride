@@ -32,6 +32,11 @@ describe("a profile's fact lines", () => {
     ]);
   });
 
+  test("a merged fact shows its words, and links the newest conversation it came from", () => {
+    const [merged] = factsOf("## Food\n- Likes sushi. ([[2026-09-25-0900-nouva]], [[2026-09-20-0900-nouva]]) {gading}");
+    expect(merged).toEqual({ section: "Food", text: "Likes sushi.", source: "2026-09-25-0900-nouva", readers: { people: ["gading"] } });
+  });
+
   test("each says who reads it, by where it was said and how the install is set", () => {
     const [own, kept, group, hand] = factsOf(PROFILE);
     expect(readersLabel(own!, nameOf)).toBe("Wherever Gading is the one asking");

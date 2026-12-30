@@ -11,11 +11,13 @@
  * ## Work
  * - Uses a MacBook Pro. ([[2026-09-20-1405-nix]]) {alex}
  * - The porch light goes off at 22:00. ([[2026-09-26-1310-nix]]) {alex, sam, in telegram:nouva:-1001}
+ * - Takes the early train on Fridays. ([[…-0900-nix]], [[…-1405-nix]]) {alex}
  * ```
  *
  * The `{…}` list is the source conversation's audience — who took part, and the group chat it was in
  * — so the file alone decides who may read a fact, even after the episode is compacted or gone. A line
- * with no list was written by a person, not the nightly pass.
+ * with no list was written by a person, not the nightly pass. A fact merged from several conversations names each, the
+ * newest first: it goes when any of them is deleted.
  *
  * Facts are addressed by number, in file order, the way the nightly pass is shown them: numbers are
  * stable for the length of one pass, which is all an operation needs.
@@ -39,8 +41,10 @@ export interface Fact {
   n: number;
   section: string;
   text: string;
-  /** The episode it came from. */
+  /** The episode it came from, the newest of them for a merged fact. */
   source?: string;
+  /** The other episodes a merged fact came from, newest first. */
+  older?: string[];
   readers?: Readers;
 }
 
@@ -55,6 +59,7 @@ export type FactOperation =
  */
 export interface Provenance {
   source?: string;
+  older?: string[];
   readers: Readers;
 }
 
@@ -63,9 +68,20 @@ export interface Provenance {
  */
 export type Stamp = Provenance | ((replaced?: Fact) => Provenance);
 
-/** A fact kept to direct chats stays so when it is reworded: a stamp made for this conversation knows nothing of the mark. */
-export function keptDirect(provenance: Provenance, replaced?: Fact): Provenance {
-  return replaced?.readers?.direct ? { ...provenance, readers: { ...provenance.readers, direct: true } } : provenance;
+/** Every conversation a fact came from. */
+export const sourcesOf = (fact: { source?: string; older?: readonly string[] }): string[] => [...(fact.source ? [fact.source] : []), ...(fact.older ?? [])];
+
+/**
+ * What a rewording keeps of the fact it replaces, which a stamp made for this conversation knows nothing of: the mark
+ * of one kept to direct chats, and every conversation a merged one came from.
+ */
+export function keptOn(provenance: Provenance, replaced?: Fact): Provenance {
+  const older = [...new Set([...(provenance.older ?? []), ...(replaced?.older ? sourcesOf(replaced) : [])])].filter((id) => id !== provenance.source);
+  return {
+    ...provenance,
+    ...(older.length ? { older: older.sort().reverse() } : {}),
+    ...(replaced?.readers?.direct ? { readers: { ...provenance.readers, direct: true as const } } : {}),
+  };
 }
 
 /**
@@ -78,7 +94,7 @@ export function findFact(facts: readonly Fact[], was: { n: number; text: string 
 }
 
 const HEADING = /^##\s+(\S(?:.*\S)?)\s*$/;
-const FACT = /^[-*]\s+(.*?)(?:(?<!\s)\s+\(\[\[([^[\]|]+)\]\]\))?(?:(?<!\s)\s+\{([^{}]*)\})?$/;
+const FACT = /^[-*]\s+(.*?)(?:(?<!\s)\s+\(\[\[([^[\]|]+)\]\]((?:, \[\[[^[\]|]+\]\])*)\))?(?:(?<!\s)\s+\{([^{}]*)\})?$/;
 const factIn = (line: string) => FACT.exec(line.trimEnd());
 /** Where a fact goes when a person or a model names no heading. */
 const DEFAULT_SECTION = "Notes";
@@ -100,9 +116,13 @@ function parseReaders(raw: string): Readers {
   return readers;
 }
 
-function renderFact(fact: { text: string; source?: string; readers?: Readers }): string {
+/** A fact as its line says it, without its number and heading. */
+type FactLine = Pick<Fact, "text" | "source" | "older" | "readers">;
+
+function renderFact(fact: FactLine): string {
   const text = oneLine(fact.text);
-  return `- ${text}${fact.source ? ` ([[${fact.source}]])` : ""}${fact.readers ? ` ${renderReaders(fact.readers)}` : ""}`;
+  const sources = sourcesOf(fact).map((id) => `[[${id}]]`).join(", ");
+  return `- ${text}${sources ? ` (${sources})` : ""}${fact.readers ? ` ${renderReaders(fact.readers)}` : ""}`;
 }
 
 /** Every fact in a document body, numbered. Anything that is not a bullet under a heading is prose, and not a fact. */
@@ -117,12 +137,14 @@ export function factsOf(body: string): Fact[] {
     }
     const match = factIn(line);
     if (!match || !match[1]!.trim()) continue;
+    const older = [...(match[3] ?? "").matchAll(/\[\[([^[\]|]+)\]\]/g)].map((link) => link[1]!);
     facts.push({
       n: facts.length + 1,
       section,
       text: match[1]!.trim(),
       ...(match[2] ? { source: match[2] } : {}),
-      ...(match[3] !== undefined ? { readers: parseReaders(match[3]) } : {}),
+      ...(older.length ? { older } : {}),
+      ...(match[4] !== undefined ? { readers: parseReaders(match[4]) } : {}),
     });
   }
   return facts;
@@ -188,7 +210,7 @@ export function applyFacts(body: string, operations: readonly FactOperation[], p
   const result: ApplyResult = { body, applied: [], rejected: [] };
   const stamp = (replaced?: Fact) => {
     const from = typeof provenance === "function" ? provenance(replaced) : provenance;
-    return from ? { ...(from.source ? { source: from.source } : {}), readers: from.readers } : {};
+    return from ? { ...(from.source ? { source: from.source } : {}), ...(from.older ? { older: from.older } : {}), readers: from.readers } : {};
   };
 
   for (const operation of operations) {
@@ -231,7 +253,7 @@ export function applyFacts(body: string, operations: readonly FactOperation[], p
  * consolidation does, where one batch joins facts that came from different conversations. Every line
  * that is not one of these facts, prose a person wrote included, stays where it was.
  */
-export function rewriteFacts(body: string, changes: ReadonlyMap<number, { text: string; source?: string; readers?: Readers } | null>): string {
+export function rewriteFacts(body: string, changes: ReadonlyMap<number, FactLine | null>): string {
   const lines = body.split("\n");
   for (const { n, line } of numberedLines(lines)) {
     if (!changes.has(n)) continue;
@@ -257,16 +279,17 @@ function insertUnder(lines: string[], section: string, added: string[]): string[
   return [...lines.slice(0, last), ...added, ...lines.slice(last)];
 }
 
-/** A body without the facts sourced from these episodes — what deleting a conversation does to the profiles it fed. */
-export function withoutSources(body: string, sources: ReadonlySet<string>): { body: string; removed: number } {
-  let removed = 0;
+/**
+ * A body without the facts that came from any of these episodes, and what those said — what deleting a conversation
+ * does to the profiles it fed.
+ */
+export function withoutSources(body: string, sources: ReadonlySet<string>): { body: string; removed: string[] } {
+  const removed: string[] = [];
   const kept = body.split("\n").filter((line) => {
-    const source = factIn(line)?.[2];
-    if (source && sources.has(source)) {
-      removed += 1;
-      return false;
-    }
-    return true;
+    const [fact] = factsOf(line);
+    if (!fact || !sourcesOf(fact).some((id) => sources.has(id))) return true;
+    removed.push(fact.text);
+    return false;
   });
   return { body: kept.join("\n"), removed };
 }

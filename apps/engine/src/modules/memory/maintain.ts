@@ -11,19 +11,20 @@
  *   read it.
  */
 
-import { fileExists, gunzipText, gzipText, join, listDir, readFileBytes, statFile, writeFileAtomic } from "@nouride/runtime";
+import { basename, fileExists, gunzipText, gzipText, join, listDir, readFileBytes, statFile, writeFileAtomic } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
 import { parseEpisode } from "./episode.ts";
 import { recordDeleted } from "./deleted.ts";
 import { renderDay } from "./graph.ts";
 import { filesWithVersions } from "./history.ts";
+import { factId } from "./index-sync.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import { readProfile, withoutSources, writeProfile } from "./profile.ts";
 import { denyProposalsFrom } from "./proposals.ts";
-import { EPISODE_ID, type Vault } from "./vault.ts";
+import { EPISODE_ID, SHARED, type Vault } from "./vault.ts";
 import { changeEpisode, removeEpisode, rewriteProfile, scrubVersions, writeSide } from "./write.ts";
 
 const log = createLogger("memory");
@@ -142,26 +143,31 @@ export async function deleteEpisodes(
   const subjects = input.index.subjects();
   // Their vectors, by the ids the index gives the facts — read before the sweep below drops them.
   const gone = input.index.facts(subjects).filter((fact) => fact.source !== undefined && sources.has(fact.source)).map((fact) => fact.id);
+  // What went, as the files said it. A merged fact is indexed under its newest conversation alone, and the change that
+  // merged it is recorded under that one: both are found by these words.
+  const said: { subject: string; text: string }[] = [];
+  const sweep = (subject: string, text: string): { text: string; removed: number } => {
+    const profile = readProfile(text);
+    const result = withoutSources(profile.body, sources);
+    said.push(...result.removed.map((removed) => ({ subject, text: removed })));
+    return { text: result.removed.length ? writeProfile({ front: profile.front, body: result.body }) : text, removed: result.removed.length };
+  };
   for (const subject of subjects) {
     await rewriteProfile(input, subject, (existing) => {
-      const profile = readProfile(existing);
-      const result = withoutSources(profile.body, sources);
-      facts += result.removed;
-      return { text: result.removed ? writeProfile({ front: profile.front, body: result.body }) : existing };
+      const swept = sweep(subject, existing);
+      facts += swept.removed;
+      return { text: swept.text };
     }, { keepVersion: false });
   }
-  for (const file of filesWithVersions(input.vault)) await scrubVersions(input.vault, file, (text) => withoutSourcesIn(text, sources));
+  for (const file of filesWithVersions(input.vault)) {
+    const subject = file === input.vault.shared ? SHARED : basename(file, ".md");
+    await scrubVersions(input.vault, file, (text) => sweep(subject, text).text);
+  }
+  gone.push(...said.map((one) => factId(one.subject, one.text)));
   input.vectors?.remove([...ids, ...gone]);
-  input.state.forget({ episodes: ids });
+  input.state.forget({ episodes: ids, facts: said });
   await refreshDays(input.vault, input.index, days);
   return { episodes, facts, proposals };
-}
-
-/** A profile's text without the facts sourced from these episodes — or as it was, when it had none. */
-function withoutSourcesIn(text: string, sources: ReadonlySet<string>): string {
-  const profile = readProfile(text);
-  const result = withoutSources(profile.body, sources);
-  return result.removed ? writeProfile({ front: profile.front, body: result.body }) : text;
 }
 
 /**

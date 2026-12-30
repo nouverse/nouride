@@ -24,7 +24,7 @@ import { join, listDir, randomHex, readTextFileIfExists, removePath } from "@nou
 import { withFileLock } from "@/commons/file-lock.ts";
 import type { ChangeCause, MemoryChange } from "./changes.ts";
 import { datedBefore, FOLLOW_UPS } from "./fact-dates.ts";
-import { findFact, keptDirect, type FactOperation, type Provenance, type Readers } from "./profile.ts";
+import { findFact, keptOn, type FactOperation, type Provenance, type Readers } from "./profile.ts";
 import { SAME_FACT, wordOverlap } from "./terms.ts";
 import { isSegment, SHARED, type Vault } from "./vault.ts";
 import { editProfile, writeSide, type ProfileWrites } from "./write.ts";
@@ -214,7 +214,8 @@ export async function approveProposal(deps: ProfileWrites, id: string, cause: Ch
         const fact = proposal.current === undefined ? undefined : findFact(facts, { n: operation.n, text: proposal.current });
         return fact ? [{ ...operation, n: fact.n }] : { refused: "that fact has changed since this was proposed: deny it and let the next night propose again" };
       },
-      provenance: (replaced) => keptDirect(proposal.provenance, replaced),
+      // A revised one carries what each of its conversations said, so the fact it writes goes with any of them.
+      provenance: (replaced) => keptOn({ ...proposal.provenance, ...(proposal.episodes ? { older: proposal.episodes } : {}) }, replaced),
       cause,
       whole: true,
     });

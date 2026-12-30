@@ -20,7 +20,8 @@ export interface Fact {
 const DIRECT_ONLY = "direct only";
 
 const HEADING = /^##\s+(.+?)\s*$/;
-const FACT = /^[-*]\s+(.*?)(?:\s+\(\[\[([^\]|]+)\]\]\))?(?:\s+\{([^}]*)\})?\s*$/;
+/** A merged fact names every conversation it came from, the newest first: that one is linked. */
+const FACT = /^[-*]\s+(.*?)(?:\s+\(\[\[([^\]|]+)\]\](?:, \[\[[^\]|]+\]\])*\))?(?:\s+\{([^}]*)\})?\s*$/;
 
 /** The body after the frontmatter. */
 function bodyOf(text: string): string {

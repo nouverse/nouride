@@ -169,6 +169,17 @@ describe("what a deleted conversation proposed", () => {
     expect(await h.memory.proposals()).toEqual([]);
   });
 
+  test("is written, once approved, as coming from every conversation it was written from", async () => {
+    h.config.memory.facts = "ask";
+    await later("laptop", 24, { facts: [{ person: "gading", op: "add", section: "Work", text: WORK }] });
+    await later("upgrade", 25, { facts: [{ person: "gading", op: "add", section: "Work", text: MORE }] });
+    const [proposal] = await h.memory.proposals();
+    expect(await h.memory.approve(proposal!.id)).toMatchObject({ status: "applied" });
+    expect(await readTextFileIfExists(h.vault.person("gading"))).toContain(`- ${MORE} ([[2026-09-25-0900-nouva]], [[2026-09-24-0900-nouva]]) {gading}`);
+    await h.memory.deleteEpisode("2026-09-24-0900-nouva");
+    expect(await readTextFileIfExists(h.vault.person("gading"))).not.toContain(MORE);
+  });
+
   test("is counted by a forget of the person whose conversation it was", async () => {
     h.config.memory.facts = "ask";
     h.dm(SAM_DM, "nix", "Aku pindah kantor", "ok", at(9));

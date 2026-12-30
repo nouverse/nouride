@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readTextFileIfExists, writeTextFile } from "@nouride/runtime";
 import { parseTidy, TIDY_PAST_FACTS } from "@/modules/memory/consolidate.ts";
 import { factsOf } from "@/modules/memory/profile.ts";
-import { household, scripted, type Household } from "./fixture.ts";
+import { GADING_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
 
@@ -65,8 +65,8 @@ describe("tidying a profile that outgrew what is shown of it", () => {
 
     const after = await profile();
     expect(after).toContain("A paragraph Gading wrote by hand, which is not a fact.");
-    // The merge takes the newest part's conversation, and the readers the parts share.
-    expect(after).toContain("- Owns a MacBook Air M1 laptop at 192.168.0.12. ([[2026-09-05-0900-nouva]]) {gading}");
+    // The merge names the newest part's conversation first, then the others, with the readers the parts share.
+    expect(after).toContain("- Owns a MacBook Air M1 laptop at 192.168.0.12. ([[2026-09-05-0900-nouva]], [[2026-09-01-0900-nouva]]) {gading}");
     expect(after).not.toContain("- Owns a MacBook Air M1. (");
     expect(after).not.toContain("note number 1 about");
     expect(factsOf(after)).toHaveLength(TIDY_PAST_FACTS + 3 - 2);
@@ -121,6 +121,59 @@ describe("tidying a profile that outgrew what is shown of it", () => {
     const quiet = scripted([]);
     await h.memory.pass(quiet.ask);
     expect(quiet.asked.some((ask) => ask.user.includes("## Group"))).toBe(false);
+  });
+});
+
+describe("a merged fact, and the conversations it came from", () => {
+  const SHRIMP = "Is allergic to shrimp.";
+  const SUSHI = "Likes sushi a lot.";
+  const BOTH = "Is allergic to shrimp and likes sushi.";
+  const OLDER = "2026-09-20-0900-nouva";
+  const NEWER = "2026-09-25-0900-nouva";
+
+  /** A household with embeddings, whose two conversations each taught a fact the tidy then merges. */
+  async function merged(): Promise<void> {
+    h.close();
+    h = await household({ embed: (texts) => texts.map((text) => [text.length % 7, 1, 1, 0.5]) });
+    for (const [day, when, text] of [[20, "udang", SHRIMP], [25, "sushi", SUSHI]] as const) {
+      h.dm(GADING_DM, "nouva", when, "ok", at(9, 0, day));
+      h.clock.now = at(10, 0, day);
+      await h.memory.pass(scripted([{ when, answer: { summary: `About ${when}.`, facts: [{ person: "gading", op: "add", section: "Food", text }] } }]).ask);
+    }
+    for (let n = 0; n < TIDY_PAST_FACTS; n += 1) await h.memory.noteAboutSpeaker(speaker(GADING_DM), { op: "add", section: "Other", text: `Keeps note number ${n} about the homelab.` });
+    await h.memory.pass(scripted([{ when: "## Group", answer: { merge: [{ n: [1, 2], text: BOTH }], remove: [] } }]).ask);
+    expect(await profile()).toContain(`- ${BOTH} ([[${NEWER}]], [[${OLDER}]]) {gading}`);
+    await h.memory.embedCatchUp();
+  }
+  const vectors = () => h.db.prepare<{ n: number }>("SELECT COUNT(*) AS n FROM memory_vectors WHERE item LIKE 'fact:gading:%'").get()!.n;
+
+  for (const id of [OLDER, NEWER]) {
+    test(`goes when ${id === OLDER ? "the older" : "the newer"} one is deleted: its versions, its vector and its changes too`, async () => {
+      await merged();
+      const before = vectors();
+      expect(await h.memory.deleteEpisode(id)).toMatchObject({ facts: 1 });
+      expect(await profile()).not.toContain(BOTH);
+      const document = await h.memory.readDocument("gading");
+      if ("refused" in document) throw new Error(document.refused);
+      for (const version of document.versions) expect(JSON.stringify(await h.memory.readDocumentVersion("gading", version))).not.toContain(BOTH);
+      expect(vectors()).toBe(before - 1);
+      const said = id === OLDER ? "shrimp" : "sushi";
+      expect(JSON.stringify(h.memory.changes({ subject: "gading", limit: 100 }))).not.toContain(said);
+    });
+  }
+
+  test("keeps every conversation through a second merge and a rewrite by the pass", async () => {
+    await merged();
+    const lines = async () => factsOf(await profile());
+    const n = (await lines()).find((fact) => fact.text === BOTH)!.n;
+    await h.memory.pass(scripted([{ when: "## Group", answer: { merge: [{ n: [n, n + 1], text: `${BOTH} Keeps a homelab note.` }], remove: [] } }]).ask);
+    expect((await lines()).find((fact) => fact.text.startsWith(BOTH))).toMatchObject({ source: NEWER, older: [OLDER] });
+
+    h.dm(GADING_DM, "nouva", "ramen", "ok", at(9, 0, 26));
+    h.clock.now = at(10, 0, 26);
+    const at1 = (await lines()).find((fact) => fact.text.startsWith(BOTH))!.n;
+    await h.memory.pass(scripted([{ when: "ramen", answer: { summary: "Ramen.", facts: [{ person: "gading", op: "update", n: at1, text: "Is allergic to shrimp and likes ramen." }] } }]).ask);
+    expect((await lines()).find((fact) => fact.text.endsWith("ramen."))).toMatchObject({ source: "2026-09-26-0900-nouva", older: [NEWER, OLDER] });
   });
 });
 

@@ -26,7 +26,7 @@ import { changesOf, type MemoryChange } from "./changes.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { PassDeps } from "./pass.ts";
-import { factsOf, readProfile, rewriteFacts, writeProfile, type Fact, type Readers } from "./profile.ts";
+import { factsOf, readProfile, rewriteFacts, sourcesOf, writeProfile, type Fact, type Readers } from "./profile.ts";
 import { episodeDay, SHARED, type Vault } from "./vault.ts";
 import { rewriteProfile } from "./write.ts";
 import { memoryTextIsEnglish } from "./english.ts";
@@ -107,15 +107,15 @@ export function parseTidy(answer: string, facts: readonly Fact[]): Tidying | nul
 /** What a tidying does to the file, fact by fact, and what the changes feed says about it. */
 function rewrite(facts: readonly Fact[], tidying: Tidying, meta: { subject: string; at: number }) {
   const byN = new Map(facts.map((fact) => [fact.n, fact]));
-  const replaced = new Map<number, { text: string; source?: string; readers?: Readers } | null>();
+  const replaced = new Map<number, Pick<Fact, "text" | "source" | "older" | "readers"> | null>();
   const changes: MemoryChange[] = [];
   for (const merge of tidying.merges) {
     const parts = merge.ns.map((n) => byN.get(n)!);
-    // The newest part's conversation is where the merged fact comes from. The parts share their readers
-    // (`parseTidy` refuses a merge across groups), so the merged fact keeps them.
-    const source = parts.map((part) => part.source).filter((id): id is string => Boolean(id)).sort().at(-1);
+    // The newest part's conversation is where the merged fact comes from, and the line keeps the others: deleting any
+    // of them takes it. The parts share their readers (`parseTidy` refuses a merge across groups), so it keeps them.
+    const [source, ...older] = [...new Set(parts.flatMap(sourcesOf))].sort().reverse();
     const [first, ...rest] = merge.ns;
-    replaced.set(first!, { text: merge.text, ...(source ? { source } : {}), ...(parts[0]!.readers ? { readers: parts[0]!.readers } : {}) });
+    replaced.set(first!, { text: merge.text, ...(source ? { source } : {}), ...(older.length ? { older } : {}), ...(parts[0]!.readers ? { readers: parts[0]!.readers } : {}) });
     for (const n of rest) replaced.set(n, null);
     changes.push({ at: meta.at, subject: meta.subject, change: "merged", text: merge.text, previous: parts.map((part) => part.text).join("\n"), ...(source ? { source } : {}), cause: "consolidation" });
   }
