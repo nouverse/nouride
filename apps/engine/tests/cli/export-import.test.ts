@@ -29,6 +29,7 @@ import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { exportPlan, writeExport } from "@/modules/transfer/archive.ts";
 import { heldBack, importedOf } from "@/modules/transfer/held.ts";
+import { lastImportFailure } from "@/boot/staged-import.ts";
 import { applyImport, configForHere, missingPlaces, openImport, type OpenedImport } from "@/modules/transfer/import.ts";
 import { DeviceTokenStore } from "@/modules/users/devices.store.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
@@ -396,6 +397,8 @@ describe("an export imported into another install", () => {
     // What it held before, whole, in a folder beside it.
     const [kept] = beforeImport(fresh);
     expect(kept).toBeDefined();
+    // The note that it had begun is gone with its end: the page would call this import one that failed.
+    expect(lastImportFailure(fresh.data)).toBeNull();
     const was = tree(join(fresh.home, kept!));
     expect(Object.keys(was)).toEqual(expect.arrayContaining(["agents/first/config.toml", "memory/first/today.md", "workspace/private/first/own.md", "config/config.toml", "data/nouride.db", "data/secrets.enc"]));
     expect(rows<{ username: string }>(join(fresh.home, kept!, "data/nouride.db"), "SELECT username FROM users")).toEqual([{ username: "setup" }]);

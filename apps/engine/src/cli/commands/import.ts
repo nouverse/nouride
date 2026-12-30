@@ -12,7 +12,7 @@ import { BOLD, DIM, GREEN, RESET, YELLOW, bareArgs, emit, fail, hasFlag, say, us
 import { plural } from "@nouride/shared";
 import type { ImportReport } from "@nouride/wire";
 import { commandKeyLayout, commandStoreEnv } from "@/boot/secret-store.ts";
-import { keptName, stagingOf } from "@/boot/staged-import.ts";
+import { forgetImportFailure, importBegins, keptName, stagingOf } from "@/boot/staged-import.ts";
 import { refuseWhileRunning } from "@/cli/commands/db.ts";
 import { agentsIn, holds } from "@/cli/commands/export.ts";
 import { loadConfig } from "@/cli/load-config.ts";
@@ -71,7 +71,9 @@ export async function importInstall(args: string[]): Promise<void> {
     }
 
     const kept = join(dirname(data), keptName(Date.now()));
+    importBegins(data, kept, Date.now());
     const done = await applyImport({ opened, config, configPath, kept, store: { env: commandStoreEnv(), layout: commandKeyLayout({ dataDir: data, configPath }) } });
+    forgetImportFailure(data);
     if (!done.ok) fail(done.restored ? "The import failed, and this install was put back as it was." : `The import failed, and not everything could be put back: what this install held is in ${kept}.`, done.error);
     emit(done.report);
     sayReport(done.report);

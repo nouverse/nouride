@@ -17,7 +17,7 @@ import { createGateways } from "@nouride/gateways";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import { SecretStore } from "@nouride/secrets";
 import type { ExportPlan, ImportChecked, TransferState } from "@nouride/wire";
-import { applyStagedImport } from "@/boot/staged-import.ts";
+import { applyStagedImport, lastImportFailure } from "@/boot/staged-import.ts";
 import { commandKeyLayout } from "@/boot/secret-store.ts";
 import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { VERSION } from "@/commons/version.ts";
@@ -277,6 +277,21 @@ describe("an import from the page", () => {
     expect(await applyStagedImport(() => NOW)).toBe("applied");
     const store = await SecretStore.open(fresh.data, {}, { layout: commandKeyLayout({ dataDir: fresh.data, configPath: fresh.configPath }) });
     expect(store.resolve("telegram_old") === token).toBe(true);
+  });
+
+  test("one stopped in the middle, as by a power cut, is said at the next start, with the folder that holds what was here", async () => {
+    const { file } = await exported();
+    const fresh = await daemon("new");
+    await upload(fresh, file);
+    expect((await fresh.call("POST", "/transfer/import/check", { passphrase: PASSPHRASE })).status).toBe(200);
+    expect((await fresh.call("POST", "/transfer/import/apply", { confirm: "replace" })).status).toBe(200);
+    open.splice(open.indexOf(fresh.db), 1)[0]!.close();
+    process.env.NOURIDE_CONFIG = fresh.configPath;
+    // The hour is asked for last as the import itself begins: what lies on the disk then is what a power cut leaves.
+    const left: unknown[] = [];
+    expect(await applyStagedImport(() => (left.push(lastImportFailure(fresh.data)), NOW))).toBe("applied");
+    expect(left.at(-1)).toMatchObject({ at: NOW, restored: false, error: expect.stringContaining(join(fresh.home, "before-import-")) });
+    expect(lastImportFailure(fresh.data)).toBeNull();
   });
 
   test("one that cannot go in leaves the install as it was, with why for the page", async () => {
