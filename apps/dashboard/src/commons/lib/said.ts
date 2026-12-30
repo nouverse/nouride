@@ -31,9 +31,27 @@ export const whoSaid = ({ agentId, name }: SaidMessage, nameOf: (agentId: string
 /** What it is called by: its words, and with none its files' names, as the daemon calls it. */
 export const callOf = ({ text, files }: SaidMessage): string => text || files.join(", ");
 
+/** The line under a table's head, or a rule across the page. */
+const RULE = /^(?=[^-\n]*-)(?=[^|\n]*\||[^-\n]*-{3})[ \t|:-]+\r?$/;
+/** A row written with its outer bars, read so where the cut took the head it stood under. */
+const ROW = /^[\s>]*\|.*\|\s*$/;
+
+/** The text without its tables' rules and bars. Any other bar is a command's or a sum's, and stays. */
+function withoutTables(text: string): string {
+  const lines = text.split("\n");
+  let table = false;
+  return lines
+    .map((line, at) => {
+      const under = lines[at + 1] ?? "";
+      table = line.includes("|") && (table || (under.includes("|") && RULE.test(under)));
+      if (RULE.test(line)) return " ";
+      return table || ROW.test(line) ? line.replaceAll("|", " ") : line;
+    })
+    .join("\n");
+}
+
 /** A message on one line, without the marks of its Markdown. */
-export const preview = (text: string): string =>
-  plainLine(text.replace(/^(?=[^-\n]*-{3})[ \t|:-]+$/gm, " ").replaceAll("|", " "));
+export const preview = (text: string): string => plainLine(withoutTables(text));
 
 /** A message that another one answers, with the id the daemon finds it by. */
 export type Answered = QuotedMessage & { id: string };

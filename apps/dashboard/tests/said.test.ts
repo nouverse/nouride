@@ -68,3 +68,11 @@ test("as what another message answers, it is held by its id, who said it and the
   const { messageId: _, ...old } = exchange("t1", "is it green?", "");
   expect(answeredAs(askedIn(old)!)).toBeNull();
 });
+
+test("a message on one line keeps a command's pipe; only a table's rows lose their bars", () => {
+  expect(preview("Run `ps aux | grep x`, or:\nps aux | grep x\n  | wc -l")).toBe("Run ps aux | grep x, or: ps aux | grep x | wc -l");
+  expect(preview("A | B\n--- | ---\n1 | 2\n\n> | C |\n> | 3 |\n\nthen a || b")).toBe("A B 1 2 C 3 then a || b");
+  // Its rule however it is written: Windows line ends, fewer dashes.
+  expect(preview("A | B\r\n--- | ---\r\n1 | 2\r\n\r\nover\r\n\r\n---\r\nunder")).toBe("A B 1 2 over under");
+  expect(preview("A | B\n-|:-:\n1 | 2\n\nyours,\n--\nMira")).toBe("A B 1 2 yours, -- Mira");
+});
