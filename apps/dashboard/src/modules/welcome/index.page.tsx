@@ -7,7 +7,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { useGate } from "@/commons/lib/session";
@@ -43,13 +43,20 @@ export default function WelcomePage() {
   const admin = gate.principal?.user?.role === "admin";
   const [name, setName] = useState(gate.principal?.user?.displayName ?? "");
 
+  // The password this form has already set. A step after it can fail, and the next press must not ask for it again as
+  // a first one: the daemon then wants the current password, which by now is this.
+  const chosen = useRef<string | null>(null);
+
   const save = useShownMutation({
     mutationFn: async () => {
       const trimmed = username.trim().toLowerCase();
       if (!trimmed) throw new Error("Username is required.");
       // Only when it changed: renaming revokes other sessions, and keeping `admin` is allowed.
       if (trimmed !== current.toLowerCase()) await api.saveProfile({ username: trimmed });
-      await api.changePassword("", next);
+      if (chosen.current !== next) {
+        await api.changePassword(chosen.current ?? "", next);
+        chosen.current = next;
+      }
       if (admin && name.trim()) {
         await api.saveProfile({ displayName: name.trim() });
         const self = await api.peopleMe();
