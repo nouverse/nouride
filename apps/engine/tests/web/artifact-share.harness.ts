@@ -84,7 +84,7 @@ export function setup(options: { publicUrl?: string; known?: Record<string, stri
     c.set("principal", { kind: "user", actor: person.role, role: person.role, user: { id: "u-1", username: person.role === "admin" ? "gading" : "mira", displayName: "x" } });
     await next();
   });
-  const config = { people: [], daemon: { dataDir: join(root, "data") }, dashboard: { publicUrl: options.publicUrl ?? PUBLIC } };
+  const config = { people: [], daemon: { dataDir: join(root, "data"), workspaceDir: join(root, "workspace") }, dashboard: { publicUrl: options.publicUrl ?? PUBLIC } };
   const deps = {
     registry: { get: (id: string) => agents[id] },
     secrets: options.secrets ?? { knownValues: () => options.known ?? {} },

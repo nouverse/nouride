@@ -11,11 +11,11 @@
  * by this reader is not gone: the card asks, and is told so.
  */
 
-import { realPathStrict } from "@nouride/runtime";
+import { privateWorkspace } from "@nouride/persona";
+import { join, realPathStrict } from "@nouride/runtime";
 import type { ChatTurn } from "@nouride/wire";
 import { artifactOfPage } from "../links.ts";
 import type { ControlDeps } from "./types.ts";
-import { filesRoot } from "./system-files.ts";
 
 /** Whether an artifact's page (a step's `page`) is gone, each page looked at once: a transcript names one many times. */
 function pagesGone(deps: Pick<ControlDeps, "ctx" | "registry">): (page: string) => boolean {
@@ -24,7 +24,7 @@ function pagesGone(deps: Pick<ControlDeps, "ctx" | "registry">): (page: string) 
     const known = seen.get(page);
     if (known !== undefined) return known;
     const at = artifactOfPage(page);
-    const gone = at !== null && (!deps.registry.get(at.agentId) || realPathStrict(`${filesRoot(deps.ctx.configSource, deps.ctx.config.daemon.dataDir)}/workspace/private/${at.agentId}/${at.path}`) === null);
+    const gone = at !== null && (!deps.registry.get(at.agentId) || realPathStrict(join(privateWorkspace(deps.ctx.config.daemon.workspaceDir, at.agentId), at.path)) === null);
     seen.set(page, gone);
     return gone;
   };

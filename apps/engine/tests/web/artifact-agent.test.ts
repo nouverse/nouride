@@ -22,13 +22,13 @@ let root: string;
 let nova: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "artifact-agent-"));
-  nova = join(root, "workspace/private/nova");
+  nova = join(root, "disk/workspace/private/nova");
   mkdirSync(join(nova, "artifacts/menu/scripts"), { recursive: true });
-  mkdirSync(join(root, "workspace/private/rex/artifacts/x"), { recursive: true });
+  mkdirSync(join(root, "disk/workspace/private/rex/artifacts/x"), { recursive: true });
   mkdirSync(join(root, "data"));
   writeFileSync(join(nova, "artifacts/menu/index.html"), PAGE);
   writeFileSync(join(nova, "artifacts/menu/scripts/count.py"), "print(2)\n");
-  writeFileSync(join(root, "workspace/private/rex/artifacts/x/index.html"), "<p>rex</p>");
+  writeFileSync(join(root, "disk/workspace/private/rex/artifacts/x/index.html"), "<p>rex</p>");
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -44,7 +44,7 @@ function app(publicUrl = "https://agents.example.com") {
     registry: { get: (id: string) => agents[id] },
     secrets: { knownValues: () => ({}) },
     audit: { record: () => {} },
-    ctx: { configSource: join(root, "config.toml"), config: { people: [], dashboard: { publicUrl }, daemon: { dataDir: join(root, "data") } } },
+    ctx: { configSource: join(root, "config.toml"), config: { people: [], dashboard: { publicUrl }, daemon: { dataDir: join(root, "data"), workspaceDir: join(root, "disk/workspace") } } },
   } as never);
   const post = async (body: unknown) => {
     const res = await control.request("/artifacts/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -75,12 +75,12 @@ describe("artifact link", () => {
 
   test("held to the agent's own folder: another agent's page, a way up, and a link out are refused", async () => {
     const { post } = app();
-    expect((await post({ agent: "nova", path: join(root, "workspace/private/rex/artifacts/x/index.html") })).status).toBe(403);
+    expect((await post({ agent: "nova", path: join(root, "disk/workspace/private/rex/artifacts/x/index.html") })).status).toBe(403);
     expect((await post({ agent: "nova", path: "../rex/artifacts/x/index.html" })).status).toBe(400);
-    symlinkSync(join(root, "workspace/private/rex/artifacts/x"), join(nova, "artifacts/rex"));
+    symlinkSync(join(root, "disk/workspace/private/rex/artifacts/x"), join(nova, "artifacts/rex"));
     const out = await post({ agent: "nova", path: "artifacts/rex/index.html" });
     expect(out.status).toBe(403);
-    expect(readFileSync(join(root, "workspace/private/rex/artifacts/x/index.html"), "utf8")).toBe("<p>rex</p>");
+    expect(readFileSync(join(root, "disk/workspace/private/rex/artifacts/x/index.html"), "utf8")).toBe("<p>rex</p>");
   });
 
   test("from a terminal, with no agent named: a whole path in an agent's folder names the agent; a relative one is refused", async () => {

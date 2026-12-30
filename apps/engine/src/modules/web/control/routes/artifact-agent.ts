@@ -25,7 +25,7 @@ import { artifactPlace, type ArtifactPlace } from "../artifact-place.ts";
 import { checkArtifact } from "../artifact-check.ts";
 import { sourcesProblems } from "../artifact-sources.ts";
 import { FILE_MAX, servedType } from "../artifact-folder.ts";
-import { filesRoot, leftOut } from "../system-files.ts";
+import { leftOut } from "../system-files.ts";
 import { idsFor, pictureOf, readPage } from "./artifacts.ts";
 import { HELPER_BEHIND } from "../plain.ts";
 
@@ -34,7 +34,7 @@ type Refused = { ok: false; status: 400 | 403 | 404; plain: string };
 
 /** An agent's path as the command line gives it, as the agent and the path in its folder; or why not. */
 function agentPath(deps: ControlDeps, agent: string, asked: string): { agent: string; path: string } | Refused {
-  const workspace = realPathStrict(`${filesRoot(deps.ctx.configSource, deps.ctx.config.daemon.dataDir)}/workspace`);
+  const workspace = realPathStrict(deps.ctx.config.daemon.workspaceDir);
   if (!workspace) return { ok: false, status: 404, plain: "There is no workspace folder here, so no agent has a page to open." };
   if (!isAbsolute(asked)) {
     if (!agent) return { ok: false, status: 400, plain: "Name the page by its whole path, in an agent's folder." };

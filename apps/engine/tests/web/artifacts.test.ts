@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
@@ -78,7 +78,7 @@ type Role = "admin" | "operator" | "viewer";
 /** A page's frame, as these tests name it: the values the dashboard posts to `/artifacts/view`, written as a query. */
 const VIEW = "view";
 
-function app(role: Role = "admin") {
+function app(role: Role = "admin", workspaceDir = join(root, "workspace")) {
   const control = new Hono<{ Variables: { principal: unknown } }>();
   /** The one signed-in person: who they are now, and whether their session still stands. */
   const person = { role, signedIn: true };
@@ -93,7 +93,7 @@ function app(role: Role = "admin") {
     registry: { get: (id: string) => agents[id] },
     secrets: { knownValues: () => ({ SHOP_KEY: KEY }) },
     audit: { record: (row: { action: string; details?: unknown }) => void audited.push(row) },
-    ctx: { configSource: join(root, "config.toml"), config: { people: [], daemon: { dataDir: join(root, "data") } } },
+    ctx: { configSource: join(root, "config.toml"), config: { people: [], daemon: { dataDir: join(root, "data"), workspaceDir } } },
     turns: { get: () => null },
     users,
   };
@@ -168,6 +168,19 @@ describe("ids", () => {
   test("a GET gives none: opening a page writes nothing", async () => {
     await app().get(`${VIEW}?agent=nova&path=artifacts/shop/index.html`);
     expect(file()).toBe(PAGE);
+  });
+});
+
+describe("an install that keeps the workspace on another disk", () => {
+  test("opens an artifact and saves an edit of it, as any other install does", async () => {
+    renameSync(join(root, "workspace"), join(root, "disk"));
+    folder = join(root, "disk/private/nova/artifacts/shop");
+    const { get, post } = app("viewer", join(root, "disk"));
+    expect((await get(`${VIEW}?agent=nova&path=artifacts/shop/index.html`)).status).toBe(200);
+    await post("/artifacts/ids", at);
+    const h1 = element("h1");
+    expect((await post("/artifacts/edit", { ...at, edits: [{ id: h1.id, before: h1.words, after: ["Warm bread"] }] })).status).toBe(200);
+    expect(file()).toContain("Warm bread");
   });
 });
 

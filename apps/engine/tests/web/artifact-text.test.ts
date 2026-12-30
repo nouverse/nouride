@@ -50,7 +50,7 @@ function app(role: "admin" | "operator" | "viewer" = "operator") {
     registry: { get: (id: string) => (id === "nova" ? { config: { enabled: true } } : undefined) },
     secrets: { knownValues: () => ({ shop_key: KEY }) },
     audit: { record: (row: Record<string, unknown>) => audited.push(row) },
-    ctx: { configSource: join(root, "config.toml"), config: { people: [], daemon: { dataDir: join(root, "data") }, dashboard: {} } },
+    ctx: { configSource: join(root, "config.toml"), config: { people: [], daemon: { dataDir: join(root, "data"), workspaceDir: join(root, "workspace") }, dashboard: {} } },
   };
   registerArtifactTextRoutes(control as never, deps as never);
   const post = async (body: unknown) => {
