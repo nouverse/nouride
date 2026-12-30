@@ -1188,15 +1188,17 @@ blocked, revoked, reset, unblocked, expired.
 ```toml
 [security.access]
 mode = "pair"                 # "pair" | "allowlist"
-allowlist = []                # honoured in every mode: "123456789" or "telegram:nouva:123456789"
+allowlist = []                # honoured in every mode: "whatsapp:main:+62 812-3456-7890", "telegram:123456789"
 code_ttl_ms = 900000
 notify_cooldown_ms = 300000
 deny_cooldown_ms = 86400000   # how long a denied sender is ignored before they may ask again
 ```
 
 `mode = "allowlist"` admits only listed and already-paired ids, **everyone else dropped in
-silence** — no reply at all. Use the qualified spelling when one daemon runs bots on several
-platforms, since a Telegram id and a Discord snowflake are both numeric.
+silence** — no reply at all. An entry is where it counts (a connection, or a platform for all of its
+connections) and who, written as `access allow` takes it. One with no place counts on every connection, and is
+read as a phone number or a username only where a single platform of the install could mean somebody by it. One
+that can be nobody (`0812…`, with no country code) is named by `nouride doctor` and on the Overview.
 
 **Turning pairing off, once you have paired the people you want.** `nouride access mode allowlist`, or
 the switch on the dashboard's Agent Settings page — it is daemon-wide, so it is not inside any one agent.

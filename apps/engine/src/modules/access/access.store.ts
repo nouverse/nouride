@@ -129,9 +129,9 @@ export class AccessStore {
   /**
    * Decide what to do with a message from `senderId` on `gatewayId`.
    *
-   * `staticAllowlist` comes from config and is honoured in **every** mode: an operator who has
-   * written an id down has already made the decision, and making them pair as well would be a
-   * confusing second gate over the same question.
+   * `staticAllowlist` comes from config, as this connection reads it (`listedOn`), and is honoured in **every**
+   * mode: an operator who has written an id down has already made the decision, and making them pair as well
+   * would be a confusing second gate over the same question.
    *
    * **Except a block**, which comes first and holds in every mode. "Until somebody says otherwise" is
    * said on the Access page, and neither the open posture nor an id written in config.toml may walk past
@@ -166,9 +166,7 @@ export class AccessStore {
 
     if (params.mode === "open") return { action: "allow" };
 
-    if ([params.senderId, ...others].some((id) => this.matchesStatic(params.staticAllowlist, params.gatewayId, id))) {
-      return { action: "allow" };
-    }
+    if ([params.senderId, ...others].some((id) => params.staticAllowlist.includes(id))) return { action: "allow" };
 
     const approved = known.find((one) => one?.status === "approved");
     if (approved) {
@@ -252,24 +250,6 @@ export class AccessStore {
     });
 
     return { action: "pair", code, expiresAt };
-  }
-
-  /**
-   * Does a config entry cover this sender?
-   *
-   * Two spellings accepted: `telegram:nouva:123` (fully qualified) and a bare `123`. The bare form
-   * exists because that is what an operator naturally writes, and it is scoped by the gateways they
-   * have configured — but the qualified form is the one to reach for when the same daemon runs bots
-   * on more than one platform.
-   */
-  private matchesStatic(
-    allowlist: readonly string[],
-    gatewayId: string,
-    senderId: string,
-  ): boolean {
-    return allowlist.some(
-      (entry) => entry === senderId || entry === `${gatewayId}:${senderId}`,
-    );
   }
 
   /**

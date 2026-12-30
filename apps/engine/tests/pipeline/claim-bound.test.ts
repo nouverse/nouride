@@ -82,7 +82,7 @@ describe("the daemon's own events", () => {
   });
 
   test("pass a pack's allowlist; a person not on it still does not", () => {
-    const admission = new Admission({} as PipelineDeps);
+    const admission = new Admission({ config: { gateways: [] } } as unknown as PipelineDeps);
     const agent = { config: { senderAllowlist: ["boss"] } } as unknown as LoadedAgent;
     expect(admission.senderAuthorized(agent, system)).toBe(true);
     expect(admission.senderAuthorized(agent, { ...message("p"), senderId: "stranger" } as MessageEnvelope)).toBe(false);
@@ -92,7 +92,7 @@ describe("the daemon's own events", () => {
 /** A pack's allowlist says who may use the agent. An app is connected with one of its person's accounts, which may be another. */
 describe("a pack's allowlist, and an app its person connected", () => {
   const people = [{ key: "mira", name: "Mira", ids: ["web:usr_mira", "telegram:814"] }, { key: "rio", name: "Rio", ids: ["discord:814"] }];
-  const admission = new Admission({ config: { people } } as unknown as PipelineDeps);
+  const admission = new Admission({ config: { people, gateways: [{ id: "telegram:nova" }, { id: "whatsapp:main" }] } } as unknown as PipelineDeps);
   const takes = (allowlist: string[], senderId: string) => admission.senderAuthorized({ config: { senderAllowlist: allowlist } } as unknown as LoadedAgent, { ...message("m"), gatewayId: "web:app", senderId } as MessageEnvelope);
 
   test("lets the person in by any account of theirs, however it is written; nobody else", () => {

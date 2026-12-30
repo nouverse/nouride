@@ -245,11 +245,11 @@ job_max_ms = 0                      # stop a background job still running after 
 mode = "pair"
 
 # Pre-approved senders, let in without pairing in "pair" and "allowlist" mode ("open" lets everyone in).
-# Two spellings:
-#   "123456789"                   bare id
-#   "telegram:nouva:123456789"    fully qualified — reach for this when one daemon runs bots on more
-#                                 than one platform, since a Telegram id and a Discord snowflake are
-#                                 both numeric and a bare id can match on the wrong one
+# Where it counts, then who: a phone number with its country code on WhatsApp, an id or a username elsewhere.
+#   "whatsapp:main:+62 812-3456-7890"   on one connection
+#   "telegram:123456789"                on every Telegram connection
+#   "123456789"                         on every connection. Read as a phone number or a username only when a single
+#                                       one of the chat apps connected could mean somebody by it.
 allowlist = []
 
 [security.exec]

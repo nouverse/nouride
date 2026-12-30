@@ -415,15 +415,22 @@ Config juga bisa melakukannya, untuk instalasi yang diatur lewat file, bukan lew
 [security.access]
 mode = "pair"
 allowlist = [
-  "123456789",                    # id polos
-  "telegram:nouva:123456789",     # lengkap dengan koneksinya
+  "whatsapp:main:+62 812-3456-7890",   # nomor telepon, dengan kode negaranya
+  "telegram:nouva:123456789",          # id akun
+  "discord:sam.lee",                   # username, di semua koneksi Discord
 ]
 ```
 
 Daftar ini berlaku di semua mode dan tampil di Approved sebagai *Allowed by config* kalau ada isinya,
-tapi dashboard gak bisa me-revoke-nya; hanya block yang bisa mengalahkannya. Pakai bentuk lengkap kalau
-satu daemon menjalankan bot di lebih dari satu platform: id Telegram dan snowflake Discord sama-sama
-angka, dan id polos bisa cocok di platform yang salah.
+tapi dashboard gak bisa me-revoke-nya; hanya block yang bisa mengalahkannya.
+
+Satu entri ditulis seperti satu baris daftar di atas, dengan tempat berlakunya di depan: sebuah koneksi
+(`whatsapp:main`), atau sebuah aplikasi (`whatsapp`) untuk semua koneksinya. Entri tanpa keduanya,
+seperti `"123456789"`, berlaku di semua koneksi. Ia dibaca sebagai nomor telepon atau username hanya
+kalau cuma satu dari aplikasi chat kamu yang bisa memaksudkan seseorang dengannya: id Telegram dan
+nomor telepon sama-sama angka, dan sebuah username di Discord bisa jadi milik orang lain di Telegram.
+Entri yang gak mungkin siapa-siapa, misalnya nomor tanpa kode negaranya, disebut di Overview dashboard
+dan oleh `nouride doctor`.
 
 ## Pembatasan per agent
 
@@ -436,9 +443,8 @@ lebih sempit:
 sender_allowlist = ["telegram:nouva:123456789"]
 ```
 
-Dua bentuk yang sama dengan allowlist tingkat daemon: lengkap dengan koneksinya
-(`telegram:nouva:123456789`), atau id polos, yang cocok di semua koneksi milik agent itu. Kalau kosong,
-ia gak mempersempit apa-apa: aturan tingkat daemon yang memutuskan sendiri.
+Entrinya ditulis seperti di daftar tingkat daemon. Kalau kosong, ia gak mempersempit apa-apa: aturan
+tingkat daemon yang memutuskan sendiri.
 
 ## Nama, bukan id
 

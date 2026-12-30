@@ -388,15 +388,21 @@ The config can do the same, for an install set up from files rather than from th
 [security.access]
 mode = "pair"
 allowlist = [
-  "123456789",                    # bare id
-  "telegram:nouva:123456789",     # fully qualified
+  "whatsapp:main:+62 812-3456-7890",   # a phone number, with its country code
+  "telegram:nouva:123456789",          # an account's id
+  "discord:sam.lee",                   # a username, on every Discord connection
 ]
 ```
 
 It is honoured in every mode and listed under Approved as *Allowed by config* when it names anybody,
-but the dashboard cannot revoke it; only a block beats it. Reach for the qualified spelling when one
-daemon runs bots on more than one platform: a Telegram id and a Discord snowflake are both numeric,
-and a bare id can match on the wrong one.
+but the dashboard cannot revoke it; only a block beats it.
+
+An entry is written as a line of the lists above, with where it counts before it: a connection
+(`whatsapp:main`), or an app (`whatsapp`) for all of its connections. One with neither, such as
+`"123456789"`, counts on every connection. It is read as a phone number or a username only when a
+single one of your chat apps could mean somebody by it: a Telegram id and a phone number are both
+digits, and a username on Discord may be somebody else's on Telegram. An entry that can be nobody, such
+as a number without its country code, is named on the dashboard's Overview and by `nouride doctor`.
 
 ## Per-agent restriction
 
@@ -408,9 +414,7 @@ The daemon-wide rules decide who may reach the agents at all. One agent can be n
 sender_allowlist = ["telegram:nouva:123456789"]
 ```
 
-The same two spellings as the daemon-wide list: qualified by the connection (`telegram:nouva:123456789`),
-or the bare id, which matches on every connection the agent owns. Empty narrows nothing: the daemon-wide
-rules decide alone.
+Entries are written as in the daemon-wide list. Empty narrows nothing: the daemon-wide rules decide alone.
 
 ## Names, not ids
 

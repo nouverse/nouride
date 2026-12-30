@@ -117,14 +117,14 @@ describe("a list of numbers, on WhatsApp", () => {
     expect(access.get(WA, NUMBER)!.senderName).toBe("Mira");
   });
 
-  test("a block on either id keeps them out, and a number written in config.toml lets its hidden id in", async () => {
+  test("a block on either id keeps them out, and a number on config.toml's list lets its hidden id in", async () => {
     await imported({ gateway: WA, senders: ["6281234567890"] });
     access.block(WA, LID, "gading");
     expect(door(WA, LID, [NUMBER])).toBe("ignore");
     access.unblock(WA, LID, "gading");
     access.block(WA, NUMBER, "gading");
     expect(door(WA, LID, [NUMBER])).toBe("ignore");
-    expect(access.check({ gatewayId: WA, senderId: "100000000000009@lid", chatId: "x", mode: "allowlist", staticAllowlist: [`${WA}:6287700000000@s.whatsapp.net`], alsoKnownAs: ["6287700000000@s.whatsapp.net"] }).action).toBe("allow");
+    expect(access.check({ gatewayId: WA, senderId: "100000000000009@lid", chatId: "x", mode: "allowlist", staticAllowlist: ["6287700000000@s.whatsapp.net"], alsoKnownAs: ["6287700000000@s.whatsapp.net"] }).action).toBe("allow");
   });
 
   test("a dry run counts and writes nothing; a second run finds them in already; a blocked one stays out", async () => {

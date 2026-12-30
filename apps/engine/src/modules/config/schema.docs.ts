@@ -109,7 +109,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
       "An install is never open to everyone. One agent may be: `access = \"open\"` under `[agent]` in its own config.toml, with `[open]` and its two daily limits, set from its Access page. A file that still says `open` here is read as `pair`, and the next start writes that after letting in everyone an agent had already answered.",
   },
   "security.access.allowlist": {
-    description: "Sender ids admitted without pairing, bare or gateway-scoped (`telegram:main:123`), in `pair` and `allowlist` mode.",
+    description: "People admitted without pairing, in `pair` and `allowlist` mode: a connection or a platform, then who (`whatsapp:main:+62 812-3456-7890`, `telegram:123`, `discord:sam.lee`).",
     caveat: "`[security] sender_allowlist`, its name before `[security.access]`, is refused at load since 0.8.0: the ids go here.",
   },
   "security.access.code_ttl_ms": { description: "How long a pairing code stays valid." },

@@ -12,7 +12,7 @@ import { proxyWebSockets } from "@nouride/runtime";
 import { WhatsAppGateway, type BridgeChannelFactory } from "./channels/whatsapp/gateway.ts";
 
 export { UndeliverableError, UnderWayError, type GatewayIdentity } from "./commons/resilience.ts";
-export { senderIdWritten, senderRefused, senderShown } from "./commons/sender-ids.ts";
+export { listedNobody, listedOn, senderIdWritten, senderRefused, senderShown } from "./commons/sender-ids.ts";
 /**
  * Types only, and that is load-bearing rather than tidiness.
  *

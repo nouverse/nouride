@@ -10,6 +10,7 @@
  * `claim` are after routing — see the notes on each.
  */
 
+import { listedOn } from "@nouride/gateways";
 import { createLogger, isAppChat, isOpenAgent, LOCAL_GATEWAY_ID, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import type { AccessMode } from "@nouride/shared";
 import type { DropReason } from "@nouride/queue";
@@ -198,7 +199,7 @@ export class Admission {
      */
     if (envelope.senderIsBot) return true;
 
-    const staticAllowlist = access.allowlist;
+    const staticAllowlist = this.listed(envelope.gatewayId, access.allowlist);
     const mode = this.modeFor(envelope.gatewayId, access.mode);
     const decision = this.deps.access.check({
       gatewayId: envelope.gatewayId,
@@ -392,7 +393,7 @@ export class Admission {
     // a chat app's ids holds it. Without this an admin's `/mention` in a room made in the dashboard was refused.
     if (envelope.senderVerified === true) return true;
     const { gatewayId, senderId, chatId } = envelope;
-    const staticAllowlist = this.deps.config.security.access.allowlist;
+    const staticAllowlist = this.listed(gatewayId, this.deps.config.security.access.allowlist);
     return this.deps.access.check({ gatewayId, senderId, chatId, mode: "allowlist", staticAllowlist, ...(envelope.senderAlso ? { alsoKnownAs: envelope.senderAlso } : {}) }).action === "allow";
   }
 
@@ -406,11 +407,15 @@ export class Admission {
     return this.admitsByName(who as MessageEnvelope);
   }
 
+  /** Who a list kept in a file names on this connection, as messages there carry them (`listedOn`). */
+  private listed(gatewayId: string, entries: readonly string[]): string[] {
+    return entries.length === 0 ? [] : listedOn(gatewayId, entries, this.deps.config.gateways.map((one) => one.id));
+  }
+
   /**
-   * Agents may narrow the daemon allowlist further (§17.2 item 7), with the two spellings the daemon's
-   * own list takes (`matchesStatic` in `access.store.ts`): a bare id, or one qualified by the gateway
-   * it arrives on. Only the bare one matched here, so `telegram:nouva:123` — the spelling to use once
-   * a daemon runs bots on several platforms — refused the very person it named.
+   * Agents may narrow the daemon allowlist further (§17.2 item 7), with the spellings the daemon's own list takes
+   * (`listedOn`), and by any id of the sender's, as there. Only the bare id matched here, so `telegram:nouva:123` —
+   * the spelling to use once a daemon runs bots on several platforms — refused the very person it named.
    *
    * Whoever an app writes for is on the list by any account of theirs, however it is written there: the list says who
    * may use the agent, and the account their connection was made with is not one they ever wrote to it from.
@@ -423,10 +428,13 @@ export class Admission {
     if (isSystemEvent(envelope)) return true;
     if (isAppChat(envelope)) {
       const accounts = this.deps.config.people.map(idsOf).find((ids) => ids.includes(envelope.senderId)) ?? [envelope.senderId];
-      return allowlist.some((entry) => accounts.some((account) => canonicalPersonId(entry) === account || entry === account.slice(account.indexOf(":") + 1)));
+      return accounts.some((account) => {
+        const at = account.indexOf(":");
+        return allowlist.some((entry) => canonicalPersonId(entry) === account) || this.listed(account.slice(0, at), allowlist).includes(account.slice(at + 1));
+      });
     }
-    const qualified = `${envelope.gatewayId}:${envelope.senderId}`;
-    return allowlist.some((entry) => entry === envelope.senderId || entry === qualified);
+    const named = this.listed(envelope.gatewayId, allowlist);
+    return [envelope.senderId, ...(envelope.senderAlso ?? [])].some((id) => named.includes(id));
   }
 
   /**

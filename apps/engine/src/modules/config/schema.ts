@@ -23,6 +23,7 @@
  * repeating the literals. A schema that advertises a value the loader rejects is worse than no schema.
  */
 
+import { listedNobody } from "@nouride/gateways";
 import {
   GROUP_CONTEXT_MAX,
   LLM_EFFORTS,
@@ -465,6 +466,16 @@ export function lintConfig(config: GlobalConfig, options: { secretSet?: (name: s
         hint: `Use one of ${(allowed as readonly string[]).map((v) => `"${v}"`).join(", ")}.`,
       });
     }
+  }
+
+  // Not refused: a file that loaded yesterday still loads, and everybody else on the list is let in.
+  for (const entry of config.security.access.allowlist) {
+    if (!listedNobody(entry, config.gateways.map((one) => one.id))) continue;
+    out.push({
+      level: "warn",
+      message: `[security.access] allowlist has ${JSON.stringify(entry)}, which nobody who writes here can be: it lets nobody in`,
+      hint: "Write a WhatsApp number with its country code (+62 812 3456 7890), and a Telegram or Discord account by its id or @username. Where more than one chat app is connected, put the connection before it, as in telegram:main:@sam_lee.",
+    });
   }
 
   const web = config.security.web;

@@ -12,7 +12,7 @@ import { ChannelType } from "discord.js";
 import { discordEnvelope, handleAlso } from "../src/channels/discord/envelope.ts";
 import { telegramEnvelope, usernameAlso } from "../src/channels/telegram/envelope.ts";
 import { whatsappEnvelope } from "../src/channels/whatsapp/envelope.ts";
-import { senderIdWritten, senderRefused, senderShown } from "../src/index.ts";
+import { listedNobody, listedOn, senderIdWritten, senderRefused, senderShown } from "../src/index.ts";
 
 describe("WhatsApp", () => {
   test("a number with its country code, however it is written, is WhatsApp's address of it", () => {
@@ -50,7 +50,11 @@ describe("Telegram", () => {
   });
 
   test("a phone number, a name too short and a name that is no username are nobody's: a bot is shown no number", () => {
-    for (const written of ["+62 812 3456 7890", "@abc", "sam lee", "1sam_lee", "sam-lee", ""]) expect(senderIdWritten("telegram:main", written)).toBeNull();
+    for (const written of ["+62 812 3456 7890", "6281234567890", "14155550123", "@abc", "sam lee", "1sam_lee", "sam-lee", ""]) expect(senderIdWritten("telegram:main", written)).toBeNull();
+  });
+
+  test("the ids after ten digits, which no phone number with its country code begins as, are an account's", () => {
+    for (const id of ["10000000001", "11999999999"]) expect(senderIdWritten("telegram:main", id)).toBe(id);
   });
 
   test("a message carries its sender's username beside the id, lower case, and none where they have none", () => {
@@ -99,5 +103,46 @@ describe("any of them", () => {
 
   test("an id is shown as a person knows it: a number for WhatsApp's address of one, anything else as it is", () => {
     expect(["6281234567890@s.whatsapp.net", "100000000000001@lid", "5550001111", "@sam_lee"].map(senderShown)).toEqual(["+6281234567890", "100000000000001@lid", "5550001111", "@sam_lee"]);
+  });
+});
+
+describe("a list kept in a file", () => {
+  const ALL = ["whatsapp:main", "whatsapp:shop", "telegram:main", "discord:main"];
+  /** What an entry is read as there: it counts as it stands beside. */
+  const on = (connection: string, entry: string, connections = ALL) => listedOn(connection, [entry], connections).at(-1);
+
+  test("an entry that says where it counts is read there as it may be typed: on its connection, or on every one of its platform", () => {
+    for (const entry of ["whatsapp:main:+62 812-3456-7890", "whatsapp:main:6281234567890@s.whatsapp.net", "whatsapp:6281234567890", " whatsapp:main:6281234567890 "]) expect(on("whatsapp:main", entry)).toBe("6281234567890@s.whatsapp.net");
+    expect(on("whatsapp:shop", "whatsapp:+62 812 3456 7890")).toBe("6281234567890@s.whatsapp.net");
+    expect(on("telegram:main", "telegram:main:@Sam_Lee")).toBe("@sam_lee");
+    // Another connection's is nobody's here.
+    for (const elsewhere of ["whatsapp:shop:6281234567890", "telegram:main:5550001111", "discord:main:sam.lee"]) expect(senderIdWritten("whatsapp:main", on("whatsapp:main", elsewhere)!)).toBeNull();
+  });
+
+  test("one that does not counts everywhere, and is a phone number where nothing else here could be meant by it", () => {
+    for (const entry of ["6281234567890", "+62 812 3456 7890"]) expect(on("whatsapp:shop", entry)).toBe("6281234567890@s.whatsapp.net");
+    expect(on("telegram:main", "5550001111")).toBe("5550001111");
+    // Ten digits are a Telegram account and a number in Singapore: with both apps here, a stranger with that number is not let in.
+    expect(on("whatsapp:main", "6581234567")).toBe("6581234567");
+    expect(on("whatsapp:main", "+6581234567")).toBe("6581234567@s.whatsapp.net");
+    expect(on("whatsapp:main", "6581234567", ["whatsapp:main", "discord:main"])).toBe("6581234567@s.whatsapp.net");
+  });
+
+  test("every entry counts as it stands too, whatever it is read as", () => {
+    expect(listedOn("telegram:main", ["boss", "telegram:main:Sam_Lee", "5550001111"], ["telegram:main"])).toEqual(["boss", "@boss", "Sam_Lee", "@sam_lee", "5550001111"]);
+  });
+
+  test("a username is read where one app here has usernames; with two it counts as it is written, and no further", () => {
+    expect(on("telegram:main", "Sam_Lee", ["telegram:main", "whatsapp:main"])).toBe("@sam_lee");
+    expect(on("telegram:main", "Sam_Lee")).toBe("Sam_Lee");
+    expect(on("telegram:main", "@sam_lee")).toBe("@sam_lee");
+  });
+
+  test("an entry nobody who writes here can be is told apart from one that lets somebody in, and from one for a connection that is gone", () => {
+    for (const nobody of ["0812-3456-7890", "whatsapp:main:0812-3456-7890", "whatsapp:Sam", "Sam Lee", "Sam_Lee", "phone:6281234567890", ""]) expect([nobody, listedNobody(nobody, ALL)]).toEqual([nobody, true]);
+    for (const somebody of ["6281234567890", "whatsapp:main:+62 812 3456 7890", "whatsapp:628123456789", "5550001111", "6581234567", "@sam_lee", "discord:main:sam.lee", "100000000000001@lid", "whatsapp:old:0812", "telegram:old:5550001111"]) expect([somebody, listedNobody(somebody, ALL)]).toEqual([somebody, false]);
+    // A platform that writes ids its own way, and an install with no connection at all, have nothing to say.
+    expect(listedNobody("boss", ["plain:main"])).toBe(false);
+    expect(listedNobody("0812", [])).toBe(false);
   });
 });

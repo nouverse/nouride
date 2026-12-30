@@ -168,6 +168,15 @@ describe("the semantic lint", () => {
     expect(lintConfig(base({ gateways, alerts: { gateway: "telegram:nouva", chat_id: "1" } })).some((l) => l.message.includes("[alerts]"))).toBe(false);
   });
 
+  test("an id on the access list that nobody who writes here can be is said, with what to write; one that can be is not", () => {
+    const gateways = { whatsapp: { main: { enabled: true, session_dir: "./data/whatsapp" } }, telegram: { nouva: { enabled: true, token: "telegram_nouva" } } };
+    const said = (allowlist: string[]) => lintConfig(base({ gateways, security: { access: { allowlist } } })).filter((lint) => lint.message.includes("allowlist"));
+    const [local, ...rest] = said(["0812-3456-7890", "whatsapp:main:+62 812 3456 7890", "6281234567890", "telegram:nouva:5550001111", "whatsapp:old:0812"]);
+    expect(rest).toEqual([]);
+    expect(local).toMatchObject({ level: "warn", message: '[security.access] allowlist has "0812-3456-7890", which nobody who writes here can be: it lets nobody in' });
+    expect(local?.hint).toContain("with its country code (+62 812 3456 7890)");
+  });
+
   test("a private search endpoint without the flag is the headline case", () => {
     // Boots fine, then refuses every request. The RFC's own example configuration.
     const lints = lintConfig(

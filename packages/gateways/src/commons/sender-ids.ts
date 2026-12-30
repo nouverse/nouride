@@ -26,10 +26,11 @@ function whatsappSender(written: string): string | null {
 /**
  * A Telegram account as a person writes it: its numeric id as it is, or its username (`@name`, `name`, `t.me/name`) as
  * `@name` in lower case, which is what a message from it carries beside the id. Not a phone number: Telegram shows a
- * bot nobody's.
+ * bot nobody's. Ids are at ten digits and growing, so eleven that begin with 10 or 11 are the next ones: no number
+ * with its country code begins so, and any other eleven digits or more are a phone number somebody typed.
  */
 function telegramSender(written: string): string | null {
-  if (/^\d{1,20}$/.test(written)) return written;
+  if (/^(?:\d{1,10}|1[01]\d{9})$/.test(written)) return written;
   const name = /^(?:@|(?:https?:\/\/)?t\.me\/)?([A-Za-z][A-Za-z0-9_]{3,31})$/.exec(written)?.[1];
   return name ? `@${name.toLowerCase()}` : null;
 }
@@ -59,9 +60,12 @@ const PLATFORMS: Record<ConfigurableGatewayName, Written> = {
   discord: { read: discordSender, instead: () => "is no Discord account. Write its username, or its id in digits." },
 };
 
+/** The platform a connection is on: `whatsapp` for `whatsapp:main`. */
+const platformName = (connection: string): string => connection.split(":")[0]!;
+
 /** The platform's row, by a connection's id (`whatsapp:main`) or the platform's name alone. */
 const platformOf = (connection: string): Written | undefined => {
-  const platform = connection.split(":")[0]!;
+  const platform = platformName(connection);
   return Object.hasOwn(PLATFORMS, platform) ? PLATFORMS[platform as ConfigurableGatewayName] : undefined;
 };
 
@@ -85,4 +89,37 @@ export function senderRefused(connection: string, written: string): string {
 export function senderShown(senderId: string): string {
   const number = /^(\d+)@s\.whatsapp\.net$/.exec(senderId)?.[1];
   return number ? `+${number}` : senderId;
+}
+
+/** Whether another platform among `connections` could mean somebody by `said`. */
+const meantElsewhere = (connection: string, said: string, connections: readonly string[]): boolean =>
+  connections.some((other) => platformName(other) !== platformName(connection) && platformOf(other)?.read(said));
+
+/**
+ * Who a list kept in a file names on `connection`, as messages there carry them: `[security.access] allowlist`, an
+ * agent's `sender_allowlist`. An entry says where it counts (`whatsapp:main:+62 812…`, or `whatsapp:+62 812…` for every
+ * connection of that platform), or it does not (`5550001111`), and counts on every connection.
+ *
+ * Each counts as it stands, and as it may be typed: one that does not say where, only where no other platform of this
+ * install (`connections`) could mean somebody by it. Digits are a Telegram account's id and a phone number, and one
+ * platform's username is a stranger's on another.
+ */
+export function listedOn(connection: string, entries: readonly string[], connections: readonly string[]): string[] {
+  return entries.flatMap((entry) => {
+    const written = entry.trim();
+    const place = [connection, platformName(connection)].find((one) => written.startsWith(`${one}:`));
+    const said = place ? written.slice(place.length + 1) : written;
+    const read = !place && meantElsewhere(connection, said, connections) ? null : senderIdWritten(connection, said);
+    return read === null || read === said ? [said] : [said, read];
+  });
+}
+
+/**
+ * Whether an entry of such a list is written so that no message on any of these connections can ever be from who it
+ * names. Not said of one for a connection that is not here: it may have been one.
+ */
+export function listedNobody(entry: string, connections: readonly string[]): boolean {
+  if (connections.length === 0) return false;
+  if (/^[a-z]+:[\w-]*[a-z][\w-]*:/i.test(entry.trim()) && !connections.some((connection) => entry.trim().startsWith(`${connection}:`))) return false;
+  return connections.every((connection) => listedOn(connection, [entry], connections).every((id) => senderIdWritten(connection, id) !== id));
 }
