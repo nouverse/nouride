@@ -40,6 +40,9 @@ import { changeEpisode, removeProfile } from "./write.ts";
 export interface ForgetReport {
   episodesDeleted: number;
   factsRemoved: number;
+  /** Other people's facts that named them and now do not; and those left, which hold the name in small letters alone. */
+  factsChanged: number;
+  factsLeft: number;
   summariesRewritten: number;
   summariesAnonymized: number;
   /** Episodes where the name was still there after a rewrite — anonymized, and left for a person to read. */
@@ -103,7 +106,7 @@ function forgetInTheArchive(deps: Pick<ForgetDeps, "messages" | "config">, key: 
 
 export async function forgetPerson(deps: ForgetDeps, person: { key: string; name: string; aliases?: string[] }, mode: ForgetMode): Promise<ForgetReport> {
   const names = namesOf(person.key, person.name, person.aliases);
-  const report: ForgetReport = { episodesDeleted: 0, factsRemoved: 0, summariesRewritten: 0, summariesAnonymized: 0, flagged: [], unreadable: [], proposals: 0 };
+  const report: ForgetReport = { episodesDeleted: 0, factsRemoved: 0, factsChanged: 0, factsLeft: 0, summariesRewritten: 0, summariesAnonymized: 0, flagged: [], unreadable: [], proposals: 0 };
 
   // Their own conversations first, with everything those sourced; the others that name them as a mention, for below.
   const theirs: string[] = [];
@@ -179,7 +182,10 @@ export async function forgetPerson(deps: ForgetDeps, person: { key: string; name
   await refreshDays(deps.vault, deps.index, days);
   forgetInTheArchive(deps, person.key, names, match);
 
-  report.factsRemoved += await forgetInFacts(deps, person.key, names, mode);
+  const facts = await forgetInFacts(deps, person.key, names, mode);
+  report.factsRemoved += facts.removed;
+  report.factsChanged = facts.changed;
+  report.factsLeft = facts.left;
   report.proposals += await forgetInProposals(deps, person.key, names, mode);
   return report;
 }

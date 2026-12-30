@@ -346,6 +346,9 @@ export interface ForgetReport {
   mode: "forget" | "anonymize";
   episodesDeleted: number;
   factsRemoved: number;
+  /** Other people's facts that named them and now do not; and those left, which hold the name in small letters alone, as a word is written. */
+  factsChanged: number;
+  factsLeft: number;
   summariesRewritten: number;
   summariesAnonymized: number;
   flagged: string[];

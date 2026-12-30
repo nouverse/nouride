@@ -225,6 +225,18 @@ describe("what other people's memory says about them", () => {
   });
 
   for (const mode of ["anonymize", "forget"] as const) {
+    test(`a name that is an ordinary word too goes where it is written as a name, and the word stays, under ${mode}`, async () => {
+      h.config.people = [...h.config.people, { key: "will", name: "Will" }];
+      const WORD = "The dentist visit will move to Friday.";
+      await writeTextFile(h.vault.person("gading"), `---\ntype: person\nname: Gading\n---\n\n## Plans\n- ${WORD} {gading}\n- Will lends him the car. {gading}\n`);
+      await writeTextFile(h.vault.shared, `---\ntype: shared\n---\n\n## House\n- The boiler will be replaced in June.\n`);
+      await h.memory.sync();
+      // No usable answer from the model: the name is replaced, as `anonymize` does.
+      expect(await h.memory.forget("will", mode, async () => null)).toMatchObject({ factsRemoved: 0, factsChanged: 1, factsLeft: 2 });
+      expect(await profile()).toContain(`- ${WORD} {gading}\n- [forgotten] lends him the car. {gading}`);
+      expect(await shared()).toContain("- The boiler will be replaced in June.");
+    });
+
     test(`a change waiting on somebody else that names them, under ${mode}`, async () => {
       h.config.memory.facts = "ask";
       h.dm(GADING_DM, "nouva", "kado", "ok", at(9));

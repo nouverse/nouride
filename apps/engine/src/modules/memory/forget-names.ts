@@ -24,6 +24,8 @@ export type Rewrite = (prompt: { system: string; user: string }) => Promise<stri
 export interface Names {
   whole: string[];
   words: string[];
+  /** Matched only as written, and deciding as `whole` does (`asWritten`). */
+  written?: string[];
 }
 
 export function namesOf(key: string, name: string, aliases: readonly string[] = []): Names {
@@ -34,6 +36,17 @@ export function namesOf(key: string, name: string, aliases: readonly string[] = 
   return { whole, words };
 }
 
+/**
+ * The same names for a fact, which is English and gives a name its capital: a name of one plain word is looked for so,
+ * or as an address. In any case, forgetting Will took the "will" out of everybody's facts, with no version kept to
+ * bring it back.
+ */
+export function asWritten(names: Names): Names {
+  const plain = names.whole.filter((name) => /^\p{L}+$/u.test(name));
+  const forms = plain.flatMap((name) => [`${name[0]!.toUpperCase()}${name.slice(1)}`, name.toUpperCase(), `@${name.toLowerCase()}`]);
+  return { whole: names.whole.filter((name) => !plain.includes(name)), written: [...new Set(forms)], words: names.words };
+}
+
 function pattern(names: readonly string[], flags: string): RegExp {
   const escaped = names.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join("|")})(?![\\p{L}\\p{N}])`, flags);
@@ -41,12 +54,14 @@ function pattern(names: readonly string[], flags: string): RegExp {
 
 export function anonymize(text: string, names: Names): string {
   const whole = names.whole.length ? text.replace(pattern(names.whole, "giu"), FORGOTTEN) : text;
-  return names.words.length ? whole.replace(pattern(names.words, "gu"), FORGOTTEN) : whole;
+  const exact = [...(names.written ?? []), ...names.words];
+  return exact.length ? whole.replace(pattern(exact, "gu"), FORGOTTEN) : whole;
 }
 
 /** Whether the text is about them: by a whole name, never by a word of it alone. */
 export function namesThem(text: string, names: Names): boolean {
-  return names.whole.length > 0 && pattern(names.whole, "iu").test(text);
+  if (names.whole.length > 0 && pattern(names.whole, "iu").test(text)) return true;
+  return Boolean(names.written?.length) && pattern(names.written!, "u").test(text);
 }
 
 /** Whether anything of theirs is left: a whole name, or a word of it as written. */
@@ -79,7 +94,7 @@ export interface Scrubbed {
 
 export async function withoutThem(kind: keyof typeof KINDS, text: string, names: Names, mode: ForgetMode, rewrite: Rewrite | undefined): Promise<Scrubbed> {
   if (mode === "anonymize" || !rewrite) return { text: anonymize(text, names), rewritten: false, flagged: false };
-  const answer = await rewrite({ system: rewriteSystem(kind), user: `The person: ${[...names.whole, ...names.words].join(", ")}.\n\nThe ${kind}:\n${text}` });
+  const answer = await rewrite({ system: rewriteSystem(kind), user: `The person: ${[...names.whole, ...(names.written ?? []), ...names.words].join(", ")}.\n\nThe ${kind}:\n${text}` });
   const parsed = answer === null ? null : extractJson(answer);
   if (parsed?.delete === true) return { delete: true, rewritten: true, flagged: false };
   const said = parsed?.[kind];

@@ -5,7 +5,7 @@
  */
 
 import { listDir, readTextFileIfExists } from "@nouride/runtime";
-import { anonymize, namesThem, withoutThem, type ForgetMode, type Names, type Rewrite, type Scrubbed } from "./forget-names.ts";
+import { anonymize, asWritten, namesThem, withoutThem, type ForgetMode, type Names, type Rewrite, type Scrubbed } from "./forget-names.ts";
 import { factId } from "./index-sync.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
@@ -27,7 +27,7 @@ const hidden = (text: string, names: Names): string => (namesThem(text, names) ?
  * A profile's text without them: each fact that names them as `scrubbed` has it, one it does not know with their names
  * replaced, and the same for every other line. As it was when nothing names them.
  */
-function withoutInText(text: string, names: Names, scrubbed: ReadonlyMap<string, Scrubbed>): { text: string; removed: number } {
+function withoutInText(text: string, names: Names, scrubbed: ReadonlyMap<string, Scrubbed>): { text: string; removed: number; changed: number } {
   const profile = readProfile(text);
   const changes = new Map(
     factsOf(profile.body)
@@ -38,16 +38,25 @@ function withoutInText(text: string, names: Names, scrubbed: ReadonlyMap<string,
       }),
   );
   const body = rewriteProse(changes.size ? rewriteFacts(profile.body, changes) : profile.body, (line) => hidden(line, names));
-  if (body === profile.body) return { text, removed: 0 };
-  return { text: writeProfile({ front: profile.front, body }), removed: [...changes.values()].filter((fact) => fact === null).length };
+  if (body === profile.body) return { text, removed: 0, changed: 0 };
+  const removed = [...changes.values()].filter((fact) => fact === null).length;
+  return { text: writeProfile({ front: profile.front, body }), removed, changed: changes.size - removed };
 }
 
-/** Take them out of every profile but their own, and of `shared.md`. How many facts went with them. */
-export async function forgetInFacts(deps: FactForget, key: string, names: Names, mode: ForgetMode): Promise<number> {
+/** What became of other people's facts. `left`: those that hold the name in small letters alone, as a word is written. */
+export interface FactsForgotten {
+  removed: number;
+  changed: number;
+  left: number;
+}
+
+/** Take them out of every profile but their own, and of `shared.md`. */
+export async function forgetInFacts(deps: FactForget, key: string, anyCase: Names, mode: ForgetMode): Promise<FactsForgotten> {
+  const names = asWritten(anyCase);
   const others = listDir(deps.vault.peopleDir)
     .filter((entry) => !entry.isDirectory && entry.name.endsWith(".md") && entry.name !== `${key}.md`)
     .map((entry) => entry.name.slice(0, -3));
-  let removed = 0;
+  const done: FactsForgotten = { removed: 0, changed: 0, left: 0 };
   for (const subject of [...others, SHARED]) {
     const file = subjectFile(deps.vault, subject);
     const facts = factsOf(readProfile((await readTextFileIfExists(file)) ?? "").body).filter((fact) => namesThem(fact.text, names));
@@ -57,7 +66,9 @@ export async function forgetInFacts(deps: FactForget, key: string, names: Names,
     // No version kept, and the versions before are only ever given the names' replacement: none goes to a model.
     await rewriteProfile(deps, subject, (existing) => {
       const next = withoutInText(existing, names, scrubbed);
-      removed += next.removed;
+      done.removed += next.removed;
+      done.changed += next.changed;
+      done.left += factsOf(readProfile(next.text).body).filter((fact) => namesThem(fact.text, anyCase)).length;
       return { text: next.text };
     }, { keepVersion: false });
     await scrubVersions(deps.vault, file, (text) => withoutInText(text, names, new Map()).text);
@@ -66,14 +77,15 @@ export async function forgetInFacts(deps: FactForget, key: string, names: Names,
   // A rewritten fact's change still says what it said: with a forget it goes, otherwise the name in it does.
   // `tags` is the subject of the weekly tidy's line.
   deps.state.scrubChanges([...others, SHARED, "tags"], (text) => namesThem(text, names), mode === "forget" ? null : (text) => hidden(text, names));
-  return removed;
+  return done;
 }
 
 /**
  * Proposals about them go. One about someone else that names them would write the name once approved: dropped with a
  * forget, and otherwise given `[forgotten]`, in the fact it names too, which now reads so. How many were dropped.
  */
-export async function forgetInProposals(deps: Pick<FactForget, "vault">, key: string, names: Names, mode: ForgetMode): Promise<number> {
+export async function forgetInProposals(deps: Pick<FactForget, "vault">, key: string, anyCase: Names, mode: ForgetMode): Promise<number> {
+  const names = asWritten(anyCase);
   let dropped = 0;
   for (const proposal of await listProposals(deps.vault)) {
     const { operation, current } = proposal;
