@@ -5,9 +5,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { openDatabase, removePath, type SqliteDb } from "@nouride/runtime";
-import { backupDatabase, listBackups } from "@/db/backup.ts";
+import { backupDatabase, dbBackupDir, listBackups, restoreDatabase } from "@/db/backup.ts";
 import { compactIfMostlyFree, missingCapabilities, openAndMigrate, schemaFingerprint, sqliteCapabilities } from "@/db/index.ts";
 import { MIGRATIONS } from "@/db/migrations.ts";
 import { tempDir } from "../helpers.ts";
@@ -73,6 +74,58 @@ describe("an upgrade stopped between two migrations", () => {
     expect(db.userVersion()).toBe(LATEST + 2);
     expect(db.applicationId()).toBe(schemaFingerprint(two, LATEST + 2));
     db.close();
+  });
+
+  const AFTER = [...NEXT, { version: LATEST + 2, name: `${LATEST + 2}_after.sql`, sql: "CREATE TABLE after_table (id INTEGER PRIMARY KEY);" }];
+
+  /** Starts of the new build that stop at its second migration, as they do for as long as a disk is full. */
+  async function stopped(path: string, starts: number): Promise<void> {
+    for (let start = 0; start < starts; start++) {
+      const blocker = openDatabase(path);
+      blocker.exec("CREATE TABLE IF NOT EXISTS after_table (x)");
+      blocker.close();
+      await expect(openAndMigrate(path, AFTER)).rejects.toThrow("after_table");
+    }
+    const cleared = openDatabase(path);
+    cleared.exec("DROP TABLE after_table");
+    cleared.close();
+  }
+
+  /** Each snapshot from before a migration: the schema it holds, and the conversations in it. */
+  const wayBack = () =>
+    listBackups(dir)
+      .filter((backup) => backup.name.includes("-before-"))
+      .map((backup) => {
+        const snapshot = openDatabase(backup.path);
+        const held = { schema: snapshot.userVersion(), sessions: snapshot.prepare<{ id: string }>("SELECT id FROM sessions ORDER BY id").all().map((row) => row.id) };
+        snapshot.close();
+        return held;
+      });
+  const marks = () => readdirSync(dbBackupDir(dir)).filter((name) => name.endsWith(".unfinished"));
+
+  test("keeps the snapshot it began with, the one the build from before it opens", async () => {
+    const path = join(dir, "nouride.db");
+    await thisRelease(path);
+    await stopped(path, 3);
+    expect(wayBack()).toEqual([{ schema: LATEST, sessions: ["ses_1"] }]);
+    // Through at last, it is still the way back; and the next upgrade's takes its place, as ever.
+    (await openAndMigrate(path, AFTER)).close();
+    expect(wayBack()).toEqual([{ schema: LATEST, sessions: ["ses_1"] }]);
+    expect(marks()).toEqual([]);
+    (await openAndMigrate(path, [...AFTER, { version: LATEST + 3, name: `${LATEST + 3}_third.sql`, sql: "CREATE TABLE third_table (id INTEGER PRIMARY KEY);" }])).close();
+    expect(wayBack()).toEqual([{ schema: LATEST + 2, sessions: ["ses_1"] }]);
+  });
+
+  test("put back and used since, it begins again with a snapshot of what is there now", async () => {
+    const path = join(dir, "nouride.db");
+    await thisRelease(path);
+    await stopped(path, 1);
+    expect(restoreDatabase({ from: listBackups(dir)[0]!.path, dbPath: path })).toMatchObject({ ok: true });
+    const used = openDatabase(path);
+    used.exec(`INSERT INTO sessions (id, agent_id, chat_id, gateway, created_at, updated_at) VALUES ('ses_2', 'nouva', '2', 'telegram:main', 3, 4)`);
+    used.close();
+    await stopped(path, 2);
+    expect(wayBack()).toEqual([{ schema: LATEST, sessions: ["ses_1", "ses_2"] }]);
   });
 });
 

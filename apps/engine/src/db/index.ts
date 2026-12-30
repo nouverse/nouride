@@ -38,7 +38,7 @@ import {
   type SqliteDb,
 } from "@nouride/runtime";
 import { createLogger, formatBytes } from "@nouride/shared";
-import { backupBeforeMigration } from "@/db/backup.ts";
+import { backupBeforeMigration, upgradeFinished } from "@/db/backup.ts";
 import { FLOOR_SCHEMA, MIGRATIONS, type Migration } from "@/db/migrations.ts";
 import { crossTheFloor, UPGRADE_FLOOR } from "@/commons/upgrade-floor.ts";
 
@@ -119,6 +119,7 @@ export async function openAndMigrate(dbPath: string, manifest: readonly Migratio
       if (snapshot.error) log.warn("no snapshot before migrating (`nouride db list` has the daily ones)", { error: snapshot.error });
     },
   }, manifest);
+  upgradeFinished(dataDir);
   if (applied > 0) compactIfMostlyFree(db);
   // Re-applied: the first write after migration is what creates `-wal` and `-shm` in some cases,
   // and they would otherwise keep the umask's mode.

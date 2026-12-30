@@ -41,6 +41,7 @@ import {
   renamePath,
   restrictDatabaseFiles,
   statFile,
+  writeBytesSync,
   type SqliteDb,
 } from "@nouride/runtime";
 import { rotateDatabaseEpoch } from "./epoch.ts";
@@ -63,6 +64,13 @@ const SUFFIX = ".db";
  * on the new version reaches in under a minute.
  */
 const BEFORE = "-before-";
+
+/**
+ * Beside the snapshot an upgrade began with, until the last of its migrations is applied: `<snapshot>.unfinished`. An
+ * upgrade stopped between two of them goes on at the next start, and that start took a snapshot of the half-upgraded
+ * file and deleted the one from before: the build that had been running opens neither, and a day of talk was gone.
+ */
+const UNFINISHED = ".unfinished";
 
 /** A snapshot's name while it is written, and the journal SQLite may keep beside it: what `writeSnapshot` writes. */
 const HALF_WRITTEN = /^nouride-\d{4}(-\d{2}){5}(-before-\d+)?\.db\.partial(-journal)?$/;
@@ -120,19 +128,57 @@ export function backupDatabase(input: {
  * The snapshot taken just before migrations are applied to an existing database — never throws.
  *
  * `version` is the migration about to run, so the name says what it is the way back from. The previous
- * one of these is removed once this one checks out: one upgrade's worth of undo is what anybody uses.
+ * one of these is removed once this one checks out: one upgrade's worth of undo is what anybody uses. An upgrade that
+ * was stopped halfway keeps the one it began with, and none is taken of what it left.
  */
 export function backupBeforeMigration(input: { db: SqliteDb; dataDir: string; version: number; now?: () => number }): DbBackupResult {
   const now = (input.now ?? Date.now)();
   const root = dbBackupDir(input.dataDir);
   const name = `${PREFIX}${stamp(now)}${BEFORE}${String(input.version).padStart(3, "0")}${SUFFIX}`;
   removeHalfWritten(root, now);
+  const begun = unfinishedUpgrade(root, input.version);
+  if (begun) {
+    log.info("going on with an upgrade that was stopped: the snapshot it began with stands", { path: begun, migration: input.version });
+    return { path: begun, bytes: statFile(begun)?.size ?? 0, removed: 0 };
+  }
   const written = writeSnapshot(input.db, join(root, name));
   if (written.path === null) return written;
   const older = listDir(root).filter((entry) => !entry.isDirectory && entry.name.includes(BEFORE) && entry.name !== name);
   for (const entry of older) removePath(join(root, entry.name));
+  try {
+    writeBytesSync(join(root, `${name}${UNFINISHED}`), new Uint8Array());
+  } catch (err) {
+    // The snapshot is there and checked. Only a start after one that stops halfway would not know it for this upgrade's.
+    log.warn("could not mark the snapshot as an unfinished upgrade's", { path: written.path, error: String(err) });
+  }
   log.info("database backed up before migrating", { path: written.path, bytes: written.bytes, migration: input.version });
   return { ...written, removed: older.length };
+}
+
+/**
+ * The snapshot an upgrade that did not reach its end began with, or null. One taken before a migration that is still to
+ * come is not it: the database was put back since, or has not moved, and may hold what was written after it.
+ */
+function unfinishedUpgrade(root: string, version: number): string | null {
+  if (!statFile(root)) return null;
+  for (const { name } of listDir(root)) {
+    if (!name.endsWith(`${SUFFIX}${UNFINISHED}`)) continue;
+    const snapshot = name.slice(0, -UNFINISHED.length);
+    const before = Number(/-before-(\d+)\.db$/.exec(snapshot)?.[1] ?? Number.NaN);
+    if (before < version && fileExistsSync(join(root, snapshot))) return join(root, snapshot);
+  }
+  return null;
+}
+
+/** The upgrade is through: its snapshot is one like any other, for the next upgrade to replace. Never throws. */
+export function upgradeFinished(dataDir: string): void {
+  const root = dbBackupDir(dataDir);
+  if (!statFile(root)) return;
+  try {
+    for (const { name } of listDir(root)) if (name.endsWith(`${SUFFIX}${UNFINISHED}`)) removePath(join(root, name));
+  } catch (err) {
+    log.warn("could not take the mark of an unfinished upgrade off", { folder: root, error: String(err) });
+  }
 }
 
 /**
