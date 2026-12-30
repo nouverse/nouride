@@ -289,6 +289,22 @@ describe("what the reader has to get exactly right", () => {
 });
 
 describe("refusals", () => {
+  test("a file there is no room for: said, never counted as unpacked with its end missing", () => {
+    // The last entry with anything in it: after an earlier one the next write would have been refused.
+    const from = archive(entry("nouride", "x".repeat(6000)));
+    const into = out();
+    const script = join(root, "unpack.ts");
+    writeFileSync(
+      script,
+      `import { extractTarGz } from ${JSON.stringify(join(import.meta.dir, "../src/tar.ts"))};
+console.log(await extractTarGz(${JSON.stringify(from)}, ${JSON.stringify(into)}).then((made) => JSON.stringify(made), (err) => "refused: " + err.message));
+`,
+    );
+    const ran = spawnSync("bash", ["-c", 'trap "" XFSZ; ulimit -f 1; exec "$0" "$1"', process.execPath, script], { encoding: "utf8" });
+    expect(ran.stdout).toStartWith("refused: ");
+    expect(ran.stdout).toContain("file too large");
+  }, 30_000);
+
   test("a bare `..`, which normalizes to itself", async () => {
     const dir = join(out(), "inner");
     mkdirSync(dir);

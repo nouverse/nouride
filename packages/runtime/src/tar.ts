@@ -17,9 +17,10 @@
  * box this ships to has 512 MB.
  */
 
-import { chmodSync, closeSync, createReadStream, mkdirSync, openSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, createReadStream, mkdirSync, openSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import { createGunzip } from "node:zlib";
+import { writeWhole } from "./write-whole.ts";
 
 const BLOCK = 512;
 
@@ -114,7 +115,7 @@ export async function extractTarGz(tarball: string, into: string, options: { ski
           if (buffer.length === 0) return;
           const take = Math.min(body.remaining, buffer.length);
           const slice = buffer.subarray(0, take);
-          if (body.kind === "file") writeSync(body.fd, slice);
+          if (body.kind === "file") writeWhole(body.fd, slice);
           if (body.kind === "meta") body.chunks.push(Buffer.from(slice));
           body.remaining -= take;
           buffer = buffer.subarray(take);

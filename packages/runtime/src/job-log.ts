@@ -10,8 +10,9 @@
  * Synchronous, as `append-file.ts` is and for its reason: the next piece is read off the pipe once this one is on disk.
  */
 
-import { closeSync, constants, ftruncateSync, openSync, writeSync } from "node:fs";
+import { closeSync, constants, ftruncateSync, openSync } from "node:fs";
 import { contained, createLogger, formatBytes } from "@nouride/shared";
+import { writeWhole } from "./write-whole.ts";
 
 const log = createLogger("runtime.job-log");
 
@@ -40,9 +41,7 @@ export function openJobLog(path: string, most: number): JobLog {
   let rewrite: ReturnType<typeof setTimeout> | undefined;
   let broken = false;
 
-  const put = (bytes: Uint8Array): void => {
-    for (let at = 0; at < bytes.byteLength; ) at += writeSync(file, bytes, at);
-  };
+  const put = (bytes: Uint8Array): void => writeWhole(file, bytes);
   /** A disk that is full, or away: the job goes on without its log, which stays as far as it came. */
   const unlessBroken = (write: () => void): void => {
     if (broken) return;

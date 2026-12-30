@@ -15,10 +15,11 @@
  */
 
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, fchmodSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, fchmodSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { ownGroupSpawnOptions, signalTree } from "./process-group.ts";
 import { putUnderAs } from "./process-agents.ts";
+import { writeWhole } from "./write-whole.ts";
 import { contained, createLogger } from "@nouride/shared";
 
 const log = createLogger("runtime.write-under");
@@ -195,7 +196,7 @@ async function intoFolder(folder: string, ask: WriteUnder, body: ReadableStream<
     for await (const chunk of body) {
       bytes += chunk.byteLength;
       if (bytes > ask.maxBytes) throw new Error("it is larger than an upload may be");
-      writeSync(fd, chunk);
+      writeWhole(fd, chunk);
     }
     // The mode asked for whatever the daemon's umask: `0664` in `shared/` is what lets every agent edit it there.
     fchmodSync(fd, ask.mode & 0o777);

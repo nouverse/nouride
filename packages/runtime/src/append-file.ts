@@ -8,7 +8,8 @@
  * exact growth this exists to prevent.
  */
 
-import { closeSync, openSync, writeSync } from "node:fs";
+import { closeSync, openSync } from "node:fs";
+import { writeWhole } from "./write-whole.ts";
 
 export interface AppendFile {
   /** Append text as UTF-8. Throws if the file is closed. */
@@ -30,10 +31,7 @@ export function openAppendFile(path: string, mode = 0o600): AppendFile {
   return {
     write(text) {
       if (!open) throw new Error(`openAppendFile: ${path} is closed`);
-      const bytes = encoder.encode(text);
-      let offset = 0;
-      // `writeSync` may write less than asked on a pipe or a full disk; a short write is not an error.
-      while (offset < bytes.byteLength) offset += writeSync(fd, bytes, offset);
+      writeWhole(fd, encoder.encode(text));
     },
     close() {
       if (!open) return;
