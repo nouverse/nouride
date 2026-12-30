@@ -204,13 +204,15 @@ export class McpClient {
    *
    * A setter rather than a constructor option because the supervisor that reacts to it is attached
    * *after* the handshake succeeds: a server that never connected has nothing to reconnect, and
-   * subscribing earlier would put a failed first attempt on the retry curve.
+   * subscribing earlier would put a failed first attempt on the retry curve. A peer that went away in between is told
+   * of at once: nothing else would, and a server lost then was never reached again.
    *
    * Never fired by `close()`. A shutdown we asked for is not an event anybody needs to react to, and
    * conflating the two is how a deliberate disconnect turns into a reconnect loop.
    */
   onPeerLost(handler: (reason: string) => void): void {
     this.peerLost = handler;
+    if (this.gone !== undefined && !this.closed) handler(this.gone);
   }
 
   /**
