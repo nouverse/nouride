@@ -65,10 +65,20 @@ export function personByHandle(people: readonly Person[], handle: string): Perso
  * (a name and a notes line edited by hand were put back by the next People save). Before the move, and in a
  * config with no such folder, the `[[people]]` block as the daemon read it.
  */
-export function peopleNow(deps: Pick<PeopleWriteDeps, "config" | "configPath">): { dir: string | null; people: readonly Person[] } {
+export function peopleNow(deps: Pick<PeopleWriteDeps, "config" | "configPath">): { dir: string | null; people: readonly Person[]; unread: readonly string[] } {
   const dir = peopleDirOf(deps.configPath);
   const read = readPeopleDir(dir);
-  return read ? { dir, people: read.people } : { dir: null, people: deps.config.people };
+  return read ? { dir, people: read.people, unread: read.problems } : { dir: null, people: deps.config.people, unread: [] };
+}
+
+/**
+ * Why nobody can say whose these accounts are, or null. One that nobody read here holds may stand in a person's file
+ * that does not load: written onto somebody else it was then two people's, and the first was left out altogether once
+ * their file was put right.
+ */
+export function ownerUnknown(ids: readonly string[], people: readonly Person[], unread: readonly string[]): string | null {
+  const nobodys = ids.filter((id) => !people.some((person) => idsOf(person).includes(id)));
+  return unread.length > 0 && nobodys.length > 0 ? `whose ${nobodys.join(", ")} is cannot be told until this is put right: ${unread[0]}` : null;
 }
 
 /** One person written where they live: their own file, patched, or their `[[people]]` block. */
@@ -116,7 +126,11 @@ export async function savePerson(
     expectedIds?: string[];
   },
 ): Promise<SavedPerson> {
-  return await holdingConfigFile(deps, (file) => writePerson(deps, file, params));
+  return await holdingConfigFile(deps, async (file) => {
+    const { people, unread } = peopleNow(deps);
+    const doubt = ownerUnknown([...(params.person.ids ?? []), ...(params.account ? [params.account] : [])].map(canonicalPersonId).filter(Boolean), people, unread);
+    return doubt ? { ok: false, field: "ids", error: doubt } : writePerson(deps, file, params);
+  });
 }
 
 /**

@@ -15,7 +15,7 @@
 import type { Person } from "@nouride/shared";
 import { canonicalPersonId, idsOf } from "@/modules/people/match.ts";
 import { holdingConfigFile } from "./file.ts";
-import { personByHandle, savePersonHeld, peopleNow } from "./people.ts";
+import { ownerUnknown, personByHandle, savePersonHeld, peopleNow } from "./people.ts";
 import type { SaveResult, SettingsDeps } from "./types.ts";
 
 /** The identity a dashboard account is, as `[[people]]` writes it. */
@@ -42,7 +42,10 @@ export async function unlinkIdentity(deps: SettingsDeps, params: { identity: str
   const identity = canonicalPersonId(params.identity);
   return await holdingConfigFile(deps, async (file): Promise<SaveResult> => {
     // The holder's file as it is now, so an account written into it by hand stays through this save.
-    const holder = personOf(peopleNow(deps).people, identity);
+    const { people, unread } = peopleNow(deps);
+    const doubt = ownerUnknown([identity], people, unread);
+    if (doubt) return { ok: false, error: doubt };
+    const holder = personOf(people, identity);
     if (!holder) return { ok: true, restartRequired: false };
     const saved = await savePersonHeld(deps, file, { person: { key: holder.key, name: holder.name, ids: idsOf(holder).filter((id) => id !== identity) }, ...(params.actor ? { actor: params.actor } : {}) });
     return saved.ok ? { ok: true, restartRequired: false } : saved;
@@ -71,7 +74,9 @@ export async function linkIdentity(
   // Holding the file for the whole of it: the person and the current holder are read as they are when the writes
   // land, and the two writes — off one, onto the other — are one change, not two another save can fall between.
   return await holdingConfigFile(deps, async (file): Promise<LinkResult> => {
-    const { people } = peopleNow(deps);
+    const { people, unread } = peopleNow(deps);
+    const doubt = ownerUnknown([identity], people, unread);
+    if (doubt) return { ok: false, error: doubt };
     const existing = "person" in params.target ? personByHandle(people, params.target.person) : undefined;
     if ("person" in params.target && !existing) return { ok: false, error: `no person "${params.target.person}"` };
     const name = existing?.name ?? ("name" in params.target ? params.target.name.trim() : "");

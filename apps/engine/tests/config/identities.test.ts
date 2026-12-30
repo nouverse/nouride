@@ -62,6 +62,21 @@ describe("linking an identity", () => {
     expect(readFileSync(file, "utf8")).toContain('ids = ["telegram:555", "discord:999", "discord:7"]');
   });
 
+  test("while a person's file does not load, an account that nobody else holds is neither moved nor taken off", async () => {
+    const files = { sam: `[person]\nname = "Sam\nids = ["telegram:555", "web:usr_1"]\n`, alex: `[person]\nname = "Alex"\nids = ["telegram:7"]\n`, zed: `[person]\nname = "Zed"\n` };
+    mkdirSync(join(dir, "people"));
+    for (const [key, text] of Object.entries(files)) writeFileSync(join(dir, "people", `${key}.toml`), text);
+    config.people = [{ key: "alex", name: "Alex", ids: ["telegram:7"] }, { key: "sam", name: "Sam", ids: ["telegram:555", "web:usr_1"] }, { key: "zed", name: "Zed" }];
+    const sams = { ok: false, error: expect.stringContaining("people/sam.toml") };
+    expect(await settings.unlinkIdentity({ identity: "web:usr_1" })).toMatchObject(sams);
+    expect(await settings.linkIdentity({ identity: "telegram:555", target: { person: "alex" } })).toMatchObject(sams);
+    expect(await settings.savePerson({ person: { key: "alex", name: "Alex", ids: ["telegram:7", "telegram:555"] } })).toMatchObject(sams);
+    expect(readFileSync(join(dir, "people", "alex.toml"), "utf8")).toBe(files.alex);
+    // What is known goes on: whose this one is stands in a file that loads.
+    expect(await settings.linkIdentity({ identity: "telegram:7", target: { person: "zed" } })).toMatchObject({ ok: true, person: { key: "zed", ids: ["telegram:7"] } });
+    expect(await settings.savePerson({ person: { key: "alex", name: "Alexandra" } })).toMatchObject({ ok: true });
+  });
+
   test("a new person by name, with a key; a second of the same name gets one of their own", async () => {
     const first = await settings.linkIdentity({ identity: "web:usr_1", target: { name: "Gading" } });
     expect(first).toMatchObject({ ok: true, person: { key: "gading", ids: ["web:usr_1"], name: "Gading" } });
