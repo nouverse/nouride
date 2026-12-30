@@ -9,7 +9,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { readTextFileIfExists, writeTextFileAtomic } from "@nouride/runtime";
@@ -138,6 +138,17 @@ describe("backupAgents", () => {
     expect(newestAgentBackupAt({ dataDir })).toBe(1_000_000);
     await backupAgents({ agentsDir, dataDir, keep: 7, now: () => 2_000_000 });
     expect(readdirSync(backupsRoot()).sort()).toEqual(["1970-01-01-00-16-40", "1970-01-01-00-33-20"]);
+  });
+
+  test("nothing else hidden there is touched, and what cannot be removed keeps no snapshot from being made", async () => {
+    const left = join(backupsRoot(), ".2030-01-01-00-00-00.partial");
+    mkdirSync(join(backupsRoot(), ".git", "objects"), { recursive: true });
+    mkdirSync(left, { recursive: true });
+    writeFileSync(join(left, "held"), "");
+    chmodSync(left, 0o500);
+    expect(await backupAgents({ agentsDir, dataDir, keep: 7, now: () => 1_000_000 })).toMatchObject({ agents: 1 });
+    chmodSync(left, 0o700);
+    expect(readdirSync(join(backupsRoot(), ".git"))).toEqual(["objects"]);
   });
 
   test("preparing the directory twice is not an error", () => {

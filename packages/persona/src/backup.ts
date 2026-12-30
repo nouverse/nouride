@@ -43,6 +43,9 @@ export interface BackupResult {
 // Sortable, and sorting is how the sweep decides what is oldest — the one stamp every backup writes.
 const stamp = snapshotStamp;
 
+/** A snapshot still being written, as its folder is named until it is whole. */
+const UNFINISHED = /^\.\d{4}(?:-\d{2}){5}\.partial$/;
+
 /** The whole snapshots, oldest first: not one still being written, whose name starts with a dot. */
 function snapshots(root: string): string[] {
   return listDir(root)
@@ -83,8 +86,15 @@ export async function backupAgents(input: {
   const empty: BackupResult = { path: null, agents: 0, files: 0, removed: 0 };
 
   try {
-    // What a process killed in the middle of a snapshot left.
-    for (const left of listDir(root).filter((entry) => entry.isDirectory && entry.name.startsWith("."))) removePath(join(root, left.name));
+    // What a process killed in the middle of a snapshot left, and nothing else hidden there: a `.git` of the person's
+    // own was removed with it, and one folder that could not be removed kept every later snapshot from being made.
+    for (const left of listDir(root).filter((entry) => entry.isDirectory && UNFINISHED.test(entry.name))) {
+      try {
+        removePath(join(root, left.name));
+      } catch (err) {
+        log.warn("a snapshot cut short earlier could not be removed", { name: left.name, error: String(err) });
+      }
+    }
     const entries = listDir(input.agentsDir).filter((entry) => entry.isDirectory);
     if (entries.length === 0) return empty;
 
