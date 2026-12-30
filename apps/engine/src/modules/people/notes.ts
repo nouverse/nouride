@@ -12,6 +12,7 @@
  */
 
 import { oneLine } from "@nouride/shared";
+import { escapeRegex } from "@/commons/text.ts";
 
 /** One fact. Longer is a paragraph, and notes are read on every turn with them. */
 const NOTE_LINE_MAX = 300;
@@ -82,6 +83,17 @@ function tidy(lines: string[]): string {
   return out.join("\n");
 }
 
+/** Writing that puts no space between words: a letter of it ends no word, or a part of such a line is never found. */
+const UNSPACED = ["Han", "Hiragana", "Katakana", "Thai", "Lao", "Khmer", "Myanmar"].map((script) => `\\p{Script_Extensions=${script}}`).join("");
+
+/** `fragment` as whole words: found inside one, removing "tea" left "Works in a team" reading "Works in a m". */
+function asWords(fragment: string): RegExp {
+  const letter = `(?:(?![${UNSPACED}])[\\p{L}\\p{M}\\p{N}])`;
+  const before = new RegExp(`^${letter}`, "u").test(fragment) ? `(?<!${letter})` : "";
+  const after = new RegExp(`${letter}$`, "u").test(fragment) ? `(?!${letter})` : "";
+  return new RegExp(`${before}${escapeRegex(fragment)}${after}`, "u");
+}
+
 /**
  * The line `current` names: the whole line word for word (then ignoring case), and failing that the one
  * line it is part of — notes written as one running line, as many operators write
@@ -93,7 +105,8 @@ function find(lines: string[], current: string): number | { reason: "not_found" 
   if (whole) return whole.index;
   const loose = content.filter(({ line }) => flatten(line).toLowerCase() === current.toLowerCase());
   if (loose.length === 1) return loose[0]!.index;
-  const within = content.filter(({ line }) => flatten(line).includes(current));
+  const part = asWords(current);
+  const within = content.filter(({ line }) => part.test(flatten(line)));
   if (within.length === 1) return within[0]!.index;
   if (within.length > 1) {
     return {
@@ -137,6 +150,16 @@ function add(notes: string, content: string, section: string | undefined): Notes
   return { ok: true, line, notes: tidy([...before, ...gap, item, "", ...lines.slice(end)]) };
 }
 
+/** Whether `line` is the running line again, not only its new part: it keeps what stood around `current`. */
+function resends(words: string, current: string, line: string): boolean {
+  const at = words.search(asWords(current));
+  const [head, tail] = [words.slice(0, at), words.slice(at + current.length)];
+  if ((head || tail) && line.startsWith(head) && line.endsWith(tail)) return true;
+  // And with the rest kept whole though not to the letter at its ends.
+  const rest = `${head}${tail}`.trim();
+  return rest.split(" ").length >= 2 && line.includes(rest);
+}
+
 function update(notes: string, current: string, content: string): NotesEdit {
   const line = flatten(content);
   if (!line) return { ok: false, reason: "empty", error: "`note` is empty. Send the line as it should read, or remove it instead." };
@@ -149,9 +172,7 @@ function update(notes: string, current: string, content: string): NotesEdit {
   const whole = words === current || words.toLowerCase() === current.toLowerCase();
   // Part of a running line named, and the whole line sent back as it should read — the rest of it
   // is already in `content`, and splicing it in would say it twice.
-  const rest = whole ? "" : words.replace(current, "").trim();
-  const resent = rest.split(" ").length >= 2 && line.includes(rest);
-  const next = `${prefixOf(old)}${whole || resent ? line : words.replace(current, () => line)}`;
+  const next = `${prefixOf(old)}${whole || resends(words, current, line) ? line : words.replace(asWords(current), () => line)}`;
   if (next === old) return { ok: true, notes, line: words, unchanged: true };
   lines[index] = next;
   const out = tidy(lines);
@@ -169,7 +190,7 @@ function remove(notes: string, current: string): NotesEdit {
   const words = flatten(old);
   const whole = words === current || words.toLowerCase() === current.toLowerCase();
   // The rest of a running line stays, unless only punctuation would.
-  const rest = whole ? "" : words.replace(current, "").replace(/\s{2,}/g, " ").trim();
+  const rest = whole ? "" : words.replace(asWords(current), "").replace(/\s{2,}/g, " ").trim();
   if (/[\p{L}\p{N}]/u.test(rest)) {
     lines[index] = `${prefixOf(old)}${rest}`;
     return { ok: true, notes: tidy(lines), line: current };

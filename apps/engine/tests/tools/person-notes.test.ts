@@ -76,6 +76,28 @@ describe("a line at a time", () => {
     expect(editNotes(notes, { change: "remove", current: "Prefers Indonesian." })).toMatchObject({ notes: "Runs the homelab." });
   });
 
+  test("a part of a line is whole words, in any script", () => {
+    expect(editNotes("Works in a team.", { change: "remove", current: "tea" })).toMatchObject({ ok: false, reason: "not_found" });
+    expect(editNotes("Works in a team.", { change: "update", current: "tea", content: "coffee" })).toMatchObject({ ok: false, reason: "not_found" });
+    expect(editNotes("Живёт в Москве.", { change: "remove", current: "Моск" })).toMatchObject({ ok: false, reason: "not_found" });
+    expect(editNotes("Teams up often. Drinks tea.", { change: "update", current: "tea", content: "coffee" })).toMatchObject({ notes: "Teams up often. Drinks coffee." });
+    expect(editNotes("Teams up often, likes tea", { change: "remove", current: "tea" })).toMatchObject({ notes: "Teams up often, likes" });
+  });
+
+  test("a part is found in writing that puts no space between words, and beside it", () => {
+    expect(editNotes("好きな食べ物は寿司です", { change: "remove", current: "寿司" })).toMatchObject({ notes: "好きな食べ物はです" });
+    expect(editNotes("好きな食べ物は寿司です", { change: "update", current: "寿司", content: "天ぷら" })).toMatchObject({ notes: "好きな食べ物は天ぷらです" });
+    expect(editNotes("ฉันชอบกินข้าวผัด", { change: "update", current: "ข้าวผัด", content: "ส้มตำ" })).toMatchObject({ notes: "ฉันชอบกินส้มตำ" });
+    expect(editNotes("好きなteaです", { change: "update", current: "tea", content: "coffee" })).toMatchObject({ notes: "好きなcoffeeです" });
+  });
+
+  test("the whole line sent back with its part changed replaces the line, and says nothing twice", () => {
+    expect(editNotes("- Vegetarian since 2020", { change: "update", current: "since 2020", content: "Vegetarian since 2021" })).toMatchObject({ notes: "- Vegetarian since 2021" });
+    expect(editNotes("Lives in Depok, works remotely.", { change: "update", current: "Depok", content: "Lives in Bogor, works remotely." })).toMatchObject({
+      notes: "Lives in Bogor, works remotely.",
+    });
+  });
+
   test("a line that is not there, or is in two, is refused with what to send instead", () => {
     expect(editNotes(PAGE, { change: "update", current: "Lives in Bali.", content: "Lives in Bandung." })).toMatchObject({ ok: false, reason: "not_found" });
     // A heading is not a line of notes to rewrite.
