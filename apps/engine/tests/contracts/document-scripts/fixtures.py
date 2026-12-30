@@ -118,6 +118,21 @@ put("sml.xls", '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>'
                '<Worksheet ss:Name="Data"><Table><Row><Cell><Data ss:Type="String">Kode</Data></Cell><Cell><Data ss:Type="String">Qty</Data></Cell></Row>'
                '<Row><Cell><Data ss:Type="String">A1</Data></Cell><Cell><Data ss:Type="Number">5</Data></Cell></Row></Table></Worksheet></Workbook>')
 put("garbage.docx", b"PK\x03\x04" + bytes(range(256)) * 4)
+# A count that is no number, as a converter that went wrong leaves one.
+OASIS = "urn:oasis:names:tc:opendocument:xmlns"
+zipped("odd.ods", {
+    "mimetype": "application/vnd.oasis.opendocument.spreadsheet",
+    "content.xml": f'<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="{OASIS}:office:1.0" xmlns:table="{OASIS}:table:1.0" '
+                   f'xmlns:text="{OASIS}:text:1.0"><office:body><office:spreadsheet><table:table table:name="S"><table:table-row>'
+                   '<table:table-cell table:number-columns-repeated="y"><text:p>x</text:p></table:table-cell></table:table-row></table:table>'
+                   '</office:spreadsheet></office:body></office:document-content>',
+})
+W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+zipped("odd.docx", {
+    "[Content_Types].xml": '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    "word/document.xml": f'<?xml version="1.0"?><w:document {W}><w:body><w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="x"/></w:tcPr>'
+                         '<w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>',
+})
 # A password-protected .xlsx is an OLE container holding EncryptionInfo and EncryptedPackage streams.
 put("locked.xlsx", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 504 + "EncryptionInfo".encode("utf-16-le") + b"\x00" * 50
     + "EncryptedPackage".encode("utf-16-le") + b"\x00" * 400)

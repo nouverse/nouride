@@ -122,6 +122,25 @@ describe.skipIf(!PYTHON)("doc.py inspect: the type comes from the bytes", () => 
   }
 });
 
+// The daemon reads a knowledge document again after a 1, and never after a 2 until the file changes.
+describe.skipIf(!PYTHON)("whose fault it was, by the exit code", () => {
+  for (const name of ["odd.ods", "odd.docx"]) {
+    test(`a number that is none in ${name} is the document's, not a bad argument`, () => {
+      const result = doc("extract", fx(name), "--out", join(TMP, `${name}.txt`));
+      expect({ code: result.code, err: result.err }).toEqual({ code: 2, err: expect.stringContaining("the file may be damaged or unusual") });
+      expect(result.err).not.toContain("bad argument");
+    });
+  }
+
+  test.skipIf(!existsSync("/dev/full"))("a full disk is not", () => {
+    expect(doc("extract", fx("book.xlsx"), "--sheet", "1", "--out", "/dev/full")).toEqual({ code: 1, out: "", err: "doc.py: No space left on device - not the document; check $TMPDIR or the output path\n" });
+  });
+
+  test("nor is a span or a range that is none", () => {
+    for (const bad of [["--rows", "x"], ["--range", "7"]]) expect(doc("extract", fx("book.xlsx"), "--sheet", "1", ...bad)).toEqual({ code: 1, out: "", err: `doc.py: bad argument: ${bad[1]}\n` });
+  });
+});
+
 describe.skipIf(!PYTHON)("doc.py on a workbook", () => {
   test("the used range is the data's, not Excel's padded one, and the traps are listed", () => {
     const report = inspect("book.xlsx");

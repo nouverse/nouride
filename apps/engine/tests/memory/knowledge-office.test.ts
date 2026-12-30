@@ -36,7 +36,7 @@ if ${behaviour === "no-python" ? "True" : "False"}:
 if ${behaviour === "killed" ? "True" : "False"}:
     os.kill(os.getpid(), 9)
 if ${behaviour === "disk-full" ? "True" : "False"}:
-    sys.stderr.write("doc.py: No space left on device: /tmp/x - not the document; check $TMPDIR or the output path\\n"); sys.exit(1)
+    sys.stderr.write("doc.py: No space left on device - not the document; check $TMPDIR or the output path\\n"); sys.exit(1)
 if ${behaviour === "damaged" ? "True" : "False"}:
     sys.stderr.write("doc.py: cannot read it: damaged\\n"); sys.exit(2)
 path = sys.argv[2]
