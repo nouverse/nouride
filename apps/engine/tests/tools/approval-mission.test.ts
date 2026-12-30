@@ -160,10 +160,14 @@ describe("Approve similar from this mission", () => {
     expect(await first.outcome).toMatchObject({ status: "approved", decision: "allow-once" });
 
     const sentBefore = gateway.sent.length;
-    expect(await gate.request(ask({ params: { command: "bun test ./packages/acp/" } }))).toEqual({ status: "approved", by: "approve similar from this mission", decision: "allow-once" });
+    const token = `ghp_${"a1B2c3D4e5".repeat(4)}`;
+    expect(await gate.request(ask({ params: { command: "bun test ./packages/acp/", env: { GH_TOKEN: token } } }))).toEqual({ status: "approved", by: "approve similar from this mission", decision: "allow-once" });
     expect(gateway.sent.length).toBe(sentBefore);
     audit.stop();
     expect(db.prepare<{ n: number }>("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'approval_covered'").get()!.n).toBe(1);
+    const covered = db.prepare<{ details: string }>("SELECT details FROM audit_log WHERE action = 'approval_covered'").get()!.details;
+    expect(covered).not.toContain(token);
+    expect(covered).toContain("[redacted:");
 
     // Another kind, and the same kind in another mission, still ask.
     const other = await asked(gateway, gate, { params: { command: "git push origin main" } });

@@ -12,7 +12,9 @@
  * replaced it.
  */
 
+import { redact } from "@nouride/secrets";
 import { elide, plural, type ActivityKind } from "@nouride/shared";
+import { auditableArgs } from "@/modules/tools/audited.ts";
 
 export type { ActivityKind };
 
@@ -25,8 +27,15 @@ const DETAIL_MAX = 120;
  * Shaped like a terminal would show it — `exec bun test`, not `exec {"command":["bun","test"]}`. Someone
  * watching wants to recognise the action at a glance, and the audit log already has the full arguments
  * for when they want precision instead.
+ *
+ * Redacted, as its audit row is: the line is kept and shown (a step, a mission's wait, a chat's note of a cut call).
+ * The arguments first, since a token the cut of a long line went through no longer reads as one.
  */
 export function describeToolCall(name: string, args: Record<string, unknown>): string {
+  return redact(lineOf(name, auditableArgs(args))).text;
+}
+
+function lineOf(name: string, args: Record<string, unknown>): string {
   // A credential's call is said by the name it is kept under and nothing else in it: a model that sends the value
   // itself, which the tool refuses, had it in the step's line for as long as its turn is kept.
   if (name === "secret_save") return typeof args.name === "string" && args.name ? `${name} ${elide(args.name, DETAIL_MAX)}` : name;

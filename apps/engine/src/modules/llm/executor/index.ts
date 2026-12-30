@@ -42,7 +42,6 @@ import { trimToolResults } from "@/modules/llm/context.ts";
 import { OPENED_MARK } from "@/modules/llm/opened-pictures.ts";
 import { measuredScale } from "@/modules/llm/context-scale.ts";
 import { describeToolCall, describeToolResult, toolOutcome } from "@/commons/activity.ts";
-import { redact } from "@nouride/secrets";
 import { createTypingKeepalive } from "@nouride/gateways";
 import {
   TYPING_REFRESH_MS,
@@ -352,10 +351,10 @@ export class TurnExecutor {
           // the bubble's batch line, drawn in the same tick, is what it ends up showing.
           if (group.length > 1) {
             this.deps.onActivity?.("note", `${group.length} calls at once`);
-            this.deps.onBatch?.(group.map((queued) => saidOf(queued)));
+            this.deps.onBatch?.(group.map((queued) => describeToolCall(queued.name, queued.arguments)));
           }
           for (const queued of group) {
-            this.deps.onActivity?.("tool", saidOf(queued), { callId: queued.id, name: queued.name });
+            this.deps.onActivity?.("tool", describeToolCall(queued.name, queued.arguments), { callId: queued.id, name: queued.name });
           }
 
           /** Timed per call rather than per group, so a parallel batch still reports honest durations. */
@@ -643,17 +642,6 @@ export class TurnExecutor {
     this.deps.onActivity?.("note", `cut off at the output limit of ${cutOff.at.toLocaleString("en-US")} tokens while still thinking${again ? ": asked again" : ""}`);
     return again;
   }
-}
-
-/**
- * A tool call as the step log, the event stream and the chat's progress line say it — redacted, as its audit row is.
- *
- * `describeToolCall` keeps up to 120 characters of the command or arguments, and a token an agent wrote inline went
- * into the `tool` row as written: kept for `session_days`, served to every dashboard viewer, and from 0.8 to an
- * editor — while the same call's `audit` row, written through `redact`, said `[redacted:…]`.
- */
-function saidOf(call: { name: string; arguments: Record<string, unknown> }): string {
-  return redact(describeToolCall(call.name, call.arguments)).text;
 }
 
 /**

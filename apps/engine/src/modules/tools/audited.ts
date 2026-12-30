@@ -42,20 +42,28 @@ export const NOT_RECORDED = "[not recorded]";
  * already been told not to, and this is what stops it being permanent when it does anyway.
  */
 export function auditableArgs(args: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(args)) {
-    if (key === "stdin") {
-      out[key] = NOT_RECORDED;
-      continue;
-    }
-    if (typeof value === "string") {
-      out[key] = redact(value).text;
-    } else if (Array.isArray(value)) {
-      out[key] = value.map((item) => (typeof item === "string" ? redact(item).text : item));
-    } else {
-      out[key] = value;
-    }
-  }
+  return auditableFields(args, new Set());
+}
+
+/** Past this a value is not walked: one nested thousands deep threw out of the recursion, and its call left no row. */
+const MAX_DEPTH = 32;
+
+function auditableFields(fields: object, above: Set<object>): Record<string, unknown> {
+  above.add(fields);
+  const out = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, key === "stdin" ? NOT_RECORDED : auditable(value, above)]));
+  above.delete(fields);
+  return out;
+}
+
+/** At any depth: `edit`'s `edits` and an MCP tool's `headers` carry a credential as readily as a top-level string. */
+function auditable(value: unknown, above: Set<object>): unknown {
+  if (typeof value === "string") return redact(value).text;
+  if (value === null || typeof value !== "object") return value;
+  if (above.has(value) || above.size >= MAX_DEPTH) return NOT_RECORDED;
+  if (!Array.isArray(value)) return auditableFields(value, above);
+  above.add(value);
+  const out = value.map((item) => auditable(item, above));
+  above.delete(value);
   return out;
 }
 

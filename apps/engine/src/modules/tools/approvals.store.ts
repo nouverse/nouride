@@ -23,6 +23,7 @@ import {
 } from "@nouride/shared";
 import { resolveDecision } from "@nouride/policy";
 import type { SqliteDb } from "@nouride/runtime";
+import { auditableArgs } from "@/modules/tools/audited.ts";
 import type { Answerer, ApprovalAsk, ApprovalGate, ApprovalOutcome, JobGrantPayload, Settlement } from "@/modules/tools/approval.ts";
 import { ApprovalFloor, chatKey, type HeldPrompt } from "@/modules/tools/approval-floor.ts";
 import { rowExtras, toRequest, type ApprovalRow } from "@/modules/tools/approval-rows.ts";
@@ -297,7 +298,7 @@ export class SqliteApprovalGate implements ApprovalGate {
         gatewayId: ask.gatewayId,
         chatId: ask.chatId,
         ...(ask.turnId ? { turnId: ask.turnId } : {}),
-        details: { tool: ask.tool, params: ask.params, by: before },
+        details: { tool: ask.tool, params: auditableArgs(ask.params), by: before },
       });
       log.info("a call covered by an earlier yes for calls like it", { tool: ask.tool, agent_id: ask.agentId, chat_id: ask.chatId });
       return { status: "approved", by: before, decision: "allow-once" };
