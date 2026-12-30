@@ -21,7 +21,9 @@ export function useTypedText(saved: string) {
     opened: dirty ? typed.from : saved,
     dirty,
     type: (text: string) => setTyped((before) => ({ from: unsaved(before) ? before.from : saved, text })),
-    /** Back to the saved text: asked for, or what was typed has just been saved. */
+    /** Back to the saved text, as asked for. */
     drop: () => setTyped(null),
+    /** `text` is what the file now holds. Kept as typing it would come back over the next change made to the file. */
+    saved: (text: string) => setTyped((before) => (before?.text === text ? null : before)),
   };
 }
