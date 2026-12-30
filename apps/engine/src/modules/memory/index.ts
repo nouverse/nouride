@@ -84,7 +84,7 @@ export { NOTE_MAX, TITLE_MAX } from "./knowledge/collections.ts";
 export type { IndexedSection, KnowledgeDocument } from "./knowledge/knowledge.store.ts";
 export type { KnowledgeSyncReport } from "./knowledge/sync.ts";
 export type { CollectionView, KeepRequest, KeepResult, KnowledgeDeps } from "./knowledge/surface.ts";
-export type { PendingDocument } from "./knowledge/files.ts";
+export type { KnowledgeRefusal, PendingDocument } from "./knowledge/files.ts";
 export { collectionIdOf } from "./knowledge/files.ts";
 export { docPyIn, officeKind, readOffice, type OfficeReader } from "./knowledge/office.ts";
 export { TRAIL_MARK, type Section } from "./knowledge/sections.ts";

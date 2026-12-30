@@ -7,7 +7,7 @@
 
 import { join, statFile } from "@nouride/runtime";
 import { readCollections, readersOfConversation, widens, type Collection } from "./collections.ts";
-import { addDocument, addPending, addPendingNote, collectionIdOf, createCollection, declinePending, pendingOf, writeNote, writeTitle, type PendingChat } from "./files.ts";
+import { addDocument, addPending, addPendingNote, collectionIdOf, createCollection, declinePending, pendingOf, settingsUnread, writeNote, writeTitle, type PendingChat } from "./files.ts";
 import { parseItem, sectionItem } from "./knowledge.store.ts";
 import type { Asker, KnowledgeDeps } from "./surface.ts";
 
@@ -94,16 +94,20 @@ export async function keepFromChat(keeping: Keeping, asker: Asker, request: Keep
     });
     return "refused" in waiting ? waiting : { waiting: { collection: target.settings.name, path: waiting.path } };
   }
-  const added = await addDocument(knowledge.root, target.id, file.name, file.bytes);
-  if ("refused" in added) return added;
   // A file keeps its name, and its title beside it: what search finds it by. A page has its title as its heading,
   // unless its text came with a heading of its own: then the title goes beside it too.
-  if (request.title && (request.file || /^#\s/.test((request.text ?? "").trim()))) {
-    const titled = await writeTitle(knowledge.root, target.id, added.path, request.title);
-    if ("refused" in titled) return titled;
-  }
+  const title = request.title && (request.file || /^#\s/.test((request.text ?? "").trim())) ? request.title : null;
   // What a file is, said by the agent that was shown it: a picture has no words of its own to be found by.
   const note = request.file ? (request.text ?? "").trim() : "";
+  // Before the file goes in: refused after it, the agent was told it was not kept, and it was there.
+  const unread = title || note ? settingsUnread(target) : null;
+  if (unread) return unread;
+  const added = await addDocument(knowledge.root, target.id, file.name, file.bytes);
+  if ("refused" in added) return added;
+  if (title) {
+    const titled = await writeTitle(knowledge.root, target.id, added.path, title);
+    if ("refused" in titled) return titled;
+  }
   if (note) {
     const noted = await writeNote(knowledge.root, target.id, added.path, note);
     if ("refused" in noted) return noted;

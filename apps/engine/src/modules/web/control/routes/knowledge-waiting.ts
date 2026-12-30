@@ -8,7 +8,7 @@
 import type { PendingDocument, SavedDocument } from "@nouride/wire";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
-import { knowledgeRefusal } from "./knowledge.ts";
+import { knowledgeRefusal, refusedWords } from "./knowledge.ts";
 
 /** Said in the chat a document waited from, once an admin approved it. */
 function approvedLine(title: string, collection: string): string {
@@ -69,6 +69,7 @@ export function registerKnowledgeWaitingRoutes(control: ControlApp, deps: Contro
     }
     const joined = await memory().knowledge.approve(id, path);
     if (!joined) return c.json({ error: `nothing called "${path}" waits in "${id}"` }, 404);
+    if ("refused" in joined) return c.json({ error: joined.refused, plain: refusedWords(joined.why) }, 409);
     deps.audit.record({ action: "knowledge_document_approved", actor: principal.actor, details: { collection: id, document: joined.path, ...(line ? { line: true } : {}) } });
     if (waiting) tell(line ? lineApprovedLine(waiting.title, collection) : approvedLine(waiting.title, collection));
     return c.json({ saved: { path: joined.path, status: joined.document?.status ?? "indexed", ...(joined.document?.reason ? { reason: joined.document.reason } : {}) } } satisfies { saved: SavedDocument });

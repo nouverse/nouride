@@ -13,7 +13,7 @@
 
 import type { KnowledgeCollection, KnowledgeDocument, KnowledgeHit, KnowledgeSection, RelatedDocument, SavedDocument } from "@nouride/wire";
 import { idsOf } from "@/modules/people/match.ts";
-import { collectionIdOf, NOTE_MAX, TITLE_MAX, type CollectionSettings, type CollectionView, type KnowledgeReaders } from "@/modules/memory/index.ts";
+import { collectionIdOf, NOTE_MAX, TITLE_MAX, type CollectionSettings, type CollectionView, type KnowledgeReaders, type KnowledgeRefusal } from "@/modules/memory/index.ts";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -35,10 +35,16 @@ const COLLECTION_FIELDS = {
 type SettingsRefused = { error: string; field?: keyof typeof COLLECTION_FIELDS };
 
 /** The dashboard's words for a change the knowledge folder refused, by why (`KnowledgeRefusal`). */
-function refusedWords(why: "name" | "taken" | "missing"): string {
+export function refusedWords(why: KnowledgeRefusal["why"]): string {
   if (why === "name") return "That name cannot be used. Use letters, digits and spaces.";
   if (why === "taken") return "There is already a collection with that name.";
+  if (why === "unread") return "Some of this collection's settings could not be read, so nothing was changed. The note on the collection says what to put right first.";
   return "That collection is not there any more. Reload the page.";
+}
+
+/** The status a change to a document is refused with: one that is not there, one that settings nobody can read stop, one that cannot be. */
+function statusOf(why: KnowledgeRefusal["why"]): 400 | 404 | 409 {
+  return why === "missing" ? 404 : why === "unread" ? 409 : 400;
 }
 
 /** A collection as the page and the command line read it. */
@@ -318,7 +324,7 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
       const done = await memory().knowledge.renote(id, path, note);
       if ("refused" in done) {
         if (done.why === "read") return c.json({ error: done.refused, plain: "Nouride reads this document's own words, so it is found by them. It needs no line." }, 400);
-        return c.json({ error: done.refused, plain: refusedWords(done.why) }, done.why === "missing" ? 404 : 400);
+        return c.json({ error: done.refused, plain: refusedWords(done.why) }, statusOf(done.why));
       }
       deps.audit.record({ action: "knowledge_document_noted", actor: principal.actor, details: { collection: id, document: path, noted: note !== null } });
       return c.json({ document: done.document ? { ...done.document, ...(note ? { note } : {}) } : null } satisfies { document: KnowledgeDocument | null });
@@ -327,7 +333,7 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
     const title = typeof body.title === "string" && body.title.trim() ? body.title.trim() : null;
     if (title && title.length > TITLE_MAX) return c.json({ error: `title is at most ${TITLE_MAX} characters`, plain: notSaved("the title") }, 400);
     const done = await memory().knowledge.retitle(id, path, title);
-    if ("refused" in done) return c.json({ error: done.refused, plain: refusedWords(done.why) }, done.why === "missing" ? 404 : 400);
+    if ("refused" in done) return c.json({ error: done.refused, plain: refusedWords(done.why) }, statusOf(done.why));
     deps.audit.record({ action: "knowledge_document_titled", actor: principal.actor, details: { collection: id, document: path, titled: title !== null } });
     return c.json({ document: done.document } satisfies { document: KnowledgeDocument | null });
   });
