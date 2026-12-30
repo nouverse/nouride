@@ -179,6 +179,8 @@ describe("what it costs", () => {
     // More digits than a number holds, and not one of them lost.
     expect(["90071992547409930", "90071992547409935"].map((credits) => dollars(credits, RATE))).toEqual(["$9,007,199,254,740,993", "$9,007,199,254,740,993.50"]);
     expect(rupiah("90071992547409931", RATE)).toBe("Rp90.071.992.547.409.931.000");
+    // Cents are two digits, at a rate that leaves fewer than ten of them over.
+    expect([dollars("1", { ...RATE, USD: "5" }), dollars("21", { ...RATE, USD: "5" })]).toEqual(["$0.05", "$1.05"]);
   });
 
   test("by what a NOU costs at Nouverse, each currency by its own, and by the release's copy where that was never read", () => {

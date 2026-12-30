@@ -21,7 +21,7 @@ export const grouped = (credits: string): string => BigInt(credits).toLocaleStri
 export function dollars(credits: string, { USD }: NouRate): string {
   const cents = BigInt(credits) * BigInt(USD);
   const rest = cents % 100n;
-  return `$${(cents / 100n).toLocaleString("en-US")}${rest === 0n ? "" : `.${rest}`}`;
+  return `$${(cents / 100n).toLocaleString("en-US")}${rest === 0n ? "" : `.${String(rest).padStart(2, "0")}`}`;
 }
 
 /** `500` as `Rp500.000`: with dots, as it is written in Indonesia. */
