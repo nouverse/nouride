@@ -62,8 +62,9 @@ async function isAt(path: string, file: FileHandle, opened: Stats): Promise<bool
 }
 
 /**
- * `entries` written to `out` in order. A file whose size on disk is no longer what its entry said is an error, unless
- * it is `live`: the archive would hold a body that does not match its header, and every entry after it would be read wrong.
+ * `entries` written to `out` in order. A file shorter than its header says is an error, unless it is `live`: the archive
+ * would hold a body that does not match its header, and every entry after it would be read wrong. A `live` one is cut
+ * down by its writer as it is read (a log rotated in place), so what is missing is filled with zeros.
  */
 export async function writeTarGz(out: string, entries: Iterable<TarEntry> | AsyncIterable<TarEntry>, onEntry?: (entry: TarEntry) => void): Promise<{ files: number; directories: number; bytes: number }> {
   const gzip = createGzip({ level: 6 });
@@ -117,7 +118,12 @@ export async function writeTarGz(out: string, entries: Iterable<TarEntry> | Asyn
               await write(chunk as Buffer);
             }
           }
-          if (read !== size) throw new Error(`${entry.from} changed while it was being archived: ${read} of ${size} bytes were there`);
+          if (read !== size) {
+            if (!entry.live) throw new Error(`${entry.from} changed while it was being archived: ${read} of ${size} bytes were there`);
+            log.warn("a file got shorter while it was archived, and its end is zeros there", { file: entry.from, read, size });
+            const zeros = new Uint8Array(64 * 1024);
+            for (let left = size - read; left > 0; left -= zeros.length) await write(zeros.subarray(0, Math.min(left, zeros.length)));
+          }
         } finally {
           await now?.file.close();
         }

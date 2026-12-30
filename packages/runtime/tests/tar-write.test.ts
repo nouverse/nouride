@@ -166,6 +166,23 @@ describe("what it refuses", () => {
     await expect(writeTarGz(join(dir, "out.tar.gz"), entries)).rejects.toThrow("changed while it was being archived: 100 of 70000 bytes");
   });
 
+  // A file of Linux's `/sys` says 4096 bytes and holds a few: a log rotated in place between its measure and its end,
+  // with no timing to it.
+  const SHORT = "/sys/class/net/lo/address";
+  test.skipIf(!existsSync(SHORT))("a live file that holds less than it was measured at is filled to its header's size, and the next is read right", async () => {
+    fixture();
+    const held = readFileSync(SHORT);
+    const after = bytes(40, 8);
+    const out = join(dir, "out.tar.gz");
+    await writeTarGz(out, [{ name: "run.log", from: realpathSync(SHORT), size: held.length, live: true }, { name: "after.bin", bytes: after }]);
+    const into = join(dir, "into");
+    mkdirSync(into);
+    await extractTarGz(out, into);
+    const filled = readFileSync(join(into, "run.log"));
+    expect([filled.length, filled.subarray(0, held.length).equals(held), filled.subarray(held.length).every((byte) => byte === 0)]).toEqual([statSync(SHORT).size, true, true]);
+    expect(new Uint8Array(readFileSync(join(into, "after.bin")))).toEqual(after);
+  });
+
   test("a file that grew is archived at the size it was measured, and the entries after it are read right", async () => {
     const { entries, files } = fixture();
     const one = entries.find((entry) => entry.name === "data/one.bin") as Extract<TarEntry, { from: string }>;
