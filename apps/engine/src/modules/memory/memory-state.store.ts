@@ -154,6 +154,22 @@ export class MemoryStateStore {
     });
   }
 
+  /**
+   * Every recorded change about these subjects that `about` picks, by what it says or said before: its words put through
+   * `instead`, or the change gone when there is none. For a forgotten person, named in a change about somebody else.
+   */
+  scrubChanges(subjects: readonly string[], about: (text: string) => boolean, instead: ((text: string) => string) | null): void {
+    const rows = this.db
+      .prepare<{ id: string; text: string; previous: string | null }>("SELECT id, text, previous FROM memory_changes WHERE subject IN (SELECT value FROM json_each(?))")
+      .all(JSON.stringify(subjects));
+    this.db.transaction(() => {
+      for (const row of rows.filter((change) => about(change.text) || about(change.previous ?? ""))) {
+        if (!instead) this.db.prepare("DELETE FROM memory_changes WHERE id = ?").run(row.id);
+        else this.db.prepare("UPDATE memory_changes SET text = ?, previous = ? WHERE id = ?").run(instead(row.text), row.previous === null ? null : instead(row.previous), row.id);
+      }
+    });
+  }
+
   /** Newest first, optionally one subject's. */
   changes(filter: { subject?: string; limit: number }): MemoryChange[] {
     const rows = filter.subject

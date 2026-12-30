@@ -6,7 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { gunzipText, readFileBytes, readTextFileIfExists, writeTextFile } from "@nouride/runtime";
-import { anonymize, namesOf } from "@/modules/memory/forget.ts";
+import { anonymize, namesOf } from "@/modules/memory/forget-names.ts";
 import type { ForgetReport } from "@/modules/memory/forget.ts";
 import { GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
 
@@ -141,6 +141,99 @@ describe("nothing is kept where Undo or a person could find it again", () => {
     expect((await readTextFileIfExists(h.vault.person("gading"))) ?? "").not.toContain("His older sister is Sam.");
     expect(h.memory.changes({ limit: 100 }).filter((change) => change.source === "2026-09-10-0900-nix")).toEqual([]);
   });
+});
+
+describe("what other people's memory says about them", () => {
+  const SIBLING = "Kak Sam is his sister and owes him money.";
+  const ALONE = "Sam's phone number ends in 77.";
+  const LIST = "Shares the calendar with the family. {gading, sam}";
+  const profile = async () => (await readTextFileIfExists(h.vault.person("gading"))) ?? "";
+  const shared = async () => (await readTextFileIfExists(h.vault.shared)) ?? "";
+  const vectors = () => h.db.prepare<{ item: string }>("SELECT item FROM memory_vectors WHERE item LIKE 'fact:gading:%'").all().length;
+  /** Answers for one fact by its words; a summary, and anything else, gets no usable answer. */
+  const rewrite = (asked: string[]) => async (prompt: { system: string; user: string }) => {
+    asked.push(prompt.user);
+    if (prompt.user.includes(ALONE)) return JSON.stringify({ delete: true });
+    return prompt.user.includes(SIBLING) ? JSON.stringify({ fact: "Is owed money." }) : null;
+  };
+
+  /** Facts of the admin's that name her, taught in no conversation of hers, with one version kept of each file. */
+  async function written(): Promise<void> {
+    h.close();
+    h = await household({ embed: (texts) => texts.map((text) => [text.length % 7, 1, 1, 0.5]) });
+    await writeTextFile(h.vault.person("gading"), `---\ntype: person\nname: Gading\n---\n\n## Family of Sam\n- ${SIBLING} {gading}\n- ${ALONE} {gading}\n- ${LIST}\n\nSam was here in May.\n`);
+    await writeTextFile(h.vault.shared, "---\ntype: shared\n---\n\n## House\n- Sam's room is upstairs.\n");
+    await h.memory.sync();
+    await h.memory.noteAboutSpeaker(speaker(GADING_DM), { op: "add", section: "Plans", text: "Visits Sam in June." });
+    const opened = await h.memory.readDocument("shared");
+    if ("refused" in opened) throw new Error(opened.refused);
+    await h.memory.writeDocument("shared", `${opened.content}- Writes by hand.\n`, opened.content);
+    await h.memory.embedCatchUp();
+  }
+
+  /** Every place of theirs but the lists of readers, which say who else may read and stay. */
+  async function nowhere(): Promise<void> {
+    const kept = [await profile(), await shared(), JSON.stringify(h.memory.changes({ limit: 100 }))];
+    for (const subject of ["gading", "shared"]) {
+      const document = await h.memory.readDocument(subject);
+      if ("refused" in document) throw new Error(document.refused);
+      expect(document.versions.length).toBeGreaterThan(0);
+      for (const version of document.versions) kept.push(JSON.stringify(await h.memory.readDocumentVersion(subject, version)));
+    }
+    expect(kept.join("\n").replaceAll("{gading, sam}", "")).not.toMatch(/\bSam\b/i);
+  }
+
+  test("anonymize hides their name in every fact, heading and line, in the versions and in Recent changes", async () => {
+    await written();
+    const before = vectors();
+    await forget("anonymize");
+    expect(await profile()).toContain("- [forgotten] is his sister and owes him money. {gading}");
+    expect(await profile()).toContain(`- ${LIST}`);
+    expect(await shared()).toContain("- [forgotten]'s room is upstairs.");
+    expect(h.memory.changes({ limit: 100 }).map((change) => change.text)).toContain("Visits [forgotten] in June.");
+    await nowhere();
+    // Made of the words as they named them; the next catch-up makes each again.
+    expect(vectors()).toBe(before - 3);
+  });
+
+  test("forget has a model write each fact without them, and no kept version goes to it", async () => {
+    await written();
+    const asked: string[] = [];
+    const report = await h.memory.forget("sam", "forget", rewrite(asked));
+    expect(report).toMatchObject({ factsRemoved: 1 });
+    const text = await profile();
+    expect(text).toContain("- Is owed money. {gading}");
+    expect(text).not.toContain("phone number");
+    // No usable answer for this one.
+    expect(text).toContain("- Visits [forgotten] in June. {gading}");
+    expect(asked.filter((user) => user.includes("The fact:"))).toHaveLength(4);
+    expect(h.memory.changes({ limit: 100 }).map((change) => change.text)).not.toContain("Visits Sam in June.");
+    await nowhere();
+  });
+
+  test("a fact added while the model is asked loses the name all the same", async () => {
+    await written();
+    let added = false;
+    await h.memory.forget("sam", "forget", async (prompt) => {
+      if (prompt.user.includes("The fact:") && !added) {
+        added = true;
+        await h.memory.noteAboutSpeaker(speaker(GADING_DM), { op: "add", section: "Plans", text: "Calls Sam on Sunday." });
+      }
+      return null;
+    });
+    expect(await profile()).toContain("- Calls [forgotten] on Sunday. {gading}");
+  });
+
+  for (const mode of ["anonymize", "forget"] as const) {
+    test(`a change waiting on somebody else that names them, under ${mode}`, async () => {
+      h.config.memory.facts = "ask";
+      h.dm(GADING_DM, "nouva", "kado", "ok", at(9));
+      h.clock.now = at(10);
+      await h.memory.pass(scripted([{ when: "kado", answer: { summary: "A gift.", facts: [{ person: "gading", op: "add", section: "Plans", text: "Buys a gift for Sam." }] } }]).ask);
+      await forget(mode);
+      expect((await h.memory.proposals()).map((one) => one.operation.op === "add" && one.operation.text)).toEqual(mode === "forget" ? [] : ["Buys a gift for [forgotten]."]);
+    });
+  }
 });
 
 describe("what a deleted conversation proposed", () => {

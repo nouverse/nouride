@@ -15,7 +15,8 @@ import { gunzipText, readFileBytes, readTextFileIfExists, relative, statFile } f
 import type { FactsMode, MemorySection, Person } from "@nouride/shared";
 import type { Episode } from "./episode.ts";
 import { readEpisode } from "./episodes.ts";
-import { forgetPerson, type ForgetMode, type ForgetReport } from "./forget.ts";
+import { forgetPerson, type ForgetReport } from "./forget.ts";
+import type { ForgetMode } from "./forget-names.ts";
 import { createGraphView, type GraphFilter, type MemoryFacets, type MemoryGraph } from "./graph-view.ts";
 import { memoryFileVersions, readMemoryFileVersion } from "./history.ts";
 import { syncIndex, type SyncReport } from "./index-sync.ts";

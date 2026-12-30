@@ -223,6 +223,14 @@ export async function approveProposal(deps: ProfileWrites, id: string, cause: Ch
   });
 }
 
+/** A waiting proposal written again as `change` has it, under its lock; one decided meanwhile stays decided. */
+export async function rewriteProposal(vault: Vault, id: string, change: (waiting: Proposal) => Proposal): Promise<void> {
+  await writeSide(proposalFile(vault, id), (raw) => {
+    const waiting = raw === null ? null : readProposal(raw);
+    return waiting ? `${JSON.stringify(change(waiting), null, 2)}\n` : undefined;
+  });
+}
+
 /** Drop a proposal. */
 export async function denyProposal(vault: Vault, id: string): Promise<Decision> {
   return await decide(vault, id, async (proposal) => ({ status: "denied", subject: proposal.subject }));

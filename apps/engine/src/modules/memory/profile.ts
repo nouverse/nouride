@@ -263,6 +263,11 @@ export function rewriteFacts(body: string, changes: ReadonlyMap<number, FactLine
   return tidy(lines);
 }
 
+/** Every line that is not a fact, headings and a person's own prose, put through `rewrite`. */
+export function rewriteProse(body: string, rewrite: (line: string) => string): string {
+  return body.split("\n").map((line) => (factsOf(line).length ? line : rewrite(line))).join("\n");
+}
+
 /** Lines added at the end of a heading's facts, the heading created at the end when there is none. */
 function insertUnder(lines: string[], section: string, added: string[]): string[] {
   const wanted = section.toLowerCase();
