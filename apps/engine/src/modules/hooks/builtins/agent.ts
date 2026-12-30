@@ -165,9 +165,12 @@ export const agentHooks: Hook[] = [
       handler: async (ctx) => {
         try {
           const agent = await ctx.deps.registry.reload(ctx.agent.config.id);
+          // A coding CLI's agent answers on the CLI's model, never its pack's `[llm]`: said as `/status` says it.
+          const cli = agent.config.external ? ctx.deps.answering?.(agent, ctx.gatewayId, ctx.chatId) : undefined;
+          const model = agent.config.external ? (cli?.model ? `\`${cli.model.name}\`` : `${cli?.cli ?? "its CLI"}'s own`) : `\`${agent.config.llm.model}\``;
           return {
             handled: true,
-            reply: `Reloaded. Model \`${agent.config.llm.model}\`, ${agent.skills.length} ${plural(agent.skills.length, "skill")}, ${agent.config.tools.enabled.length} ${plural(agent.config.tools.enabled.length, "tool")}.`,
+            reply: `Reloaded. Model ${model}, ${agent.skills.length} ${plural(agent.skills.length, "skill")}, ${agent.config.tools.enabled.length} ${plural(agent.config.tools.enabled.length, "tool")}.`,
           };
         } catch (err) {
           return { handled: true, reply: failed("Reload", err, ctx) };

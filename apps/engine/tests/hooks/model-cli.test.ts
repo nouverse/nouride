@@ -55,6 +55,15 @@ describe("/model default, however it is written", () => {
   });
 });
 
+describe("/reload of an agent a coding CLI answers", () => {
+  test("names the model that answers it, as /status does", async () => {
+    const reload = agentHooks.find((hook) => hook.command === "/reload")!;
+    const agent = { config: { id: "nix", llm: { model: "claude-sonnet-5-5" }, external: { cli: "claude-code" }, tools: { enabled: [] } }, skills: [] };
+    const said = await reload.handler({ agent, gatewayId: "telegram:nix", chatId: "555", deps: { registry: { reload: async () => agent }, answering: () => CLAUDE } } as unknown as HookContext);
+    expect(said.reply).toBe("Reloaded. Model `Opus 5.5`, 0 skills, 0 tools.");
+  });
+});
+
 describe("/model of an agent a coding CLI answers", () => {
   test("names the CLI's model as its own, asked for this chat, and goes back to it", async () => {
     const { say, overrides, asked } = await chat({ answering: CLAUDE });
