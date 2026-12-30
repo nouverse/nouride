@@ -88,7 +88,9 @@ export class ChatSecrets {
       if (!keep) return null;
       if (HANDLE.test(keep.value)) return text;
       const known = findSecrets(keep.value, "ingress").find(({ start, end }) => start === 0 && end === keep.value.length);
-      return keep.before + hold(keep.value, known?.pattern.label ?? "a secret to keep");
+      // The two typed the wrong way round: the key stands where the name goes, and the name's refusal kept nothing of it
+      // but left it in the inbox, the turn and memory.
+      return swap(keep.before) + hold(keep.value, known?.pattern.label ?? "a secret to keep");
     };
 
     const kept = keeping(envelope.text);

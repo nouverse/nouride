@@ -259,6 +259,17 @@ describe("ChatSecrets", () => {
     expect(kept(key.text)).toMatchObject({ value: TOKEN, label: "a GitHub token" });
   });
 
+  test("a key typed where the name goes is taken out as well, in the message and in a quote of it", () => {
+    const secrets = new ChatSecrets(new TransientSecrets());
+    for (const typed of [`/secret set ${TOKEN} github`, `/secret set GITHUB_TOKEN=${TOKEN} please`]) {
+      const message = from(typed);
+      const reply = from("yes, that one", { quotedText: typed });
+      secrets.take(message);
+      secrets.take(reply);
+      for (const text of [message.text, reply.quotedText]) expect(text).toMatch(/^\/secret set (GITHUB_TOKEN=)?\$TMP_SECRET_[0-9A-F]{12} \$TMP_SECRET_[0-9A-F]{12}$/);
+    }
+  });
+
   test("so does one that opens with whom it is for, as a room has it, and one that is quoted", () => {
     const agents = [["nouva", "Nouva"], ["nero", "Nero | Infra Agent"]].map(([id, displayName]) => ({ config: { id, displayName } }) as LoadedAgent);
     const secrets = new ChatSecrets(new TransientSecrets(), Date.now, () => false, () => agents);
