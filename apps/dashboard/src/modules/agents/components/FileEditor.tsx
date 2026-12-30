@@ -13,7 +13,6 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useBlocker } from "@tanstack/react-router";
 import { FileCode, FileText, Save } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
@@ -22,6 +21,7 @@ import { TextLoading } from "@/commons/components/ui/Skeleton";
 import { memoryRoom } from "@/commons/lib/agents";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { useToast } from "@/commons/components/ui/toast";
+import { useAsksOnLeaving } from "@/commons/hooks/use-asks-on-leaving";
 import { useTypedText } from "@/commons/hooks/use-typed-text";
 import { MemoryRoom, ROOM_TONE } from "./MemoryRoom";
 
@@ -56,7 +56,7 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
   }, [agent]);
   /** Asked before anything that would lose what was typed. */
   const mayDrop = async () => !dirty || (await ask({ title: "Discard your changes?", body: "What you typed has not been saved.", confirmLabel: "Discard" }));
-  useBlocker({ shouldBlockFn: async ({ current, next }) => current.pathname !== next.pathname && !(await mayDrop()), disabled: !dirty, enableBeforeUnload: dirty });
+  useAsksOnLeaving(dirty, ask);
 
   const toast = useToast();
   const save = useMutation({

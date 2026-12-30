@@ -21,6 +21,7 @@ import { useConfirm } from "@/commons/components/ui/confirm";
 import { useToast } from "@/commons/components/ui/toast";
 import { RestartNeeded } from "@/commons/components/box/RestartNeeded";
 import { Details } from "@/commons/components/ui/Details";
+import { useAsksOnLeaving } from "@/commons/hooks/use-asks-on-leaving";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { useTypedText } from "@/commons/hooks/use-typed-text";
 import { useRestartsFinished } from "@/commons/lib/restart";
@@ -45,6 +46,7 @@ export function DaemonConfigEditor() {
   // was typed over.
   const onDisk = file.data?.content ?? "";
   const { text: value, opened, dirty, type, saved } = useTypedText(onDisk);
+  useAsksOnLeaving(dirty, ask);
 
   const save = useMutation({
     // What was opened goes with it: a file changed since is refused, not overwritten.

@@ -30,6 +30,8 @@ import { Lightbulb } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { useUnsaved } from "@/commons/lib/unsaved";
+import { useAsksOnLeaving } from "@/commons/hooks/use-asks-on-leaving";
+import { useConfirm } from "@/commons/components/ui/confirm";
 import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { ListCard } from "@/commons/components/ui/ListCard";
@@ -99,8 +101,11 @@ export default function SkillWorkshopPage() {
 
   const skills = catalog.data?.skills ?? [];
   const pending = drafts.data?.pending ?? [];
+  const typed = Object.keys(texts).length > 0 || pending.some((draft) => draft.id in draftEdits);
   // Said to what would reload the page: under another tab, none of it stands in a field.
-  useUnsaved(Object.keys(texts).length > 0 || pending.some((draft) => draft.id in draftEdits));
+  useUnsaved(typed);
+  const { ask, dialog } = useConfirm();
+  useAsksOnLeaving(typed, ask);
   const tab: Tab = chosen ?? (pending.length > 0 ? "pending" : "live");
   const decided = drafts.data?.recent ?? [];
   const editable = Boolean(catalog.data?.editable) && canWrite(me.data ?? null);
@@ -214,6 +219,7 @@ export default function SkillWorkshopPage() {
           ) : null}
         </ListCard>
       ) : null}
+      {dialog}
     </div>
   );
 }
