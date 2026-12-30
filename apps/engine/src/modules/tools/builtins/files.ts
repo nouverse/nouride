@@ -18,6 +18,7 @@ import { writeAgentFile } from "@/modules/tools/agent-files.ts";
 import { notByHand } from "@/modules/tools/not-by-hand.ts";
 import { applyEdits, editsAsked } from "@/modules/tools/builtins/edit-list.ts";
 import { credentialKind, maskCredentials, ownSecretRefusal } from "@/modules/tools/credential-files.ts";
+import { hiddenWordsWritten } from "@/modules/tools/hidden-words.ts";
 
 // The write lock lives in its own module so `memory.ts` and the dashboard's file editor hold the same
 // instance. See `file-lock.ts` for what went wrong while each caller made its own.
@@ -546,6 +547,11 @@ export const writeTool: Tool = {
             `Otherwise you would replace contents you have not seen. Use edit for a targeted change.`,
         );
       }
+      const hidden = hiddenWordsWritten(path, content, () => {
+        const read = existed ? readWithin(ctx, path, String(args.path)) : null;
+        return read && "bytes" in read ? new TextDecoder().decode(read.bytes) : null;
+      });
+      if (hidden) return fail(hidden);
 
       await writeAgentFile(ctx, path, content);
       // A file this agent just wrote is one it has seen the contents of, so a follow-up write in the

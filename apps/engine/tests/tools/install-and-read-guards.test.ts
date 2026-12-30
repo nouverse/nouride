@@ -18,6 +18,7 @@ import { credentialKind, maskCredentials, setCredentialsDir } from "@/modules/to
 import { writeTool, createReadTool, editTool } from "@/modules/tools/builtins/files.ts";
 import { grepTool } from "@/modules/tools/builtins/search.ts";
 import { createSendTool } from "@/modules/tools/builtins/send.ts";
+import { withSecretMask } from "@/modules/tools/secret-mask.ts";
 import { shouldAutoBackground } from "@/modules/tools/builtins/exec-background.ts";
 import { childEnvOf } from "../helpers.ts";
 
@@ -169,6 +170,49 @@ describe("credential files", () => {
     expect(result.content).toContain("PORT=3000");
     expect(result.content).not.toContain("tok_live");
     expect(result.content).toContain("1 secret value hidden");
+  });
+
+  test("the words a value is hidden behind are not written back in its place", async () => {
+    const env = join(workspace, ".env");
+    const real = "API_TOKEN=tok_live_abcdefghijkl\nDEBUG=1\n";
+    writeFileSync(env, real);
+    const seen = (await readTool.execute({ path: ".env" }, ctx())).content.split("\n[")[0]!;
+    expect(seen).toContain("<hidden, 21 chars>");
+    const refused = await refusalOf(writeTool, { path: ".env", content: `${seen}NEW=2\n` }, ctx());
+    expect(refused).toContain("`<hidden, 21 chars>` is what you are shown where a value is hidden");
+    expect(readFileSync(env, "utf8")).toBe(real);
+    // The ways it names keep the value.
+    expect(await refusalOf(writeTool, { path: ".env", content: "NEW=2\n", append: true }, ctx())).toBeNull();
+    expect(await refusalOf(editTool, { path: ".env", old_string: "DEBUG=1", new_string: "DEBUG=0" }, ctx())).toBeNull();
+    expect(readFileSync(env, "utf8")).toBe("API_TOKEN=tok_live_abcdefghijkl\nDEBUG=0\nNEW=2\n");
+    // And one written whole with values of its own is written.
+    expect(await refusalOf(writeTool, { path: ".env", content: "API_TOKEN=tok_test_zyxwvutsrqpo\n" }, ctx())).toBeNull();
+  });
+
+  test("nor a key's, a handle's, or a file's that is one by where a link leads", async () => {
+    writeFileSync(join(workspace, "id_rsa"), "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAxxxxxxxxxxxxxxxxxxxx\n-----END RSA PRIVATE KEY-----\n");
+    writeFileSync(join(workspace, ".env"), "API_TOKEN=tok_live_abcdefghijkl\n");
+    symlinkSync(join(workspace, ".env"), join(workspace, "settings"));
+    for (const path of ["id_rsa", ".env", "settings"]) await readTool.execute({ path }, ctx());
+    expect(await refusalOf(writeTool, { path: "id_rsa", content: "-----BEGIN RSA PRIVATE KEY-----\n[private key hidden]\n-----END RSA PRIVATE KEY-----\n" }, ctx())).toContain("was not written");
+    expect(await refusalOf(writeTool, { path: ".env", content: "API_TOKEN=$TMP_SECRET_3F9A1C2B7D4E\n" }, ctx())).toContain("was not written");
+    expect(await refusalOf(writeTool, { path: "settings", content: "API_TOKEN=<hidden, 21 chars>\n" }, ctx())).toContain("was not written");
+    // A copy made of what was shown holds no value either. A template says what to fill in.
+    expect(await refusalOf(writeTool, { path: ".env.production", content: "API_TOKEN=<hidden, 21 chars>\n" }, ctx())).toContain("`cp` the file");
+    expect(existsSync(join(workspace, ".env.production"))).toBe(false);
+    expect(await refusalOf(writeTool, { path: ".env.example", content: "API_TOKEN=<hidden, 21 chars>\n" }, ctx())).toBeNull();
+  });
+
+  test("nor a stored value's in any other file, but a file that quotes them is written", async () => {
+    const read = withSecretMask(readTool, () => ({ deploy_key: "dk_9f8e7d6c5b4a" }));
+    writeFileSync(join(workspace, "compose.yml"), "services:\n  app:\n    key: dk_9f8e7d6c5b4a\n");
+    const seen = (await read.execute({ path: "compose.yml" }, ctx())).content;
+    expect(seen).toContain("[REDACTED:deploy_key]");
+    expect(await refusalOf(writeTool, { path: "compose.yml", content: `${seen}  db: {}\n` }, ctx())).toContain("`[REDACTED:deploy_key]`");
+    expect(readFileSync(join(workspace, "compose.yml"), "utf8")).toContain("dk_9f8e7d6c5b4a");
+
+    expect(await refusalOf(writeTool, { path: "report.md", content: "The log says [REDACTED:deploy_key].\n" }, ctx())).toBeNull();
+    expect(await refusalOf(writeTool, { path: "report.md", content: "The log says [REDACTED:deploy_key], twice.\n" }, ctx())).toBeNull();
   });
 
   test("grep cannot find a value one guessed", async () => {
