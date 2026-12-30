@@ -160,6 +160,23 @@ function resends(words: string, current: string, line: string): boolean {
   return rest.split(" ").length >= 2 && line.includes(rest);
 }
 
+/** How much of the end of `before` stands again at the beginning of `after`, a word never by its half. */
+function saidTwice(before: string, after: string): number {
+  for (let size = Math.min(before.length, after.length); size > 0; size -= 1) {
+    const from = before.length - size;
+    const halved = /^[\p{L}\p{N}]{2}/u.test(before.slice(from - 1)) && from > 0;
+    if (!halved && before.endsWith(after.slice(0, size))) return size;
+  }
+  return 0;
+}
+
+/** `line` in the place of `current`, sent with a word or a full stop of what stands around it: "Works at Beta." for the `Acme` of "Works at Acme. Has two kids." */
+function inPlaceOf(words: string, current: string, line: string): string {
+  const at = words.search(asWords(current));
+  const [head, tail] = [words.slice(0, at), words.slice(at + current.length)];
+  return head.slice(0, head.length - saidTwice(head, line)) + line + tail.slice(saidTwice(line, tail));
+}
+
 function update(notes: string, current: string, content: string): NotesEdit {
   const line = flatten(content);
   if (!line) return { ok: false, reason: "empty", error: "`note` is empty. Send the line as it should read, or remove it instead." };
@@ -172,7 +189,7 @@ function update(notes: string, current: string, content: string): NotesEdit {
   const whole = words === current || words.toLowerCase() === current.toLowerCase();
   // Part of a running line named, and the whole line sent back as it should read — the rest of it
   // is already in `content`, and splicing it in would say it twice.
-  const next = `${prefixOf(old)}${whole || resends(words, current, line) ? line : words.replace(asWords(current), () => line)}`;
+  const next = `${prefixOf(old)}${whole || resends(words, current, line) ? line : inPlaceOf(words, current, line)}`;
   if (next === old) return { ok: true, notes, line: words, unchanged: true };
   lines[index] = next;
   const out = tidy(lines);

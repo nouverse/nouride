@@ -93,6 +93,14 @@ describe("a line at a time", () => {
 
   test("the whole line sent back with its part changed replaces the line, and says nothing twice", () => {
     expect(editNotes("- Vegetarian since 2020", { change: "update", current: "since 2020", content: "Vegetarian since 2021" })).toMatchObject({ notes: "- Vegetarian since 2021" });
+    // Sent as a sentence for one word of it: what stands around that word is said once.
+    for (const [notes, current, content, after] of [
+      ["Works at Acme. Has two kids, Al and Bo.", "Acme", "Works at Beta.", "Works at Beta. Has two kids, Al and Bo."],
+      ["Lives in Depok, works remotely.", "Depok", "in Bogor", "Lives in Bogor, works remotely."],
+      ["Allergic to a nut.", "a nut", "to nuts", "Allergic to nuts."],
+      ["Keeps a cat.", "cat", "cat and a dog.", "Keeps a cat and a dog."],
+      ["Reads Acme.", "Acme", "ads and news", "Reads ads and news."],
+    ] as const) expect(editNotes(notes, { change: "update", current, content })).toMatchObject({ notes: after });
     expect(editNotes("Lives in Depok, works remotely.", { change: "update", current: "Depok", content: "Lives in Bogor, works remotely." })).toMatchObject({
       notes: "Lives in Bogor, works remotely.",
     });
