@@ -577,9 +577,10 @@ export class TurnExecutor {
       }
 
       // What a turn does before it is allowed to be over — see `settle.ts` for each rule and why.
+      // A reply cut off and then out of time has had its closing call: a second replaced its words, past the time held back.
       for (const rule of SETTLE_RULES) {
         if (paused) break;
-        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, cutOff: cutOff.times > 0, endedByTool, answeredInRoom: req.answeredInRoom?.() === true, capDial: capDial(agent.config.id, req.toolset.definitions.map((definition) => definition.name)) });
+        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, cutOff: cutOff.times > 0 && wrappedUp === undefined, endedByTool, answeredInRoom: req.answeredInRoom?.() === true, capDial: capDial(agent.config.id, req.toolset.definitions.map((definition) => definition.name)) });
         if (rescue) await wrapUp(rescue.instruction, rescue.reason, { notApproved });
       }
 
