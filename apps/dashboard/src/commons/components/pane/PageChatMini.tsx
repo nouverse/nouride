@@ -33,6 +33,13 @@ function newestTurn(conversation: Conversation): ChatTurn | undefined {
   return [...conversation.turns, ...conversation.liveTurns].reduce<ChatTurn | undefined>((newest, turn) => (!newest || turn.startedAt >= newest.startedAt ? turn : newest), undefined);
 }
 
+/** A turn that ended with no answer: only a failed one is the agent's not managing it. */
+function endedSaid({ status, error }: ChatTurn, who: string): string {
+  if (status === "cancelled") return "Stopped before it finished.";
+  if (status === "interrupted") return "Nouride restarted while this answer was being written.";
+  return `${who} could not do it${error ? `: ${error}` : "."}`;
+}
+
 export function PageChatMini({ from, agentId, who, asks, page, grip, onOpen, onClose }: { from: string; agentId: string; who: string; asks: ChatAsks; page: () => OpenPage; grip?: ReactNode; onOpen: () => void; onClose: () => void }) {
   const { box, outcomeOf } = useChatBox({ sessionId: from });
   const conversation = useConversation({ sessionId: from, agentId, chat: box, onSession: () => {} });
@@ -79,7 +86,7 @@ export function PageChatMini({ from, agentId, who, asks, page, grip, onOpen, onC
     <div className={LINE} data-page-chat-line={answered.status} role="status">
       {/* The answer drawn as the chat draws it: as plain text its code spans and bold read as backticks and stars. */}
       <div className="max-h-40 min-w-0 flex-1 overflow-y-auto" data-page-chat-reply>
-        {answered.status === "done" ? <Markdown source={answered.reply.trim()} compact /> : <p>{`${who} could not do it${answered.error ? `: ${answered.error}` : "."}`}</p>}
+        {answered.status === "done" ? <Markdown source={answered.reply.trim()} compact /> : <p>{endedSaid(answered, who)}</p>}
       </div>
       <button type="button" className="btn btn-ghost btn-xs btn-square shrink-0" aria-label="Close the answer" onClick={() => setClosedFor(answered.id)}>
         <X size={14} aria-hidden="true" />

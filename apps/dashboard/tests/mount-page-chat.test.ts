@@ -402,6 +402,25 @@ describe("minimized", () => {
     expect(seen).toEqual({ line: "working", answer: "none" });
   });
 
+  test("a turn somebody stopped, or a restart cut off, is not said as one the agent could not do", async () => {
+    for (const [status, said] of [
+      ["cancelled", "Stopped before it finished."],
+      ["interrupted", "Nouride restarted while this answer was being written."],
+    ] as const) {
+      keep("nouride-page-chat", "minimized");
+      answer({ ...AT_REST, "/sessions/ses_1/live": turnOf("running") });
+      const line = () => dom.document.querySelector("[data-page-chat-line]") as unknown as HTMLElement | null;
+      let read = "";
+      await renderPage(FULL, async () => {
+        await eventually(() => line()?.getAttribute("data-page-chat-line") === "working", 3_000, "at work");
+        answer({ ...AT_REST, "/sessions/ses_1/live": turnOf(status, { endedAt: Date.now() + 1_000 }) });
+        await eventually(() => line()?.getAttribute("data-page-chat-line") === status, 4_000, "the end of it");
+        read = line()!.textContent ?? "";
+      });
+      expect(read).toBe(said);
+    }
+  });
+
   test("a file that could not be uploaded holds its Send, and the field says which button shows it", async () => {
     keep("nouride-page-chat", "minimized");
     answer(AT_REST);
