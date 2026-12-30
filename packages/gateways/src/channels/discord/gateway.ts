@@ -464,8 +464,9 @@ export class DiscordGateway extends BaseGateway {
           // would otherwise notify a whole server. Replies still ping the person being answered, which
           // is the one mention that was actually intended by a human.
           allowedMentions: { parse: ["users"], repliedUser: true },
-          // Only the first chunk is a reply; the rest follow it in the channel.
-          ...(index === 0 && msg.replyTo
+          // Only the first chunk is a reply; the rest follow it in the channel. And only to a message of Discord's own:
+          // the answer to a pressed button carries the engine's id for the press, and Discord refused it whole.
+          ...(index === 0 && msg.replyTo && /^\d+$/.test(msg.replyTo)
             ? { reply: { messageReference: msg.replyTo, failIfNotExists: false } }
             : {}),
           // Buttons under the last part: the one a person reads last, and the one a settled question rewrites.

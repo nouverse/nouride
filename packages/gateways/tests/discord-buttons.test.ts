@@ -175,6 +175,13 @@ describe("a message with buttons", () => {
   });
 });
 
+test("the answer to a press arrives: only a message of Discord's own is quoted, which refuses any other id with all it came with", async () => {
+  const { deliver, sent } = withChannel();
+  await deliver({ gatewayId: "discord:main", chatId: "42", text: "Going with the blue one.", replyTo: "choice:ab12cd34" });
+  await deliver({ gatewayId: "discord:main", chatId: "42", text: "Hello.", replyTo: "1391002345678901234" });
+  expect(sent.map((options) => options.reply)).toEqual([undefined, { messageReference: "1391002345678901234", failIfNotExists: false }]);
+});
+
 describe("a press", () => {
   test("is read as the press it is: in a server a channel, outside one a DM, the presser by their name there", () => {
     expect(discordPress(interaction().interaction as never, "discord:main")).toEqual({
