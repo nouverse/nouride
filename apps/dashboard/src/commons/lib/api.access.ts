@@ -39,7 +39,7 @@ export const accessApi = {
   /** `on`: these connections' only. `cut`: older ones are there and were not sent. */
   accessHistory: (on: readonly string[] = []) => {
     const asked = new URLSearchParams(on.map((id) => ["on", id])).toString();
-    return request<{ entries: AccessEvent[]; cut?: boolean }>(`${control}/access/history${asked ? `?${asked}` : ""}`);
+    return request<{ entries: AccessEvent[]; cut: boolean }>(`${control}/access/history${asked ? `?${asked}` : ""}`);
   },
   /** A whole list let in ahead, as it was written or pasted: the daemon reads its lines. `dryRun` counts and writes nothing. An admin's. */
   importSenders: (list: { gateway: string; text: string; dryRun: boolean }) => post<AccessImported>(`${control}/access/import`, list),
