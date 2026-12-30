@@ -9,7 +9,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { decideExec, execGrantKey, resolveDecision } from "../src/index.ts";
-import { EVERYDAY_PROGRAMS } from "../src/decide.ts";
+import { EVERYDAY_PROGRAMS, everydayCommand } from "../src/decide.ts";
 
 function decide(
   argv: string[],
@@ -158,6 +158,10 @@ describe("everyday programs", () => {
   test("a shell whose every segment is one runs too", () => {
     expect(decide(["bash", "-lc", "ls -la && wc -l README.md"])).toEqual({ action: "run", via: "allowlist" });
     expect(decide(["bash", "-lc", "ls && curl example.com"]).action).toBe("ask");
+  });
+
+  test("with a word that can turn out to be any option, are only those that have none to be asked about", () => {
+    expect([["cat", "*"], ["grep", "x", "*"], ["rg", "x", "*"], ["tree", "*"]].map((words) => everydayCommand(words, true))).toEqual([true, true, false, false]);
   });
 
   test("leave out what prints the environment or mutates through flags", () => {

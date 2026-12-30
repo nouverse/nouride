@@ -60,8 +60,8 @@ describe("scriptParts", () => {
     expect(scriptParts("a x && b |\nc || d; e\n\nf")?.map(({ words, joined }) => [joined, words[0]])).toEqual([["", "a"], ["&&", "b"], ["|", "c"], ["||", "d"], [";", "e"], [";", "f"]]);
   });
 
-  test("tells a word the shell fills in from one in quotes, and from one that begins with its own letters", () => {
-    expect(scriptParts("rm * && find . -name '*.ts' && ls src/*.ts; cat \\*x [ab] && wc a")?.map((part) => part.fillsIn ?? false)).toEqual([true, false, false, true, false]);
+  test("tells which words the shell fills in with files, wherever in one its pattern stands, and none in quotes", () => {
+    expect(scriptParts("rm * ''* && find . -name '*.ts' && ls -l src/*.ts a?b*; cat \\*x [ab] -d[e]f && wc a")?.map((part) => part.filled ?? [])).toEqual([[1, 2], [], [2, 3], [2, 3], []]);
   });
 
   test("reads a program by its path from the folder only where it is asked to", () => {

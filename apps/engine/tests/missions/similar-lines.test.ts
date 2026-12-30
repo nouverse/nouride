@@ -59,6 +59,8 @@ describe("a line with more than one command", () => {
       // A file there can be named as an option is.
       ["bun test *", "bun test a.test.ts"],
       ["git add * && ls", "git add a.ts && ls"],
+      ["git -C /tmp/x add * && ls", "git -C /tmp/x add a.ts && ls"],
+      ["bun test -[-]*", "bun test --preload=./x.js"],
       ["cat .env.local && bun test", "cat ~/.ssh/id_rsa && bun test"],
     ];
     expect(pairs.filter(([yes, next]) => stillAsked([yes], [yes]).length > 0 || stillAsked([yes], [next]).length === 0)).toEqual([]);
@@ -84,12 +86,18 @@ describe("commands that only read", () => {
   const LOOKS = [
     ...["ls -la", "cat a.ts", "grep -rn one src | head -5", "cd /work/shop && ls && git status --short", "git log --oneline -5 | cat", "git -C /work/shop diff --stat", "git branch -a", "git stash list", "git remote -v", "git worktree list", "git submodule status"],
     ...["find . -name '*.ts' -not -path './node_modules/*' | sort | uniq -c", "sed -n 1,40p a.ts", "sed -n '/^export/,/^}/p; $p' a.ts", "awk -F: '{print $1}' a", "ps aux --sort=-rss | grep bun", "printf '%s\\n' a", "ps -eo pid,etime,args", "jq .version package.json", "node --version && npm -v", "set -euo pipefail; wc -l a.ts", "fd one src", "sleep 5; tail -3 log", "diff a b", "test -f a && cat a"],
+    // Patterns among the files, where none can be anything else.
+    ...["ls *", "cat *.md | head", "grep -n one src/*.ts", "rg one src/*.ts", "find src/* -name '*.ts'", "wc -l a*.ts", "sort a*.txt", "git log --oneline src/*.ts", "exit 1"],
   ];
   const NOT = [
     ...["find . -name x -delete", "find . -exec rm {} +", "find . -fprint /tmp/x", "sed -i s/a/b/ a.ts", "sed -n '1e rm x' a.ts", "sed -n 'w /tmp/x' a.ts", "sed -n 's/a/b/w /tmp/x' a.ts", "sed -n 1p a.ts -i", "sort -o a b", "sort --out=a b", "uniq a b", "sort *"],
     ...["awk 'BEGIN { system(\"rm x\") }'", "awk '{ print > \"/tmp/x\" }' a", "awk '{ print | \"sh\" }' a", "awk -f x.awk a", "awk 'BEGIN { print ENVIRON[\"KEY\"] }'", "ps auxe", "ps -E", "ps -p 5 e", "jq -n env", "jq -n '$ENV.KEY'", "jq -nf a.jq", "set", "set -k", "printf -v PATH /tmp/x", "uniq - b", "uniq -- -a b", "tree -o x", "rg --pre=sh x a", "fd x -x rm", "date --set=now", "./cat a", "/tmp/x/cat a"],
     ...["git diff --output=/tmp/x", "git whatchanged --output=/tmp/x", "git stash show --output=/tmp/x", "git branch new", "git tag v1", "git stash", "git stash drop", "git remote add a b", "git worktree add ../x", "git reflog expire --all", "git -c core.pager=x log", "git grep -O x", "deploy -v"],
     ...["cat .env", "cat ~/.ssh/id_rsa", "cd ~/.ssh && cat work", "grep KEY .env.local | head -1", "cd ~/.aws && cat credentials"],
+    // What a file's name can make of a pattern: an option, a file to write to, or what the program does.
+    ...["uniq data*.txt", "find . -d[e]lete", "find . ''*", 'find . ""*', "rg one *", "tree *", "git diff --o[u]tput=x", "git -C sub* log", "jq .* a.json", "awk a* b", "sed -n [1]p a"],
+    // A variable's name with a command in it is one the shell runs.
+    ...["test -v 'a[$(rm x)]'", "test -v 'a[`rm x`]'", "test 'a[$(rm x)]' = b", "test -R x", "exit 'a[$(rm x)]'"],
   ];
 
   test("are one kind: a yes to one is a yes to the next, wherever it looks", () => {

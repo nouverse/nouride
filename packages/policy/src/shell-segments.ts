@@ -70,8 +70,8 @@ export function scriptSegments(script: string, options: { expansions?: boolean }
 export interface ScriptPart {
   words: string[];
   joined: "" | "&&" | "||" | "|" | ";";
-  /** A word begins with what the shell fills in, `rm *`: a file's name there can turn out to be an option. */
-  fillsIn?: true;
+  /** Its words that the shell fills in with the names of files, by their place: `*.ts` can become many, or an option. */
+  filled?: number[];
 }
 
 /**
@@ -81,7 +81,7 @@ export interface ScriptPart {
 export function scriptParts(script: string, options: { expansions?: boolean; byPath?: boolean } = {}): ScriptPart[] | null {
   const parts: ScriptPart[] = [];
   let joined: ScriptPart["joined"] = "";
-  let fillsIn = false;
+  let filled: number[] = [];
   let words: string[] = [];
   let word = "";
   let inWord = false;
@@ -99,10 +99,10 @@ export function scriptParts(script: string, options: { expansions?: boolean; byP
   const endSegment = (): boolean => {
     endWord();
     if (words.length === 0) return false;
-    parts.push({ words, joined, ...(fillsIn ? { fillsIn } : {}) });
+    parts.push({ words, joined, ...(filled.length > 0 ? { filled } : {}) });
     words = [];
     joined = ";";
-    fillsIn = false;
+    filled = [];
     return true;
   };
 
@@ -195,7 +195,7 @@ export function scriptParts(script: string, options: { expansions?: boolean; byP
       continue;
     }
     if ("$`(){}#".includes(ch)) return null;
-    if (!inWord && "*?[".includes(ch)) fillsIn = true;
+    if ("*?[".includes(ch) && filled.at(-1) !== words.length) filled.push(words.length);
     word += ch;
     inWord = true;
     pendingOperator = false;

@@ -127,10 +127,13 @@ function writesOrRuns(program: string, words: readonly string[]): boolean {
   });
 }
 
-/** One command, its program and the words after it: everyday when the program is, and none of the words says otherwise. */
-export function everydayCommand(words: readonly string[]): boolean {
+/**
+ * One command, its program and the words after it: everyday when the program is, and none of the words says otherwise.
+ * `anyOption`: a word of it can turn out to be any option there is, so the program must have none that says otherwise.
+ */
+export function everydayCommand(words: readonly string[], anyOption = false): boolean {
   const program = programName(words[0] ?? "");
-  return Object.hasOwn(EVERYDAY_PROGRAMS, program) && !writesOrRuns(program, words.slice(1));
+  return Object.hasOwn(EVERYDAY_PROGRAMS, program) && !(anyOption ? EVERYDAY_PROGRAMS[program]!.length > 0 : writesOrRuns(program, words.slice(1)));
 }
 
 function hasGrant(grants: DecideInput["grants"], key: string): boolean {

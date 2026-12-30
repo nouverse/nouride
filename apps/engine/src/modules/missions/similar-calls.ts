@@ -16,7 +16,7 @@
 import { credentialPath, launchedScript, scriptParts, type ScriptPart } from "@nouride/policy";
 import { basename, isAbsolute, join } from "@nouride/runtime";
 import { literalWords } from "@/modules/external-agents/inside-delete.ts";
-import { onlyReads, programOf } from "./only-reads.ts";
+import { canBeOption, onlyReads, programOf } from "./only-reads.ts";
 import { DIGEST, kindOf, wordForWord } from "./similar.ts";
 
 /** A command of the line, where it runs, and whether it is all there is. */
@@ -26,7 +26,8 @@ interface Run {
   alone: boolean;
   /** What comes out of the command before it goes into this one. */
   fed: boolean;
-  fillsIn: boolean;
+  /** Its words the shell fills in with the names of files, by their place. */
+  filled: readonly number[];
 }
 
 /** What one yes to a call gives, and what it takes for the call to be covered: for each command, any of these. */
@@ -50,15 +51,15 @@ export function similarTo(tool: string, params: Record<string, unknown>, home = 
   const runs = runsOf(params.command ?? params.CommandLine, folderAt(home, cwd?.trim() ?? ""));
   if (!runs) return null;
   const kinds: { any: string | null; same: string; said: string; free: boolean; folder: string }[] = [];
-  for (const { words, folder, alone, fed, fillsIn } of runs) {
+  for (const { words, folder, alone, fed, filled } of runs) {
     const kept = credentialPath([...words, ...words.slice(1).map((word) => folderAt(folder, word))]) !== null;
-    if (onlyReads(words, fillsIn) && !kept) continue;
+    if (onlyReads(words, filled) && !kept) continue;
     const named = programOf(words[0]!);
     const kind = kindOf(words, named);
     if (!kind || fed) return null;
     const line = wordForWord(words, named).said;
     const where = folder === home ? "" : folder;
-    const free = kind.how !== "same" && !kept && !fillsIn;
+    const free = kind.how !== "same" && !kept && !canBeOption(words, filled);
     const gives = free && (alone || kind.how === "check");
     kinds.push({ any: free ? key(tool, "any", kind.said, where) : null, same: key(tool, "same", kind.how === "same" ? kind.said : line, where), said: gives ? kind.said : kind.how === "same" ? kind.said : line, free: gives, folder: where });
   }
@@ -90,13 +91,13 @@ function inFolders(parts: readonly ScriptPart[], start: string, alone: boolean):
   let folder = start;
   /** The last `cd` ran only if what stands before it worked: so does all that is joined to it by `&&`, and nothing else. */
   let perhaps = false;
-  for (const [at, { words, joined, fillsIn = false }] of parts.entries()) {
+  for (const [at, { words, joined, filled = [] }] of parts.entries()) {
     const next = parts[at + 1];
     if (perhaps && (joined === ";" || joined === "||")) return null;
     // They move too, by a list nobody here keeps.
     if (words[0] === "pushd" || words[0] === "popd") return null;
     if (words[0] !== "cd") {
-      runs.push({ ...ofGit(words, folder), alone, fed: joined === "|", fillsIn });
+      runs.push({ ...ofGit({ words, folder, filled }), alone, fed: joined === "|" });
       continue;
     }
     const [to, more] = words[1] === "--" ? words.slice(2) : words.slice(1);
@@ -109,10 +110,12 @@ function inFolders(parts: readonly ScriptPart[], start: string, alone: boolean):
 }
 
 /** `git -C site status` is `git status` in that folder, and whether it pages is nothing it does. */
-function ofGit(words: readonly string[], folder: string): { words: readonly string[]; folder: string } {
-  if (programOf(words[0]!) !== "git") return { words, folder };
-  if (words[1] === "--no-pager" || words[1] === "-P") return ofGit(["git", ...words.slice(2)], folder);
-  return words[1] === "-C" && words[2] ? ofGit(["git", ...words.slice(3)], folderAt(folder, words[2])) : { words, folder };
+function ofGit(run: Pick<Run, "words" | "folder" | "filled">): Pick<Run, "words" | "folder" | "filled"> {
+  const { words, folder, filled } = run;
+  if (programOf(words[0]!) !== "git") return run;
+  const without = (many: number, into: string) => ofGit({ words: ["git", ...words.slice(1 + many)], folder: into, filled: filled.map((at) => at - many).filter((at) => at > 0) });
+  if (words[1] === "--no-pager" || words[1] === "-P") return without(1, folder);
+  return words[1] === "-C" && words[2] && !filled.includes(2) ? without(2, folderAt(folder, words[2])) : run;
 }
 
 /** What a yes covers, as the question says it: whatever these are used on, those as they stand, and the folder they run in. */

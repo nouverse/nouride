@@ -18,7 +18,7 @@ export const programOf = (word: string): string => (OF_THE_SYSTEM.test(word) ? b
 const SHOWS = new Set([
   ...["cut", "tr", "nl", "tac", "cmp", "diff", "comm", "column", "fold", "paste", "strings", "od", "hexdump", "sort", "fd", "fdfind", "egrep", "fgrep"],
   ...["cksum", "md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "realpath", "readlink", "seq", "id", "uptime", "free", "nproc", "pgrep"],
-  ...["sleep", "true", "false", "test", "exit", "type"],
+  ...["sleep", "true", "false", "type"],
 ]);
 
 const SAYS_ITS_VERSION = new Set(["node", "npm", "npx", "pnpm", "yarn", "bun", "deno", "python", "python3", "ruby", "php", "perl", "cargo", "rustc", "docker", "tsc", "make"]);
@@ -29,6 +29,9 @@ const PRINTS = new RegExp(String.raw`^\s*(?:${LINES}(?:\s*,\s*(?:\+?\d+|${LINES}
 
 /** The rest, each by what its words may be. */
 const READS: Readonly<Record<string, (args: readonly string[]) => boolean>> = {
+  // `-v` looks a variable up, and its name can hold a command to run: `a[$(rm x)]`.
+  test: (args) => !args.some((word) => /[[$`]|^-[vR]$/.test(word)),
+  exit: (args) => args.length <= 1 && /^\d*$/.test(args[0] ?? ""),
   // `-v` sets a variable of the shell, which can be where it looks for the next program.
   printf: ([form = ""]) => !form.startsWith("-"),
   // A second name is the file it writes to, and `-` is one.
@@ -60,11 +63,18 @@ const OF_A_THING: Readonly<Record<string, RegExp>> = {
   submodule: /^(?:$|status(?: |$)|summary(?: |$))/,
 };
 
-/** Whether this command only shows something. `fillsIn`: a word of it is the shell's to fill in, with an option as it may be. */
-export function onlyReads(words: readonly string[], fillsIn = false): boolean {
+/** What these do is among their words, or a second one is a file they write to: none may be the shell's to fill in. */
+const AS_WRITTEN = new Set(["awk", "sed", "jq", "uniq"]);
+
+/** Whether a word the shell fills in can become an option, by a file that is named as one: `*`, and `-d[e]lete` too. */
+export const canBeOption = (words: readonly string[], filled: readonly number[]): boolean => filled.some((at) => /^[-*?[]/.test(words[at] ?? ""));
+
+/** Whether this command only shows something. `filled`: its words the shell fills in with the names of files, by their place. */
+export function onlyReads(words: readonly string[], filled: readonly number[] = []): boolean {
   const program = programOf(words[0] ?? "");
   const args = words.slice(1);
-  if (program.includes("/") || setApart(program, words)) return false;
-  if (everydayCommand([program, ...args]) || (args.length === 1 && (args[0] === "--version" || (/^-[vV]$/.test(args[0]!) && SAYS_ITS_VERSION.has(program))))) return true;
-  return !fillsIn && (SHOWS.has(program) || (Object.hasOwn(READS, program) && READS[program]!(args)));
+  const anyOption = canBeOption(words, filled);
+  if (program.includes("/") || setApart(program, words) || (filled.length > 0 && AS_WRITTEN.has(program))) return false;
+  if (everydayCommand([program, ...args], anyOption) || (args.length === 1 && (args[0] === "--version" || (/^-[vV]$/.test(args[0]!) && SAYS_ITS_VERSION.has(program))))) return true;
+  return !anyOption && (SHOWS.has(program) || (Object.hasOwn(READS, program) && READS[program]!(args)));
 }
