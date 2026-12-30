@@ -14,9 +14,9 @@ import { isFinal, type Mission } from "./types.ts";
 export function gateSide(store: Pick<MissionsPort, "get">, similar: SimilarAllowed, voiceOf: (mission: Mission) => string) {
   const missionAt = (at: { gatewayId: string; chatId: string }) => (at.gatewayId === MISSION_GATEWAY_ID ? store.get(at.chatId) : null);
   /** What a yes to this call and the ones like it would cover, for the mission whose turn asks. */
-  const similarOf = (request: { gateway: string; chatId: string; tool: string; params: Record<string, unknown> }): Similar | null => {
+  const similarOf = (request: { gateway: string; chatId: string; tool: string; params: Record<string, unknown>; folder?: string }): Similar | null => {
     const mission = missionAt({ gatewayId: request.gateway, chatId: request.chatId });
-    return mission && !isFinal(mission.status) ? similarTo(request.tool, request.params, mission.workdir) : null;
+    return mission && !isFinal(mission.status) ? similarTo(request.tool, request.params, mission.workdir, request.folder) : null;
   };
   /** The chat the mission this turn is reports to: where its person is. */
   const reportsTo = (at: { gatewayId: string; chatId: string }): { gatewayId: string; chatId: string } | null => {
@@ -41,7 +41,7 @@ export function gateSide(store: Pick<MissionsPort, "get">, similar: SimilarAllow
       allows: (request: Parameters<typeof similarOf>[0]) => similar.allows(request.chatId, similarOf(request)),
     },
     /** Whether a mission's call is covered by such a yes — who gave it, for the gate (`allowedBefore`). */
-    allowedBefore: (ask: { gatewayId: string; chatId: string; tool: string; params: Record<string, unknown> }) =>
+    allowedBefore: (ask: { gatewayId: string; chatId: string; tool: string; params: Record<string, unknown>; folder?: string }) =>
       similar.allows(ask.chatId, similarOf({ ...ask, gateway: ask.gatewayId })) ? "approve similar from this mission" : null,
     /** The approval prompts of a mission's turn go to the chat it reports to, as its notices do (`ApprovalPromptsDeps.askedIn`). */
     askedIn: (request: { gateway: string; chatId: string }) => {

@@ -43,10 +43,11 @@ describe("the question", () => {
   test("is the CLI's tool and arguments, stable, never coverable by a level, parked as the turn says, and says who asks", async () => {
     const { approvals, asks } = gate({ status: "approved", by: "555", decision: "allow-once" });
     const waited: string[] = [];
-    await askPermission({ cli: "claude-code", cliName: "Claude Code", request: request(), asked: ASKED, approvals, waiting: (id, tool) => void waited.push(`${id} ${tool}`) });
+    await askPermission({ cli: "claude-code", cliName: "Claude Code", request: request(), asked: ASKED, approvals, folder: "/work/site", waiting: (id, tool) => void waited.push(`${id} ${tool}`) });
     expect(asks[0]).toMatchObject({
       tool: "claude-code:Bash",
       params: { command: "git push origin main" },
+      folder: "/work/site",
       grantable: true,
       autoCoverable: false,
       reason: "Claude Code asks to run this command",

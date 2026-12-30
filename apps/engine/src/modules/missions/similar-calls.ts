@@ -47,11 +47,12 @@ const READS = [["reads", ""]] as const;
 
 /**
  * What a yes to this call covers, or null where there is no telling. `home`: the mission's own folder, which goes unsaid,
- * so that `cd <it> && bun test` is `bun test`.
+ * so that `cd <it> && bun test` is `bun test`. `starts`: the folder the call is in where it names none, which is another
+ * one for an agent on a model of its own.
  */
-export function similarTo(tool: string, params: Record<string, unknown>, home = ""): Similar | null {
+export function similarTo(tool: string, params: Record<string, unknown>, home = "", starts = home): Similar | null {
   const cwd = [params.cwd, params.Cwd, params.workdir].find((folder) => typeof folder === "string") as string | undefined;
-  const commands = commandsIn(params.command ?? params.CommandLine, folderAt(home, cwd?.trim() ?? ""));
+  const commands = commandsIn(params.command ?? params.CommandLine, folderAt(starts, cwd?.trim() ?? ""));
   if (!commands) return null;
   const asked: Asked[] = [];
   for (const { words, filled, places, alone, fed } of commands) {

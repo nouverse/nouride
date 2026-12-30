@@ -29,12 +29,12 @@ export interface ApprovalRow {
   reason: string | null;
   preview_json: string | null;
   hardline_class: string | null;
-  /** What only the asking process knew (076), read by `rowExtras`: of it a request carries who asked for the work alone. */
+  /** What only the asking process knew (076), read by `rowExtras`: of it a request carries who asked for the work, and where. */
   extras_json: string | null;
 }
 
 export function toRequest(row: ApprovalRow): ApprovalRequest {
-  const askedBy = rowExtras(row)?.askedBy;
+  const { askedBy, folder } = rowExtras(row) ?? {};
   return {
     id: row.id,
     agentId: row.agent_id,
@@ -47,6 +47,7 @@ export function toRequest(row: ApprovalRow): ApprovalRequest {
     ...(row.resolved_at ? { resolvedAt: row.resolved_at } : {}),
     ...(row.resolved_by ? { resolvedBy: row.resolved_by } : {}),
     ...(askedBy ? { askedBy } : {}),
+    ...(folder ? { folder } : {}),
     grantable: row.grantable === 1,
     // Every row has it: 063 filled the ones written before the column existed (0.7.22).
     autoCoverable: row.auto_coverable === 1,

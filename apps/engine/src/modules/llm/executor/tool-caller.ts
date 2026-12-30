@@ -427,7 +427,7 @@ export class ToolCaller {
         senderId: req.senderId,
         ...(req.turnId ? { turnId: req.turnId } : {}),
         tool: call.name,
-        params: call.arguments,
+        params: call.arguments, folder: ctx.workspaceDir,
         // *Always* is on offer for a job's guard too: it allows this one destination for that job, not the agent (0.8.0).
         grantable: decision.grantable || jobGrant !== undefined,
         ...(jobGrant ? { jobGrant } : {}),

@@ -189,21 +189,21 @@ describe("across a restart", () => {
     expect(grants.liveKeys("nouva").has("gk_apt")).toBe(true);
   });
 
-  test("which agent asked for the work stays with the question, through a restart and a call taking it up", async () => {
+  test("which agent asked for the work, and the folder it is done in, stay with the question, through a restart and a call taking it up", async () => {
     const before = gate();
-    void before.gate.request(ask({ askedBy: "claude" }));
+    void before.gate.request(ask({ askedBy: "claude", folder: "/srv/shared" }));
     await asked(before.notices);
-    expect(before.notices[0]!.request.askedBy).toBe("claude");
+    expect(before.notices[0]!.request).toMatchObject({ askedBy: "claude", folder: "/srv/shared" });
     before.gate.shutDown();
 
     // The turn taken up makes the same call and waits on the question, which writes its row again; then the process dies.
     const middle = gate();
     middle.gate.carryOver();
-    void middle.gate.request(ask({ turnId: "turn_2", askedBy: "claude" }));
+    void middle.gate.request(ask({ turnId: "turn_2", askedBy: "claude", folder: "/srv/shared" }));
 
     const after = gate();
     const [kept] = after.gate.carryOver().kept;
-    expect(kept!.askedBy).toBe("claude");
+    expect(kept).toMatchObject({ askedBy: "claude", folder: "/srv/shared" });
     after.gate.resolve(kept!.id, "deny", "ana");
     // Settled too: a late press is told so on the connection its prompt went through.
     expect(after.gate.get(kept!.id)).toMatchObject({ status: "denied", askedBy: "claude" });

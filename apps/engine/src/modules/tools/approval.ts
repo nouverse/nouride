@@ -37,6 +37,8 @@ export interface ApprovalAsk {
   turnId?: string;
   /** The agent that asked this one for the work (`ask_agent`), in such a turn: `ApprovalRequest.askedBy`. */
   askedBy?: string;
+  /** The folder the call starts in, where its parameters name none: `ApprovalRequest.folder`. */
+  folder?: string;
   tool: string;
   params: Record<string, unknown>;
   /**

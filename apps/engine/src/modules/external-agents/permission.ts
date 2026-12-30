@@ -156,6 +156,7 @@ export async function askPermission(input: {
     ...(asked.turnId ? { turnId: asked.turnId } : {}),
     tool,
     params,
+    ...(input.folder ? { folder: input.folder } : {}),
     grantable: offersAlways,
     // A CLI's question is its preset's to ask: no approval level answers it for the person.
     autoCoverable: false,

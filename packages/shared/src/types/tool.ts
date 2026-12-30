@@ -645,6 +645,8 @@ export interface ApprovalRequest {
    * so in a one-to-one chat the question goes out on the connection that chat is with (`boot/heard-on.ts`).
    */
   askedBy?: string;
+  /** The folder the call starts in, where its parameters name none. */
+  folder?: string;
   /**
    * The entry of the fixed list it was asked under, when it is on one — computed where the class is still in hand and
    * stored with the row (0.8.9). Who may answer reads it: `persona` and `people` are an admin's alone.
