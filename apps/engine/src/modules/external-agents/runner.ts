@@ -128,8 +128,8 @@ export interface RunnerHost {
   readonly steerHoldMs?: number;
   /** How long after a CLI's own turn ended, with only its helpers at work, a chat's turn ends. Absent: `held.ts`'s. */
   readonly heldQuietMs?: number;
-  /** The agent's status from now on: why it cannot answer, or null when it can. */
-  setUnavailable(agentId: string, reason: string | null): void;
+  /** The agent's status from now on: why it cannot answer, or null when it can. `signedOut`: its CLI said it is, in a turn. */
+  setUnavailable(agentId: string, reason: string | null, signedOut?: boolean): void;
   /** Why its CLI refused the last message it took, or null once one is answered: said where its account is shown. */
   setRefused?(agentId: string, reason: string | null): void;
   /** The CLI's plan, as the conversation's plan beside the chat — a mission's checklist. */
@@ -780,7 +780,7 @@ export class ExternalTurnRunner {
       return new NourideError(connection.closed ? CLI_ENDED : "external_agent", reason, reason, { cause: err });
     }
     const reason = unavailableReason(row, err, connection.info ? [] : connection.stderrTail);
-    if (signedOut(row, err) || /not installed/.test(reason) || connection.closed) this.host.setUnavailable(this.agent.config.id, reason);
+    if (signedOut(row, err) || /not installed/.test(reason) || connection.closed) this.host.setUnavailable(this.agent.config.id, reason, signedOut(row, err));
     return new NourideError("external_agent", reason, reason, { cause: err });
   }
 

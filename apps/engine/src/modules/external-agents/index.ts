@@ -286,7 +286,7 @@ export class ExternalAgents implements RunnerHost {
     this.efforts = new OfferedModels(deps.efforts);
     this.signIns = new AccountSignIns({ dir: deps.signInsDir ?? (() => join(deps.workspaceDir(), ".cli-accounts")), ...(deps.run ? { run: deps.run } : {}) });
     this.accounts = new CliAccounts({ ...(deps.accounts ?? {}), signedIn: (row, account) => this.signIns.signedIn(row, account), forget: (cli, account) => this.signIns.forget(cli, account) });
-    this.rotation = new AccountRotation({ usable: (row, account) => this.accounts.token(row, account) !== undefined || (!row.sharedLogin && this.signIns.signedIn(row, account)), record: (action, details) => deps.audit?.record({ action, actor: "nouride:system", details }), ...(deps.limits ? { file: deps.limits } : {}), ...(deps.now ? { now: deps.now } : {}) });
+    this.rotation = new AccountRotation({ usable: (row, account) => this.accounts.token(row, account) !== undefined || (!row.sharedLogin && this.signIns.signedIn(row, account)), signedOut: (agentId, account) => this.checks.foundOut(agentId, account), record: (action, details) => deps.audit?.record({ action, actor: "nouride:system", details }), ...(deps.limits ? { file: deps.limits } : {}), ...(deps.now ? { now: deps.now } : {}) });
     this.skills = new CliSkills({ privateDir: (agentId) => this.privateDir(agentId), given: (agent, row) => this.signInGiven(agent, row), projectSkills: deps.projectSkills });
     this.uses = new AccountUses({
       sharedToken: (row, account) => this.accounts.token(row, account),
@@ -457,9 +457,11 @@ export class ExternalAgents implements RunnerHost {
     return cli ? (this.row(cli)?.name ?? cli) : null;
   }
 
-  setUnavailable(agentId: string, reason: string | null): void {
+  setUnavailable(agentId: string, reason: string | null, out = false): void {
     // A turn that found the CLI signed out, or answering again, is newer than what a check said.
     if ((this.reasons.get(agentId) ?? null) !== reason) this.checks.forget((agent) => agent === agentId);
+    // Kept of the account it was: a restart starts the agent on its first account unless that is known to be signed out.
+    if (reason && out) this.checks.outInTurn(agentId, this.rotation.accountOf(agentId), reason);
     this.noteUnavailable(agentId, reason);
   }
 
