@@ -30,6 +30,7 @@ import { deleteEpisodes, refreshDays } from "./maintain.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import { identityOf } from "./people.ts";
+import { idsOf } from "@/modules/people/match.ts";
 import type { Person } from "@nouride/shared";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
@@ -104,16 +105,27 @@ function forgetInTheArchive(deps: Pick<ForgetDeps, "messages" | "config">, key: 
   }
 }
 
+/**
+ * Every identity a conversation of theirs may be filed under: their key, and each account People has for them. One cut
+ * before they were in People, or before that account was theirs, names the account they wrote from (`identityOf`) for
+ * good: looked for by the key alone it stayed, whole, after the person had been forgotten.
+ */
+function identitiesOf(people: readonly Person[], key: string): string[] {
+  const entry = people.find((person) => person.key === key);
+  return [key, ...(entry ? idsOf(entry) : [])];
+}
+
 export async function forgetPerson(deps: ForgetDeps, person: { key: string; name: string; aliases?: string[] }, mode: ForgetMode): Promise<ForgetReport> {
   const names = namesOf(person.key, person.name, person.aliases);
+  const theirIds = identitiesOf(deps.config.people, person.key);
   const report: ForgetReport = { episodesDeleted: 0, factsRemoved: 0, factsChanged: 0, factsLeft: 0, summariesRewritten: 0, summariesAnonymized: 0, flagged: [], unreadable: [], proposals: 0 };
 
   // Their own conversations first, with everything those sourced; the others that name them as a mention, for below.
   const theirs: string[] = [];
   const named = new Set<string>();
-  for (const page of deps.index.pages({ people: [person.key] })) {
+  for (const page of deps.index.pages({ people: theirIds })) {
     for (const episode of page) {
-      if (episode.participants.includes(person.key)) theirs.push(episode.id);
+      if (episode.participants.some((who) => theirIds.includes(who))) theirs.push(episode.id);
       else named.add(episode.id);
     }
   }

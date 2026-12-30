@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { gunzipText, readFileBytes, readTextFileIfExists, writeTextFile } from "@nouride/runtime";
 import { anonymize, namesOf } from "@/modules/memory/forget-names.ts";
 import type { ForgetReport } from "@/modules/memory/forget.ts";
-import { GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
+import { FAMILY, GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
 
@@ -61,6 +61,21 @@ describe("what both modes do", () => {
 
   test("a key nobody holds is refused", async () => {
     expect(await h.memory.forget("nobody", "forget")).toEqual({ refused: 'no person with key "nobody"' });
+  });
+});
+
+describe("a conversation from before they were in People", () => {
+  test("is filed under the account it was held from, and goes with the rest once that account is theirs", async () => {
+    h.group({ ...FAMILY, senderId: "62999" }, "Nomor rekeningku 4477", at(9, 0, 26), { agentId: "nouva", text: "Dicatat." });
+    h.group({ ...FAMILY, chatId: "1204@g.us" }, "Besok arisan jam 7", at(9, 0, 26), { agentId: "nouva", text: "Siap." });
+    h.clock.now = at(23, 0, 26);
+    await h.memory.pass(scripted([{ when: "rekeningku", answer: { summary: "Somebody told the family an account number." } }]).ask);
+    expect(h.memory.episodes({ people: ["whatsapp:62999"] }, 10)).toHaveLength(1);
+
+    h.config.people.push({ key: "budi", name: "Budi", ids: ["whatsapp:62999"] });
+    expect(await h.memory.forget("budi", "anonymize")).toMatchObject({ episodesDeleted: 1 });
+    // Another group's talk of that day, which they were no part of, is what stays.
+    expect(h.memory.episodes({ since: "2026-09-26" }, 10).map((episode) => episode.participants)).toEqual([["gading"]]);
   });
 });
 
