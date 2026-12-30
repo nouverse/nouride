@@ -29,7 +29,7 @@ import { contained, createLogger, EVENT_PROTOCOL_VERSION, STREAM_ROW_KEYS, type 
 import type { EventFilter, EventRow, Pulse } from "@/modules/events/events.store.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { eventsFor, readerNow, readerOf, sameReader } from "../whose.ts";
-import { atLocal } from "@/commons/clock.ts";
+import { atLocal, isRealTime } from "@/commons/clock.ts";
 
 const log = createLogger("control.events");
 
@@ -70,6 +70,7 @@ export function momentOf(from: string, now: number, timeZone: string): number | 
   const said = from.trim();
   const ago = /^(\d+)\s*([mhdw])$/i.exec(said);
   if (ago) return now - Number(ago[1]) * AGO_MS[ago[2]!.toLowerCase()]!;
+  if (!isRealTime(said)) return null;
   const local = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?$/.exec(said);
   if (local) return atLocal(local[1]!, local[2] ?? "00:00", timeZone);
   const zoned = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(said) ? Date.parse(said) : Number.NaN;

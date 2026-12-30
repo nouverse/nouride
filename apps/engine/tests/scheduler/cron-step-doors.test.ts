@@ -100,6 +100,15 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+describe("a day that does not exist", () => {
+  test("is refused, never read as the next one that does", () => {
+    // It was taken, and landed on the next year that has such a day.
+    expect(() => parseScheduleInput({ at: "2027-02-29 09:00" }, START, "UTC")).toThrow("is not a valid date");
+    expect(() => parseScheduleInput({ at: "2027-02-29T09:00:00+07:00" }, START, "UTC")).toThrow("is not a timestamp");
+    expect(parseScheduleInput({ at: "2028-02-29 09:00" }, START, "UTC")).toEqual({ kind: "at", at: Date.parse("2028-02-29T09:00:00Z") });
+  });
+});
+
 describe("a start by hand", () => {
   test("is a job with no time: never due, run when somebody starts it, and each of those runs counts", async () => {
     expect(parseScheduleInput({ manual: true }, START, "UTC")).toEqual({ kind: "manual" });

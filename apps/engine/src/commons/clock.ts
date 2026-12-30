@@ -36,6 +36,18 @@ export function safeTimeZone(timeZone: string): string {
   }
 }
 
+/**
+ * Whether a written day, and the time after it where there is one, exist. `Date` rolls the 29th of February of a year
+ * that has none into March, so a reminder for it fell a year late, and answers NaN for month 13, which `Intl` throws on.
+ * Text that opens with no date is left to whoever reads it.
+ */
+export function isRealTime(written: string): boolean {
+  const [, day, hour = "00", minute = "00"] = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(written) ?? [];
+  if (!day) return true;
+  const at = Date.parse(`${day}T00:00:00Z`);
+  return Number.isFinite(at) && new Date(at).toISOString().startsWith(day) && Number(hour) < 24 && Number(minute) < 60;
+}
+
 /** ISO 8601 week of a calendar date: weeks start Monday, week 1 holds the year's first Thursday. */
 export function isoWeek(day: string): string {
   // The Thursday of this date's week decides the year; week 1 is the one holding January 4th.
