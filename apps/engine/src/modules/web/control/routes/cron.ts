@@ -144,7 +144,7 @@ export function registerCronRoutes(control: ControlApp, deps: ControlDeps): void
     if (!existing) return c.json({ error: "no such job" }, 404);
 
     try {
-      const patch = cronPatchFrom(body, deps.cron.timezone);
+      const patch = cronPatchFrom(body, deps.cron.timezone, existing.trigger);
       const unknown = (patch.agentId !== undefined ? unknownAgent(deps, patch.agentId) : null) ?? unknownStepAgent(deps, patch.payload);
       if (unknown) return c.json({ error: unknown }, 400);
       // A changed script is asked of the machine again, for the agent the job will have once the change is made.
