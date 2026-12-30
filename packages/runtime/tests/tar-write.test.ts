@@ -5,8 +5,8 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -112,6 +112,27 @@ test("a file others go on writing is archived as it is at its turn, and left out
   expect([back("data/many.bin").equals(Buffer.from(files["data/many.bin"]!.subarray(0, 100))), back("data/empty.bin").equals(Buffer.from(bytes(5_000, 9))), back(LONG).equals(Buffer.from(files[LONG]!))]).toEqual([true, true, true]);
   expect(spawnSync("tar", ["tzf", out]).status).toBe(0);
 });
+
+// Linux alone names an open file: elsewhere the path is asked twice, and a swap between the two can pass.
+test.skipIf(!existsSync("/proc/self/fd"))("a folder swapped for a link and back, over and over, gives nothing of what the link leads to", async () => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "nr-tar-swap-")));
+  const [folder, aside, other] = ["folder", "aside", "other"].map((name) => join(dir, name)) as [string, string, string];
+  for (const [at, words] of [[folder, "inside"], [other, "outside"]] as const) {
+    mkdirSync(at);
+    writeFileSync(join(at, "a.txt"), words);
+  }
+  const swap = `const fs = require("node:fs"); const [folder, aside, other] = process.argv.slice(-3);
+    for (;;) { fs.renameSync(folder, aside); fs.symlinkSync(other, folder); fs.unlinkSync(folder); fs.renameSync(aside, folder); }`;
+  const child = spawn(process.execPath, ["-e", swap, folder, aside, other], { stdio: "ignore" });
+  const out = join(dir, "out.tar.gz");
+  const entries = Array.from({ length: 1_500 }, (_, n): TarEntry => ({ name: `${n}.txt`, from: join(folder, "a.txt"), size: 6, live: true }));
+  const wrote = await writeTarGz(out, entries).finally(() => child.kill("SIGKILL"));
+  const into = join(dir, "back");
+  mkdirSync(into);
+  await extractTarGz(out, into);
+  const words = new Set(readdirSync(into).map((name) => readFileSync(join(into, name), "utf8")));
+  expect([wrote.files > 0, wrote.files < entries.length, [...words]]).toEqual([true, true, ["inside"]]);
+}, 30_000);
 
 test("a listed file that is a socket by its turn is left out, not the end of the archive", async () => {
   const { entries } = fixture();

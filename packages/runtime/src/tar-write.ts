@@ -8,7 +8,7 @@
  */
 
 import { constants, createReadStream, createWriteStream, type Stats } from "node:fs";
-import { open, realpath, stat } from "node:fs/promises";
+import { open, readlink, realpath, stat, type FileHandle } from "node:fs/promises";
 import { once } from "node:events";
 import { createGzip } from "node:zlib";
 import { contained, createLogger } from "@nouride/shared";
@@ -43,13 +43,19 @@ async function asItIs(from: string) {
     throw err;
   });
   const opened = await file?.stat();
-  if (file && opened?.isFile() && (await isAt(from, opened))) return { file, size: opened.size };
+  if (file && opened?.isFile() && (await isAt(from, file, opened))) return { file, size: opened.size };
   await file?.close();
   return null;
 }
 
-/** Whether the file opened by this path is the one that stands there, no folder on the way a link by now. */
-async function isAt(path: string, opened: Stats): Promise<boolean> {
+/**
+ * Whether the file opened by this path is the one that stands there, no folder on the way a link by now. Linux names an
+ * open file in one answer (one removed since keeps its name, marked): of a folder swapped for a link and back, two
+ * questions about the path can each see the half that agrees.
+ */
+async function isAt(path: string, file: FileHandle, opened: Stats): Promise<boolean> {
+  const named = await readlink(`/proc/self/fd/${file.fd}`).catch(() => null);
+  if (named !== null) return named === path || named === `${path} (deleted)`;
   if ((await realpath(path).catch(() => null)) !== path) return false;
   const there = await stat(path).catch(() => null);
   return there?.ino === opened.ino && there.dev === opened.dev;
