@@ -74,3 +74,30 @@ describe("a form that moves to another thing starts anew", () => {
     expect(left).toBe("");
   });
 });
+
+describe("the form that adds a connection", () => {
+  test("says it is adding, so a name that is taken is refused rather than written over", async () => {
+    answer({
+      "/gateways": { status: 200, body: { editable: true, groupContextDefault: 20, gateways: [] } },
+      "/status": { status: 200, body: { agents: [{ id: "nora", displayName: "Nora", access: "pair" }] } },
+    });
+    const sent: { adding?: boolean }[] = [];
+    await renderPage("/agents/nora/gateways", async (host) => {
+      const real = globalThis.fetch;
+      globalThis.fetch = ((input: string, init?: RequestInit) => {
+        if (init?.method === "POST") sent.push(JSON.parse(String(init.body)) as { adding?: boolean });
+        return real(input, init);
+      }) as typeof fetch;
+      await eventually(() => host.textContent?.includes("Add Connection") === true, 3_000, "the button");
+      press(host, "Add Connection");
+      const item = () => [...document.body.querySelectorAll<HTMLElement>('[role="menu"] button')].find((b) => b.textContent?.trim() === "Telegram");
+      await eventually(() => item() !== undefined, 3_000, "the menu");
+      item()!.click();
+      await eventually(() => passwordIn(host) !== null, 3_000, "the form");
+      passwordIn(host)!.closest("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }) as never);
+      await eventually(() => sent.length > 0, 3_000, "the write");
+      globalThis.fetch = real;
+    });
+    expect(sent[0]?.adding).toBe(true);
+  }, 20_000);
+});

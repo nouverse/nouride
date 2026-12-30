@@ -70,6 +70,8 @@ export async function saveGateway(deps: SettingsDeps, input: {
   actor: string;
   /** WhatsApp only; ignored elsewhere. */
   sessionDir?: string;
+  /** A new one, as the dashboard's form adds it: a name a connection has already is refused, so its key is never replaced. */
+  adding?: boolean;
   /**
    * Per-connection override for `[agents] group_context_messages`.
    *
@@ -78,7 +80,7 @@ export async function saveGateway(deps: SettingsDeps, input: {
    * every gateway table would grow a line restating a setting nobody changed.
    */
   groupContextMessages?: number;
-}): Promise<SaveResult<GatewayField>> {
+}): Promise<SaveResult<GatewayField> & { heldBy?: string }> {
   const platform = input.platform as ConfigurableGatewayName;
   if (!GATEWAY_PLATFORMS.includes(platform)) {
     return { ok: false, field: "platform", error: `unknown platform "${input.platform}"` };
@@ -183,8 +185,14 @@ export async function saveGateway(deps: SettingsDeps, input: {
   // is under the save's lock, not of the running copy: two saves at once each passed a check of the list as it was
   // before either landed, and the whole-file editor's save is the next boot's, which the running copy does not follow.
   const held: { id?: string } = {};
+  let taken: { heldBy?: string } | undefined;
   const saved = await editConfigFile(deps, (source) => {
     const there = readConfigText(source, deps.configPath).gateways;
+    const named = input.adding ? there.find((gateway) => gateway.id === id) : undefined;
+    if (named) {
+      taken = { ...(named.agent ? { heldBy: named.agent } : {}) };
+      return { refused: `there is a connection ${id} already` };
+    }
     if (agent && there.find((gateway) => gateway.id === id)?.agent !== agent) {
       held.id = there.find((gateway) => gateway.platform === platform && gateway.agent === agent)?.id;
       if (held.id) return { refused: `${agent} already has ${held.id}` };
@@ -197,6 +205,7 @@ export async function saveGateway(deps: SettingsDeps, input: {
     const refused = folder === undefined || folder === folderIn(there) ? null : notForALogin(folder);
     return refused ? { refused } : next;
   });
+  if (taken) return { ok: false, field: "name", taken: true, ...taken, error: `there is a connection ${id} already` };
   if (held.id) {
     return {
       ok: false,

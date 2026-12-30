@@ -59,6 +59,8 @@ export const settingsApi = {
     agent?: string;
     sessionDir?: string;
     groupContextMessages?: number;
+    /** A new connection: a name that is taken is refused rather than changed. */
+    adding?: boolean;
   }) => post<{ ok: true; restartRequired: boolean }>(`${control}/gateways`, input),
 
   deleteGateway: (id: string) =>

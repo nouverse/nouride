@@ -277,6 +277,7 @@ function GatewayForm({
         name,
         enabled,
         agent: agentId,
+        ...(existing ? {} : { adding: true }),
         ...(token.trim() ? { token: token.trim() } : {}),
         ...(groupContextValid ? { groupContextMessages: groupContextValue } : {}),
       }),
