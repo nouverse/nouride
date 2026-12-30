@@ -49,13 +49,15 @@ function* writtenAt(reply: string, text: string): Generator<[number, number]> {
   for (let found = reply.indexOf(lines[0]!); found >= 0; found = reply.indexOf(lines[0]!, found + 1)) {
     const start = reply.lastIndexOf("\n", found - 1) + 1;
     const indent = reply.slice(start, found);
-    if (indent === "" || indent.trim() !== "") continue;
+    if (indent.trim() !== "") continue;
     let end = start;
     const held = lines.every((line, index) => {
       const next = reply.indexOf("\n", end);
       const written = reply.slice(end, next < 0 ? reply.length : next);
-      // A line of the block, under the same indent or under less where it is short of it (an empty line).
-      const same = written.startsWith(indent) ? written.slice(indent.length) === line : written.trimStart() === line && written.length - line.length <= indent.length;
+      // A line of the block, under the same indent or under less where it is short of it (an empty line). A Windows
+      // line end's first half is the reply's alone: the block is drawn without it, and the address's length holds it.
+      const bare = written.replace(/\r$/, "");
+      const same = bare.startsWith(indent) ? bare.slice(indent.length) === line : bare.trimStart() === line && bare.length - line.length <= indent.length;
       if (same) end = index < lines.length - 1 ? (next < 0 ? reply.length : next + 1) : end + written.length;
       return same && (index === lines.length - 1 || next >= 0);
     });

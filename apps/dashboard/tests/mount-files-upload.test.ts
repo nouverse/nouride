@@ -7,7 +7,7 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { answer, dom, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 import { borrowedGlobals } from "./borrowed-globals.ts";
 
@@ -478,4 +478,33 @@ test("two picks that both meet a name there are each asked about, one after the 
   }
   expect(seen).toEqual({ first: ["a.txt"], second: ["b.txt"] });
   expect(sent.map((one) => one.name)).toEqual(["a.txt", "b.txt", "c.txt", "b (2).txt"]);
+});
+
+test("a file kept out is imported as from the folder it was sent to, not the one open since", async () => {
+  fake();
+  answers = { ".env": [422] };
+  const folder = { name: "notes", path: "workspace/shared/notes", kind: "folder", modifiedAt: Date.now() };
+  answer({
+    "/system/files?path=workspace/shared": { status: 200, body: { ...SHARED, entries: [folder] } },
+    "/system/files?path=workspace/shared/notes": { status: 200, body: { ...SHARED, path: "workspace/shared/notes", entries: [] } },
+  });
+  let prefix = "";
+  await renderPage("/files?path=workspace/shared", async (host, app) => {
+    await eventually(() => button(host) !== null && !button(host)!.disabled, 3_000, "the Upload button");
+    pick(host, [".env"]);
+    await eventually(() => host.querySelector("[data-import-to-secrets]") !== null, 3_000, "the refusal");
+    ([...host.querySelectorAll("li button")].find((one) => one.textContent?.includes("notes")) as HTMLButtonElement).click();
+    await eventually(() => app.search().path === "workspace/shared/notes", 3_000, "the other folder");
+    await eventually(() => host.textContent?.includes("This folder is empty") === true, 3_000, "its listing");
+    const record = recordPosts({ "/secrets/import/read": { status: 200, body: { kind: "env", items: [{ key: "API_TOKEN", line: 1, name: "api_token", exists: false }], refused: [], notes: [] } } });
+    answer({ "/system/files?path=workspace/shared/notes": { status: 200, body: { ...SHARED, path: "workspace/shared/notes", entries: [] } }, "/secrets": { status: 200, body: { secrets: [] } } });
+    try {
+      (host.querySelector("[data-import-to-secrets]") as HTMLButtonElement).click();
+      await eventually(() => dom.document.querySelector("[data-import-row]") !== null, 3_000, "the names");
+    } finally {
+      record.restore();
+    }
+    prefix = (dom.document.querySelector("[data-prefix]") as unknown as HTMLInputElement | null)?.value ?? "";
+  });
+  expect(prefix).toBe("shared_");
 });

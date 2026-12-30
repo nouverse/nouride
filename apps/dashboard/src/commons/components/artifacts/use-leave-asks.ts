@@ -3,13 +3,16 @@
  * or the page left, each of them a change of address. It also holds back a new build's reload (`useUnsaved`).
  */
 
+import type { RefObject } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { useUnsaved } from "@/commons/lib/unsaved";
 
-export function useLeaveAsks(unsaved: boolean) {
+/** `holds`: told whether this page holds any, for what draws it. */
+export function useLeaveAsks(unsaved: boolean, holds: RefObject<boolean>) {
   const { ask, dialog } = useConfirm();
   useUnsaved(unsaved);
+  holds.current = unsaved;
   useBlocker({
     // The artifact's page stays open where neither the address's page nor what its pane holds changes.
     shouldBlockFn: async ({ current, next }) =>

@@ -79,7 +79,7 @@ export function htmlBlockAt(reply: string, at: number, length: number): string |
   if (!Number.isInteger(at) || !Number.isInteger(length) || at < 0 || length <= 0) return null;
   const opened = /(?:^|\n)[ \t]*(`{3,}|~{3,})[ \t]*html\b[^\n]*\n$/i.exec(reply.slice(0, at));
   if (!opened) return null;
-  const closes = new RegExp(`^\\n?[ \\t]*${opened[1]![0] === "`" ? "`" : "~"}{${opened[1]!.length},}[ \\t]*(?:\\n|$)`);
+  const closes = new RegExp(`^\\r?\\n?[ \\t]*${opened[1]![0] === "`" ? "`" : "~"}{${opened[1]!.length},}[ \\t\\r]*(?:\\n|$)`);
   return closes.test(reply.slice(at + length)) ? reply.slice(at, at + length) : null;
 }
 

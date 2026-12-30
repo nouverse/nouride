@@ -113,19 +113,19 @@ export function FilePane({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- by the newest file's id alone: `pane` and `agents` are new each render
   }, [turns, again?.id]);
 
-  if (transcript.isPending || (!found && running.isPending)) {
-    return (
-      <PaneFrame title="Opening…">
-        <span className="loading loading-spinner loading-sm m-auto" />
-      </PaneFrame>
-    );
-  }
   if (showsError(transcript)) {
     return (
       <PaneFrame title="Not opened">
         <div className="p-3">
           <ErrorNote error={transcript.error} />
         </div>
+      </PaneFrame>
+    );
+  }
+  if (transcript.isPending || (!found && running.isPending)) {
+    return (
+      <PaneFrame title="Opening…">
+        <span className="loading loading-spinner loading-sm m-auto" />
       </PaneFrame>
     );
   }

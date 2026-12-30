@@ -400,3 +400,13 @@ describe("where there is no pane", () => {
     }
   });
 });
+
+test("a file of a conversation that could not be read says why, not that it is opening", async () => {
+  answer(served([], { "/sessions/ses_1/turns": { status: 500, body: { error: "The conversation could not be read." } } }));
+  let title = "";
+  await renderPage("/chat/ses_1?pane=file:turn_f1/0", async () => {
+    await eventually(() => text("[data-pane-title]") === "Not opened", 3_000, "the failure said");
+    title = text("[data-pane-title]");
+  });
+  expect(title).toBe("Not opened");
+});

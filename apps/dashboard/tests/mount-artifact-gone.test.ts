@@ -42,3 +42,39 @@ for (const [where, address] of [
     expect(seen.said).toContain("That artifact is not there.");
   });
 }
+
+test("words not saved somewhere else do not keep a deleted page on show", async () => {
+  const about = { ok: true, title: null, kind: "markdown", bytes: 2, pages: [], sha256: "aaa", picture: null };
+  answer({ "/artifacts/about": { status: 200, body: about }, "/artifacts/text": { status: 200, body: { ok: true, text: "# Notes", sha256: "aaa", masked: false } } });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useUnsaved } = await import("@/commons/lib/unsaved");
+  const Elsewhere = () => (useUnsaved(true), null);
+  let said = "";
+  await renderPage("/artifacts/nouva/artifacts/pempek/notes.md", async (_host, app) => {
+    const root = createRoot(page().createElement("div"));
+    root.render(React.createElement(Elsewhere));
+    try {
+      await eventually(() => app.queryClient.getQueryData(["artifact-about", "nouva", "artifacts/pempek/notes.md"]) !== undefined, 3_000, "the page told of");
+      answer(GONE);
+      await app.queryClient.invalidateQueries({ queryKey: ["artifact-about"] });
+      await eventually(() => one("[data-artifact-gone]") !== null, 3_000, "the page said to be not there");
+      said = one("[data-artifact-gone]")!.textContent ?? "";
+    } finally {
+      root.unmount();
+    }
+  });
+  expect(said).toContain("That artifact is not there.");
+});
+
+test("Back on a page opened by its link goes Home", async () => {
+  answer(GONE);
+  let went = "";
+  await renderPage("/artifacts/nouva/artifacts/pempek/index.html", async (_host, app) => {
+    await eventually(() => one("[data-back]") !== null, 3_000, "the bar");
+    one("[data-back]")!.click();
+    await eventually(() => app.location() === "/", 3_000, "Home");
+    went = app.location();
+  });
+  expect(went).toBe("/");
+});

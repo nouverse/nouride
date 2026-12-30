@@ -45,7 +45,7 @@ interface Row {
   state: "going" | "done" | "exists" | "credential" | "failed";
   said?: string;
   /** Where a credential's file was to go, for the secret store's note of where it came from. */
-  into?: string;
+  into: string;
 }
 
 const keyOf = (row: Pick<Row, "batch" | "name">): string => `${row.batch}/${row.name}`;
@@ -54,7 +54,7 @@ const keyOf = (row: Pick<Row, "batch" | "name">): string => `${row.batch}/${row.
 interface Going {
   folder: string;
   set: (name: string, change: Partial<Row>) => void;
-  add: (row: Omit<Row, "batch">) => void;
+  add: (row: Omit<Row, "batch" | "into"> & { into?: string }) => void;
   say: (note: string) => void;
   ask: Confirmation["ask"];
   hold: (name: string, file: File) => void;
@@ -248,7 +248,7 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
     const going: Going = {
       folder,
       set: (name, change) => setRows((now) => now.map((row) => (row.batch === batch && row.name === name ? { ...row, ...change } : row))),
-      add: (row) => setRows((now) => [...now.filter((was) => was.batch !== batch || was.name !== row.name), { ...row, batch }].sort((a, b) => a.batch - b.batch)),
+      add: (row) => setRows((now) => [...now.filter((was) => was.batch !== batch || was.name !== row.name), { into: folder, ...row, batch }].sort((a, b) => a.batch - b.batch)),
       say: (note) => setNotes((now) => [...now, { batch, text: note }]),
       ask: askInTurn,
       hold: (name, file) => held.current.set(keyOf({ batch, name }), file),
@@ -256,7 +256,7 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
     if (files.length > AT_ONCE) going.say(`${AT_ONCE} files at a time: the first ${AT_ONCE} go now.`);
     const picked = files.slice(0, AT_ONCE);
     running.current.add(batch);
-    setRows((now) => [...now.filter(stays), ...picked.map((file): Row => ({ batch, name: file.name, size: file.size, done: 0, state: "going" }))]);
+    setRows((now) => [...now.filter(stays), ...picked.map((file): Row => ({ batch, name: file.name, size: file.size, done: 0, state: "going", into: folder }))]);
     try {
       onDone([...(await takeFiles(going, picked)), ...(await takeTrees(going, trees))]);
     } finally {
@@ -304,7 +304,7 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
     </div>
   );
 
-  const progress = <UploadRows rows={rows} notes={notes} why={why} held={held.current} onImport={(row) => void importing.start(held.current.get(keyOf(row))!, row.into ?? folder)} />;
+  const progress = <UploadRows rows={rows} notes={notes} why={why} held={held.current} onImport={(row) => void importing.start(held.current.get(keyOf(row))!, row.into)} />;
 
   /** A drop onto the listing: files go as picked ones do, a folder with what is in it. */
   const onDrop = (event: React.DragEvent) => {

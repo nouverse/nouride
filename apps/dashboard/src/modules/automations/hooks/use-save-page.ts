@@ -3,7 +3,7 @@
  * save that lands lets go of what it sent and of nothing typed since.
  */
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/commons/lib/api";
@@ -20,6 +20,13 @@ export function useSavePage(id: string | null, loaded: Draft, editor: Editor, ke
   // The draft as it is when the answer comes, not as it was at the press.
   const latest = useRef(editor.draft);
   latest.current = editor.draft;
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const typedSince = (sent: Draft) => differing(sent, latest.current).length > 0;
 
   // One just made is another page's now: what was typed since is kept under its own id, for that page to open on.
@@ -50,7 +57,8 @@ export function useSavePage(id: string | null, loaded: Draft, editor: Editor, ke
       editor.forgetKept();
       // And a change the agent wrote to the one being made, still waiting: it was for this draft, which is over.
       over();
-      void navigate({ to: "/automations/$id", params: { id: saved } });
+      // A person who has left the page is not taken back to it.
+      if (here.current) void navigate({ to: "/automations/$id", params: { id: saved } });
     },
     editor.sending,
   );

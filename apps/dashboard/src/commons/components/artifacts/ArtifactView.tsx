@@ -12,11 +12,11 @@
  * turns, dozens of times a second.
  */
 
+import { useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { FileX } from "lucide-react";
 import { api, ApiError } from "@/commons/lib/api";
 import { showsError } from "@/commons/lib/held-read";
-import { holdsUnsaved } from "@/commons/lib/unsaved";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { ArtifactHtml } from "./ArtifactHtml";
 import { ArtifactShell } from "./ArtifactShell";
@@ -25,6 +25,8 @@ import { folderName, type ArtifactAt } from "./beside";
 
 export function ArtifactView({ at, mode, from, agentName }: { at: ArtifactAt; mode: "beside" | "full"; from?: string; agentName?: string }) {
   const about = useQuery({ queryKey: ["artifact-about", at.agentId, at.path], queryFn: () => api.artifactAbout(at.agentId, at.path), retry: false });
+  // Whether this page holds words not saved: the page drawn says so. A form elsewhere holding some is not this one.
+  const unsaved = useRef(false);
   if (about.isPending) {
     return (
       <ArtifactShell at={at} mode={mode} from={from} title={folderName(at.path)} who={agentName ?? at.agentId} working={false} changedAt={null} actions={{}} pages={[]}>
@@ -35,11 +37,11 @@ export function ArtifactView({ at, mode, from, agentName }: { at: ArtifactAt; mo
   const page = about.data;
   // Read every few seconds while it is open: one read that failed takes nothing away, and a page deleted under words
   // not saved leaves them on show, for its Save to answer for.
-  if (!page || (showsError(about) && !holdsUnsaved())) return <NotThere at={at} mode={mode} from={from} who={agentName ?? at.agentId} error={about.error} onAgain={() => void about.refetch()} />;
+  if (!page || (showsError(about) && !unsaved.current)) return <NotThere at={at} mode={mode} from={from} who={agentName ?? at.agentId} error={about.error} onAgain={() => void about.refetch()} />;
   const kind = page.kind;
   const pages = page.pages.map((one) => one.path);
-  if (kind === "html") return <ArtifactHtml at={at} mode={mode} from={from} agentName={agentName} pages={pages} />;
-  return <ArtifactShown at={at} kind={kind} mode={mode} from={from} agentName={agentName} pages={pages} />;
+  if (kind === "html") return <ArtifactHtml at={at} mode={mode} from={from} agentName={agentName} pages={pages} unsaved={unsaved} />;
+  return <ArtifactShown at={at} kind={kind} mode={mode} from={from} agentName={agentName} pages={pages} unsaved={unsaved} />;
 }
 
 /** A page the daemon does not tell of: its words, once, and Try again where it was not a plain "not there". */

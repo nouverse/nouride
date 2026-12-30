@@ -73,7 +73,7 @@ export function HistoryTab({
   const { visible, query, search } = useSenderFilter(lines, agentOf);
 
   return (
-    <ListCard title="History" description={history.data?.cut ? `The newest ${history.data.entries.length.toLocaleString("en-US")} requests and answers, newest first. Older ones are not listed here.` : "Every request and every answer, newest first, kept as long as the audit log is."} {...search}>
+    <ListCard title="History" description={history.data?.cut ? `The newest ${entries.length.toLocaleString("en-US")} requests and answers, newest first. Older ones are not listed here.` : "Every request and every answer, newest first, kept as long as the audit log is."} {...search}>
       <ErrorNote error={history.error} />
       {history.isPending ? (
         <ListLoading />

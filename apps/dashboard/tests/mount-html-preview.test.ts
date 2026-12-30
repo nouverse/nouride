@@ -50,6 +50,15 @@ describe("where a block is previewed", () => {
     expect(turnHtmlPreview("turn_1", twice)("<div>one</div>")).toBe(`/api/control/preview/turn/turn_1?at=${twice.lastIndexOf("<div>one</div>")}&length=14`);
   });
 
+  test("a reply with Windows line ends: the place names its lines as the reply holds them", () => {
+    const lines = PAGE.split("\n");
+    for (const reply of [REPLY.replaceAll("\n", "\r\n"), ["Raw:", "", "<div>one</div>", "", "Done."].join("\r\n")]) {
+      const words = reply.startsWith("Raw") ? ["<div>one</div>"] : lines;
+      const held = `${words.join("\r\n")}\r`;
+      expect(turnHtmlPreview("turn_1", reply)(words.join("\n"))).toBe(`/api/control/preview/turn/turn_1?at=${reply.indexOf(words[0]!)}&length=${held.length}`);
+    }
+  });
+
   test("a file by its path, and which names are pages and which fences are html", () => {
     expect(fileHtmlPreview("workspace/private/nix/menu a&b.html")).toBe("/api/control/preview/file?path=workspace%2Fprivate%2Fnix%2Fmenu%20a%26b.html");
     expect(["menu.html", "MENU.HTM", "a.b.html"].map(isHtmlFile)).toEqual([true, true, true]);

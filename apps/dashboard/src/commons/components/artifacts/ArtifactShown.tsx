@@ -11,7 +11,7 @@
  * by itself when the agent writes its file.
  */
 
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import type { ArtifactPageKind } from "@nouride/wire";
@@ -100,14 +100,14 @@ function Drawn({ kind, name, title, page }: { kind: ShownKind; name: string; tit
   );
 }
 
-export function ArtifactShown({ at, kind, mode, from, agentName, pages }: { at: ArtifactAt; kind: ShownKind; mode: "beside" | "full"; from?: string | undefined; agentName?: string | undefined; /** The pages of its artifact, by path. */ pages: readonly string[] }) {
+export function ArtifactShown({ at, kind, mode, from, agentName, pages, unsaved }: { at: ArtifactAt; kind: ShownKind; mode: "beside" | "full"; from?: string | undefined; agentName?: string | undefined; /** The pages of its artifact, by path. */ pages: readonly string[]; unsaved: RefObject<boolean> }) {
   const { agentId, path } = at;
   const me = useMe();
   const writer = canWrite(me.data ?? null);
   const [error, setError] = useState<unknown>(null);
   const page = useShownPage({ agentId, path, words: kind === "markdown" || kind === "table", onError: setError });
   const asks = useChatAsks(from);
-  const leaving = useLeaveAsks(Boolean(page.draft?.changed));
+  const leaving = useLeaveAsks(Boolean(page.draft?.changed), unsaved);
   const chatted = mode === "full" && Boolean(from) && writer;
   const [chatState, setChatState] = usePageChatState();
   const [foot, setFoot] = useState<ChatFoot | null>(null);

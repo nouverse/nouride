@@ -78,7 +78,7 @@ test("a history cut short says how many it shows, and an agent's is asked of its
   answer({
     "/access": page(newest, 2),
     "/gateways": ok({ gateways: [{ id: "telegram:nova", agent: "nova" }] }),
-    "/access/history": ok({ cut: true, entries: [{ action: "access_blocked", actor: "gading", gatewayId: "whatsapp:main", details: { sender: "1" }, timestamp: at }] }),
+    "/access/history": ok({ cut: true, entries: [{ action: "access_blocked", actor: "gading", gatewayId: "whatsapp:main", details: { sender: "1" }, timestamp: at }, { action: "access_blocked", actor: "gading", details: { sender: "2" }, timestamp: at }] }),
     "/access/history?on=telegram%3Anova": ok({ cut: false, entries: [{ action: "access_blocked", actor: "gading", gatewayId: "telegram:nova", details: { sender: "7", sender_name: "Older Sam" }, timestamp: at }] }),
   });
   let cut = "";

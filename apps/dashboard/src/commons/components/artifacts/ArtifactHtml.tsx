@@ -11,7 +11,7 @@
  * id, so an edit names the element it changes.
  */
 
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import type { ArtifactEdit } from "@/commons/lib/api.artifacts";
@@ -39,7 +39,7 @@ import { usePreviewFrame } from "./use-preview-frame";
 import { useShares } from "./use-shares";
 import { useSources } from "./use-sources";
 
-export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: ArtifactAt; mode: "beside" | "full"; from?: string | undefined; agentName?: string | undefined; /** The pages of its artifact, by path. */ pages: readonly string[] }) {
+export function ArtifactHtml({ at, mode, from, agentName, pages, unsaved }: { at: ArtifactAt; mode: "beside" | "full"; from?: string | undefined; agentName?: string | undefined; /** The pages of its artifact, by path. */ pages: readonly string[]; unsaved: RefObject<boolean> }) {
   const { agentId, path } = at;
   const me = useMe();
   const toast = useToast();
@@ -80,7 +80,7 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
   });
   const { about, ready, version, changedAt, took } = usePageVersion({ agentId, path, giveIds: writer, signingIn: me.isLoading, saving: save.isPending, onError: setError });
   const changes = [...editing.pending.values()];
-  const leaving = useLeaveAsks(changes.length > 0);
+  const leaving = useLeaveAsks(changes.length > 0, unsaved);
   useLetGoOutside(editing.frame, editing.channel);
   const behind = useEditFollows({ agentId, channel: editing.channel, editPage: editing.editPage, openedOn: editing.openedOn, unsaved: changes.length > 0, saving: save.isPending, reopen: editing.reopen });
   // Preview's address is asked for once the page's ids are given.

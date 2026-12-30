@@ -181,6 +181,37 @@ describe("a new automation", () => {
     expect(seen.went).toBe("/automations/cron_new");
   });
 
+  test("a save answered after its page was left does not take the person back", async () => {
+    answer(TWO_AGENTS);
+    let went = "";
+    await renderPage("/automations/new", async (host, app) => {
+      await written(host);
+      const record = recordPosts(made);
+      const answered = globalThis.fetch;
+      let arrive = () => {};
+      const held = new Promise<void>((resolve) => (arrive = resolve));
+      globalThis.fetch = (async (input: RequestInfo, init?: RequestInit) => {
+        if (init?.method === "POST" && String(input).endsWith("/cron")) await held;
+        return answered(input, init);
+      }) as typeof fetch;
+      try {
+        await eventually(() => barButton(host, "Save automation")?.disabled === false, 2_000, "Save offered");
+        barButton(host, "Save automation")!.click();
+        (host.querySelector('a[href="/dashboard/chat"]') as HTMLAnchorElement).click();
+        const press = () => [...host.ownerDocument.querySelectorAll<HTMLButtonElement>("dialog[open] button")].find((one) => one.textContent?.trim().startsWith("Discard"));
+        await eventually(() => app.location().startsWith("/chat") || press() !== undefined, 3_000, "leaving");
+        press()?.click();
+        await eventually(() => app.location().startsWith("/chat"), 3_000, "the other page");
+        arrive();
+        await eventually(() => record.posts.length > 0 && app.queryClient.isMutating() === 0, 3_000, "the answer taken");
+        went = app.location();
+      } finally {
+        record.restore();
+      }
+    });
+    expect(went).toStartWith("/chat");
+  });
+
   test("what it lacks is pressed to be taken there: the name's own field, the box that holds the chat, the step left unwritten", async () => {
     answer(TWO_AGENTS);
     const seen = { name: "", who: "", closed: false, step: "", said: [] as string[] };
