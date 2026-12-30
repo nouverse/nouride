@@ -11,6 +11,20 @@ useMountHarness();
 
 const holds = (content: string, path = "/x/config.toml") => ({ "/config": { status: 200, body: { path, content } } });
 
+test("a settings file that could not be read is said, with no empty box to write over it from", async () => {
+  answer({ "/config": { status: 500, body: { error: "the daemon is restarting" } } });
+  await renderPage("/agents/settings", async (host, app) => {
+    const box = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Settings file"]');
+    await eventually(() => host.textContent?.includes("Settings file") === true, 2_000, "the card");
+    ([...host.querySelectorAll("button")].find((one) => one.textContent?.includes("Settings file")) as HTMLElement).click();
+    await eventually(() => host.textContent?.includes("the daemon is restarting") === true, 2_000, "why it is not there");
+    expect(box()).toBeNull();
+    answer(holds("a = 1\n"));
+    await app.queryClient.invalidateQueries({ queryKey: ["config"] });
+    await eventually(() => box()?.value === "a = 1\n" && !box()!.readOnly, 2_000, "the file, once it is read");
+  });
+});
+
 describe("the settings file with unsaved typing", () => {
   test("keeps it when the file changes underneath, and after the refused save", async () => {
     answer(holds("a = 1\n"));

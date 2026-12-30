@@ -109,7 +109,8 @@ export function DaemonConfigEditor() {
         <div className="space-y-3">
           {file.isPending ? (
             <TextLoading lines={8} className="py-3" />
-          ) : (
+          ) : file.data && (
+            // Only of a file that was read: an empty box under the error took a few typed lines for the whole file.
             <>
               <textarea
                 className="textarea min-h-[24rem] w-full rounded-2xl bg-base-100/90 p-4 font-mono text-xs leading-relaxed focus:ring-2 focus:ring-primary/20"
