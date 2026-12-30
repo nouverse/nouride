@@ -14,8 +14,16 @@ import { literalWords } from "@/modules/external-agents/inside-delete.ts";
 
 /** Programs whose second word names what they do — `git push` is not `git status`. */
 const WITH_SUBCOMMAND = new Set(["git", "bun", "npm", "pnpm", "yarn", "npx", "bunx", "cargo", "go", "docker", "podman", "kubectl", "make", "uv", "pip", "gh", "systemctl"]);
+/**
+ * Of those, the ones that run what the word after them names, so that word is of the kind too: `bun run test` is not
+ * `bun run deploy`, and Bun runs any program of the machine that way (`bun run rm -rf x`).
+ */
+const RUNS_NAMED = new Set(["bun run", "npm run", "npm run-script", "pnpm run", "yarn run", "deno task"]);
 /** Programs that run the code they are given: their second word is the script, and `-c`/`-e` code has no kind. */
-const RUNS_CODE = new Set(["sh", "bash", "zsh", "dash", "python", "node", "deno", "perl", "ruby", "php"]);
+const RUNS_CODE = new Set([
+  ...["sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "fish", "csh", "tcsh", "pwsh", "python", "pypy", "node", "nodejs", "tsx", "ts-node", "deno"],
+  ...["perl", "ruby", "php", "lua", "luajit", "tclsh", "expect", "osascript", "Rscript", "julia"],
+]);
 /** Programs that run another one they are handed, all by themselves or by one of their commands: named as a kind, a yes to one would cover whatever it is handed next. */
 const RUNS_ANOTHER = new Set([
   ...["sudo", "doas", "su", "env", "timeout", "nice", "ionice", "nohup", "xargs", "time", "stdbuf", "setsid", "chrt", "taskset", "watch", "flock"],
@@ -25,10 +33,10 @@ const RUNS_ANOTHER = new Set([
 ]);
 
 /**
- * The kind of a call — `<tool> <program> [<subcommand or script>]` — or null where it has none. A program that takes a
- * subcommand or runs a script has a kind only when one follows its name: a flag first (`git -C … push`, `bash -c …`,
- * `node -e …`) decides what it does by more than its name, and `bash ./test.sh` approved as similar must not cover
- * `bash -c "<anything>"`.
+ * The kind of a call — `<tool> <program> [<subcommand or script> [<what that runs>]]` — or null where it has none. A
+ * program that takes a subcommand or runs a script has a kind only when one follows its name: a flag first (`git -C …
+ * push`, `bash -c …`, `node -e …`) decides what it does by more than its name, and `bash ./test.sh` approved as similar
+ * must not cover `bash -c "<anything>"`.
  */
 export function similarKind(tool: string, params: Record<string, unknown>): string | null {
   const command = params.command;
@@ -39,7 +47,10 @@ export function similarKind(tool: string, params: Record<string, unknown>): stri
   // `python3.11` is python. The run of digits is begun where it begins, or a long name of them is looked through again from each.
   if (!WITH_SUBCOMMAND.has(program) && !RUNS_CODE.has(program.replace(/(?<![\d.])[\d.]+$/, ""))) return `${tool} ${program}`;
   const sub = words[1];
-  return sub && !sub.startsWith("-") && !RUNS_ANOTHER.has(`${program} ${sub}`) ? `${tool} ${program} ${sub}` : null;
+  if (!sub || sub.startsWith("-") || RUNS_ANOTHER.has(`${program} ${sub}`)) return null;
+  if (!RUNS_NAMED.has(`${program} ${sub}`)) return `${tool} ${program} ${sub}`;
+  const named = words[2];
+  return named && !named.startsWith("-") ? `${tool} ${program} ${sub} ${named}` : null;
 }
 
 /** The kind as a person reads it on the prompt: the command's part, without the tool. */

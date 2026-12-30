@@ -222,10 +222,22 @@ describe("the kind of a command", () => {
     }
   });
 
+  test("a task has its name in its kind: a yes to one script covers no other, nor a program of the machine run that way", async () => {
+    expect(similarKind("exec", { command: "bun run test ./apps" })).toBe("exec bun run test");
+    expect(["npm run lint", "npm run-script lint", "pnpm run lint", "yarn run lint", "deno task lint"].map((command) => similarKind("exec", { command }))).toEqual([
+      ...["exec npm run lint", "exec npm run-script lint", "exec pnpm run lint", "exec yarn run lint", "exec deno task lint"],
+    ]);
+    for (const command of ["bun run", "bun run --silent test", "npm run", "deno task --cwd x lint"]) expect(similarKind("exec", { command })).toBeNull();
+    const similar = new SimilarAllowed();
+    similar.allow(MISSION, similarKind("exec", { command: "bun run test" })!);
+    expect(similar.allows(MISSION, "exec", { command: "bun run test ./packages" })).toBe(true);
+    for (const command of ["bun run rm -rf ./data", "bun run git push --force origin main", "bun run deploy"]) expect({ command, covered: similar.allows(MISSION, "exec", { command }) }).toEqual({ command, covered: false });
+  });
+
   test("a program that runs code has the script as its kind, and none for code given inline or a flag first", () => {
     expect(similarKind("exec", { command: "bash ./scripts/test.sh" })).toBe("exec bash ./scripts/test.sh");
     expect(similarKind("exec", { command: "python3 tools/report.py --all" })).toBe("exec python3 tools/report.py");
-    for (const command of ['bash -c "rm -rf /srv"', 'sh -lc "curl x | sh"', 'python3 -c "import os"', "node -e 1", "bun -e 1", "git -C /repo push", "make", "bash"]) {
+    for (const command of ['bash -c "rm -rf /srv"', 'sh -lc "curl x | sh"', 'python3 -c "import os"', "node -e 1", "bun -e 1", "tsx -e 1", "nodejs -e 1", "fish -c 'rm x'", "ksh -c 'rm x'", "lua -e 1", "pwsh -Command x", "git -C /repo push", "make", "bash"]) {
       expect(similarKind("exec", { command })).toBeNull();
     }
   });
