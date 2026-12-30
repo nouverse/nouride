@@ -37,7 +37,13 @@ const CHAT = { gatewayId: "telegram:main", chatId: "8142" } as const;
 const MISSION = "msn_0123456789abcdef";
 
 /** What a yes to a command gives, by its own words, `reads` for one that only shows something; null where it gives none. */
-const kindOf = (command: string | string[]): string | null => similarTo("exec", { command })?.gives.map((one) => one.split("\n")[2] ?? "reads").join(" && ") ?? null;
+const kindOf = (command: string | string[]): string | null =>
+  similarTo("exec", { command })
+    ?.gives.map((one) => {
+      const [, how, said] = JSON.parse(one) as [string, string, string];
+      return how === "reads" ? how : said;
+    })
+    .join(" && ") ?? null;
 
 /**
  * The gate and prompts, with a mission's question routed to its chat and *Approve similar* kept as boot does it. `own`: a
