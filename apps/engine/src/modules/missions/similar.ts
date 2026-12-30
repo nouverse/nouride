@@ -14,11 +14,18 @@ import { literalWords } from "@/modules/external-agents/inside-delete.ts";
 
 /** Programs whose second word names what they do — `git push` is not `git status`. */
 const WITH_SUBCOMMAND = new Set(["git", "bun", "npm", "pnpm", "yarn", "npx", "bunx", "cargo", "go", "docker", "podman", "kubectl", "make", "uv", "pip", "gh", "systemctl"]);
+/** Of those, the ones whose second word is a thing and the third what is done to it: `gh pr view` is not `gh pr merge`. */
+const OF_A_THING = new Set([
+  ...["container", "image", "volume", "network", "system", "context", "builder", "buildx", "secret", "service", "stack"].flatMap((thing) => [`docker ${thing}`, `podman ${thing}`]),
+  ...["git stash", "git remote", "git worktree", "git reflog", "uv pip", "kubectl rollout", "kubectl config", "npm config", "npm cache"],
+]);
+/** Runners of a project's tasks: the task is of the kind too, `npm run test` is not `npm run deploy`. */
+const RUNS_TASK = new Set(["npm run", "npm run-script", "pnpm run", "deno task"]);
 /**
- * Of those, the ones that run what the word after them names, so that word is of the kind too: `bun run test` is not
- * `bun run deploy`, and Bun runs any program of the machine that way (`bun run rm -rf x`).
+ * Runners of a task or, where none has the name, of a program of the machine: `bun run git push`, `yarn sudo x`. The
+ * kind is the one those words have alone, so none where they have none.
  */
-const RUNS_NAMED = new Set(["bun run", "npm run", "npm run-script", "pnpm run", "yarn run", "deno task"]);
+const RUNS_PROGRAM = new Set(["bun run", "yarn run", "yarn", "pnpm", "npx", "bunx", "pnpx"]);
 /** Programs that run the code they are given: their second word is the script, and `-c`/`-e` code has no kind. */
 const RUNS_CODE = new Set([
   ...["sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "fish", "csh", "tcsh", "pwsh", "python", "pypy", "node", "nodejs", "tsx", "ts-node", "deno"],
@@ -30,6 +37,7 @@ const RUNS_ANOTHER = new Set([
   ...["find", "ssh", "parallel", "strace", "chroot", "unshare", "nsenter", "busybox", "command", "builtin", "exec", "eval", "source", "."],
   ...["systemd-run", "runuser", "pkexec", "script", "awk", "gawk", "docker-compose", "uvx", "pipx", "deno run", "deno eval", "git bisect", "git submodule"],
   ...["podman run", "podman exec", "podman compose", "uv tool", "uv run", "npm exec", "npm x", "pnpm exec", "pnpm dlx", "yarn exec", "yarn dlx", "bun x", "bun exec", "go run", "docker run", "docker exec", "docker compose", "kubectl run", "kubectl exec"],
+  ...["docker container run", "docker container exec", "podman container run", "podman container exec", "npm create", "npm init", "bun create", "yarn create", "pnpm create", "yarn workspace", "yarn workspaces", "gh api", "gh extension"],
 ]);
 
 /**
@@ -42,15 +50,28 @@ export function similarKind(tool: string, params: Record<string, unknown>): stri
   const command = params.command;
   const words = typeof command === "string" ? literalWords(command.trim()) : Array.isArray(command) && command.every((part) => typeof part === "string") ? (command as string[]) : null;
   if (!words || words.length === 0) return null;
-  const program = basename(words[0]!);
-  if (!program || program.includes("=") || RUNS_ANOTHER.has(program)) return null;
+  const kind = kindOf(words, basename(words[0]!));
+  return kind && `${tool} ${kind}`;
+}
+
+/** The kind of these words alone, the first of them said as `named`: a program by its name, and by its path where a runner was given one. */
+function kindOf(words: readonly string[], named: string): string | null {
+  const program = basename(words[0] ?? "");
+  const [, sub, third] = words;
+  const both = `${program} ${sub}`;
+  if (!program || program.startsWith("-") || program.includes("=")) return null;
+  if ([program, both, `${both} ${third}`].some((said) => RUNS_ANOTHER.has(said))) return null;
+  const runner = RUNS_TASK.has(both) ? undefined : [both, program].find((said) => RUNS_PROGRAM.has(said));
+  if (runner) {
+    const rest = words.slice(runner === both ? 2 : 1);
+    const run = kindOf(rest, rest[0] ?? "");
+    return run && `${runner} ${run}`;
+  }
   // `python3.11` is python. The run of digits is begun where it begins, or a long name of them is looked through again from each.
-  if (!WITH_SUBCOMMAND.has(program) && !RUNS_CODE.has(program.replace(/(?<![\d.])[\d.]+$/, ""))) return `${tool} ${program}`;
-  const sub = words[1];
-  if (!sub || sub.startsWith("-") || RUNS_ANOTHER.has(`${program} ${sub}`)) return null;
-  if (!RUNS_NAMED.has(`${program} ${sub}`)) return `${tool} ${program} ${sub}`;
-  const named = words[2];
-  return named && !named.startsWith("-") ? `${tool} ${program} ${sub} ${named}` : null;
+  if (!WITH_SUBCOMMAND.has(program) && !RUNS_CODE.has(program.replace(/(?<![\d.])[\d.]+$/, ""))) return named;
+  if (!sub || sub.startsWith("-")) return null;
+  if (program !== "gh" && !RUNS_TASK.has(both) && !OF_A_THING.has(both)) return `${named} ${sub}`;
+  return third && !third.startsWith("-") ? `${named} ${sub} ${third}` : null;
 }
 
 /** The kind as a person reads it on the prompt: the command's part, without the tool. */

@@ -234,6 +234,25 @@ describe("the kind of a command", () => {
     for (const command of ["bun run rm -rf ./data", "bun run git push --force origin main", "bun run deploy"]) expect({ command, covered: similar.allows(MISSION, "exec", { command }) }).toEqual({ command, covered: false });
   });
 
+  test("a program run by a script runner has the kind it has alone: none where a yes would cover whatever it is handed next", () => {
+    const kinds = (commands: string[]) => commands.map((command) => similarKind("exec", { command }));
+    expect(kinds(["bun run git status", "bun run git push --force origin main", "yarn run git status", "bun run bash ./t.sh", "npx tsc --noEmit", "bunx eslint .", "yarn lint", "yarn run eslint ."])).toEqual([
+      ...["exec bun run git status", "exec bun run git push", "exec yarn run git status", "exec bun run bash ./t.sh", "exec npx tsc", "exec bunx eslint", "exec yarn lint", "exec yarn run eslint"],
+    ]);
+    const covering = ["bun run sudo ls", "bun run env rm x", "bun run sh -c 'rm x'", "yarn run bash -c 'rm x'", "yarn node -e 1", "bunx sh -c 'rm x'", "npx bash -c 'rm x'", "npx --yes tsx x.ts", "pnpx bash -c x", "pnpm sudo x", "bun run /usr/bin/env rm x", "yarn workspace app run x", "npm create x", "npx", "yarn"];
+    expect(kinds(covering)).toEqual(covering.map(() => null));
+    // Two scripts of one name are two.
+    expect(kinds(["bun run ./a/tidy.ts", "bun run ./b/tidy.ts"])).toEqual(["exec bun run ./a/tidy.ts", "exec bun run ./b/tidy.ts"]);
+  });
+
+  test("a thing with what is done to it is one kind: a yes to looking at a pull request does not merge it", () => {
+    const kinds = (commands: string[]) => commands.map((command) => similarKind("exec", { command }));
+    expect(kinds(["gh pr view 12", "gh pr merge 12", "docker volume ls", "docker volume rm data", "git stash list", "git stash clear"])).toEqual([
+      ...["exec gh pr view", "exec gh pr merge", "exec docker volume ls", "exec docker volume rm", "exec git stash list", "exec git stash clear"],
+    ]);
+    expect(kinds(["gh pr", "gh api repos/a/b", "git stash", "docker container exec app rm x"])).toEqual([null, null, null, null]);
+  });
+
   test("a program that runs code has the script as its kind, and none for code given inline or a flag first", () => {
     expect(similarKind("exec", { command: "bash ./scripts/test.sh" })).toBe("exec bash ./scripts/test.sh");
     expect(similarKind("exec", { command: "python3 tools/report.py --all" })).toBe("exec python3 tools/report.py");
