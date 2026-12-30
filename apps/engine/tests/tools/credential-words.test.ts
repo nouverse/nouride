@@ -191,6 +191,13 @@ describe("a commit and a push", () => {
       // Once that one is there, what is left to push takes the login out, and adds words alone.
       git("push", "-q", "origin", "main~1:main");
       expect(await guard("git push origin main")).toBeNull();
+      // A line may begin as the one does that names a file.
+      git("checkout", "-q", "-b", "plus");
+      writes({ "notes/auth.yaml": `title: Us\n++ ${KEY}\n` });
+      git("add", "-A");
+      git("commit", "-qm", "a line behind two signs");
+      expect(await guard("git push origin plus")).toContain("include `notes/auth.yaml`, which holds credentials");
+      git("checkout", "-q", "main");
       // What a merge puts together is one of the commits.
       for (const [name, text] of [["words", SIGN_IN.replace("Remember me", "Stay signed in")], ["login", LOGIN]] as const) {
         git("checkout", "-q", "-b", name, "main");

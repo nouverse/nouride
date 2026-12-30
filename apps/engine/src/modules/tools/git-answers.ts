@@ -144,8 +144,18 @@ const PRINTS = {
 const EVERY_LINE = ["-h", "--no-color", "--no-line-number", "--no-column", "-e", "", "--"];
 /** The names of those that have no line at all. */
 const WITH_NONE = ["-L", "-e", "", "--"];
-/** What commits add, as `log -p` prints it: in one column, or in two for a merge. */
-const added = (said: string): string => said.split("\n").filter((line) => /^ ?\+/.test(line) && !line.startsWith("+++ ")).map((line) => line.replace(/^ ?\+{1,2}/, "")).join("\n");
+/**
+ * What commits add, as `log -p` prints it: in one column, or in two for a merge. Above the first place of a file stands
+ * its name behind `+++ `, which in a place is a line that begins with `++ `.
+ */
+function added(said: string): string {
+  let within = false;
+  const lines = said.split("\n").filter((line) => {
+    if (/^(?:diff |@@)/.test(line)) within = line.startsWith("@");
+    return within && /^ ?\+/.test(line);
+  });
+  return lines.map((line) => line.replace(/^ ?\+{1,2}/, "")).join("\n");
+}
 /** So many files whose names say little are looked into one by one, to say which of them it is. */
 const MOST_LOOKED_AT = 50;
 
