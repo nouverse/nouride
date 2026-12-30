@@ -100,7 +100,7 @@ describe("the words of a file", () => {
       "The agents' own folders: the file was made without them",
       "A chat app's own session, such as a linked WhatsApp: link it again on Connections",
       "Backups, logs and installed tools: these are made again here",
-      "3 files in the agents' folders that were links, or held a sign-in or a key",
+      "3 of the agents' files and folders that were links, or are named as a key, a password or a token",
     ]);
     expect(didNotCome({ ...REPORT, secrets: null, folders: true, passed: { links: 0, credentials: 0 } })).toContain("Secrets: the file held none, so each is entered again on Secrets");
     expect(didNotCome({ ...REPORT, passed: { links: 0, credentials: 0, unread: 3 } })).toContain("3 of the agents' files and folders that could not be read when the file was made");
@@ -182,6 +182,7 @@ describe("making the file", () => {
     expect(seen.secrets).toContain("The secrets (4), locked with a password");
     expect([before, after, ticked, twice]).toEqual([0, 1, 1, 2]);
     expect(seen.sized).toContain("About 5.2 MB before it is packed");
+    expect(seen.sized).toContain("Files and folders named as a key, a password or a token are left out (12 here).");
     expect(seen.withFolders.at(-1)).toBe("The agents' own folders: 310 files, 80.0 MB");
     expect(seen.larger).toContain("About 85.2 MB before it is packed");
     expect(seen.again).toBe(true);

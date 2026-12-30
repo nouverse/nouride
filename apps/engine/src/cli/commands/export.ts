@@ -109,7 +109,12 @@ export async function exportInstall(args: string[]): Promise<void> {
     if (!done.ok) fail("The file was not made.", done.error);
     emit({ path: done.path, bytes: done.bytes, manifest: done.manifest });
     say(`${GREEN}✓${RESET} ${done.path}  ${DIM}${formatBytes(done.bytes)}${RESET}`);
-    const { unread } = done.manifest.passed;
+    const { unread, credentials: named } = done.manifest.passed;
+    if (named) {
+      say(`${YELLOW}!${RESET} ${named} ${plural(named, "file or folder", "files and folders")} named as a key, a password or a token ${named === 1 ? "is" : "are"} not in the file. Carry what you need of ${named === 1 ? "it" : "them"} yourself:`);
+      for (const name of done.named) say(`  - ${name}`);
+      if (named > done.named.length) say(`  ${DIM}and ${named - done.named.length} more${RESET}`);
+    }
     if (unread) say(`${YELLOW}!${RESET} ${unread} ${plural(unread, "file or folder", "files or folders")} could not be read by the account this ran as, so ${unread === 1 ? "it is" : "they are"} not in the file. Nouride's log names the first of them.`);
     say(`${DIM}  It holds every chat and memory${secrets ? `, and ${secrets.count} ${plural(secrets.count, "secret")} sealed to the passphrase` : ""}: keep it as you would keep those.${RESET}`);
     say(`${DIM}  On the new machine: install Nouride, then ${BOLD}nouride import <this file>${RESET}${DIM}, or its dashboard's Settings, Export and import.${RESET}`);

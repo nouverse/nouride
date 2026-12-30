@@ -202,6 +202,9 @@ describe("nouride export", () => {
     expect(run.out.indexOf("This file will hold")).toBeLessThan(run.out.indexOf("✓"));
     expect(run.out).toContain("the agents' packs and the skills: 4 files");
     expect(run.out).toContain("2 secrets sealed to the passphrase");
+    // What stays out for its name is said by name: plain code called `tokens.ts` is one of them, and is missed later.
+    expect(run.out).toContain("2 files and folders named as a key, a password or a token are not in the file");
+    expect(run.out).toContain("  - workspace/private/rex/deploy/id_ed25519.pem");
     expect(run.out).not.toContain("stand-in-token-one");
     expect(statSync(file).mode & 0o777).toBe(0o600);
 

@@ -20,7 +20,7 @@ export function didNotCome(report: ImportReport): string[] {
     ...(report.folders ? [] : ["The agents' own folders: the file was made without them"]),
     "A chat app's own session, such as a linked WhatsApp: link it again on Connections",
     "Backups, logs and installed tools: these are made again here",
-    ...(report.passed.links + report.passed.credentials > 0 ? [`${count(report.passed.links + report.passed.credentials, "file")} in the agents' folders that were links, or held a sign-in or a key`] : []),
+    ...(report.passed.links + report.passed.credentials > 0 ? [`${report.passed.links + report.passed.credentials} of the agents' files and folders that were links, or are named as a key, a password or a token`] : []),
     ...(report.passed.unread ? [`${report.passed.unread} of the agents' files and folders that could not be read when the file was made`] : []),
   ];
 }
