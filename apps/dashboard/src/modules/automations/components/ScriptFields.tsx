@@ -92,15 +92,17 @@ export function ScriptRead({ step, agentName }: { step: Scripted; agentName: (id
 /** "Try it": the script run once, for real, on what it is given to read, and what it printed. */
 function TryIt({ step, agentId, sample }: { step: Scripted; agentId: string; sample: string | undefined }) {
   const [input, setInput] = useState(sample ?? "");
-  const tried = useShownMutation({ mutationFn: () => api.cronTry({ agentId, step, ...(input ? { input } : {}) }) });
-  const result = tried.data?.tried;
+  const tried = useShownMutation({ mutationFn: (_ran: string) => api.cronTry({ agentId, step, ...(input ? { input } : {}) }) });
+  // How it went is said of what ran alone: a script, or what it is given, changed since has not been tried.
+  const asks = JSON.stringify([agentId, step.argv, step.script.text, step.script.secrets, input]);
+  const result = tried.variables === asks ? tried.data?.tried : undefined;
   return (
     <section aria-label="Try it" className="space-y-2.5 rounded-[18px] bg-base-200/60 p-3.5">
       <Field label="What it is given to read" hint="What the step before it would hand it. Empty: nothing.">
         <textarea className="textarea w-full text-sm leading-relaxed" rows={2} value={input} onChange={(event) => setInput(event.target.value)} />
       </Field>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" disabled={tried.isPending || !step.script.text.trim() || !agentId} onClick={() => tried.mutate()}>
+        <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" disabled={tried.isPending || !step.script.text.trim() || !agentId} onClick={() => tried.mutate(asks)}>
           {tried.isPending ? <span className="loading loading-spinner loading-xs" aria-hidden="true" /> : null}
           Run it once
         </button>
@@ -118,7 +120,7 @@ function TryIt({ step, agentId, sample }: { step: Scripted; agentId: string; sam
           ) : null}
         </div>
       ) : null}
-      <ErrorNote error={tried.error} />
+      <ErrorNote error={tried.variables === asks ? tried.error : null} />
     </section>
   );
 }

@@ -203,6 +203,32 @@ describe("a script step, tried", () => {
     expect(seen.bar).toBe(false);
   });
 
+  test("how it went goes once the script or what it is given is changed: it was about the one that ran", async () => {
+    shown([SUM, SAVE, TELL], [RAN]);
+    const record = recordPosts({ "/cron/try": ok({ tried: { status: "done", said: "saved", ms: 640 } }) });
+    try {
+      await renderPage(PAGE, async (host) => {
+        await flowDrawn(host, 3);
+        const box = await tryIt(host);
+        const given = box.querySelector("textarea") as HTMLTextAreaElement;
+        const first = given.value;
+        pressed(host, "Run it once")!.click();
+        await eventually(() => box.querySelector("[data-tried]") !== null, 3_000, "how it went");
+        type(given, "something else");
+        await eventually(() => box.querySelector("[data-tried]") === null, 2_000, "gone with what it was given");
+        type(given, first);
+        await eventually(() => box.querySelector("[data-tried]") !== null, 2_000, "what ran, as it stands again");
+        pressed(host, "Show the script")!.click();
+        const script = () => [...host.querySelectorAll<HTMLTextAreaElement>("main textarea")].find((one) => one.value === SAVE.script?.text);
+        await eventually(() => script() !== undefined, 2_000, "its text");
+        type(script()!, "echo other");
+        await eventually(() => box.querySelector("[data-tried]") === null, 2_000, "gone with the script");
+      });
+    } finally {
+      record.restore();
+    }
+  });
+
   test("with nothing to hand it, it is sent nothing; a failure and silence are each said as what they are, and a refusal in the server's words", async () => {
     shown();
     const seen: Record<string, string> = {};
