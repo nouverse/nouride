@@ -29,8 +29,8 @@ export type TarEntry =
   | { name: string; from: string; size: number; mode?: number; mtimeMs?: number; live?: true }
   | { name: string; bytes: Uint8Array; mode?: number; mtimeMs?: number };
 
-/** What says that a listed file is there no more: it, or a folder above it, is gone, a file, or a link. */
-const GONE = new Set(["ENOENT", "ENOTDIR", "ELOOP"]);
+/** What says that a listed file is there no more: it, or a folder above it, is gone, a file, a link, or a socket. */
+const GONE = new Set(["ENOENT", "ENOTDIR", "ELOOP", "ENXIO"]);
 
 /**
  * A `live` file as it is now, held open, so that one removed or replaced from here on is still read whole. Null: gone,

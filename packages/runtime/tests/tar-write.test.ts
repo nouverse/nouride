@@ -6,9 +6,10 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { extractTarGz } from "../src/tar.ts";
 import { writeTarGz, type TarEntry } from "../src/tar-write.ts";
 
@@ -110,6 +111,30 @@ test("a file others go on writing is archived as it is at its turn, and left out
   const back = (name: string) => Buffer.from(readFileSync(join(into, name)));
   expect([back("data/many.bin").equals(Buffer.from(files["data/many.bin"]!.subarray(0, 100))), back("data/empty.bin").equals(Buffer.from(bytes(5_000, 9))), back(LONG).equals(Buffer.from(files[LONG]!))]).toEqual([true, true, true]);
   expect(spawnSync("tar", ["tzf", out]).status).toBe(0);
+});
+
+test("a listed file that is a socket by its turn is left out, not the end of the archive", async () => {
+  const { entries } = fixture();
+  const one = entries.find((entry) => entry.name === "data/one.bin") as Extract<TarEntry, { from: string }>;
+  one.live = true;
+  rmSync(one.from);
+  // Bound by a short name: a socket's path has a limit of about a hundred characters, which a temp folder can pass.
+  const cwd = process.cwd();
+  process.chdir(dirname(one.from));
+  const server = createServer();
+  try {
+    await new Promise<void>((done) => server.listen("s", done));
+    renameSync("s", one.from);
+  } finally {
+    process.chdir(cwd);
+  }
+  const said: string[] = [];
+  try {
+    await writeTarGz(join(dir, "out.tar.gz"), entries, (entry) => said.push(entry.name));
+  } finally {
+    server.close();
+  }
+  expect([said.includes("data/one.bin"), said.length]).toEqual([false, entries.length - 1]);
 });
 
 describe("what it refuses", () => {
