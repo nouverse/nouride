@@ -174,6 +174,17 @@ describe("Approve similar from this mission", () => {
     await eventually(() => gate.pending().some((request) => request.chatId === "msn_other00000000"), 2_000, "the other mission asked");
   });
 
+  test("a program that runs another one has no kind: a yes to it would cover whatever it is handed next", () => {
+    const wrapped = ["timeout 60 bun test", "nice -n 10 bun test", "ionice -c3 du /", "nohup bun test", "xargs rm", "find . -delete", "ssh box uptime", "/usr/bin/setsid bun test", "busybox rm x", "command rm x", "exec rm x", "source ./env.sh", ". ./env.sh", "flock /tmp/l bun test"];
+    expect(wrapped.filter((command) => similarKind("exec", { command }) !== null)).toEqual([]);
+    expect(similarKind("exec", { command: ["strace", "rm", "x"] })).toBeNull();
+    expect(similarKind("exec", { command: "rm x" })).toBe("exec rm");
+    // By one of its commands, and an interpreter that names its version.
+    const inside = ["uv run x", "npm exec x", "pnpm dlx x", "yarn exec x", "bun x x", "docker run x", "docker exec app rm x", "docker compose exec app rm x", "kubectl exec pod -- rm x", "go run ./x.go", "python3.11 -c 'x'", "node22 -e 'x'"];
+    expect(inside.filter((command) => similarKind("exec", { command }) !== null)).toEqual([]);
+    expect(["docker ps -a", "uv sync", "python3.11 build.py"].map((command) => similarKind("exec", { command }))).toEqual(["exec docker ps", "exec uv sync", "exec python3.11 build.py"]);
+  });
+
   test("never covers a call that always asks — `git push` approved as similar does not let a force push through", async () => {
     const gateway = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
     const { gate, similar } = process(gateway);

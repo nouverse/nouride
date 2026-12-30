@@ -15,7 +15,13 @@ import { literalWords } from "@/modules/external-agents/inside-delete.ts";
 /** Programs whose second word names what they do — `git push` is not `git status`. */
 const WITH_SUBCOMMAND = new Set(["git", "bun", "npm", "pnpm", "yarn", "npx", "bunx", "cargo", "go", "docker", "kubectl", "make", "uv", "pip", "gh", "systemctl"]);
 /** Programs that run the code they are given: their second word is the script, and `-c`/`-e` code has no kind. */
-const RUNS_CODE = new Set(["sh", "bash", "zsh", "dash", "python", "python3", "node", "deno", "perl", "ruby"]);
+const RUNS_CODE = new Set(["sh", "bash", "zsh", "dash", "python", "node", "deno", "perl", "ruby"]);
+/** Programs that run another one they are handed, all by themselves or by one of their commands: named as a kind, a yes to one would cover whatever it is handed next. */
+const RUNS_ANOTHER = new Set([
+  ...["sudo", "doas", "su", "env", "timeout", "nice", "ionice", "nohup", "xargs", "time", "stdbuf", "setsid", "chrt", "taskset", "watch", "flock"],
+  ...["find", "ssh", "parallel", "strace", "chroot", "unshare", "nsenter", "busybox", "command", "builtin", "exec", "eval", "source", "."],
+  ...["uv run", "npm exec", "npm x", "pnpm exec", "pnpm dlx", "yarn exec", "yarn dlx", "bun x", "bun exec", "go run", "docker run", "docker exec", "docker compose", "kubectl run", "kubectl exec"],
+]);
 
 /**
  * The kind of a call — `<tool> <program> [<subcommand or script>]` — or null where it has none. A program that takes a
@@ -28,10 +34,11 @@ export function similarKind(tool: string, params: Record<string, unknown>): stri
   const words = typeof command === "string" ? literalWords(command.trim()) : Array.isArray(command) && command.every((part) => typeof part === "string") ? (command as string[]) : null;
   if (!words || words.length === 0) return null;
   const program = basename(words[0]!);
-  if (!program || program.includes("=") || program === "sudo" || program === "env") return null;
-  if (!WITH_SUBCOMMAND.has(program) && !RUNS_CODE.has(program)) return `${tool} ${program}`;
+  if (!program || program.includes("=") || RUNS_ANOTHER.has(program)) return null;
+  // `python3.11` is python.
+  if (!WITH_SUBCOMMAND.has(program) && !RUNS_CODE.has(program.replace(/[\d.]+$/, ""))) return `${tool} ${program}`;
   const sub = words[1];
-  return sub && !sub.startsWith("-") ? `${tool} ${program} ${sub}` : null;
+  return sub && !sub.startsWith("-") && !RUNS_ANOTHER.has(`${program} ${sub}`) ? `${tool} ${program} ${sub}` : null;
 }
 
 /** The kind as a person reads it on the prompt: the command's part, without the tool. */
