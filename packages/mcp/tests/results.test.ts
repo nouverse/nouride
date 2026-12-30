@@ -102,6 +102,18 @@ describe("each rule", () => {
     expect(flattenContent({ content: [{ type: "resource_link", name: "nowhere" }] })).toBe("[resource_link content, not renderable as text]");
   });
 
+  test("a file handed over as a resource is read, under its address; one that holds bytes, or nothing, is named", () => {
+    const resource = (held: Record<string, unknown>) => ({ type: "resource", resource: held });
+    const file = resource({ uri: "repo://acme/site/contents/README.md", mimeType: "text/plain; charset=utf-8", text: "# Site\n\nHow it is built." });
+    expect(flattenContent({ content: [{ type: "text", text: "successfully downloaded text file" }, file] })).toBe(
+      "successfully downloaded text file\n[resource] repo://acme/site/contents/README.md (text/plain; charset=utf-8)\n# Site\n\nHow it is built.",
+    );
+    // Its text is what is read, so the same answer as data is not written out before it.
+    expect(flattenContent({ content: [resource({ uri: "file:///a", text: "kept" })], structuredContent: { ok: true } })).toBe("[resource] file:///a\nkept");
+    expect(flattenContent({ content: [resource({ uri: "file:///a.pdf", mimeType: "application/pdf", blob: "JVBERi0=" })] })).toBe("[resource content, not renderable as text]");
+    expect(flattenContent({ content: [resource({ uri: "file:///x" }), { type: "resource" }] })).toBe("[resource content, not renderable as text]\n[resource content, not renderable as text]");
+  });
+
   test("content that is not a list, or blocks that are not objects, are passed over rather than thrown on", () => {
     expect(flattenContent({ content: "oops" as never, structuredContent: { ok: 1 } })).toBe('{"ok":1}');
     expect(flattenContent({ content: [null, 7, { type: "text", text: "kept" }] as never })).toBe("kept");

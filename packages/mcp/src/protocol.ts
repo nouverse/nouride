@@ -165,7 +165,7 @@ export interface McpTool {
   annotations?: { readOnlyHint?: boolean };
 }
 
-/** One block of a tool's answer. Text, images and resource links are rendered; the rest are named so nothing is silent. */
+/** One block of a tool's answer. Text, also a resource's own, images and resource links are rendered; the rest are named so nothing is silent. */
 export interface McpContentBlock {
   type: string;
   text?: string;
@@ -239,7 +239,8 @@ function readOnlyHint(annotations: unknown): Pick<McpTool, "annotations"> {
  * `structuredContent` (2025-06-18) is the same answer as data. A server is asked to put it in a text block too, so the
  * text is what the model reads when there is any; a result with no text gets the structured value written out instead,
  * since otherwise it would read as empty. A `resource_link` is a line naming the link — its address first — so the
- * model can quote it, fetch it or hand it on.
+ * model can quote it, fetch it or hand it on. A `resource` whose content is text is that text, under its address: it is
+ * how a server hands over a file it was asked to read.
  */
 export function flattenContent(result: McpToolCallResult): string {
   const blocks = blocksOf(result);
@@ -248,10 +249,10 @@ export function flattenContent(result: McpToolCallResult): string {
     if (typeof block.text === "string") return block.text;
     if (isImage(block)) return `[image ${(images += 1)}]`;
     if (block.type === "resource_link") return linkLine(block) ?? "[resource_link content, not renderable as text]";
-    return `[${block.type} content, not renderable as text]`;
+    return resourceText(block) ?? `[${block.type} content, not renderable as text]`;
   });
   const structured = result.structuredContent;
-  const told = blocks.some((block) => typeof block.text === "string" && block.text.trim() !== "");
+  const told = blocks.some((block) => (typeof block.text === "string" && block.text.trim() !== "") || resourceText(block) !== null);
   const fromData = told || structured === undefined || structured === null ? [] : [JSON.stringify(structured)];
   return [...fromData, ...lines].join("\n").trim();
 }
@@ -276,6 +277,14 @@ function blocksOf(result: McpToolCallResult): McpContentBlock[] {
 
 function isImage(block: McpContentBlock): boolean {
   return block.type === "image" && typeof block.data === "string" && typeof block.mimeType === "string";
+}
+
+/** A `resource` block's content where it is text, under a line with its address and type; null for one that holds bytes, or nothing. */
+function resourceText(block: McpContentBlock): string | null {
+  const held = block.type === "resource" && isObject(block.resource) ? block.resource : undefined;
+  if (typeof held?.text !== "string") return null;
+  const said = (value: unknown): string => (typeof value === "string" ? oneLine(value) : "");
+  return `[resource] ${[said(held.uri), said(held.mimeType) && `(${said(held.mimeType)})`].filter(Boolean).join(" ")}\n${held.text}`;
 }
 
 /**
