@@ -133,6 +133,22 @@ describe("the move", () => {
     expect(file(deps, "budi")).toContain("Plays chess.");
   });
 
+  test.each([
+    ["an indented header", `[daemon]\nname = "home"\n\n  [[people]]\n  key = "ani"\n  name = "Ani"\n\n  [[people]]\n  key = "budi"\n  name = "Budi"\n`],
+    ["spaces inside the brackets", `[[ people ]]\nkey = "ani"\nname = "Ani"\n\n[[ people ]]\nkey = "budi"\nname = "Budi"\n`],
+    ["a list on one key", `people = [{ key = "ani", name = "Ani" }, { key = "budi", name = "Budi" }]\n\n[daemon]\nname = "home"\n`],
+  ])("people written with %s are moved once: a removal and an edit stay at the next start", async (_shape, text) => {
+    const deps = install(text);
+    expect(await movePeopleToFiles(deps)).toBe(2);
+    expect((await removePerson(deps as unknown as SettingsDeps, { person: "budi" })).ok).toBe(true);
+    expect((await savePerson(deps, { person: { key: "ani", name: "Ani Lestari" } })).ok).toBe(true);
+
+    const marked = readFileSync(deps.configPath, "utf8");
+    expect(await movePeopleToFiles({ ...deps, config: readConfigText(marked, deps.configPath) } as PeopleWriteDeps)).toBe(0);
+    expect(existsSync(join(deps.dir, "budi.toml"))).toBe(false);
+    expect(file(deps, "ani")).toContain('name = "Ani Lestari"');
+  });
+
   test("an install with nobody gets the folder, so the first person added is written there", async () => {
     const deps = install('[daemon]\nname = "home"\n');
     expect(await movePeopleToFiles(deps)).toBe(0);

@@ -15,6 +15,7 @@ import { addMissingPeopleKeys, removePerson as removePersonFromToml, upsertPerso
 import { canonicalPersonId, idsOf, refusePersonId } from "@/modules/people/match.ts";
 import { freeKey, readPeople, refusePersonKey } from "@/modules/people/entry.ts";
 import { validatePeople } from "@/modules/config/global/validate-people.ts";
+import { readToml } from "@/modules/config/toml-lines.ts";
 import { holdingConfigFile } from "./file.ts";
 import type { Edited, HeldConfig } from "@/modules/config/config-file.ts";
 import { patchPersonFile, peopleDirOf, personFileText, readPeopleDir, type PersonFields } from "@/modules/people/files.ts";
@@ -479,13 +480,17 @@ export async function movePeopleToFiles(deps: PeopleWriteDeps): Promise<number> 
   });
 }
 
-/** `source` with the moved-and-kept comment above its first `[[people]]`, and under it the print of what was moved. */
+/**
+ * `source` with the moved-and-kept comment above its first `[[people]]`, or the list they are written as, and under it
+ * the print of what was moved. Found as TOML reads them, and put at the top where neither is found: with no print in
+ * the file, every start moved the block again, and a person removed since came back with their accounts.
+ */
 function markPeopleMoved(source: string, print: string): string {
-  const lines = source.split("\n");
-  const kept = lines.filter((line) => line !== MOVED && !line.startsWith("# not read while people/ exists") && !line.startsWith(PRINT));
-  const at = kept.findIndex((line) => /^\[\[people\]\]/.test(line));
-  if (at === -1) return source;
-  kept.splice(at, 0, MOVED, NOT_READ, `${PRINT}${print}`);
+  const kept = source.split("\n").filter((line) => line !== MOVED && !line.startsWith("# not read while people/ exists") && !line.startsWith(PRINT));
+  const doc = readToml(kept.join("\n"));
+  const header = doc.headers.find((one) => one.path.length === 1 && one.path[0] === "people");
+  const list = doc.entries.find((entry) => entry.table.length === 0 && entry.key[0] === "people");
+  kept.splice(header?.line ?? list?.start ?? 0, 0, MOVED, NOT_READ, `${PRINT}${print}`);
   return kept.join("\n");
 }
 
