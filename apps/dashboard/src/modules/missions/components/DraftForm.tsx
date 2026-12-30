@@ -15,7 +15,7 @@ import { ErrorNote, Field } from "@/commons/components/ui/ui";
 import { checksIn } from "@/commons/lib/mission-checks";
 import { missionName } from "@/commons/lib/mission-name";
 import { shortId } from "../lib/mission";
-import { MILLION, OwnLimits } from "./OwnLimits";
+import { limitsAreNumbers, MILLION, OwnLimits } from "./OwnLimits";
 import { GivenFiles } from "./GivenFiles";
 import { SkipReviewer } from "./SkipReviewer";
 
@@ -97,6 +97,10 @@ export function DraftForm({ mission, brief, ownFolder, writable, onClose, inputs
   if (JSON.stringify(saved) !== JSON.stringify(before)) setForm({ before: saved, values: followed(before, values, saved) });
   const set = (key: keyof Values) => (value: string | boolean) => setForm((form) => ({ ...form, values: { ...form.values, [key]: value } }));
   const change = changeOf(before, values);
+  // A limit that is no number, or emptied, is said here: sent with another change it was left out, and the draft kept
+  // the limit it had while the answer said "Saved".
+  const numbers = [values.hours, values.turns, values.tokens].every((typed) => typed.trim() !== "") && limitsAreNumbers(values);
+  const ready = numbers && Object.keys(change).length > 0;
   // What it may start after: the reader's other missions not ended, and the one it follows now, whatever became of it.
   const listed = useQuery({ queryKey: ["missions", "followable"], queryFn: () => api.missions(), retry: false });
   const followable = (listed.data?.missions ?? []).filter((one) => one.id !== mission.id && (one.seen === "working" || one.seen === "needs_you" || one.id === before.after));
@@ -122,7 +126,7 @@ export function DraftForm({ mission, brief, ownFolder, writable, onClose, inputs
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (Object.keys(change).length > 0) save.mutate();
+        if (ready) save.mutate();
       }}
     >
       <Field label="Name" hint="What the work is called, in a few words. Empty: named from its goal.">
@@ -181,14 +185,14 @@ export function DraftForm({ mission, brief, ownFolder, writable, onClose, inputs
       <ErrorNote error={save.error} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" className="btn btn-primary btn-sm rounded-xl shadow-xs transition-all active:scale-95" disabled={!writable || save.isPending || Object.keys(change).length === 0}>
+        <button type="submit" className="btn btn-primary btn-sm rounded-xl shadow-xs transition-all active:scale-95" disabled={!writable || save.isPending || !ready}>
           {save.isPending ? <span className="loading loading-spinner loading-xs" /> : null}
           Save the draft
         </button>
         <button type="button" className="btn btn-ghost btn-sm gap-1.5 rounded-xl" onClick={onClose}>
           <X size={13} aria-hidden="true" /> Cancel
         </button>
-        {Object.keys(change).length === 0 && <span className="text-[11px] text-base-content/65">Nothing changed yet.</span>}
+        {!ready && <span className="text-[11px] text-base-content/65">{numbers ? "Nothing changed yet." : "A limit is a number: 12, or 0.5 for half an hour."}</span>}
       </div>
     </form>
   );

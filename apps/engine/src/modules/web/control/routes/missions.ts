@@ -116,11 +116,9 @@ function ownLimitsOf(value: unknown): { own: Partial<Mission["limits"]> } | { re
 /** What a body sent to a draft's edit changes: only the fields it names, each as the draft takes it (`MissionEdit`). */
 function draftChangeOf(body: Record<string, unknown>): DraftChange {
   const checks = strings(body.checks);
-  const number = (value: unknown) => (typeof value === "number" ? value : undefined);
-  const limits = body.limits && typeof body.limits === "object" ? (body.limits as Record<string, unknown>) : {};
-  const hours = number(limits.hours);
-  const turns = number(limits.turns);
-  const tokens = number(limits.tokens);
+  // Each limit as it came: what is no number is the draft's to refuse, by the limit's name (`missionLimitRefusal`).
+  const given = body.limits && typeof body.limits === "object" ? (body.limits as Record<string, unknown>) : {};
+  const limits = Object.fromEntries(LIMIT_KEYS.filter((key) => given[key] !== undefined).map((key) => [key, given[key]])) as Partial<Mission["limits"]>;
   return {
     ...(typeof body.title === "string" ? { title: body.title } : {}),
     ...(typeof body.goal === "string" ? { goal: body.goal } : {}),
@@ -129,7 +127,7 @@ function draftChangeOf(body: Record<string, unknown>): DraftChange {
     ...(typeof body.workdir === "string" || body.workdir === null ? { workdir: body.workdir as string | null } : {}),
     ...(typeof body.branch === "string" || body.branch === null ? { branch: body.branch as string | null } : {}),
     ...(typeof body.after === "string" || body.after === null ? { after: (body.after as string | null) || null } : {}),
-    ...(hours !== undefined || turns !== undefined || tokens !== undefined ? { limits: { ...(hours !== undefined ? { hours } : {}), ...(turns !== undefined ? { turns } : {}), ...(tokens !== undefined ? { tokens } : {}) } } : {}),
+    ...(Object.keys(limits).length > 0 ? { limits } : {}),
     ...(typeof body.brief === "string" ? { brief: body.brief } : {}),
   };
 }

@@ -474,6 +474,32 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
   expect(toast).not.toContain("/srv/work/rfc");
 });
 
+test("a draft's limit that is no number is said, and nothing of the form is sent until it is one", async () => {
+  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null }) });
+  const said: [typed: string, told: boolean, shut: boolean][] = [];
+  let sent: { path: string; body: unknown }[] = [];
+  await renderPage("/missions/msn_1", async (host) => {
+    await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
+    press(host, "Change the draft");
+    await eventually(() => buttons(host).includes("Save the draft"), 2_000, "the form");
+    const field = (label: string) => [...host.querySelectorAll("label")].find((one) => one.querySelector("span")?.textContent === label)!.querySelector("input") as HTMLInputElement;
+    const save = () => [...host.querySelectorAll("button")].find((one) => one.textContent?.trim() === "Save the draft")!;
+    type(field("Name"), "Renamed");
+    for (const typed of ["1,5", "50M", "", "1.5"]) {
+      type(field("Tokens"), typed);
+      await eventually(() => field("Tokens").value === typed, 2_000, `"${typed}" typed`);
+      said.push([typed, host.textContent?.includes("A limit is a number") === true, save().disabled]);
+    }
+    const record = recordPosts({ "/missions/msn_1/edit": { status: 200, body: { mission: {}, changed: ["name", "limits"], plain: "Saved. The chat it began in is told what changed." } } });
+    press(host, "Save the draft");
+    await eventually(() => record.posts.length > 0, 2_000, "the change");
+    record.restore();
+    sent = record.posts;
+  });
+  expect(said).toEqual([["1,5", true, true], ["50M", true, true], ["", true, true], ["1.5", false, false]]);
+  expect(sent).toEqual([{ path: "/missions/msn_1/edit", body: { title: "Renamed", limits: { tokens: 1_500_000 } } }]);
+});
+
 test("a draft that would wait its turn says so before it is started, and behind what; one that would not says nothing of it", async () => {
   const draft = { status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null };
   const said: (string | null)[] = [];

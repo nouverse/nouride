@@ -495,6 +495,11 @@ describe("a draft on the dashboard", () => {
     const { h, post } = await app();
     const draft = await draftOf(h);
     expect((await post(`/missions/${draft.id}/edit`, { limits: { turns: 0 } })).status).toBe(409);
+    // One that is no number is refused by its name, and what came with it is not saved without it.
+    for (const tokens of [null, "50M"]) {
+      const wrong = await post(`/missions/${draft.id}/edit`, { title: "Renamed", limits: { tokens } });
+      expect([wrong.status, ((await wrong.json()) as { error: string }).error]).toEqual([409, expect.stringContaining("Its tokens limit must be")]);
+    }
     h.missions.accept(draft.id, "Gading");
     await h.settle();
     const late = await post(`/missions/${draft.id}/edit`, { checks: ["true"] });
