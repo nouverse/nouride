@@ -381,3 +381,26 @@ describe("a page that is not UTF-8", () => {
     }
   });
 });
+
+describe("a layout that names its wrapper after what stands beside the article", () => {
+  const SAID = "The article says the limit is 100 requests per minute for every key.";
+  const article = `<h1>Limits</h1>${`<p>${SAID}</p>`.repeat(4)}`;
+  const beside = '<div class="sidebar"><p>Related reading</p></div><div id="menu">Menu entries</div><div class="site-footer">Footer words</div>';
+
+  const WRAPPERS = {
+    "the chosen element's own class": `<main class="has-sidebar">${article}${beside}</main>`,
+    "a wrapper chosen for its text": `<div class="site has-sidebar">${article}</div>${beside}`,
+    "the one child of the chosen element": `<main><div class="layout with-sidebar">${article}${beside}</div></main>`,
+  };
+
+  for (const [which, body] of Object.entries(WRAPPERS)) {
+    test(`${which}: the article is read, and the sidebar, menu and footer are not`, async () => {
+      for (const format of ["markdown", "text"]) {
+        const result = await toolServing(`<html><head><title>T</title></head><body>${body}</body></html>`).execute({ url: "https://example.com/a", format }, ctx);
+        expect(result.isError).toBe(false);
+        expect(result.content).toContain(SAID);
+        for (const furniture of ["Related reading", "Menu entries", "Footer words"]) expect(result.content).not.toContain(furniture);
+      }
+    });
+  }
+});

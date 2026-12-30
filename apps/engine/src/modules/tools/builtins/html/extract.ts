@@ -66,6 +66,33 @@ const MIN_EXTRACTED_CHARS = 200;
  */
 export function findContent(root: ElementNode): ElementNode {
   const measure = measured(root);
+  const content = chooseContent(root, measure);
+  keepByName(content, measure);
+  return content;
+}
+
+/**
+ * Elements the class and id rule passes over. A layout names its wrapper after what stands beside the article
+ * (`has-sidebar`), and judged by that name the page came back as its title alone.
+ */
+const contentItself = new WeakSet<ElementNode>();
+
+/** The chosen element, and each one in it that holds half of its text or more: that is the content, whatever it is called. */
+function keepByName(content: ElementNode, measure: (element: ElementNode) => Measure): void {
+  const half = measure(content).text / 2;
+  contentItself.add(content);
+  const walk = (element: ElementNode): void => {
+    for (const child of element.children) {
+      if (child.type !== "element") continue;
+      const { text } = measure(child);
+      if (text > 0 && text >= half) contentItself.add(child);
+      walk(child);
+    }
+  };
+  walk(content);
+}
+
+function chooseContent(root: ElementNode, measure: (element: ElementNode) => Measure): ElementNode {
   const main = findFirst(root, "main") ?? largest(collect(root, "article"), measure);
   if (main && measure(main).text >= MIN_EXTRACTED_CHARS) return main;
 
@@ -145,7 +172,7 @@ export function isNoise(node: ElementNode): boolean {
   }
 
   const label = `${node.attrs.class ?? ""} ${node.attrs.id ?? ""}`.toLowerCase();
-  return label.trim() !== "" && NOISE_PATTERN.test(label);
+  return label.trim() !== "" && NOISE_PATTERN.test(label) && !contentItself.has(node);
 }
 
 /**
