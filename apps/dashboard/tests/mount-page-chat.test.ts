@@ -12,6 +12,7 @@ import { rendersSettled } from "./borrowed-globals.ts";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { boxIn, pressKey, sendIn } from "./floating-chat-harness.ts";
 import { eventually } from "./wait.ts";
+import { addFiles, boxOf, endUpload, removeFiles } from "@/commons/lib/chat-box";
 
 useMountHarness();
 
@@ -399,6 +400,24 @@ describe("minimized", () => {
       globalThis.fetch = realFetch;
     }
     expect(seen).toEqual({ line: "working", answer: "none" });
+  });
+
+  test("a file that could not be uploaded holds its Send, and the field says which button shows it", async () => {
+    keep("nouride-page-chat", "minimized");
+    answer(AT_REST);
+    const seen = { off: false, label: "" };
+    await renderPage(FULL, async () => {
+      await eventually(() => dom.document.querySelector("[data-page-chat-field] input") !== null, 3_000, "the field");
+      const box = boxOf((WIRE["/auth/me"] as { actor: string }).actor, { sessionId: "ses_1" });
+      addFiles(box, [{ id: "f1", name: "a.png", mimeType: "image/png", bytes: 1 }]);
+      endUpload("f1", { error: "could not be uploaded" });
+      type(dom.document.querySelector("[data-page-chat-field] input") as unknown as HTMLInputElement, "merahin");
+      await eventually(() => dom.document.querySelector("[data-page-chat-files]") !== null, 2_000, "the file");
+      seen.off = (dom.document.querySelector('[data-page-chat-field] button[type="submit"]') as unknown as HTMLButtonElement).disabled;
+      seen.label = dom.document.querySelector("[data-page-chat-files]")!.getAttribute("aria-label") ?? "";
+      removeFiles(box);
+    });
+    expect(seen).toEqual({ off: true, label: "A file was not uploaded. Show it" });
   });
 
   test("on a phone its field says what it is for in words short enough to fit between its buttons", async () => {

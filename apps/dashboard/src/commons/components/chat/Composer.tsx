@@ -68,6 +68,7 @@ export interface ComposerProps {
     add: (files: File[]) => void;
     remove: (id: string) => void;
     uploading: boolean;
+    unsent: boolean;
   };
   /**
    * The live conversation, narrowed to what the composer reads: the error to show above the box, the
@@ -275,7 +276,7 @@ export function Composer(props: ComposerProps) {
             <button
               type="button"
               onClick={submit}
-              title={attachments.uploading ? "waiting for the upload to finish" : busy && !room ? "Send: read before its next step" : "Send"}
+              title={attachments.uploading ? "waiting for the upload to finish" : attachments.unsent ? "A file was not uploaded: take it out to send" : busy && !room ? "Send: read before its next step" : "Send"}
               disabled={!canSend}
               className="btn btn-primary btn-sm btn-circle shrink-0 shadow-md shadow-primary/25 active:scale-90 transition-all disabled:opacity-30 mb-1"
               aria-label="Send message"

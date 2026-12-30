@@ -216,6 +216,10 @@ describe("a reload", () => {
       seen.words = words();
       seen.shot = { says: row("shot.png")!.textContent, picture: row("shot.png")!.querySelector("img") !== null, open: one('[aria-label="Open shot.png"]') !== null };
       seen.late = row("late.png")!.textContent;
+      // It holds Send until it is taken out: sent beside it, it was left behind without a word.
+      expect(send()!.disabled).toBe(true);
+      one<HTMLElement>('[aria-label="Remove late.png"]')!.click();
+      await eventually(() => send()?.disabled === false, 2_000, "Send, without it");
       send()!.click();
       await eventually(() => sent().length === 1, 2_000, "sent");
     });

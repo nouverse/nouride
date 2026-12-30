@@ -57,7 +57,7 @@ describe("the message box", () => {
         agentName: "Nova",
         slash: { ...menu, open: false, toggle: () => {} },
         mention: { ...menu, matches: names.map((agentId) => ({ agentId, name: agentId })) as never[], index: 0, pick: () => void (picked += 1) },
-        attachments: { files: [], add: () => {}, remove: () => {}, uploading: false },
+        attachments: { files: [], add: () => {}, remove: () => {}, uploading: false, unsent: false },
         conversation: { error: null, session: undefined, stop: () => {} } as unknown as ComposerProps["conversation"],
       });
     root.render(createElement(QueryClientProvider, { client }, box));

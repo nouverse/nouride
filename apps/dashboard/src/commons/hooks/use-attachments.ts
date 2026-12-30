@@ -22,8 +22,10 @@ export interface Attachments {
   files: AttachedFile[];
   /** Uploaded and ready to travel with a message. */
   ready: ReadyAttachment[];
-  /** Something is still on its way up — the send waits for this. */
+  /** Something is still on its way up. */
   uploading: boolean;
+  /** Something the daemon does not have, on its way or refused: the send waits, or it would leave that file behind. */
+  unsent: boolean;
   add: (files: File[]) => void;
   remove: (id: string) => void;
   /** Every file taken out: the message they were for was put aside for another one. */
@@ -119,6 +121,7 @@ export function useAttachments(box: string): Attachments {
     files: kept.map(drawn),
     ready: readyFiles(kept),
     uploading: kept.some((file) => isUploading(file.id)),
+    unsent: kept.some((file) => !file.stored),
     add: useCallback((picked: File[]) => attach(box, picked), [box]),
     remove: useCallback((id: string) => removeFiles(box, [id]), [box]),
     clear: useCallback(() => removeFiles(box), [box]),

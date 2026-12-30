@@ -62,6 +62,10 @@ describe("files attached to a message", () => {
       await eventually(() => says("three.mp4") === "42.9 MB", 2_000, "the third file kept");
       expect(uploads.map(({ sent }) => sent)).toEqual([["one.mp4"], ["two.mp4"], ["three.mp4"]]);
       expect([says("one.mp4"), says("two.mp4")]).toEqual(["42.9 MB", "\"two.mp4\" is 43MB, over the limit of 40MB"]);
+      // Sent now, the refused one would be left behind without a word: Send waits until it is taken out.
+      expect([send()!.disabled, send()!.title]).toEqual([true, "A file was not uploaded: take it out to send"]);
+      one<HTMLButtonElement>('[aria-label="Remove two.mp4"]')!.click();
+      await eventually(() => !send()!.disabled, 2_000, "Send, without it");
     });
   });
 

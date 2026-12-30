@@ -126,7 +126,7 @@ export function ConversationComposer({
   });
 
   const canSend =
-    writable && known && !attachments.uploading && (input.trim().length > 0 || attachments.ready.length > 0 || (asks?.rows.length ?? 0) > 0);
+    writable && known && !attachments.unsent && (input.trim().length > 0 || attachments.ready.length > 0 || (asks?.rows.length ?? 0) > 0);
 
   const submit = () => {
     if (canSend) onSend(takeMessage(box, asks));

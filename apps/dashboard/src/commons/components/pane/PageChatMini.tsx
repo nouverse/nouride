@@ -38,8 +38,10 @@ export function PageChatMini({ from, agentId, who, asks, page, grip, onOpen, onC
   const conversation = useConversation({ sessionId: from, agentId, chat: box, onSession: () => {} });
   const [words, setWords] = useWords(box);
   const [answers] = useAnswers(box);
-  const { files, ready, uploading } = useAttachments(box);
-  const canSend = !uploading && (words.trim() !== "" || ready.length > 0 || asks.rows.length > 0);
+  const { files, ready, unsent } = useAttachments(box);
+  // The panel holds the files: said on the way there, since a Send that stays off says nothing by itself.
+  const failed = files.some((file) => file.status === "error");
+  const canSend = !unsent && (words.trim() !== "" || ready.length > 0 || asks.rows.length > 0);
   // Since it was minimized: an answer read in the panel before is not said again over the field.
   const [since] = useState(() => Date.now());
   const [closedFor, setClosedFor] = useState<string | null>(null);
@@ -105,7 +107,7 @@ export function PageChatMini({ from, agentId, who, asks, page, grip, onOpen, onC
           </button>
         ) : null}
         {files.length > 0 ? (
-          <button type="button" className={WITH} aria-label={`${files.length === 1 ? "1 file goes" : `${files.length} files go`} with this message. Show ${files.length === 1 ? "it" : "them"}`} title="Attached to this message" onClick={onOpen} data-page-chat-files={files.length}>
+          <button type="button" className={failed ? `${WITH} text-error` : WITH} aria-label={failed ? "A file was not uploaded. Show it" : `${files.length === 1 ? "1 file goes" : `${files.length} files go`} with this message. Show ${files.length === 1 ? "it" : "them"}`} title={failed ? "A file was not uploaded" : "Attached to this message"} onClick={onOpen} data-page-chat-files={files.length}>
             <Paperclip size={14} aria-hidden="true" />
             {files.length}
           </button>

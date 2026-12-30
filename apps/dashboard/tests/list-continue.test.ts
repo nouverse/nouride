@@ -84,7 +84,7 @@ describe("the message box", () => {
         agentName: "Nova",
         slash: { ...menu, open: false, toggle: () => {} },
         mention: { ...menu, index: 0 },
-        attachments: { files: [], add: () => {}, remove: () => {}, uploading: false },
+        attachments: { files: [], add: () => {}, remove: () => {}, uploading: false, unsent: false },
         conversation: { error: null, session: undefined, stop: () => {} } as unknown as ComposerProps["conversation"],
       }),
     );
