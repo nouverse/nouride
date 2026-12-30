@@ -60,8 +60,8 @@ describe("a press sends what the screen shows", () => {
     expect(stateReadingMutations(plain)).toEqual([{ line: 3, hook: "useMutation", reads: ["title"] }]);
     expect(stateReadingMutations(plain.replace("useMutation(", "useShownMutation("))[0]?.hook).toBe("useShownMutation");
     expect(stateReadingMutations('const [title, setTitle] = useState("");\nconst save = useMutation({ mutationFn: (on: string) => api.save(on) });')).toEqual([]);
-    // The forty found when it was written: each now the shown form.
+    // Those found when it was written, less the ones since given their values: each the shown form.
     const shown = sources(SRC).flatMap((path) => stateReadingMutations(readFileSync(path, "utf8")).filter((one) => one.hook === "useShownMutation"));
-    expect(shown.length).toBeGreaterThanOrEqual(40);
+    expect(shown.length).toBeGreaterThanOrEqual(38);
   });
 });

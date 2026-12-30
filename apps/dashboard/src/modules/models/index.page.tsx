@@ -309,7 +309,10 @@ function ProviderForm({
   const [apiKey, setApiKey] = useState("");
 
   // Tested with what a save would send: the extra headers, and for a saved profile its name, so the key left empty and a header's line with no value are the saved ones.
-  const probe = useShownMutation({ mutationFn: () => api.probe({ kind, baseUrl, apiKey: apiKey.trim(), headers: draft.sentHeaders(), ...(existing ? { name: existing.name } : {}) }) });
+  const toTest = () => ({ kind, baseUrl, apiKey: apiKey.trim(), headers: draft.sentHeaders(), ...(existing ? { name: existing.name } : {}) });
+  const probe = useMutation({ mutationFn: api.probe });
+  // An answer speaks only for what was sent: a key or an address changed since has not been tried.
+  const answer = JSON.stringify(probe.variables) === JSON.stringify(toTest()) ? probe.data : undefined;
   const saved = useSaved();
   const save = useShownMutation({
     mutationFn: () =>
@@ -342,8 +345,7 @@ function ProviderForm({
         >
           <input
             className="input w-full rounded-xl text-sm"
-            value={name}
-            readOnly={save.isPending}
+            value={name} readOnly={save.isPending}
             disabled={Boolean(existing)}
             placeholder="e.g. anthropic-main, openai-default"
             onChange={(e) => setName(e.target.value)}
@@ -370,8 +372,7 @@ function ProviderForm({
       <Field label="Base URL">
         <input
           className="input w-full font-mono text-sm rounded-xl"
-          value={baseUrl}
-          readOnly={save.isPending}
+          value={baseUrl} readOnly={save.isPending}
           onChange={(e) => setBaseUrl(e.target.value)}
           placeholder="https://api.openai.com/v1"
           required
@@ -391,8 +392,7 @@ function ProviderForm({
           type="password"
           autoComplete="off"
           placeholder={existing ? "•••••••••••• (unchanged)" : ""}
-          value={apiKey}
-          readOnly={save.isPending}
+          value={apiKey} readOnly={save.isPending}
           onChange={(e) => setApiKey(e.target.value)}
         />
       </Field>
@@ -401,15 +401,15 @@ function ProviderForm({
       <KeyHints onUse={(hint) => draft.point({ kind: hint.kind, baseUrl: hint.baseUrl, name: hint.id, ...(hint.headers ? { headers: hint.headers } : {}) })} />
       <ExtraHeaders readOnly={save.isPending} value={draft.headers} onChange={draft.setHeaders} saved={Boolean(existing)} />
 
-      {probe.data && (
-        <div className={`alert ${probe.data.ok ? "alert-success bg-success/10 border-success/30 text-success" : "alert-error bg-error/10 border-error/30 text-error"} text-xs rounded-xl p-3`}>
-          {probe.data.ok ? (
+      {answer && (
+        <div className={`alert ${answer.ok ? "alert-success bg-success/10 border-success/30 text-success" : "alert-error bg-error/10 border-error/30 text-error"} text-xs rounded-xl p-3`}>
+          {answer.ok ? (
             <div className="flex items-center gap-2 font-medium">
               <Check size={16} />
-              <span>Connected: it offers {probe.data.models.length === 1 ? "1 model" : `${probe.data.models.length} models`}.</span>
+              <span>Connected: it offers {answer.models.length === 1 ? "1 model" : `${answer.models.length} models`}.</span>
             </div>
           ) : (
-            <span>{probe.data.plain ?? probe.data.error ?? "It did not answer."}</span>
+            <span>{answer.plain ?? answer.error ?? "It did not answer."}</span>
           )}
         </div>
       )}
@@ -428,7 +428,7 @@ function ProviderForm({
           type="button"
           className="btn btn-ghost btn-sm rounded-xl"
           disabled={(!apiKey.trim() && !existing) || !baseUrl.trim() || probe.isPending}
-          onClick={() => probe.mutate()}
+          onClick={() => probe.mutate(toTest())}
         >
           {probe.isPending ? <span className="loading loading-spinner loading-xs" /> : null}
           Test Connection
