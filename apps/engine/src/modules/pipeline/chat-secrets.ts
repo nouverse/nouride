@@ -25,8 +25,15 @@ import { EDIT_WINDOW_MS, quotedId } from "./edit-rules.ts";
 
 const log = createLogger("pipeline.secrets");
 
-/** `/secret set <name> <value>`: the value is taken whatever it looks like — the person said it is a secret. */
-const KEEP = /^(\/secret(?:@\S+)?\s+(?:set|replace)\s+\S+\s+)(\S(?:[\s\S]*\S)?)\s*$/i;
+/**
+ * `/secret set <name> <value>`: the value is taken whatever it looks like — the person said it is a secret. So is that of
+ * a word the command does not know, `/secret add wifi …`, and of `wifi=…`: refused, both stayed in the record as typed.
+ */
+const KEEP = /^(\/secret(?:@\S+)?\s+(?:set|replace|add|save|store|put|new|update|change)\s+(?:\S+\s+|[^\s=]+=(?=\S+\s*$)))(\S(?:[\s\S]*\S)?)\s*$/i;
+/** A name written on to a value, before another word: what follows the first `=` of the last word there. */
+const JOINED = /(?<=\s[^\s=]+=)\S+(?=\s+$)/;
+/** So many tags and names a message opens with are taken off. */
+const MOST_ADDRESSED = 8;
 const HANDLE = /^\$TMP_SECRET_[0-9A-F]{12}$/;
 /** As far back as a provider's name is looked for. */
 const LONGEST_PROVIDER = 100;
@@ -87,10 +94,13 @@ export class ChatSecrets {
       const keep = this.toKeep(text);
       if (!keep) return null;
       if (HANDLE.test(keep.value)) return text;
-      const known = findSecrets(keep.value, "ingress").find(({ start, end }) => start === 0 && end === keep.value.length);
+      const whole = (value: string) => {
+        const known = findSecrets(value, "ingress").find(({ start, end }) => start === 0 && end === value.length);
+        return hold(value, known?.pattern.label ?? "a secret to keep");
+      };
       // The two typed the wrong way round: the key stands where the name goes, and the name's refusal kept nothing of it
       // but left it in the inbox, the turn and memory.
-      return swap(keep.before) + hold(keep.value, known?.pattern.label ?? "a secret to keep");
+      return swap(keep.before.replace(JOINED, (value) => (HANDLE.test(value) ? value : whole(value)))) + whole(keep.value);
     };
 
     const kept = keeping(envelope.text);
@@ -125,11 +135,16 @@ export class ChatSecrets {
    */
   private toKeep(text: string): { before: string; value: string } | null {
     if (!/\/secret/i.test(text)) return null;
-    const addressed = afterAddress(text);
-    // Behind a tag as well: "@NouvaHomeBot nouva, /secret set …" opens with both.
-    for (const said of [text, addressed, ...this.agents().flatMap((agent) => [stripAddressPrefix(text, agent), stripAddressPrefix(addressed, agent)])]) {
+    // Several, and in any order: "@NouvaHomeBot nouva, /secret set …", "nouva, nero, /secret set …".
+    let said = text;
+    for (let at = 0; at < MOST_ADDRESSED; at += 1) {
       const keep = KEEP.exec(said);
       if (keep) return { before: text.slice(0, text.length - said.length) + keep[1]!, value: keep[2]! };
+      // A name first: "@Nero | Infra Agent" is one, whose first word alone reads as a tag.
+      const named = this.agents().reduce((left, agent) => stripAddressPrefix(left, agent), said);
+      const rest = named.length < said.length ? named : afterAddress(said);
+      if (rest.length >= said.length) return null;
+      said = rest;
     }
     return null;
   }

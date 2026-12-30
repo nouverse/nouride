@@ -270,10 +270,28 @@ describe("ChatSecrets", () => {
     }
   });
 
+  test("so does one the command refuses: a word it does not know, and a name written on to the value", () => {
+    const secrets = new ChatSecrets(new TransientSecrets());
+    for (const [typed, kept] of [["/secret add wifi_kantor rumah123", "/secret add wifi_kantor "], ["/secret save wifi_kantor rumah 123", "/secret save wifi_kantor "], ["/secret set wifi_kantor=rumah123", "/secret set wifi_kantor="], ["/secret set url_kantor=a=b", "/secret set url_kantor="]] as const) {
+      const message = from(typed);
+      expect([typed, secrets.take(message)]).toEqual([typed, []]);
+      expect([typed, message.text.replace(/\$TMP_SECRET_[0-9A-F]{12}$/, "")]).toEqual([typed, kept]);
+    }
+    const two = from("/secret set wifi_kantor=rumah 123");
+    secrets.take(two);
+    expect(two.text).toMatch(/^\/secret set wifi_kantor=\$TMP_SECRET_[0-9A-F]{12} \$TMP_SECRET_[0-9A-F]{12}$/);
+    // The command's other words name a secret and hold none.
+    for (const text of ["/secret undo", "/secret list", "/secret forget wifi_kantor", "/secret set wifi_kantor"]) {
+      const message = from(text);
+      secrets.take(message);
+      expect(message.text).toBe(text);
+    }
+  });
+
   test("so does one that opens with whom it is for, as a room has it, and one that is quoted", () => {
     const agents = [["nouva", "Nouva"], ["nero", "Nero | Infra Agent"]].map(([id, displayName]) => ({ config: { id, displayName } }) as LoadedAgent);
     const secrets = new ChatSecrets(new TransientSecrets(), Date.now, () => false, () => agents);
-    for (const opening of ["@Nouva ", "@nouva, ", "nouva: ", "Nouva, ", "nouva ", "<@123456> ", "@NouvaHomeBot @Nero ", "Nero | Infra Agent: ", "<@123456> nouva, ", "@NouvaHomeBot Nero | Infra Agent: ", "@Nero | Infra Agent, ", "nouva: Nouva, ", " \n"]) {
+    for (const opening of ["@Nouva ", "@nouva, ", "nouva: ", "Nouva, ", "nouva ", "<@123456> ", "@NouvaHomeBot @Nero ", "Nero | Infra Agent: ", "<@123456> nouva, ", "@NouvaHomeBot Nero | Infra Agent: ", "@Nero | Infra Agent, ", "nouva: Nouva, ", " \n", "nouva, @NouvaHomeBot ", "nouva, nero, ", "@NouvaHomeBot nero, <@123456> "]) {
       const message = from(`${opening}/secret set wifi_kantor rumah123`, { chatType: "group" });
       expect([opening, secrets.take(message)]).toEqual([opening, []]);
       expect(message.text).toMatch(/\/secret set wifi_kantor \$TMP_SECRET_[0-9A-F]{12}$/);
