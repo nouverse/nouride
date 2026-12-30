@@ -479,13 +479,13 @@ export function createMemory(deps: MemoryDeps) {
       /** A kept document's own file, for `send` to send where it is asked from: only what this chat may read. */
       fileOf: (speaker: Speaker, item: string) => knowledge.fileOf(who(speaker), item),
       /** A document kept from this chat (`memory_write` about knowledge): saved, or waiting for an admin's yes. */
-      keep: (speaker: Speaker, request: Omit<KeepRequest, "from"> & { name?: string; where: string }): Promise<KeepResult> => {
+      keep: (speaker: Speaker, request: Omit<KeepRequest, "from" | "day"> & { name?: string; where: string }): Promise<KeepResult> => {
         if (isPublic(speaker)) return Promise.resolve({ refused: PUBLIC_KEEPS_NOTHING });
         // Who, as People knows them: in a one-to-one chat a platform's display name is not given to a turn (it is not
         // verified), and the admin asked to approve read "Someone".
         const { name, where, ...rest } = request;
         const chat = { agentId: speaker.agentId, gatewayId: speaker.gatewayId, chatId: speaker.chatId, chatType: speaker.chatType };
-        return knowledge.keep(who(speaker), { ...rest, chat, from: `${situate(speaker).person?.name ?? name ?? "Someone"}, ${where}` });
+        return knowledge.keep(who(speaker), { ...rest, chat, day: localTime(now(), timeZone()).day, from: `${situate(speaker).person?.name ?? name ?? "Someone"}, ${where}` });
       },
       /** What a file already kept is, written from this chat (`memory_write` about knowledge, with `document`): saved, or waiting as a kept document does. */
       note: (speaker: Speaker, request: Omit<NoteRequest, "from" | "chat"> & { name?: string; where: string }): Promise<NoteResult> => {

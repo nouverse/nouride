@@ -79,6 +79,7 @@ beforeEach(async () => {
   audit = [];
   open = [];
   clock = Date.UTC(2026, 11, 23);
+  zone = "UTC";
   answers = new Map();
   denials = [];
   opened = new Set();
@@ -93,9 +94,10 @@ afterEach(() => {
 });
 
 type Answer = "approved" | "denied";
+let zone: string;
 /** One call of an agent's through the executor's caller, in a chat, every question answered `answer`. */
 async function call(by: string, args: Record<string, unknown>, { answer = "approved", chat = "555", level = "trusted" }: { answer?: Answer; chat?: string; level?: string } = {}) {
-  const tool = createAgentCopyTool({ copies, denied: (_gateway, chatId) => denials.filter((one) => one.chat === chatId).map((one) => one.reason), approval: (id) => answers.get(id) ?? null });
+  const tool = createAgentCopyTool({ copies, denied: (_gateway, chatId) => denials.filter((one) => one.chat === chatId).map((one) => one.reason), approval: (id) => answers.get(id) ?? null, timezone: () => zone });
   const agent = registry.get(by)!;
   const toolset = resolveToolset(agent, createBuiltinTools({ security: DEFAULT_CONFIG.security }), DEFAULT_CONFIG.security, { agentCopyTool: tool });
   const asked: ApprovalAsk[] = [];
@@ -127,6 +129,13 @@ describe("a sign-in", () => {
     expect(store.all()).toEqual([{ agentId: "nouva", site: "x.com", account: "@nouride_ai", place: PROFILE, signedInAt: clock, circle: 0, givenBy: null }]);
     // Nobody else was given anything.
     expect(existsSync(join(folder("nestor"), "browser"))).toBe(false);
+  });
+
+  test("the day a sign-in is said by is the install's own, not UTC's", async () => {
+    signedIn("nouva", "auth=1");
+    await keep("nouva");
+    zone = "Etc/GMT+12";
+    expect((await call("nestor", { action: "sign_ins", site: "x.com" })).said).toContain("signed in 2026-12-22");
   });
 
   test("case 2: one that lacks it finds who has it, puts one question, and goes on with its own copy", async () => {
@@ -731,7 +740,7 @@ describe("a yes makes exactly what its question named", () => {
   test("one to another question, of another agent, or not a yes, copies nothing; nor does what was asked and has changed since", async () => {
     signedIn("nouva", "auth=1");
     await keep("nouva");
-    const tool = createAgentCopyTool({ copies, denied: () => [], approval: (id) => answers.get(id) ?? null });
+    const tool = createAgentCopyTool({ copies, denied: () => [], approval: (id) => answers.get(id) ?? null, timezone: () => "UTC" });
     const ctx = { agentId: "nestor", sessionId: "s", gatewayId: "g", chatId: "c" } as never as Record<string, unknown>;
     await tool.beforeGate!(ask, ctx as never);
     const question = tool.gate!(ask, ctx as never) as { reason: string };
@@ -783,7 +792,7 @@ describe("a yes makes exactly what its question named", () => {
   test("the gate asks only of what was looked up before it, for that very call", async () => {
     signedIn("nouva", "auth=1");
     await keep("nouva");
-    const tool = createAgentCopyTool({ copies, denied: () => [], approval: () => null });
+    const tool = createAgentCopyTool({ copies, denied: () => [], approval: () => null, timezone: () => "UTC" });
     const ctx = { agentId: "nestor", sessionId: "s", gatewayId: "g", chatId: "c" } as never;
     expect(tool.gate!(ask, ctx)).toEqual({ action: "refuse", reason: "That copy was not looked up yet: make the same call again." });
     await tool.beforeGate!({ ...ask, account: "@other" }, ctx);
@@ -1021,7 +1030,7 @@ describe("a file of a private folder", () => {
 
   test("a yes to a file is none to a folder put in its place since", async () => {
     put("nouva", "notes", "a line");
-    const tool = createAgentCopyTool({ copies, denied: () => [], approval: (id) => answers.get(id) ?? null });
+    const tool = createAgentCopyTool({ copies, denied: () => [], approval: (id) => answers.get(id) ?? null, timezone: () => "UTC" });
     const [ask, ctx] = [{ action: "copy", path: "notes", from: "nouva" }, { agentId: "nash", sessionId: "s", gatewayId: "g", chatId: "c" }];
     await tool.beforeGate!(ask, ctx as never);
     const { reason } = tool.gate!(ask, ctx as never) as { reason: string };
@@ -1148,7 +1157,7 @@ describe("the sign-ins there are", () => {
 });
 
 test("every agent with a file tool or exec has it, or a coding CLI's; one with neither and one open to everyone do not; a CLI is lent it", () => {
-  const agentCopyTool = createAgentCopyTool({ copies, denied: () => [], approval: () => null });
+  const agentCopyTool = createAgentCopyTool({ copies, denied: () => [], approval: () => null, timezone: () => "UTC" });
   const tools = createBuiltinTools({ security: DEFAULT_CONFIG.security });
   const names = (enabled: string[], more: Record<string, unknown> = {}) =>
     resolveToolset(fakeAgent({ config: { ...fakeAgent().config, tools: { enabled, approvalRequired: [], blocked: [] }, ...more } }), tools, DEFAULT_CONFIG.security, { agentCopyTool }).definitions.map((one) => one.name);

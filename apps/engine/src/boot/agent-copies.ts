@@ -28,6 +28,7 @@ export function buildAgentCopies(input: {
     copies: agentCopies,
     denied: (gatewayId, chatId, since) => input.approvals.deniedReasons(gatewayId, chatId, "agent-copy", since),
     approval: (id) => input.approvals.get(id),
+    timezone: () => input.config.daemon.timezone,
   });
   return { agentCopies, agentCopyTool };
 }

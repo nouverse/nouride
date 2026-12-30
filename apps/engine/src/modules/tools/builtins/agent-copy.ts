@@ -8,6 +8,7 @@
  * A sign-in a person has just made is written down here too, with no question: those allowed it before get the new one.
  */
 
+import { localTime } from "@/commons/clock.ts";
 import type { ApprovalRequest, GateDecision, Tool, ToolContext, ToolResult } from "@nouride/shared";
 import { signInNamed, listed } from "@/modules/setup/copy-words.ts";
 import type { AgentCopies, Brought, CopyPlan, CopyWant, Refused } from "@/modules/setup/agent-copies.ts";
@@ -26,6 +27,8 @@ export interface AgentCopyDeps {
   copies: Pick<AgentCopies, "plan" | "give" | "keep" | "signIns" | "nameOf">;
   /** The questions of this class a person said no to in a chat since then, by their sentence. */
   denied: (gatewayId: string, chatId: string, sinceMs: number) => readonly string[];
+  /** The install's time zone, which a sign-in's day is said in. */
+  timezone: () => string;
   /** A question as it stands, by its id: what a yes is checked against. */
   approval: (id: string) => Pick<ApprovalRequest, "agentId" | "status" | "hardlineClass" | "reason"> | null;
 }
@@ -33,7 +36,6 @@ export interface AgentCopyDeps {
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 const said = (content: string): ToolResult => ({ content, isError: false });
 const refusal = (content: string): ToolResult => ({ content, isError: true });
-const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /** The copy a call asks for, or why it names none. */
 function wanted(args: Record<string, unknown>, by: string): CopyWant | Refused {
@@ -46,7 +48,7 @@ function wanted(args: Record<string, unknown>, by: string): CopyWant | Refused {
   return { refused: "`copy` takes `site` and `account` for a sign-in, or `path` for a file or folder of a private folder." };
 }
 
-export function createAgentCopyTool({ copies, denied, approval }: AgentCopyDeps): Tool {
+export function createAgentCopyTool({ copies, denied, approval, timezone }: AgentCopyDeps): Tool {
   const plans = new Map<string, { at: number; plan: CopyPlan | Refused }>();
   const keyOf = (args: Record<string, unknown>, ctx: ToolContext) => `${ctx.agentId}\u0000${ctx.sessionId}\u0000${JSON.stringify(args)}`;
   const planOf = async (args: Record<string, unknown>, ctx: ToolContext): Promise<CopyPlan | Refused> => {
@@ -121,7 +123,7 @@ export function createAgentCopyTool({ copies, denied, approval }: AgentCopyDeps)
     for (const row of rows.slice(0, LISTED)) groups.set(`${row.site} as ${row.account}`, [...(groups.get(`${row.site} as ${row.account}`) ?? []), row]);
     const one = (row: SignIn) => {
       const mine = row.agentId === ctx.agentId;
-      const since = row.signedInAt > 0 ? `signed in ${day(row.signedInAt)}` : "a new one is on its way, once the browser there is closed";
+      const since = row.signedInAt > 0 ? `signed in ${localTime(row.signedInAt, timezone()).day}` : "a new one is on its way, once the browser there is closed";
       return `${mine ? "you" : `${copies.nameOf(row.agentId)} (${row.agentId})`}, ${mine ? `at ${row.place} in your private folder, ` : ""}${since}`;
     };
     const lines = [...groups].map(([name, those]) => `- ${name}: ${[...those].sort((a, b) => Number(b.agentId === ctx.agentId) - Number(a.agentId === ctx.agentId)).map(one).join("; ")}`);

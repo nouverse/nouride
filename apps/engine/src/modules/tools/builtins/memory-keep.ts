@@ -97,7 +97,6 @@ export async function keepDocument(knowledge: Pick<Memory["knowledge"], "keep"> 
     ...(typeof args.source === "string" && args.source.trim() ? { source: args.source.trim() } : {}),
     ...(ctx.senderName?.trim() ? { name: ctx.senderName.trim() } : {}),
     where: `in a ${ctx.chatType === "dm" ? "one-to-one" : "group"} chat with ${ctx.agentId}`,
-    day: new Date().toISOString().slice(0, 10),
   });
   if ("refused" in result) return { content: result.refused, isError: true };
   if ("waiting" in result) {

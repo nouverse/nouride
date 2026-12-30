@@ -71,6 +71,18 @@ describe("keeping a document from a chat", () => {
     expect(text).toContain("---\n# Rendang\n\nSlow-cook the beef for four hours.\n");
   });
 
+  test("it is dated by the day in the install's time zone", async () => {
+    const { h, keep } = await home();
+    const savedIn = async (zone: string, title: string) => {
+      h.config.daemon.timezone = zone;
+      await keep({ collection: "Recipes", title, content: "x", source: "https://example.com/r" });
+      return /^saved: (.+)$/m.exec(readFileSync(join(h.knowledgeRoot, "recipes", `${title}.md`), "utf8"))![1]!;
+    };
+    // Twenty-six hours apart, so their days differ whatever the hour is.
+    const west = await savedIn("Etc/GMT+12", "West");
+    expect((await savedIn("Pacific/Kiritimati", "East")) > west).toBe(true);
+  });
+
   test("a file this turn may read is kept as it is; one outside is refused", async () => {
     const { h, workspace, keep, found } = await home();
     writeFileSync(join(workspace, "prices.csv"), "sku,price\nA,15000\n");
