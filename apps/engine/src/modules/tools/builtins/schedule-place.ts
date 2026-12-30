@@ -5,6 +5,7 @@
  */
 
 import type { Job, JobDelivery, JobPayload, ToolContext } from "@nouride/shared";
+import { deliveryTarget } from "@/modules/cron/addressing.ts";
 import type { JobInput } from "@/modules/cron/cron.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { AppPlace } from "@/modules/tools/app-place.ts";
@@ -55,15 +56,21 @@ export function standsIn(ctx: ToolContext, app: AppPlace | null, changed: Job | 
  * The field's own words name a run's files for the same reason: a run's file goes where its result does (`fileGoesTo`),
  * and an agent not told so wrote "send it to that chat, `path` set to that file" into a job for a picture.
  *
- * A change that says no `to` keeps where the job it replaces sends: a change of its hour does not move its results.
+ * A change that says no `to` keeps where the job it replaces sends, its own chat too: a change of its hour does not move
+ * its results. Asked for in a one-to-one, a digest a group read every morning came to that one-to-one from then on.
  */
 export function resultsGoTo(args: Record<string, unknown>, ctx: ToolContext, targets: SendTargets, replaced: Job | null): { gatewayId: string; chatId: string } | null | string {
   const to = typeof args.to === "string" ? args.to.trim() : "";
-  if (!to) return replaced?.delivery.gatewayId && replaced.delivery.chatId ? { gatewayId: replaced.delivery.gatewayId, chatId: replaced.delivery.chatId } : null;
+  if (!to) return replaced ? notHere(deliveryTarget(replaced), ctx) : null;
   // No chat is "here" to the resolver, so this one resolves as any other: naming it is the same as leaving `to` out.
   const found = resolveSendTarget(to, targets, { gatewayId: ctx.gatewayId, chatId: "", gateway: ctx.gateway });
   if (!found.ok) return `\`to\` names no chat its results could go to. ${found.reason}`;
-  return found.chat.gatewayId === ctx.gatewayId && found.chat.chatId === ctx.chatId ? null : { gatewayId: found.chat.gatewayId, chatId: found.chat.chatId };
+  return notHere(found.chat, ctx);
+}
+
+/** A chat as an address, or null when it is this one. */
+function notHere(chat: { gatewayId: string; chatId: string }, ctx: ToolContext): { gatewayId: string; chatId: string } | null {
+  return chat.gatewayId === ctx.gatewayId && chat.chatId === ctx.chatId ? null : { gatewayId: chat.gatewayId, chatId: chat.chatId };
 }
 
 /** What the agent is told of where its card is, and where each run's result goes: `goesTo` when that is not the card's chat. */

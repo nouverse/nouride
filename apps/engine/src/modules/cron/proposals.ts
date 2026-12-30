@@ -10,8 +10,9 @@
  * it runs with nobody there.
  */
 
-import { oneLine, type CommandRuns, type Job, type JobPayload, type JobProposal, type JobStep, type MessageButton, type StepGo, type TogetherStep } from "@nouride/shared";
+import { oneLine, type CommandRuns, type Job, type JobDelivery, type JobPayload, type JobProposal, type JobStep, type JobTarget, type MessageButton, type StepGo, type TogetherStep } from "@nouride/shared";
 import { variableOf } from "@/modules/tools/exec-secrets.ts";
+import { deliveryTarget } from "./addressing.ts";
 import type { CronPort, JobInput } from "./cron.store.ts";
 import { CronValidationError } from "./validate.ts";
 import { lastsWords } from "./parse.ts";
@@ -178,6 +179,16 @@ export function changeRefusal(store: Pick<CronPort, "get">, job: Job): string | 
   return "It changes a job of another agent, or one that reports to another chat: only an admin can turn that on.";
 }
 
+/**
+ * A change's delivery, said from the chat its job stands in. The change stands where it was asked for, which is where
+ * its card is: written over the job, that chat became the job's own, and a run read and kept another conversation.
+ */
+function deliveryAt(change: Job, home: JobTarget): JobDelivery {
+  const { gatewayId: _gateway, chatId: _chat, ...rest } = change.delivery;
+  const to = deliveryTarget(change);
+  return to.gatewayId === home.gatewayId && to.chatId === home.chatId ? rest : { ...rest, ...to };
+}
+
 /** What a person is told who says yes to a change of an automation that is not theirs. */
 const NOT_THEIRS_TO_CHANGE = "It changes an automation that is someone else's: only they, or an admin, can turn that on.";
 
@@ -205,7 +216,7 @@ export function turnOnProposal(
     // Changed first, the proposal let go after: a change the store refuses leaves the proposal there to discard.
     let changed: Job | null;
     try {
-      changed = store.update(replaces, { name: job.name, trigger: job.trigger, payload: job.payload, target: job.target, delivery: job.delivery, session: job.session }, by.actor);
+      changed = store.update(replaces, { name: job.name, trigger: job.trigger, payload: job.payload, delivery: deliveryAt(job, replaced.target), session: job.session }, by.actor);
     } catch (err) {
       if (err instanceof CronValidationError) return { refused: err.message };
       throw err;

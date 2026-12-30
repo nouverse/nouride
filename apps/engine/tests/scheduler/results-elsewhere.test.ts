@@ -18,6 +18,7 @@ import { migrate } from "@/db/index.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { ProposalCards } from "@/modules/cron/proposal-cards.ts";
+import { turnOnProposal } from "@/modules/cron/proposals.ts";
 import { createScheduleTool } from "@/modules/tools/builtins/schedule.ts";
 import { describeAddress, type ReachableChat, type SendTargets } from "@/modules/tools/builtins/send-message.ts";
 
@@ -153,6 +154,30 @@ describe("a job's results", () => {
     await propose({ replaces: first.id, to: "Keluarga Besar" });
     const moved = jobs().find((job) => job.proposal?.replaces === first.id)!;
     expect(moved.delivery).toMatchObject({ gatewayId: "whatsapp:nouva", chatId: "1203@g.us" });
+  });
+
+  test("a change asked for from another chat keeps where they went and the job its own chat; one that names that chat moves them alone", async () => {
+    const inGroup = { ...DASHBOARD, gatewayId: "whatsapp:nouva", chatId: "1203@g.us", gateway: "whatsapp", senderId: "628999" } as ToolContext;
+    await propose({}, inGroup);
+    const digest = jobs()[0]!;
+    store.update(digest.id, { session: "isolated" }, "Gading");
+    turnOnProposal(store, digest.id, { actor: "Mira", as: "628999" });
+    const accepted = async (args: Record<string, unknown>) => {
+      const answer = await propose({ replaces: digest.id, ...args });
+      const turned = turnOnProposal(store, jobs().find((job) => job.proposal)!.id, { actor: "Gading", as: "usr_1" });
+      return { answer, job: "job" in turned ? turned.job : null };
+    };
+
+    const later = await accepted({ when: "cron 0 6 * * *" });
+    expect(cardsSaid.at(-1)).toContain('Results: sent to the whatsapp group "Keluarga Besar" (Mira), not here');
+    expect(later.answer.content).toContain('Each run\'s result goes to the whatsapp group "Keluarga Besar" (Mira), not here.');
+    // Its own chat is also where what it remembers between runs is kept.
+    expect(later.job).toMatchObject({ id: digest.id, trigger: { expr: "0 6 * * *" }, target: digest.target, session: "isolated" });
+    expect(later.job!.delivery).toEqual({ mode: "announce" });
+
+    const moved = await accepted({ to: "web:dashboard:web-1" });
+    expect(cardsSaid.at(-1)).toContain("Results: here");
+    expect(moved.job).toMatchObject({ target: digest.target, delivery: { gatewayId: "web:dashboard", chatId: "web-1" } });
   });
 
   test("a proposal still waiting keeps the chat its card is in, wherever a change to it is asked for", async () => {
