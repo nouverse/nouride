@@ -44,7 +44,7 @@ export function DraftParts({ detail, writable }: { detail: MissionDetail; writab
       {changing ? (
         <div ref={form} role="group" aria-label="Change the draft" tabIndex={-1} className="outline-none">
           <Card title="Change the draft" description="Only what you change is saved.">
-            <DraftForm key={mission.updatedAt} mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} inputs={detail.inputs ?? []} onClose={() => setChanging(false)} />
+            <DraftForm mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} inputs={detail.inputs ?? []} onClose={() => setChanging(false)} />
           </Card>
         </div>
       ) : (

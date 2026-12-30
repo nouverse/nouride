@@ -57,6 +57,11 @@ function valuesOf(mission: MissionView, brief: string | null, ownFolder: boolean
   };
 }
 
+/** The draft's newer values, put into the fields the person has not changed: one they changed keeps their words. */
+function followed(before: Values, typed: Values, now: Values): Values {
+  return Object.fromEntries((Object.keys(now) as (keyof Values)[]).map((key) => [key, typed[key] === before[key] ? now[key] : typed[key]])) as unknown as Values;
+}
+
 /** What changed, as the route takes it — nothing else, so a field left alone is not judged again. */
 function changeOf(before: Values, after: Values): MissionEdit {
   // With its last check taken away it has the reviewer again, whatever was ticked while it had some.
@@ -85,9 +90,12 @@ function changeOf(before: Values, after: Values): MissionEdit {
 export function DraftForm({ mission, brief, ownFolder, writable, onClose, inputs = [] }: { mission: MissionView; brief: string | null; ownFolder: boolean; writable: boolean; onClose: () => void; /** The files it was given, by name and size. */ inputs?: { name: string; size: number }[] }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const before = valuesOf(mission, brief, ownFolder);
-  const [values, setValues] = useState(before);
-  const set = (key: keyof Values) => (value: string | boolean) => setValues((now) => ({ ...now, [key]: value }));
+  // What the fields were filled from is kept beside what is typed. Compared with a newer copy of the draft instead (a
+  // file taken away rewrites its brief), a field nobody touched read as changed and the old words were sent back.
+  const saved = valuesOf(mission, brief, ownFolder);
+  const [{ before, values }, setForm] = useState({ before: saved, values: saved });
+  if (JSON.stringify(saved) !== JSON.stringify(before)) setForm({ before: saved, values: followed(before, values, saved) });
+  const set = (key: keyof Values) => (value: string | boolean) => setForm((form) => ({ ...form, values: { ...form.values, [key]: value } }));
   const change = changeOf(before, values);
   // What it may start after: the reader's other missions not ended, and the one it follows now, whatever became of it.
   const listed = useQuery({ queryKey: ["missions", "followable"], queryFn: () => api.missions(), retry: false });

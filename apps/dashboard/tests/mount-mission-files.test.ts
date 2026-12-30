@@ -90,3 +90,63 @@ test("a draft's form lists what it was given, gives more at once and takes one a
   expect(seen.posted).toEqual([{ path: "/missions/msn_1/inputs", body: { files: ["spec.pdf"] } }]);
   expect(seen.deleted).toEqual(["/missions/msn_1/inputs/login.png"]);
 });
+
+const draft = { ...shown.mission, status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, goal: "The goal", updatedAt: 10 };
+const draftPage = (mission: Record<string, unknown>, brief: string, inputs: { name: string; size: number }[] = []) => ({ "/missions/msn_1": ok({ ...shown, mission, brief, inputs }) });
+const form = (host: HTMLElement) => host.querySelector<HTMLElement>('[aria-label="Change the draft"] form')!;
+/** The draft form's name field, goal and brief, in the order they stand. */
+const written = (host: HTMLElement) => [form(host).querySelector("input")!, ...[...form(host).querySelectorAll("textarea")].slice(0, 2)] as [HTMLInputElement, HTMLTextAreaElement, HTMLTextAreaElement];
+
+async function change(host: HTMLElement) {
+  await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
+  press(host, "Change the draft");
+  await eventually(() => form(host) !== null, 2_000, "its form");
+}
+
+async function save(host: HTMLElement) {
+  const record = recordPosts({ "/missions/msn_1/edit": ok({ mission: draft, changed: ["goal"] }) });
+  await enabled(host, "Save the draft");
+  press(host, "Save the draft");
+  await eventually(() => record.posts.length > 0, 2_000, "saved");
+  record.restore();
+  return record.posts[0]!.body;
+}
+
+test("a brief rewritten under the draft's form, by a file taken away, is shown and not sent back with another field", async () => {
+  const named = "Do it.\n\n## Files given with the brief\n\n- `inputs/a.csv`: a file, 1 kB\n";
+  answer(draftPage(draft, named, [{ name: "a.csv", size: 1000 }]));
+  let brief = "";
+  let said = "";
+  let sent: unknown;
+  await renderPage("/missions/msn_1", async (host, app) => {
+    await change(host);
+    // The daemon rewrites the brief without the file; the mission's own record is not touched.
+    answer(draftPage(draft, "Do it.\n"));
+    await app.queryClient.invalidateQueries({ queryKey: ["missions"] });
+    await eventually(() => listed(host).length === 0, 2_000, "gone");
+    brief = written(host)[2].value;
+    said = form(host).textContent ?? "";
+    type(written(host)[1], "A new goal");
+    sent = await save(host);
+  });
+  expect(brief).toBe("Do it.\n");
+  expect(said).toContain("Nothing changed yet.");
+  expect(sent).toEqual({ goal: "A new goal" });
+});
+
+test("a draft changed elsewhere while its form is open keeps what was typed and takes the rest", async () => {
+  answer(draftPage(draft, "Do it.\n"));
+  const seen: string[] = [];
+  let sent: unknown;
+  await renderPage("/missions/msn_1", async (host, app) => {
+    await change(host);
+    type(written(host)[2], "Do it, and a long paragraph just written.");
+    answer(draftPage({ ...draft, updatedAt: 11, title: "Renamed by the agent", goal: "The agent's goal" }, "Do it.\n"));
+    await app.queryClient.invalidateQueries({ queryKey: ["missions"] });
+    await eventually(() => written(host)[0].value === "Renamed by the agent", 2_000, "the newer name");
+    seen.push(written(host)[1].value, written(host)[2].value);
+    sent = await save(host);
+  });
+  expect(seen).toEqual(["The agent's goal", "Do it, and a long paragraph just written."]);
+  expect(sent).toEqual({ brief: "Do it, and a long paragraph just written." });
+});
