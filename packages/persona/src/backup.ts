@@ -21,7 +21,7 @@
  * deleted takes its own backups with it.
  */
 
-import { ensureDir, join, listDir, removePath, statFile, writeTextFileAtomic } from "@nouride/runtime";
+import { ensureDir, join, listDir, removePath, renamePath, statFile, writeTextFileAtomic } from "@nouride/runtime";
 import { createLogger, snapshotStamp } from "@nouride/shared";
 import { readPackFile, whyUnread } from "./pack-file.ts";
 
@@ -43,9 +43,10 @@ export interface BackupResult {
 // Sortable, and sorting is how the sweep decides what is oldest — the one stamp every backup writes.
 const stamp = snapshotStamp;
 
+/** The whole snapshots, oldest first: not one still being written, whose name starts with a dot. */
 function snapshots(root: string): string[] {
   return listDir(root)
-    .filter((entry) => entry.isDirectory)
+    .filter((entry) => entry.isDirectory && !entry.name.startsWith("."))
     .map((entry) => entry.name)
     .sort();
 }
@@ -82,6 +83,8 @@ export async function backupAgents(input: {
   const empty: BackupResult = { path: null, agents: 0, files: 0, removed: 0 };
 
   try {
+    // What a process killed in the middle of a snapshot left.
+    for (const left of listDir(root).filter((entry) => entry.isDirectory && entry.name.startsWith("."))) removePath(join(root, left.name));
     const entries = listDir(input.agentsDir).filter((entry) => entry.isDirectory);
     if (entries.length === 0) return empty;
 
@@ -114,7 +117,17 @@ export async function backupAgents(input: {
     }
 
     const target = join(root, stamp(now));
-    for (const file of found) await writeTextFileAtomic(join(target, file.agent, file.name), file.content);
+    // Named as a snapshot only once whole: on a full disk each run left one with some of the files, which the sweep
+    // counted, and so dropped the older snapshots that still held the rest.
+    const building = join(root, `.${stamp(now)}.partial`);
+    try {
+      for (const file of found) await writeTextFileAtomic(join(building, file.agent, file.name), file.content);
+      removePath(target);
+      renamePath(building, target);
+    } catch (err) {
+      removePath(building);
+      throw err;
+    }
     const agents = new Set(found.map((file) => file.agent)).size;
     const files = found.length;
 

@@ -8,11 +8,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { readTextFileIfExists, writeTextFileAtomic } from "@nouride/runtime";
-import { backupAgents, prepareBackupDir } from "@nouride/persona";
+import { backupAgents, newestAgentBackupAt, prepareBackupDir } from "@nouride/persona";
 
 let root: string;
 let agentsDir: string;
@@ -108,6 +109,35 @@ describe("backupAgents", () => {
       keep: 7,
     });
     expect(result.path).toBeNull();
+  });
+
+  /** One run that cannot write a file of over a kilobyte, as on a full disk. */
+  function backupOnFullDisk(now: number): void {
+    const script = join(root, "backup.ts");
+    const source = join(import.meta.dir, "../../../../packages/persona/src/backup.ts");
+    writeFileSync(script, `import { backupAgents } from ${JSON.stringify(source)};\nawait backupAgents({ agentsDir: ${JSON.stringify(agentsDir)}, dataDir: ${JSON.stringify(dataDir)}, keep: 2, now: () => ${now} });\n`);
+    spawnSync("bash", ["-c", 'trap "" XFSZ; ulimit -f 1; exec "$0" "$1"', process.execPath, script]);
+  }
+
+  test("runs that cannot write leave nothing, and the whole snapshot is not pushed out by halves of one", async () => {
+    await writeTextFileAtomic(join(agentsDir, "nouva", "MEMORY.md"), "months of memory\n".repeat(200));
+    const day = 24 * 60 * 60 * 1000;
+    const first = await backupAgents({ agentsDir, dataDir, keep: 2, now: () => day });
+    for (const n of [2, 3, 4]) backupOnFullDisk(n * day);
+
+    expect(readdirSync(backupsRoot())).toEqual(["1970-01-02-00-00-00"]);
+    expect(newestAgentBackupAt({ dataDir })).toBe(day);
+    await backupAgents({ agentsDir, dataDir, keep: 2, now: () => 5 * day });
+    expect(await readTextFileIfExists(join(first.path as string, "nouva", "MEMORY.md"))).toContain("months of memory");
+  }, 30_000);
+
+  test("what a killed run left is not a snapshot, and the next run removes it", async () => {
+    await backupAgents({ agentsDir, dataDir, keep: 7, now: () => 1_000_000 });
+    mkdirSync(join(backupsRoot(), ".2030-01-01-00-00-00.partial", "nouva"), { recursive: true });
+
+    expect(newestAgentBackupAt({ dataDir })).toBe(1_000_000);
+    await backupAgents({ agentsDir, dataDir, keep: 7, now: () => 2_000_000 });
+    expect(readdirSync(backupsRoot()).sort()).toEqual(["1970-01-01-00-16-40", "1970-01-01-00-33-20"]);
   });
 
   test("preparing the directory twice is not an error", () => {
