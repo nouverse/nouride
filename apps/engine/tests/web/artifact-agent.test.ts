@@ -198,12 +198,13 @@ describe("the engine's check", () => {
   test("a file whose name says a credential is kept in it is said: it is there, and its address answers it as not there", async () => {
     const { get } = app();
     const page = join(nova, "artifacts/menu/index.html");
-    writeFileSync(page, `${readFileSync(page, "utf8")}<link rel="stylesheet" href="lib/design-tokens.css"><link rel="stylesheet" href="lib/site.css">`);
+    writeFileSync(page, `${readFileSync(page, "utf8")}<link rel="stylesheet" href="lib/design-tokens.css"><script src="lib/api-keys.js"></script>`);
     mkdirSync(join(nova, "artifacts/menu/lib"), { recursive: true });
     writeFileSync(join(nova, "artifacts/menu/lib/design-tokens.css"), ":root{--ink:#111}");
-    writeFileSync(join(nova, "artifacts/menu/lib/site.css"), "p{}");
+    writeFileSync(join(nova, "artifacts/menu/lib/api-keys.js"), "export {}");
+    // A design's colours are no such file: the page is given them, and nothing is said.
     expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual([
-      "lib/design-tokens.css is never given to a page: its name says a key, a password or a token is kept in it. Give the file another name, and load it by that.",
+      "lib/api-keys.js is never given to a page: its name says a key, a password or a token is kept in it. Give the file another name, and load it by that.",
     ]);
   });
 

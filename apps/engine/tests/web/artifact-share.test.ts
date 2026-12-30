@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import { eventually } from "../wait.ts";
 import { GONE_PAGE, GUEST_PATH, shellPage } from "@/modules/web/artifact-guest-page.ts";
 import { mountArtifactGuest } from "@/modules/web/artifact-guest.ts";
+import { agentFolder } from "@/modules/web/control/artifact-folder.ts";
 import { holdsSecret, SHARE_CAPS } from "@/modules/web/control/artifact-share.store.ts";
 import { parseConfig } from "@/modules/config/global/index.ts";
 import { FILE_POLICY } from "@/modules/web/control/artifact-policy.ts";
@@ -52,6 +53,15 @@ describe("what goes into a link's copy", () => {
     expect(statSync(join(copy, "index.html")).mode & 0o777).toBe(0o600);
     expect(copy).not.toContain(id);
     expect(readdirSync(join(root, "data/shares"))).toHaveLength(1);
+  });
+
+  test("a design's colours go with the page that loads them, and a script named for keys stays", async () => {
+    for (const name of ["tokens.css", "keys.js"]) writeFileSync(join(folder, "lib", name), ":root{--ink:#111}");
+    const it = setup();
+    expect((await it.listed()).body.goes.files.map((one: { path: string }) => one.path)).toEqual(["data/orders.csv", "index.html", "lib/app.js", "lib/site.css", "lib/tokens.css", "second.html"]);
+    const page = agentFolder({ ok: true, agent: "nova", under: join(root, "workspace/private/nova"), path: "artifacts/shop/index.html", folder: "artifacts/shop", name: "index.html", kind: "html" });
+    expect(await page.read(["lib", "tokens.css"], 1024)).toMatchObject({ bytes: expect.anything() });
+    expect(await page.read(["lib", "keys.js"], 1024)).toEqual({ why: "refused" });
   });
 
   test("what a check of the page wrote into the folder and the card's picture stay behind, named with why; a page's own picture of a check's name goes where no check is", async () => {
