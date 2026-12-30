@@ -329,7 +329,7 @@ function PersonForm({
       <Field label="Display Name" hint="How the agent should address this person.">
         <input
           className="input w-full text-sm rounded-xl"
-          value={name}
+          value={name} readOnly={save.isPending}
           placeholder="e.g. Kak Sam"
           onChange={(e) => setName(e.target.value)}
           required
@@ -352,7 +352,7 @@ function PersonForm({
         ) : (
           <input
             className={`input w-full font-mono text-sm rounded-xl ${problem && key ? "input-error" : ""}`}
-            value={key}
+            value={key} readOnly={save.isPending}
             placeholder="e.g. sam"
             aria-label="Person Key"
             aria-invalid={Boolean(problem && key)}
@@ -393,7 +393,7 @@ function PersonForm({
             <input
               className="input w-full font-mono text-sm rounded-xl"
               aria-label="An account to add"
-              value={draft}
+              value={draft} readOnly={save.isPending}
               placeholder="whatsapp:123456789@lid"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -428,7 +428,7 @@ function PersonForm({
           <textarea
             className="textarea w-full rounded-xl font-mono text-sm"
             rows={notes.includes("\n") ? 10 : 3}
-            value={notes}
+            value={notes} readOnly={save.isPending}
             placeholder={"e.g. Call her Kak Sam. Alex's sister; prefers short answers."}
             onChange={(e) => setNotes(e.target.value)}
           />

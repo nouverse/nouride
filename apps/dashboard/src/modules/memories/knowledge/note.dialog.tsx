@@ -52,7 +52,7 @@ export function NoteDialog({ collection, document, onClose }: { collection: Know
           </button>
         </div>
         <Field label="What it is" hint={NOTE_HINT}>
-          <textarea className="textarea w-full rounded-xl text-sm" rows={4} value={note} maxLength={NOTE_MAX} aria-label="What it is" onChange={(event) => setNote(event.target.value)} />
+          <textarea className="textarea w-full rounded-xl text-sm" rows={4} value={note} readOnly={save.isPending} maxLength={NOTE_MAX} aria-label="What it is" onChange={(event) => setNote(event.target.value)} />
         </Field>
         <ErrorNote error={save.error} />
         <div className="flex justify-end gap-2">

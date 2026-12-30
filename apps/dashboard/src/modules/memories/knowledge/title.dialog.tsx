@@ -47,7 +47,7 @@ export function TitleDialog({ collection, document, onClose }: { collection: Kno
           </button>
         </div>
         <Field label="Title" hint={TITLE_HINT}>
-          <input className="input w-full rounded-xl text-sm" value={title} maxLength={200} aria-label="Title" onChange={(event) => setTitle(event.target.value)} />
+          <input className="input w-full rounded-xl text-sm" value={title} readOnly={save.isPending} maxLength={200} aria-label="Title" onChange={(event) => setTitle(event.target.value)} />
         </Field>
         <ErrorNote error={save.error} />
         <div className="flex justify-end gap-2">

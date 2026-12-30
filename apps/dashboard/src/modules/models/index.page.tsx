@@ -343,6 +343,7 @@ function ProviderForm({
           <input
             className="input w-full rounded-xl text-sm"
             value={name}
+            readOnly={save.isPending}
             disabled={Boolean(existing)}
             placeholder="e.g. anthropic-main, openai-default"
             onChange={(e) => setName(e.target.value)}
@@ -370,6 +371,7 @@ function ProviderForm({
         <input
           className="input w-full font-mono text-sm rounded-xl"
           value={baseUrl}
+          readOnly={save.isPending}
           onChange={(e) => setBaseUrl(e.target.value)}
           placeholder="https://api.openai.com/v1"
           required
@@ -390,13 +392,14 @@ function ProviderForm({
           autoComplete="off"
           placeholder={existing ? "•••••••••••• (unchanged)" : ""}
           value={apiKey}
+          readOnly={save.isPending}
           onChange={(e) => setApiKey(e.target.value)}
         />
       </Field>
 
       {/* Where a key comes from and what it costs; a line's "Use it" points the form at that service (`useProviderDraft`). */}
       <KeyHints onUse={(hint) => draft.point({ kind: hint.kind, baseUrl: hint.baseUrl, name: hint.id, ...(hint.headers ? { headers: hint.headers } : {}) })} />
-      <ExtraHeaders value={draft.headers} onChange={draft.setHeaders} saved={Boolean(existing)} />
+      <ExtraHeaders readOnly={save.isPending} value={draft.headers} onChange={draft.setHeaders} saved={Boolean(existing)} />
 
       {probe.data && (
         <div className={`alert ${probe.data.ok ? "alert-success bg-success/10 border-success/30 text-success" : "alert-error bg-error/10 border-error/30 text-error"} text-xs rounded-xl p-3`}>

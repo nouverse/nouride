@@ -426,6 +426,30 @@ describe("documents", () => {
     });
     expect(sent.filter((request) => request.method === "POST")).toEqual([{ method: "POST", path: "/knowledge/house/documents", query: "", body: { name: "Bins", text: "# Bins\nOut on Tuesday." } }]);
   });
+
+  test("while it is being saved nothing more is typed into it: the dialog closes on what was sent", async () => {
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    watch({ "POST /knowledge/house/documents": { status: 201, body: { saved: [{ path: "Bins.md", status: "indexed" }] }, hold } });
+    const locked: boolean[][] = [];
+    await renderPage("/memories", async () => {
+      await open("House");
+      await pressWhenShown("Write a document");
+      await shows("Headings split it into the sections search finds.");
+      const title = () => body().querySelector('input[placeholder="How to reset the router"]') as HTMLInputElement;
+      const words = () => body().querySelector('textarea[aria-label="The document"]') as HTMLTextAreaElement;
+      type(title(), "Bins");
+      type(words(), "Out on Tuesday.");
+      await eventually(() => button("Save")?.disabled === false, 2_000, "Save enabled");
+      locked.push([title().readOnly, words().readOnly]);
+      click("Save");
+      await eventually(() => words().readOnly, 2_000, "held while it is saved");
+      locked.push([title().readOnly, words().readOnly]);
+      release();
+      await shows("Bins saved to House");
+    });
+    expect(locked).toEqual([[false, false], [true, true]]);
+  });
 });
 
 describe("searching the collections", () => {

@@ -34,6 +34,7 @@ export function OwnLimits({
   usual,
   turns = true,
   note,
+  readOnly,
 }: {
   values: OwnLimitValues;
   onChange: (key: keyof OwnLimitValues, value: string) => void;
@@ -42,21 +43,23 @@ export function OwnLimits({
   /** Left out where no turn limit holds the mission: a coding CLI does its work. */
   turns?: boolean;
   note: string;
+  /** While the form they are part of is being saved. */
+  readOnly?: boolean;
 }) {
   return (
     <div className="space-y-1.5">
       <div className={cn("grid gap-4 sm:max-w-md", turns ? "grid-cols-3" : "grid-cols-2")}>
         <Field label="Hours">
-          <input className="input input-sm w-full rounded-xl tabular-nums" inputMode="decimal" value={values.hours} placeholder={usual?.hours} onChange={(e) => onChange("hours", e.target.value)} />
+          <input className="input input-sm w-full rounded-xl tabular-nums" inputMode="decimal" value={values.hours} readOnly={readOnly} placeholder={usual?.hours} onChange={(e) => onChange("hours", e.target.value)} />
         </Field>
         {turns && (
           <Field label="Turns">
-            <input className="input input-sm w-full rounded-xl tabular-nums" inputMode="numeric" value={values.turns} placeholder={usual?.turns} onChange={(e) => onChange("turns", e.target.value)} />
+            <input className="input input-sm w-full rounded-xl tabular-nums" inputMode="numeric" value={values.turns} readOnly={readOnly} placeholder={usual?.turns} onChange={(e) => onChange("turns", e.target.value)} />
           </Field>
         )}
         <Field label="Tokens">{/* plain-words-ok: tokens, the unit a model's use is billed in, as the Limits card names it */}
           <span className="input input-sm w-full rounded-xl">
-            <input className="min-w-0 grow tabular-nums" inputMode="decimal" value={values.tokens} placeholder={usual?.tokens} onChange={(e) => onChange("tokens", e.target.value)} />
+            <input className="min-w-0 grow tabular-nums" inputMode="decimal" value={values.tokens} readOnly={readOnly} placeholder={usual?.tokens} onChange={(e) => onChange("tokens", e.target.value)} />
             <span className="text-base-content/65">M</span>
           </span>
         </Field>

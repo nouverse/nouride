@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ListPlus } from "lucide-react";
 import { cn } from "@/commons/lib/utils";
 
-export function ExtraHeaders({ value, onChange, saved = false, className }: { value: string; onChange: (text: string) => void; /** A provider that is already saved: its lines may be names alone. */ saved?: boolean; className?: string }) {
+export function ExtraHeaders({ value, onChange, saved = false, className, readOnly }: { value: string; onChange: (text: string) => void; /** A provider that is already saved: its lines may be names alone. */ saved?: boolean; className?: string; /** While the form it is part of is being saved. */ readOnly?: boolean }) {
   const count = value.split("\n").filter((line) => line.trim() !== "").length;
   const [open, setOpen] = useState(count > 0);
   useEffect(() => {
@@ -33,6 +33,7 @@ export function ExtraHeaders({ value, onChange, saved = false, className }: { va
           autoCorrect="off"
           placeholder="Name: value"
           value={value}
+          readOnly={readOnly}
           onChange={(event) => onChange(event.target.value)}
         />
         <p className="leading-relaxed text-base-content/70">

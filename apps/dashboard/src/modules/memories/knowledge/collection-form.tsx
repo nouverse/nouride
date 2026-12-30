@@ -170,10 +170,10 @@ export function CollectionForm({ collection, names, admin, onClose, onSaved }: {
         </div>
 
         <Field label="Name">
-          <input className="input w-full rounded-xl text-sm" value={name} maxLength={80} placeholder="Mum's health" onChange={(event) => setName(event.target.value)} />
+          <input className="input w-full rounded-xl text-sm" value={name} readOnly={save.isPending} maxLength={80} placeholder="Mum's health" onChange={(event) => setName(event.target.value)} />
         </Field>
         <Field label="What is in it" hint="One line your agents read, so they know when to look in it.">
-          <input className="input w-full rounded-xl text-sm" value={description} maxLength={300} placeholder="Lab results and check-up dates" onChange={(event) => setDescription(event.target.value)} />
+          <input className="input w-full rounded-xl text-sm" value={description} readOnly={save.isPending} maxLength={300} placeholder="Lab results and check-up dates" onChange={(event) => setDescription(event.target.value)} />
         </Field>
 
         <fieldset className="space-y-2">

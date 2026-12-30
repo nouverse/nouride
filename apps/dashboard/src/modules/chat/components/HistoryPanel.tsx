@@ -154,7 +154,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
                 if (session.id === renaming) {
                   return (
                     <div key={session.id} className="flex min-h-16 items-center rounded-2xl bg-base-content/[0.04] px-2" data-renaming="">
-                      <NameForm label="The conversation's name" name={session.title?.trim() ?? ""} placeholder={AUTOMATIC_NAME} saving={rename.isPending} onSave={(title) => rename.mutate({ id: session.id, title })} onClose={() => doneRenaming(session.id)} className="flex-1" />
+                      <NameForm label="The conversation's name" name={session.title?.trim() ?? ""} placeholder={AUTOMATIC_NAME} saving={rename.isPending && rename.variables.id === session.id} onSave={(title) => rename.mutate({ id: session.id, title })} onClose={() => doneRenaming(session.id)} className="flex-1" />
                     </div>
                   );
                 }

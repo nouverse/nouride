@@ -204,8 +204,10 @@ describe("a rename that answers late", () => {
         await renameRow("resep rendang buat 12 orang");
         type(field()!, "Masak besar");
         press("Save the name");
+        await eventually(() => field()?.readOnly === true, 2_000, "held while it is saved");
         // The first field gives way to the second row's while its name is still on its way.
         await renameRow("is the disk full?");
+        expect(field()!.readOnly).toBe(false);
         type(field()!, "Disk server");
         answer(listing("Masak besar"));
         release();
