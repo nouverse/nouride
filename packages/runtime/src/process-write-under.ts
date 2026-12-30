@@ -19,6 +19,7 @@ import { chmodSync, closeSync, fchmodSync, linkSync, lstatSync, mkdirSync, openS
 import { join } from "node:path";
 import { ownGroupSpawnOptions, signalTree } from "./process-group.ts";
 import { putUnderAs } from "./process-agents.ts";
+import { nameHead } from "./fs.ts";
 import { writeWhole } from "./write-whole.ts";
 import { contained, createLogger } from "@nouride/shared";
 
@@ -189,7 +190,7 @@ async function intoFolder(folder: string, ask: WriteUnder, body: ReadableStream<
     // Not there: a new name.
   }
   if (there && (!ask.replace || !there.isFile())) return { exists: true };
-  const temp = join(folder, `.${ask.name.slice(0, 200)}.put-${process.pid}-${Date.now()}`);
+  const temp = join(folder, `.${nameHead(ask.name)}.put-${process.pid}-${Date.now()}`);
   const fd = openSync(temp, "wx", ask.mode & 0o777);
   let bytes = 0;
   try {

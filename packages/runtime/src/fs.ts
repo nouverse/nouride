@@ -26,7 +26,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { open } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { escapes } from "./path.ts";
 import { readableWhole, WHOLE } from "./read-at-once.ts";
 import { randomUUID } from "node:crypto";
@@ -172,8 +172,14 @@ function syncFolder(dir: string): void {
  * nothing a later write could open again.
  */
 function tempPathFor(path: string): string {
-  return `${path}.${process.pid}.${randomUUID().slice(0, 12)}.tmp`;
+  return join(dirname(path), `${nameHead(basename(path))}.${process.pid}.${randomUUID().slice(0, 12)}.tmp`);
 }
+
+/**
+ * The start of a file's name, for a temp name beside it: with what is added, a name near the 255 bytes a filesystem
+ * holds (80 characters of three bytes each) was too long to be written at all.
+ */
+export const nameHead = (name: string): string => Buffer.from(name).subarray(0, 200).toString();
 
 /**
  * Atomic write for bytes — inbound attachments, and the encrypted secret store (with `mode`).

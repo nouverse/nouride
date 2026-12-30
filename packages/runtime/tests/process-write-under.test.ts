@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeTextFileAtomic } from "../src/fs.ts";
 import { runAgentCommandsThrough } from "../src/process-agents.ts";
 import { writeUnder } from "../src/process-write-under.ts";
 
@@ -31,6 +32,19 @@ describe("a helper that ends before it has read the file", () => {
     expect(await through("exit 0")).toEqual({ refused: "the write ended before the file did" });
     expect(await through("sleep 0.1; cat >/dev/null")).toEqual({ written: true, bytes: 4_000_000 });
   });
+});
+
+test("a name near the longest a filesystem holds is written, by the daemon's own write and by the atomic one", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "nouride-write-under-"));
+  try {
+    const name = `${"漢".repeat(80)}.txt`;
+    const ask = { under: folder, at: "", name, mode: 0o664, replace: false, maxBytes: 100 };
+    expect(await writeUnder(null, ask, new Blob(["x"]).stream())).toEqual({ written: true, bytes: 1 });
+    await writeTextFileAtomic(join(folder, name), "y");
+    expect([readdirSync(folder), readFileSync(join(folder, name), "utf8")]).toEqual([[name], "y"]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test("with less room left than the file takes, the daemon's own write is refused and what was there stays: never said to be written", () => {
