@@ -82,8 +82,9 @@ export function GatewayList({ agentId }: { agentId: string }) {
       {/* A connection is opened at boot: one added or changed since is saved, and not connected until a restart. */}
       {pendingRestart && <RestartNeeded>a connection added or changed since Nouride started connects then</RestartNeeded>}
 
+      {/* A form per app: a token typed for one is never sent to another. */}
       {adding && (
-        <GatewayForm
+        <GatewayForm key={adding}
           platform={adding}
           agentId={agentId}
           groupContextDefault={groupContextDefault}

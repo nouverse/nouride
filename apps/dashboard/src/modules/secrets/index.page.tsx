@@ -199,8 +199,8 @@ export default function SecretsPage() {
       />
 
       {editing !== null ? (
-        <SecretForm
-          /** Non-empty means replace: the name is fixed and only a value is being asked for. */
+        <SecretForm key={editing}
+          /** Non-empty means replace: the name is fixed. A form per name: what was typed for one is never sent for another. */
           name={editing}
           pending={save.isPending}
           onCancel={() => setEditing(null)}
