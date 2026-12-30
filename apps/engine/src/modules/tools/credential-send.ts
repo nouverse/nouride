@@ -46,26 +46,63 @@ export function credentialSent(argv: readonly string[], cwd: string): string | n
 }
 
 /**
- * The local files a command hands over. curl and wget take one only where it uploads — `-F f=@.env`, `-d @.env`,
- * `-T .env`, `--post-file=.env` — since a URL or `-o .env` is a download; the others take any path that is not on
- * another machine (`server:/x/.env`) or an address.
+ * The local files a command hands over. curl and wget take one only where it uploads — `-F f=@.env`, `-F f=<.env`,
+ * `-d @.env`, `-sT .env`, `--post-file .env` — since a URL or `-o .env` is a download; the others take any path that is
+ * not on another machine (`server:/x/.env`) or an address, and not where a copy from there lands.
  */
 function sentWords(program: string, args: readonly string[]): string[] {
   if (program === "curl" || program === "wget") {
     return args.flatMap((arg, i) => {
-      const uploaded = arg.match(/@([^;,\s]+)/)?.[1];
+      const uploaded = arg.match(/(?:@|=<)([^;,\s]+)/)?.[1];
       if (uploaded) return [uploaded];
-      if (["-T", "--upload-file"].includes(args[i - 1] ?? "")) return [arg];
-      return arg.match(/^--(?:post|body)-file=(.+)$/)?.slice(1) ?? [];
+      const before = args[i - 1] ?? "";
+      if (program === "curl" ? before === "--upload-file" || UPLOADS.exec(before)?.[1] === "" : before === "--post-file" || before === "--body-file") return [arg];
+      const attached = program === "curl" ? UPLOADS.exec(arg)?.[1] : arg.match(/^--(?:post|body)-file=(.+)$/)?.[1];
+      return attached ? [attached] : [];
     });
   }
   let words = args;
   if (program === "scp" || program === "sftp") {
     const signing = signingWords(args, program);
-    words = args.filter((_, i) => !signing.has(i));
+    words = args.filter((_, i) => !signing.has(i) && i !== landing(args, program));
   }
-  if (program === "rsync") words = args.map((arg, i) => (/^(-[^-BefMT]*e|--rsh)$/.test(args[i - 1] ?? "") ? remoteShell(arg) : arg));
-  return words.filter((arg) => !arg.startsWith("-") && !arg.includes("://") && !/^[\w.@-]+:/.test(arg));
+  if (program === "rsync") {
+    const lands = landing(args, program);
+    words = args.map((arg, i) => (i === lands ? "-" : /^(-[^-BefMT]*e|--rsh)$/.test(args[i - 1] ?? "") ? remoteShell(arg) : arg.startsWith("--rsh=") ? remoteShell(arg.slice("--rsh=".length)) : arg));
+  }
+  return words.filter((arg) => !arg.startsWith("-") && !arg.includes("://") && !isRemote(arg));
+}
+
+/** curl's `-T`, alone or behind flags that take no value (`-XPUT` is none), and the file where it is written on to it. */
+const UPLOADS = /^-[#012346aBfgGiIjJklLMnNOpqRsSvVZ]*T(.*)$/;
+
+const isRemote = (word: string): boolean => /^[\w.@-]+:/.test(word);
+
+/**
+ * Where a copy from another machine lands, as the index of that word: nothing of this machine goes with it, whatever the
+ * file is called. Null unless every source is plainly remote, so that what is not read for sure still asks.
+ */
+function landing(args: readonly string[], program: "scp" | "sftp" | "rsync"): number | null {
+  const valued = program === "rsync" ? "BefMT" : VALUED[program];
+  const operands: number[] = [];
+  let options = true;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    // Where a stream is sent, and what stands there, are the shell's.
+    if (/^(?:\d*|&)(?:>>?|<)$/.test(arg)) i++;
+    else if (options && arg === "--") options = false;
+    else if (options && arg.startsWith("-")) {
+      const at = arg.startsWith("--") ? -1 : [...arg.slice(1)].findIndex((letter) => valued.includes(letter));
+      if (arg === "--rsh" || (at >= 0 && at === arg.length - 2)) i++;
+    } else {
+      operands.push(i);
+      // `scp` takes what follows its first file for files, a dash or not; `rsync` still reads options there.
+      if (program !== "rsync") options = false;
+    }
+  }
+  const lands = operands.pop();
+  const fetched = operands.length > 0 && operands.every((at) => (isRemote(args[at]!) || args[at]!.includes("://")) && !/[$`]/.test(args[at]!));
+  return lands !== undefined && fetched && !isRemote(args[lands]!) ? lands : null;
 }
 
 /** The short options that take a value, so a value is not read as an option, nor an option's value as one that signs in. */
