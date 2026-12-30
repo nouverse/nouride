@@ -129,7 +129,8 @@ export default function WebSearchPage() {
   const admin = isAdmin(me.data ?? null);
 
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [test, setTest] = useState<WebSearchTest | null>(null);
+  // With what was tested: an answer that arrives after another service was picked says nothing about that one.
+  const [test, setTest] = useState<{ of: string; result: WebSearchTest } | null>(null);
   const [saved, setSaved] = useState(false);
   // A restart applies what was saved: the notice goes with it, and the page's own reading says what is in force.
   const restarts = useRestartsFinished();
@@ -148,7 +149,7 @@ export default function WebSearchPage() {
 
   const runTest = useMutation({
     mutationFn: (current: Draft) => api.testWebSearch(patchFrom(current)),
-    onSuccess: setTest,
+    onSuccess: (result, tested) => setTest({ of: JSON.stringify(patchFrom(tested)), result }),
   });
 
   const announce = useSaved();
@@ -283,7 +284,7 @@ export default function WebSearchPage() {
                 />
               ) : null}
 
-              {test ? <TestResult result={test} /> : null}
+              {test && test.of === JSON.stringify(patchFrom(draft)) ? <TestResult result={test.result} /> : null}
 
               <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-base-content/[0.06] pt-4">
                 {dirty ? <span className="mr-auto text-xs text-base-content/65">Unsaved changes</span> : null}
