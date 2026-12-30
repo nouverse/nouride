@@ -12,7 +12,7 @@ import { BOLD, DIM, GREEN, RESET, YELLOW, bareArgs, emit, fail, hasFlag, say, us
 import { plural } from "@nouride/shared";
 import type { ImportReport } from "@nouride/wire";
 import { commandKeyLayout, commandStoreEnv } from "@/boot/secret-store.ts";
-import { forgetImportFailure, importBegins, keptName, stagingOf } from "@/boot/staged-import.ts";
+import { forgetImportFailure, importBegins, importStaged, keptName, stagingOf, unstageImport } from "@/boot/staged-import.ts";
 import { refuseWhileRunning } from "@/cli/commands/db.ts";
 import { agentsIn, holds } from "@/cli/commands/export.ts";
 import { loadConfig } from "@/cli/load-config.ts";
@@ -49,6 +49,12 @@ export async function importInstall(args: string[]): Promise<void> {
 
   const piped = hasFlag(args, "--stdin") ? (await readStdin()).split("\n").map((line) => line.trim()) : null;
   const staging = stagingOf(data);
+  // One the dashboard left ready is unpacked where this one goes: its note would outlive it, and the next start would
+  // report a failed import.
+  if (importStaged(data)) {
+    say(`${YELLOW}!${RESET} The import left ready from the dashboard is set aside for this one.`);
+    unstageImport(data);
+  }
   const prompt = piped ? null : openLinePrompt();
   try {
     let opened = await openImport({ file, staging, version: VERSION, ...(piped ? { passphrase: piped[0] } : {}) });

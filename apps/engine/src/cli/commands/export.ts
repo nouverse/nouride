@@ -7,7 +7,7 @@
  * (`--stdin`). `--no-secrets` makes a file that holds none, and says so first.
  */
 
-import { dirname, ensureDir, fileExistsSync, join, listDir, openLinePrompt, readStdin, removePath, resolve, statFile } from "@nouride/runtime";
+import { dirname, ensureDir, fileExistsSync, isProcessAlive, join, listDir, openLinePrompt, readStdin, removePath, resolve, statFile } from "@nouride/runtime";
 import { BOLD, DIM, GREEN, RESET, YELLOW, emit, fail, flagValue, hasFlag, say, usageError } from "@nouride/cli-kit";
 import { formatBytes, plural } from "@nouride/shared";
 import { openCommandSecretStore } from "@/boot/secret-store.ts";
@@ -101,7 +101,12 @@ export async function exportInstall(args: string[]): Promise<void> {
     else secrets = { passphrase, store, count };
   }
 
-  const work = join(config.daemon.dataDir, "export-work");
+  // A folder for each export, by its process: two at once shared one, and the first to end removed it under the other.
+  for (const left of listDir(config.daemon.dataDir)) {
+    const owner = /^export-work(?:-(\d+))?$/.exec(left.name);
+    if (owner && !isProcessAlive(Number(owner[1]))) removePath(join(config.daemon.dataDir, left.name));
+  }
+  const work = join(config.daemon.dataDir, `export-work-${process.pid}`);
   ensureDir(work, 0o700);
   const db = openForExport(dbPath);
   try {

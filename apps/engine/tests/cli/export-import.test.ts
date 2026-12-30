@@ -30,7 +30,7 @@ import { workedMs } from "@/modules/missions/page.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { exportPlan, writeExport } from "@/modules/transfer/archive.ts";
 import { heldBack, importedOf } from "@/modules/transfer/held.ts";
-import { lastImportFailure } from "@/boot/staged-import.ts";
+import { importStaged, lastImportFailure, stageImport, stagingOf } from "@/boot/staged-import.ts";
 import { applyImport, configForHere, missingPlaces, openImport, type OpenedImport } from "@/modules/transfer/import.ts";
 import { DeviceTokenStore } from "@/modules/users/devices.store.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
@@ -344,6 +344,30 @@ describe("nouride export", () => {
     expect((await cli(old, ["export", "--out", join(dir, "third.tar.gz")])).code).toBe(2);
     expect((await cli(old, ["export", "--out", join(dir, "short.tar.gz"), "--stdin"], "too short\n")).code).toBe(1);
     expect(existsSync(join(dir, "short.tar.gz"))).toBe(false);
+  });
+});
+
+describe("two at once, and one left over", () => {
+  test("an export clears what an ended one left and leaves alone the folder of one still running", async () => {
+    const old = await oldMachine();
+    const running = join(old.data, `export-work-${process.pid}`, "nouride.db");
+    const ended = [join(old.data, "export-work-999999999", "nouride.db"), join(old.data, "export-work", "nouride.db")];
+    for (const path of [running, ...ended]) put(path, "a snapshot");
+    expect((await cli(old, ["export", "--out", join(dir, "one.tar.gz"), "--no-secrets"])).code).toBe(0);
+    expect([running, ...ended].map(existsSync)).toEqual([true, false, false]);
+    expect(readdirSync(old.data).filter((name) => name.startsWith("export-work"))).toEqual([`export-work-${process.pid}`]);
+  });
+
+  test("a command's import over one the dashboard left ready leaves no note for the next start", async () => {
+    const old = await oldMachine();
+    const fresh = await newMachine();
+    const file = join(dir, "nouride.tar.gz");
+    expect((await cli(old, ["export", "--out", file, "--stdin"], `${PASSPHRASE}\n`)).code).toBe(0);
+    const opened = await openImport({ file, staging: stagingOf(fresh.data), version: VERSION, passphrase: PASSPHRASE });
+    if (!opened.ok) throw new Error(opened.error);
+    stageImport(fresh.data, opened, "admin", NOW);
+    expect((await cli(fresh, ["import", file, "--stdin"], `${PASSPHRASE}\nreplace\n`)).code).toBe(0);
+    expect(importStaged(fresh.data)).toBe(false);
   });
 });
 
