@@ -24,6 +24,16 @@ describe("when the pass starts", () => {
     expect(due(1, 0, null, 1)).toBeNull();
   });
 
+  test("late in the evening, a night held up past midnight is still due, for its own day, and not a morning later", () => {
+    const night = (hh: number, mm: number, day: number, lastDay: string | null) => {
+      const input = { now: at(hh, mm, day), timeZone: TZ, at: "23:50", lastDay };
+      return [isDue({ ...input, running: 0 }), nextRun(input)];
+    };
+    expect(night(0, 5, 26, "2026-09-24")).toEqual(["2026-09-25", { at: at(23, 50, 25), due: true }]);
+    expect(night(0, 5, 26, "2026-09-25")).toEqual([null, { at: at(23, 50, 26), due: false }]);
+    expect(night(8, 0, 26, "2026-09-24")).toEqual([null, { at: at(23, 50, 26), due: false }]);
+  });
+
   test("the next run: today at the hour until today has had it — due once the hour has passed — then tomorrow", () => {
     const next = (hh: number, mm: number, lastDay: string | null = null) => nextRun({ now: at(hh, mm), timeZone: TZ, at: "01:00", lastDay });
     expect(next(0, 30)).toEqual({ at: at(1, 0), due: false });
@@ -123,6 +133,19 @@ describe("the pass on its clock", () => {
       expect(calls).toEqual([]);
     } finally {
       clearInterval(looking.timer);
+    }
+  });
+
+  test("a night begun after midnight is the day's before, so that evening's is due too", async () => {
+    h.config.memory.passAt = "23:50";
+    h.memory.passRuns.skipped({ at: at(23, 50, 24), day: "2026-09-24" });
+    h.clock.now = at(0, 5, 26);
+    const late = pass({ tickMs: 20 });
+    try {
+      await eventually(() => h.memory.passRuns.lastScheduledDay() !== "2026-09-24", 4_000, "the night's run");
+      expect(h.memory.passRuns.lastScheduledDay()).toBe("2026-09-25");
+    } finally {
+      clearInterval(late.timer);
     }
   });
 

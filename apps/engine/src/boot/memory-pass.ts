@@ -129,11 +129,20 @@ function nightSpent(spent: PassSpend, cap: number): string | null {
   return `tonight's ${cap.toLocaleString("en-US")} tokens for the pass are used (${used}). The rest wait for the next night; [memory] pass_max_tokens sets it`;
 }
 
-/** Whether the pass should start on this tick: not yet today, at or past `at`, and nothing running. Pure. */
+/** How long past midnight a night whose hour came before it is still to be had: turns, or a busy box, held it up. */
+const PAST_MIDNIGHT_MS = 6 * 3_600_000;
+
+/**
+ * The day whose pass should start on this tick, or null: at or past its `at`, not yet had, and nothing running. With an
+ * hour late in the evening that is yesterday's for a while: told by the day alone, a night that a turn held up past
+ * midnight was not due until the next evening, and what it should have filed waited a day longer. Pure.
+ */
 export function isDue(input: { now: number; timeZone: string; at: string; lastDay: string | null; running: number }): string | null {
   const clock = localTime(input.now, input.timeZone);
-  if (clock.day === input.lastDay || clock.time < input.at || input.running > 0) return null;
-  return clock.day;
+  if (clock.day === input.lastDay || input.running > 0) return null;
+  if (clock.time >= input.at) return clock.day;
+  const yesterday = localTime(startOfLocalDay(input.now, input.timeZone) - 12 * 3_600_000, input.timeZone).day;
+  return yesterday !== input.lastDay && input.now - atLocal(yesterday, input.at, input.timeZone) <= PAST_MIDNIGHT_MS ? yesterday : null;
 }
 
 /**
@@ -141,11 +150,9 @@ export function isDue(input: { now: number; timeZone: string; at: string; lastDa
  * waits for the turns running to end — else tomorrow at `at`. Pure.
  */
 export function nextRun(input: { now: number; timeZone: string; at: string; lastDay: string | null }): NextRun {
-  const today = localTime(input.now, input.timeZone).day;
-  if (input.lastDay !== today) {
-    const at = atLocal(today, input.at, input.timeZone);
-    return { at, due: at <= input.now };
-  }
+  const due = isDue({ ...input, running: 0 });
+  if (due) return { at: atLocal(due, input.at, input.timeZone), due: true };
+  if (input.lastDay !== localTime(input.now, input.timeZone).day) return { at: atLocal(localTime(input.now, input.timeZone).day, input.at, input.timeZone), due: false };
   // A day and a half past midnight is tomorrow whatever the clock does in between, a DST change included.
   const tomorrow = localTime(startOfLocalDay(input.now, input.timeZone) + 36 * 3_600_000, input.timeZone).day;
   return { at: atLocal(tomorrow, input.at, input.timeZone), due: false };
@@ -295,8 +302,8 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
     return night.room;
   }
 
-  /** A run: the nightly one, with its wait for room, or one asked for by hand (`nouride memory pass`, Run now). */
-  async function run(scheduled = false, room: RoomWait | null = null): Promise<RunResult> {
+  /** A run: the nightly one of a `day`, with its wait for room, or one asked for by hand (`nouride memory pass`, Run now). */
+  async function run(day: string | null = null, room: RoomWait | null = null): Promise<RunResult> {
     if (!deps.memory.passing()) return { refused: "the nightly pass is off ([memory] pass is false)", why: "off" };
     if (running) return { refused: "a pass is already running", why: "running" };
     const refusal = budgetRefusal();
@@ -312,7 +319,7 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
     try {
       // Written before any work, so a restart halfway through does not start the same night over. In here with the
       // rest: one write that failed on a full disk left `running` set, and every night after it was refused.
-      const runId = deps.memory.passRuns.started({ startedAt, day: localTime(startedAt, config.daemon.timezone).day, scheduled });
+      const runId = deps.memory.passRuns.started({ startedAt, day: day ?? localTime(startedAt, config.daemon.timezone).day, scheduled: day !== null });
       const filed = await deps.memory.pass(
         (agentId, prompt) => ask(agentId, prompt, MAX_OUTPUT_TOKENS, spent),
         () => budgetRefusal() ?? nightSpent(spent, config.memory.passMaxTokens),
@@ -352,8 +359,8 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
    * for anyone who wants one.
    */
   if (!deps.memory.passRuns.hasScheduledRun()) {
-    const clock = localTime(now(), config.daemon.timezone);
-    if (clock.time >= config.memory.passAt) deps.memory.passRuns.skipped({ at: now(), day: clock.day });
+    const day = isDue({ now: now(), timeZone: config.daemon.timezone, at: config.memory.passAt, lastDay: null, running: 0 });
+    if (day) deps.memory.passRuns.skipped({ at: now(), day });
   }
 
   // A minute whose look fails — the pass's record or the turn table unreadable — is logged, and the next looks again.
@@ -378,12 +385,12 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
     // A busy box skips the minute, as a running turn does — until the night has waited the most it waits.
     const room = roomFor(day);
     if (room && !room.ready()) return;
-    void run(true, room).catch((err) => log.error("memory pass failed", { error: String(err) }));
+    void run(day, room).catch((err) => log.error("memory pass failed", { error: String(err) }));
   }), deps.tickMs ?? TICK_MS);
 
   return {
     timer,
-    run: () => run(false),
+    run: () => run(),
     ask: (prompt, maxTokens) => ask(deps.registry.enabled()[0]?.config.id ?? "", prompt, maxTokens),
     status: () => {
       const last = deps.memory.passRuns.lastFinished();
