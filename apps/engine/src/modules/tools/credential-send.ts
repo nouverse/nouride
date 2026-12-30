@@ -32,7 +32,7 @@ const SENDERS: Readonly<Record<string, readonly string[] | null>> = {
 
 /** Those that take a folder with all it holds, and the folders that hold little but credentials. */
 const COPIES = new Set(["scp", "sftp", "rsync", "rclone", "gsutil", "aws", "kubectl"]);
-const OF_CREDENTIALS = /(?:^|\/)\.(?:ssh|aws|gnupg)\/?$/;
+const OF_CREDENTIALS = /(?:^|\/)\.(?:ssh|aws|gnupg|kube|config\/gh)(?:\/(?:[.*]?|\{.*\}))?$/;
 
 /** The credential file a command sends off this machine, or null. */
 export function credentialSent(argv: readonly string[], cwd: string): string | null {
@@ -57,6 +57,9 @@ export function credentialSent(argv: readonly string[], cwd: string): string | n
 function sentWords(program: string, args: readonly string[]): string[] {
   if (program === "curl" || program === "wget") {
     return args.flatMap((arg, i) => {
+      // A form's field: its files stand to the end of it, each with its own `;type=`, and a name may hold a blank.
+      const field = program === "curl" ? /^[^=\s]*=[@<]([\s\S]+)$/.exec(arg)?.[1] : undefined;
+      if (field) return field.split(/[,;{}"]+/).filter(Boolean);
       const uploaded = arg.match(/(?:@|=<)([^;\s]+)/)?.[1];
       if (uploaded) return eachOf(uploaded);
       const before = args[i - 1] ?? "";
