@@ -64,7 +64,7 @@ export function FoldersCard({ agentId, name }: { agentId: string; name?: string 
       <div className="space-y-4">
         <ErrorNote error={folders.error ?? fix.error ?? remove.error} />
         {kind === "shared" || kind === "container" ? <p className="text-xs text-base-content/65">{KIND_LINES[kind]}</p> : null}
-        {folders.isPending ? null : list.length === 0 ? (
+        {!folders.data ? null : list.length === 0 ? (
           <p className="text-sm text-base-content/65">{who} works in its own folder alone.</p>
         ) : (
           <ul className="divide-base-content/10 divide-y" aria-label="Folders">

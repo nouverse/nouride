@@ -118,7 +118,7 @@ export default function McpLibraryPage({ install, agent }: { install?: string; a
 
       {tab !== "installed" ? null : library.isPending ? (
         <ListLoading />
-      ) : (
+      ) : !library.data ? null : (
         <ListCard title={`${servers.length} connector${servers.length === 1 ? "" : "s"} added`}>
           {servers.length === 0 ? (
             <EmptyState pose="delivery" title="No connectors yet" description="Find one in Explore, or add one by hand, then switch it on for the agents that should use it." />

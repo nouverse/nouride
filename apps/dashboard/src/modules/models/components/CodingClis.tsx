@@ -111,7 +111,7 @@ export function CodingClis({ open: linked, onOpen }: { open?: string | undefined
       </div>
       {accounts.isPending ? (
         <ListLoading count={3} />
-      ) : clis.length === 0 ? (
+      ) : !accounts.data ? null : clis.length === 0 ? (
         <Card><EmptyState pose="coding" title="No coding CLIs on this server" /></Card>
       ) : (
         // The design rules' floating card, holding the rows: one frame, a hairline between them.

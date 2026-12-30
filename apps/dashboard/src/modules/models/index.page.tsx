@@ -131,6 +131,8 @@ export default function ModelsPage({ tab, cli, onWhere }: { tab?: "clis" | undef
 
       {source !== "providers" ? null : providers.isPending ? (
         <ListLoading />
+      ) : !providers.data ? (
+        <ErrorNote error={providers.error} />
       ) : list.length === 0 ? (
         <Card>
           {/* An install on a subscription alone has none by choice: what that means is said, not "yet". */}

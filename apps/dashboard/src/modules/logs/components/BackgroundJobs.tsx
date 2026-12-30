@@ -16,7 +16,7 @@ export function BackgroundJobs() {
     retry: false,
   });
 
-  if (jobs.error) {
+  if (jobs.error && !jobs.data) {
     return (
       <Card className="shrink-0">
         <EmptyState icon={Terminal} title="Helpers are not turned on here" />

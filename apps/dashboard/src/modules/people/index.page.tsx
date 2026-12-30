@@ -74,6 +74,8 @@ export default function PeoplePage() {
 
       {people.isPending ? (
         <ListLoading />
+      ) : !people.data ? (
+        <ErrorNote error={people.error} />
       ) : list.length === 0 ? (
         <Card>
           <EmptyState

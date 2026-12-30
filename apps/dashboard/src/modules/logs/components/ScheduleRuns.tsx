@@ -17,7 +17,7 @@ export function ScheduleRuns() {
     retry: false,
   });
 
-  if (runs.error) {
+  if (runs.error && !runs.data) {
     return (
       <Card className="shrink-0">
         <EmptyState icon={Clock} title="The scheduler is not enabled on this daemon" />

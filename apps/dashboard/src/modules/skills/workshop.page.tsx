@@ -163,7 +163,7 @@ export default function SkillWorkshopPage() {
           <ErrorNote error={drafts.error} />
           {drafts.isPending ? (
             <ListLoading />
-          ) : pending.length === 0 ? (
+          ) : !drafts.data ? null : pending.length === 0 ? (
             <EmptyState
               icon={Lightbulb}
               title="Nothing waiting"

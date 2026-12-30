@@ -235,7 +235,7 @@ export default function SecretsPage() {
         {/* Until the sign-ins above it are in too, which would push it down under a finger. */}
         {secrets.isPending || signIns.isPending ? (
           <ListLoading />
-        ) : entries.length === 0 ? (
+        ) : !secrets.data ? null : entries.length === 0 ? (
           <EmptyState
             pose="security"
             title="No secrets yet"

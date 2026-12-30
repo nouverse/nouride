@@ -57,7 +57,7 @@ export default function AgentMcpPage({ agentId }: { agentId: string }) {
 
       {mcp.isPending ? (
         <ListLoading />
-      ) : servers.length === 0 ? (
+      ) : !mcp.data ? null : servers.length === 0 ? (
         <Card>
           <EmptyState pose="delivery" title="No connectors yet" description="Add one on the Connectors page (from the catalog, or by hand) and switch it on here." />
         </Card>

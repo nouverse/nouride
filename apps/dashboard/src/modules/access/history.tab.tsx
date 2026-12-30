@@ -74,7 +74,7 @@ export function HistoryTab({
       <ErrorNote error={history.error} />
       {history.isPending ? (
         <ListLoading />
-      ) : entries.length === 0 ? (
+      ) : !history.data ? null : entries.length === 0 ? (
         <EmptyState pose="sleeping" title="Nothing yet" description="Requests and answers appear here as they happen." />
       ) : visible.length === 0 ? (
         <NoMatch query={query} />

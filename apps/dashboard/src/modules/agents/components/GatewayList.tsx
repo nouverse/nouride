@@ -98,6 +98,8 @@ export function GatewayList({ agentId }: { agentId: string }) {
 
       {gateways.isPending ? (
         <ListLoading />
+      ) : !gateways.data ? (
+        <ErrorNote error={gateways.error} />
       ) : mine.length === 0 ? (
         <Card>
           <EmptyState

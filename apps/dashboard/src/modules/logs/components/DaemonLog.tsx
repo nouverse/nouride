@@ -57,7 +57,7 @@ export function DaemonLog() {
   const entries = pages.flatMap((page) => page.entries);
   const head = pages[0];
 
-  if (logs.error) {
+  if (logs.error && !logs.data) {
     return (
       <Card className="shrink-0">
         <EmptyState

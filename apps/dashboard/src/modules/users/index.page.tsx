@@ -149,7 +149,7 @@ export default function UsersPage() {
       <ListCard title="Accounts">
         {users.isPending ? (
           <ListLoading />
-        ) : list.length === 0 ? (
+        ) : !users.data ? <ErrorNote error={users.error} /> : list.length === 0 ? (
           <EmptyState pose="ready" title="No user accounts registered" />
         ) : (
           <div className="overflow-x-auto -mx-4 -my-2 sm:-mx-6">
