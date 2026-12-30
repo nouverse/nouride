@@ -41,8 +41,17 @@ const ONE_WORD = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u;
 /** What is in no name: a blank, a quote, a sign of the shell's, the slash of a path, the `=` before a value. */
 const BETWEEN_NAMES = /[^\p{L}\p{N}_.-]+/u;
 
-/** The names of a line: of programs, files, options and values. Docker's `--rm` takes a container away as it ends and runs no `rm`. */
-const namesIn = (joined: string): string[] => [...new Set(joined.split(BETWEEN_NAMES))].filter((name) => name !== "--rm");
+/** A blank or the end of a line as a text for another program has it, by its letter or its number: `printf 'cd x\nrm y' | sh`. */
+const WRITTEN_BLANK = /\\(?:[nrtvf]|x[\da-f]{1,2}|u[\da-f]{1,4}|[0-7]{1,3})/gi;
+
+/**
+ * The names of a line: of programs, files, options and values. Docker's `--rm` takes a container away as it ends and
+ * runs no `rm`. With such a blank read as the letters it is written in, and as what it stands for: nobody can say which.
+ */
+const namesIn = (joined: string): string[] => {
+  const readings = [joined, joined.replace(WRITTEN_BLANK, " ")];
+  return [...new Set(readings.flatMap((text) => text.split(BETWEEN_NAMES)))].filter((name) => name !== "--rm");
+};
 
 /**
  * Whether a word is one of those a name is made of: `apt` in `apt-get`, `python` in `python3.12`, `prod` in

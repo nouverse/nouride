@@ -115,6 +115,15 @@ describe("a pattern of one word", () => {
     expect(inShell("apt list", ["apt-get"])).toEqual([null, null]);
   });
 
+  test("refuses that word behind the end of a line, however that is written for the program that reads it", () => {
+    for (const line of ["bash -c $'cd x\\nrm -rf y'", "printf 'cd x\\nrm -rf y' | sh", "printf 'cd x\\trm y'", "echo -e 'cd x\\r\\nrm y' | sh", "printf 'cd x\\012rm y' | sh", "bash -c $'cd x\\x0arm y'", "bash -c $'cd x\\u000arm y'"]) {
+      expect([line, ...inShell(line, ["rm"])]).toEqual([line, "rm", "rm"]);
+    }
+    // And where the letter behind it is the first of a name.
+    expect(inShell("grep -r 'C:\\nano' .", ["nano"])).toEqual(["nano", "nano"]);
+    for (const line of ["printf 'cd x\\nterraform plan' | sh", "printf 'a\\nnpm run format\\n'"]) expect([line, ...inShell(line, ["rm"])]).toEqual([line, null, null]);
+  });
+
   test("may have blanks around it", () => {
     expect(inShell("rm x", ["rm "])).toEqual(["rm ", "rm "]);
     expect(inShell("npm run confirm now", ["rm "])).toEqual([null, null]);
