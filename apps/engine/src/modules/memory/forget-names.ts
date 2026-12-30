@@ -55,20 +55,26 @@ export interface Weighed {
   said: readonly string[];
 }
 
+/** A word that people use stands in this many conversations at least. In fewer it is a name that no model tied to them. */
+const SEVERAL = 3;
+
 /**
- * Those of their names that are an ordinary word where this memory is kept: more conversations write one in small letters
- * without being about them than being so. A name typed in small letters, as people do in a chat, is no such word: the
- * conversations it stands in are about them.
+ * Those of their names that are an ordinary word where this memory is kept: several conversations write one in small
+ * letters without being about them, and more than are so. A name typed in small letters, as people do in a chat, is no
+ * such word: the conversations it stands in are about them, but for one or two whose summary does not say so.
  */
 export async function ordinaryWords(names: Names, conversations: AsyncIterable<Weighed>): Promise<string[]> {
   const plain = plainWords(names);
   if (!plain.length) return [];
-  // By the word as it stands in small letters: how many more conversations write it that are not about them than are.
-  const beyond = new Map(plain.map((name) => [name.toLowerCase(), 0]));
+  // By the word as it stands in small letters: in how many conversations about them, and in how many that are not.
+  const stands = new Map(plain.map((name) => [name.toLowerCase(), { about: 0, beside: 0 }]));
   for await (const { about, said } of conversations) {
-    for (const [word, count] of beyond) if (said.some((text) => pattern([word], "u").test(text))) beyond.set(word, count + (about ? -1 : 1));
+    for (const [word, count] of stands) if (said.some((text) => pattern([word], "u").test(text))) count[about ? "about" : "beside"] += 1;
   }
-  return plain.filter((name) => (beyond.get(name.toLowerCase()) ?? 0) > 0);
+  return plain.filter((name) => {
+    const { about, beside } = stands.get(name.toLowerCase())!;
+    return beside >= SEVERAL && beside > about;
+  });
 }
 
 function pattern(names: readonly string[], flags: string): RegExp {

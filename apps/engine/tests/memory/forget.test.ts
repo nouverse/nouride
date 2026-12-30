@@ -347,11 +347,24 @@ describe("a name in the words of conversations they took no part in", () => {
     expect(overheard()).toEqual(["[forgotten] mana?"]);
   });
 
+  test("one that a summary or two says nothing of is no ordinary word: it goes, however it is written", async () => {
+    h.config.people = [...h.config.people, { key: "mira", name: "Mira" }];
+    h.dm(GADING_DM, "nouva", "tadi ketemu mira di pasar", "Beli apa?", at(9, 0, 20));
+    h.dm(GADING_DM, "nouva", "mira titip mangga", "Oke.", at(9, 0, 21));
+    await h.memory.pass(
+      scripted([
+        { when: "pasar", answer: { summary: "Gading went to the market." } },
+        { when: "mangga", answer: { summary: "Somebody left mangoes for Gading." } },
+      ]).ask,
+    );
+    expect(await h.memory.forget("mira", "anonymize", async () => null)).toMatchObject({ episodesLeft: 0 });
+    expect([...kept("2026-09-20-0900-nouva"), ...kept("2026-09-21-0900-nouva")]).toEqual(["tadi ketemu [forgotten] di pasar", "Beli apa?", "[forgotten] titip mangga", "Oke."]);
+  });
+
   test("each of their names is weighed by itself, and one of several words is none", async () => {
     async function* weighed(): AsyncGenerator<Weighed> {
-      yield { about: false, said: ["bagus banget", "kata rahmat"] };
-      yield { about: false, said: ["oke, bagus"] };
-      yield { about: true, said: ["rahmat datang", "Bagus juga"] };
+      for (const said of [["bagus banget", "kata rahmat"], ["oke, bagus", "rahmat mana?"], ["bagus deh", "tanya rahmat"]]) yield { about: false, said };
+      for (const said of [["rahmat datang", "Bagus juga"], ["rahmat pulang"], ["rahmat sakit"], ["salam buat rahmat"]]) yield { about: true, said };
     }
     expect(await ordinaryWords(namesOf("bagus", "Rahmat"), weighed())).toEqual(["bagus"]);
     expect(await ordinaryWords(namesOf("bagus-rahmat", "Bagus Rahmat"), weighed())).toEqual([]);
