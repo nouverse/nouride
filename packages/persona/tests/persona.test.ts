@@ -125,6 +125,13 @@ describe("parseFrontmatter", () => {
     expect(parseFrontmatter('---\ndescription: "Deploy the site.\n  Use: after a merge."\n---\n').fields).toEqual({ description: "Deploy the site. Use: after a merge." });
   });
 
+  test("a list of names in brackets, or with a remark behind it, is its names alone", () => {
+    const { fields } = parseFrontmatter("---\nagents: [nova, \"nox\"]\nrequires: [sh, ls] # both are everywhere\nneeds_tools: [exec,\n  send]\nname: ship\n---\n");
+    expect(fields).toEqual({ agents: "nova, nox", requires: "sh, ls", needs_tools: "exec, send", name: "ship" });
+    expect(parseFrontmatter("---\nagents:\n  - nova # hers\n  # - nox\n  - claude\nrequires: []\n---\n").fields).toEqual({ agents: "nova, claude", requires: "" });
+    expect(parseFrontmatter("---\nagents: nova nox\nneeds_tools: exec, send\ndescription: Issue #4, [in] brackets\n---\n").fields).toEqual({ agents: "nova nox", needs_tools: "exec, send", description: "Issue #4, [in] brackets" });
+  });
+
   test("a list of names written one to a line is the same as one written with commas", () => {
     const { fields } = parseFrontmatter("---\nagents:\n  - nova\n  - \"nox\"\nneeds_tools:\n- exec\n- send\nname: ship\n---\n");
     expect(fields).toEqual({ agents: "nova, nox", needs_tools: "exec, send", name: "ship" });

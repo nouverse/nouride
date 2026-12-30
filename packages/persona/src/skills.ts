@@ -52,16 +52,22 @@ export function parseFrontmatter(source: string): Frontmatter {
     const more = block ? indentedUnder(lines, at) : continuation(lines, at, key, first);
     at += more.length;
     const value = [block ? "" : first, ...more.map((next) => next.trim())].filter(Boolean);
-    if (NAME_LISTS.has(key) && first === "" && value[0]?.startsWith("- ")) {
-      fields[key] = value.map((item) => unquoted(item.slice(2).trim())).join(", ");
-    } else if (key) fields[key] = block ? value.join(" ") : unquoted(value.join(" "));
+    if (NAME_LISTS.has(key)) fields[key] = namesIn(value).map((item) => unquoted(item.trim())).filter(Boolean).join(", ");
+    else if (key) fields[key] = block ? value.join(" ") : unquoted(value.join(" "));
   }
 
   return { fields, body: source.slice(match[0].length) };
 }
 
-/** The keys read as a list of names, which may be written one `- name` to a line. */
+/** The keys read as a list of names, which may be written one `- name` to a line, or in brackets: `[nova, claude]`. */
 const NAME_LISTS = new Set(["agents", "requires", "needs_tools"]);
+
+/** The names of such a list, each as written, a remark behind them left out. */
+function namesIn(value: readonly string[]): string[] {
+  const lines = value.map((line) => line.replace(/(?:^|\s)#.*$/, "").trim()).filter(Boolean);
+  if (lines[0]?.startsWith("- ")) return lines.map((item) => item.slice(2));
+  return [/^\[(.*)\]$/.exec(lines.join(" "))?.[1]?.split(",") ?? lines.join(" ")].flat();
+}
 
 const unquoted = (value: string) => value.replace(/^["'](.*)["']$/, "$1");
 
@@ -77,8 +83,8 @@ function indentedUnder(lines: readonly string[], at: number): string[] {
 /** The lines a plain or quoted value goes on in. A map under a key is not one: its lines are read each as its own. */
 function continuation(lines: readonly string[], at: number, key: string, first: string): string[] {
   if (first === "" && NAME_LISTS.has(key)) {
-    // YAML lets a list sit at its key's own depth.
-    const end = lines.findIndex((line, i) => i > at && !line.trimStart().startsWith("- "));
+    // YAML lets a list sit at its key's own depth, and a remark stand among its items.
+    const end = lines.findIndex((line, i) => i > at && !/^\s*(?:- |#)/.test(line));
     const items = lines.slice(at + 1, end < 0 ? lines.length : end);
     if (items.length > 0) return items;
   }
