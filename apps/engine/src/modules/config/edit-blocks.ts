@@ -10,7 +10,7 @@
 
 import { canonicalPersonId } from "@/modules/people/match.ts";
 import { checked, type Parsed } from "./edit-check.ts";
-import { appendBlock, apply, collapseBlankRuns, dropLines, insertAfter, renderKey, renderValue, replaceValue, type Splice } from "./edit.ts";
+import { appendBlock, apply, dropBlock, dropLines, insertAfter, renderKey, renderValue, replaceValue, type Splice } from "./edit.ts";
 import { readToml, samePath, valueOf, type TomlDocument, type TomlEntry, type TomlHeader } from "./toml-lines.ts";
 
 /** One element of an array of tables: its header, its lines up to its last value — sub-tables included — and its values. */
@@ -54,7 +54,7 @@ function withoutElement(parsed: Parsed, array: string, index: number): void {
 
 /** The element removed, up to its last line; the blank lines after it go with it. */
 function removeElement(doc: TomlDocument, element: Element): string {
-  return collapseBlankRuns(apply(doc.text, [dropLines(doc, element.header.line, element.last)]));
+  return apply(doc.text, [dropBlock(doc, element.header.line, element.last)]);
 }
 
 /**
