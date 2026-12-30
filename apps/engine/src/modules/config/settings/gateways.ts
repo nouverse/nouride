@@ -65,7 +65,8 @@ function notForALogin(folder: string): string | null {
 export async function saveGateway(deps: SettingsDeps, input: {
   platform: string;
   name: string;
-  enabled: boolean;
+  /** Omitted leaves a connection as it is; a new one is on. */
+  enabled?: boolean;
   token?: string;
   agent?: string;
   actor: string;
@@ -154,7 +155,7 @@ export async function saveGateway(deps: SettingsDeps, input: {
       : undefined;
 
   const values: Record<string, string | number | boolean> = {
-    enabled: input.enabled,
+    ...(input.enabled === undefined && existing ? {} : { enabled: input.enabled ?? true }),
     // The NAME of the secret. If this line ever renders a credential, the bug is here.
     ...(pairs ? { encryption_key: secretName } : { token: secretName }),
   };
@@ -219,11 +220,12 @@ export async function saveGateway(deps: SettingsDeps, input: {
   // working token with the new one all the same.
   if (token) await deps.secrets.set(secretName, token);
 
-  log.info("gateway saved", { id, enabled: input.enabled, actor: input.actor });
+  const enabled = input.enabled ?? existing?.enabled ?? true;
+  log.info("gateway saved", { id, enabled, actor: input.actor });
   deps.audit?.record({
     action: "gateway_configured",
     actor: input.actor,
-    details: { id, enabled: input.enabled, credentialChanged: Boolean(token) },
+    details: { id, enabled, credentialChanged: Boolean(token) },
   });
 
   return { ok: true, restartRequired: true };

@@ -194,10 +194,10 @@ ${BOLD}Talking to a running daemon${RESET}
                                    commands may then do what that group may; rm <id> <group> takes it away
   nouride agent machine-group list <id>     the groups Nouride gave it
   nouride gateway [list]           Gateway connection status
-  nouride gateway add --platform <p> --name <n> --agent <id> --stdin
+  nouride gateway add|set --platform <p> --name <n> --agent <id> --stdin
                                    --token <value> inline instead (kept forever in the grant and the
                                    audit log), --token-secret <name> for one already stored,
-                                   --session-dir <path> for WhatsApp, --disabled to write it unconnected
+                                   --session-dir <path> for WhatsApp, --disabled to write it unconnected (set --enabled: on again)
   nouride gateway rm <id>
   nouride gateway restart <id> --then "<follow-up>" [--in <seconds>] [--gateway <id> --chat <id> --agent <id>]
                                    --then is how an agent comes back to check; --no-then for a person watching

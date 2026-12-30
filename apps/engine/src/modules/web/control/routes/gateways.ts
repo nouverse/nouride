@@ -51,7 +51,7 @@ export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): v
     const result = await deps.settings.saveGateway({
       platform: String(body.platform ?? ""),
       name: String(body.name ?? ""),
-      enabled: body.enabled !== false,
+      ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
       actor: principal.actor,
       ...(typeof body.token === "string" ? { token: body.token } : {}),
       ...(typeof body.agent === "string" ? { agent: body.agent } : {}),
