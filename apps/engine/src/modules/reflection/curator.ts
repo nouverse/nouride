@@ -163,15 +163,17 @@ export async function reviewLibrary(deps: ReviewDeps): Promise<ReviewReport> {
   const texts = await skillTexts(pool);
   const all = await entries(deps);
   const now = deps.now();
-  const draft = (entry: Entry, fields: { body: string; description?: string; requires?: string; needsTools?: string; files?: SynthesisResult["files"]; retire: string[]; why: string; reason: string }) =>
-    deps.drafts.create({
+  const draft = (entry: Entry, fields: { body: string; description?: string; requires?: string; needsTools?: string; files?: SynthesisResult["files"]; retire: string[]; why: string; reason: string }) => {
+    // Kept as `requires` is: a rewrite that names none would take the line off the skill.
+    const needsTools = fields.needsTools || entry.skill.needsTools?.join(", ");
+    return deps.drafts.create({
       agentId: entry.skill.author ?? "",
       triggerKind: "curation",
       triggerReason: fields.why,
       name: entry.skill.name,
       description: fields.description || entry.skill.description,
       requires: fields.requires ?? (entry.skill.requires ?? []).join(", "),
-      ...(fields.needsTools ? { needsTools: fields.needsTools } : {}),
+      ...(needsTools ? { needsTools } : {}),
       body: fields.body,
       target: entry.skill.name,
       ...(fields.files?.length ? { files: fields.files } : {}),
@@ -179,6 +181,7 @@ export async function reviewLibrary(deps: ReviewDeps): Promise<ReviewReport> {
       transcript: fields.reason,
       basedOn: basisOf(texts, [entry.skill.name, ...fields.retire]),
     });
+  };
 
   const groups = await mergeGroups(deps, all);
   const merging = new Set(groups.flatMap((group) => [group.into, ...group.retire]));

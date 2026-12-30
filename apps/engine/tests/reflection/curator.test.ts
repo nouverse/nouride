@@ -144,6 +144,13 @@ describe("what the review proposes", () => {
     expect((await h.engine.library.run() as { tighten: string[] }).tighten).toEqual(["pc-streaming"]);
   });
 
+  test("a tightening keeps the tools the skill needs when the rewrite names none", async () => {
+    const h = await library();
+    await writeNewSkill(h.agentsDir, { name: "home-pc-ops", description: "Use when the PC is stuck.", body: procedure(300), author: "nouva", needsTools: "exec, send", created: "2026-10-20" });
+    await h.engine.library.run();
+    expect(h.drafts.pending()[0]!.needsTools).toBe("exec, send");
+  });
+
   test("a merge question whose answer was cut at its limit is asked again with more room, not read as nothing to merge", async () => {
     const h = await library({ cutFirst: true, merge: [{ into: "deployment", skills: ["deployment-docker"], why: "one subject" }] });
     for (const name of ["deployment", "deployment-docker"]) await h.skill(name, procedure(5));
