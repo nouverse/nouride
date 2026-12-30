@@ -480,10 +480,11 @@ yang berakhir menarik apa yang ia parkir. Ia jalan di level approval kamu, atas 
 Pertanyaan soal sebuah perintah punya satu tombol lagi, **Approve similar from this mission**: ya untuk perintah ini dan
 yang sejenis, khusus misi itu, sampai misinya berakhir. Pertanyaannya bilang apa saja yang tercakup: misalnya `bun test`
 untuk file lain mana pun, atau semua perintah yang cuma membaca. Mulai 0.8.74 ini berlaku untuk satu baris utuh, jadi
-`cd site && bun test a.test.ts | tail` adalah ya yang sama dengan `bun test b.test.ts` di sana. Di baris yang berisi
-perintah lain, perintah yang menghapus, mengirim atau memasang sesuatu cuma tercakup persis seperti yang tertulis, dan
-baris yang berisi variabel, loop atau file yang ditulisi ditanyakan setiap kali. Ya yang sama juga menjawab pertanyaan
-sejenis dari misi itu yang sudah menunggu, dan menyebut ada berapa.
+`cd site && bun test a.test.ts | tail` adalah ya yang sama dengan `bun test b.test.ts` di sana. Perintah di belakang sebuah
+`export` tercakup di belakang `export` yang sama itu, bukan kalau berdiri sendiri. Di baris yang berisi perintah lain,
+perintah yang menghapus, mengirim atau memasang sesuatu cuma tercakup persis seperti yang tertulis, dan baris yang berisi
+variabel, loop atau file yang ditulisi ditanyakan setiap kali. Ya yang sama juga menjawab pertanyaan sejenis dari misi itu
+yang sudah menunggu, dan menyebut ada berapa.
 
 ## Batas
 

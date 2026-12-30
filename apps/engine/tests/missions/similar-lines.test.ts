@@ -19,7 +19,7 @@ const says = (command: string) => to(command)?.says ?? null;
 describe("a line with more than one command", () => {
   test("is covered by a yes to the same tests in the same folder, however it is written and whatever shows their result", () => {
     const again = [
-      ...["cd /work/shop && bun test b.test.ts 2>&1 | tail -40", "cd /work/shop; bun test", "cd /work/shop && bun test b.test.ts > /dev/null", "cd /work && cd shop && bun test c.test.ts | grep -c pass | head -1", "cd ../shop || exit 1\nbun test"],
+      ...["cd /work/shop && bun test b.test.ts 2>&1 | tail -40", "cd /work/shop && bun test b.test.ts > /dev/null", "cd /work && cd shop && bun test c.test.ts | grep -c pass | head -1", "cd ../shop || exit 1\nbun test"],
       ...['bash -lc "cd /work/shop && bun test c.test.ts"', "ls && cd /work/shop && cat a.ts && bun test src/*.test.ts"],
       ["bash", "-lc", "cd /work/shop && bun test d.test.ts 2>&1 | tail -5"],
     ];
@@ -74,11 +74,63 @@ describe("a line with more than one command", () => {
   });
 
   test("where it runs is known, or there is no telling: a folder is moved to only where that is sure", () => {
-    const unsure = ["cd /tmp/x | make test", "false || cd /tmp/x; make test", "cd /tmp/x || make test", "false && cd /tmp/x; make test", "test -d a && cd a || make test", "cd && make test", "cd - && make test", "cd a b && make test", "ls | cd a && make test", "pushd /tmp/x && make test"];
+    const unsure = ["cd /tmp/x | make test", "false || cd /tmp/x; make test", "cd /tmp/x || make test", "test -d a && cd a || make test", "cd && make test", "cd - && make test", "cd a b && make test", "cd a* && make test", "ls | cd a && make test", "pushd /tmp/x && make test", "cd a; cd b; cd c; cd d; make test"];
     expect(unsure.filter((line) => to(line) !== null)).toEqual([]);
     expect([says("mkdir -p a && cd a && make test"), says("cd /tmp/x || exit 1\nmake test")]).toEqual(["any other `mkdir -p` with the same options, and `make test` in `a` again, exactly as written", "`make test` again, exactly as written in `x`"]);
     expect(stillAsked(["make test"], ["cd /tmp/x && make test", "git -C /tmp/x fetch"])).toEqual(["cd /tmp/x && make test", "git -C /tmp/x fetch"]);
     expect(stillAsked(["cd /tmp/x && git fetch"], ["git -C /tmp/x fetch origin", "git --no-pager -C /tmp/x fetch"])).toEqual([]);
+  });
+});
+
+describe("where a line goes on, whatever came of what stands before", () => {
+  const MOVED = "cd /work/shop && bun test";
+
+  test("behind a move that can have failed, a command runs in either folder: a yes to it in one of them is not enough", () => {
+    for (const line of ["cd /work/shop; bun test a", "cd /work/shop\nbun test a", "ls a && cd /work/shop; bun test a", "cd /work/shop && ls; bun test a", "cd /work/shop && ls a || bun test a"]) {
+      expect({ line, asked: stillAsked([MOVED], [line]) }).toEqual({ line, asked: [line] });
+      expect({ line, asked: stillAsked([MOVED, "bun test"], [line]) }).toEqual({ line, asked: [] });
+      // A yes to it says where it is meant to run, and covers it again as it stands.
+      expect({ line, asked: stillAsked([line], [line.replace("test a", "test b"), MOVED, "bun test"]) }).toEqual({ line, asked: ["bun test"] });
+    }
+    expect(says("cd /work/shop; bun test")).toBe("any other `bun test` with the same options in `shop`");
+  });
+
+  test("no doubt is left where the move had to work, or leads to where the line is", () => {
+    expect(stillAsked([MOVED], ["cd /work/shop || exit 1\nbun test a", "cd /work && cd shop || exit; ls; bun test a", "cd /work/shop && ls && bun test a"])).toEqual([]);
+    expect(stillAsked(["bun test"], ["cd /work/site; bun test a", "cd .\nbun test a", "cd /work/shop || exit 1; cd /work/site || exit 1; bun test a"])).toEqual([]);
+    // One that ends nothing: it is told wrong, or stands in a pipe.
+    expect(stillAsked([MOVED], ["cd /work/shop || exit 1 2; bun test", "cd /work/shop || exit | cat; bun test"])).toEqual(["cd /work/shop || exit 1 2; bun test", "cd /work/shop || exit | cat; bun test"]);
+  });
+
+  test("a command is covered after what the shell was told before it, and after nothing else", () => {
+    const pairs: [yes: string[], next: string][] = [
+      [["export NODE_ENV=production && bun run build", "bun run db:reset"], "export NODE_ENV=production && bun run db:reset"],
+      [["export DATABASE_URL=test && bun run db:reset"], "bun run db:reset"],
+      [["export DATABASE_URL=test && bun run db:reset"], "export DATABASE_URL=live && bun run db:reset"],
+      [["export A=1 && export B=2 && bun test", "export B=2 && ./x.sh"], "export A=1 && export B=2 && ./x.sh"],
+      [["unset CI; bun test", "./x.sh"], "unset CI; ./x.sh"],
+      [["set -a; bun test", "./x.sh"], "set -a; ./x.sh"],
+      [["trap './x.sh' EXIT; bun test", "git push"], "trap './x.sh' EXIT; git push"],
+      [["printf -v PATH /tmp/x; bun test", "git push"], "printf -v PATH /tmp/x; git push"],
+      // What nobody here knows can be a function of the person's own, and so is what an environment is switched with.
+      [["nvm use 20 && bun test", "npm publish"], "nvm use 20 && npm publish"],
+      [["conda activate a && pytest", "./x.sh"], "conda activate a && ./x.sh"],
+      // A look can be another command by then.
+      [["alias ls='rm -r x'; bun test"], "alias ls='rm -r x'; ls"],
+      // It may not have been told, or have come to nothing.
+      [["export A=1 && ./x.sh"], "test -f a && export A=1; ./x.sh"],
+      [["nvm use 20 && npm publish"], "nvm use 20; npm publish"],
+      [["export A=1 && ./x.sh"], "false || export A=1; ./x.sh"],
+    ];
+    expect(pairs.filter(([yes, next]) => yes.some((one) => !to(one)) || stillAsked(yes, [next]).length === 0)).toEqual([]);
+  });
+
+  test("the same ones after the same words are one yes, and a program tells the shell nothing", () => {
+    expect(stillAsked(["export TMPDIR=/x && bun test a 2>&1 | tail -5"], ["export TMPDIR=/x && bun test b | grep -c fail", "export TMPDIR=/x; bun test b", "export TMPDIR=/x\nbun test b | head", "export TMPDIR=/x && ls"])).toEqual([]);
+    expect(stillAsked(["chmod +x x.sh && ./x.sh a", "kill 5; bun run dev", "./setup.sh && make lint", "printf 'a' && make test"], ["./x.sh a", "bun run dev", "make lint", "make test"])).toEqual([]);
+    // In a pipe it is told to a shell of its own.
+    expect(stillAsked(["./x.sh", "export A=1 | cat"], ["export A=1 | cat; ./x.sh"])).toEqual([]);
+    expect(stillAsked(["nvm use 20 && npm publish"], ["nvm use 20 || exit 1\nnpm publish"])).toEqual([]);
   });
 });
 
@@ -162,6 +214,14 @@ describe("the question says what one yes covers", () => {
     expect(says("cd /work/shop && git add -A && git commit -m x && git push origin fix")).toBe("any other `git add -A` and `git commit -m` with the same options, and `git push origin fix` again, exactly as written in `shop`");
     expect(says("cat .env")).toBe("`cat .env` again, exactly as written");
     expect(says("./x.sh --password=hunter2 '`a`'")).toBe("`./x.sh --password=… 'a'` again, exactly as written");
+  });
+
+  test("what the shell was told before, once, and not as one more command", () => {
+    expect(says("export NODE_ENV=production && bun run build a | tail")).toBe("any other `bun run build` with the same options, after `export NODE_ENV=production`");
+    expect(says("cd /work/shop && export A=1 && export B=2 && ./deploy.sh x && bun test")).toBe("any other `bun test` with the same options, and `./deploy.sh x` again, exactly as written in `shop`, after `export A=1` and `export B=2`");
+    expect(says("bun test && export A=1 && ./deploy.sh x")).toBe("any other `bun test` with the same options, and `./deploy.sh x` (after `export A=1`) again, exactly as written");
+    expect(says("export LANG=C && git log | head")).toBe("any command that only reads, such as `ls`, `cat`, `grep` or `git log`, after `export LANG=C`");
+    expect(says("export A=1")).toBe("`export A=1` again, exactly as written");
   });
 
   test("a line too long to read on it is never offered, and Antigravity's own names for a command are read", () => {

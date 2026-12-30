@@ -143,6 +143,14 @@ const RUNS_ANOTHER = new Set([
   ...["fakeroot", "xvfb-run", "unbuffer", "rlwrap", "prlimit", "cpulimit", "numactl", "torsocks", "proxychains", "proxychains4", "ltrace", "valgrind", "perf", "hyperfine", "watchexec", "entr", "direnv", "op", "doppler"],
   ...["nodemon", "concurrently", "cross-env", "cross-env-shell", "dotenv", "dotenvx", "npm-run-all", "run-s", "run-p", "start-server-and-test"],
 ]);
+/** Of the programs above, what is a function of the shell where they are set up: it changes what the shell finds after it. */
+const TELLS_SHELL = pairsOf([["conda mamba", "activate deactivate"], ["mise", "activate deactivate shell"], ["asdf", "shell"]]);
+const first = (words: string): string => words.split(" ")[0]!;
+/** Every program named above, and a few seen before others in a line: none of them can change the shell that runs it. */
+const PROGRAMS = new Set([
+  ...[...WITH_SUBCOMMAND, ...EVERY_WORD, ...USED_ON, ...CHECKERS, ...RUNS_CODE, ...[...RUNS_ANOTHER, ...RUNS_PROGRAM, ...RUNS_A_CHECK, ...RUNS_TESTS].map(first)],
+  ...["kill", "pkill", "killall", "chmod", "chown", "chgrp", "tar", "gzip", "gunzip", "zcat", "unzip", "tee", "patch", "truncate", "shred", "dpkg", "getent", "ffmpeg", "nouride"],
+]);
 /** An option's name, and what is written on to it. A cluster of short ones is a name. */
 const OPTION = /^(--?[A-Za-z][^=\s]*=|--[\w-]*$|-[A-Za-z]{1,5}$|-[A-Za-z])([\s\S]*)$/;
 /** Options that say how long, how much is shown or how many at once: with another number behind it, it is no other command. */
@@ -222,6 +230,18 @@ export function kindOf(words: readonly string[], named: string): Kind | null {
   if (both === "gh workflow" || (RUNS_TASK.has(both) && !isCheck(task))) return wordForWord(words, named);
   const keeps = isCheck(task) || KEEPS.has(`${plain} ${sub}`) || (program === "gh" && SHOWN_BY_GH.test(`${sub} ${third}`));
   return { said: [named, ...said, ...optionsOf(words.slice(1 + deep))].join(" "), how: keeps ? "check" : "any" };
+}
+
+/**
+ * Whether these words may tell the shell something the rest of the line hangs on: a word of the shell's own, `export` or
+ * `alias`, or a name nobody here knows, since it can be a function of the person's own, as `nvm` is. No program can.
+ */
+export function mayTellShell(words: readonly string[]): boolean {
+  const [program = "", sub = ""] = words;
+  if (program.includes("/")) return false;
+  // `printf -v PATH …` sets that variable.
+  if (program === "printf") return sub.startsWith("-");
+  return !PROGRAMS.has(program.replace(/(?<![\d.])[\d.]+$/, "")) || TELLS_SHELL.has(`${program} ${sub}`);
 }
 
 /** What a runner of the project's tasks and of the machine's programs is handed: a task that checks, or what those words are alone. */

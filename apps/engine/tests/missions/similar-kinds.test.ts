@@ -11,8 +11,8 @@ const similar = (command: string, cwd?: string) => similarTo("exec", { command, 
 /** What a yes to it gives, `reads` for one that only shows something. */
 const kind = (command: string, cwd?: string) =>
   similar(command, cwd)?.gives.map((one) => {
-    const [, , said = "reads", folder] = one.split("\n");
-    return `${said.replace(DIGEST, "…")}${folder ? ` in ${folder}` : ""}`;
+    const [, how, said, [folder]] = JSON.parse(one) as [string, string, string, string[]];
+    return `${how === "reads" ? how : said.replace(DIGEST, "…")}${folder ? ` in ${folder}` : ""}`;
   }).join(" && ") ?? null;
 /** Whether a yes to the first covers the second. */
 const covers = (yes: string, next: string, folders: { yes?: string; next?: string } = {}) => {
