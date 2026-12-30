@@ -35,6 +35,8 @@ export interface WakeUpRequest {
   delaySeconds: number;
   /** Named in the job so a run history reads as "why did this fire" rather than "what is this". */
   because: string;
+  /** What has happened by the time it fires. Unsaid: the daemon restarted. */
+  since?: string;
 }
 
 /**
@@ -83,7 +85,7 @@ export async function scheduleWakeUp(client: Client, wake: WakeUpRequest): Promi
       kind: "agentTurn",
       message:
         `${wake.message}\n\n` +
-        `(You scheduled this before ${wake.because}. The daemon has restarted since, so this is a ` +
+        `(You scheduled this before ${wake.because}. ${wake.since ?? "The daemon has restarted"} since, so this is a ` +
         `fresh turn: check the outcome yourself rather than assuming it worked, and report what you find.)`,
     },
     target: { gatewayId: wake.gatewayId, chatId: wake.chatId },

@@ -49,3 +49,41 @@ test("set says on or off only when asked, and add is on", async () => {
 test("set says where it leaves a connection off", async () => {
   expect((await saved(["set", ...MAIN, "--agent", "nox"], false)).out).toContain("it is off: --enabled switches it on");
 });
+
+const THEN = ["--then", "check", "--agent", "a", "--gateway", "telegram:main", "--chat", "1"];
+
+/** `restart` against a daemon whose restart route answers `refusal`, with what it scheduled and took back. */
+async function restarted(id: string, refusal?: number) {
+  const calls: string[] = [];
+  let prompt = "";
+  const client = {
+    get: async () => ({ gateways: [{ id: "telegram:main" }], agents: [] }),
+    post: async (path: string, body: { payload: { message: string } }) => {
+      calls.push(`post ${path}`);
+      prompt = body.payload.message;
+      return { job: { id: "job_1" } };
+    },
+    softPost: async () => {
+      if (refusal) throw Object.assign(new Error("refused"), { status: refusal });
+      return { status: "connected" };
+    },
+    del: async (path: string) => void calls.push(`del ${path}`),
+  } as unknown as Client;
+  await ran(() => gateway(client, ["restart", id, ...THEN]));
+  return { calls, prompt };
+}
+
+test("restarting a connection that is not there schedules nothing", async () => {
+  expect((await restarted("telegram:mian")).calls).toEqual([]);
+});
+
+test("a restart the daemon refuses takes its follow-up back", async () => {
+  expect((await restarted("telegram:main", 403)).calls).toEqual(["post /cron", "del /cron/job_1"]);
+});
+
+test("the follow-up of a connection's restart does not say the daemon restarted", async () => {
+  const { calls, prompt } = await restarted("telegram:main");
+  expect(calls).toEqual(["post /cron"]);
+  expect(prompt).toContain("A restart of the connection telegram:main was asked for since");
+  expect(prompt).not.toContain("daemon has restarted");
+});

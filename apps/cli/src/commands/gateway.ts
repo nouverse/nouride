@@ -20,7 +20,10 @@ export async function gateway(client: Client, args: string[]): Promise<void> {
   }
 
   if (action === "restart") {
-    if (!id) usageError("Which gateway?", `Try one of: ${status.gateways.map((g) => g.id).join(", ")}`);
+    const ids = status.gateways.map((g) => g.id).join(", ");
+    if (!id) usageError("Which gateway?", `Try one of: ${ids}`);
+    // Before the follow-up: a mistyped id left one behind that woke the agent about a restart that never was.
+    if (!status.gateways.some((g) => g.id === id)) fail(`no gateway "${id}"`, `Try one of: ${ids}`);
     /**
      * Same rule as `nouride restart`, for the same reason.
      *
@@ -38,8 +41,12 @@ export async function gateway(client: Client, args: string[]): Promise<void> {
         ),
       );
     }
-    if (wake) await scheduleWakeUp(client, wake);
-    const result = await client.post<AckResponse>(`/gateways/${id}/restart`);
+    const job = wake ? await scheduleWakeUp(client, { ...wake, since: `A restart of the connection ${id} was asked for` }) : undefined;
+    const result = await client.softPost<AckResponse>(`/gateways/${id}/restart`).catch(async (err: Error & { hint?: string; status?: number }) => {
+      // Refused, so nothing restarted. A request that got no answer may have, and keeps its follow-up.
+      if (job && err.status !== undefined && err.status < 500) await client.del(`/cron/${job}`);
+      return fail(err.message, err.hint);
+    });
     return say(`${GREEN}✓${RESET} restarted ${id}, now ${result.status}`);
   }
 
