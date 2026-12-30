@@ -46,6 +46,13 @@ function FolderSizes() {
     retry: false,
   });
   const read = sizes.data;
+  if (!read && sizes.error) {
+    return (
+      <div className="border-t border-base-content/[0.06] pt-3">
+        <ErrorNote error={sizes.error} />
+      </div>
+    );
+  }
   if (!read || (read.state === "measuring" && read.totalBytes === null)) {
     return <p className="border-t border-base-content/[0.06] pt-3 text-sm text-base-content/65">Counting how much Nouride's own files take. On a large folder this is a minute or so.</p>;
   }

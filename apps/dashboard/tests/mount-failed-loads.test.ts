@@ -36,3 +36,13 @@ describe("a list that could not be read", () => {
     }, 20_000);
   }
 });
+
+describe("a request that failed is said", () => {
+  test("/system: the sizes of Nouride's own files are not left counting", async () => {
+    answer({ "/system/folder-sizes": { status: 500, body: { error: "boom", plain: WORDS } } });
+    await renderPage("/system", async (host) => {
+      await eventually(() => host.textContent?.includes(WORDS) === true, 4_000, "the error");
+      expect(host.textContent).not.toContain("Counting how much");
+    });
+  }, 20_000);
+});
