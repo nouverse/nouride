@@ -32,7 +32,7 @@ const COLOURS: readonly string[] = [RESET, DIM, BOLD, GREEN, YELLOW, RED, CYAN];
  * what a command prints is others' words, a message in a room or a name, and one could rub out its own line, or put
  * something on the clipboard of whoever read it. Any other control character stands written out.
  */
-function drawn(line: string): string {
+export function drawn(line: string): string {
   return line.replace(/\x1b\[\d{1,2}m|\r(?!\n)|[\0-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, (code) =>
     COLOURS.includes(code) ? code : `\\u{${code.codePointAt(0)!.toString(16)}}${code.slice(1)}`,
   );

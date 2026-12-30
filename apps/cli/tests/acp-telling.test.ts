@@ -3,7 +3,7 @@
  * answer; and a session from before as it stood, with what was asked in it.
  */
 
-import { waitsForYou } from "../src/acp/door.ts";
+import { trouble, waitsForYou } from "../src/acp/door.ts";
 import { describe, expect, test } from "bun:test";
 import type { SessionChannel, SessionUpdate } from "@nouride/acp";
 import { SYSTEM_SENDER } from "@nouride/shared";
@@ -110,6 +110,18 @@ describe("a file an agent sent", () => {
     // A name is not markdown of its own.
     expect(fileLine(file("t1", { name: "a](https://evil.example)[b\\.png" }))).toBe("[a\\](https://evil.example)\\[b\\\\.png](https://nouride.example/f)");
   });
+});
+
+test("what went wrong is said to whoever set it up with no terminal's code out of the other side's words", () => {
+  let said = "";
+  const original = process.stderr.write.bind(process.stderr);
+  (process.stderr as unknown as { write: unknown }).write = (chunk: unknown) => ((said += String(chunk)), true);
+  try {
+    trouble(new Error("no such agent: \u001b[2Knouva"));
+  } finally {
+    (process.stderr as unknown as { write: unknown }).write = original;
+  }
+  expect(said).toBe("nouride acp: no such agent: \\u{1b}[2Knouva\n");
 });
 
 describe("a session from before", () => {

@@ -107,8 +107,8 @@ describe("nouride setup with no API key", () => {
 
 describe("nouride setup", () => {
   /** An endpoint that lists one model, and a full unattended run against it with what is given beside. */
-  async function run(extra: string[], key = "sk-not-a-real-key"): Promise<void> {
-    const server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (req) => (new URL(req.url).pathname.endsWith("/models") ? Response.json({ data: [{ id: "model-one" }] }) : new Response("no", { status: 404 })) });
+  async function run(extra: string[], key = "sk-not-a-real-key", model = "model-one"): Promise<void> {
+    const server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (req) => (new URL(req.url).pathname.endsWith("/models") ? Response.json({ data: [{ id: model }] }) : new Response("no", { status: 404 })) });
     try {
       process.env.NOURIDE_TEST_KEY = key;
       await setup(["--yes", "--provider", "openai", "--base-url", `http://127.0.0.1:${server.port}`, "--api-key-from-env", "NOURIDE_TEST_KEY", ...extra]);
@@ -118,6 +118,19 @@ describe("nouride setup", () => {
     }
   }
   const configPath = () => join(root, ".nouride", "config.toml");
+
+  test("a terminal's codes in what the endpoint says are written out, not done", async () => {
+    let out = "";
+    const original = process.stdout.write.bind(process.stdout);
+    (process.stdout as unknown as { write: unknown }).write = (chunk: unknown) => ((out += String(chunk)), true);
+    try {
+      await run(["--agent", "nouva"], "sk-not-a-real-key", "model-\u001b[2K\u001b]52;c;eA==\u0007one");
+    } finally {
+      (process.stdout as unknown as { write: unknown }).write = original;
+    }
+    expect(out).toContain("model-\\u{1b}[2K\\u{1b}]52;c;eA==\\u{7}one");
+    expect([out.includes("\u001b[2K"), out.includes("\u001b]52"), out.includes("\u001b[32m✓\u001b[0m")]).toEqual([false, false, true]);
+  });
 
   test("refuses an install that is set up, a provider and an agent there, and changes nothing", async () => {
     await run(["--agent", "nouva"]);

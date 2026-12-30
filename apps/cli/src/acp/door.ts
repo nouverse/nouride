@@ -6,6 +6,7 @@
 
 import { writtenOnOneLine, writtenOut } from "@nouride/shared";
 import { AcpError, type ContentBlock, RESOURCE_NOT_FOUND, type SessionChannel, type Speaker, type StopReason } from "@nouride/acp";
+import { drawn } from "@nouride/cli-kit";
 import { fenced, literal } from "./prompt.ts";
 
 /** One prompt, while it is answered. */
@@ -19,7 +20,7 @@ export interface Prompt {
 }
 
 /** What went wrong, for whoever set this up: on stderr, since stdout is the protocol's. */
-export const trouble = (what: unknown): void => void process.stderr.write(`nouride acp: ${what instanceof Error ? what.message : String(what)}\n`);
+export const trouble = (what: unknown): void => void process.stderr.write(`${drawn(`nouride acp: ${what instanceof Error ? what.message : String(what)}`)}\n`);
 
 /**
  * No such session, which an app answers by beginning one. `other`: it is there, with another agent than the app names

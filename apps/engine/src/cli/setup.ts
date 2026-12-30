@@ -45,7 +45,7 @@ import { ProviderRegistry } from "@/modules/llm/providers.ts";
 import { FIRST_AGENT } from "@/modules/setup/presets.ts";
 import { SetupService } from "@/modules/setup/service.ts";
 import type { ProviderKind } from "@/modules/setup/probe.ts";
-import { flagValue, hasFlag } from "@nouride/cli-kit";
+import { drawn, flagValue, hasFlag } from "@nouride/cli-kit";
 import { restartHint, startCommand, type SupervisorPaths } from "@/service/hints.ts";
 import { runningDaemon } from "@/cli/daemon-lock.ts";
 import { setupFolder } from "@/cli/setup-folder.ts";
@@ -59,7 +59,7 @@ const RED = "\x1b[31m";
 const YELLOW = "\x1b[33m";
 
 function say(line = ""): void {
-  process.stdout.write(`${line}\n`);
+  process.stdout.write(`${drawn(line)}\n`);
 }
 
 function flag(args: string[], name: string): string | undefined {
