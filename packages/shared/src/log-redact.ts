@@ -71,7 +71,8 @@ export function redactLogData(data: Record<string, unknown>): Record<string, unk
  *
  * - `Bearer <token>`, and `Basic <base64>` when it decodes to `user:password` — the header, not the word. A
  *   percent-escape is part of the token (`%2B` is its `+`); a `%` that escapes nothing ends it.
- * - A URL's password: `https://user:pass@host` keeps the user and the host.
+ * - A URL's password: `https://user:pass@host` keeps the user and the host. A user ends at `?` or `#`, a host in
+ *   brackets is none, and in a web address digits before either are a port.
  * - `name=value` — a query string, a cookie, an assignment in a command line — when the name is a credential's.
  * - `"name": "value"` — a JSON body quoted into an error — the same.
  */
@@ -82,7 +83,7 @@ export function redactLogText(text: string): string {
     .replace(/\b(Basic)\s+([A-Za-z0-9+/]{4,}={0,2})(?![A-Za-z0-9+/=])/gi, (match, scheme: string, value: string) =>
       decodesToUserinfo(value) ? `${scheme} ${REDACTED}` : match,
     )
-    .replace(/\b([a-z][a-z0-9+.-]{0,30}:\/\/)([^\s/@:]*):([^\s/@]+)@/gi, (_match, scheme: string, user: string) => `${scheme}${user}:${REDACTED}@`)
+    .replace(/\b([a-z][a-z0-9+.-]{0,30}:\/\/)(?!\[|(?<=\b(?:https?|wss?):\/\/)[^\s/@:?#]*:\d{1,5}[?#])([^\s/@:?#]*):([^\s/@]+)@/gi, (_match, scheme: string, user: string) => `${scheme}${user}:${REDACTED}@`)
     .replace(/(^|[?&;,\s])([A-Za-z_][\w.-]*)=("[^"]*"|'[^']*'|[^&#\s;,"']*)/g, (match, lead: string, name: string, value: string) =>
       value && value !== '""' && value !== "''" && isSecretParam(name) ? `${lead}${name}=${REDACTED}` : match,
     )

@@ -154,10 +154,12 @@ const assigned = (atMost: number | "") =>
 /**
  * A quoted value with blanks in it, only where the name is an environment variable's, `=` against it: elsewhere a quoted
  * text with blanks is a sentence. Case is the point, so no `i`; and no blank at either end, or the text between the
- * quote that closes one value and the next one's would be taken for one.
+ * quote that closes one value and the next one's would be taken for one. Blanks only where the name ends with a word
+ * for a password or a passphrase: no token or key holds one, and `ERROR_INVALID_TOKEN="Token is not valid"` is a text.
  */
 const ASSIGNED_IN_ENV = new RegExp(
   `(?<![A-Za-z0-9_-])[A-Z0-9_]{0,40}?${SECRET_KEY.toUpperCase()}[A-Z0-9_]{0,40}=(?<q>["'])` +
+    `(?:(?<=(?:PASSWORD|PASSWD|PASSPHRASE|PASS|PWD|SANDI)[0-9]{0,10}=.)|(?<=")(?=[^"\\s]{0,512}")|(?<=')(?=[^'\\s]{0,512}'))` +
     `(?<value>(?<=")[^"\\s][^"\\r\\n]{4,510}[^"\\s]|(?<=')[^'\\s][^'\\r\\n]{4,510}[^'\\s])\\k<q>`,
   "g",
 );
@@ -355,9 +357,10 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     tier: "certain",
     redactAs: "url-credentials",
     // The host and the user stay — they are usually the point. Only the password goes. A port is none, though an e-mail
-    // address further on made it one: it ends with the quote the URL stands in, or, after a host, at its query.
+    // address further on made it one: it ends with the quote the URL stands in, or, after a host, at its query. A user
+    // ends at `?` or `#`, a host in brackets is none, and in a web address digits before either are a port.
     pattern:
-      /\b[a-z][a-z0-9+.-]{0,30}:\/\/(?!(?<=(["'`])[a-z][a-z0-9+.-]{0,30}:\/\/)[^\s/@:]{0,253}:\d{1,5}\\?\1|(?:localhost|[^\s/@:.]{1,63}\.[^\s/@:]{1,253})?:\d{1,5}\?[\w.~%-]{1,64}=)[^\s/@:]*:(?<value>[^\s/@]+)@/gi,
+      /\b[a-z][a-z0-9+.-]{0,30}:\/\/(?!\[|(?<=\b(?:https?|wss?):\/\/)[^\s/@:?#]*:\d{1,5}[?#]|(?<=(["'`])[a-z][a-z0-9+.-]{0,30}:\/\/)[^\s/@:]{0,253}:\d{1,5}\\?\1|(?:localhost|[^\s/@:.]{1,63}\.[^\s/@:]{1,253})?:\d{1,5}\?[\w.~%-]{1,64}=)[^\s/@:?#]*:(?<value>[^\s/@]+)@/gi,
     examples: [
       within("postgres://app:", sample("", 16), "@db.internal:5432/app"),
       within("https://deploy:", sample("", 12), "@git.example.com/repo.git"),
@@ -376,6 +379,10 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
       '{"url":"http://localhost:3000","email":"budi@example.com"}',
       '{\\"url\\":\\"http://nas:5000\\",\\"email\\":\\"budi@example.com\\"}',
       "open https://app.example.com:8443?invite=budi@example.com",
+      "http://app:3000#user@host",
+      "wss://app:3000?as=budi@example.com",
+      "http://[2001:db8::1]:8080?u=a@b.com",
+      "https://example.com?at=10:30&by=budi@example.com",
     ],
   },
 
@@ -455,13 +462,16 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     redactAs: "assigned-secret",
     pattern: ASSIGNED_IN_ENV,
     accept: plausibleSecret,
-    examples: [within('DB_PASSWORD="', "my Secret pass 99!", '"'), within("export API_TOKEN='", "Kp9 vQ2m, Lx7;", "'")],
+    examples: [within('DB_PASSWORD="', "my Secret pass 99!", '"'), within("export DB_PASSPHRASE='", "Kp9 vQ2m, Lx7;", "'"), within('SECRET_PASS2="', "my Secret pass 99!", '"')],
     nearMisses: [
       'PASSWORD_HINT: "at least 8 characters, one digit"',
       'password="at least 8 characters, one digit"',
       'DB_PASSWORD = "at least 8 characters, one digit"',
       'echo "DB_PASSWORD=" >> .env; echo "Done, 2 lines"',
       'TOKEN="$(gh auth token)"',
+      'RESET_PASSWORD_SUBJECT="Reset your password"',
+      'ERROR_INVALID_TOKEN="Token is not valid"',
+      'TOKEN_EXPIRED_MESSAGE="Sesi habis, login lagi."',
     ],
   },
   // ── what only a draft or a transcript loses ────────────────────────────────────────────────────────────────────

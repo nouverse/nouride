@@ -162,6 +162,7 @@ describe("an ordinary line comes through as it was written", () => {
 
   test("a password in an address with no user name goes, and an address with none keeps every word", () => {
     expect(redactLogText("cannot reach redis://:S3cretPass99x@cache:6379/0")).toBe("cannot reach redis://:[redacted]@cache:6379/0");
-    for (const text of ["listening on http://:8080/", "nothing but ://:@ here"]) expect(redactLogText(text)).toBe(text);
+    for (const text of ["listening on http://:8080/", "nothing but ://:@ here", "http://app:3000#user@host", "http://[2001:db8::1]:8080?u=a@b.com", "https://example.com?at=10:30&by=budi@example.com"]) expect(redactLogText(text)).toBe(text);
+    expect(redactLogText("smtp://budi:12#ab?c@mail and https://deploy:Kp9;v,Q!@[::1]:8080/x")).toBe("smtp://budi:[redacted]@mail and https://deploy:[redacted]@[::1]:8080/x");
   });
 });
