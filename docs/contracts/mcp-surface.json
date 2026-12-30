@@ -424,7 +424,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Only conversations with or about these people (their keys)."
+              "description": "Only conversations with or about these people (name or key)."
             },
             "limit": {
               "type": "number",
@@ -1203,7 +1203,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Only conversations with or about these people (their keys)."
+              "description": "Only conversations with or about these people (name or key)."
             },
             "limit": {
               "type": "number",
