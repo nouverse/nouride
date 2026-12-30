@@ -6,13 +6,13 @@
 
 import type { Look } from "@/commons/cat/look";
 import { AgentSelect } from "@/commons/components/agents/AgentSelect";
-import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Field } from "@/commons/components/ui/ui";
 import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { MissionFields, missionDraft, type MissionDraft } from "@/commons/components/jobs/MissionFields";
 import { checksIn } from "@/commons/lib/mission-checks";
+import { useTyped } from "../hooks/use-typed";
 import type { Then } from "../lib/draft";
 import { ScriptFields } from "./ScriptFields";
 import { APPROVAL_WAIT_MS, TOGETHER_MAX, TOGETHER_MIN, argvOf, asPart, blankPart, parted, shellLine, type Part, type Step } from "../lib/steps";
@@ -72,19 +72,22 @@ const MISSION_BEGINS: { value: "start" | "draft"; label: string }[] = [
   { value: "draft", label: "Leave it in the Backlog as a draft" },
 ];
 
+/** What of a mission's step its fields keep a copy of. */
+const judgedBy = (step: Of<"mission">) => [step.goal, step.checks, step.review];
+
 function MissionStep({ step, own, agents, onChange }: { step: Of<"mission">; own: string; agents: readonly AgentChoice[]; onChange: (step: Step) => void }) {
-  // What is typed is kept as typed: read back from the step, a checks box would lose the line being started.
-  const [draft, setDraft] = useState<MissionDraft>(() => missionDraft({ ...step }));
+  const [draft, setDraft] = useTyped<MissionDraft>(judgedBy(step), () => missionDraft({ ...step }));
   const write = (next: MissionDraft) => {
-    setDraft(next);
     const checks = checksIn(next.checks);
     const { checks: _checks, review: _review, ...rest } = step;
-    onChange({
+    const made: Of<"mission"> = {
       ...rest,
       goal: next.goal,
       ...(checks.length > 0 ? { checks } : {}),
       ...(next.review === "off" && checks.length > 0 ? { review: false as const } : next.review === "criteria" && next.criteria.trim() ? { review: next.criteria.trim() } : {}),
-    });
+    };
+    setDraft(next, judgedBy(made));
+    onChange(made);
   };
   // Started, or left as a draft for a person to start: what the run does at this step, so it is asked first.
   const leaves = step.draft === true;

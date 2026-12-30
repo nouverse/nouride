@@ -17,6 +17,7 @@ import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { ErrorNote, Field } from "@/commons/components/ui/ui";
 import { api } from "@/commons/lib/api";
 import { cn } from "@/commons/lib/utils";
+import { useTyped } from "../hooks/use-typed";
 import { took } from "../lib/runs";
 import type { Step } from "../lib/steps";
 import { scriptWriter } from "../lib/words";
@@ -148,8 +149,7 @@ export function ScriptFields({
   // One with nothing written yet, or nothing said of what it does, opens on its text: there is nothing to read of it
   // in words, and the text is what its writer came for.
   const [shown, setShown] = useState(() => !script.text.trim() || !script.about.trim());
-  // As it is typed: read back from the step, a comma just written would be gone before the next name.
-  const [keys, setKeys] = useState(() => (script.secrets ?? []).join(", "));
+  const [keys, setKeys] = useTyped(script.secrets, () => (script.secrets ?? []).join(", "));
   const write = (patch: Partial<Scripted["script"]>) => onChange({ ...step, script: { ...script, ...patch } });
   const listed = PROGRAMS.some((program) => program.run === runOf(step));
   return (
@@ -194,8 +194,8 @@ export function ScriptFields({
                 className="input w-full font-mono text-[13px]"
                 value={keys}
                 onChange={(event) => {
-                  setKeys(event.target.value);
                   const names = event.target.value.split(",").map((name) => name.trim()).filter(Boolean);
+                  setKeys(event.target.value, names.length > 0 ? names : undefined);
                   const { secrets: _was, ...rest } = script;
                   onChange({ ...step, script: names.length > 0 ? { ...rest, secrets: names } : rest });
                 }}

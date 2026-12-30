@@ -12,9 +12,9 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { AutomationChange, AutomationStep } from "@nouride/wire";
-import { waitingLiveEdit } from "@/commons/lib/live-edit";
+import { offerLiveEdit, waitingLiveEdit } from "@/commons/lib/live-edit";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
-import { automation, barButton, detail, drawn, editStep, flowDrawn, ok, saveBar, stepCard, STEPS } from "./automation-fixtures.ts";
+import { automation, barButton, detail, drawn, editStep, field, flowDrawn, ok, saveBar, stepCard, STEPS } from "./automation-fixtures.ts";
 import { AT_REST, boxIn, card, floatButton, LAST_AGENT_KEY, recordRequests, sendIn } from "./floating-chat-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -666,5 +666,59 @@ describe("on the page that makes a new one", () => {
         posted.restore();
       }
     });
+  });
+});
+
+describe("a step's open fields, when the step is changed under them", () => {
+  const undo = (host: HTMLElement) => ([...host.querySelectorAll("button")].find((one) => one.textContent?.trim() === "Undo") as HTMLButtonElement | undefined)!;
+
+  /** A step's fields opened on `was`, the agent's `made` applied from the chat over them, and taken back. */
+  async function appliedAndUndone(host: HTMLElement, made: AutomationStep, then: () => void) {
+    await flowDrawn(host, 2);
+    editStep(host, 1).click();
+    await eventually(() => host.querySelector("main textarea, main input") !== null, 2_000, "its fields");
+    offerLiveEdit({ id: "le_u", kind: "automation", target: "cron_e", by: "nouva", at: 1, value: change({ payload: { kind: "steps", steps: [made, TELL] } as AutomationChange["payload"] }) });
+    await eventually(() => bar(host)?.textContent?.includes("Apply") === true, 2_000, "the change");
+    press(host, "Apply");
+    await eventually(() => undo(host) !== undefined, 2_000, "a way back");
+    then();
+    undo(host).click();
+    await eventually(() => undo(host) === undefined, 2_000, "undone");
+  }
+
+  test("a mission's goal is the step's again, and what is typed next does not write the undone one back", async () => {
+    const was: AutomationStep = { id: "s1", kind: "mission", goal: "Old goal." };
+    answer(base({ [PAGE]: detail(automation({ payload: { kind: "steps", steps: [was, TELL] } })) }));
+    const posted = recordPosts({ "/cron/cron_e": ok({ job: automation() }) });
+    const seen = { applied: "", undone: "", checks: "" };
+    try {
+      await renderPage(PAGE, async (host) => {
+        await appliedAndUndone(host, { ...was, goal: "The agent's goal." }, () => (seen.applied = field(host, "Goal").value));
+        seen.undone = field(host, "Goal").value;
+        // A line just begun is kept as typed, though the step holds only the lines with words.
+        type(field(host, "Checks"), "test -s out.md\n");
+        seen.checks = field(host, "Checks").value;
+        await eventually(() => barButton(host, "Save")?.disabled === false, 2_000, "save offered");
+        barButton(host, "Save")!.click();
+        await eventually(() => saves(posted.posts).length > 0, 2_000, "saved");
+      });
+    } finally {
+      posted.restore();
+    }
+    expect(seen).toEqual({ applied: "The agent's goal.", undone: "Old goal.", checks: "test -s out.md\n" });
+    expect((saves(posted.posts)[0] as unknown as { body: { payload: { steps: unknown[] } } }).body.payload.steps[0]).toEqual({ ...was, checks: ["test -s out.md"] });
+  });
+
+  test("a script's saved keys follow too, and a comma just typed stays", async () => {
+    const was: AutomationStep = { id: "s1", kind: "command", argv: ["sh"], script: { text: "echo", about: "", secrets: ["notes_key"] } };
+    answer(base({ [PAGE]: detail(automation({ payload: { kind: "steps", steps: [was, TELL] } })) }));
+    const seen = { applied: "", undone: "", typed: "" };
+    await renderPage(PAGE, async (host) => {
+      await appliedAndUndone(host, { ...was, script: { text: "echo", about: "", secrets: ["mail_key"] } }, () => (seen.applied = field(host, "Saved keys it uses").value));
+      seen.undone = field(host, "Saved keys it uses").value;
+      type(field(host, "Saved keys it uses"), "notes_key,mail_key, ");
+      seen.typed = field(host, "Saved keys it uses").value;
+    });
+    expect(seen).toEqual({ applied: "mail_key", undone: "notes_key", typed: "notes_key,mail_key, " });
   });
 });
