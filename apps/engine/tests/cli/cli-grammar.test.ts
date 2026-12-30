@@ -131,4 +131,20 @@ describe("every command, run for real", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  test("refuses a value given to a flag that takes none, and a flag that takes one given none, with exit 2", async () => {
+    const dir = install();
+    try {
+      const cases: Array<[string[], string]> = [
+        [["update", "--rollback", "--apply=false"], "`--apply` takes no value."],
+        [["status", "--json=false"], "`--json` takes no value."],
+        [["cron", "add", "--message"], "`--message` takes a value."],
+        [["secret", "give", "key", "--only", "--to", "nox"], "`--only` takes a value."],
+      ];
+      const runs = await Promise.all(cases.map(async ([args, said]) => ({ args: args.join(" "), said, ...(await runCli(args, { cwd: dir, config: join(dir, "config.toml") })) })));
+      expect(runs.filter((r) => r.code !== 2 || !(r.err + r.out).includes(r.said)).map((r) => `${r.args}: exit ${r.code} ${(r.err + r.out).split("\n")[0]}`)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

@@ -69,7 +69,7 @@ export async function runCli(install: Install): Promise<void> {
   const connect = (options: { soft?: boolean; url?: string } = {}): Promise<Client> => connectTo(install.daemonPlace, options);
   // `--flag=value` read as `--flag value`, and `--` respected, by every command alike; `--json` is everybody's,
   // so it is taken off before a command reads its arguments.
-  const { argv, json } = dispatchedArgv(process.argv.slice(2));
+  const { argv, json, valued } = dispatchedArgv(process.argv.slice(2));
   setJsonOutput(json);
   const [command, ...args] = argv;
   // The secret store's key, which the launcher hands root's commands, out of the environment before anything runs.
@@ -94,7 +94,7 @@ export async function runCli(install: Install): Promise<void> {
   // Before any command runs — before the daemon is asked anything or a file is written: a flag or a word the command
   // does not read is refused, naming it, rather than dropped. `memory pass --dry-run` ran a real pass, and `agents
   // reload` listed the agents (`cli/grammar.ts`).
-  if (command) refuseUnread(command, args, usageFor(command));
+  if (command) refuseUnread(command, args, usageFor(command), valued);
 
   switch (command) {
     case undefined:

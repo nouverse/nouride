@@ -42,11 +42,15 @@ export function normalizeArgv(argv: readonly string[]): string[] {
  * from a file (a checkout, the container image), so `nouride -- cron add` was `cron add` there, and a command named `--`
  * to whoever decided on it.
  */
-export function dispatchedArgv(raw: readonly string[]): { argv: string[]; json: boolean } {
+export function dispatchedArgv(raw: readonly string[]): { argv: string[]; json: boolean; valued: string[] } {
   const command = raw.findIndex((word) => word !== "--");
-  const argv = normalizeArgv(command < 0 ? [] : raw.slice(command));
+  const given = command < 0 ? [] : raw.slice(command);
+  const argv = normalizeArgv(given);
   const json = takeFlag(argv, "--json");
-  return { argv, json };
+  // The flags written `--flag=value`: split, a flag that takes no value no longer shows it was given one.
+  const head = options(given);
+  const valued = head.flatMap((arg, at) => (isArgument(head, at) ? [] : (/^(--[a-z][a-z0-9-]*)=/.exec(arg)?.slice(1) ?? [])));
+  return { argv, json, valued };
 }
 
 /** The value given after `flag`, or after any of its other names — read only before `--`. */

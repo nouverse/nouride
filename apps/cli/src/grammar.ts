@@ -308,6 +308,32 @@ export function unreadFlag(command: string, args: readonly string[]): string | n
 }
 
 /**
+ * What is wrong with a flag's value, or null: one given to a flag that takes none (`--apply=false` applied), or none
+ * given to a flag that takes one, which its command read as not given. `valued` is `dispatchedArgv`'s.
+ */
+function misgivenValue(command: string, args: readonly string[], valued: readonly string[]): string | null {
+  if (valued.includes("--json")) return "`--json` takes no value.";
+  const grammar = grammarOf(command);
+  const form = grammar && formOf(grammar, args);
+  if (!grammar || !form) return null;
+  const specs = grammar.forms[form.key]!;
+  if (specs.includes(VERBATIM)) return null;
+  const takes = new Map(specs.map((spec) => [flagName(spec), spec.includes(" ")]));
+  const extra = valued.find((flag) => takes.get(flag) === false);
+  if (extra) return `\`${extra}\` takes no value.`;
+  for (let at = form.words; at < args.length; at += 1) {
+    const token = args[at]!;
+    if (token === "--") return null;
+    if (!takes.get(token)) continue;
+    const next = args[at + 1];
+    // What follows `--arg` is another program's word, whatever it looks like.
+    if (next === undefined || (token !== "--arg" && (next === "--" || takes.has(next)))) return `\`${token}\` takes a value.`;
+    at += 1;
+  }
+  return null;
+}
+
+/**
  * The first word `args` gives `command` that is none of its actions, where it takes no word of its own (no `"*"` form)
  * — or null. Found in 0.7.7 → 0.7.10's upgrade run: `nouride agents reload` (exit 2 now) listed the agents and dropped `reload`, as
  * `--dry-run` was dropped before a flag was checked. A command not in the grammar is its own to refuse, and passes.
@@ -346,7 +372,9 @@ function meantAction(command: string, word: string): string | null {
  * Exit 2 when `args` gives `command` a word or a flag it does not read — before anything is asked of the daemon or
  * written. A word is said as an unknown action is (`unknownAction`), with the command's lines of help.
  */
-export function refuseUnread(command: string, args: readonly string[], help: string | null): void {
+export function refuseUnread(command: string, args: readonly string[], help: string | null, valued: readonly string[] = []): void {
+  const misgiven = misgivenValue(command, args, valued);
+  if (misgiven) usageError(misgiven, plain(help ?? "Run `nouride help`."));
   const word = unreadWord(command, args);
   if (word !== null) {
     refuseRetired(commandNamed(command), { action: word });
