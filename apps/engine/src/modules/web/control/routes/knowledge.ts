@@ -13,7 +13,7 @@
 
 import type { KnowledgeCollection, KnowledgeDocument, KnowledgeHit, KnowledgeSection, RelatedDocument, SavedDocument } from "@nouride/wire";
 import { idsOf } from "@/modules/people/match.ts";
-import { collectionIdOf, NOTE_MAX, TITLE_MAX, type CollectionSettings, type CollectionView, type KnowledgeReaders, type KnowledgeRefusal } from "@/modules/memory/index.ts";
+import { collectionIdOf, NOTE_MAX, TITLE_MAX, type CollectionSettings, type CollectionView, type KnowledgeReaders, type KnowledgeRefusal, type Memory } from "@/modules/memory/index.ts";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import { keptOpen } from "../kept-open.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -46,6 +46,25 @@ export function refusedWords(why: KnowledgeRefusal["why"]): string {
 /** The status a change to a document is refused with: one that is not there, one that settings nobody can read stop, one that cannot be. */
 function statusOf(why: KnowledgeRefusal["why"]): 400 | 404 | 409 {
   return why === "missing" ? 404 : why === "unread" ? 409 : 400;
+}
+
+/** The words for an upload stopped at one of its files: which one and why, and what became of the others. */
+function stoppedAt(name: string, why: KnowledgeRefusal["why"], added: number, left: number): string {
+  if (added + left === 0) return refusedWords(why);
+  const files = (count: number) => (count === 1 ? "The file" : `The ${count} files`);
+  const said = [added > 0 ? `${files(added)} before it ${added === 1 ? "was" : "were"} added.` : "", left > 0 ? `${files(left)} after it ${left === 1 ? "was" : "were"} not.` : ""];
+  return [`"${name}" was not added. ${refusedWords(why)}`, ...said].filter(Boolean).join(" ");
+}
+
+/** Files added to a collection one after the other, until one is refused. */
+async function addEach(knowledge: Memory["knowledge"], id: string, files: readonly { name: string; bytes: Uint8Array }[]): Promise<{ saved: SavedDocument[]; stopped?: { error: string; plain: string } }> {
+  const saved: SavedDocument[] = [];
+  for (const file of files) {
+    const added = await knowledge.add(id, file.name, file.bytes);
+    if ("refused" in added) return { saved, stopped: { error: added.refused, plain: stoppedAt(file.name, added.why, saved.length, files.length - saved.length - 1) } };
+    saved.push({ path: added.path, status: added.document?.status ?? "indexed", ...(added.document?.reason ? { reason: added.document.reason } : {}) });
+  }
+  return { saved };
 }
 
 /** A collection as the page and the command line read it. */
@@ -286,13 +305,10 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
         incoming.push({ name, bytes: new TextEncoder().encode(body.text) });
       } else return c.json({ error: "send files, or a document's name with its text or its bytes" }, 400);
     }
-    const saved = [];
-    for (const file of incoming) {
-      const added = await memory().knowledge.add(id, file.name, file.bytes);
-      if ("refused" in added) return c.json({ error: added.refused, plain: refusedWords(added.why) }, 400);
-      saved.push({ path: added.path, status: added.document?.status ?? "indexed", ...(added.document?.reason ? { reason: added.document.reason } : {}) });
-    }
-    deps.audit.record({ action: "knowledge_documents_added", actor: principal.actor, details: { collection: id, documents: saved.map((file) => file.path) } });
+    const { saved, stopped } = await addEach(memory().knowledge, id, incoming);
+    // Those added before one was refused are in the collection, and are written down as any that were added.
+    if (saved.length > 0) deps.audit.record({ action: "knowledge_documents_added", actor: principal.actor, details: { collection: id, documents: saved.map((file) => file.path) } });
+    if (stopped) return c.json(stopped, 400);
     return c.json({ saved } satisfies { saved: SavedDocument[] }, 201);
   });
 

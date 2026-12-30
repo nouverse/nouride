@@ -21,6 +21,7 @@ afterEach(() => h.close());
 
 function app(role: "viewer" | "operator" | "admin", account = "acc-gading") {
   const audited: string[] = [];
+  const rows: { action: string; details?: unknown }[] = [];
   const hono = new Hono<{ Variables: { principal: unknown } }>();
   hono.use("*", async (c, next) => {
     c.set("principal", { kind: "user", actor: "tester", role, user: { id: account } });
@@ -30,10 +31,10 @@ function app(role: "viewer" | "operator" | "admin", account = "acc-gading") {
     ctx: { config: { ...h.config, attachments: { maxSizeMb: 1 } } },
     memory: h.memory,
     registry: { get: (id: string) => (["nouva", "nix"].includes(id) ? { config: { id } } : undefined) },
-    audit: { record: (row: { action: string }) => void audited.push(row.action) },
+    audit: { record: (row: { action: string }) => void (audited.push(row.action), rows.push(row)) },
   } as never;
   registerKnowledgeRoutes(hono as never, deps);
-  return { hono, audited };
+  return { hono, audited, rows };
 }
 const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 const read = async (response: Response) => (await response.json()) as Record<string, unknown>;
@@ -132,6 +133,25 @@ describe("documents", () => {
     expect(await upload(`${long}.md`)).toEqual([{ path: `${long.slice(0, 49)} (2).md`, status: "indexed" }]);
     // Nothing in it that is not seen: one such mark turns the rest around.
     expect(await upload("photo\u202Egpj.md")).toEqual([{ path: "photogpj.md", status: "indexed" }]);
+  });
+
+  test("one file refused among several: named, with what became of the others, and those added are written down", async () => {
+    const { hono, rows } = app("operator");
+    const upload = async (...names: string[]) => {
+      const form = new FormData();
+      for (const name of names) form.append("files", new File([`About ${name}.\n`], name));
+      const answer = await hono.request("/knowledge/ops/documents", { method: "POST", body: form });
+      return { status: answer.status, plain: (await read(answer)).plain };
+    };
+    const why = "was not added. That name cannot be used. Use letters, digits and spaces.";
+    expect(await upload("one.md", "two.md", ".three.md", "four.md")).toEqual({ status: 400, plain: `".three.md" ${why} The 2 files before it were added. The file after it was not.` });
+    expect(rows).toEqual([expect.objectContaining({ action: "knowledge_documents_added", details: { collection: "ops", documents: ["one.md", "two.md"] } })]);
+    const listed = (await read(await hono.request("/knowledge/ops/documents"))).documents as { path: string }[];
+    expect(listed.map((document) => document.path).toSorted()).toEqual(["one.md", "two.md"]);
+    // The first of them: none was added, and none is written down.
+    expect(await upload(".five.md", "six.md", "seven.md")).toEqual({ status: 400, plain: `".five.md" ${why} The 2 files after it were not.` });
+    expect(await upload("eight.md", ".nine.md")).toEqual({ status: 400, plain: `".nine.md" ${why} The file before it was added.` });
+    expect(rows).toHaveLength(2);
   });
 
   test("a name that would leave the folder is refused; a file over the upload cap too", async () => {
