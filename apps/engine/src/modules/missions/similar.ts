@@ -20,7 +20,7 @@ const OF_A_THING = new Set([
   ...["git stash", "git remote", "git worktree", "git reflog", "uv pip", "kubectl rollout", "kubectl config", "npm config", "npm cache"],
 ]);
 /** Runners of a project's tasks: the task is of the kind too, `npm run test` is not `npm run deploy`. */
-const RUNS_TASK = new Set(["npm run", "npm run-script", "pnpm run", "deno task"]);
+const RUNS_TASK = new Set(["npm run", "npm run-script", "npm rum", "npm urn", "pnpm run", "pnpm run-script", "deno task"]);
 /**
  * Runners of a task or, where none has the name, of a program of the machine: `bun run git push`, `yarn sudo x`. The
  * kind is the one those words have alone, so none where they have none.
@@ -37,8 +37,11 @@ const RUNS_ANOTHER = new Set([
   ...["find", "ssh", "parallel", "strace", "chroot", "unshare", "nsenter", "busybox", "command", "builtin", "exec", "eval", "source", "."],
   ...["systemd-run", "runuser", "pkexec", "script", "awk", "gawk", "docker-compose", "uvx", "pipx", "deno run", "deno eval", "git bisect", "git submodule"],
   ...["podman run", "podman exec", "podman compose", "uv tool", "uv run", "npm exec", "npm x", "pnpm exec", "pnpm dlx", "yarn exec", "yarn dlx", "bun x", "bun exec", "go run", "docker run", "docker exec", "docker compose", "kubectl run", "kubectl exec"],
-  ...["docker container run", "docker container exec", "podman container run", "podman container exec", "npm create", "npm init", "bun create", "yarn create", "pnpm create", "yarn workspace", "yarn workspaces", "gh api", "gh extension"],
+  ...["docker container run", "docker container exec", "podman container run", "podman container exec", "npm create", "npm init", "npm innit", "bun create", "bun c", "yarn create", "pnpm create", "yarn workspace", "yarn workspaces", "gh api", "gh extension"],
+  ...["npm explore", "pnpm recursive", "pnpm multi", "git filter-branch", "git difftool"],
 ]);
+/** `git rebase -x "<command>"`, which runs it after each commit: a rebase with one is no rebase like another. */
+const REBASE_RUNS = /^(?:-[a-zA-Z]*x|--ex)/;
 
 /**
  * The kind of a call — `<tool> <program> [<subcommand or script> [<what that runs>]]` — or null where it has none. A
@@ -61,6 +64,7 @@ function kindOf(words: readonly string[], named: string): string | null {
   const both = `${program} ${sub}`;
   if (!program || program.startsWith("-") || program.includes("=")) return null;
   if ([program, both, `${both} ${third}`].some((said) => RUNS_ANOTHER.has(said))) return null;
+  if (both === "git rebase" && words.some((word) => REBASE_RUNS.test(word))) return null;
   const runner = RUNS_TASK.has(both) ? undefined : [both, program].find((said) => RUNS_PROGRAM.has(said));
   if (runner) {
     const rest = words.slice(runner === both ? 2 : 1);

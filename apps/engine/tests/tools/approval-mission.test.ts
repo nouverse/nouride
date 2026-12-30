@@ -185,8 +185,10 @@ describe("Approve similar from this mission", () => {
     expect(similarKind("exec", { command: "rm x" })).toBe("exec rm");
     // By one of its commands, and an interpreter that names its version.
     const inside = ["uv run x", "npm exec x", "pnpm dlx x", "yarn exec x", "bun x x", "docker run x", "docker exec app rm x", "docker compose exec app rm x", "kubectl exec pod -- rm x", "go run ./x.go", "python3.11 -c 'x'", "node22 -e 'x'", "podman run x", "podman exec app rm x", "uv tool run x", "deno run x.ts", "deno eval x", "git bisect run rm x", "git submodule foreach rm x", "php -r 'x'"];
+    inside.push(...["npm innit x", "bun c x", "npm explore x -- rm x", "pnpm recursive exec rm x", "pnpm multi exec rm x", "git filter-branch --tree-filter 'rm x' HEAD", "git difftool -x rm", "git rebase -x 'rm x' main", "git rebase --exec='rm x' main", "git rebase -ix 'rm x' main"]);
     expect(inside.filter((command) => similarKind("exec", { command }) !== null)).toEqual([]);
     expect(["docker ps -a", "podman ps", "uv sync", "python3.11 build.py"].map((command) => similarKind("exec", { command }))).toEqual(["exec docker ps", "exec podman ps", "exec uv sync", "exec python3.11 build.py"]);
+    expect(["git rebase main", "git rebase -Xtheirs main"].map((command) => similarKind("exec", { command }))).toEqual(["exec git rebase", "exec git rebase"]);
   });
 
   test("never covers a call that always asks — `git push` approved as similar does not let a force push through", async () => {
@@ -224,8 +226,8 @@ describe("the kind of a command", () => {
 
   test("a task has its name in its kind: a yes to one script covers no other, nor a program of the machine run that way", async () => {
     expect(similarKind("exec", { command: "bun run test ./apps" })).toBe("exec bun run test");
-    expect(["npm run lint", "npm run-script lint", "pnpm run lint", "yarn run lint", "deno task lint"].map((command) => similarKind("exec", { command }))).toEqual([
-      ...["exec npm run lint", "exec npm run-script lint", "exec pnpm run lint", "exec yarn run lint", "exec deno task lint"],
+    expect(["npm run lint", "npm run-script lint", "npm rum lint", "npm urn lint", "pnpm run lint", "pnpm run-script lint", "yarn run lint", "deno task lint"].map((command) => similarKind("exec", { command }))).toEqual([
+      ...["exec npm run lint", "exec npm run-script lint", "exec npm rum lint", "exec npm urn lint", "exec pnpm run lint", "exec pnpm run-script lint", "exec yarn run lint", "exec deno task lint"],
     ]);
     for (const command of ["bun run", "bun run --silent test", "npm run", "deno task --cwd x lint"]) expect(similarKind("exec", { command })).toBeNull();
     const similar = new SimilarAllowed();
