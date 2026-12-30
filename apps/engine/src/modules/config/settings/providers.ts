@@ -159,7 +159,9 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
     const cleared = keys.remove.reduce((text, key) => removeTomlKey(text, `providers.${name}`, key), source);
     // The set as the form sent it replaces what is there, in whichever of TOML's forms it was written: a
     // `[providers.<name>.headers]` table of an operator's own, left in place, would meet a second `headers`.
-    const bare = headers === undefined ? cleared : removeTomlTable(cleared, `providers.${name}.headers`);
+    // So would a key of a provider that is itself one line, `go = { headers = { … } }`, stay once every header is gone.
+    const at = `providers.${name}`;
+    const bare = headers === undefined ? cleared : removeTomlKey(removeTomlTable(cleared, `${at}.headers`), at, "headers");
     return upsertTomlTable(bare, `providers.${name}`, {
       kind,
       base_url: baseUrl,
