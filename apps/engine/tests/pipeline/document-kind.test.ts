@@ -7,6 +7,7 @@
  * unreviewed script on every document.
  */
 
+import { execFileSync } from "node:child_process";
 import { describe, expect, test } from "bun:test";
 import {
   binaryReadMessage,
@@ -70,6 +71,31 @@ describe("the message is a pointer, not a refusal", () => {
 
     expect(message).toContain("unpack it");
     expect(message).not.toContain("document-reading");
+  });
+
+  test("each archive is opened by what opens it, under a name a shell takes whole", () => {
+    const script = (name: string) => (JSON.parse(/`(\["bash".*\])`/.exec(documentReadMessage(name, documentKindFor(name)!))![1]!) as string[])[2]!;
+    const into = 'mkdir -p "$TMPDIR/unpacked" && ';
+    expect(["a.zip", "a.7z", "a.rar", "a.log.gz", "a.bz2", "a.xz", "a.tar.gz", "a.tgz", "a.tar.xz", "A.ZIP"].map(script)).toEqual(
+      [
+        'unzip -q \'a.zip\' -d "$TMPDIR/unpacked"',
+        '7z x -o"$TMPDIR/unpacked" \'a.7z\'',
+        '7z x -o"$TMPDIR/unpacked" \'a.rar\'',
+        'gunzip -c \'a.log.gz\' > "$TMPDIR/unpacked/file"',
+        'bunzip2 -c \'a.bz2\' > "$TMPDIR/unpacked/file"',
+        'xz -dc \'a.xz\' > "$TMPDIR/unpacked/file"',
+        'tar -xf \'a.tar.gz\' -C "$TMPDIR/unpacked"',
+        'tar -xf \'a.tgz\' -C "$TMPDIR/unpacked"',
+        'tar -xf \'a.tar.xz\' -C "$TMPDIR/unpacked"',
+        'unzip -q \'A.ZIP\' -d "$TMPDIR/unpacked"',
+      ].map((one) => into + one),
+    );
+  });
+
+  test("a name with an apostrophe stays one word of the shell's", () => {
+    const script = JSON.parse(/`(\["bash".*\])`/.exec(documentReadMessage("Jum'at report.pdf", documentKindFor("Jum'at report.pdf")!))![1]!) as string[];
+    // What the shell makes of the words, asked of a shell.
+    expect(execFileSync("bash", ["-c", `pdftotext() { printf '%s\\n' "$@"; }; ${script[2]}`], { encoding: "utf8", env: { TMPDIR: "/t", PATH: process.env.PATH } })).toBe("-layout\nJum'at report.pdf\n/t/out.txt\n");
   });
 
   test("an image is pointed at looking rather than converting", () => {

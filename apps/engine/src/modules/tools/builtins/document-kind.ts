@@ -22,6 +22,8 @@
  * skill; the pointer belongs here.
  */
 
+import { shellQuote } from "@nouride/runtime";
+
 /**
  * A conversion, spelled as the `exec` call that runs it. `exec` has no implicit shell, so `$TMPDIR`
  * and `>` only work inside an explicit `bash -lc`; a hint written as a bare shell line was passed to
@@ -31,41 +33,51 @@ function viaShell(script: string, output: string): string {
   return `To read what is inside, convert it with \`exec\`: \`${JSON.stringify(["bash", "-lc", script])}\`, then read ${output} in your scratchpad directory, which is where $TMPDIR points.`;
 }
 
-/** Extensions whose bytes are a container, with the tool that opens each one. */
-const DOCUMENTS: { kind: string; extensions: string[]; hint: string }[] = [
+/** What opens each archive, by how its name ends: GNU tar opens no zip, 7z or rar, and no file that is only compressed. */
+const UNPACKERS: readonly [RegExp, (file: string) => string][] = [
+  [/\.(tar(\.(gz|bz2|xz))?|tgz)$/, (file) => `tar -xf ${file} -C "$TMPDIR/unpacked"`],
+  [/\.zip$/, (file) => `unzip -q ${file} -d "$TMPDIR/unpacked"`],
+  [/\.(7z|rar)$/, (file) => `7z x -o"$TMPDIR/unpacked" ${file}`],
+  [/\.gz$/, (file) => `gunzip -c ${file} > "$TMPDIR/unpacked/file"`],
+  [/\.bz2$/, (file) => `bunzip2 -c ${file} > "$TMPDIR/unpacked/file"`],
+  [/\.xz$/, (file) => `xz -dc ${file} > "$TMPDIR/unpacked/file"`],
+];
+
+/** `hint`: what to do with the file, given its path as a shell takes it and its name in small letters. */
+const DOCUMENTS: { kind: string; extensions: string[]; hint: (file: string, name: string) => string }[] = [
   {
     kind: "PDF",
     extensions: [".pdf"],
-    hint: viaShell(`pdftotext -layout '<path>' "$TMPDIR/out.txt"`, "out.txt"),
+    hint: (file) => viaShell(`pdftotext -layout ${file} "$TMPDIR/out.txt"`, "out.txt"),
   },
   {
     kind: "Word document",
     extensions: [".docx", ".doc", ".odt", ".rtf"],
-    hint: viaShell(`pandoc '<path>' -t markdown -o "$TMPDIR/out.md"`, "out.md"),
+    hint: (file) => viaShell(`pandoc ${file} -t markdown -o "$TMPDIR/out.md"`, "out.md"),
   },
   {
     kind: "spreadsheet",
     extensions: [".xlsx", ".xls", ".ods"],
     // CSV per sheet, because a workbook is usually better queried than read.
-    hint: viaShell(`libreoffice --headless --convert-to csv --outdir "$TMPDIR" '<path>'`, "the .csv file it writes"),
+    hint: (file) => viaShell(`libreoffice --headless --convert-to csv --outdir "$TMPDIR" ${file}`, "the .csv file it writes"),
   },
   {
     kind: "presentation",
     extensions: [".pptx", ".ppt", ".odp"],
-    hint: viaShell(`markitdown '<path>' > "$TMPDIR/out.md"`, "out.md"),
+    hint: (file) => viaShell(`markitdown ${file} > "$TMPDIR/out.md"`, "out.md"),
   },
   {
     kind: "e-book",
     extensions: [".epub", ".mobi"],
-    hint: viaShell(`pandoc '<path>' -t markdown -o "$TMPDIR/out.md"`, "out.md"),
+    hint: (file) => viaShell(`pandoc ${file} -t markdown -o "$TMPDIR/out.md"`, "out.md"),
   },
   {
     kind: "archive",
     extensions: [".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar"],
     // No skill for this one: unpacking is ordinary shell work the agent already knows.
-    hint:
+    hint: (file, name) =>
       "To read what is inside, unpack it first, e.g. with `exec`: " +
-      `\`${JSON.stringify(["bash", "-lc", `mkdir -p "$TMPDIR/unpacked" && tar -xf '<path>' -C "$TMPDIR/unpacked"`])}\`` +
+      `\`${JSON.stringify(["bash", "-lc", `mkdir -p "$TMPDIR/unpacked" && ${UNPACKERS.find(([ends]) => ends.test(name))![1](file)}`])}\`` +
       ", then read the files in unpacked/ in your scratchpad directory, which is where $TMPDIR points.",
   },
   {
@@ -73,7 +85,7 @@ const DOCUMENTS: { kind: string; extensions: string[]; hint: string }[] = [
     extensions: [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff", ".heic", ".svgz"],
     // Reached by a format a model cannot take (`read` shows PNG, JPEG, GIF and WebP — `read-image.ts`),
     // or by a daemon that does not read images at all.
-    hint:
+    hint: () =>
       "`read` shows a PNG, JPEG, GIF or WebP image as a picture; convert this one first (`sips -s format png` " +
       "on macOS, ImageMagick's `convert`) and read the copy. If it was sent in this conversation, `attachment_read` " +
       "opens it. If you need the text in it, OCR it with `tesseract` through `exec`.",
@@ -83,8 +95,8 @@ const DOCUMENTS: { kind: string; extensions: string[]; hint: string }[] = [
 export interface DocumentKind {
   /** What it is, in words an agent can repeat to a person. */
   kind: string;
-  /** The first thing to try. */
-  hint: string;
+  /** The first thing to try, for the file at this path. */
+  hint: (path: string) => string;
   /** Whether `document-reading` covers this format. */
   skill: boolean;
 }
@@ -102,7 +114,7 @@ export function documentKindFor(path: string): DocumentKind | null {
     if (!entry.extensions.some((ext) => lower.endsWith(ext))) continue;
     return {
       kind: entry.kind,
-      hint: entry.hint,
+      hint: (file) => entry.hint(shellQuote([file]), lower),
       // Archives and images are shell work and vision respectively; the skill is about documents.
       skill: entry.kind !== "archive" && entry.kind !== "image",
     };
@@ -125,7 +137,7 @@ export function looksBinary(head: Uint8Array): boolean {
 export function documentReadMessage(displayPath: string, found: DocumentKind): string {
   return [
     `${displayPath} is ${/^[aeiou]/i.test(found.kind) ? "an" : "a"} ${found.kind}, not text: its bytes will not decode into anything you can use.`,
-    found.hint.replace("<path>", () => displayPath),
+    found.hint(displayPath),
     ...(found.skill
       ? [
           "The `document-reading` skill has the ladder for every format, what to do when the tool is " +
