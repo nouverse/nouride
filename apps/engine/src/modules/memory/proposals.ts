@@ -24,7 +24,7 @@ import { join, listDir, randomHex, readTextFileIfExists, removePath } from "@nou
 import { withFileLock } from "@/commons/file-lock.ts";
 import type { ChangeCause, MemoryChange } from "./changes.ts";
 import { datedBefore, FOLLOW_UPS } from "./fact-dates.ts";
-import { factsOf, readProfile, type FactOperation, type Provenance, type Readers } from "./profile.ts";
+import { factsOf, keptDirect, readProfile, type FactOperation, type Provenance, type Readers } from "./profile.ts";
 import { SAME_FACT, wordOverlap } from "./terms.ts";
 import { isSegment, SHARED, subjectFile, type Vault } from "./vault.ts";
 import { editProfile, writeSide, type ProfileWrites } from "./write.ts";
@@ -63,7 +63,7 @@ function isOperation(value: unknown): value is FactOperation {
 
 /** Who may read what it would write: person keys, and the group chat it came from when it came from one. */
 function isReaders(value: unknown): value is Readers {
-  return isObject(value) && Array.isArray(value.people) && value.people.every((person) => typeof person === "string") && (value.chat === undefined || typeof value.chat === "string");
+  return isObject(value) && Array.isArray(value.people) && value.people.every((person) => typeof person === "string") && (value.chat === undefined || typeof value.chat === "string") && (value.direct === undefined || value.direct === true);
 }
 
 /**
@@ -110,11 +110,12 @@ function proposalFile(vault: Vault, id: string): string {
 
 /**
  * Where both may be read: a DM reader must be a reader of each, a group fact must come from the same
- * group. A revision carries what the earlier proposal said, so it may go no further than either.
+ * group, and kept to direct chats when either was. A revision carries what the earlier proposal said, so it may go no
+ * further than either.
  */
 function narrower(a: Readers, b: Readers): Readers {
   const people = a.people.filter((person) => b.people.includes(person));
-  return { people, ...(a.chat !== undefined && a.chat === b.chat ? { chat: a.chat } : {}) };
+  return { people, ...(a.chat !== undefined && a.chat === b.chat ? { chat: a.chat } : {}), ...(a.direct || b.direct ? { direct: true as const } : {}) };
 }
 
 /**
@@ -212,7 +213,7 @@ export async function approveProposal(deps: ProfileWrites, id: string, cause: Ch
         const fact = facts.find((candidate) => candidate.text === proposal.current);
         return fact ? [{ ...operation, n: fact.n }] : { refused: "that fact has changed since this was proposed: deny it and let the next night propose again" };
       },
-      provenance: proposal.provenance,
+      provenance: (replaced) => keptDirect(proposal.provenance, replaced),
       cause,
       whole: true,
     });

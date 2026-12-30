@@ -26,7 +26,7 @@ import { dropVersions, keepVersion, newestVersion, scrubVersions as scrubEach } 
 import { indexEpisode, indexProfile } from "./index-sync.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
-import { applyFacts, factsOf, readProfile, writeProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
+import { applyFacts, factsOf, readProfile, writeProfile, type Fact, type FactOperation, type Stamp } from "./profile.ts";
 import { SHARED, subjectFile, type Vault } from "./vault.ts";
 
 /** What writing an episode needs: the vault, and the index it keeps true. */
@@ -136,9 +136,9 @@ export interface FactEdit {
   operations: readonly FactOperation[] | ((facts: readonly Fact[]) => readonly FactOperation[] | { refused: string });
   /**
    * Stamped on every line written: the conversation, and who may read it. A function is asked once the operations are
-   * found, for a stamp that goes by the fact being changed: a correction keeps what its fact was kept as.
+   * found, for each line, with the fact it replaces: a correction keeps what its fact was kept as.
    */
-  provenance?: Provenance | (() => Provenance);
+  provenance?: Stamp;
   cause: ChangeCause;
   /** Kept from a conversation the subject was not in: what someone else said about them. */
   secondhand?: boolean;
@@ -160,13 +160,13 @@ export async function editProfile(deps: ProfileWrites, subject: string, edit: Fa
     const facts = factsOf(profile.body);
     const operations = typeof edit.operations === "function" ? edit.operations(facts) : edit.operations;
     if ("refused" in operations) return operations;
-    const provenance = typeof edit.provenance === "function" ? edit.provenance() : edit.provenance;
-    const done = applyFacts(profile.body, operations, provenance);
+    const done = applyFacts(profile.body, operations, edit.provenance);
     if (edit.whole && done.rejected.length) return { refused: done.rejected[0]!.reason };
     counted.applied = done.applied.length;
     counted.rejected = done.rejected.length;
     const front = Object.keys(profile.front).length ? profile.front : subject === SHARED ? { type: "shared" } : { type: "person", ...(edit.name ? { name: edit.name } : {}) };
-    const meta = { subject, cause: edit.cause, at: deps.now(), ...(provenance?.source ? { source: provenance.source } : {}), ...(edit.secondhand ? { secondhand: true } : {}) };
+    const source = (typeof edit.provenance === "function" ? edit.provenance() : edit.provenance)?.source;
+    const meta = { subject, cause: edit.cause, at: deps.now(), ...(source ? { source } : {}), ...(edit.secondhand ? { secondhand: true } : {}) };
     return { text: writeProfile({ front, body: done.body }), changes: changesOf(facts, done.applied, meta) };
   });
   return { ...written, ...counted };

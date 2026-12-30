@@ -30,7 +30,7 @@ import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import { ADDS_PER_PERSON, buildPassPrompt, inEnglishPrompt, nonEnglishParts, parsePassAnswer, SHARED_MIN_IMPORTANCE, SHARED_PER_EPISODE, withoutNonEnglish, type PassAnswer, type PassPrompt, type PromptFact, type PromptPerson } from "./pass-prompt.ts";
 import { factsModeFor, nameOf } from "./people.ts";
-import { factsOf, readProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
+import { factsOf, keptDirect, readProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
 import { listProposals, propose, type Proposal } from "./proposals.ts";
 import { fuse, rankByMeaning, type Semantic } from "./semantic.ts";
 import { SAME_FACT, wordOverlap } from "./terms.ts";
@@ -328,7 +328,7 @@ async function applyAnswer(
 
   for (const [subject, operations] of toApply) {
     // One edit per profile, the way every other writer makes one. An operation the file no longer fits is dropped, never forced.
-    const written = await editProfile(deps, subject, { operations, provenance: context.provenance, cause: "pass", secondhand: !episode.people.includes(subject), name: nameOf(deps.config.people, subject) });
+    const written = await editProfile(deps, subject, { operations, provenance: (replaced) => keptDirect(context.provenance, replaced), cause: "pass", secondhand: !episode.people.includes(subject), name: nameOf(deps.config.people, subject) });
     out.applied += written.applied;
     out.dropped += written.rejected;
   }

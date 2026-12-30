@@ -58,6 +58,16 @@ export interface Provenance {
   readers: Readers;
 }
 
+/**
+ * A stamp, or one that goes by the fact an operation replaces (`undefined` for an addition), asked for each line written.
+ */
+export type Stamp = Provenance | ((replaced?: Fact) => Provenance);
+
+/** A fact kept to direct chats stays so when it is reworded: a stamp made for this conversation knows nothing of the mark. */
+export function keptDirect(provenance: Provenance, replaced?: Fact): Provenance {
+  return replaced?.readers?.direct ? { ...provenance, readers: { ...provenance.readers, direct: true } } : provenance;
+}
+
 const HEADING = /^##\s+(\S(?:.*\S)?)\s*$/;
 const FACT = /^[-*]\s+(.*?)(?:(?<!\s)\s+\(\[\[([^[\]|]+)\]\]\))?(?:(?<!\s)\s+\{([^{}]*)\})?$/;
 const factIn = (line: string) => FACT.exec(line.trimEnd());
@@ -159,14 +169,18 @@ const tidy = (lines: readonly string[]) => {
  * way the model wrote it; a number that names no fact, or a fact already changed in this batch, is
  * rejected rather than guessed at. An add whose text is already there is skipped as done.
  */
-export function applyFacts(body: string, operations: readonly FactOperation[], provenance?: Provenance): ApplyResult {
+export function applyFacts(body: string, operations: readonly FactOperation[], provenance?: Stamp): ApplyResult {
   const lines = body.split("\n");
   const numbered = numberedLines(lines);
-  const existing = new Set(factsOf(body).map((fact) => fact.text.toLowerCase()));
+  const facts = factsOf(body);
+  const existing = new Set(facts.map((fact) => fact.text.toLowerCase()));
   const touched = new Set<number>();
   const additions = new Map<string, string[]>();
   const result: ApplyResult = { body, applied: [], rejected: [] };
-  const stamp = provenance ? { ...(provenance.source ? { source: provenance.source } : {}), readers: provenance.readers } : {};
+  const stamp = (replaced?: Fact) => {
+    const from = typeof provenance === "function" ? provenance(replaced) : provenance;
+    return from ? { ...(from.source ? { source: from.source } : {}), readers: from.readers } : {};
+  };
 
   for (const operation of operations) {
     if (operation.op === "add") {
@@ -178,7 +192,7 @@ export function applyFacts(body: string, operations: readonly FactOperation[], p
       if (existing.has(text.toLowerCase())) continue;
       existing.add(text.toLowerCase());
       const section = operation.section.trim() || DEFAULT_SECTION;
-      additions.set(section, [...(additions.get(section) ?? []), renderFact({ text, ...stamp })]);
+      additions.set(section, [...(additions.get(section) ?? []), renderFact({ text, ...stamp() })]);
       result.applied.push(operation);
       continue;
     }
@@ -193,7 +207,7 @@ export function applyFacts(body: string, operations: readonly FactOperation[], p
     }
     touched.add(operation.n);
     if (operation.op === "remove") lines[target.line] = "\u0000";
-    else lines[target.line] = renderFact({ text: operation.text, ...stamp });
+    else lines[target.line] = renderFact({ text: operation.text, ...stamp(facts[operation.n - 1]) });
     result.applied.push(operation);
   }
 
