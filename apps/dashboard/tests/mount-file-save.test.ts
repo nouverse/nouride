@@ -180,3 +180,33 @@ for (const [what, leave] of [
     }
   });
 }
+
+test("a save refused after another file was picked and the typing discarded is said, by the file's name", async () => {
+  answer(fileList);
+  const server = onDisk("old\n");
+  const through = globalThis.fetch;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    if (init?.method === "POST") await held;
+    return through(input as RequestInfo, init);
+  }) as typeof fetch;
+  try {
+    await renderPage("/agents/nouva", async (host) => {
+      await typing(host);
+      server.disk.content = "written by the agent\n";
+      press(host, "Save File");
+      await eventually(() => saveButton(host).disabled, 2_000, "the save on its way");
+      press(host, "SOUL.md");
+      await asked(host);
+      press(host.ownerDocument.body as unknown as HTMLElement, "Discard");
+      await eventually(() => host.textContent?.includes("Unsaved changes") === false, 2_000, "discarded");
+      release();
+      await eventually(() => host.ownerDocument.body.textContent?.includes("SOUL.md was not saved") === true, 2_000, "what is said");
+    });
+  } finally {
+    globalThis.fetch = through;
+    server.restore();
+  }
+  expect(server.disk.writes.map((write) => write.status)).toEqual([409]);
+});

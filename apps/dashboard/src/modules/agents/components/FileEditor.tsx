@@ -12,7 +12,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { FileCode, FileText, Save } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -21,6 +21,7 @@ import { EditPreviewSwitch, MarkdownArea, type MarkdownMode } from "@/commons/co
 import { TextLoading } from "@/commons/components/ui/Skeleton";
 import { memoryRoom } from "@/commons/lib/agents";
 import { useConfirm } from "@/commons/components/ui/confirm";
+import { useToast } from "@/commons/components/ui/toast";
 import { useTypedText } from "@/commons/hooks/use-typed-text";
 import { MemoryRoom, ROOM_TONE } from "./MemoryRoom";
 
@@ -44,14 +45,20 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
   // The agent writes some of these itself: typed text stays when the file is read anew, and the save names the text it
   // was typed over.
   const { text: draft, opened, dirty, type, drop, saved } = useTypedText(content.data?.content ?? "");
+  /** The save whose refusal the editor still shows under its file; none once that file is put away. */
+  const inView = useRef<object | null>(null);
   useEffect(() => {
     setSelected(null);
     drop();
+    return () => {
+      inView.current = null;
+    };
   }, [agent]);
   /** Asked before anything that would lose what was typed. */
   const mayDrop = async () => !dirty || (await ask({ title: "Discard your changes?", body: "What you typed has not been saved.", confirmLabel: "Discard" }));
   useBlocker({ shouldBlockFn: async ({ current, next }) => current.pathname !== next.pathname && !(await mayDrop()), disabled: !dirty, enableBeforeUnload: dirty });
 
+  const toast = useToast();
   const save = useMutation({
     // What was opened goes with it: the agent writes its own MEMORY.md, and a tab left open would otherwise put
     // back what it had before — refused with a 409 instead.
@@ -64,6 +71,9 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
       saved(text);
       await queryClient.invalidateQueries({ queryKey: ["files", agent] });
       await queryClient.invalidateQueries({ queryKey: ["status"] });
+    },
+    onError: (error, sent) => {
+      if (inView.current !== sent) toast.error(`${sent.name} was not saved`, error);
     },
   });
 
@@ -91,6 +101,7 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
                 if (!(await mayDrop())) return;
                 drop();
                 save.reset();
+                inView.current = null;
                 setSelected(file.name);
                 setMode("preview");
                 // The file picked again is read again: after a refused save it holds what somebody else wrote.
@@ -138,7 +149,11 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
                     type="button"
                     className="btn btn-primary btn-sm rounded-xl gap-1.5 shadow-xs active:scale-95 transition-all"
                     disabled={!editable || !dirty || save.isPending}
-                    onClick={() => save.mutate({ name: selected, text: draft })}
+                    onClick={() => {
+                      const sent = { name: selected, text: draft };
+                      inView.current = sent;
+                      save.mutate(sent);
+                    }}
                   >
                     {save.isPending ? (
                       <span className="loading loading-spinner loading-xs" />
