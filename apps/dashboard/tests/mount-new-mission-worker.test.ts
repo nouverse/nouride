@@ -6,7 +6,8 @@
  */
 
 import { expect, test } from "bun:test";
-import { answer, buttons, dropdown, enabled, press, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
+import { typing } from "../src/commons/lib/shell-worker.ts";
+import { answer, buttons, dom, dropdown, enabled, press, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -115,4 +116,21 @@ test("another agent clears a model typed and an effort picked", async () => {
   expect(body.agent).toBe("nix");
   expect(Object.keys(body)).not.toContain("model");
   expect(Object.keys(body)).not.toContain("effort");
+});
+
+test("a goal half written keeps an update from reloading the page, though its field was left", async () => {
+  answer({ "/status": TWO, "/chat/choices": CHOICES, "/chat/models": MODELS });
+  const held: boolean[] = [];
+  const holds = () => held.push(typing(dom.document as unknown as Document));
+  await renderPage("/missions", async (host) => {
+    await form(host);
+    holds();
+    goal(host).focus();
+    type(goal(host), "Tidy the notes");
+    goal(host).blur();
+    holds();
+  });
+  holds();
+  // Empty, then half written, and nothing left of it once the page is gone.
+  expect(held).toEqual([false, true, false]);
 });

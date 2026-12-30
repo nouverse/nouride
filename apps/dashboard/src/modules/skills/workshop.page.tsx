@@ -29,6 +29,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Lightbulb } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { canWrite, useMe } from "@/commons/lib/session";
+import { useUnsaved } from "@/commons/lib/unsaved";
 import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { ListCard } from "@/commons/components/ui/ListCard";
@@ -95,6 +96,8 @@ export default function SkillWorkshopPage() {
   // left of one that was decided is never shown.
   const [draftEdits, setDraftEdits] = useState<Record<string, DraftEdit>>({});
   const edits: DraftEdits = { byId: draftEdits, keep: (id, next) => setDraftEdits((was) => ({ ...was, [id]: next })) };
+  // Said to what would reload the page: under another tab, none of it stands in a field.
+  useUnsaved(Object.keys(texts).length > 0 || Object.keys(draftEdits).length > 0);
 
   const skills = catalog.data?.skills ?? [];
   const pending = drafts.data?.pending ?? [];

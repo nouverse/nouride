@@ -3,10 +3,9 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ToastProvider } from "@/commons/components/ui/toast";
-import { reloadForNewBuild, tabStorage } from "@/commons/lib/new-build";
 import { whenSignedOut } from "@/commons/lib/api.client";
 import { connectRestart } from "@/commons/lib/restart";
-import { registerShellWorker } from "@/commons/lib/shell-worker";
+import { onFileGone, registerShellWorker } from "@/commons/lib/shell-worker";
 import { createAppRouter } from "./router";
 import "./styles/main.css";
 
@@ -31,11 +30,7 @@ connectRestart(queryClient);
 
 const router = createAppRouter();
 
-// A chunk of the build this tab started with, gone since an upgrade, failing as Vite preloads it: reload into the new
-// build, once (`new-build.ts`). Not reloading leaves the error to the route's error page, which says so.
-window.addEventListener("vite:preloadError", (event) => {
-  if (reloadForNewBuild(tabStorage(), () => window.location.reload())) event.preventDefault();
-});
+window.addEventListener("vite:preloadError", (event) => onFileGone(event, document, () => window.location.reload()));
 
 // The shell kept in this browser, so the next opening draws at once; a new build reloads into itself (`shell-worker.ts`).
 registerShellWorker();

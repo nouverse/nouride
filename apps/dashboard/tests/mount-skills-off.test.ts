@@ -10,7 +10,8 @@
 import { describe, expect, test } from "bun:test";
 import type { CatalogSkill } from "@nouride/wire";
 import { skillIsLive } from "../src/modules/skills/pool.facts.ts";
-import { answer, overrides, press, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
+import { typing } from "../src/commons/lib/shell-worker.ts";
+import { answer, dom, overrides, press, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -191,6 +192,7 @@ describe("the Skills Workshop", () => {
     overrides["/skills/pdf-tools/source"] = { status: 200, body: { name: "pdf-tools", description: "What pdf-tools is for", scope: "shared", path: CARRIED.path, requires: [], missing: [], needsTools: [], source: "---\nname: pdf-tools\n---\nThe saved text.\n" } };
     overrides["/skills/pdf-tools/agents/nouva"] = { status: 200, body: { ok: true, skill: "pdf-tools", agentId: "nouva", enabled: false } };
     let kept = "";
+    let held: unknown = null;
     await renderPage("/skills", async (host) => {
       await eventually(() => rows(host).includes("pdf-tools"), 3_000, "the Live list");
       (host.querySelector('button[aria-label="Read pdf-tools"]') as HTMLElement).click();
@@ -204,11 +206,14 @@ describe("the Skills Workshop", () => {
       await eventually(() => tabs(host).includes("Off2"), 3_000, "the row moved to Off");
       tab(host, "Off");
       await eventually(() => rows(host).includes("pdf-tools"), 3_000, "the row under Off");
+      // Under this tab it stands in no field, and an update still must not reload the page over it.
+      held = { fields: host.querySelectorAll("textarea").length, typing: typing(dom.document as unknown as Document) };
       // Opened again where it is now, as a person who looks for it there does.
       (host.querySelector('button[aria-label="Read pdf-tools"]') as HTMLElement | null)?.click();
       await eventually(() => Boolean(host.querySelector('textarea[aria-label="pdf-tools: the skill\'s text"]')), 3_000, "the editor under Off");
       kept = (host.querySelector('textarea[aria-label="pdf-tools: the skill\'s text"]') as HTMLTextAreaElement).value;
     });
+    expect(held).toEqual({ fields: 0, typing: true });
     expect(kept).toBe("---\nname: pdf-tools\n---\nHalf a new paragraph");
   });
 });

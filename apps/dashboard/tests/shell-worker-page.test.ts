@@ -5,7 +5,8 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { forgetNewBuild, newBuildWaiting, onBuildMessage, onNewBuildWaiting, pageBuild, typing, watchForNewBuild } from "@/commons/lib/shell-worker";
+import { forgetNewBuild, newBuildWaiting, onBuildMessage, onFileGone, onNewBuildWaiting, pageBuild, typing, watchForNewBuild } from "@/commons/lib/shell-worker";
+import { watchTyping } from "@/commons/lib/unsaved";
 
 // The bar is the whole page's state: put up here, it stood over every page another test file drew after this one.
 afterEach(forgetNewBuild);
@@ -59,6 +60,38 @@ describe("the worker's word on a new build", () => {
     let reloads = 0;
     expect(onBuildMessage("0.8.50-new", "0.8.50-own", doc, () => void (reloads += 1), memory())).toBe("bar");
     expect(reloads).toBe(0);
+  });
+
+  test("shows the bar while a form holds what somebody typed, wherever they pressed last, and reloads once it is gone", () => {
+    const doc = pageWith('<form><textarea id="brief"></textarea><input id="search" type="search" /><input id="seen" type="text" value="as saved" /></form><button id="b">Pick</button>');
+    const stop = watchTyping(doc);
+    const typed = (id: string, words: string) => {
+      const field = doc.getElementById(id) as HTMLInputElement;
+      field.value = words;
+      field.dispatchEvent(new (doc.defaultView as unknown as typeof globalThis).Event("input", { bubbles: true }));
+      (doc.getElementById("b") as HTMLButtonElement).focus();
+    };
+    let reloads = 0;
+    const word = () => onBuildMessage("0.8.50-new", "0.8.50-own", doc, () => void (reloads += 1), memory());
+    // Neither a search nor a field nobody typed in is something being written.
+    typed("search", "rex");
+    expect(word()).toBe("reloaded");
+    typed("brief", "Move the shop to the new API, and");
+    expect(word()).toBe("bar");
+    // A file of the old build that is gone waits for them as well.
+    const gone = () => {
+      let taken = false;
+      onFileGone({ preventDefault: () => void (taken = true) }, doc, () => void (reloads += 1), memory());
+      return taken;
+    };
+    expect({ taken: gone(), reloads }).toEqual({ taken: false, reloads: 1 });
+    typed("brief", "");
+    expect(word()).toBe("reloaded");
+    typed("brief", "Move the shop");
+    doc.querySelector("form")!.remove();
+    expect(word()).toBe("reloaded");
+    expect({ taken: gone(), reloads }).toEqual({ taken: true, reloads: 4 });
+    stop();
   });
 
   test("an empty field, a checkbox or a focused button is not typing", () => {

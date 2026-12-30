@@ -11,7 +11,7 @@
  */
 
 import { reloadForNewBuild, tabStorage } from "./new-build";
-import { holdsUnsaved } from "./unsaved";
+import { holdsText, holdsTyped, holdsUnsaved } from "./unsaved";
 
 const BASE = "/dashboard/";
 /** How often a tab on screen asks for the worker again: one conditional request, answered 304 until a new build. */
@@ -22,22 +22,12 @@ export function pageBuild(doc: Pick<Document, "querySelector">): string | null {
   return doc.querySelector('meta[name="nouride-build"]')?.getAttribute("content") ?? null;
 }
 
-/** A field a person writes in, holding something. */
-function holdsText(element: Element | null): boolean {
-  if (!element) return false;
-  // By tag rather than `instanceof`: a field inside a frame has that frame's classes.
-  const field = element as Partial<HTMLInputElement> & Element;
-  if (element.tagName === "TEXTAREA") return (field.value ?? "").trim() !== "";
-  if (element.tagName === "INPUT") return /^(text|search|email|url|tel|password|number|)$/.test(field.type ?? "") && (field.value ?? "").trim() !== "";
-  return (element as Partial<HTMLElement>).isContentEditable === true && (element.textContent ?? "").trim() !== "";
-}
-
 /**
- * Whether a reload now would take something the person is writing: the field they are in holds text, a chat's composer
- * does (focused or not), or a page says it holds unsaved edits (`unsaved.ts`).
+ * Whether a reload now would take something the person is writing: the field they are in holds text, or one they typed
+ * in before does, a chat's composer does (focused or not), or a page says it holds unsaved edits (`unsaved.ts`).
  */
 export function typing(doc: Document): boolean {
-  if (holdsUnsaved() || holdsText(doc.activeElement)) return true;
+  if (holdsUnsaved() || holdsText(doc.activeElement) || holdsTyped(doc)) return true;
   return Array.from(doc.querySelectorAll("textarea[data-composer]")).some(holdsText);
 }
 
@@ -71,6 +61,16 @@ export function onBuildMessage(build: string | null, own: string | null, doc: Do
   if (!typing(doc) && reloadForNewBuild(storage, reload)) return "reloaded";
   setWaiting(true);
   return "bar";
+}
+
+/**
+ * A file of the build this tab started with, gone since an upgrade and failing as Vite preloads it: a reload into the
+ * new build, once. Not while somebody is writing: a code block in the chat's answer asked for such a file, and the form
+ * the chat stood over went with the reload. Left alone, the part that wanted the file does without it, and a page that
+ * cannot be drawn says so and reloads (`RouteError`).
+ */
+export function onFileGone(event: Pick<Event, "preventDefault">, doc: Document, reload: () => void, storage = tabStorage()): void {
+  if (!typing(doc) && reloadForNewBuild(storage, reload)) event.preventDefault();
 }
 
 /**
