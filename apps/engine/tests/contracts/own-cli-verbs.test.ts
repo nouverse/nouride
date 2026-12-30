@@ -245,9 +245,10 @@ describe("the CLI's own verbs, run by an agent", () => {
     const words = (form: string) => (form === "" ? [] : form === "*" ? ["x"] : form.split(" "));
     const calls = Object.entries(GRAMMAR).flatMap(([verb, { forms }]) => Object.keys(forms).map((form) => [verb, ...words(form), "x", "y"]));
     for (const args of [...calls, ...Object.keys(COMMAND_ALIASES).map((verb) => [verb, "add", "x"])]) {
-      // `help` is the help, whatever follows it.
+      // `help` is the help, whatever follows it; after `policy check`, `--help` is the asked command's own.
       const helped = args[0] === "help" || helpAsked([...args, "--help"]) !== null;
-      expect({ args, helped, listed: [gated([...args, "--help"]), gated([args[0]!, "-h", ...args.slice(1)])] }).toEqual({ args, helped: true, listed: [false, false] });
+      const asksAbout = args[0] === "policy" && args[1] === "check";
+      expect({ args, helped, listed: [gated([...args, "--help"]), gated([args[0]!, "-h", ...args.slice(1)])] }).toEqual({ args, helped: !asksAbout, listed: [false, false] });
       // After `--` it is a word of the command's.
       expect({ args, listed: gated([...args, "--", "--help"]), helped: helpAsked([...args, "--", "--help"]) }).toEqual({ args, listed: gated([...args, "--", "z"]), helped: null });
     }

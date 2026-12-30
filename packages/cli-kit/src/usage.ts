@@ -76,10 +76,12 @@ export function usageFor(command: string): string | null {
 
 /**
  * The help a command line asks for in place of its command, which then runs nothing; null where it asks for none:
- * `--help` or `-h` anywhere before `--`. `argv` is `dispatchedArgv`'s. One function for the CLI, which answers it before
- * a command reads its words, and for the `nouride` tool, which asks nobody about a call that only shows how one is used.
+ * `--help` or `-h` anywhere before `--`, save inside the command `policy check` asks about. `argv` is
+ * `dispatchedArgv`'s. One function for the CLI, which answers it before a command reads its words, and for the
+ * `nouride` tool, which asks nobody about a call that only shows how one is used.
  */
-export function helpAsked([command, ...args]: readonly string[]): string | null {
+export function helpAsked([command, ...words]: readonly string[]): string | null {
+  const args = command === "policy" && words[0] === "check" ? words.slice(0, 2) : words;
   return command !== undefined && hasFlag(args, "--help", "-h") ? usageFor(command) : null;
 }
 
@@ -147,7 +149,7 @@ ${BOLD}Without a running daemon${RESET} ${DIM}(these read the install's own file
   nouride config explain <path>    What one config key is, and what it needs
   nouride policy                   What always asks, and what never does
   nouride policy check <command…>  Would this command be gated? Answers without running it.
-                                   After --, the words are the command's own: policy check -- ls --help
+                                   The words after check are the command's own, flags included.
   nouride pkg [status]             System packages: whether this box can install them, and with what
   nouride pkg check <install|remove|upgrade> <name…>   What it would change, changing nothing
   nouride pkg install|remove <name…>   From this host's repositories; protected packages are refused

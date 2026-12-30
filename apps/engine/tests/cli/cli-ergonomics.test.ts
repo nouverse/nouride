@@ -12,7 +12,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, s
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterOptions, bareArgs, flagValue, hasFlag, normalizeArgv, takeFlag, progressOf, waitBack, waitUntilBack, type Seen } from "@nouride/cli-kit";
+import { bareArgs, flagValue, hasFlag, normalizeArgv, dispatchedArgv, takeFlag, progressOf, waitBack, waitUntilBack, type Seen } from "@nouride/cli-kit";
 import { restartHint, startHint } from "@/service/hints.ts";
 import { followFrom } from "../../../cli/src/commands/logs.ts";
 import { installFingerprint } from "@/modules/web/health.ts";
@@ -147,12 +147,27 @@ describe("argv (D14)", () => {
     expect(takeFlag(["jobs"], "--json")).toBe(false);
   });
 
-  test("the words without their flags, and everything after -- as words", () => {
+  test("the words without their flags, and everything after -- as words too", () => {
     expect(bareArgs(["restore", "--force", "--", "--odd-name.db"])).toEqual(["restore", "--odd-name.db"]);
-    expect(afterOptions(["check", "--", "rm", "-rf", "/"])).toEqual(["rm", "-rf", "/"]);
-    expect(afterOptions(["check", "rm"])).toBeNull();
   });
 
+});
+
+describe("another command's line", () => {
+  test("a word after --arg is never a flag of ours", () => {
+    const argv = ["add", "--command", "srv", "--arg", "--stdin", "--arg", "--help", "--arg", "--name", "--name", "db"];
+    expect([hasFlag(argv, "--stdin"), hasFlag(argv, "--help"), flagValue(argv, "--name")]).toEqual([false, false, "db"]);
+  });
+
+  test("what follows policy check is the command as typed, its flags and --json among them", async () => {
+    const typed = ["--json", "policy", "check", "rm", "--json", "--mode=fast", "--help"];
+    expect(dispatchedArgv(typed)).toEqual({ argv: ["policy", "check", "rm", "--json", "--mode=fast", "--help"], json: true, valued: [] });
+    expect(dispatchedArgv(["policy", "check", "--json", "ls"])).toEqual({ argv: ["policy", "check", "ls"], json: true, valued: [] });
+    const asked = await runCli(["policy", "check", "git", "checkout", "--help", "--", "x=--y"], { cwd: dir, config: join(dir, "config.toml") });
+    expect(plain(asked.out)).toContain("$ git checkout --help -- x=--y");
+    const help = await runCli(["policy", "check", "--help"], { cwd: dir, config: join(dir, "config.toml") });
+    expect(plain(help.out)).toContain("nouride policy check <command…>");
+  });
 });
 
 describe("exit codes and --json (D5)", () => {

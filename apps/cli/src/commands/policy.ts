@@ -1,4 +1,4 @@
-import { BOLD, DIM, GREEN, RESET, YELLOW, emit, say, usageError, afterOptions } from "@nouride/cli-kit";
+import { BOLD, DIM, GREEN, RESET, YELLOW, emit, say, usageError } from "@nouride/cli-kit";
 import type { Client } from "@nouride/cli-kit";
 import type { HardlineClass } from "@nouride/shared";
 
@@ -20,8 +20,8 @@ export async function policy(_client: Client, args: string[]): Promise<void> {
   const levels = (cls: HardlineClass) => (asksAt(cls).trusted ? "every level, trusted too" : asksAt(cls).balanced ? "careful and balanced" : "careful");
 
   if (args[0] === "check") {
-    // After `--` when one is given, so the command's own flags are its own: `policy check -- ls --help`.
-    const argv = afterOptions(args) ?? args.slice(1);
+    // Every word after `check` is the command's, a `--` of its own among them; only one straight after `check` is ours.
+    const argv = args.slice(args[1] === "--" ? 2 : 1);
     if (argv.length === 0) usageError("usage: nouride policy check <command…>");
 
     say(`${DIM}$ ${argv.join(" ")}${RESET}`);
