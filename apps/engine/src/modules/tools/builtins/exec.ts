@@ -16,7 +16,7 @@ import { OutputCapture } from "./exec-output.ts";
 import { findBlocked } from "./exec-blocked.ts";
 import { jobStarted } from "./exec-started.ts";
 import { execHint, oomKillNote } from "./exec-hints.ts";
-import { foregroundWait, lentLeft, lentWait, timeoutAdvice } from "./exec-timeout.ts";
+import { foregroundWait, givesInput, jobWithoutInput, lentLeft, lentWait, timeoutAdvice } from "./exec-timeout.ts";
 import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
 import { followerIn, followerRefusal } from "./exec-follow.ts";
 import { OWN_INSTALL_REFUSAL, ownCliRefusal, writesOwnInstall } from "./exec-own-install.ts";
@@ -239,7 +239,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // A malformed command cannot be classified, so it cannot be auto-run. `execute` produces
       // the actual explanation; refusing here keeps a broken argv from reaching the gate.
       if ("error" in command) return { action: "refuse", reason: command.error };
-      const away = files.refused(args);
+      const away = files.refused(args) ?? jobWithoutInput(args);
       if (away) return { action: "refuse", reason: away };
       // Refused at the gate so it never reaches a human for approval: the answer does not depend on
       // who is asked, and an approval prompt for it would teach the operator to wave through the
@@ -345,7 +345,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
     async execute(args, ctx) {
       const command = normalizeCommand(args.command);
       if ("error" in command) return { content: command.error, isError: true };
-      const away = await files.ask(args, command.argv, ctx);
+      const away = jobWithoutInput(args) ?? await files.ask(args, command.argv, ctx);
       if (away) return { content: `Not run: ${away}`, isError: true };
 
       // Re-checked here even though `gate` already decided. `execute` is reachable directly in
@@ -404,10 +404,10 @@ export function createExecTool(options: ExecToolOptions): Tool {
       const lentMost = options.lentWaitMs ?? FOREGROUND_WAIT_MS;
       const lent = ctx.lent ? lentWait(planned, lentLeft(ctx.lentSince, lentMost)) : null;
       // Not for an agent another one asked: its job would report to that one, and it would hand back before the result.
-      const autoBackground = !ctx.askedBy && options.startJob !== undefined && (lent?.asJob === true || shouldAutoBackground(command.argv, args.timeout_ms, true));
+      const autoBackground = !ctx.askedBy && !givesInput(args) && options.startJob !== undefined && (lent?.asJob === true || shouldAutoBackground(command.argv, args.timeout_ms, true));
       // A server is a service whether it was asked for as one or not: as an ordinary job it ends the
       // turn, and it never finishes to wake it (`isService`).
-      const service = args.service === true || (args.service !== false && args.background !== false && isService(command.argv));
+      const service = args.service === true || (args.service !== false && args.background !== false && !givesInput(args) && isService(command.argv));
       const runInBackground = service || args.background === true || (args.background !== false && autoBackground);
 
       if (runInBackground) {
@@ -536,7 +536,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
        */
       // …but only when longer would help. A follow or a monitor never ends, and a hung connection
       // stays hung: pushed into the background, both run until somebody kills them.
-      if (result.timedOut) parts.push(timeoutAdvice(timeoutMs, command.argv, result.activity, ctx));
+      if (result.timedOut) parts.push(timeoutAdvice(timeoutMs, command.argv, result.activity, { ...ctx, input: givesInput(args) }));
       if (result.aborted) parts.push("[killed when the turn ended]");
       if (parts.length === 0) parts.push(`[no output, exit code ${result.exitCode ?? "killed"}]`);
       if (result.oomKills) parts.push(oomKillNote(result.oomKills));
