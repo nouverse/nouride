@@ -210,12 +210,15 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
  */
 async function askFor(deps: Pick<PassDeps, "ask" | "index">, agent: string, prompt: PassPrompt, keys: ReadonlySet<string>): Promise<PassAnswer | Extract<FileOutcome, { status: "failed" }>> {
   const read = (text: string | null) => (text === null ? null : parsePassAnswer(text, { known: [...keys], aliases: deps.index.aliases() }));
+  const unasked = { status: "failed", reason: "the model could not be asked", unreachable: true } as const;
   const answer = await deps.ask(agent, prompt);
   const parsed = read(answer);
-  if (!parsed) return answer === null ? { status: "failed", reason: "the model could not be asked", unreachable: true } : { status: "failed", reason: "the answer had no usable summary", unreachable: false };
+  if (!parsed) return answer === null ? unasked : { status: "failed", reason: "the answer had no usable summary", unreachable: false };
   const foreign = nonEnglishParts(parsed);
   if (!foreign.length) return parsed;
-  const again = read(await deps.ask(agent, inEnglishPrompt(prompt, answer!, foreign)));
+  const second = await deps.ask(agent, inEnglishPrompt(prompt, answer!, foreign));
+  if (second === null) return unasked;
+  const again = read(second);
   if (!again || nonEnglishParts(again).includes("summary")) return { status: "failed", reason: "the summary was not in English, asked twice", unreachable: false };
   return withoutNonEnglish(again);
 }

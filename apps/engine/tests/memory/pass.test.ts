@@ -206,6 +206,16 @@ describe("filing", () => {
     expect(await h.memory.pass(scripted([]).ask)).toMatchObject({ filed: 1, failed: [] });
   });
 
+  test("nor is a model that stops answering when asked a second time, in English", async () => {
+    h.dm(GADING_DM, "nouva", "halo apa kabar", "baik", at(9));
+    const first = { summary: "A chat.", facts: [{ person: "gading", op: "add", section: "Notes", text: "Dia sedang tidak enak badan dan mau istirahat saja di rumah." }] };
+    let calls = 0;
+    const report = await h.memory.pass(async () => ((calls += 1) === 1 ? JSON.stringify(first) : null));
+    expect(calls).toBe(2);
+    expect(report).toMatchObject({ filed: 0, failed: [{ reason: "the model could not be asked" }] });
+    expect(h.db.prepare<{ n: number }>("SELECT COUNT(*) AS n FROM memory_attempts").get()!.n).toBe(0);
+  });
+
   test("the queue: direct conversations first, and a cap per agent", async () => {
     h.config.memory.passPerNight = 1;
     h.group(FAMILY, "grup", at(8), { agentId: "nouva", text: "ok" });
