@@ -23,13 +23,16 @@ export function AgentMcpRow({ agentId, server, admin, onChanged }: { agentId: st
   const [own, setOwn] = useState(server.credential === "own");
   const [token, setToken] = useState("");
   const [login, setLogin] = useState(server.loginAs === "own");
-  const [rows, setRows] = useState<SecretEnvRow[]>(secretEnvRows(server));
+  // A variable reads as stored only for an agent on its own: the library's is not kept by a blank box.
+  const [rows, setRows] = useState<SecretEnvRow[]>(() => secretEnvRows(server).map((row) => ({ ...row, set: row.set && server.credential === "own" })));
 
   const change = useMutation({
     mutationFn: (body: { on?: boolean; credential?: AgentMcpCredential }) => api.setAgentMcp(agentId, server.name, body),
     onSuccess: (answer, body) => {
       saved(answer, body.on === undefined ? `${server.name}'s credential for ${agentId}` : `${server.name} ${body.on ? "on" : "off"} for ${agentId}`);
       setToken("");
+      // What is stored for this agent has just changed: all it sent, or nothing once it is back on the library's.
+      if (body.credential) setRows((current) => current.map((row) => ({ ...row, value: "", set: body.credential !== "library" })));
       onChanged();
     },
   });

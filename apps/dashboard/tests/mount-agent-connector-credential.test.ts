@@ -27,6 +27,13 @@ async function itsOwn(server: McpServer, seen: (host: HTMLElement, save: () => H
   });
 }
 
+/** The daemon takes every PUT from here on. */
+function recordPuts(): void {
+  const before = globalThis.fetch;
+  globalThis.fetch = ((input: unknown, init?: RequestInit) =>
+    init?.method === "PUT" ? Promise.resolve(Response.json({ ok: true, restartRequired: false })) : before(input as RequestInfo, init)) as typeof fetch;
+}
+
 const keyBox = (host: HTMLElement) => host.querySelector<HTMLInputElement>('input[type="password"]')!;
 
 describe("an agent's own credential for a connector", () => {
@@ -50,5 +57,24 @@ describe("an agent's own credential for a connector", () => {
       seen.push(keyBox(host).placeholder, save().disabled);
     });
     expect(seen).toEqual(["A key is stored. Paste one to replace it", false]);
+  });
+
+  test("on the library's variables: a row is not stored for the agent, and a blank one cannot be saved", async () => {
+    const seen: unknown[] = [];
+    const stdio: McpServer = { ...SERVER, transport: "stdio", command: "gh-mcp", url: undefined, envSecrets: [{ name: "GITHUB_TOKEN", set: true }] };
+    const value = (host: HTMLElement) => host.querySelector<HTMLInputElement>('input[aria-label="Value of GITHUB_TOKEN"]')!;
+    await itsOwn(stdio, async (host, save) => {
+      seen.push(value(host).placeholder, save().disabled);
+    });
+    await itsOwn({ ...stdio, credential: "own" }, async (host, save) => {
+      seen.push(value(host).placeholder, save().disabled);
+      // Back on the library's, then its own again: what was the agent's is gone.
+      recordPuts();
+      press(host, "The library's");
+      await eventually(() => value(host) === null, 2_000, "the form put away");
+      press(host, "Its own");
+      await eventually(() => value(host)?.placeholder === "Paste the value", 2_000, "a row with nothing stored");
+    });
+    expect(seen).toEqual(["Paste the value", true, "Stored. Leave blank to keep", false]);
   });
 });
