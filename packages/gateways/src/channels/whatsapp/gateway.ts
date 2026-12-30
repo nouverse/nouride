@@ -13,7 +13,7 @@
  * directory is not being persisted, which is the failure this is built to avoid.
  */
 
-import { join, randomUuid, removePath, tempDir, writeBytesSync } from "@nouride/runtime";
+import { join, randomUuid, removePath, statFile, tempDir, writeBytesSync } from "@nouride/runtime";
 import {
   BRIDGE_PROTOCOL_VERSION,
   contained,
@@ -25,7 +25,7 @@ import {
 } from "@nouride/shared";
 import { parseMarkdown } from "../../commons/markdown.ts";
 import { chunkRendered, sendsText, withLinkLines } from "../../commons/text.ts";
-import { BaseGateway, type GatewayIdentity, deliverInParts, UndeliverableError } from "../../commons/resilience.ts";
+import { BaseGateway, type GatewayIdentity, deliverInParts, UndeliverableError, UnderWayError } from "../../commons/resilience.ts";
 import { groupPeople, whatsappEnvelope, whatsappSenderId } from "./envelope.ts";
 import { fetchWhatsAppFile } from "./media.ts";
 import { NumberItself } from "./number.ts";
@@ -102,8 +102,11 @@ const LOGOUT_GRACE_MS = 10_000;
 
 /** How long the bridge gives one send to WhatsApp, a file's upload included: each command says it. */
 const SEND_TIMEOUT_MS = Number(process.env.NOURIDE_WA_SEND_TIMEOUT_MS ?? 60_000);
-/** How long a send waits for its ack: past the bridge's own limit, so a slow upload is never given up here and sent again. */
-const ACK_TIMEOUT_MS = SEND_TIMEOUT_MS + 10_000;
+/** How long past the bridge's own limit a send waits for its ack, so a slow upload is never given up here and sent again. */
+const ACK_GRACE_MS = 10_000;
+const ACK_TIMEOUT_MS = SEND_TIMEOUT_MS + ACK_GRACE_MS;
+/** A file's time grows with it, by a second a megabyte begun: a large one on a slow line is not a failed one. */
+const perMegabyte = (bytes: number) => Math.ceil(bytes / 1_000_000) * 1000;
 /**
  * A held file's download: a large one takes longer than a command's ack, and the engine's own deadline bounds it. A
  * backstop past that deadline, which grows by a second a declared megabyte: so does this, or it cut a large file first.
@@ -450,12 +453,13 @@ export class WhatsAppGateway extends BaseGateway {
 
           if (!path) return;
 
+          const timeoutMs = SEND_TIMEOUT_MS + perMegabyte(attachment.buffer?.byteLength ?? statFile(path)?.size ?? 0);
           ids.push(
             await this.sendInTurn((id) => ({
               type: "send_media",
               id,
               chatId: msg.chatId,
-              timeoutMs: SEND_TIMEOUT_MS,
+              timeoutMs,
               path: path!,
               mimeType: attachment.mimeType ?? "application/octet-stream",
               ...(attachment.filename ? { fileName: attachment.filename } : {}),
@@ -464,7 +468,7 @@ export class WhatsAppGateway extends BaseGateway {
               ...(attachment.type === "voice" ? { voice: true } : {}),
               ...(attachment.caption ? { caption: attachment.caption } : {}),
               ...(msg.mentions?.length ? { mentions: msg.mentions } : {}),
-            })),
+            }), timeoutMs + ACK_GRACE_MS),
           );
         } finally {
           if (copy) removePath(copy);
@@ -492,7 +496,7 @@ export class WhatsAppGateway extends BaseGateway {
 
   /** A file its bridge holds until asked, or a path or a link as it is (`media.ts`). */
   override async fetchAttachment(attachment: Attachment): Promise<Uint8Array | null> {
-    return fetchWhatsAppFile(attachment, (ref) => this.request((id) => ({ type: "fetch_media", id, ref }), FETCH_TIMEOUT_MS + Math.ceil((attachment.size ?? 0) / 1_000_000) * 1000), this.log);
+    return fetchWhatsAppFile(attachment, (ref) => this.request((id) => ({ type: "fetch_media", id, ref }), FETCH_TIMEOUT_MS + perMegabyte(attachment.size ?? 0)), this.log);
   }
 
   /**
@@ -593,11 +597,11 @@ export class WhatsAppGateway extends BaseGateway {
    * One send at a time, as the bridge takes them. Written while another was under way, its time to be answered ran out
    * in the bridge's line: behind a long upload to one chat, a reply to another was given up here and went out twice.
    */
-  private sendInTurn(build: (id: string) => BridgeCommand): Promise<string> {
+  private sendInTurn(build: (id: string) => BridgeCommand, within?: number): Promise<string> {
     const sent = this.sending.then(() => {
       // Gone while it waited: thrown, so the base class holds it for the next link.
       if (!this.channel || !this.linked) throw new Error("the WhatsApp number went away before this could be sent");
-      return this.request(build);
+      return this.request(build, within);
     });
     this.sending = sent.catch(() => {});
     return sent;
@@ -826,7 +830,7 @@ export class WhatsAppGateway extends BaseGateway {
           if (entry) {
             clearTimeout(entry.timer);
             this.pending.delete(event.id);
-            entry.reject(new Error(event.message));
+            entry.reject(event.underWay ? new UnderWayError(this.id, "the file was still being uploaded when the time for it ran out. It may still arrive, so it was not sent again") : new Error(event.message));
             return;
           }
         }

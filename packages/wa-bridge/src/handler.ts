@@ -56,6 +56,9 @@ function sendTarget(chatId: string): { to: string; resolved: boolean } {
   return { to: chatId, resolved: false };
 }
 
+/** A send whose time ran out. Baileys cannot be told to stop, so what it was sending may still arrive. */
+class SendTimedOut extends Error {}
+
 /**
  * A send that cannot hang forever.
  *
@@ -67,8 +70,9 @@ function sendTarget(chatId: string): { to: string; resolved: boolean } {
  */
 export function withTimeout<T>(work: Promise<T>, what: string, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
+  const late = new SendTimedOut(`${what} timed out after ${ms / 1000}s`);
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms / 1000}s`)), ms);
+    timer = setTimeout(() => reject(late), ms);
   });
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer)) as Promise<T>;
 }
@@ -310,6 +314,8 @@ export class Handler {
         type: "error",
         ...("id" in command ? { id: command.id } : {}),
         message: String(err),
+        // Only for a file: its upload goes on after this, and sent again it arrived a second time.
+        ...(command.type === "send_media" && err instanceof SendTimedOut ? { underWay: true as const } : {}),
       });
     }
   }

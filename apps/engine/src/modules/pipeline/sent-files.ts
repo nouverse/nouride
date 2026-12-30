@@ -8,6 +8,7 @@
  * asked there about "the file you sent" can open it.
  */
 
+import { UnderWayError } from "@nouride/gateways";
 import { readFileBytes } from "@nouride/runtime";
 import { createLogger, type Attachment } from "@nouride/shared";
 import { isStored } from "@/modules/attachments/store.ts";
@@ -31,6 +32,8 @@ export interface SendAttachmentResult {
   delivered: boolean;
   /** The platform's refusal, in its words — a chat the bot cannot write to will not take the file later either. */
   refused?: string;
+  /** The refusal is of a file still on its way: it may arrive, so it is sent no other way either (`UnderWayError`). */
+  underWay?: true;
   /** The files that did not go out, where others did. */
   missed?: MissedFiles;
 }
@@ -64,13 +67,13 @@ export async function wireFiles(deps: Pick<PipelineDeps, "gateways">, to: FilesT
       attachments: files.map(({ readFrom: _from, ...file }) => file),
       ...(files.length > 1 ? { together: true as const } : {}),
       // What is left of a message is its end: the text is empty here, so these are the last of the files.
-      onPartial: (rest, refused) => {
-        missed = { files: files.slice(files.length - (rest.attachments?.length ?? 0)), ...(refused ? { refused } : {}) };
+      onPartial: (rest, refused, underWay) => {
+        missed = { files: files.slice(files.length - (rest.attachments?.length ?? 0)), ...(refused ? { refused } : {}), ...(underWay ? { underWay: true as const } : {}) };
       },
     });
   } catch (err) {
     log.warn("a sent file was refused", { gateway_id: to.gatewayId, error: String(err) });
-    return { ids: [], delivered: false, refused: err instanceof Error ? err.message : String(err) };
+    return { ids: [], delivered: false, refused: err instanceof Error ? err.message : String(err), ...(err instanceof UnderWayError ? { underWay: true as const } : {}) };
   }
   return {
     ids,

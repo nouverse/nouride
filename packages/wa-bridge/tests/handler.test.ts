@@ -303,7 +303,7 @@ describe("a send's time", () => {
     await handler.handleLine(JSON.stringify({ type: "send_media", id: "t2", chatId: CHAT, path, mimeType: "application/pdf", timeoutMs: 30 }));
     expect(events).toEqual([
       { type: "error", id: "t1", message: "Error: sendMessage timed out after 0.02s" },
-      { type: "error", id: "t2", message: "Error: sendMedia timed out after 0.03s" },
+      { type: "error", id: "t2", message: "Error: sendMedia timed out after 0.03s", underWay: true },
     ]);
   });
 });

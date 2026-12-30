@@ -17,6 +17,7 @@ import { AttachmentStore } from "@/modules/attachments/store.ts";
 import { ChatAttachmentIndex } from "@/modules/attachments/chat-attachments.store.ts";
 import { eventually } from "../wait.ts";
 import { messageText, type GatewayInstanceConfig, type ToolContext } from "@nouride/shared";
+import { UnderWayError } from "@nouride/gateways";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { AppGateway } from "@/modules/gateways/app.ts";
 import { MissionGateway } from "@/modules/missions/gateway.ts";
@@ -186,7 +187,7 @@ describe("send with a file, end to end", () => {
   const PDF = "%PDF-1.4 laporan bulanan";
   const send = (args: Record<string, unknown>) => ({ toolCalls: [{ id: "s1", name: "send", args: { to: "whatsapp:main:1203@g.us", ...args } }] });
 
-  async function setUpWithFiles(turns: Parameters<typeof setUp>[0]) {
+  async function setUpWithFiles(turns: Parameters<typeof setUp>[0], more: FakeGateway[] = []) {
     const telegram = new FakeGateway("telegram:main", "telegram");
     const whatsapp = new FakeGateway("whatsapp:main", "whatsapp");
     const dashboard = new FakeGateway("web:dashboard", "web");
@@ -196,7 +197,7 @@ describe("send with a file, end to end", () => {
       turns,
       agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send"]\n',
       config: { agents: { groups_require_mention: false } },
-      gateways: [telegram, whatsapp, dashboard],
+      gateways: [telegram, whatsapp, dashboard, ...more],
       deps: ({ db, dataDir }) => ({
         roomMessages: new RoomMessageStore(db),
         attachments: (store = new AttachmentStore({ rootDir: join(dataDir, "attachments"), maxBytes: 1_000_000 })),
@@ -342,6 +343,31 @@ describe("send with a file, end to end", () => {
     await ask("kirim dua foto ke grup wa");
     expect(JSON.stringify(made.requests.at(-1))).toContain("in part. Only `satu.png` arrived. The platform refused the rest (`dua.png`): too big.");
     expect(inGroupFiles().map((file) => file.name)).toEqual(["satu.png"]);
+  });
+
+  /** A file whose time ran out on its way, as the WhatsApp adapter says it. */
+  const stillUploading = () => new UnderWayError("whatsapp:main", "the file was still being uploaded. It may still arrive, so it was not sent again");
+
+  test("a file still on its way is said to be that, and goes through no second connection", async () => {
+    const own = new FakeGateway("whatsapp:nouva", "whatsapp");
+    const { whatsapp, made, ask } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Ini laporannya.", path: "laporan/laporan.pdf" }), { text: "Belum pasti." }], [own]);
+    made.config.gateways.push(...([{ id: "whatsapp:main", platform: "whatsapp", enabled: true }, { id: "whatsapp:nouva", platform: "whatsapp", agent: "nouva", enabled: true }] as GatewayInstanceConfig[]));
+    own.failSend = stillUploading();
+    await ask("kirim laporan ke grup wa");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Not confirmed in the whatsapp group (Mira). `laporan.pdf`: the file was still being uploaded. It may still arrive, so it was not sent again. Do not send it again before asking whether it arrived.");
+    expect(whatsapp.sent).toHaveLength(1);
+  });
+
+  test("a set whose second file is still on its way: the first is there, and the second is not called refused", async () => {
+    const { whatsapp, made, ask } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Fotonya.", paths: ["laporan/satu.png", "laporan/dua.png"] }), { text: "Sebagian." }]);
+    const really = whatsapp.send.bind(whatsapp);
+    whatsapp.send = async (msg) => {
+      const ids = await really(msg);
+      if ((msg.attachments?.length ?? 0) > 1) msg.onPartial?.({ ...msg, attachments: msg.attachments!.slice(1) }, stillUploading().reason, true);
+      return ids;
+    };
+    await ask("kirim dua foto ke grup wa");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Only `satu.png` arrived. `dua.png`: the file was still being uploaded.");
   });
 
   test("the same into this chat: only the file that arrived is kept with the chat's files", async () => {

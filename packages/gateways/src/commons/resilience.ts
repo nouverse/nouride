@@ -130,6 +130,11 @@ export class UndeliverableError extends Error {
   }
 }
 
+/** A file still on its way when its time ran out: it may arrive, so it is let go like a refusal, and said as what it is. */
+export class UnderWayError extends UndeliverableError {
+  override name = "UnderWayError";
+}
+
 /** What a failed part leaves to send: the rest of the text, or — once the text went — the rest of the files. */
 export function remainingAfter(
   msg: OutboundMessage,
@@ -398,7 +403,7 @@ export abstract class BaseGateway implements Gateway {
       if (refused !== null) {
         this.log.warn("the platform refused the message, so it is not retried", { chat_id: msg.chatId, error: refused });
         if (err instanceof PartialDeliveryError) {
-          msg.onPartial?.(err.remaining, refused);
+          msg.onPartial?.(err.remaining, refused, err.reason instanceof UnderWayError);
           return err.sentIds;
         }
         throw err instanceof UndeliverableError ? err : new UndeliverableError(this.id, refused, err);

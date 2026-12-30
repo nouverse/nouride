@@ -126,7 +126,7 @@ async function sendRemote(
     ...(captionOf(args) ? { caption: captionOf(args) } : {}),
   });
 
-  if (!sent.delivered) return { content: undelivered(named.filename, sent.refused), isError: true };
+  if (!sent.delivered) return { content: undelivered(named.filename, sent), isError: true };
 
   log.info("remote file sent to chat", {
     agent_id: ctx.agentId,
@@ -149,6 +149,8 @@ function captionOf(args: Record<string, unknown>): string | undefined {
 export interface MissedFiles {
   files: readonly Attachment[];
   refused?: string;
+  /** The first of them was still on its way when its time ran out (`SendAttachmentResult`). */
+  underWay?: true;
 }
 
 /** What a send of files through the port comes to (`SendAttachmentResult`). */
@@ -156,7 +158,15 @@ interface SentFiles {
   ids: string[];
   delivered: boolean;
   refused?: string;
+  underWay?: true;
   missed?: MissedFiles;
+}
+
+/** A file that may still arrive, as the agent is told it: not a failure to make up for by sending it once more. */
+export function stillOnItsWay(files: readonly Pick<Attachment, "filename">[], why: string): string {
+  const [first, ...rest] = files.map((file) => `\`${file.filename ?? "file"}\``);
+  const others = rest.length ? ` Not sent at all: ${rest.join(", ")}.` : "";
+  return `${first}: ${why}. Do not send it again before asking whether it arrived.${others}`;
 }
 
 /** A send that arrived in part, as the agent is told it: what is there, what is not, and why. */
@@ -164,6 +174,7 @@ export function partlyArrived(all: readonly Attachment[], missed: MissedFiles): 
   const named = (files: readonly Attachment[]) => files.map((file) => `\`${file.filename ?? "file"}\``).join(", ");
   const landed = all.slice(0, all.length - missed.files.length);
   const arrived = landed.length ? `Only ${named(landed)} arrived.` : "No file arrived.";
+  if (missed.underWay) return `${arrived} ${stillOnItsWay(missed.files, missed.refused ?? "")}`;
   return missed.refused
     ? `${arrived} The platform refused the rest (${named(missed.files)}): ${missed.refused}. Sending them again here will not help.`
     : `${arrived} The rest (${named(missed.files)}) is still being sent and arrives when the connection allows. Do not send it again.`;
@@ -175,7 +186,7 @@ async function oneByOne(files: readonly Attachment[], ctx: ToolContext, options:
   for (const [at, file] of files.entries()) {
     const sent = await options.send(ctx, file);
     if (!sent.delivered) {
-      const why = sent.refused ? { refused: sent.refused } : {};
+      const why = { ...(sent.refused ? { refused: sent.refused } : {}), ...(sent.underWay ? { underWay: true as const } : {}) };
       return at === 0 ? { ids, delivered: false, ...why } : { ids, delivered: true, missed: { files: files.slice(at), ...why } };
     }
     ids.push(...sent.ids);
@@ -222,6 +233,7 @@ async function sendSeveral(paths: readonly string[], args: Record<string, unknow
   const sent = options.sendTogether ? await options.sendTogether(ctx, files) : await oneByOne(files, ctx, options);
   const names = files.map((file) => `\`${file.filename}\``).join(", ");
   if (!sent.delivered) {
+    if (sent.underWay) return { content: stillOnItsWay(files, sent.refused ?? ""), isError: true };
     return {
       content: sent.refused
         ? `The ${files.length} files could not be delivered, because the platform refused them: ${sent.refused}. Sending them again here will not help.`
@@ -291,7 +303,7 @@ export async function sendHere(args: Record<string, unknown>, ctx: ToolContext, 
   // A gateway that buffered instead of sending, or one that is gone. Reporting success there
   // would have the agent tell the operator a file arrived that did not — and reporting failure
   // when a transport simply has no message ids was the mirror of that, which is what shipped.
-  if (!sent.delivered) return { content: undelivered(filename, sent.refused), isError: true };
+  if (!sent.delivered) return { content: undelivered(filename, sent), isError: true };
   if (sent.missed) return { content: partlyArrived([attachment], sent.missed), isError: true };
 
   log.info("file sent to chat", {
@@ -318,7 +330,7 @@ export async function sendTextFile(options: Pick<SendFileOptions, "send"> & File
   if (holdsCredential(text, options.childEnv?.(ctx.agentId), options.daemonValues?.())) return "it holds the value of a credential, and a file sent to a chat goes as it is: nothing can mask it there.";
   const extension = extname(filename).toLowerCase();
   const sent = await options.send(ctx, { type: TYPE_BY_EXTENSION[extension] ?? "file", buffer, mimeType: MIME_BY_EXTENSION[extension] ?? "text/plain", filename, size: buffer.byteLength });
-  if (!sent.delivered) return undelivered(filename, sent.refused);
+  if (!sent.delivered) return undelivered(filename, sent);
   log.info("file sent to chat", { agent_id: ctx.agentId, chat_id: ctx.chatId, filename, bytes: buffer.byteLength });
   return null;
 }
@@ -327,7 +339,8 @@ export async function sendTextFile(options: Pick<SendFileOptions, "send"> & File
  * Why a file did not arrive, as the agent is told it. A refusal is final and says so, in the platform's words — "it
  * may arrive later" would have the agent tell someone to wait for a file the chat will never take.
  */
-function undelivered(filename: string, refused: string | undefined): string {
+function undelivered(filename: string, { refused, underWay }: Pick<SentFiles, "refused" | "underWay">): string {
+  if (underWay) return stillOnItsWay([{ filename }], refused ?? "");
   return refused
     ? `\`${filename}\` could not be delivered, because the platform refused it: ${refused}. Sending it again here will not help.`
     : `\`${filename}\` could not be delivered: the gateway did not accept it. It may arrive when the connection recovers.`;

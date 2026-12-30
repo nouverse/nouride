@@ -11,7 +11,7 @@ import {
 import { proxyWebSockets } from "@nouride/runtime";
 import { WhatsAppGateway, type BridgeChannelFactory } from "./channels/whatsapp/gateway.ts";
 
-export { UndeliverableError, type GatewayIdentity } from "./commons/resilience.ts";
+export { UndeliverableError, UnderWayError, type GatewayIdentity } from "./commons/resilience.ts";
 /**
  * Types only, and that is load-bearing rather than tidiness.
  *

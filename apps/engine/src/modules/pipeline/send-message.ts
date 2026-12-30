@@ -39,7 +39,7 @@ import type { TurnContext } from "./turn-context.ts";
 import type { ChatTypes } from "./chat-types.ts";
 import { chatKind, peopleIn, personFor, SESSIONS_READ, type RoomSources } from "./known-rooms.ts";import { keepAgentWords } from "./archive-said.ts";
 import { sentSource } from "@/modules/memory/index.ts";
-import { partlyArrived } from "@/modules/tools/builtins/attach.ts";
+import { partlyArrived, stillOnItsWay } from "@/modules/tools/builtins/attach.ts";
 import { keepSentCopy, wireFiles, type SendAttachmentResult, type SentCopy } from "./sent-files.ts";
 import { TurnRecorder } from "@/modules/turns/recorder.ts";
 
@@ -157,7 +157,7 @@ export async function sayInChat(turns: TurnContext, chat: { agentId: string; gat
 const CAPTION_MAX = 1000;
 
 /** How a send into another chat ended. `textArrived`: its words are there and its file is not; `partly`: some of its files are. */
-export type Posted = { ok: true } | { ok: false; reason: string; textArrived?: true; partly?: true };
+export type Posted = { ok: true } | { ok: false; reason: string; textArrived?: true; partly?: true; underWay?: true };
 
 /**
  * Files into a chat in the agent's own voice there, as its words go (`Voice.voiceFor`). Its own bot may not be in that
@@ -167,7 +167,7 @@ export type Posted = { ok: true } | { ok: false; reason: string; textArrived?: t
 async function wireInVoice(turns: TurnContext, agentId: string, chat: ReachableChat, files: readonly Attachment[]): Promise<SendAttachmentResult> {
   const own = turns.voice.voiceGatewayId(agentId, chat.gatewayId, chat.chatId);
   const sent = await wireFiles(turns.deps, { gatewayId: own, chatId: chat.chatId }, files);
-  if (sent.refused === undefined || own === chat.gatewayId) return sent;
+  if (sent.refused === undefined || sent.underWay || own === chat.gatewayId) return sent;
   return await wireFiles(turns.deps, chat, files);
 }
 
@@ -262,11 +262,13 @@ export async function postMessage(turns: TurnContext, ctx: ToolContext, chat: Re
   }
   const sent = await wireInVoice(turns, ctx.agentId, chat, captioned ? files.map((file, at) => (at === 0 ? { ...file, caption: text } : file)) : files);
   if (!sent.delivered) {
-    const reason = sent.refused ? `${chat.platform} refused ${files.length === 1 ? "the file" : "the files"}: ${sent.refused}` : down;
-    if (captioned) return { ok: false, reason };
+    const refusal = sent.refused ? `${chat.platform} refused ${files.length === 1 ? "the file" : "the files"}: ${sent.refused}` : down;
+    const reason = sent.underWay ? stillOnItsWay(files, sent.refused ?? "") : refusal;
+    const mayArrive = sent.underWay ? { underWay: true as const } : {};
+    if (captioned) return { ok: false, reason, ...mayArrive };
     // The words went ahead of the file and are there: recorded as said, and the call says which half arrived.
     record([], []);
-    return { ok: false, reason, textArrived: true };
+    return { ok: false, reason, textArrived: true, ...mayArrive };
   }
   const to = { agentId: ctx.agentId, platform: chat.platform, gatewayId: chat.gatewayId, chatId: chat.chatId };
   const landed = files.slice(0, files.length - (sent.missed?.files.length ?? 0));

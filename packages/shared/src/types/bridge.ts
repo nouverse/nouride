@@ -107,4 +107,5 @@ export type BridgeEvent =
   | { type: "participants"; chatId: string; action: "add" | "remove"; people: { id: string; name?: string }[] }
   /** (4) A held file, fetched: where it was saved, for the `fetch_media` of that id. The daemon reads it and removes it. */
   | { type: "media"; id: string; path: string }
-  | { type: "error"; id?: string; message: string };
+  /** `underWay`: a file whose time ran out while it was on its way. It may still arrive, so it is not sent again. */
+  | { type: "error"; id?: string; message: string; underWay?: true };

@@ -109,6 +109,37 @@ describe("the words sent with an audio file", () => {
   });
 });
 
+describe("a file whose time ran out while it was on its way", () => {
+  const video = { type: "video" as const, mimeType: "video/mp4", buffer: new TextEncoder().encode("bytes") };
+  const stillUploading = (command: BridgeCommand): BridgeEvent | undefined => {
+    if (!("id" in command)) return undefined;
+    return command.type === "send_media" ? { type: "error", id: command.id, message: "Error: sendMedia timed out after 60s", underWay: true } : { type: "ack", id: command.id };
+  };
+
+  test("is sent once, and the sender is told it may still arrive", async () => {
+    const { gateway, sent } = await linked(stillUploading);
+    await expect(gateway.send(message({ attachments: [video] }))).rejects.toThrow("It may still arrive, so it was not sent again");
+    // A message after it goes at once, with nothing held ahead of it.
+    await gateway.send(message({ text: "next" }));
+    expect([sent("send_media").length, sent("send").length]).toEqual([1, 1]);
+  });
+
+  test("is not held either when the words before it went out", async () => {
+    const { gateway, sent } = await linked(stillUploading);
+    const left: unknown[] = [];
+    const ids = await gateway.send(message({ text: "here it is", attachments: [video], onPartial: (rest, _why, underWay) => left.push([rest.attachments?.length, underWay]) }));
+    await gateway.send(message({ text: "next" }));
+    expect([ids.length, left, sent("send_media").length, sent("send").length]).toEqual([1, [[1, true]], 1, 2]);
+  });
+
+  test("is given a second more for each megabyte begun", async () => {
+    const { gateway, sent } = await linked((command) => ("id" in command ? { type: "ack", id: command.id } : undefined));
+    for (const bytes of [5, 2_500_000]) await gateway.send(message({ attachments: [{ ...video, buffer: new Uint8Array(bytes) }] }));
+    const [small, large] = sent("send_media").map((command) => command.timeoutMs);
+    expect(large! - small!).toBe(2_000);
+  });
+});
+
 describe("an upload that takes long", () => {
   afterEach(() => void jest.useRealTimers());
 
@@ -132,6 +163,23 @@ describe("an upload that takes long", () => {
     await turns();
     // And not for ever: a bridge that never answers is given up.
     expect(said).not.toBe("waiting");
+    await sending;
+  });
+
+  test("is not given up by the daemon before a large file's own time is up", async () => {
+    const { gateway, sent } = await linked(() => undefined);
+    jest.useFakeTimers();
+    let said: unknown = "waiting";
+    const sending = gateway.send(message({ attachments: [{ type: "video", mimeType: "video/mp4", buffer: new Uint8Array(30_000_000) }] })).then((ids) => (said = ids));
+    const turns = async () => {
+      for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+    };
+    await turns();
+    jest.advanceTimersByTime(sent("send_media")[0]!.timeoutMs);
+    await turns();
+    expect(said).toBe("waiting");
+    jest.advanceTimersByTime(20_000);
+    await turns();
     await sending;
   });
 

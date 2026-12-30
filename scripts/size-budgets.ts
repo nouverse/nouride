@@ -84,8 +84,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "one Telegram connection: the bot it starts and waits on, its polls, sends in parts at Telegram's pace, files, edits and one put off by a limit, buttons and links an edit or refusal keeps, the menu",
   },
   "packages/gateways/src/commons/resilience.ts": {
-    lines: 525,
-    why: "what every gateway inherits: the connect loop, teardown and a replaced attempt, backoff and retry budget, health checks, the send buffer, its flush and bounded retries, what a partial send left",
+    lines: 528,
+    why: "what every gateway inherits: the connect loop, teardown and a replaced attempt, backoff and retry budget, health checks, the send buffer, its flush and bounded retries, what a send left undone",
   },
   "packages/gateways/src/channels/discord/gateway.ts": {
     lines: 439,
@@ -108,8 +108,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {
-    lines: 512,
-    why: "the WhatsApp adapter's one state machine (bridge up, number linked, sends held and in line) every handler reads and writes, a logout checked, a number linked again, a send's copy of a file removed",
+    lines: 515,
+    why: "the WhatsApp adapter's one state machine (bridge up, number linked, sends held and in line) every handler reads and writes, a logout checked, a number linked again, a file send's time and copy",
   },
 };
 

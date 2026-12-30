@@ -397,7 +397,7 @@ export interface OutboundMessage {
    * Called when `send` returns the ids of only a part: `rest` is what did not go out, `refused` the platform's words
    * where it will never take it. Without it the rest is held and tried again. The ids alone read as all of it sent.
    */
-  onPartial?: (rest: OutboundMessage, refused?: string) => void;
+  onPartial?: (rest: OutboundMessage, refused?: string, underWay?: boolean) => void;
   /**
    * Buttons under the message, in one row — on a gateway that carries them (`Gateway.buttons`); one that does not sends
    * the text alone. A press comes back as a `ButtonPress` (`Gateway.onPress`) carrying the button's `data`.
