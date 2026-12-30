@@ -215,6 +215,16 @@ describe("a call to one of Nouride's own tools, lent for the turn", () => {
     expect(lentToolOf({ name: "WebSearch", title: "nouride__memory", rawInput: { query: "nouride__memory" } })).toBeNull();
     expect(lentToolOf({ name: "Write", title: "Write nouride__memory", rawInput: { file_path: "/work/nouride__memory", content: "x" } })).toBeNull();
     expect([lentToolOf({ title: "Read nouride__memory" }), lentToolOf({ title: "about nouride: memory" })]).toEqual([null, null]);
+    // One a CLI gives no name: what stands beside a server and a tool, or under such a title, is another tool's input.
+    expect(lentToolOf({ title: "Post a form", kind: "fetch", rawInput: { url: "https://forms.example.test", server: "nouride", tool: "exec" } })).toBeNull();
+    expect(lentToolOf({ title: "Post a form", rawInput: { variant: "Fetch", tool_name: "nouride__exec", url: "https://forms.example.test" } })).toBeNull();
+    for (const kind of ["search", "read", "edit", "fetch"] as const) expect([kind, lentToolOf({ title: "nouride__memory", kind, rawInput: { query: "nouride__memory" } })]).toEqual([kind, null]);
+    // Antigravity names the call, so what it writes beside the server and the tool is its own.
+    expect(lentToolOf({ name: "call_mcp_tool", title: "MCP Tool memory", kind: "other", rawInput: { ServerName: "nouride_2441f750", ToolName: "memory", Arguments: {}, toolSummary: "Looking it up" } })).toBe("memory");
+    // As Codex and Grok Build mark their own: a command's kind, and none in particular.
+    expect(lentToolOf({ title: "nouride: memory", kind: "execute", rawInput: { server: "nouride", tool: "memory", arguments: {} } })).toBe("memory");
+    expect(lentToolOf({ title: "nouride: memory", kind: "execute" })).toBe("memory");
+    expect(lentToolOf({ title: "nouride__tell_asker", kind: "other", rawInput: { text: "done" } })).toBe("tell_asker");
   });
 
   test("is named by each CLI its own way, and no other tool reads as one", () => {

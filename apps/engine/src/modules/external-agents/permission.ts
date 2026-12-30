@@ -56,6 +56,9 @@ export function lentToolNamed(name: string | null | undefined): string | null {
 /** What Antigravity calls its one tool for every MCP server's, with the server and the tool in that call's input. */
 const CALLS_ANY = "call_mcp_tool";
 
+/** Every key of a call to an MCP server as a CLI that gives it no name writes one: Codex, Grok Build, and Antigravity's own. */
+const ENVELOPES = [["server", "tool", "arguments"], ["variant", "tool_name", "tool_input"], ["ServerName", "ToolName", "Arguments"]];
+
 /**
  * The tool of Nouride's a call is to, null for any other: a person is not asked about one, so this holds for the call
  * itself, never for words in it. By the CLI's own name for it (`lentToolNamed`). Where the CLI gives none, or one for
@@ -64,17 +67,21 @@ const CALLS_ANY = "call_mcp_tool";
  * Where the input names none either, by a title that is that name and nothing else.
  *
  * Never a call that runs a command: its title is the command, and one that had such a name among its words ran with
- * nobody asked. Nor one by another tool's name, whose title and input may be what a page told the agent to write.
+ * nobody asked. Nor one by another tool's name, whose title and input may be what a page told the agent to write. Nor,
+ * without a name, one whose input holds more than such an envelope does, or whose title stands beside another tool's
+ * input: there the words are that tool's arguments.
  */
-export function lentToolOf(call: Pick<ToolCall, "name" | "title" | "rawInput">): string | null {
+export function lentToolOf(call: Pick<ToolCall, "name" | "title" | "kind" | "rawInput">): string | null {
   const name = call.name?.trim();
   const byName = lentToolNamed(name);
   if (byName !== null || (name && name !== CALLS_ANY)) return byName;
   const input = call.rawInput && typeof call.rawInput === "object" && !Array.isArray(call.rawInput) ? (call.rawInput as Record<string, unknown>) : {};
-  if (commandOf(input) !== undefined) return null;
+  const keys = Object.keys(input);
+  if (commandOf(input) !== undefined || (!name && (input.server ?? input.ServerName ?? input.tool_name) !== undefined && !ENVELOPES.some((envelope) => keys.every((key) => envelope.includes(key))))) return null;
   const [server, tool] = [input.server ?? input.ServerName, input.tool ?? input.ToolName];
   if (typeof server === "string" && typeof tool === "string") return /^nouride(?:_[0-9a-z]{8})?$/i.test(server) ? tool : null;
   if (typeof input.tool_name === "string") return lentToolNamed(input.tool_name);
+  if (keys.length > 0 && (call.kind ?? "other") !== "other") return null;
   const title = call.title?.trim() ?? "";
   return lentToolNamed(title.replace(/^Run /, "")) ?? /^nouride:\s*([a-z][\w-]*)$/i.exec(title)?.[1] ?? null;
 }
