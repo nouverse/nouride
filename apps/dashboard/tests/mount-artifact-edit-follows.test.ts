@@ -218,3 +218,26 @@ test("after a Save of the person's own, the agent's next change is still seen", 
   }
   expect(seen.line).toContain("changed just now");
 });
+
+test("an HTML page with words not saved is not left without a question", async () => {
+  answer(fileAt("aaa"));
+  const record = recordPosts(ANSWERS);
+  const asked = () => dom.document.querySelector("dialog[open] h3")?.textContent ?? "";
+  const seen = { asked: "", stayed: "" };
+  try {
+    await renderPage(FULL, async (_host, app) => {
+      const channel = await openEdit(record);
+      await toldUntil(words(channel, "Pempek paling enak"), () => unsaved() === "1", "a change");
+      press("a[data-to-chat]");
+      await eventually(() => asked() !== "", 2_000, "the question");
+      seen.asked = asked();
+      ([...dom.document.querySelectorAll("dialog[open] button")].find((button) => button.textContent?.trim() === "Cancel") as unknown as HTMLElement).click();
+      await eventually(() => asked() === "", 2_000, "answered");
+      seen.stayed = app.location();
+    });
+  } finally {
+    record.restore();
+  }
+  expect(seen.asked).toBe("Discard your changes?");
+  expect(seen.stayed).toContain("/artifacts/nouva/");
+});

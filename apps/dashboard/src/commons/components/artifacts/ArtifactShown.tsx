@@ -27,6 +27,7 @@ import type { BarActions } from "./ArtifactBar";
 import { ArtifactShell, PageNotes } from "./ArtifactShell";
 import { folderName, type ArtifactAt } from "./beside";
 import { SharePanel } from "./SharePanel";
+import { useLeaveAsks } from "./use-leave-asks";
 import { SourcesPanel } from "./SourcesPanel";
 import { useShares } from "./use-shares";
 import { useShownPage } from "./use-shown-page";
@@ -105,6 +106,7 @@ export function ArtifactShown({ at, kind, mode, from, agentName, pages }: { at: 
   const [error, setError] = useState<unknown>(null);
   const page = useShownPage({ agentId, path, words: kind === "markdown" || kind === "table", onError: setError });
   const asks = useChatAsks(from);
+  const leaving = useLeaveAsks(Boolean(page.draft?.changed));
   const chatted = mode === "full" && Boolean(from) && writer;
   const [chatState, setChatState] = usePageChatState();
   const [foot, setFoot] = useState<ChatFoot | null>(null);
@@ -146,6 +148,7 @@ export function ArtifactShown({ at, kind, mode, from, agentName, pages }: { at: 
   return (
     <ArtifactShell at={at} mode={mode} from={from} title={title} who={who} working={working} changedAt={page.changedAt} actions={actions} pages={pages} chat={chatted && chatState === "closed" ? { who, unseen, onOpen: () => setChatState("floating") } : undefined}>
       {page.draft ? <TextEditBar who={who} draft={page.draft} /> : null}
+      {leaving}
       <PageNotes error={error ?? page.failed} findings={check.data?.findings ?? []} />
       <div className="flex min-h-0 flex-1 max-lg:flex-col" data-side-row="">
         <div className="relative flex min-h-0 min-w-0 flex-1 justify-center" {...(under > 0 ? { style: { paddingBottom: under } } : {})} data-frame-room={under}>

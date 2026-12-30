@@ -29,6 +29,7 @@ import { SharePanel } from "./SharePanel";
 import { SourcesPanel } from "./SourcesPanel";
 import { useChatCovers } from "./use-chat-covers";
 import { useEditFollows } from "./use-edit-follows";
+import { useLeaveAsks } from "./use-leave-asks";
 import { useLetGoOutside } from "./use-let-go-outside";
 import { usePageTold } from "./use-page-told";
 import { useEditing } from "./use-editing";
@@ -79,6 +80,7 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
   });
   const { about, ready, version, changedAt, took } = usePageVersion({ agentId, path, giveIds: writer, signingIn: me.isLoading, saving: save.isPending, onError: setError });
   const changes = [...editing.pending.values()];
+  const leaving = useLeaveAsks(changes.length > 0);
   useLetGoOutside(editing.frame, editing.channel);
   const behind = useEditFollows({ agentId, channel: editing.channel, editPage: editing.editPage, openedOn: editing.openedOn, unsaved: changes.length > 0, saving: save.isPending, reopen: editing.reopen });
   // Preview's address is asked for once the page's ids are given.
@@ -127,6 +129,7 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
       {editing.channel ? (
         <EditBar who={who} asking={Boolean(from)} editable={editing.editable} computed={editing.computed} note={editing.note} behind={behind} changes={changes} saving={save.isPending} onSave={() => save.mutate(changes.map(({ id, before, after }) => ({ id, before, after })))} onDiscard={editing.end} />
       ) : null}
+      {leaving}
       <PageNotes error={error} findings={check.data?.findings ?? []} lost={lost} />
       {/* The page, and the chat docked beside it when expanded from a laptop's width (`PageChat`); over it otherwise. */}
       <div className="flex min-h-0 flex-1 max-lg:flex-col" data-side-row="">

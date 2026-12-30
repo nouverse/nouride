@@ -90,6 +90,33 @@ describe("a markdown page", () => {
     expect(record.posts.filter((post) => post.path === "/artifacts/text")).toEqual([{ path: "/artifacts/text", body: { agent: "nouva", path: NOTE, text: "# Catatan ujian\n\nSelasa jam 10.\n", sha256: "s1" } }]);
   });
 
+  test("a draft not saved is asked about before the pane goes to another page or closes; kept, the page stays", async () => {
+    answer(NOTE_OPEN);
+    const seen = { asked: "", kept: "", pane: "", closed: false };
+    const press = (label: string) => ([...dom.document.querySelectorAll("dialog[open] button")].find((button) => button.textContent?.trim() === label) as unknown as HTMLElement).click();
+    const asked = () => dom.document.querySelector("dialog[open] h3")?.textContent ?? "";
+    await renderPage(beside(NOTE), async (_host, app) => {
+      await eventually(() => one('[data-mode="edit"]') !== null && !(one('[data-mode="edit"]') as HTMLButtonElement).disabled, 3_000, "Edit");
+      one('[data-mode="edit"]')!.click();
+      await eventually(() => one("[data-artifact-text]") !== null, 2_000, "the text in a field");
+      type(one("[data-artifact-text]") as HTMLTextAreaElement, "punyaku\n");
+      await eventually(() => one("[data-save]") !== null, 2_000, "Save");
+      one("[data-pane-next]")!.click();
+      await eventually(() => asked() !== "", 2_000, "the question");
+      seen.asked = asked();
+      press("Cancel");
+      await eventually(() => asked() === "", 2_000, "answered");
+      seen.kept = (one("[data-artifact-text]") as HTMLTextAreaElement).value;
+      seen.pane = String(app.search().pane);
+      one("[data-pane] [data-close]")!.click();
+      await eventually(() => asked() !== "", 2_000, "asked again on Close");
+      press("Discard");
+      await eventually(() => one("[data-pane]") === null, 3_000, "closed");
+      seen.closed = app.search().pane === undefined;
+    });
+    expect(seen).toEqual({ asked: "Discard your changes?", kept: "punyaku\n", pane: `artifact:nouva/${NOTE}`, closed: true });
+  });
+
   test("a save the daemon refuses keeps the person's text in the field, and says why", async () => {
     answer(NOTE_OPEN);
     const refused = "The agent changed this page meanwhile. Nothing was saved: discard to see what it says now.";
