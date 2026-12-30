@@ -45,7 +45,7 @@ import { OfferedModels, offeredModels, renewLists } from "./models.ts";
 import { KeptOwnModels } from "./session-model.ts";
 import { accountLaunch, launchFor, ownFolder, profileDirOf } from "./launch.ts";
 import { useSources } from "./use-sources.ts";
-import { AccountSignIns, signInFiles, signInRoot } from "./account-sign-in.ts";
+import { AccountSignIns, signInFiles, signInRoot, signsInOver, type GivenSignIn } from "./account-sign-in.ts";
 import { FRESH_POLL_MS, FRESH_WAIT_MS, hashedEach, notStartedWith, pause } from "./fresh-secrets.ts";
 import { CliAccounts, type AccountsDeps, type CliAccountsView } from "./accounts.ts";
 import { KeyWatches, type KeyWatch } from "./key-watch.ts";
@@ -263,7 +263,7 @@ export class ExternalAgents implements RunnerHost {
   /** The accounts signed in on the Models page whose sign-in is files: copied into each agent's folder on them. */
   private readonly signIns: AccountSignIns;
   /** What an agent's running CLI was given of its account's sign-in, to copy back what it changed after each turn. */
-  private readonly given = new Map<string, { row: CliRow; account: string; target: string; paths: string[] }>();
+  private readonly given = new Map<string, GivenSignIn>();
 
   get steerHoldMs(): number | undefined {
     return this.deps.steerHoldMs;
@@ -866,6 +866,7 @@ export class ExternalAgents implements RunnerHost {
         log.info("an external agent's sign-in ended", { agent_id: agentId, cli: row.id, code, signed_in: login.signedIn });
         if (!login.signedIn) return;
         this.checks.forget((agent, profile) => agent === agentId && profile === on);
+        await this.signIns.signedInItself(this.given.get(agentId), agentId, on);
         if (on !== inUse) return;
         this.setUnavailable(agentId, null);
         await this.processes.stop(agentId, on);
@@ -912,7 +913,7 @@ export class ExternalAgents implements RunnerHost {
    */
   async keepSignIn(agentId: string): Promise<void> {
     const given = this.given.get(agentId);
-    if (!given) return;
+    if (!given || signsInOver(given, this.logins.get(agentId))) return;
     const changed = await this.signIns.copyBack(given.row, given.account, agentId, given.target, given.paths);
     if (changed.length === 0) return;
     log.info("an account's sign-in, changed by an agent's CLI, kept as the account's", { agent_id: agentId, cli: given.row.id, account: given.account, files: changed.length });

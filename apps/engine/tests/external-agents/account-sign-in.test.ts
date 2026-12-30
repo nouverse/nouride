@@ -184,3 +184,74 @@ describe("into an agent's folder and back", () => {
     expect(signIns.signedIn(CODEX, "work")).toBe(false);
   });
 });
+
+/** An agent that signed in itself, then runs on an account of the Models page, whose sign-in goes in the same folder. */
+describe("the sign-in an agent made itself, while an account's is in its folder", () => {
+  /** Codex's folder of the agent's, holding `own` where it signed in itself. */
+  function codexFolder(own?: string): { folder: string; holds: () => string | null } {
+    const folder = join(dir, "kuro/.cli/codex/default");
+    mkdirSync(folder, { recursive: true });
+    if (own !== undefined) writeFileSync(join(folder, "auth.json"), own, { mode: 0o600 });
+    return { folder, holds: () => (existsSync(join(folder, "auth.json")) ? readFileSync(join(folder, "auth.json"), "utf8") : null) };
+  }
+  const restarted = () => new AccountSignIns({ dir: () => join(dir, "accounts") });
+
+  test("is set aside, and back in its place once the agent goes on with its own: after a second account, and after a restart", async () => {
+    signed(CODEX, "work", "auth.json", "work's");
+    signed(CODEX, "home", "auth.json", "home's");
+    const { folder, holds } = codexFolder("its own");
+    await signIns.copyIn(CODEX, "work", "kuro", folder);
+    expect(holds()).toBe("work's");
+    await signIns.copyIn(CODEX, "home", "kuro", folder);
+    // Nothing of it is in memory: what was set aside is told from the folder.
+    const after = restarted();
+    await after.copyIn(CODEX, "work", "kuro", folder);
+    expect(holds()).toBe("work's");
+    expect(await after.copyIn(CODEX, "default", "kuro", folder)).toEqual([]);
+    expect(holds()).toBe("its own");
+    expect(statSync(join(folder, "auth.json")).mode & 0o777).toBe(0o600);
+    // And once more: what was set aside before is not what is found the next time.
+    writeFileSync(join(folder, "auth.json"), "its own, renewed");
+    await after.copyIn(CODEX, "work", "kuro", folder);
+    await after.copyIn(CODEX, "default", "kuro", folder);
+    expect(holds()).toBe("its own, renewed");
+  });
+
+  test("an agent that had none is not left on the account's: its folder holds no sign-in again", async () => {
+    signed(CODEX, "work", "auth.json", "work's");
+    const { folder, holds } = codexFolder();
+    await signIns.copyIn(CODEX, "work", "kuro", folder);
+    await signIns.copyIn(CODEX, "default", "kuro", folder);
+    expect(holds()).toBeNull();
+  });
+
+  test("an account's copy left there by an earlier build is no sign-in of the agent's own", async () => {
+    signed(CODEX, "work", "auth.json", "work's");
+    signed(CODEX, "home", "auth.json", "home's");
+    const { folder, holds } = codexFolder("work's");
+    await signIns.copyIn(CODEX, "home", "kuro", folder);
+    await signIns.copyIn(CODEX, "default", "kuro", folder);
+    expect(holds()).toBeNull();
+  });
+
+  test("where the sign-in is under the agent's HOME it waits among what its CLIs keep, and nothing else there moves", async () => {
+    const path = ".gemini/antigravity-cli/antigravity-oauth-token";
+    signed(ANTIGRAVITY, "gading", path, "the account's");
+    const home = join(dir, "agent");
+    mkdirSync(join(home, ".gemini/antigravity-cli"), { recursive: true });
+    writeFileSync(join(home, path), "its own");
+    writeFileSync(join(home, "notes.md"), "its work");
+    await signIns.copyIn(ANTIGRAVITY, "gading", "ag", home);
+    expect(readFileSync(join(home, ".cli/antigravity/.own-sign-in", path), "utf8")).toBe("its own");
+    await signIns.copyIn(ANTIGRAVITY, "default", "ag", home);
+    expect([readFileSync(join(home, path), "utf8"), readFileSync(join(home, "notes.md"), "utf8")]).toEqual(["its own", "its work"]);
+    expect(existsSync(join(home, ".cli/antigravity/.own-sign-in"))).toBe(false);
+  });
+
+  test("is never taken back as an account's: nothing was given, so nothing there is the account's renewed", async () => {
+    signed(CODEX, "work", "auth.json", "work's");
+    const { folder } = codexFolder("its own");
+    expect(await signIns.copyBack(CODEX, "work", "kuro", folder, ["auth.json"])).toEqual([]);
+    expect(signIns.files(CODEX, "work")[0]!.data).toBe(Buffer.from("work's").toString("base64"));
+  });
+});
