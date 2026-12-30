@@ -46,8 +46,14 @@ export function suggestName(text: string): string {
   const line = text.split("\n").map((one) => one.trim()).find((one) => one && !one.startsWith(">")) ?? "";
   const words = plainLine(line.replace(/(^|\s)@[\w-]+/g, " "));
   if (words.length <= SUGGESTED_MAX) return words;
-  const cut = words.slice(0, SUGGESTED_MAX + 1);
-  return cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).trim().slice(0, SUGGESTED_MAX);
+  const space = words.lastIndexOf(" ", SUGGESTED_MAX);
+  return words.slice(0, space > 0 ? space : wholeWithin(words, SUGGESTED_MAX)).trim();
+}
+
+/** Where the last whole character within `max` ends: a face or a letter with its marks is not cut in two. */
+function wholeWithin(text: string, max: number): number {
+  for (const { index, segment } of new Intl.Segmenter().segment(text)) if (index + segment.length > max) return index;
+  return text.length;
 }
 
 export const quoted = (who: string, text: string): string => `${`**${who}:** ${text.trim()}`.split("\n").map((line) => `> ${line}`.trimEnd()).join("\n")}\n\n`;

@@ -46,6 +46,13 @@ describe("the words", () => {
     expect([long.length <= 60, long.endsWith("word")]).toEqual([true, true]);
   });
 
+  test("a line with no word to cut at is cut at the limit, never inside a character", () => {
+    expect(suggestName("请".repeat(80))).toBe("请".repeat(60));
+    expect(suggestName(`https://example.com/${"a".repeat(80)}`)).toBe(`https://example.com/${"a".repeat(40)}`);
+    // The 60th unit is half of a face: the whole of it is left out.
+    expect(suggestName(`a${"🙂".repeat(40)}`)).toBe(`a${"🙂".repeat(29)}`);
+  });
+
   test("a quote says whose words they are, on every line", () => {
     expect(quoted("Mira", "one\ntwo")).toBe("> **Mira:** one\n> two\n\n");
   });
