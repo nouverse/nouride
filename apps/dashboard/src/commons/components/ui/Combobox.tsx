@@ -33,6 +33,7 @@ import { ChevronDown, CornerDownLeft, Loader2 } from "lucide-react";
 import { usePressAway } from "@/commons/hooks/use-press-away";
 import { outOfSight, placeMenu } from "@/commons/lib/menu-place";
 import { cn } from "@/commons/lib/utils";
+import { composing } from "@/commons/lib/enter-sends";
 
 export interface ComboboxProps {
   /** Suggestions. May be empty, stale, or wrong — see above. */
@@ -194,6 +195,7 @@ export function Combobox(props: ComboboxProps) {
           setBrowsing(true);
         }}
         onKeyDown={(e) => {
+          if (composing(e)) return;
           if (e.key === "Escape") {
             // The list alone, where one is showing: a panel the field is in closes on Escape too, and both went at once.
             if (showing) e.stopPropagation();
@@ -205,9 +207,8 @@ export function Combobox(props: ComboboxProps) {
             e.preventDefault();
             setOpen(true);
             setBrowsing(true);
-            const step = e.key === "ArrowDown" ? 1 : -1;
             setActive((index) => {
-              const next = index + step;
+              const next = index + (e.key === "ArrowDown" ? 1 : -1);
               if (next < 0) return rows.length - 1;
               if (next >= rows.length) return 0;
               return next;

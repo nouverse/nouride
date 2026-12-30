@@ -9,6 +9,7 @@
 
 import { useRef } from "react";
 import { cn } from "@/commons/lib/utils";
+import { composing } from "@/commons/lib/enter-sends";
 
 export function InlineTitle({
   value,
@@ -50,6 +51,7 @@ export function InlineTitle({
         }}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
+          if (composing(event)) return;
           if (event.key === "Enter") event.currentTarget.blur();
           if (event.key === "Escape") {
             onChange(entered.current);

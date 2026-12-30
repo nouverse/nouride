@@ -18,6 +18,7 @@ import { foundByWords } from "@/commons/lib/agent-words";
 import { cn } from "@/commons/lib/utils";
 import { AgentAvatar } from "./AgentAvatar";
 import { agentTag } from "./AgentName";
+import { composing } from "@/commons/lib/enter-sends";
 
 type Listed = Pick<AgentSummary, "id" | "displayName" | "headline" | "access">;
 
@@ -67,6 +68,7 @@ export function AgentPickList({
           setActive(0);
         }}
         onKeyDown={(event) => {
+          if (composing(event)) return;
           if (event.key === "Enter") {
             event.preventDefault();
             const row = rows[active];

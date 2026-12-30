@@ -8,6 +8,7 @@ import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { formatBytes } from "@/commons/lib/format";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { composing } from "@/commons/lib/enter-sends";
 
 /** Days a transcript stays readable when it is not kept forever, and what a switch back to days restores. */
 const DEFAULT_DAYS = 180;
@@ -70,7 +71,7 @@ export function TranscriptsCard({ editable }: { editable: boolean }) {
                 value={days}
                 onChange={(event) => setDays(event.target.value)}
                 onBlur={commit}
-                onKeyDown={(event) => event.key === "Enter" && commit()}
+                onKeyDown={(event) => event.key === "Enter" && !composing(event) && commit()}
               />
               <span className="text-base-content/70">days</span>
             </label>

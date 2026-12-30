@@ -13,7 +13,7 @@
  * the honest shape of the entanglement rather than a way of hiding it.
  */
 
-import { enterSends } from "@/commons/lib/enter-sends";
+import { composing, enterSends } from "@/commons/lib/enter-sends";
 import type { ReactNode, RefObject } from "react";
 import { Send, Square, SquareSlash } from "lucide-react";
 import type { Room, SlashCommand } from "@nouride/wire";
@@ -106,7 +106,6 @@ export function Composer(props: ComposerProps) {
   const slashActive = props.slash.active;
   const setSlashActive = props.slash.setActive;
   const slashOpen = props.slash.open;
-  const toggleSlash = props.slash.toggle;
   const closeSlash = props.slash.close;
   const pickCommand = props.slash.pick;
   const pickMention = (agentId: string) => {
@@ -145,7 +144,7 @@ export function Composer(props: ComposerProps) {
           {over}
           <div className="flex items-end gap-1 p-2 sm:p-2.5">
             <AttachButton onFiles={attachments.add} disabled={!writable} />
-            <SlashButton isOpen={slashOpen} disabled={!writable} onClick={toggleSlash} />
+            <SlashButton isOpen={slashOpen} disabled={!writable} onClick={props.slash.toggle} />
             <textarea
               ref={textareaRef}
               // What a new build's reload waits on (`shell-worker.ts`): a message half written here, focused or not.
@@ -182,6 +181,7 @@ export function Composer(props: ComposerProps) {
                 props.mention.onTyped();
               }}
               onKeyDown={(e) => {
+                if (composing(e)) return;
                 /**
                  * The mention menu first, because the two cannot both be open: a slash command is
                  * the first word and a mention is at the caret. Ordered anyway rather than left to

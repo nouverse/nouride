@@ -32,6 +32,7 @@ import { PassCard } from "./pass.card";
 import { TranscriptsCard } from "./transcripts.card";
 import { Leaving } from "@/commons/components/ui/OverPage";
 import { ListLoading } from "@/commons/components/ui/Spinner";
+import { composing } from "@/commons/lib/enter-sends";
 
 const LABEL = "text-base-content/85 text-xs font-semibold uppercase tracking-wider font-mono";
 
@@ -129,15 +130,15 @@ export function TimelineTab({ editable }: { editable: boolean }) {
         <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="flex flex-col gap-1">
             <span className={LABEL}>Words</span>
-            <input className="input input-sm w-full rounded-xl" placeholder="Search" value={draft.q ?? ""} onChange={(event) => set({ q: event.target.value })} onKeyDown={(event) => event.key === "Enter" && apply()} />
+            <input className="input input-sm w-full rounded-xl" placeholder="Search" value={draft.q ?? ""} onChange={(event) => set({ q: event.target.value })} onKeyDown={(event) => event.key === "Enter" && !composing(event) && apply()} />
           </label>
           <label className="flex flex-col gap-1">
             <span className={LABEL}>Person</span>
-            <input className="input input-sm w-full rounded-xl" placeholder="Anyone" value={draft.person ?? ""} onChange={(event) => set({ person: event.target.value.trim() || undefined })} onKeyDown={(event) => event.key === "Enter" && apply()} />
+            <input className="input input-sm w-full rounded-xl" placeholder="Anyone" value={draft.person ?? ""} onChange={(event) => set({ person: event.target.value.trim() || undefined })} onKeyDown={(event) => event.key === "Enter" && !composing(event) && apply()} />
           </label>
           <label className="flex flex-col gap-1">
             <span className={LABEL}>Tag</span>
-            <input className="input input-sm w-full rounded-xl" placeholder="Any" value={draft.tag ?? ""} onChange={(event) => set({ tag: event.target.value.trim() || undefined })} onKeyDown={(event) => event.key === "Enter" && apply()} />
+            <input className="input input-sm w-full rounded-xl" placeholder="Any" value={draft.tag ?? ""} onChange={(event) => set({ tag: event.target.value.trim() || undefined })} onKeyDown={(event) => event.key === "Enter" && !composing(event) && apply()} />
           </label>
           <label className="flex flex-col gap-1">
             <span className={LABEL}>From</span>
@@ -147,7 +148,7 @@ export function TimelineTab({ editable }: { editable: boolean }) {
               value={draft.since ?? ""}
               max={todayStr}
               onChange={(event) => onSinceChange(event.target.value)}
-              onKeyDown={(event) => event.key === "Enter" && apply()}
+              onKeyDown={(event) => event.key === "Enter" && !composing(event) && apply()}
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -159,7 +160,7 @@ export function TimelineTab({ editable }: { editable: boolean }) {
               min={draft.since}
               max={maxUntilStr}
               onChange={(event) => onUntilChange(event.target.value)}
-              onKeyDown={(event) => event.key === "Enter" && apply()}
+              onKeyDown={(event) => event.key === "Enter" && !composing(event) && apply()}
             />
           </label>
           <label className="flex flex-col gap-1">

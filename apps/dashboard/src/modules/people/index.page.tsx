@@ -32,6 +32,7 @@ import { useSaved } from "@/commons/hooks/use-saved";
 import { Leaving } from "@/commons/components/ui/OverPage";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
+import { composing } from "@/commons/lib/enter-sends";
 
 export default function PeoplePage() {
   const queryClient = useQueryClient();
@@ -398,7 +399,7 @@ function PersonForm({
               onKeyDown={(e) => {
                 // Enter adds an id rather than submitting: this box is inside the form, and a person
                 // halfway through a list does not mean "save now".
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !composing(e)) {
                   e.preventDefault();
                   addDraft();
                 }
