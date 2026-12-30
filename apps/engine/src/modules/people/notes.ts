@@ -174,7 +174,10 @@ function saidTwice(before: string, after: string): number {
 function inPlaceOf(words: string, current: string, line: string): string {
   const at = words.search(asWords(current));
   const [head, tail] = [words.slice(0, at), words.slice(at + current.length)];
-  return head.slice(0, head.length - saidTwice(head, line)) + line + tail.slice(saidTwice(line, tail));
+  // And with more behind that: "3 May 1990" for the `3` of "Birthday 3 May".
+  const rest = /^[^.,;:!?()]*/.exec(tail)![0].trimEnd();
+  const again = rest !== "" && asWords(`${current}${rest}`).test(line) ? rest.length : saidTwice(line, tail);
+  return head.slice(0, head.length - saidTwice(head, line)) + line + tail.slice(again);
 }
 
 function update(notes: string, current: string, content: string): NotesEdit {

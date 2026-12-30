@@ -100,6 +100,10 @@ describe("a line at a time", () => {
       ["Allergic to a nut.", "a nut", "to nuts", "Allergic to nuts."],
       ["Keeps a cat.", "cat", "cat and a dog.", "Keeps a cat and a dog."],
       ["Reads Acme.", "Acme", "ads and news", "Reads ads and news."],
+      // And where more follows what they stand before: only as far as all of it is said again.
+      ["Birthday 3 May", "3", "3 May 1990", "Birthday 3 May 1990"],
+      ["Birthday 3 May, likes tea.", "3", "3 May 1990", "Birthday 3 May 1990, likes tea."],
+      ["Likes tea and coffee.", "tea", "tea and cake", "Likes tea and cake and coffee."],
     ] as const) expect(editNotes(notes, { change: "update", current, content })).toMatchObject({ notes: after });
     expect(editNotes("Lives in Depok, works remotely.", { change: "update", current: "Depok", content: "Lives in Bogor, works remotely." })).toMatchObject({
       notes: "Lives in Bogor, works remotely.",
