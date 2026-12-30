@@ -29,6 +29,14 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const START = "# MEMORY\n\n## Hardware\n\n- Home PC: Ryzen 7.\n- Phone: Redmi 12.\n- Server: Geekom A5.\n\n## Projects\n\n- LedgerLab: commit aaa111.\n";
 
+test("a MEMORY.md that is not UTF-8 is left as it is", async () => {
+  const bytes = Buffer.from("# MEMORY\n\ncaf\xe9\n", "latin1");
+  writeFileSync(file(), bytes);
+  const result = await write({ mode: "append", content: "- more" });
+  expect(result.isError).toBe(true);
+  expect(readFileSync(file())).toEqual(bytes);
+});
+
 describe("a section sent whole, heading and all", () => {
   test("an `about` sent empty is one left out: the write goes where one with no `about` goes, not refused", async () => {
     writeFileSync(file(), START);

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
 import { removePath } from "@nouride/runtime";
 import { toUserMessage, type ToolContext } from "@nouride/shared";
-import { writeTool } from "@/modules/tools/builtins/files.ts";
+import { editTool, writeTool } from "@/modules/tools/builtins/files.ts";
 import { buildSystemPrompt } from "@/modules/llm/prompt/index.ts";
 import { fakeAgent, tempDir } from "../helpers.ts";
 
@@ -98,5 +98,22 @@ describe("the prompt says it too", () => {
       "- Content longer than a few thousand words goes out in parts: the first `write`, then `write` with `append: true` for each next part. Never one giant call: your reply's output limit would cut it off.",
     );
     expect(prompt(["read"])).not.toContain("append: true");
+  });
+});
+
+describe("a file that is not UTF-8", () => {
+  const bytes = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]);
+
+  test("is added to behind its bytes, which stay as they were", async () => {
+    writeFileSync(join(root, "old.csv"), bytes);
+    expect((await writeTool.execute({ path: "old.csv", content: "x\n", append: true }, ctx())).isError).toBe(false);
+    expect(readFileSync(join(root, "old.csv"))).toEqual(Buffer.concat([bytes, Buffer.from("x\n")]));
+  });
+
+  test("is not edited, and the agent is told what to do", async () => {
+    writeFileSync(join(root, "old.csv"), bytes);
+    const result = await editTool.execute({ path: "old.csv", old_string: "caf", new_string: "tea" }, ctx());
+    expect(result).toMatchObject({ isError: true, content: expect.stringContaining("not UTF-8 text") });
+    expect(readFileSync(join(root, "old.csv"))).toEqual(bytes);
   });
 });

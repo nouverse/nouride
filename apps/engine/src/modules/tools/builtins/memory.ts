@@ -17,7 +17,8 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
-import { join, readTextFileIfExists, writeTextFileAtomic } from "@nouride/runtime";
+import { join, readFileBytes, readTextFileIfExists, writeTextFileAtomic } from "@nouride/runtime";
+import { exactText, notUtf8 } from "@/commons/exact-text.ts";
 import { rotateBackups } from "@/commons/backups.ts";
 import type { AttachmentReadOptions } from "@/modules/tools/builtins/attachment.ts";
 import { withFileLock } from "@/commons/file-lock.ts";
@@ -241,7 +242,9 @@ async function writeAgentMemory(args: Record<string, unknown>, ctx: ToolContext,
   }
 
   return await withLock(path, async () => {
-    const existing = (await readTextFileIfExists(path)) ?? "";
+    const onDisk = await readTextFileIfExists(path);
+    if (onDisk !== null && exactText(await readFileBytes(path)) === null) return { content: notUtf8("MEMORY.md"), isError: true };
+    const existing = onDisk ?? "";
 
     let updated: string;
     switch (mode) {

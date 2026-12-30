@@ -18,7 +18,8 @@
  * the least reproducible thing in the installation.
  */
 
-import { join, readTextFileIfExists, resolveWithin, statFile, writeTextFileAtomic } from "@nouride/runtime";
+import { join, readFileBytes, readTextFileIfExists, resolveWithin, statFile, writeTextFileAtomic } from "@nouride/runtime";
+import { exactText, notUtf8 } from "@/commons/exact-text.ts";
 import { createLogger, MEMORY_NEAR_SHARE, memoryMaxCharsFor, type GlobalConfig } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
@@ -174,6 +175,7 @@ export class FileService {
 
     return await withFileLock(path, async () => {
       const previous = await readTextFileIfExists(path);
+      if (previous !== null && exactText(await readFileBytes(path)) === null) return { ok: false as const, error: notUtf8(input.name) };
       if (input.expected !== undefined && (previous ?? "") !== input.expected) {
         return {
           ok: false as const,

@@ -174,6 +174,14 @@ describe("a proposal", () => {
     ]);
   });
 
+  test("a file of the pack that is not UTF-8 is not written over", async () => {
+    const bytes = Buffer.from("# SOUL\n\ncaf\xe9\n", "latin1");
+    writeFileSync(join(pack, "SOUL.md"), bytes);
+    const saved = await files().write({ agentId: "nix", name: "SOUL.md", content: "# SOUL\n", actor: "dashboard" });
+    expect(saved).toMatchObject({ ok: false, error: expect.stringContaining("not UTF-8 text") });
+    expect(readFileSync(join(pack, "SOUL.md"))).toEqual(bytes);
+  });
+
   test("approved, a file that no longer loads is put back", async () => {
     failReload = true;
     const { result } = await propose({ file: "IDENTITY.md", content: "nameless\n", reason: "A shorter identity." });
