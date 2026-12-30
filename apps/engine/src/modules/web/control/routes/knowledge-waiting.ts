@@ -8,7 +8,7 @@
 import type { PendingDocument, SavedDocument } from "@nouride/wire";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
-import { knowledgeRefusal, refusedWords } from "./knowledge.ts";
+import { knowledgeRefusal, refusedWords, statusOf } from "./knowledge.ts";
 
 /** Said in the chat a document waited from, once an admin approved it. */
 function approvedLine(title: string, collection: string): string {
@@ -28,6 +28,9 @@ function lineApprovedLine(title: string, collection: string): string {
 function lineDeclinedLine(title: string, collection: string): string {
   return `An admin said no to what was written about "${title}" in ${collection}, so it was not kept. The file is as it was.`;
 }
+
+/** Why a line cannot be said yes to once its file is gone, and the way out. */
+const FILE_GONE = "The file this is about is not in the collection any more. Decline it, and it is off this list.";
 
 export function registerKnowledgeWaitingRoutes(control: ControlApp, deps: ControlDeps): void {
   const memory = () => deps.memory!;
@@ -69,7 +72,7 @@ export function registerKnowledgeWaitingRoutes(control: ControlApp, deps: Contro
     }
     const joined = await memory().knowledge.approve(id, path);
     if (!joined) return c.json({ error: `nothing called "${path}" waits in "${id}"` }, 404);
-    if ("refused" in joined) return c.json({ error: joined.refused, plain: refusedWords(joined.why) }, 409);
+    if ("refused" in joined) return c.json({ error: joined.refused, plain: line && joined.why === "missing" ? FILE_GONE : refusedWords(joined.why) }, statusOf(joined.why));
     deps.audit.record({ action: "knowledge_document_approved", actor: principal.actor, details: { collection: id, document: joined.path, ...(line ? { line: true } : {}) } });
     if (waiting) tell(line ? lineApprovedLine(waiting.title, collection) : approvedLine(waiting.title, collection));
     return c.json({ saved: { path: joined.path, status: joined.document?.status ?? "indexed", ...(joined.document?.reason ? { reason: joined.document.reason } : {}) } } satisfies { saved: SavedDocument });

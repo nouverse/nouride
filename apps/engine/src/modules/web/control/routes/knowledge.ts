@@ -44,7 +44,7 @@ export function refusedWords(why: KnowledgeRefusal["why"]): string {
 }
 
 /** The status a change to a document is refused with: one that is not there, one that settings nobody can read stop, one that cannot be. */
-function statusOf(why: KnowledgeRefusal["why"]): 400 | 404 | 409 {
+export function statusOf(why: KnowledgeRefusal["why"]): 400 | 404 | 409 {
   return why === "missing" ? 404 : why === "unread" ? 409 : 400;
 }
 

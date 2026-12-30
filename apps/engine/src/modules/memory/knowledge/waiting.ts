@@ -29,7 +29,8 @@ export function waitingAnswers(deps: { knowledge: KnowledgeDeps | undefined; syn
       if (knowledge && waiting?.noteFor !== undefined) {
         // Written first: a file that is gone refuses it, and the line still waits to be declined.
         const written = await writeNote(knowledge.root, id, waiting.noteFor, waiting.note ?? "");
-        if ("refused" in written || !declinePending(knowledge.root, id, path)) return null;
+        if ("refused" in written) return written;
+        if (!declinePending(knowledge.root, id, path)) return null;
         await deps.sync(id);
         return { path: waiting.noteFor, document: knowledge.store.document(id, waiting.noteFor) };
       }

@@ -237,7 +237,12 @@ describe("in a collection wider than the chat, the line waits for an admin's yes
     rmSync(join(h.knowledgeRoot, "house", "door.jpg"));
     const [door] = h.memory.knowledge.pending("house");
     const { send } = routes();
-    expect((await send("POST", "/knowledge/house/pending/approve", { path: door!.path })).status).toBe(404);
+    const refused = await send("POST", "/knowledge/house/pending/approve", { path: door!.path });
+    expect(refused.status).toBe(404);
+    expect(await refused.json()).toEqual({
+      error: 'There is no document "door.jpg" in "house".',
+      plain: "The file this is about is not in the collection any more. Decline it, and it is off this list.",
+    });
     expect(h.memory.knowledge.pending("house")).toHaveLength(1);
     expect((await send("POST", "/knowledge/house/pending/decline", { path: door!.path })).status).toBe(200);
     expect(existsSync(join(h.knowledgeRoot, "house", ".pending", door!.path))).toBe(false);
