@@ -12,8 +12,11 @@ import { TurnExecutor } from "@/modules/llm/executor/index.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import { AutoApprovalGate, fakeAgent } from "../helpers.ts";
 
-/** A turn whose model calls `poll` every round it may, then answers; what each request carried is kept. */
-async function turn(answer: (n: number) => string) {
+type Call = { name: string; arguments: Record<string, unknown> };
+const POLL: Call = { name: "poll", arguments: { what: "approvals" } };
+
+/** A turn whose model makes `calls` of each round, `poll` every round it may where none is said, then answers; what each request carried is kept. */
+async function turn(answer: (n: number, call: Call) => string, calls: (round: number) => Call | null = () => POLL) {
   const requests: ChatMessage[][] = [];
   let n = 0;
   const provider = {
@@ -22,13 +25,16 @@ async function turn(answer: (n: number) => string) {
       requests.push(params.messages);
       // The wrap-up offers the tools with `none` (kept for the prompt cache) — or none at all.
       if (!params.tools || params.tools.length === 0 || params.toolChoice === "none") return { text: "still waiting on the approval", toolCalls: [], stopReason: "stop", usage: { inputTokens: 1, outputTokens: 1 }, model: "m" };
-      return { text: "", toolCalls: [{ id: `c${requests.length}`, name: "poll", arguments: { what: "approvals" } }], stopReason: "tool_calls", usage: { inputTokens: 1, outputTokens: 1 }, model: "m" };
+      const call = calls(requests.length - 1);
+      if (!call) return { text: "all of it done", toolCalls: [], stopReason: "stop", usage: { inputTokens: 1, outputTokens: 1 }, model: "m" };
+      return { text: "", toolCalls: [{ id: `c${requests.length}`, ...call }], stopReason: "tool_calls", usage: { inputTokens: 1, outputTokens: 1 }, model: "m" };
     },
   } as unknown as LLMProvider;
-  const poll: Tool = { definition: { name: "poll", description: "", parameters: {} }, requiresApproval: false, execute: async () => ({ content: answer(++n), isError: false }) };
+  const tool = (name: string): Tool => ({ definition: { name, description: "", parameters: {} }, requiresApproval: false, execute: async (args) => ({ content: answer(++n, { name, arguments: args }), isError: false }) });
+  const held = new Map(["poll", "edit"].map((name) => [name, tool(name)]));
   const toolset = {
-    definitions: [poll.definition],
-    get: (name: string) => (name === "poll" ? poll : undefined),
+    definitions: [...held.values()].map((one) => one.definition),
+    get: (name: string) => held.get(name),
     requiresApproval: () => false,
     parallelSafe: () => true,
     gate: () => ({ action: "run", via: "allowlist" }),
@@ -37,7 +43,7 @@ async function turn(answer: (n: number) => string) {
   const executor = new TurnExecutor({
     llm: {
       streaming: { enabled: false, typingIndicator: false, progressInChat: false },
-      limits: { maxToolIterations: 10, maxTokensPerTurn: 1024 },
+      limits: { maxToolIterations: 30, maxTokensPerTurn: 1024 },
       context: { maxContextRatio: 0.8, truncationStrategy: "drop", preserveRecentTurns: 2, compactAtRatio: 0.9, preserveRecentToolResults: 3 },
     } as never,
     approvals: new AutoApprovalGate(),
@@ -77,8 +83,32 @@ describe("the same call answered the same", () => {
 
   test("a call whose answer changes is never counted", async () => {
     const { result, results } = await turn((n) => `${n * 5}s in: not up yet`);
-    expect(results).toHaveLength(10);
+    expect(results).toHaveLength(30);
     expect(results.some((text) => text.includes("[harness] The same call"))).toBe(false);
     expect(result.wrappedUp).toBe("iteration cap");
+  });
+
+  test("a check made again after each new piece of work is not one: eight files edited, each checked, are all done", async () => {
+    // Every check says the same, that there is nothing wrong: it is the answer looked for, and the work goes on.
+    const work = (round: number): Call | null =>
+      round >= 16 ? null : round % 2 === 0 ? { name: "edit", arguments: { path: `src/${round / 2}.ts`, old: "a", new: "b" } } : { name: "poll", arguments: { command: "tsc --noEmit" } };
+    const { result, results } = await turn((_n, call) => (call.name === "edit" ? "Edited." : "[no output, exit code 0]"), work);
+    expect(results).toHaveLength(16);
+    expect(results.some((text) => text.includes("[harness] The same call"))).toBe(false);
+    expect(result.text).toBe("all of it done");
+  });
+
+  test("two calls made in turns, a wait and a look, are repeats as one alone is: told, then ended", async () => {
+    const waits = (round: number): Call => (round % 2 === 0 ? { name: "poll", arguments: { command: "sleep 20" } } : POLL);
+    const { result, results } = await turn((_n, call) => (call === POLL || call.arguments.what ? "1 waiting" : ""), waits);
+    expect(results.filter((text) => text.includes("It will not change by asking again")).length).toBeGreaterThan(0);
+    expect(result.wrappedUp).toBe("same_answer");
+    expect(results.length).toBeLessThanOrEqual(12);
+  });
+
+  test("the same few files read over and over are repeats too", async () => {
+    const { result, results } = await turn((_n, call) => `picture ${String(call.arguments.path)}`, (round) => ({ name: "poll", arguments: { path: `still-${round % 4}.png` } }));
+    expect(result.wrappedUp).toBe("same_answer");
+    expect(results.length).toBeLessThanOrEqual(24);
   });
 });

@@ -200,7 +200,7 @@ export function nudgeRead(note: string): string {
   return `${NUDGE_READ}${said.split(/(?<=\.)\s/)[0] ?? said}`;
 }
 
-/** The same call answered the same this many times in a row: told it will not change; at the second figure, the turn ends. */
+/** The same call answered the same this many times with nothing new done between: told it will not change; at the second figure, the turn ends. */
 const SAME_ANSWER_NOTE_AT = 3;
 export const SAME_ANSWER_END_AT = 5;
 
@@ -211,15 +211,21 @@ export const SAME_ANSWER_END_AT = 5;
  * On the live box (0.8.0) a mission whose call was parked for a person ran `nouride approvals` 40 times in one turn —
  * 1.5M tokens — waiting for an answer that comes as a message of its own; told in the parked result not to, it did
  * anyway. A call whose answer changes is never counted, so waiting on a service that comes up is not in its way.
+ *
+ * Nor is one that is made again because the work went on: a call never made before in the turn begins every count anew.
+ * Each file edited and the types checked after it, the check says nothing each time, and that is the answer looked for:
+ * counted over the whole turn, it ended the turn at the fifth file of eight. Calls made in turns, waiting between two
+ * looks, and the same few files read over and over, are all repeats, and are counted as one alone is.
  */
 export class SameAnswers {
   private readonly last = new Map<string, { answer: string; times: number }>();
 
-  /** How many times in a row this call has had this answer, this one counted. */
+  /** How many times this call has had this answer since the turn last did something it had not done, this one counted. */
   count(call: { name: string; arguments: Record<string, unknown> }, content: string): number {
     const key = `${call.name}\u0000${JSON.stringify(call.arguments)}`;
     const answer = sha256Text(content);
     const before = this.last.get(key);
+    if (!before) for (const kept of this.last.values()) kept.times = 0;
     const times = before?.answer === answer ? before.times + 1 : 1;
     this.last.set(key, { answer, times });
     return times;
@@ -229,7 +235,7 @@ export class SameAnswers {
 export function sameAnswerNote(times: number): string | null {
   if (times !== SAME_ANSWER_NOTE_AT) return null;
   return (
-    `[harness] The same call has given the same answer ${times} times this turn. It will not change by asking again: ` +
+    `[harness] The same call has given the same answer ${times} times, with nothing new done in between. It will not change by asking again: ` +
     "an approval's answer, a job's end and a person's reply each come to you as a message of their own, after this " +
     "turn. Go on with other work, or end your turn."
   );
