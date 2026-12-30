@@ -142,6 +142,8 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
                 key={src}
                 src={src}
                 onLoad={editing.onLoad}
+                // What is typed while a Save is on its way went with the page's reload, unsaved and unsaid.
+                inert={save.isPending}
                 title={`Artifact ${title}`}
                 // A page may save a file (a link to one of its folder, a table it exports); its policy holds Edit to none.
                 sandbox="allow-scripts allow-downloads"

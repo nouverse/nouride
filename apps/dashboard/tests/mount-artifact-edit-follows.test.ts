@@ -219,25 +219,39 @@ test("after a Save of the person's own, the agent's next change is still seen", 
   expect(seen.line).toContain("changed just now");
 });
 
-test("an HTML page with words not saved is not left without a question", async () => {
+test("an HTML page with words not saved is not left without a question, and takes no input while they are saved", async () => {
   answer(fileAt("aaa"));
   const record = recordPosts(ANSWERS);
+  const spy = globalThis.fetch;
+  let saved: () => void = () => {};
+  const held = new Promise<void>((done) => (saved = done));
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    if (init?.method === "POST" && String(input).endsWith("/artifacts/edit")) await held;
+    return await (spy as typeof fetch)(input as RequestInfo, init);
+  }) as typeof fetch;
   const asked = () => dom.document.querySelector("dialog[open] h3")?.textContent ?? "";
-  const seen = { asked: "", stayed: "" };
+  const seen = { asked: "", stayed: "", before: true, saving: false };
   try {
     await renderPage(FULL, async (_host, app) => {
       const channel = await openEdit(record);
       await toldUntil(words(channel, "Pempek paling enak"), () => unsaved() === "1", "a change");
+      seen.before = frame()!.hasAttribute("inert");
       press("a[data-to-chat]");
       await eventually(() => asked() !== "", 2_000, "the question");
       seen.asked = asked();
       ([...dom.document.querySelectorAll("dialog[open] button")].find((button) => button.textContent?.trim() === "Cancel") as unknown as HTMLElement).click();
       await eventually(() => asked() === "", 2_000, "answered");
       seen.stayed = app.location();
+      press("[data-save]");
+      await eventually(() => frame()!.hasAttribute("inert"), 2_000, "held while saving");
+      seen.saving = true;
+      saved();
+      await eventually(() => unsaved() === null, 4_000, "saved");
     });
   } finally {
+    globalThis.fetch = spy;
     record.restore();
   }
-  expect(seen.asked).toBe("Discard your changes?");
+  expect(seen).toMatchObject({ asked: "Discard your changes?", before: false, saving: true });
   expect(seen.stayed).toContain("/artifacts/nouva/");
 });
