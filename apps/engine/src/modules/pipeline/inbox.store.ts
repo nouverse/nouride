@@ -84,6 +84,26 @@ export class InboxStore {
   }
 
   /**
+   * What a button somebody pressed asks of an agent, written down as a message received now, whatever its row says: a
+   * hand-over stopped at its budget was settled as it stopped. Fresh by the press, not by when it was first said.
+   */
+  pressed(envelope: MessageEnvelope, now: number = Date.now()): void {
+    const id = inboxId(envelope.gatewayId, envelope.chatId, envelope.id);
+    this.write(
+      () =>
+        this.db
+          .prepare(
+            `INSERT INTO inbox (id, gateway_id, chat_id, received_at, sent_at, status, envelope)
+             VALUES (?, ?, ?, ?, ?, 'queued', ?)
+             ON CONFLICT(id) DO UPDATE SET received_at = excluded.received_at, sent_at = excluded.sent_at, status = 'queued',
+               reason = NULL, settled_at = NULL, envelope = excluded.envelope`,
+          )
+          .run(id, envelope.gatewayId, envelope.chatId, now, now, JSON.stringify({ ...envelope, raw: null })),
+      1,
+    );
+  }
+
+  /**
    * A message as it was written down — what it said and when it was sent — whatever became of it since; null when it
    * was never received or has been swept. What an edit of it is measured against.
    */

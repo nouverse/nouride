@@ -251,6 +251,19 @@ export class ActiveTurns {
   }
 
   /**
+   * What a button somebody pressed asks of an agent: its next turn, as a message handed back is (`returned`). Written to
+   * the inbox first, as a typed one is, and with its agent named on it, for the router to read after a restart: whose it
+   * is stands here in memory alone, and a pick the daemon stopped on was lost under a question that said it was taken.
+   */
+  pressed(envelope: MessageEnvelope, agentId: string, handed?: HandedOver): void {
+    const named: MessageEnvelope = { ...envelope, mentions: [agentId] };
+    this.deps.inbox?.pressed(named);
+    if (handed) this.handed.set(named, handed);
+    this.returned.set(named, agentId);
+    this.requeue?.(named);
+  }
+
+  /**
    * Off the turn's record, what was drawn there for messages it never read: each is the next turn's question now,
    * and drawn in both it would read as sent twice. "Got it" goes with it — it was said of a step that never came.
    */

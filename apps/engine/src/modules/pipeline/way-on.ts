@@ -111,7 +111,7 @@ export const settledLine = (line: string, chose: string) => `${line}\n\n${chose}
  * that work is the same press a long outage's question takes (`resume-ask.ts`).
  */
 export function wayOnPresses(deps: {
-  ctx: Pick<TurnContext, "waysOn" | "returned" | "handed" | "requeue">;
+  ctx: Pick<TurnContext, "waysOn" | "pressed">;
   turns: Pick<TurnsPort, "get">;
   /** The agent by its id, when it can still take work. */
   agent: (id: string) => LoadedAgent | undefined;
@@ -134,9 +134,7 @@ export function wayOnPresses(deps: {
     if (!deps.mayAsk(press, to)) return notYours;
     deps.ctx.waysOn.takeChain(key);
     // An agent's hand-over still, its chain begun again: the first exchange of a new count.
-    deps.ctx.handed.set(chain.envelope, { from: chain.from, hops: 1 });
-    deps.ctx.returned.set(chain.envelope, chain.to);
-    deps.ctx.requeue?.(chain.envelope);
+    deps.ctx.pressed(chain.envelope, chain.to, { from: chain.from, hops: 1 });
     return { notice: "Carrying on.", settled: settledLine(chain.notice, `Continued by ${press.senderName}.`) };
   };
 
@@ -163,8 +161,7 @@ export function wayOnPresses(deps: {
       timestamp: now(),
       raw: null,
     };
-    deps.ctx.returned.set(handed, to.config.id);
-    deps.ctx.requeue?.(handed);
+    deps.ctx.pressed(handed, to.config.id);
     const name = to.config.displayName || to.config.id;
     return { notice: `Handed to ${name}.`, settled: settledLine(lineOf(turn), `Handed to ${name} by ${press.senderName}.`) };
   };
