@@ -117,7 +117,8 @@ export function providerOf(providers: AgentProfiles, agent: Pick<LoadedAgent, "c
 }
 
 export class ProviderRegistry {
-  private clients = new Map<string, LLMProvider>();
+  /** Each profile's client, and the key it was built with. */
+  private clients = new Map<string, { client: LLMProvider; key: string }>();
   /**
    * An agent's coding CLI as a provider that answers in words, for one that names no model of Nouride's
    * (`external-agents/helper-provider.ts`). Set at boot, once the CLIs are there; absent in a process with none.
@@ -154,12 +155,20 @@ export class ProviderRegistry {
    * Lazily, not at boot: a profile nobody references should not require its credential to
    * be present. Otherwise the two default profiles would make every deployment declare both
    * an Anthropic and an OpenAI key to start.
+   *
+   * Built again once the profile's key in the store is another: replaced on the Secrets page, by `nouride secret set`
+   * or by an agent's `secret_save`, the client went on with the old one until a restart, and every turn was refused
+   * with a key its provider had revoked. A key that is gone leaves the client as it is (`deleteSecret`).
    */
   get(name: string): LLMProvider {
-    const existing = this.clients.get(name);
-    if (existing) return existing;
-
     const profile = this.profiles[name];
+    const built = this.clients.get(name);
+    if (built) {
+      const now = profile && this.secrets.resolve(profile.apiKeySecret);
+      if (now === undefined || now === built.key) return built.client;
+      this.forget(name);
+    }
+
     if (!profile) {
       throw new ConfigError(
         `provider profile "${name}" is not defined (known: ${Object.keys(this.profiles).join(", ")})`,
@@ -180,7 +189,7 @@ export class ProviderRegistry {
 
     const masked = this.known ? withEgressMask(client, this.known) : client;
     const served = this.streams ? gathered(masked, this.streams) : masked;
-    this.clients.set(name, served);
+    this.clients.set(name, { client: served, key: apiKey });
     log.info("provider ready", { profile: name, kind: profile.kind, base_url: profile.baseUrl });
     return served;
   }
