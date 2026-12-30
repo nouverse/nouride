@@ -14,7 +14,7 @@ import { runAgentCommandsThrough } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { buildSystemPrompt } from "@/modules/llm/prompt/index.ts";
-import { credentialFilesNamed, credentialValues, valuesForCommand } from "@/modules/tools/credential-files.ts";
+import { credentialFilesNamed, credentialKind, credentialValues, valuesForCommand } from "@/modules/tools/credential-files.ts";
 import { credentialSent } from "@/modules/tools/credential-send.ts";
 import { gitGuard } from "@/modules/tools/git-guard.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
@@ -526,6 +526,18 @@ describe("a line of many git commands", () => {
     const [ignore, all] = ["echo .env >> .gitignore", "if git -c core.pager=git add -A; then ls; fi"];
     for (const line of [`${all}; ${ignore}`, `! git add .; ${ignore}`, `${all}; ${ignore}; git add notes.txt; ${all}`]) expect({ line, said: await said(line) }).toEqual({ line, said: "app/.env" });
     for (const line of [`${ignore}; ${all}`, `git add notes.txt; ${ignore}; ${all}`, `if git log; then ls; fi; ${ignore}; ${all}`, `if git add notes.txt; then ls; fi; ${ignore}; git add -A`]) expect({ line, said: await said(line) }).toEqual({ line, said: null });
+  });
+});
+
+describe("a file named `.key`", () => {
+  test("is a Keynote document where it is a zip or a folder, and a private key where it is not or cannot be looked at", () => {
+    writeFileSync(join(dir, "Deck.key"), "PK\x03\x04 the slides");
+    mkdirSync(join(dir, "Old.key"));
+    writeFileSync(join(dir, "server.key"), "-----BEGIN PRIVATE KEY-----\n");
+    execFileSync("mkfifo", [join(dir, "pipe.key")]);
+    expect(["Deck.key", "Old.key", "server.key", "pipe.key", "gone.key"].map((name) => credentialKind(join(dir, name)))).toEqual([null, null, "credential", "credential", "credential"]);
+    // A relative name says nothing of which file it is: it is not opened from wherever the daemon runs.
+    expect(credentialKind(relative(process.cwd(), join(dir, "Deck.key")))).toBe("credential");
   });
 });
 

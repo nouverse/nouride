@@ -124,6 +124,15 @@ describe("sending", () => {
     expect(sent[0]!.size).toBe(18);
   });
 
+  test("a Keynote document goes, though a private key's name ends the same", async () => {
+    writeFileSync(join(DIR, "Deck.key"), "PK\x03\x04 the slides");
+    writeFileSync(join(DIR, "server.key"), "-----BEGIN PRIVATE KEY-----\n");
+    const send = tool();
+    expect((await send.execute({ path: "Deck.key" }, context())).isError).toBe(false);
+    expect((await send.execute({ path: "server.key" }, context())).isError).toBe(true);
+    expect(sent.map((attachment) => attachment.filename)).toEqual(["Deck.key"]);
+  });
+
   test("a caption travels with the file", async () => {
     writeFileSync(join(DIR, "report.md"), "# Report");
     await tool().execute({ path: "report.md", text: "last night's run" }, context());

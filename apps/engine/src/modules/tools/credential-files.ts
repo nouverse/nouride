@@ -26,7 +26,7 @@
  */
 
 import { commandSegments, completesTo, looseSegments, ownSecretReached } from "@nouride/policy";
-import { agentCommandsHaveOwnUsers, basename, dirname, isAbsolute, join, linkAt, linksIn, listDir, namesIn, readTextAsAgent, readTextFileSync, realPath, statFile } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, basename, dirname, isAbsolute, join, linkAt, linksIn, listDir, namesIn, readHeadSync, readTextAsAgent, readTextFileSync, realPath, statFile } from "@nouride/runtime";
 import { clip, plural, type ToolContext } from "@nouride/shared";
 import { containsSecret, maskSecrets, swapKeyBlocks } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
@@ -97,7 +97,14 @@ export function credentialKind(path: string): CredentialKind | null {
   if (OWN.some((pattern) => pattern.test(path))) return "own";
   if (credentialsDir && path.startsWith(`${credentialsDir}/`)) return "own";
   if (ENV.test(path) && !ENV_TEMPLATE.test(path)) return "env";
-  return CREDENTIAL.some((pattern) => pattern.test(path)) ? "credential" : null;
+  if (!CREDENTIAL.some((pattern) => pattern.test(path))) return null;
+  return path.endsWith(".key") && isKeynote(path) ? null : "credential";
+}
+
+/** Apple's Keynote ends its documents in `.key` too: a zip, or a folder. One that cannot be looked at stays a key. */
+function isKeynote(path: string): boolean {
+  if (!isAbsolute(path)) return false;
+  return statFile(path)?.isDirectory === true || String.fromCharCode(...(readHeadSync(path, 4) ?? [])) === "PK\x03\x04";
 }
 
 export function ownSecretRefusal(raw: string): string {

@@ -100,6 +100,21 @@ export function readPlainTextFile(path: string, maxBytes: number): string | null
   }
 }
 
+/** The first `n` bytes of a regular file, or null where there is none or it cannot be read. Never waits on a pipe. */
+export function readHeadSync(path: string, n: number): Uint8Array | null {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    if (!fstatSync(fd).isFile()) return null;
+    const bytes = Buffer.alloc(n);
+    return new Uint8Array(bytes.subarray(0, readSync(fd, bytes, 0, n, 0)));
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
 /**
  * sha256 of a file's contents, or `null` when it cannot be read or is longer than `most`.
  *
