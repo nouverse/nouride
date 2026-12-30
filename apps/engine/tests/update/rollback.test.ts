@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, spyOn } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { openDatabase } from "@nouride/runtime";
@@ -155,13 +155,48 @@ describe("swapping the kept build back", () => {
     expect(read("nouride")).toBe("0.7.4");
   });
 
-  test("a failure part-way swaps back what it had swapped: never half on each version", () => {
-    // The dashboard cannot go back: a directory does not rename over a link where the live one would be.
+  /** Every part here and kept, by what it holds, and what else stands beside them. */
+  const all = () => ({
+    here: [read("nouride"), read("dashboard", "index.html")],
+    kept: [read(".nouride-previous", "nouride"), read(".nouride-previous", "dashboard", "index.html")],
+    beside: readdirSync(install).filter((name) => name.startsWith(".nouride-swap")),
+  });
+  const AS_IT_WAS = { here: ["0.7.4", "0.7.4"], kept: ["0.7.3", "0.7.3"], beside: [] };
+  /** Moves for real, but for the ones `refuse` names by their number. */
+  const moving = (refuse: (nth: number) => boolean) => {
+    let nth = 0;
+    return (from: string, to: string) => {
+      nth += 1;
+      if (refuse(nth)) throw new Error(`EACCES at move ${nth}`);
+      renameSync(from, to);
+    };
+  };
+
+  test("whichever of its moves fails, every part is where it was: never half on each version, nor a part gone", () => {
+    for (const at of [1, 2, 3, 4, 5, 6]) {
+      expect(() => swapBack(install, moving((nth) => nth === at))).toThrow(`its files were left as they were: EACCES at move ${at}`);
+      expect({ at, ...all() }).toEqual({ at, ...AS_IT_WAS });
+    }
+  });
+
+  test("parts that cannot be put back are named, each with where the one that ran is", () => {
+    const at = (...path: string[]) => join(install, ...path);
+    expect(() => swapBack(install, moving((nth) => nth >= 5))).toThrow(
+      `could not be undone: EACCES at move 5. Before restarting, see to this: ${at("nouride")} is the older one, and the one that ran is at ${at(".nouride-previous", "nouride")}; ${at("dashboard")} is at ${at(".nouride-swap-dashboard")}.`,
+    );
+  });
+
+  test("cut off after its first move, the next one starts from the part that ran, which stands aside and nowhere else", () => {
+    renameSync(join(install, "nouride"), join(install, ".nouride-swap-nouride"));
+    swapBack(install);
+    expect(all()).toEqual({ here: ["0.7.3", "0.7.3"], kept: ["0.7.4", "0.7.4"], beside: [] });
+  });
+
+  test("a link that leads nowhere, a disk not plugged in, is kept as the part it is", () => {
     rmSync(join(install, "dashboard"), { recursive: true });
     symlinkSync(join(install, "nowhere"), join(install, "dashboard"));
-    expect(() => swapBack(install)).toThrow("its files were left as they were");
-    expect(read("nouride")).toBe("0.7.4");
-    expect(read(".nouride-previous", "nouride")).toBe("0.7.3");
+    expect(swapBack(install)).toEqual(["nouride", "dashboard"]);
+    expect(readlinkSync(join(install, ".nouride-previous", "dashboard"))).toBe(join(install, "nowhere"));
   });
 
   test("nothing kept, nothing swapped", () => {

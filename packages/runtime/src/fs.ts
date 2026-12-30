@@ -471,6 +471,9 @@ export function linkAt(path: string): string | null | undefined {
   }
 }
 
+/** Whether anything stands at `path`, a link that leads nowhere included: what a move takes along, or meets there. */
+export const standsAt = (path: string): boolean => linkAt(path) !== undefined;
+
 /** Each name in a folder: none where there is no such folder, null where there is one that may not be read. */
 export function namesIn(folder: string): string[] | null {
   try {
