@@ -183,6 +183,19 @@ describe("the windows kept across a restart", () => {
     expect(store.saves).toEqual([]);
   });
 
+  test("a listing cut short is a failed one: what was said before stays, and it is asked again in a minute", async () => {
+    const store = row({ nougate: { address: "https://gw.test/v1", windows: { "claudecode:claude-opus-5-5": 1_000_000 } } });
+    const cut = gateway(() => new Response('{"data":[{"id":"claudecode:claude-op'));
+    const clock = { at: 1_000_000 };
+    const c = new ModelCatalog({ endpointFor: () => ENDPOINT, fetchImpl: cut.fetchImpl, remembered: store.remembered, now: () => clock.at });
+    expect(await c.listing("nougate")).toBeNull();
+    expect(c.windowNow("nougate", "claude-opus-5-5")).toBe(1_000_000);
+    expect(store.saves).toEqual([]);
+    clock.at += 61_000;
+    await c.listing("nougate");
+    expect(cut.asked()).toBe(2);
+  });
+
   test("what the endpoint says now wins, and is kept in its place; the same answer again is not written again", async () => {
     const store = row({ nougate: { address: "https://gw.test/v1", windows: { "claudecode:claude-opus-5-5": 200_000 } } });
     const clock = { at: 1_000_000 };

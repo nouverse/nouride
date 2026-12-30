@@ -113,6 +113,8 @@ function probePlain(probe: ProbeResult): string {
       return "Nothing at that address lists models. Check the address: it usually ends in /v1.";
     case "status":
       return `The service answered with an error (${probe.status ?? "no code"}). Try again in a moment.`;
+    case "unreadable":
+      return "The answer from that address was not a list of models. Check the address: it usually ends in /v1.";
     case "timeout":
       return "The service did not answer within 15 seconds. Check the address, and try again.";
     default:

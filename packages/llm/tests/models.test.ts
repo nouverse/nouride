@@ -75,6 +75,15 @@ describe("listModels", () => {
     expect(windows).toEqual({ "nougate:m": 1_000_000, "openrouter/m": 131_072, "vllm-m": 32_768, both: 200_000, fraction: null, tiny: null, text: null, none: null });
   });
 
+  test("an OK answer that was cut short or is a web page is no listing; a shape it does not know is an empty one", async () => {
+    const base = { kind: "openai" as const, baseUrl: "https://gw.test/v1", apiKey: "k", timeoutMs: 1_000 };
+    const saying = (body: string) => (async () => new Response(body)) as unknown as typeof fetch;
+    for (const body of ['{"data":[{"id":"a', "<html>Sign in</html>", ""]) {
+      expect(await listModels({ ...base, fetchImpl: saying(body) })).toMatchObject({ ok: false, reason: "unreadable" });
+    }
+    expect(await listModels({ ...base, fetchImpl: saying('{"models":["a"]}') })).toMatchObject({ ok: true, models: [] });
+  });
+
   test("says why there is no listing, and never throws", async () => {
     const base = { kind: "openai" as const, baseUrl: "https://gw.test/v1", apiKey: "k", timeoutMs: 1_000 };
     expect(await listModels({ ...base, fetchImpl: answering(401).fetchImpl })).toMatchObject({ ok: false, reason: "unauthorized" });
