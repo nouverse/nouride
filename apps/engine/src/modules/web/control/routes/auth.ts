@@ -12,6 +12,7 @@ import type { Context } from "hono";
 import { createLogger } from "@nouride/shared";
 import { rateLimiter, retryAfterSeconds } from "@nouride/rate-limit";
 import { atLeast, type Principal as ControlPrincipal } from "@/modules/users/auth.ts";
+import { normalizeUsername } from "@/modules/users/users.store.ts";
 import {
   loadOauth,
   oauthReady,
@@ -408,7 +409,8 @@ export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limit
     }
 
     let renamed = false;
-    if (typeof body.username === "string" && body.username.trim() !== principal.user.username) {
+    // As the store keeps it: the same name typed with a capital is no rename, and ends no session.
+    if (typeof body.username === "string" && normalizeUsername(body.username) !== principal.user.username) {
       const result = deps.users.setUsername(principal.user.id, body.username, principal.actor);
       if (!result.ok) return c.json({ error: result.error, plain: "That username was not saved. It may hold letters, digits, dots, dashes and underscores, and must be one nobody else has." }, 400);
       renamed = true;

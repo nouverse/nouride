@@ -257,6 +257,16 @@ describe("what a role may do", () => {
     expect((await request("/auth/me", { headers: { cookie: own } })).status).toBe(401);
   });
 
+  test("the same username typed with a capital is no rename: the other devices stay signed in", async () => {
+    const here = cookieFrom(await login("vera", VIEWER_PASSWORD));
+    const elsewhere = cookieFrom(await login("vera", VIEWER_PASSWORD));
+
+    const saved = await request("/auth/profile", { method: "POST", headers: { cookie: here, "content-type": "application/json" }, body: JSON.stringify({ username: " Vera " }) });
+    expect(saved.status).toBe(200);
+    expect(saved.headers.get("set-cookie")).toBeNull();
+    expect((await request("/auth/me", { headers: { cookie: elsewhere } })).status).toBe(200);
+  });
+
   test("an operator gets past the guard and is still refused an admin-only route", async () => {
     /**
      * The distinction that matters, and the one a method-based rule cannot make: the daemon's own
