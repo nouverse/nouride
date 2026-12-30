@@ -163,8 +163,8 @@ export class McpClient {
   private readonly pending = new Map<number, Pending>();
   private nextId = 1;
   private closed = false;
-  /** Set when the transport reports the peer went away, as opposed to us closing it. */
-  private peerGone = false;
+  /** Why the peer went away, once the transport reported that it did, as opposed to us closing it. */
+  private gone: string | undefined;
   private peerLost: ((reason: string) => void) | undefined;
   private info: McpServerInfo | undefined;
   /** When the peer last said anything — what an idle ping is measured from. */
@@ -192,7 +192,7 @@ export class McpClient {
    * `closed` false, so nothing here noticed.
    */
   get connected(): boolean {
-    return this.transport !== undefined && !this.closed && !this.peerGone;
+    return this.transport !== undefined && !this.closed && this.gone === undefined;
   }
 
   get serverInfo(): McpServerInfo | undefined {
@@ -236,7 +236,7 @@ export class McpClient {
   async connect(): Promise<McpServerInfo> {
     if (this.transport) return this.info!;
     this.closed = false;
-    this.peerGone = false;
+    this.gone = undefined;
 
     const transport = this.options.transport({
       onMessage: (raw) => this.receive(raw),
@@ -363,6 +363,8 @@ export class McpClient {
     if (!transport || this.closed) {
       throw new McpError(this.options.name, `"${this.options.name}" is not connected`);
     }
+    // A transport that is over takes what it is given and says nothing: the call would wait out its whole time for it.
+    if (this.gone !== undefined) throw new McpError(this.options.name, `"${this.options.name}" is not connected: ${this.gone}`, { unanswered: true });
     if (signal?.aborted) throw new McpError(this.options.name, `${method} was cancelled before it was sent`);
 
     const id = this.nextId++;
@@ -437,7 +439,7 @@ export class McpClient {
     try {
       await this.send("ping", {});
     } catch (err) {
-      if (this.closed || this.peerGone) return;
+      if (this.closed || this.gone !== undefined) return;
       this.lose(`did not answer a ping: ${err instanceof Error ? err.message : String(err)}`);
       // Closed so a stream that is not dead after all cannot go on delivering into a client that has let it go.
       void this.transport?.close().catch(() => {});
@@ -446,8 +448,8 @@ export class McpClient {
 
   /** The peer went away on its own: every waiter fails with why, and whoever supervises is told. */
   private lose(reason: string): void {
-    if (this.peerGone) return;
-    this.peerGone = true;
+    if (this.gone !== undefined) return;
+    this.gone = reason;
     clearInterval(this.pinger);
     clearTimeout(this.relist.timer);
     this.failAll(reason);
