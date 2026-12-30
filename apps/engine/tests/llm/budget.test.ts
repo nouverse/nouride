@@ -177,6 +177,18 @@ describe("the token ceiling", () => {
     expect("warn" in verdict && verdict.warn).toContain("85%");
   });
 
+  test("with both caps set it warns of the one that is nearer, the token cap as well as the dollars", () => {
+    const near = (usd: number, input: number) =>
+      checkBudget({ spend: { usd, unpricedRequests: 0, requests: 12, inputTokens: input, outputTokens: 0 }, capUsd: 10, capTokens: 1_000_000, alertThresholdPct: 80 });
+
+    // Models with no price: the dollars stand still while the tokens run out.
+    expect(near(0, 850_000)).toMatchObject({ action: "allow", cap: "tokens", pct: 85, warn: expect.stringContaining("850,000 of 1,000,000 tokens (85%)") });
+    // Both past the threshold: the one that stops turns first.
+    expect(near(9, 960_000)).toMatchObject({ cap: "tokens", pct: 96 });
+    expect(near(9.6, 900_000)).toMatchObject({ cap: "usd", pct: 96 });
+    expect(near(7.9, 799_999)).toEqual({ action: "allow" });
+  });
+
   test("whichever cap is reached first refuses, and names itself", () => {
     // Two caps, one turn. The message has to name the one that stopped it or the operator raises
     // the wrong number and nothing changes.
