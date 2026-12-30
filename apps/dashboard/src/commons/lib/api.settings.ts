@@ -99,7 +99,8 @@ export const settingsApi = {
   }) => post<{ ok: true; restartRequired: boolean }>(`${control}/providers`, input),
 
   deleteProvider: (name: string) =>
-    request<{ ok: true }>(`${control}/providers/${encodeURIComponent(name)}`, { method: "DELETE" }),
+    // `keyStays`: its saved key was not deleted, because something else names it or because the deletion failed.
+    request<{ ok: true; keyStays?: "used" | "failed" }>(`${control}/providers/${encodeURIComponent(name)}`, { method: "DELETE" }),
 
   /**
    * The provider form's Test Connection, with what the form holds: `headers` as a save sends them, and `name` where it

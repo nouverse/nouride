@@ -9,6 +9,7 @@ import { removeTomlKey, upsertTomlTable, removeTomlTable } from "@/modules/confi
 import { readConfigText } from "@/modules/config/global/index.ts";
 import { endpointKeys } from "@/modules/config/known-endpoints.ts";
 import { editConfigFile } from "./file.ts";
+import { secretInventory } from "./secrets.ts";
 import {
   NAME_PATTERN,
   PROVIDER_KINDS,
@@ -187,6 +188,24 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
   return { ok: true, restartRequired: false };
 }
 
+/** What became of a removed provider's saved key, where it had one: deleted, or left and why. */
+type KeyOutcome = { credentialRemoved?: boolean; keyStays?: "used" | "failed"; secret?: string };
+
+/**
+ * Its saved key, deleted when nothing else names it: asked of the list the Secrets page draws, once the profile is out of
+ * the file. A key set on the server is not in the store, and stays.
+ */
+async function dropKey(deps: SettingsDeps, secret: string): Promise<KeyOutcome> {
+  if (!deps.secrets.inventory().some((entry) => entry.name === secret)) return {};
+  if (secretInventory(deps).find((entry) => entry.name === secret)?.usedBy.length) return { secret, credentialRemoved: false, keyStays: "used" };
+  try {
+    return { secret, credentialRemoved: await deps.secrets.delete(secret) };
+  } catch (err) {
+    log.warn("a removed provider's key could not be deleted", { secret_name: secret, error: String(err) });
+    return { secret, credentialRemoved: false, keyStays: "failed" };
+  }
+}
+
 /**
  * Remove a provider profile.
  *
@@ -198,8 +217,9 @@ export async function removeProvider(
   name: string,
   actor: string,
   usedBy: () => string[],
-): Promise<SaveResult> {
-  if (!deps.config.providers[name]) return { ok: false, error: `no profile "${name}"` };
+): Promise<SaveResult & KeyOutcome> {
+  const profile = deps.config.providers[name];
+  if (!profile) return { ok: false, error: `no profile "${name}"` };
 
   const users = usedBy();
   if (users.length > 0) {
@@ -211,8 +231,9 @@ export async function removeProvider(
   // Gone from the running config with the file; the client built for it goes too, or a name nobody defines would
   // still answer from the cache.
   deps.providers.forget(name);
+  const key = await dropKey(deps, profile.apiKeySecret);
 
-  log.info("provider profile removed", { name, actor });
-  deps.audit?.record({ action: "provider_removed", actor, details: { profile: name } });
-  return { ok: true, restartRequired: false };
+  log.info("provider profile removed", { name, actor, credentialRemoved: key.credentialRemoved === true });
+  deps.audit?.record({ action: "provider_removed", actor, details: { profile: name, credentialRemoved: key.credentialRemoved === true } });
+  return { ok: true, restartRequired: false, ...key };
 }

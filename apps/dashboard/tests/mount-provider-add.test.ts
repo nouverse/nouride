@@ -27,3 +27,19 @@ test("the form that adds a provider says it is adding", async () => {
   });
   expect(sent[0]?.adding).toBe(true);
 }, 20_000);
+
+test("removing a provider whose key stays says so", async () => {
+  answer({
+    "/providers": { status: 200, body: { editable: true, providers: [{ name: "spare", kind: "openai", baseUrl: "https://spare.example/v1", apiKeySecret: "spare_api_key", hasCredential: true, builtIn: false, headers: {} }] } },
+    "/providers/spare": { status: 200, body: { ok: true, restartRequired: false, keyStays: "used" } },
+  });
+  await renderPage("/models", async (host) => {
+    const del = () => host.querySelector<HTMLElement>('[aria-label="Delete provider spare"]');
+    await eventually(() => del() !== null, 3_000, "the card");
+    del()!.click();
+    const confirm = () => [...document.body.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.trim() === "Remove");
+    await eventually(() => confirm() !== undefined, 3_000, "the question");
+    confirm()!.click();
+    await eventually(() => document.body.textContent?.includes("Its saved key stays, since something else uses it.") === true, 3_000, "the word on the key");
+  });
+}, 20_000);

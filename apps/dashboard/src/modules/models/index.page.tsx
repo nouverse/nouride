@@ -159,6 +159,12 @@ export default function ModelsPage({ tab, cli, onWhere }: { tab?: "clis" | undef
   );
 }
 
+/** Said where removing a provider leaves its saved key behind, against what the question said. */
+const KEY_STAYS = {
+  used: "Its saved key stays, since something else uses it.",
+  failed: "Its saved key could not be deleted: delete it on the Secrets page.",
+};
+
 function ProfileCard({
   profile,
   usedBy,
@@ -173,7 +179,7 @@ function ProfileCard({
   const remove = useMutation({
     mutationFn: () => api.deleteProvider(profile.name),
     onSuccess: (answer) => {
-      saved(answer, `Provider ${profile.name} removed`);
+      saved(answer, `Provider ${profile.name} removed`, answer.keyStays && KEY_STAYS[answer.keyStays]);
       onChanged();
     },
   });

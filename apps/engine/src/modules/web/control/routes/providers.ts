@@ -64,7 +64,7 @@ export function registerProviderRoutes(control: ControlApp, deps: ControlDeps): 
         .filter((agent) => agent.config.llm.provider === name)
         .map((agent) => agent.config.id),
     );
-    return result.ok ? c.json(result satisfies { ok: true }) : c.json({ error: result.error, plain: NOT_CHANGED }, 400);
+    return result.ok ? c.json(result satisfies { ok: true; credentialRemoved?: boolean; keyStays?: "used" | "failed"; secret?: string }) : c.json({ error: result.error, plain: NOT_CHANGED }, 400);
   });
 
   /**

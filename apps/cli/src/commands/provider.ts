@@ -105,8 +105,12 @@ export async function provider(client: Client, args: string[]): Promise<void> {
 
   if (action === "rm" || action === "delete") {
     if (!name) return usageError("Which profile?", "nouride provider rm <name>");
-    const answer = await client.del<{ restartRequired?: boolean }>(`/providers/${encodeURIComponent(name)}`);
-    return saidSaved(`removed ${BOLD}${name}${RESET}`, answer);
+    const answer = await client.del<{ restartRequired?: boolean; secret?: string; keyStays?: "used" | "failed" }>(`/providers/${encodeURIComponent(name)}`);
+    saidSaved(`removed ${BOLD}${name}${RESET}`, answer);
+    if (!answer.secret) return;
+    if (!answer.keyStays) return say(`${DIM}  its saved key ${answer.secret} is deleted${RESET}`);
+    if (answer.keyStays === "used") return say(`${DIM}  its saved key ${answer.secret} stays: something else uses it${RESET}`);
+    return say(`${YELLOW}!${RESET} its saved key ${answer.secret} could not be deleted: nouride secret rm ${answer.secret}`);
   }
 
   usageError(`Unknown provider action "${action}".`, "Use: list, add <name>, set <name>, rm <name>");

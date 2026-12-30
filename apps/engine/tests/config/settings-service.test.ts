@@ -661,10 +661,7 @@ describe("provider profiles", () => {
       actor: "test",
     });
 
-    expect(await settings.removeProvider("nougate", "test", () => [])).toEqual({
-      ok: true,
-      restartRequired: false,
-    });
+    expect(await settings.removeProvider("nougate", "test", () => [])).toEqual({ ok: true, restartRequired: false, credentialRemoved: true, secret: "nougate_api_key" });
     expect(config.providers.nougate).toBeUndefined();
     expect(read()).not.toContain("[providers.nougate]");
   });

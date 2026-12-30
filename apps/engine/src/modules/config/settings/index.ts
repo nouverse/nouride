@@ -117,7 +117,7 @@ export class SettingsService {
     return await providers.saveProvider(this.deps, ...args);
   }
 
-  async removeProvider(...args: Rest<typeof providers.removeProvider>): Promise<SaveResult> {
+  async removeProvider(...args: Rest<typeof providers.removeProvider>): ReturnType<typeof providers.removeProvider> {
     return await providers.removeProvider(this.deps, ...args);
   }
 
