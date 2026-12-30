@@ -153,6 +153,20 @@ export function payloadOf(draft: Pick<Draft, "steps" | "then" | "list">): JobPay
   }
 }
 
+/** The chat a draft's results go to: the one it was told to report to, else the one it runs for. */
+export function reportsTo({ gatewayId, chatId, delivery }: Pick<Draft, "gatewayId" | "chatId" | "delivery">): { gatewayId: string; chatId: string } {
+  return delivery.gatewayId === undefined ? { gatewayId, chatId } : { gatewayId: delivery.gatewayId, chatId: delivery.chatId ?? "" };
+}
+
+/**
+ * What picking another connection or chat for its results changes. One told to report elsewhere than the chat it runs
+ * for was given the new chat as that one, and went on telling the old.
+ */
+export function reportingTo(draft: Pick<Draft, "delivery">, to: { gatewayId: string } | { chatId: string }): Partial<Draft> {
+  if (draft.delivery.gatewayId === undefined) return to;
+  return { delivery: { ...draft.delivery, ...("chatId" in to ? { chatId: to.chatId.trim() } : to) } };
+}
+
 const hasMission = (draft: Pick<Draft, "steps">): boolean => draft.steps.some((step) => step.kind === "mission");
 
 /**
@@ -223,7 +237,8 @@ export function draftProblems(draft: Draft): { problems: DraftProblem[]; steps: 
   if (!draft.name.trim()) problems.push({ part: "name", message: "Give it a name." });
   if (draft.start === "scheduled" && Object.keys(triggerBody(draft.trigger)).length === 0) problems.push({ part: "start", message: "Say when it starts." });
   if (!draft.agentId) problems.push({ part: "who", message: "Pick the agent that runs it." });
-  if (!draft.gatewayId || !draft.chatId.trim()) problems.push({ part: "who", message: "Pick the chat it reports to." });
+  const to = reportsTo(draft);
+  if (!to.gatewayId || !to.chatId.trim()) problems.push({ part: "who", message: "Pick the chat it reports to." });
   const steps = stepProblems(draft.steps, draft.agentId);
   // Named as it is drawn: a step under a lane is not "step 5" because two steps of the list hang beside the one over it.
   if (steps.length > 0) problems.push({ part: "steps", message: steps[0]!.index === null ? steps[0]!.message : `${drawnName(draft.steps, steps[0]!.index)}: ${steps[0]!.message}` });

@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AutomationChange, AutomationSummary } from "@nouride/wire";
 import {
-  READS_OUTPUT, blankDraft, carried, changed, createBody, deliveryOf, differing, draftAfter, draftOf, draftProblems, listedSteps, openValue, patchBody, payloadOf, savesAsList, sessionOf, settled, stepsOf, turnsIntoList, withMark, type Draft,
+  READS_OUTPUT, blankDraft, carried, changed, createBody, deliveryOf, differing, draftAfter, draftOf, draftProblems, listedSteps, openValue, patchBody, payloadOf, reportingTo, reportsTo, savesAsList, sessionOf, settled, stepsOf, turnsIntoList, withMark, type Draft,
 } from "@/modules/automations/lib/draft";
 import type { Step } from "@/modules/automations/lib/steps";
 
@@ -125,6 +125,20 @@ describe("what a save sends", () => {
     expect(patchBody(was, { ...was, delivery: { mode: "none" } })).toEqual({ delivery: { mode: "none" } });
     expect(patchBody(was, { ...was, session: "isolated" })).toEqual({ session: "isolated" });
     expect(changed(was, { ...was, name: "x" })).toBe(true);
+  });
+
+  test("the chat picked is the one its results go to from then on, also for one told to report elsewhere than the chat it runs for", () => {
+    const was = loaded({ delivery: { mode: "announce", gatewayId: "telegram:nouva", chatId: "group-old" } });
+    expect(reportsTo(was)).toEqual({ gatewayId: "telegram:nouva", chatId: "group-old" });
+    const now = { ...was, ...reportingTo(was, { chatId: "group-new " }) };
+    expect(reportsTo(now)).toEqual({ gatewayId: "telegram:nouva", chatId: "group-new" });
+    expect(patchBody(was, now)).toEqual({ delivery: { mode: "announce", gatewayId: "telegram:nouva", chatId: "group-new" } });
+    expect(patchBody(was, { ...was, ...reportingTo(was, { gatewayId: "discord:main" }) })).toEqual({ delivery: { mode: "announce", gatewayId: "discord:main", chatId: "group-old" } });
+    // Emptied, it reports nowhere: asked for before the save.
+    expect(draftProblems({ ...was, ...reportingTo(was, { chatId: "" }) }).problems).toEqual([{ part: "who", message: "Pick the chat it reports to." }]);
+    // One that reports to the chat it runs for has that one changed.
+    const plain = loaded();
+    expect(patchBody(plain, { ...plain, ...reportingTo(plain, { chatId: "-100" }) })).toEqual({ target: { gatewayId: "telegram:nouva", chatId: "-100" } });
   });
 
   test("a step added sends the whole list, each step as it stands", () => {

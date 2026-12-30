@@ -26,7 +26,7 @@ import { Field } from "@/commons/components/ui/ui";
 import { useKnownChats } from "@/commons/hooks/use-known-chats";
 import { platformName } from "@/commons/lib/platform";
 import { useQuietHours } from "../hooks/use-quiet-hours";
-import { deliveryOf, onAClock, savesAsList, sessionOf, withLasts, withMark, type Draft } from "../lib/draft";
+import { deliveryOf, onAClock, reportingTo, reportsTo, savesAsList, sessionOf, withLasts, withMark, type Draft } from "../lib/draft";
 import { LASTS_HINT, ONCE_HINT, atOnceHint, hoursWords, lastsChoices, marksWords } from "../lib/watch";
 import { FieldsFrame } from "./form-parts";
 import type { AgentChoice } from "./KindFields";
@@ -41,12 +41,18 @@ const REMEMBERS: { value: Draft["session"]; label: string }[] = [
 /** The chat app a connection is on, by what a person calls it. */
 const appOf = (gatewayId: string): string => platformName(gatewayId.split(":")[0] ?? gatewayId);
 
+/** The chat its results go to, none of its id a stray blank. */
+const whereTo = (draft: Draft): { gatewayId: string; chatId: string } => {
+  const { gatewayId, chatId } = reportsTo(draft);
+  return { gatewayId, chatId: chatId.trim() };
+};
+
 /** Where a draft's results go, in a title and a line: the app, then the chat by its name, or as a chat on that app. */
 function resultsWords(draft: Draft, labelOf: (gatewayId: string, chatId: string) => string | undefined): { title: string; line: string; quiet: boolean } {
   const delivery = deliveryOf(draft);
   if (delivery.mode === "none") return { title: "Results stay here", line: "Each run is kept, and nothing is sent.", quiet: true };
   if (delivery.mode === "webhook") return { title: "Results go to another app", line: "Each run's result is sent on as it was set up.", quiet: false };
-  const [gatewayId, chatId] = [delivery.gatewayId ?? draft.gatewayId, delivery.chatId ?? draft.chatId.trim()];
+  const { gatewayId, chatId } = whereTo(draft);
   if (!gatewayId || !chatId) return { title: "Pick where results go", line: "The chat that is told how each run went.", quiet: false };
   const app = appOf(gatewayId);
   return { title: `Results go to ${app}`, line: labelOf(gatewayId, chatId) ?? `A chat on ${app}`, quiet: false };
@@ -57,7 +63,7 @@ export function reportsWords(draft: Draft, labelOf: (gatewayId: string, chatId: 
   const delivery = deliveryOf(draft);
   if (delivery.mode === "none") return "tells nobody";
   if (delivery.mode === "webhook") return "sends to another app";
-  const [gatewayId, chatId] = [delivery.gatewayId ?? draft.gatewayId, delivery.chatId ?? draft.chatId.trim()];
+  const { gatewayId, chatId } = whereTo(draft);
   if (!gatewayId || !chatId) return null;
   const named = labelOf(gatewayId, chatId);
   return `sends to ${appOf(gatewayId)}${named ? `, ${named}` : ""}`;
@@ -125,6 +131,7 @@ export function ResultsFields({
   onDone: () => void;
 }) {
   const delivery = deliveryOf(draft);
+  const to = reportsTo(draft);
   const mission = draft.steps.some((step) => step.kind === "mission");
   // What the hours are is said under the switch that overrides them: asked only while that switch is on the page.
   const quiet = useQuietHours(true);
@@ -148,7 +155,7 @@ export function ResultsFields({
       <Field label="Agent" hint={fresh ? "Whose skills and tools it runs with." : "Chosen when it was made. To hand it to another agent, make a new one."}>
         <AgentSelect label="Agent" disabled={!fresh} picks={agents.map((agent) => ({ value: agent.id, name: agent.name, about: agent.about, look: agent.look }))} value={draft.agentId} placeholder={draft.agentId} onChange={(agentId) => set({ agentId })} />
       </Field>
-      <ChatPicker gateways={gateways} gatewayId={draft.gatewayId} onGateway={(gatewayId) => set({ gatewayId })} chatId={draft.chatId} onChat={(chatId) => set({ chatId })} />
+      <ChatPicker gateways={gateways} gatewayId={to.gatewayId} onGateway={(gatewayId) => set(reportingTo(draft, { gatewayId }))} chatId={to.chatId} onChat={(chatId) => set(reportingTo(draft, { chatId }))} />
       {delivery.mode === "webhook" ? (
         <p className="text-xs text-base-content/65">It was set up to send each run's result to another app, and stays that way.</p>
       ) : (

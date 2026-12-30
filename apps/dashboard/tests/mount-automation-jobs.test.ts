@@ -6,8 +6,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { answer, buttons, errors, press, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
-import { automation, detail, flowDrawn, labelled, ok, stepCard } from "./automation-fixtures.ts";
+import { answer, buttons, errors, press, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
+import { automation, barButton, detail, flowDrawn, labelled, ok, stepCard } from "./automation-fixtures.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -127,6 +127,50 @@ describe("who and where", () => {
     expect(seen.offered).toContain("DM · Gading5550001111");
     expect(seen.quiet).toBe(true);
     expect(seen.hint).toContain("A mission tells its chat when it is done or needs someone, so this stays on.");
+  });
+});
+
+describe("the picker of where it reports", () => {
+  /** The connection its picker shows, what it offers, and the chat beside it, once its fields are open. */
+  const opened = async (host: HTMLElement) => {
+    await flowDrawn(host);
+    (host.querySelector('[aria-label="Change where its results go"]') as HTMLElement).click();
+    const fields = () => host.querySelector<HTMLElement>("main [data-results-fields]");
+    await eventually(() => fields()?.querySelector("select") != null, 2_000, "the picker");
+    const select = fields()!.querySelector("select")!;
+    return { select, chat: fields()!.querySelector<HTMLInputElement>('input[placeholder="Pick a chat, or type its id"]')! };
+  };
+
+  test("a connection that is not in the list is shown as what it is, not as the first bot", async () => {
+    const shown: { value: string; said: string }[] = [];
+    for (const gatewayId of ["web:dashboard", "telegram:gone"]) {
+      answer({ [PAGE]: detail(automation({ target: { gatewayId, chatId: "web-2" } })) });
+      await renderPage(PAGE, async (host) => {
+        const { select } = await opened(host);
+        await eventually(() => select.options.length > 1, 2_000, "the connections");
+        shown.push({ value: select.value, said: select.selectedOptions[0]?.textContent ?? "" });
+      });
+    }
+    expect(shown).toEqual([{ value: "web:dashboard", said: "The dashboard" }, { value: "telegram:gone", said: "telegram:gone (removed)" }]);
+  });
+
+  test("one told to report elsewhere shows that chat, and another picked there is where its results go", async () => {
+    answer({ [PAGE]: detail(automation({ delivery: { mode: "announce", gatewayId: "telegram:nouva", chatId: "group-old" } })) });
+    let was = "";
+    let sent: { path: string; body: unknown }[] = [];
+    await renderPage(PAGE, async (host) => {
+      const { chat } = await opened(host);
+      was = chat.value;
+      type(chat, "group-new");
+      const record = recordPosts({ "/cron/cron_e": ok({ job: automation() }) });
+      await eventually(() => barButton(host, "Save")?.disabled === false, 2_000, "Save");
+      barButton(host, "Save")!.click();
+      await eventually(() => record.posts.length > 0, 2_000, "the save");
+      record.restore();
+      sent = record.posts;
+    });
+    expect(was).toBe("group-old");
+    expect(sent).toEqual([{ path: "/cron/cron_e", body: { delivery: { mode: "announce", gatewayId: "telegram:nouva", chatId: "group-new" } } }]);
   });
 });
 
