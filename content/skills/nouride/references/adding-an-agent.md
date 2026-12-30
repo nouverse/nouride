@@ -56,8 +56,9 @@ say what changes first: the CLI answers it from now on, on an account it signs i
 CLI reads them; its memory and notes stay, reached through the tools Nouride lends the CLI; its skills go with it, to
 Claude Code and to Codex alike, except one that needs a Nouride tool the CLI cannot call. On their yes:
 `["agent", "external", "<id>", "<cli>"]`, with `"--profile", "<name>"` for another sign-in than `default`. Back to its
-model: `["agent", "internal", "<id>"]`. The orchestrator stays a Nouride agent: Nouride's approval level, fixed list and
-tool switches do not reach a CLI's own commands, and the orchestrator is the agent anyone in a room reaches.
+model: `["agent", "internal", "<id>"]`. For the orchestrator, say first that Nouride's approval level, fixed list and
+tool switches do not reach a CLI's own commands, that anyone in a room reaches it, and that *Ask when risky* on its
+Brain tab makes its CLI ask an admin before a risky one.
 
 **Never read or change another agent's files any other way.** `nouride tools run` installs programs for every agent and
 does nothing else; another agent's pack and its folder are not yours to open.

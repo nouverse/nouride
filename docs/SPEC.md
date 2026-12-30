@@ -334,13 +334,10 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   without one is given no skills. A claude.ai account's connectors stay off in Claude Code: they reach outside the gate.
 - **The models it offers:** the CLI's model option, as a session that opened listed it, kept per agent across a
   restart (`daemon_state`; `external-models.json` before 0.8.18) and suggested on the Brain tab.
-- **The orchestrator, on a CLI that asks** (0.8.50): an external agent may be the orchestrator where Nouride can set
-  its CLI to ask before a command (a row with a `risky` mode: Claude Code, Codex, Antigravity). Its CLI then runs in
-  that mode whatever its pack says, never free in its folder (`ExternalAgents.preset`), and what it asks is an admin's
-  alone to answer, in a one-to-one chat too (`orchestrator-cli`, `external-agents/permission.ts`), put in front of each
-  admin. On a CLI with no such mode `setOrchestrator` refuses it, a save of a pack that would put the orchestrator on
-  one is put back, saying why, and a start that finds one anyway — a hand edit — runs with no orchestrator and says
-  so, rather than refusing to start (`boot/preflight.ts`). Every CLI was refused before.
+- **The orchestrator on a coding CLI** (0.8.50): any CLI may answer it. Its preset is its pack's, as any external
+  agent's (`ExternalAgents.preset`): *Free in its folder* by default where agents have users of their own, else asking
+  when a call is risky. What its CLI does ask is an admin's alone to answer, in a one-to-one chat too
+  (`orchestrator-cli`, `external-agents/permission.ts`), put in front of each admin.
 - **Unavailable, saying why:** not installed (with how to install it), not signed in, failing to start — on its status.
   A CLI at a version that has not passed yet answers a one-line prompt first ("OK"); one that does not makes the agent
   unavailable naming the version, the other agents untouched.

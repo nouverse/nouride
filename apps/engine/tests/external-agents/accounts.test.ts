@@ -345,7 +345,7 @@ describe("coding-CLI accounts", () => {
     // An agent whose CLI refused its last message: said under it, in the CLI's words, and not under another.
     const [refusedView] = accounts.list([row], [], [nox], found, undefined, (agentId) => (agentId === "nox" ? "Fake CLI refused the message: switch its mode" : null));
     expect(refusedView!.accounts[0]!.agents).toEqual([{ id: "nox", name: "Nox", signedIn: true, checkedAt: 7_000, refused: "Fake CLI refused the message: switch its mode" }]);
-    // Whether the orchestrator may be on it: a CLI Nouride can set to ask before a command, and not one with no such mode.
+    // Whether Nouride can set the CLI to ask before a command, which a page says of one it cannot.
     expect([termed!.asks, accounts.list([{ ...row, modes: { risky: "ask" } } as unknown as CliRow], [], [nox], found)[0]!.asks]).toEqual([undefined, true]);
     // With nothing that says: as it was listed before.
     const [plain] = accounts.list([row], [], [nox], found);

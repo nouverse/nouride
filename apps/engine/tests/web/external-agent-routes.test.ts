@@ -35,7 +35,7 @@ function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: 
     updates: { wayBack: () => wayBack },
     models: { of: () => [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }] },
     efforts: { of: () => offered },
-    // As the service answers: the orchestrator's CLI never free in its folder, whatever its pack says.
+    // As the service answers: what the pack picked, else the default this machine gives.
     preset: (chosen?: string) => chosen ?? (moved?.sharesUser ? "risky" : "folder"),
     sharesUser: () => moved?.sharesUser === true,
     letGoOffered: (agentId: string) => void seen.push(`let go ${agentId}`),
