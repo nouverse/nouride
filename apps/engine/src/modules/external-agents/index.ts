@@ -616,8 +616,8 @@ export class ExternalAgents implements RunnerHost {
   }
 
   /** The agent's skills copied where its CLI reads them (`skills.ts`), one copy at a time per agent. */
-  syncSkills(agent: LoadedAgent, row: CliRow): Promise<string[]> {
-    return this.skills.sync(agent, row);
+  syncSkills(agent: LoadedAgent, row: CliRow, own?: (names: string[]) => void): Promise<string[]> {
+    return this.skills.sync(agent, row, own);
   }
 
   /** Whether the agent's Nouride skills reach its CLI, and whether an account would bring them where they do not. */

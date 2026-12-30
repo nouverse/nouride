@@ -5,7 +5,8 @@
  * switched on or off — so a CLI that watches the folder has them before the next message, and before each turn.
  *
  * Only what Nouride put there is Nouride's: the names it copied are kept in `.nouride-skills`, and a skill switched
- * off is removed by that list — a skill the person put in that folder themselves is never touched.
+ * off is removed by that list — a skill the person put in that folder themselves is never touched, and one of Nouride's
+ * of the same name is not given.
  */
 
 import { agentCommandsHaveOwnUsers, dirname, join, linkTarget, listDir, readFileBytes, readPlainTextFile, runCommand, statFile, writeFileAsAgent } from "@nouride/runtime";
@@ -45,6 +46,9 @@ export const neverForCli = (tool: string): boolean => !CLI_OWN.has(tool) && !len
 
 /** A skill is a few files; one that is not is not copied whole into every agent's folder. */
 const MOST_FILES = 200;
+
+/** The skills already said to be somebody's own, by the folder that is there: said when found, not at every copy. */
+const saidOwn = new Set<string>();
 
 /**
  * What a skill's folder holds, as its files' count and size and its newest change: a file edited, added or removed
@@ -121,14 +125,14 @@ async function filesOf(root: string): Promise<SkillFiles | null> {
 /**
  * Copy the agent's skills into its CLI's skills folder in `folder` — its profile; none where the row names no folder. The daemon reads
  * them — a skill's folder is the daemon's, not every agent's to read — and writes them as the agent. Returns the skills
- * it could not read, for the turn to say.
+ * it could not read, for the turn to say; `own` is told those not given because somebody's own is in their place.
  *
  * `project` is what the folders in its `skill_roots` bring (`ProjectSkills`): a CLI works in its own folder, not the
  * repository, so it read none of them — its pack named /opt/projects/nouride and the repo's testing skill never reached
  * it (0.8.9). A project skill named like one of the agent's own is left out, as the prompt leaves it out
  * (`skillsInScope`): a repository somebody else writes to does not replace what the operator gave the agent.
  */
-export async function syncSkills(agent: LoadedAgent, row: CliRow, folder: string, run: typeof runCommand = runCommand, project: readonly Skill[] = []): Promise<string[]> {
+export async function syncSkills(agent: LoadedAgent, row: CliRow, folder: string, run: typeof runCommand = runCommand, project: readonly Skill[] = [], own?: (names: string[]) => void): Promise<string[]> {
   if (!row.skillsDir) return [];
   const target = join(folder, row.skillsDir);
   // Not one that needs a tool the CLI neither has nor is lent — one its pack leaves out, or one no CLI is given: it
@@ -139,14 +143,24 @@ export async function syncSkills(agent: LoadedAgent, row: CliRow, folder: string
   // CLI could not be given (0.8.8, the live box: three approvals, github-pr named for each CLI agent).
   const owned = new Set(agent.skills.map((skill) => skill.name));
   const inScope = [...agent.skills, ...project.filter((skill) => !owned.has(skill.name))];
-  const skills = inScope.filter((skill) => SAFE.test(skill.name) && missingToolsFor(skill, held).length === 0 && statFile(dirname(skill.path))?.isDirectory === true);
+  const usable = inScope.filter((skill) => SAFE.test(skill.name) && missingToolsFor(skill, held).length === 0 && statFile(dirname(skill.path))?.isDirectory === true);
+  // In the agent's folder, which its CLI writes: read only as a plain file (`readPlainTextFile`).
+  const kept = readPlainTextFile(join(target, KEPT), KEPT_MAX_BYTES) ?? "";
+  const before = new Map(kept.split("\n").map((line) => [line.split(" ")[0] ?? "", line] as const).filter(([name]) => SAFE.test(name)));
+  // Something of a name Nouride did not put there is the person's or the CLI's: neither removed nor written into.
+  const theirs = new Set(usable.map((skill) => skill.name).filter((name) => !before.has(name) && (linkTarget(join(target, name)) !== null || statFile(join(target, name)) !== null)));
+  const found = [...theirs].filter((name) => !saidOwn.has(join(target, name)));
+  for (const skill of usable) if (!theirs.has(skill.name)) saidOwn.delete(join(target, skill.name));
+  for (const name of found) saidOwn.add(join(target, name));
+  if (found.length > 0) {
+    log.warn("an external agent's CLI has its own skills of these names: Nouride's are not given", { agent_id: agent.config.id, skills: found });
+    own?.(found);
+  }
+  const skills = usable.filter((skill) => !theirs.has(skill.name));
   // What it should hold, with what each source holds: unchanged, nothing is written.
   const lines = new Map(skills.map((skill) => [skill.name, `${skill.name} ${stampOf(dirname(skill.path))}`]));
   const wanted = [...lines.values()].sort();
-  // In the agent's folder, which its CLI writes: read only as a plain file (`readPlainTextFile`).
-  const kept = readPlainTextFile(join(target, KEPT), KEPT_MAX_BYTES) ?? "";
   if (kept === `${wanted.join("\n")}\n`) return [];
-  const before = new Map(kept.split("\n").map((line) => [line.split(" ")[0] ?? "", line] as const).filter(([name]) => SAFE.test(name)));
   // Only what changed is touched: a skill taken out and written again was missing meanwhile, to a CLI watching the folder.
   const changed = skills.filter((skill) => before.get(skill.name) !== lines.get(skill.name));
   const copied = await Promise.all(changed.map(async (skill) => ({ name: skill.name, files: await filesOf(dirname(skill.path)) })));
@@ -155,16 +169,21 @@ export async function syncSkills(agent: LoadedAgent, row: CliRow, folder: string
   const entries = copied.flatMap((skill) => [...(skill.files?.files ?? []), ...(skill.files?.links ?? [])].map((entry) => `${skill.name}/${entry.path}`));
   const dirs = [...copied.map((skill) => skill.name), ...entries.map(dirname)];
   const links = copied.flatMap((skill) => (skill.files?.links ?? []).flatMap((link) => [`${skill.name}/${link.path}`, link.target]));
+  // Named as Nouride's before any is made, without its stamp: a daemon stopped halfway left copies no list named, taken
+  // for the person's own from then on. The next run copies them again.
+  const touched = new Set(gone);
+  const pending = [...new Set([...before.keys(), ...gone])].map((name) => (touched.has(name) ? name : before.get(name)));
   // Old copies out, folders made and links made, as the agent, in one step: paths are arguments, never spliced in.
   const script = [
     "set -e",
     'target="$1"; shift',
     'mkdir -p "$target"',
+    `cat > "$target/${KEPT}.new"; mv -f "$target/${KEPT}.new" "$target/${KEPT}"`,
     'while [ "$1" != "--" ]; do rm -rf "$target/$1"; shift; done; shift',
     'while [ "$1" != "--" ]; do mkdir -p "$target/$1"; shift; done; shift',
     'while [ "$#" -gt 1 ]; do ln -sfn "$2" "$target/$1"; shift 2; done',
   ].join("\n");
-  const out = await run(["sh", "-c", script, "nouride-skills", target, ...gone, "--", ...new Set(dirs), "--", ...links], { cwd: folder, env: { PATH: "/usr/bin:/bin" }, timeoutMs: 30_000, maxOutputBytes: 4096, agent: agent.config.id });
+  const out = await run(["sh", "-c", script, "nouride-skills", target, ...gone, "--", ...new Set(dirs), "--", ...links], { cwd: folder, env: { PATH: "/usr/bin:/bin" }, timeoutMs: 30_000, maxOutputBytes: 4096, agent: agent.config.id, stdin: `${pending.join("\n")}\n` });
   if (out.exitCode !== 0) throw new Error(`could not make its skills folder: ${out.stderr.trim() || `exit ${out.exitCode}`}`);
   for (const skill of copied) for (const file of skill.files?.files ?? []) await writeFileAsAgent(agent.config.id, join(target, skill.name, file.path), file.data);
   await writeFileAsAgent(agent.config.id, join(target, KEPT), `${wanted.join("\n")}\n`);
@@ -214,13 +233,13 @@ export class CliSkills {
   }
 
   /** The agent's skills copied where its CLI reads them: the ones that could not be read, for the turn to say. */
-  sync(agent: LoadedAgent, row: CliRow): Promise<string[]> {
+  sync(agent: LoadedAgent, row: CliRow, own?: (names: string[]) => void): Promise<string[]> {
     const copy = async (): Promise<string[]> => {
       const home = this.home(agent, row);
       if (home === null) return [];
       // Read at each copy, as the prompt reads them at each turn: a SKILL.md added to the repository reaches the next one.
       const project = await (this.host.projectSkills?.(agent) ?? Promise.resolve([])).catch(() => [] as Skill[]);
-      return syncSkills(agent, row, home, undefined, project);
+      return syncSkills(agent, row, home, undefined, project, own);
     };
     const next = (this.last.get(agent.config.id) ?? Promise.resolve([])).catch(() => []).then(copy);
     this.last.set(agent.config.id, next);

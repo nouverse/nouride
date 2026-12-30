@@ -147,7 +147,7 @@ export interface RunnerHost {
   /** This host refuses the CLI's own sandbox, as the scan read it (`ScannedCli.sandboxRefused`). */
   ownSandboxRefused?(row: CliRow): Promise<boolean>;
   /** The agent's skills copied where its CLI reads them; returns those it could not read. */
-  syncSkills(agent: LoadedAgent, row: CliRow): Promise<string[]>;
+  syncSkills(agent: LoadedAgent, row: CliRow, own?: (names: string[]) => void): Promise<string[]>;
   /** Whether those skills reach its CLI at all (`CliSkills.reach`): it is told what they are for where they do. */
   skillsReach?(agent: LoadedAgent): { reach: boolean };
   /**
@@ -683,7 +683,7 @@ export class ExternalTurnRunner {
     const since = instructions !== null && kept ? instructionsSince(this.host.instructedWith(agentId, key), instructions) : "same";
     if (since === "own" && !this.host.owes(agentId, key)) this.letGoForInstructions(agentId, key);
     // Its Nouride skills, where its CLI reads its own — in any folder, a mission's too.
-    await this.host.syncSkills(this.agent, cli.row)
+    await this.host.syncSkills(this.agent, cli.row, (names) => this.deps.onActivity?.("note", `did not give ${cli.row.name} the skills ${names.join(", ")}: its skills folder has its own of the same name`))
       .then((skipped) => skipped.length > 0 && this.deps.onActivity?.("note", `could not read the skills ${skipped.join(", ")} to give ${cli.row.name}`))
       .catch((err: unknown) => this.deps.onActivity?.("note", String(err)));
     const copy = this.host.moved?.into(cli, key) ?? false;

@@ -64,6 +64,42 @@ describe("an external agent's skills in its CLI", () => {
     expect(readFileSync(join(folder, ".claude/skills/mine/SKILL.md"), "utf8")).toBe("The person's own.\n");
   });
 
+  test("one of the person's own is not replaced by Nouride's of the same name, and it is said once", async () => {
+    const { folder, skill, run, agent } = setup();
+    writeFileSync(join(folder, ".claude/skills/mine/notes.md"), "Notes.\n");
+    symlinkSync(join(folder, "elsewhere"), join(folder, ".claude/skills/linked"));
+    const skills = [skill("mine"), skill("linked"), skill("deploy")];
+    const said: string[][] = [];
+    const sync = (held: typeof skills) => syncSkills(agent(held), ROW, folder, run, [], (names) => said.push(names));
+    expect(await sync(skills)).toEqual([]);
+    await sync(skills);
+    expect(said).toEqual([["mine", "linked"]]);
+    expect(readFileSync(join(folder, ".claude/skills/mine/SKILL.md"), "utf8")).toBe("The person's own.\n");
+    expect(readFileSync(join(folder, ".claude/skills/mine/notes.md"), "utf8")).toBe("Notes.\n");
+    expect(existsSync(join(folder, ".claude/skills/mine/references"))).toBe(false);
+    expect(readlinkSync(join(folder, ".claude/skills/linked"))).toBe(join(folder, "elsewhere"));
+    expect(existsSync(join(folder, ".claude/skills/deploy/SKILL.md"))).toBe(true);
+    // Nor taken out when Nouride's is switched off: it was never Nouride's.
+    await sync([]);
+    expect(existsSync(join(folder, ".claude/skills/mine/notes.md"))).toBe(true);
+    expect(existsSync(join(folder, ".claude/skills/deploy"))).toBe(false);
+  });
+
+  test("a copy stopped halfway is finished by the next one, not taken for the person's own", async () => {
+    const { folder, skill, run, agent } = setup();
+    const review = skill("review");
+    const stopped: typeof runCommand = async (cmd, opts) => {
+      await run(cmd, opts);
+      throw new Error("the daemon stopped");
+    };
+    await expect(syncSkills(agent([review]), ROW, folder, stopped)).rejects.toThrow("the daemon stopped");
+    writeFileSync(join(folder, ".claude/skills/review/SKILL.md"), "half");
+    await syncSkills(agent([review]), ROW, folder, run);
+    expect(readFileSync(join(folder, ".claude/skills/review/SKILL.md"), "utf8")).toContain("Do review.");
+    await syncSkills(agent([]), ROW, folder, run);
+    expect(existsSync(join(folder, ".claude/skills/review"))).toBe(false);
+  });
+
   test("a skill given a new name leaves no folder of its old one beside the new", async () => {
     // What an update that renames a built-in skill is to the copy: the agent holds the new name and no longer the old.
     const { folder, skill, run, agent } = setup();
