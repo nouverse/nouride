@@ -299,6 +299,21 @@ describe("a workspace root that does not exist", () => {
     expect(result.content).toMatch(/README\.md/);
   });
 
+  test("an empty `path` is none: every folder is searched, not the first alone", async () => {
+    const beside = tempDir("search-beside");
+    writeFileSync(join(beside, "beside.md"), "TODO: here too\n");
+    try {
+      const two = { ...ctx(), workspaceRoots: [root, beside] } as ToolContext;
+      for (const path of ["", " "]) {
+        for (const [name, found] of [["glob", await globTool.execute({ pattern: "**/*.md", path }, two)], ["grep", await grepTool.execute({ pattern: "TODO", path }, two)]] as const) {
+          expect({ path, name, both: found.content.includes("beside.md") && found.content.includes("guide.md") }).toEqual({ path, name, both: true });
+        }
+      }
+    } finally {
+      removePath(beside);
+    }
+  });
+
   test("a missing root alone yields no matches rather than an error", async () => {
     const only = { ...ctx(), workspaceRoots: [join(root, "never-created")] } as ToolContext;
     const result = await globTool.execute({ pattern: "**/*" }, only);

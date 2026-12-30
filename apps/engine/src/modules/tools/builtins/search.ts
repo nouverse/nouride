@@ -438,8 +438,10 @@ function namedFile(resolved: string, requested: string, ctx: ToolContext): { dir
  * begins with the folder to search, which is held to the folders `path` is. One that climbs out with `..` is refused:
  * the matcher followed it, and an agent was given the names in folders it may not open, another agent's among them.
  */
-function placeOf(param: string, given: string, path: unknown, ctx: ToolContext): { pattern: string; path: unknown } | { error: string } {
+function placeOf(param: string, given: string, folder: unknown, ctx: ToolContext): { pattern: string; path: unknown } | { error: string } {
   const pattern = expandAgentHome(ctx, given);
+  // An empty `path` names no folder: read as one, it was the first folder alone.
+  const path = typeof folder === "string" && folder.trim() === "" ? undefined : folder;
   if (!leavesFolder(pattern)) return { pattern, path };
   const parts = pattern.split("/");
   if (parts.some((part) => leavesFolder(part))) return { error: `\`${param}\` is matched below the folder it is searched in, and \`${given}\` climbs out of it: pass the folder as \`path\`.` };
