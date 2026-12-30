@@ -260,6 +260,7 @@ const EMPTY: Record<string, unknown> = {
       senderName: "A Stranger",
       status: "pending",
       code: "ABC-234",
+      told: true,
       chatId: "1",
       requestedAt: 0,
       expiresAt: null,

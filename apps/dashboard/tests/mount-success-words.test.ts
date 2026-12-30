@@ -21,7 +21,7 @@ test("Access: approved but not linked says so in the page's words, not the serve
       mode: "pair",
       editable: true,
       allowlist: [],
-      senders: [{ gatewayId: "telegram:nouva", senderId: "814", senderName: "Sam", status: "pending", code: "ABC123", chatId: "814", requestedAt: now, expiresAt: now + 600_000, resolvedAt: null, resolvedBy: null }],
+      senders: [{ gatewayId: "telegram:nouva", senderId: "814", senderName: "Sam", status: "pending", code: "ABC123", told: true, chatId: "814", requestedAt: now, expiresAt: now + 600_000, resolvedAt: null, resolvedBy: null }],
     }),
   });
   let toast = "";

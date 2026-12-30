@@ -13,7 +13,7 @@ siapa yang boleh mencapai sebuah agent adalah pengaturan sungguhan, bukan renung
 | | |
 |---|---|
 | **`pair`** (default) | Pengirim asing diberi kode pendek lalu pesannya dibuang. Kamu menyetujui kodenya dan mereka diingat, di disk, permanen. |
-| **`allowlist`** | Hanya id yang terdaftar atau sudah disetujui yang lewat. Sisanya dibuang **dalam diam**: tanpa balasan, tanpa error. |
+| **`allowlist`** | Hanya id yang terdaftar atau sudah disetujui yang lewat. Sisanya **gak dijawab**: tanpa balasan, tanpa error. Bahwa mereka menulis tercatat di halaman Access (sejak 0.8.74). |
 
 Jalur biasanya: pasang dengan `pair`, lalu pindah ke `allowlist` setelah orang-orang yang kamu inginkan
 masuk. Pengirim yang sudah disetujui tetap bisa bicara; sisanya dihentikan di gerbang.
@@ -61,7 +61,7 @@ perjalanan sebuah permintaan:
 
 | Tab | Isinya |
 |---|---|
-| **Pending** | Semua permintaan yang menunggu, beserta kodenya dan kapan kedaluwarsa. Admin bisa langsung menyetujuinya, menyetujuinya *sebagai* seseorang (**It's me**, orang yang sudah ada di People, atau orang baru), menolaknya (Deny), atau memblokirnya (Block) |
+| **Pending** | Semua permintaan yang menunggu, beserta kodenya dan kapan kedaluwarsa. Admin bisa langsung menyetujuinya, menyetujuinya *sebagai* seseorang (**It's me**, orang yang sudah ada di People, atau orang baru), menolaknya (Deny), atau memblokirnya (Block). Di mode `allowlist`, siapa pun yang menulis dan belum diizinkan juga ada di sini selama seminggu, dengan jawaban yang sama dan tanpa kode: mereka memang gak diberi kode |
 | **Approved** | Semua yang sudah di-pair, masing-masing dengan Revoke, Block, dan orang di People pemilik akun itu, plus id yang diizinkan config tanpa kode kalau config menyebut seseorang |
 | **Denied** | Siapa yang ditolak untuk sementara, berapa lama lagi mereka boleh minta, dan tombol **Reset** |
 | **Blocked** | Siapa yang ditolak sampai kamu **Unblock** |

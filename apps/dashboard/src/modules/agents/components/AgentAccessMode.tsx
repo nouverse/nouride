@@ -40,7 +40,7 @@ export function AgentAccessMode({ agent }: { agent: AgentSummary }) {
     // Which answer the default is now goes in the line under the name: in the name it broke onto a second line.
     { value: "follow", label: "Follow the default", detail: `Whatever Agents → Settings says for every agent${asksFirst === null ? "." : `: ${asksFirst ? "ask first" : "approved only"}, as it is now.`}` },
     { value: "pair", label: "Ask first", detail: "Someone new gets a pairing code and waits for your approval on the Access page." },
-    { value: "allowlist", label: "Approved only", detail: "Only the people you already let in can write to it. Anyone else is ignored." },
+    { value: "allowlist", label: "Approved only", detail: "Only the people you already let in can write to it. Anyone else gets no answer, and is listed on the Access page." },
     ...(open ? [{ value: "open" as const, label: "Open to everyone", detail: open.never ? NEVER[open.never] : OPEN_MEANS, never: Boolean(open.never) }] : []),
   ];
   const admin = isAdmin(me.data ?? null);

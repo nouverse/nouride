@@ -13,10 +13,10 @@ allowed to reach an agent is a real setting rather than an afterthought.
 | | |
 |---|---|
 | **`pair`** (default) | An unknown sender is told a short code and dropped. You approve the code and they are remembered, on disk, permanently. |
-| **`allowlist`** | Only listed or already approved ids get through. Everyone else is dropped in **silence**: no reply, no error. |
+| **`allowlist`** | Only listed or already approved ids get through. Everyone else hears **nothing**: no reply, no error. That they wrote is on the Access page (since 0.8.74). |
 
 The usual path is to set up with `pair`, then switch to `allowlist` once the people you want are in.
-Senders already approved keep talking; everyone else is dropped at the gate.
+Senders already approved keep talking; everyone else is stopped at the gate.
 
 No install lets everyone in. One agent can: a front desk that answers anybody who finds it, with a few
 tools of Nouride's own and none of yours. That is [an agent open to everyone](#an-agent-open-to-everyone),
@@ -56,7 +56,7 @@ we block?" has no agent in it. Five tabs, the shape of a request's life:
 
 | Tab | What is on it |
 |---|---|
-| **Pending** | Every waiting request, with its code and when it runs out. An admin can approve it plainly, approve it *as* somebody (**It's me**, a person already in People, or a new one), deny it or block it |
+| **Pending** | Every waiting request, with its code and when it runs out. An admin can approve it plainly, approve it *as* somebody (**It's me**, a person already in People, or a new one), deny it or block it. Under `allowlist`, whoever wrote and is not let in is here too, for a week, with the same answers and no code: they were given none |
 | **Approved** | Everyone paired, each with Revoke and Block and the person in People the account belongs to, and the ids the config lets in without a code when it names any |
 | **Denied** | Who was turned away for now, with how long until they may ask again, and **Reset** |
 | **Blocked** | Who is kept out until you **Unblock** them |

@@ -94,7 +94,9 @@ export async function access(client: Client, args: string[]): Promise<void> {
     const who = sender.senderName ? `${sender.senderName} ${DIM}(${sender.senderId})${RESET}` : sender.senderId;
     say(`${mark} ${who} ${DIM}· ${sender.gatewayId}${sender.status === "blocked" ? " · blocked" : ""}${RESET}`);
     const left = sender.expiresAt ? Math.max(0, sender.expiresAt - Date.now()) : 0;
-    if (sender.status === "pending" && sender.code) {
+    if (sender.status === "pending" && sender.code && !sender.told) {
+      say(`    ${DIM}wrote, and got no answer: only who is let in is · nouride access approve ${sender.code}${RESET}`);
+    } else if (sender.status === "pending" && sender.code) {
       say(`    ${BOLD}${sender.code}${RESET} ${DIM}· expires in ${Math.round(left / 60000)}m · nouride access approve ${sender.code}${RESET}`);
     }
     if (sender.status === "denied") {

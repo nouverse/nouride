@@ -6,8 +6,8 @@
  *
  * - **`open`** — anyone who finds the bot can run the agent's tools. That was the previous behaviour
  *   whenever `sender_allowlist` was left empty, which is what a fresh install has.
- * - **`allowlist`** — ids in `config.toml`, and nothing else gets a reply. Correct, but adding a
- *   person means editing a file and restarting the daemon.
+ * - **`allowlist`** — ids in `config.toml` and whoever was let in, and nothing else gets a reply. Whoever
+ *   else writes is kept for the Access page, told nothing (`access-unlisted.store.ts`).
  * - **`pair`** — an unknown sender is told a short code and dropped; the operator approves the code
  *   and that sender is remembered. Adding someone is one command, and the decision is always an
  *   explicit human one.
@@ -32,6 +32,7 @@ import { createLogger, type Port} from "@nouride/shared";
 import { randomHex, type SqliteDb } from "@nouride/runtime";
 import type { AuditLog } from "@/commons/audit.store.ts";
 import { allowMany, listedRows, readAsSent } from "./access-many.store.ts";
+import { keepUnlisted } from "./access-unlisted.store.ts";
 
 const log = createLogger("access");
 
@@ -58,6 +59,8 @@ export interface SenderRecord {
   senderName: string | null;
   status: AccessStatus;
   code: string | null;
+  /** Pending: whether they were given the code. Not, where only who is let in is answered: they wrote, and heard nothing. */
+  told: boolean;
   chatId: string | null;
   requestedAt: number;
   /** Pending: when the code stops working. Denied: when they may ask again. Otherwise null. */
@@ -149,6 +152,11 @@ export class AccessStore {
      * spoke to. Its own word rather than `allowlist`, which is also how "is this sender let in by name" is asked.
      */
     quiet?: boolean;
+    /**
+     * `allowlist`, asked by the door of a message that was for this connection: a sender who is not let in is kept for
+     * the Access page. Not where it is only asked whether somebody is let in by name.
+     */
+    keep?: boolean;
     staticAllowlist: readonly string[];
     /**
      * The sender's other ids on this connection (`MessageEnvelope.senderAlso`): each is asked about as the sender
@@ -166,13 +174,11 @@ export class AccessStore {
 
     if (params.mode === "open") return { action: "allow" };
 
-    if ([params.senderId, ...others].some((id) => params.staticAllowlist.includes(id))) return { action: "allow" };
-
     const approved = known.find((one) => one?.status === "approved");
-    if (approved) {
-      this.refreshName(approved, params.senderName);
-      // Let in under their other id after asking under this one: the code they were given is not waiting for anybody.
-      if (existing && existing !== approved && existing.status === "pending") {
+    if (approved || [params.senderId, ...others].some((id) => params.staticAllowlist.includes(id))) {
+      if (approved) this.refreshName(approved, params.senderName);
+      // Let in under their other id, or by the file's list, after writing under this one: that request waits for nobody.
+      if (existing?.status === "pending") {
         this.options.db.prepare("DELETE FROM sender_access WHERE gateway_id = ? AND sender_id = ? AND status = 'pending'").run(params.gatewayId, params.senderId);
       }
       return { action: "allow" };
@@ -184,14 +190,16 @@ export class AccessStore {
 
     if (params.mode === "allowlist") {
       // Exactly what was asked for: not on the list, no reply at all.
+      if (params.keep) keepUnlisted(this.options.db, params, existing, this.now, generatePairCode);
       return { action: "ignore", reason: "not on the configured allowlist" };
     }
     if (params.quiet) return { action: "ignore", reason: "a stranger, on a connection their message was not for: no code is offered here" };
 
     // Pair mode, unknown sender. Reuse a live code so someone who writes three times gets one code
-    // rather than three pending requests the operator has to sort out.
+    // rather than three pending requests the operator has to sort out. Not one nobody was given: it lasts a week.
     const live =
       existing?.status === "pending" &&
+      existing.told &&
       existing.code &&
       existing.expiresAt !== null &&
       existing.expiresAt > this.now
@@ -456,7 +464,7 @@ export class AccessStore {
    *
    * - **A request whose code expired** goes, and is recorded as expired, so the history shows a request
    *   nobody answered rather than one that vanished. Left, the pending list fills with codes that would
-   *   be refused anyway and the useful signal is buried.
+   *   be refused anyway and the useful signal is buried. Not of somebody who was given none: they asked for nothing.
    * - **A denial whose wait is over** goes: their next message is a new request either way (`check`).
    *
    * At boot, and before the list is read.
@@ -464,7 +472,7 @@ export class AccessStore {
   tidy(): number {
     const now = this.now;
     const expired = this.options.db
-      .prepare<Row>("SELECT * FROM sender_access WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at < ?")
+      .prepare<Row>("SELECT * FROM sender_access WHERE status = 'pending' AND last_notified_at IS NOT NULL AND expires_at IS NOT NULL AND expires_at < ?")
       .all(now);
     for (const row of expired) this.record("access_expired", "system", toRecord(row));
     const changed = this.options.db
@@ -503,6 +511,7 @@ function toRecord(row: Row): SenderRecord {
     senderName: row.sender_name,
     status: row.status as AccessStatus,
     code: row.code,
+    told: row.last_notified_at !== null,
     chatId: row.chat_id,
     requestedAt: row.requested_at,
     expiresAt: row.expires_at,

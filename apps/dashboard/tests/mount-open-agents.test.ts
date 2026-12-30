@@ -38,7 +38,7 @@ const statusOf = (...agents: AgentSummary[]) => ok({ ...STATUS, orchestrator: "n
 const gateway = (id: string, agentId: string) => ({ id, platform: id.split(":")[0], name: id.split(":")[1], enabled: true, tokenSecret: "", agent: agentId, status: "connected", hasCredential: true });
 const GATEWAYS = ok({ gateways: [gateway("telegram:nouva", "nouva"), gateway("telegram:nix", "nix"), gateway("telegram:nora", "nora"), gateway("whatsapp:shop", "nora"), gateway("telegram:omar", "omar")], editable: true });
 const sender = (gatewayId: string, senderId: string, senderName: string, status: string) => ({
-  gatewayId, senderId, senderName, status, code: status === "pending" ? "ABC123" : null, chatId: null, requestedAt: AT,
+  gatewayId, senderId, senderName, status, code: status === "pending" ? "ABC123" : null, told: status === "pending", chatId: null, requestedAt: AT,
   expiresAt: status === "pending" || status === "denied" ? AT + 86_400_000 : null, resolvedAt: status === "pending" ? null : AT, resolvedBy: status === "pending" ? null : "gading",
 });
 /** The household's senders on Nouva's bot, and what Nora's and Omar's connections hold: one let in before Nora was opened, and the blocked. */

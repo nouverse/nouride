@@ -1177,6 +1177,7 @@ blocked, revoked, reset, unblocked, expired.
 |---|---|
 | Identity | `(gateway instance, sender id)`. Pairing with `telegram:nouva` does **not** admit you to `telegram:nox` |
 | Code | 6 characters, no `O`/`0`/`I`/`1`/`U`, expires in 15 minutes, single use |
+| Not on the list, in `allowlist` | told nothing, and listed under pending for a week from what they last wrote, the newest 50 on each connection. The code beside them is for `approve` alone: they were not given it |
 | Repeat messages | one code, not one pending request per message; the "I don't know you" reply is rate limited |
 | Denied sender | dropped in silence for `deny_cooldown_ms` (a day), then their next message is a new request with a new code. `reset` ends the wait. Telling them invites retrying and confirms the bot is live |
 | Blocked sender | dropped in silence until `unblock`, which lets them ask again — it admits nobody. A block beats `allowlist` too, and keeps a sender out of an agent open to everyone |
@@ -1194,8 +1195,8 @@ notify_cooldown_ms = 300000
 deny_cooldown_ms = 86400000   # how long a denied sender is ignored before they may ask again
 ```
 
-`mode = "allowlist"` admits only listed and already-paired ids, **everyone else dropped in
-silence** — no reply at all. An entry is where it counts (a connection, or a platform for all of its
+`mode = "allowlist"` admits only listed and already-paired ids, **everyone else told nothing** — no
+reply at all, and a line under pending. An entry is where it counts (a connection, or a platform for all of its
 connections) and who, written as `access allow` takes it. One with no place counts on every connection, and is
 read as a phone number or a username only where a single platform of the install could mean somebody by it. One
 that cannot be anybody (`0812…`, with no country code) is named by `nouride doctor` and on the Overview.
@@ -1203,7 +1204,7 @@ that cannot be anybody (`0812…`, with no country code) is named by `nouride do
 **Turning pairing off, once you have paired the people you want.** `nouride access mode allowlist`, or
 the switch on the dashboard's Agent Settings page — it is daemon-wide, so it is not inside any one agent.
 Senders already approved keep talking — the store answers `approved` before the mode is consulted — and
-every unknown sender is dropped at the gate: no code, no reply, nothing queued, no agent turn. That is
+every unknown sender is stopped at the gate: no code, no reply, nothing queued, no agent turn, only a line on the Access page. That is
 the anti-spam posture, and it takes effect on the next message, with no restart, because an operator
 switching it off is usually reacting to a flood right now. Switching back to `pair` re-opens the door.
 Run by an agent, it asks an admin at every approval level, `trusted` too, as a setting changed by its key does (0.8.73).

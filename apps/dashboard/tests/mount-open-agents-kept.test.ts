@@ -31,7 +31,7 @@ const statusOf = (...agents: AgentSummary[]) => ok({ ...STATUS, orchestrator: "n
 const gateway = (id: string, agentId: string) => ({ id, platform: id.split(":")[0], name: id.split(":")[1], enabled: true, tokenSecret: "", agent: agentId, status: "connected", hasCredential: true });
 const GATEWAYS = ok({ gateways: [gateway("telegram:nouva", "nouva"), gateway("telegram:nora", "nora"), gateway("whatsapp:shop", "nora"), gateway("telegram:omar", "omar")], editable: true });
 const sender = (gatewayId: string, senderId: string, senderName: string, status: string) => ({
-  gatewayId, senderId, senderName, status, code: status === "pending" ? "ABC123" : null, chatId: null, requestedAt: AT,
+  gatewayId, senderId, senderName, status, code: status === "pending" ? "ABC123" : null, told: status === "pending", chatId: null, requestedAt: AT,
   expiresAt: status === "pending" || status === "denied" ? AT + 86_400_000 : null, resolvedAt: status === "pending" ? null : AT, resolvedBy: status === "pending" ? null : "gading",
 });
 const SENDERS = [
@@ -342,7 +342,7 @@ describe("the Access page before it knows which agents are open", () => {
     let waiting = { said: "", tabs: [] as unknown[] };
     await renderPage("/access", async (host) => {
       // Access answered: its rule is said; the lists and their counts wait for the agents.
-      await eventually(() => text(host).includes("New senders are turned away; only those already approved are answered."), 3_000, "the page");
+      await eventually(() => text(host).includes("Only those already approved are answered. Anyone else who writes gets no answer, and is listed here."), 3_000, "the page");
       waiting = { said: text(host), tabs: tabs(host) };
     });
     for (const name of ["Sam Waiting", "Nina Asked Before", "Rudi Before", "Siti Rude"]) expect(waiting.said).not.toContain(name);

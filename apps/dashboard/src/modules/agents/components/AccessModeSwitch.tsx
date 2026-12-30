@@ -71,7 +71,7 @@ export function AccessModeSwitch() {
           <p className="text-base-content/65 text-sm mt-1 max-w-prose">
             {pairingOn
               ? "A stranger who messages any bot gets a pairing code and waits for approval on the Access page."
-              : "Locked. Only senders you already approved are answered; anyone else is dropped before it reaches an agent."}
+              : "Locked. Only senders you already approved are answered; anyone else gets no answer and is listed on the Access page."}
           </p>
           <p className="text-base-content/65 text-xs mt-1">Each agent follows this unless its Access page says otherwise. To let anyone write to one agent with no code, open that agent to everyone there.</p>
           {pending > 0 && (

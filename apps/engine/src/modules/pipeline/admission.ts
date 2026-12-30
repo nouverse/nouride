@@ -210,6 +210,8 @@ export class Admission {
       // A stranger is paired only by the connection they spoke to. The rest of a room's connections are
       // handed the same message and answer it as the allowlist would: no code, no request, no alert.
       ...(mode === "pair" && !this.addressedHere(envelope) ? { quiet: true } : {}),
+      // And only there is it kept that they wrote, where nobody but who is let in is answered.
+      ...(mode === "allowlist" && this.addressedHere(envelope) ? { keep: true } : {}),
       staticAllowlist,
       ...(envelope.senderAlso ? { alsoKnownAs: envelope.senderAlso } : {}),
     });

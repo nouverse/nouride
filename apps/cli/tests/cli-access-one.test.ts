@@ -42,3 +42,15 @@ test("block, revoke and the rest name who the daemon took it for", async () => {
   expect(posts).toEqual(["/access/block?gateway=whatsapp%3Amain&sender=6281234567890"]);
   expect(printed).toEqual(["✓ blocked +6281234567890 on whatsapp:main"]);
 });
+
+test("somebody who wrote where only who is let in is answered is listed with what happened, and how to let them in", async () => {
+  const row = { gatewayId: "whatsapp:main", senderId: "100000000000001@lid", senderName: "Bude", status: "pending", code: "QQQ-777", chatId: null, requestedAt: 0, expiresAt: Date.now() + 86_400_000, resolvedAt: null, resolvedBy: null };
+  const listed = async (told: boolean) => {
+    const lines: string[] = [];
+    const log = spyOn(console, "log").mockImplementation((line?: unknown) => void lines.push(String(line ?? "").replace(/\u001b\[[0-9;]*m/g, "")));
+    await access({ get: async () => ({ senders: [{ ...row, told }] }) } as unknown as Client, ["pending"]).finally(() => log.mockRestore());
+    return lines[1]?.trim();
+  };
+  expect(await listed(false)).toBe("wrote, and got no answer: only who is let in is · nouride access approve QQQ-777");
+  expect(await listed(true)).toBe("QQQ-777 · expires in 1440m · nouride access approve QQQ-777");
+});

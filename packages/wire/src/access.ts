@@ -12,6 +12,8 @@ export interface SenderRecord {
   /** `denied` is "no, this time" — `expiresAt` says until when. `blocked` lasts until an unblock. */
   status: "pending" | "approved" | "denied" | "blocked";
   code: string | null;
+  /** Pending: whether they were given the code. Not, where only who is let in is answered: they wrote, and heard nothing. */
+  told: boolean;
   chatId: string | null;
   requestedAt: number;
   /** Pending: when the code stops working. Denied: when they may ask again. */

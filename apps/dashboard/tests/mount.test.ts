@@ -709,7 +709,7 @@ describe("access: kept out, and the way back", () => {
     senderId,
     senderName: `Sender ${senderId}`,
     status,
-    code: null,
+    code: null, told: true,
     chatId: "1",
     requestedAt: 0,
     expiresAt: null,

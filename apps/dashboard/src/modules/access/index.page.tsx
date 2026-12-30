@@ -116,7 +116,7 @@ export default function AccessPage({ search, onSearch }: { search: AccessSearch;
           <p className="text-base-content/65 text-sm flex items-start gap-2">
             {mode === "pair" ? <Shield size={14} className="text-info mt-0.5 shrink-0" /> : <Lock size={14} className="text-success mt-0.5 shrink-0" />}
             <span>
-              {mode === "pair" ? "A stranger who messages a bot gets a pairing code and waits here." : "New senders are turned away; only those already approved are answered."}{" "}
+              {mode === "pair" ? "A stranger who messages a bot gets a pairing code and waits here." : "Only those already approved are answered. Anyone else who writes gets no answer, and is listed here."}{" "}
               That is the default; an agent can decide for itself on its own Access tab. Change the default on{" "}
               <Link to="/agents/settings" className="link link-primary">
                 Agent Settings

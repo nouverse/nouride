@@ -54,7 +54,8 @@ export function useNeedsYou(): NeedsYou {
   const access = useQuery({ queryKey: ["access"], queryFn: () => api.access(), refetchInterval: 15_000, retry: false });
   // A request on an agent's connection that is open to everyone is not one: the Access page lists none of them, and a
   // count of them would point at a list that has nothing. Counted once it is known whose they are; every one, where that
-  // cannot be told, so a real request is never hidden.
+  // cannot be told, so a real request is never hidden. Nor is somebody who wrote where only who is let in is answered
+  // (`told`): they asked for nothing, and a locked door that counts each stranger is a badge nobody can keep clear.
   const opened = useOpenConnections();
   const drafts = useQuery({ queryKey: ["skill-drafts"], queryFn: api.skillDrafts, refetchInterval: 30_000, retry: false });
   const waitingSteps = useWaitingSteps();
@@ -80,7 +81,7 @@ export function useNeedsYou(): NeedsYou {
     approvals: approvals.data?.pending?.length ?? 0,
     missions: missionsWaiting(missions.data?.missions ?? []).length,
     steps: waitingSteps.data?.waiting.length ?? 0,
-    requests: opened.known || opened.failed ? (access.data?.senders ?? []).filter((sender) => sender.status === "pending" && !opened.onOpen(sender.gatewayId)).length : 0,
+    requests: opened.known || opened.failed ? (access.data?.senders ?? []).filter((sender) => sender.status === "pending" && sender.told && !opened.onOpen(sender.gatewayId)).length : 0,
     skills: drafts.data?.pending?.length ?? 0,
     facts: operator ? (proposals.data?.proposals.length ?? 0) : 0,
   };
