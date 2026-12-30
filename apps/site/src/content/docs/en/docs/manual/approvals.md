@@ -449,6 +449,13 @@ take: name fewer files then.
 And a command that sends one off this machine (`scp`, an upload with `curl`, a gist) asks first,
 under the [secret guard](#the-secret-guard).
 
+From 0.8.74 a name that a list of words or colours has too, `auth.json`, `tokens.json` or `authors.yaml`, is not
+enough by itself: what is in the file decides. The words of a sign-in page and a design's colours are read, committed
+and sent as any other file, and a login under the same name is held as before. Where a line writes such a file and
+then adds it, what will be in it is not known yet, so the agent is told to run the git command by itself after it.
+A name that says what it is (`credentials.json`, `secrets.yaml`, an `.env`), and a login in a tool's own folder
+(`~/.codex/auth.json`), needs no look.
+
 Nouride's own secrets are held tighter. A command, or a line typed into a session, that would read the
 secret store, a copy of it, its key or the control token is refused at every approval level, `trusted`
 included: by its name, and from 0.8.74 by a pattern such as `*` or with the whole folder it is in.

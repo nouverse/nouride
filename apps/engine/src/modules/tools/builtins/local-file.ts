@@ -7,7 +7,7 @@
 
 import { basename, closeBeneath, dirname, extname, isAbsolute, join, movedWhileRead, openBeneath, readBeneath, resolveWithin, statFile, type Beneath } from "@nouride/runtime";
 import { formatBytes, looksLikeHtml, sniffImageMime, type Attachment, type AttachmentType, type ToolContext } from "@nouride/shared";
-import { credentialKind, credentialSendRefusal, holdsCredential } from "@/modules/tools/credential-files.ts";
+import { credentialSendRefusal, holdsCredential, holdsCredentials } from "@/modules/tools/credential-files.ts";
 import { looksBinary } from "@/modules/tools/builtins/document-kind.ts";
 import { rootsFor } from "@/modules/tools/builtins/files.ts";
 import { MIME_BY_EXTENSION, TYPE_BY_EXTENSION } from "@/modules/tools/builtins/sent-file-types.ts";
@@ -160,13 +160,12 @@ async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx
     return { error: `\`${raw}\` is ${formatBytes(stat.size)}, over the ${formatBytes(options.maxBytes)} limit for this install. Send an excerpt, or compress it first.`, why: "large" };
   }
 
-  // A credential file is never put on a chat platform, where nothing masks it — see `credential-files.ts`. Judged on the
-  // file as opened: a folder on the way swapped for a link after the check led to `.docker/config.json`, sent unmasked.
-  if (credentialKind(opened.at)) return { error: credentialSendRefusal(raw), why: "credential" };
-
   const filename = basename(resolved);
   const extension = extname(filename).toLowerCase();
   const buffer = Buffer.from(readBeneath(opened));
+  // A credential file is never put on a chat platform, where nothing masks it — see `credential-files.ts`. Judged on the
+  // file as opened: a folder on the way swapped for a link after the check led to `.docker/config.json`, sent unmasked.
+  if (holdsCredentials(opened.at, new TextDecoder().decode(buffer))) return { error: credentialSendRefusal(raw), why: "credential" };
   if (textHoldsCredential(buffer, ctx.agentId, options)) {
     return { error: `\`${raw}\` contains the value of a credential, and a file sent to a chat goes as it is: nothing can mask it there. Take the value out, or send the file without it.`, why: "holds" };
   }

@@ -472,6 +472,13 @@ script yang dijalankan baris itu. Sejak 0.8.74 baris itu diikuti dari folder ke 
 butuh lebih dari 30 detik untuk bilang apa yang akan dibawanya: sebutkan file yang lebih sedikit. Dan perintah yang mengirim file kredensial keluar mesin ini (`scp`,
 upload dengan `curl`, gist) bertanya dulu, di bawah [secret guard](#secret-guard).
 
+Sejak 0.8.74 nama yang juga dipakai daftar kata atau warna, `auth.json`, `tokens.json` atau `authors.yaml`, gak
+cukup jadi alasan: isi file-nya yang menentukan. Kata-kata di halaman login dan warna sebuah desain dibaca,
+di-commit dan dikirim seperti file lain, dan data login dengan nama yang sama tetap ditahan seperti sebelumnya.
+Kalau satu baris menulis file seperti itu lalu langsung menambahkannya ke git, isinya belum diketahui, jadi agent
+diminta menjalankan perintah git-nya sendiri setelahnya. Nama yang sudah jelas (`credentials.json`,
+`secrets.yaml`, `.env`), dan login di folder milik sebuah tool (`~/.codex/auth.json`), gak perlu dilihat isinya.
+
 Secret milik Nouride sendiri dijaga lebih ketat. Perintah (atau baris yang diketik ke sebuah session)
 yang akan membaca secret store, salinannya, kuncinya, atau control token ditolak di semua tingkat
 approval, termasuk `trusted`: lewat namanya, dan sejak 0.8.74 juga lewat pola seperti `*` atau bersama

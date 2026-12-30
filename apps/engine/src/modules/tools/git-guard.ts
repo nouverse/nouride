@@ -14,9 +14,10 @@
  * to catch, not a path's.
  */
 
-import { readPlainTextFile } from "@nouride/runtime";
+import { basename, readPlainTextFile } from "@nouride/runtime";
 import { behind, commandSegments, innermost, looseSegments, makesSeveral, MOST_PLACES, placedIn, shellScript, type Placed } from "@nouride/policy";
 import { homeOf, pathFrom, withHome } from "@/modules/tools/credential-files.ts";
+import { saysLittle } from "@/modules/tools/credential-words.ts";
 import { LONGEST_PATH } from "@/modules/tools/drives.ts";
 import { Answers, foldersAs, gitAs, isCredential, NoAnswer, READS_WORDS, takesBack, type FolderRunner, type GitRunner, type Whose } from "@/modules/tools/git-answers.ts";
 import { ignoredIn, MOST_REWRITTEN, type Ignoring, type Rewritten } from "@/modules/tools/git-ignoring.ts";
@@ -242,7 +243,7 @@ async function refusedOf(argv: readonly string[], cwd: string, home: string | un
   const line = await read(argv, cwd, home, completed);
   if (line === null) return TOO_MANY;
   const { calls, ignored, made, grown } = line;
-  const answers = new Answers(run, made, ignored.lines, grown);
+  const answers = new Answers(run, made, ignored.lines, grown, line.written);
   const back: Back = { restages: calls.some(restages), written: line.written };
   const taken: string[] = [];
   for (const call of calls) {
@@ -253,7 +254,7 @@ async function refusedOf(argv: readonly string[], cwd: string, home: string | un
         ? await commitRefused(call, home, back, answers)
         : call.command === "push"
           ? await pushRefused(call, taken, answers)
-          : call.command === "mv" && isCredential(call.args.at(-1) ?? "")
+          : call.command === "mv" && isCredential(call.args.at(-1) ?? "") && !saysLittle(call.args.at(-1)!)
             ? refusal(call.args.at(-1)!, "`git mv` would stage it")
             : null;
     if (why) return why;
@@ -291,8 +292,10 @@ async function addRefused(call: GitCall, home: string | undefined, { ignored, re
   // Told of nothing, or only to say what it would do.
   if ((words.length === 0 && !all) || (has(call.args, "n", "dry-run") && !call.args.some((arg) => arg.startsWith("--no-d")))) return null;
   // Its words are paths: one that names a credential file is refused before git is asked anything.
-  const named = words.find((word) => !LEFT_OUT.test(word) && isCredential(word));
-  if (named) return refusal(named, "`git add` would stage it");
+  for (const word of words.filter((one) => !LEFT_OUT.test(one) && isCredential(one))) {
+    // `update-index` may be told what to put there by a hash of git's, whatever is in the folder.
+    if (plain || !(await answers.canLookInto(call, word, asPaths(word)))) return refusal(word, "`git add` would stage it", back.written);
+  }
   const paths = words.flatMap(asPaths);
   const files = await (forced || updateOnly ? answers.news(call, paths, forced) : answers.newsWithout(call, paths, rewritten));
   const found = files.find((file) => file.tracked || (!updateOnly && (forced || file.ignored >= ignored)));
@@ -301,7 +304,7 @@ async function addRefused(call: GitCall, home: string | undefined, { ignored, re
     return again ? refusal(again.path, "it was taken out of the repository, and `git add` would stage it again") : null;
   }
   if (forced && !found.tracked) return refusal(found.path, "`git add -f` would stage it, ignored or not");
-  return refusal(found.path, found.kept ? "`git add` would stage it, once this line has written the `.gitignore` that keeps it out anew or taken it away" : "`git add` would stage it");
+  return refusal(found.path, found.kept ? "`git add` would stage it, once this line has written the `.gitignore` that keeps it out anew or taken it away" : "`git add` would stage it", back.written);
 }
 
 async function commitRefused(call: GitCall, home: string | undefined, back: Back, answers: Answers): Promise<string | null> {
@@ -377,7 +380,9 @@ function madeIn({ dirs, args }: GitCall, go: Go): readonly string[] {
   return to ? dirs.flatMap((dir) => go(dir, to)) : dirs;
 }
 
-function refusal(path: string, how: string): string {
+/** `written`: the names of the files that the line writes. What is in one whose name says little cannot be looked at before it is there. */
+function refusal(path: string, how: string, written?: ReadonlySet<string>): string {
+  if (saysLittle(path) && written?.has(basename(path))) return `${how}: \`${path}\` is named as credentials are, and this line writes it first, so what is in it is not known yet. Run the git command by itself, after this one`;
   return (
     `${how}: \`${path}\` holds credentials, and a commit keeps them in the repository's history for good. ` +
     `Add it to .gitignore before the add (\`echo '${path}' >> .gitignore && git add -A\`), or stage the files you mean by name. If it truly belongs in the repository, the person commits it themselves`

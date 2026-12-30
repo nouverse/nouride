@@ -43,8 +43,8 @@ export function namesWritten(line: string, runs: readonly (readonly string[])[])
   const told = runs.flatMap((run) => {
     const program = basename(run[0] ?? "");
     if (program !== "tee" && program !== "touch" && (KEEPS.has(program) || MAKES_NONE.has(program))) return writtenOver(run);
-    // In a word of a script too, and behind its option: `of=x`, `-Ox`, `open('x', 'w')`.
-    return run.slice(1).flatMap((word) => word.replace(/^-\w*[oO](?=\W)/, "").split(/[\s'"`(),;=]+/));
+    // In a word of a script too, behind its option, and behind the machine it is fetched from: `of=x`, `-Ox`, `open('x', 'w')`, `box:x`.
+    return run.slice(1).flatMap((word) => word.replace(/^-\w*[oO](?=\W)/, "").split(/[\s'"`(),;=:]+/));
   });
   return new Set([...[...line.matchAll(SENT_TO)].map(([, to]) => to!), ...told].map((path) => basename(path)));
 }

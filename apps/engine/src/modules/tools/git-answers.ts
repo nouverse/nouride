@@ -10,7 +10,8 @@
 import { basename, dirname, runCommand } from "@nouride/runtime";
 import { completesTo } from "@nouride/policy";
 import type { ToolContext } from "@nouride/shared";
-import { credentialKind, homeOf } from "@/modules/tools/credential-files.ts";
+import { credentialKind, holdsCredentials, homeOf } from "@/modules/tools/credential-files.ts";
+import { saysLittle } from "@/modules/tools/credential-words.ts";
 import type { Ignoring, Rewritten } from "@/modules/tools/git-ignoring.ts";
 
 /**
@@ -130,6 +131,24 @@ interface Named extends Listed {
 /** The paths of a list of names, as `git diff` and `git log` print one. */
 const listed = (output: string): Listed[] => output.split(/[\0\n]/).filter(Boolean).map((path) => ({ path, tracked: true, kept: false }));
 
+/**
+ * How git prints what is in a file, by where it is asked about: in the folder, ignored or not, in the index, or added by
+ * commits. As text whatever it is: of one that it calls binary, or is told to, it only says that there is something.
+ */
+const PRINTS = {
+  status: ["grep", "--text", "--untracked", "--no-exclude-standard"],
+  diff: ["grep", "--text", "--cached"],
+  // A list of commits ends where its paths begin. No line that stays as it was, and none that is taken out.
+  log: ["log", "--text", "-c", "-p", "-U0", "--format=", "--no-color", "--no-ext-diff", "--no-textconv"],
+} as const;
+const EVERY_LINE = ["-h", "--no-color", "--no-line-number", "--no-column", "-e", "", "--"];
+/** The names of those that have no line at all. */
+const WITH_NONE = ["-L", "-e", "", "--"];
+/** What commits add, as `log -p` prints it: in one column, or in two for a merge. */
+const added = (said: string): string => said.split("\n").filter((line) => /^ ?\+/.test(line) && !line.startsWith("+++ ")).map((line) => line.replace(/^ ?\+{1,2}/, "")).join("\n");
+/** So many files whose names say little are looked into one by one, to say which of them it is. */
+const MOST_LOOKED_AT = 50;
+
 /** `git status -z`'s paths, with the two of a rename: what is new or changed, tracked or not, what was taken out, and what is ignored where that was asked for. */
 function statusPaths(output: string): Listed[] {
   const entries = output.split("\0").filter(Boolean);
@@ -215,8 +234,8 @@ export class Answers {
   private readonly ignoredSince: Covers | null;
   private readonly covers = new Map<Rewritten, Covers>();
 
-  /** `made`: where the line makes a repository itself. `grown`: the folders it makes in one that is there. */
-  constructor(private readonly run: GitRunner, private readonly made: ReadonlySet<string>, ignored: readonly Ignoring[], private readonly grown: readonly string[]) {
+  /** `made`: where the line makes a repository itself. `grown`: the folders it makes in one that is there. `written`: the names of the files it may write. */
+  constructor(private readonly run: GitRunner, private readonly made: ReadonlySet<string>, ignored: readonly Ignoring[], private readonly grown: readonly string[], private readonly written: ReadonlySet<string>) {
     this.ignoredSince = ignored.length > 0 ? coverage(ignored) : null;
   }
 
@@ -332,7 +351,7 @@ export class Answers {
       const question = [dir, ...asked].join("\0");
       if (!this.known.has(question)) {
         const said = await (read === statusPaths ? this.asOneToBe(asked, dir) : this.run(asked, dir));
-        const files = said === null ? null : read(said).filter(({ path }) => isCredential(path));
+        const files = said === null ? null : await this.ofCredentials(read(said).filter(({ path }) => isCredential(path)), asked, dir);
         const top = files?.some(({ kept }) => kept || this.ignoredSince) ? await this.topFrom(dir) : "";
         this.known.set(question, files && files.map((file) => ({ ...file, dir, top, ignored: this.ignoredSince?.({ top, path: file.path }) ?? Infinity })));
       }
@@ -340,6 +359,48 @@ export class Answers {
       if (files) found = [...(found ?? []), ...files];
     }
     return found;
+  }
+
+  /**
+   * Those of the files that hold a credential: by their name, or by what is in one whose name says little, `auth.json`.
+   * That is asked of git as well, where the question was about: in the folder, in the index, or in the commits.
+   */
+  private async ofCredentials(files: readonly Listed[], asked: readonly string[], dir: string): Promise<readonly Listed[]> {
+    const open = files.filter(({ path }) => saysLittle(path) && !this.written.has(basename(path)));
+    if (open.length === 0) return files;
+    const holdsNone = async (some: readonly Listed[]) => this.isEmptyOfThem(asked, some.map(({ path }) => `:(top,literal)${path}`), dir);
+    const none = new Set<Listed>();
+    if (await holdsNone(open)) for (const file of open) none.add(file);
+    else if (open.length > 1) for (const file of open.slice(0, MOST_LOOKED_AT)) if (await holdsNone([file])) none.add(file);
+    return files.filter((file) => !none.has(file));
+  }
+
+  /** Whether git prints these files as `asked` would find them, and nothing of a credential is in what it prints. */
+  private async isEmptyOfThem(asked: readonly string[], paths: readonly string[], dir: string): Promise<boolean> {
+    const at = asked.findIndex((word) => Object.hasOwn(PRINTS, word));
+    const question = asked[at] as keyof typeof PRINTS | undefined;
+    if (question === undefined) return false;
+    const range = question === "log" ? asked.slice(asked.indexOf("-z", at) + 1, asked.indexOf("--", at)) : [];
+    const print = (how: readonly string[]) => this.asOneToBe([...asked.slice(0, at), ...PRINTS[question], ...range, ...how, ...paths], dir);
+    const said = await print(question === "log" ? ["--"] : EVERY_LINE);
+    if (said !== null) return !holdsCredentials("tokens.json", question === "log" ? added(said) : said);
+    // It finds nothing in an empty file, and says so as it says that it could not look.
+    return question !== "log" && Boolean(await print(WITH_NONE));
+  }
+
+  /**
+   * Whether a file whose name says little can be judged by what is in it, as `news` does: it is there, in a folder that
+   * the word may be from, and the line does not write it first.
+   */
+  async canLookInto({ dirs, or, repository }: Asked, word: string, paths: readonly string[]): Promise<boolean> {
+    if (!saysLittle(word) || this.written.has(basename(word))) return false;
+    for (const folders of [dirs, or]) {
+      const names = [];
+      for (const dir of new Set(folders)) names.push(await this.asOneToBe([...repository, "ls-files", "-co", "-z", "--", ...paths], dir));
+      // As every question is asked: in the one it is left in only where git knows none of those it goes to.
+      if (names.some((some) => some !== null)) return names.some(Boolean);
+    }
+    return false;
   }
 
   /** The top of the repository a folder is in, as that folder is written: git names its files from there. */

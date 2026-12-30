@@ -7,10 +7,12 @@
  * sent in chat, which is the switch that turns both off. A commit or a push is `git-guard.ts`'s.
  */
 
-import { join } from "@nouride/runtime";
+import { basename, join, readPlainTextFile } from "@nouride/runtime";
 import { commandsSeen } from "@nouride/policy";
 import { entryOf, type GateAsk } from "@nouride/shared";
-import { credentialKind } from "@/modules/tools/credential-files.ts";
+import { credentialKind, holdsCredentials } from "@/modules/tools/credential-files.ts";
+import { saysLittle } from "@/modules/tools/credential-words.ts";
+import { namesWritten } from "@/modules/tools/git-writers.ts";
 
 /** Programs that send a file they are given somewhere else, and the subcommand that does it where there is one. */
 const SENDERS: Readonly<Record<string, readonly string[] | null>> = {
@@ -35,22 +37,42 @@ const COPIES = new Set(["scp", "sftp", "rsync", "rclone", "gsutil", "aws", "kube
 const OF_CREDENTIALS = /(?:^|\/)\.(?:ssh|aws|gnupg|kube|config\/gh)$/;
 
 /** Whether a path is one of those folders, or a pattern inside one that is not for the public halves of its keys. */
-function holdsCredentials(path: string): boolean {
+function isFolderOfThem(path: string): boolean {
   const parts = path.split("/").filter((part, at) => at === 0 || (part !== "" && part !== "."));
   const isOne = (upTo: number) => OF_CREDENTIALS.test(parts.slice(Math.max(0, upTo - 2), upTo).join("/"));
   return isOne(parts.length) || (!path.endsWith(".pub") && parts.some((part, at) => /[*?[{]/.test(part) && isOne(at)));
 }
 
+/** A file of a page's words or a design's colours is no longer than this. */
+const LONGEST_LOOKED_AT = 1024 * 1024;
+
+/** Whether a file is there now with nothing of a credential in it, where its name does not say so. */
+function looksEmptyOfThem(path: string): boolean {
+  if (!saysLittle(path)) return false;
+  try {
+    const text = readPlainTextFile(path, LONGEST_LOOKED_AT);
+    return text !== null && !holdsCredentials(path, text);
+  } catch {
+    // One that the daemon may not read is what its name says.
+    return false;
+  }
+}
+
 /** The credential file a command sends off this machine, or null. */
 export function credentialSent(argv: readonly string[], cwd: string): string | null {
-  for (const segment of commandsSeen(argv)) {
+  const commands = commandsSeen(argv);
+  /** Not where another command of the line writes that file first, `cp <a login> auth.json && scp auth.json …`. What the sender stands in, `sudo scp`, is no other. */
+  const isNone = (path: string, sender: readonly string[]) =>
+    looksEmptyOfThem(path) && !namesWritten(argv.join(" "), commands.filter((other) => !other.join(" ").includes(sender.join(" ")))).has(basename(path));
+  for (const segment of commands) {
     const program = segment[0]?.replace(/^.*\//, "") ?? "";
     const subcommands = entryOf(SENDERS, program);
     if (subcommands === undefined) continue;
     if (subcommands && !subcommands.includes(segment[1] ?? "")) continue;
     for (const word of sentWords(program, segment.slice(1))) {
-      const kind = credentialKind(word.startsWith("/") ? word : join(cwd, word));
-      if (kind === "env" || kind === "credential" || (COPIES.has(program) && holdsCredentials(word))) return word;
+      const path = word.startsWith("/") ? word : join(cwd, word);
+      const kind = credentialKind(path);
+      if (kind === "env" || (kind === "credential" && !isNone(path, segment)) || (COPIES.has(program) && isFolderOfThem(word))) return word;
     }
   }
   return null;

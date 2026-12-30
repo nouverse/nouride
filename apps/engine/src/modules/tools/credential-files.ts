@@ -30,6 +30,7 @@ import { agentCommandsHaveOwnUsers, basename, dirname, isAbsolute, join, linkAt,
 import { clip, plural, type ToolContext } from "@nouride/shared";
 import { containsSecret, maskSecrets, swapKeyBlocks } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
+import { isWords, looksHeld, saysLittle } from "./credential-words.ts";
 import { LONGEST_PATH } from "./drives.ts";
 
 export type CredentialKind = "own" | "env" | "credential";
@@ -99,6 +100,18 @@ export function credentialKind(path: string): CredentialKind | null {
   if (ENV.test(path) && !ENV_TEMPLATE.test(path)) return "env";
   if (!CREDENTIAL.some((pattern) => pattern.test(path))) return null;
   return path.endsWith(".key") && isKeynote(path) ? null : "credential";
+}
+
+/**
+ * Whether a file with this text in it is one of credentials, for whoever would refuse it for that. By its name alone, but
+ * for one whose name says little (`saysLittle`): that one is where a value of it would be hidden, or looks like a key.
+ */
+export function holdsCredentials(path: string, text: string): boolean {
+  if (credentialKind(path) === null) return false;
+  if (!saysLittle(path)) return true;
+  // Saved with two bytes for a letter, every second one of a login's is a zero, and nothing in it is found.
+  const plain = text.replaceAll("\0", "");
+  return credentialValues(path, plain).length > 0 || looksHeld(plain);
 }
 
 /** Apple's Keynote ends its documents in `.key` too: a zip, or a folder. One that cannot be looked at stays a key. */
@@ -403,6 +416,9 @@ function filesUnder(dir: string, depth: number): string[] {
 function hideValues(path: string, text: string, seen?: (value: string) => void, kind = credentialKind(path)): { text: string; note: string } {
   if (kind === null || kind === "own") return { text, note: "" };
   let hidden = 0;
+  // Of a page's words, `"password": "Password"` is one to read, and "your password again" is no login's `password again`.
+  const page = saysLittle(path);
+  const isSecret = (key: string, value: string) => isSecretKey(key) && !PLACEHOLDER.test(value) && !isAddress(key, value) && !(page && isWords(value));
   const hide = (value: string) => {
     hidden += 1;
     seen?.(value);
@@ -424,11 +440,11 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
   // JSON pairs wherever they are — a login file is often one minified line, which the line pass below,
   // reading `key: value` from the start of a line, never sees into.
   out = out.replace(/"([^"\\]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"/g, (whole, key: string, colon: string, value: string) =>
-    isSecretKey(key) && !PLACEHOLDER.test(value) && !isAddress(key, value) ? `"${key}"${colon}"${hide(value)}"` : whole,
+    isSecret(key, value) ? `"${key}"${colon}"${hide(value)}"` : whole,
   );
   // `.netrc`: `machine x login y password z`, on one line or several.
   out = out.replace(/\b(password|passwd)(\s+)(\S+)/g, (whole, word: string, space: string, secret: string) =>
-    secret.startsWith("<hidden") ? whole : `${word}${space}${hide(secret)}`,
+    page || secret.startsWith("<hidden") ? whole : `${word}${space}${hide(secret)}`,
   );
 
   // Before the lines are read one by one: of a value over several, only the first stands beside its key.
@@ -453,7 +469,7 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
       const value = match[3] ?? "";
       const quoted = /^(["'])(.*)\1(,?)\s*$/.exec(value);
       const bare = quoted ? (quoted[2] ?? "") : value.replace(/,\s*$/, "").trim();
-      if (PLACEHOLDER.test(bare) || /^["']*<hidden/.test(bare) || isAddress(match[2] ?? "", bare)) return line;
+      if (/^["']*<hidden/.test(bare) || !isSecret(match[2] ?? "", bare)) return line;
       return quoted ? `${match[1]}${quoted[1]}${hide(bare)}${quoted[1]}${quoted[3]}` : `${match[1]}${hide(bare)}${value.trimEnd().endsWith(",") ? "," : ""}`;
     })
     .join("\n");

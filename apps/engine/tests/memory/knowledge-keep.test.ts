@@ -49,7 +49,7 @@ describe("keeping a document from a chat", () => {
       memory: h.memory,
       sendFile: { send: async () => {}, maxBytes: 1024 * 1024, childEnv: () => ({ API_TOKEN: value }), daemonValues: () => ({ NOUGATE_API_KEY: "zyxw9876543210zyxw9876" }) } as never,
     });
-    const files = { "credentials.json": '{"client_secret":"s3cret-s3cret-s3cret"}', "agent-notes.md": `token ${value}`, "daemon-notes.md": "key zyxw9876543210zyxw9876" };
+    const files = { "credentials.json": '{"client_secret":"s3cret-s3cret-s3cret"}', "auth.json": '{"password":"correcthorse"}', "agent-notes.md": `token ${value}`, "daemon-notes.md": "key zyxw9876543210zyxw9876" };
     for (const [name, text] of Object.entries(files)) {
       writeFileSync(join(workspace, name), text);
       const kept = await tools.get("memory_write")!.execute({ about: "knowledge", collection: "Ops", title: "Ops notes", file: name }, ctx(GADING_DM, "Gading"));
@@ -57,6 +57,9 @@ describe("keeping a document from a chat", () => {
       expect(String(kept.content)).toContain("a kept document is read as it is");
     }
     expect(existsSync(join(h.knowledgeRoot, "ops"))).toBe(false);
+    // The words of a page have such a name too.
+    writeFileSync(join(workspace, "auth.json"), '{"password":"Password"}');
+    expect(await tools.get("memory_write")!.execute({ about: "knowledge", collection: "Ops", title: "Sign-in words", file: "auth.json" }, ctx(GADING_DM, "Gading"))).toMatchObject({ isError: false });
   });
 
   test("a long line with an emoji at its limit leaves the collection's settings readable, written or put in by hand", async () => {
