@@ -56,7 +56,9 @@ export function similarTo(tool: string, params: Record<string, unknown>, home = 
   if (!commands) return null;
   const asked: Asked[] = [];
   for (const { words, filled, places, alone, fed } of commands) {
-    const kept = credentialPath([...words, ...places.flatMap(({ folder }) => words.slice(1).map((word) => folderAt(folder, word)))]) !== null;
+    // A file as it was in a commit stands behind a colon: `git show HEAD:.env`.
+    const files = words.slice(1).flatMap((word) => [word, word.slice(word.lastIndexOf(":") + 1)]);
+    const kept = credentialPath([words[0]!, ...files, ...places.flatMap(({ folder }) => files.map((file) => folderAt(folder, file)))]) !== null;
     if (onlyReads(words, filled) && !kept) {
       // Told of another program for `ls`, the shell runs that one: a look is no look any more after what nobody knows.
       const where = places.map(({ after }) => ({ folder: "", after }));
