@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
@@ -150,6 +150,18 @@ describe("a save of a pack's own file", () => {
     const saved = await files.write({ agentId: "coder", name: "config.toml", content: `[agent]\ndisplay_name = "Coder"\n${OPEN}\n[external]\ncli = "codex"\n`, actor: "admin" });
     expect(saved).toMatchObject({ ok: false, error: expect.stringContaining("an agent on a coding CLI ([external]) is never open to everyone") });
     expect({ file: configOf("coder"), access: agents.get("coder")?.config.access }).toEqual({ file: CODER, access: undefined });
+  });
+
+  test("that was not there before is taken away again: left, it kept the agent from loading at the next start", async () => {
+    const path = join(root, "agents", "nora", "config.toml");
+    rmSync(path);
+    const agents = await registry();
+    const files = new FileService({ agentsDir: config.daemon.agentsDir, configPath: join(root, "config.toml"), registry: agents, config });
+    const saved = await files.write({ agentId: "nora", name: "config.toml", content: '[agent]\naccess = "wide open"\n', actor: "admin" });
+    expect(saved).toMatchObject({ ok: false, error: expect.stringMatching(/^Saved nothing: with that change the agent no longer loads\./) });
+    expect(existsSync(path)).toBe(false);
+    await agents.reload("nora");
+    expect(agents.get("nora")?.config.access).toBeUndefined();
   });
 
   test("by hand, then reloaded, is refused the same way: every save of a pack ends in that reload", async () => {

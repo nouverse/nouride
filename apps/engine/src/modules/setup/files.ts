@@ -18,7 +18,7 @@
  * the least reproducible thing in the installation.
  */
 
-import { join, readFileBytes, readTextFileIfExists, resolveWithin, statFile, writeTextFileAtomic } from "@nouride/runtime";
+import { join, readFileBytes, readTextFileIfExists, removePath, resolveWithin, statFile, writeTextFileAtomic } from "@nouride/runtime";
 import { exactText, notUtf8 } from "@/commons/exact-text.ts";
 import { createLogger, MEMORY_NEAR_SHARE, memoryMaxCharsFor, type GlobalConfig } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
@@ -192,7 +192,9 @@ export class FileService {
       try {
         await this.deps.registry.reload(input.agentId);
       } catch (err) {
+        // One that was not there is taken away again: left, it kept the agent from loading at the next start.
         if (previous !== null) await writeTextFileAtomic(path, previous);
+        else removePath(path);
         await this.deps.registry.reload(input.agentId).catch(() => {});
         return {
           ok: false as const,
