@@ -9,11 +9,13 @@
  */
 
 import { Mascot } from "@/commons/components/brand/Mascot";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { Loader2, RotateCw } from "lucide-react";
 import { RestartButton } from "@/commons/components/box/RestartButton";
 import { useToast } from "@/commons/components/ui/toast";
-import { restartNow, useRestart, useRestartPending, useRestartsFinished, type RestartState } from "@/commons/lib/restart";
+import { api } from "@/commons/lib/api";
+import { readBySince, restartNow, useRestart, useRestartPending, useRestartsFinished, type RestartState } from "@/commons/lib/restart";
 
 /** A line above the page, for what holds on every page of it. */
 export const STRIP = "alert rounded-none border-0 border-b px-4 py-2 text-xs flex flex-wrap items-center gap-2 shrink-0";
@@ -72,6 +74,11 @@ export function ReconnectingBanner({ offline }: { offline: boolean }) {
 export function RestartPendingBar() {
   const pending = useRestartPending();
   const state = useRestart();
+  // The layout's own reading, no second request: a restart this tab never noticed, asleep or in the background, is in it.
+  const { data: health, dataUpdatedAt } = useQuery({ queryKey: ["health"], queryFn: api.health, staleTime: 60_000 });
+  useEffect(() => {
+    if (health) readBySince(health.uptime, dataUpdatedAt);
+  }, [health, dataUpdatedAt]);
   if (pending.length === 0 || state.phase !== "idle") return null;
   return (
     <div role="status" className={`${STRIP} alert-warning bg-warning/10 text-warning border-warning/20`}>

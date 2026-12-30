@@ -77,6 +77,8 @@ const listeners = new Set<() => void>();
 let finished = 0;
 /** Saves since the last restart that wait for one, by what was saved (`useSaved`). */
 let pending: string[] = [];
+/** When each of them was saved, the last time. */
+const savedAt = new Map<string, number>();
 /** Whether a slow answer's one look at `/health` is out (`afterSlowAnswer`). */
 let asking = false;
 
@@ -114,9 +116,23 @@ export function useRestartPending(): readonly string[] {
 }
 
 /** A save that takes effect only after a restart: said until one happens. */
-export function markRestartPending(what: string): void {
+export function markRestartPending(what: string, at = Date.now()): void {
+  savedAt.set(what, at);
   if (pending.includes(what)) return;
   pending = [...pending, what];
+  for (const listener of listeners) listener();
+}
+
+/**
+ * What an answer of `/health` says of the saves that wait: a process that began after one was saved has read it. By when
+ * it began and by no silence before: a phone's network that was gone is no restart, and one that came while the tab was
+ * asleep left no silence here.
+ */
+export function readBySince(uptimeSeconds: number, seenAt: number): void {
+  const began = seenAt - uptimeSeconds * 1000;
+  const left = pending.filter((what) => savedAt.get(what)! > began);
+  if (left.length === pending.length) return;
+  pending = left;
   for (const listener of listeners) listener();
 }
 
@@ -181,6 +197,8 @@ export async function follow(io: RestartIo, start: { kind: RestartKind; before: 
   try {
     let phase: InstallPhase = "waiting";
     let version: string | undefined;
+    /** How long the process that answered last had been running, and when it said so. */
+    let answered: { uptime: number; at: number } | null = null;
     while (io.now() - startedAt < WAIT_PATIENCE_MS) {
       await io.sleep(POLL_MS);
       const health = await io.health().catch(() => null);
@@ -189,12 +207,9 @@ export async function follow(io: RestartIo, start: { kind: RestartKind; before: 
       watch = look.watch;
       phase = look.phase;
       version = health?.version ?? version;
+      if (health) answered = { uptime: health.uptime, at: io.now() };
       // Answering, and the same process, after a query could not reach it: a blip, not a restart — nothing to wait for.
-      // Its silence before is no restart either: read as one, the "takes effect after a restart" of a save went with it.
-      if (start.kind === "outage" && phase === "waiting") {
-        phase = "back";
-        watch = { ...watch, awaySince: null };
-      }
+      if (start.kind === "outage" && phase === "waiting") phase = "back";
       // The process asked to restart answered again, so it had not gone: its silence counts towards no "stuck", and
       // the queries held for it run again.
       if (phase === "waiting" && watch.awaySince !== null) {
@@ -223,8 +238,10 @@ export async function follow(io: RestartIo, start: { kind: RestartKind; before: 
       return set({ phase: "rolled-back", kind: "install", running: version ?? "the previous version", expected: start.expected!, startedAt });
     }
 
-    // A restart applies every save that waited for one; a blip — the same process, answering again — applies nothing.
-    if (start.kind !== "outage" || watch.awaySince !== null) pending = [];
+    // A restart asked for here applies every save that waited for one, the one it was pressed with too. After a silence
+    // nobody asked for, the process that answers says which: a blip is the same one again, and applies nothing.
+    if (start.kind !== "outage") pending = [];
+    else if (answered) readBySince(answered.uptime, answered.at);
     const served = await io.servedBuild().catch(() => null);
     if (forgotten()) return;
     const page = io.pageBuild();

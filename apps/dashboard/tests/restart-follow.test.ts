@@ -8,7 +8,7 @@
 
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import type { HealthPayload } from "@nouride/wire";
-import { afterSlowAnswer, entryScript, follow, following, forgetRestart, markRestartPending, restartPending, restartState, type RestartIo } from "@/commons/lib/restart";
+import { afterSlowAnswer, entryScript, follow, following, forgetRestart, markRestartPending, readBySince, restartPending, restartState, type RestartIo } from "@/commons/lib/restart";
 import { POLL_MS } from "@/commons/lib/restart-watch";
 import { eventually } from "./wait.ts";
 
@@ -17,7 +17,7 @@ const health = (uptime: number, status: HealthPayload["status"] = "ok", version 
 /** A daemon that answers `/health` from `looks` in turn, `/auth/me` after `meAfter` asks, and serves `served`. */
 function scripted(input: { looks: (HealthPayload | null)[]; served?: string; page?: string; meAfter?: number }) {
   const log: string[] = [];
-  let at = 1_000_000;
+  let at = Date.now();
   let asked = 0;
   const looks = [...input.looks];
   const io: RestartIo = {
@@ -102,12 +102,40 @@ describe("a restart asked for here", () => {
     expect(restartPending()).toEqual(["Web search"]);
     await follow(scripted({ looks: [null, health(1)] }).io, { kind: "restart", before: 50 });
     expect(restartPending()).toEqual([]);
+    // One made in the same press as the restart, too: `/health` says its uptime in whole seconds, and by those the
+    // process began before it.
+    markRestartPending("LLM gateway", Date.now() + 3_500);
+    await follow(scripted({ looks: [null, health(1)] }).io, { kind: "restart", before: 50 });
+    expect(restartPending()).toEqual([]);
   });
 
   test("a restart nobody here asked for applies them too", async () => {
     markRestartPending("Web search");
     await follow(scripted({ looks: [null, health(1)] }).io, { kind: "outage", before: null, held: true });
     expect(restartPending()).toEqual([]);
+  });
+
+  test("…also one this tab noticed late: the process that answers began after the save", async () => {
+    const minuteAgo = Date.now() - 60_000;
+    for (const looks of [[health(10, "starting"), health(14)], [health(14)], [null, health(40)]]) {
+      markRestartPending("Web search", minuteAgo);
+      await follow(scripted({ looks }).io, { kind: "outage", before: null, held: true });
+      expect(restartPending()).toEqual([]);
+    }
+  });
+
+  test("an answer of its health applies what was saved before the process began, and nothing saved since", () => {
+    const now = Date.now();
+    markRestartPending("Web search", now - 600_000);
+    markRestartPending("Spend cap", now - 10_000);
+    readBySince(3_600, now);
+    expect(restartPending()).toEqual(["Web search", "Spend cap"]);
+    readBySince(60, now);
+    expect(restartPending()).toEqual(["Spend cap"]);
+    // Saved once more since that process began: it waits again.
+    markRestartPending("Spend cap", now);
+    readBySince(5, now);
+    expect(restartPending()).toEqual(["Spend cap"]);
   });
 });
 

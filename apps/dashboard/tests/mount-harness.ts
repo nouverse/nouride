@@ -61,6 +61,8 @@ export const RESPONSES: Record<string, unknown> = {
    * from them.
    */
   ...WIRE,
+  /** The daemon's own answer, up for a day: written as one that began this second, it had read whatever a page saved. */
+  "/health": { ...(WIRE["/health"] as object), uptime: 86_400 },
   /**
    * Hand-written, and for good: the update check. Its answer comes from the update plugin (`nouride-update`),
    * which only a built daemon loads, and from the release channel; the engine's tests reach neither, and its install
