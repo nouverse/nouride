@@ -374,7 +374,8 @@ export interface PeopleResponse {
 
 /** `GET /providers` — the profiles, and whether this daemon may edit them. */
 export interface ProvidersResponse {
-  providers: { name: string; kind: string; baseUrl: string; hasKey?: boolean }[];
+  /** `headers`: the extra ones by name, each null where its value is not told. */
+  providers: { name: string; kind: string; baseUrl: string; hasKey?: boolean; headers?: Record<string, string | null> }[];
   editable: boolean;
 }
 

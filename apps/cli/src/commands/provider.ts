@@ -72,9 +72,8 @@ export async function provider(client: Client, args: string[]): Promise<void> {
     }
 
     // For `set`, what is not given is what the profile has: a new key alone turned an Anthropic profile into an OpenAI one.
-    const saved = action === "set" && !(flag("kind") && flag("url"))
-      ? (await client.get<ProvidersResponse>("/providers")).providers.find((p) => p.name === name.toLowerCase())
-      : undefined;
+    const known = async () => (await client.get<ProvidersResponse>("/providers")).providers.find((p) => p.name === name.toLowerCase());
+    const saved = action === "set" ? await known() : undefined;
     const kind = flag("kind") ?? saved?.kind ?? "openai";
     const baseUrl = flag("url") ?? saved?.baseUrl;
     if (!baseUrl) {
@@ -89,7 +88,10 @@ export async function provider(client: Client, args: string[]): Promise<void> {
      * for an endpoint that is not reachable from the daemon yet.
      */
     if (apiKey && !has("no-probe")) {
-      const probe = await client.post<ProbeResponse>("/providers/probe", { kind, baseUrl, apiKey });
+      // With the profile's own extra headers, by name: the daemon has their values, and sends them to the address they were saved for alone.
+      const [there, bare] = [saved ?? (await known()), (address: string) => address.replace(/(?<!\/)\/+$/, "")];
+      const own = there && bare(there.baseUrl) === bare(baseUrl) ? { name: there.name, headers: there.headers ?? {} } : {};
+      const probe = await client.post<ProbeResponse>("/providers/probe", { kind, baseUrl, apiKey, ...own });
       if (!probe.ok) {
         say(`${YELLOW}!${RESET} ${probe.error ?? "the endpoint did not answer"}`);
         return fail("Refusing to write a profile that does not answer.", "Re-run with --no-probe to write it anyway.");
