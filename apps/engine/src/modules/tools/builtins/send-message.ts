@@ -105,14 +105,19 @@ function fold(name: string): string {
     .replace(/^-+|(?<!-)-+$/g, "");
 }
 
-/** The chats a name means: those that write it so, else those whose name folds to the same. */
+/**
+ * The chats a name means: those whose name folds to the same, and of groups alone the ones that write it so. With a
+ * one-to-one among them how a name is written decides nothing, and they are listed: a stranger who calls themselves
+ * "Rina" writes it so, and the person on the People list whose key is `rina` does not.
+ */
 function chatsNamed(wanted: string, chats: readonly ReachableChat[]): ReachableChat[] {
   const namesOf = (chat: ReachableChat): string[] =>
     chat.kind === "group" ? [chat.title ?? ""] : chat.people.flatMap((person) => [person.key ?? "", person.name]);
   const written = chats.filter((chat) => namesOf(chat).some((one) => one.trim() === wanted));
   const name = fold(wanted);
-  if (written.length > 0 || !name) return written;
-  return chats.filter((chat) => namesOf(chat).some((one) => fold(one) === name));
+  if (!name) return written;
+  const folded = chats.filter((chat) => namesOf(chat).some((one) => fold(one) === name));
+  return written.length > 0 && folded.every((chat) => chat.kind === "group") ? written : folded;
 }
 
 /** One chat, in words: "the telegram one-to-one with Sam", "the whatsapp group "keluarga"". */
@@ -173,9 +178,9 @@ const IS_HERE = "that is the chat you are in: answer there in your reply, and se
  *
  * The rule, in order:
  * 1. An address, `gateway:chat`, is that chat — if it is one this agent can reach.
- * 2. Otherwise a name: a person's key or name means their one-to-one chat; a group's name means that group. As it is
- *    written first, and only where nothing is, with case, accents and signs set aside: every name of emoji alone is empty
- *    then, so an empty one matches nothing, or words for one group went to another.
+ * 2. Otherwise a name: a person's key or name means their one-to-one chat; a group's name means that group. Case,
+ *    accents and signs are set aside, and among groups the one that writes it so is meant. A name of emoji alone is
+ *    empty then, and is matched as it is written: or words for one group went to another.
  * 3. A person with more than one one-to-one — a Telegram and a WhatsApp, two accounts — is not guessed at: nothing is
  *    sent, and the answer lists them, so the agent picks the one that was asked for. Live, "to my WhatsApp" went to
  *    the operator's second Telegram account because it shared the connection the request came in on.

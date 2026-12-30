@@ -64,6 +64,21 @@ describe("what `to` means", () => {
     expect(chatOf("C", here, within)).toBe("whatsapp:main:3@g.us");
   });
 
+  test("a name that means a person on the list is never taken for a stranger or a group that writes it so: they are listed", () => {
+    const rina: ReachableChat = { ...miraTelegram, people: [{ key: "rina", name: "Rina Wijaya" }] };
+    const stranger: ReachableChat = { ...miraWhatsapp, chatId: "628999@s.whatsapp.net", people: [{ name: "Rina" }] };
+    const group: ReachableChat = { ...family, title: "Rina" };
+    for (const other of [stranger, group]) {
+      const answer = chatOf("Rina", here, { chats: [other, rina], othersGateways: [] });
+      expect(answer).toStartWith('refused: "Rina" has 2 chats you can reach');
+      expect(answer).toContain("`telegram:main:555`");
+      expect(answer).toContain(`\`${other.gatewayId}:${other.chatId}\``);
+    }
+    // Alone, each is still found by it.
+    expect(chatOf("Rina", here, { chats: [rina], othersGateways: [] })).toBe("telegram:main:555");
+    expect(chatOf("Rina", here, { chats: [stranger], othersGateways: [] })).toBe("whatsapp:main:628999@s.whatsapp.net");
+  });
+
   test("a person's key is taken as the list says it, with its underscore", () => {
     const mary: ReachableChat = { ...miraTelegram, chatId: "900", people: [{ key: "mary_jane", name: "Mary" }] };
     const within = { chats: [mary], othersGateways: [] };
