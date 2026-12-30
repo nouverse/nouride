@@ -235,6 +235,7 @@ export async function openStores(input: {
 
   const { codeTtlMs, notifyCooldownMs, denyCooldownMs } = config.security.access;
   const access = new AccessStore({ db, audit, codeTtlMs, notifyCooldownMs, denyCooldownMs });
+  access.readAsSent();
   const openDoor = new OpenDoorStore(db);
   // An install that held `open` for everyone: who already talks to it is let in by name, then the file says `pair`.
   await bringOpenModeForward({ configPath: input.configPath, config, source: (await readTextFileIfExists(input.configPath)) ?? "", senders: new OpenModeStore(db), access });

@@ -1,9 +1,10 @@
 /**
- * The access store's two operations over many senders at once: a whole list let in ahead, and the listing a page
- * or a terminal reads, bounded. Apart from `access.store.ts`, which is about one sender and one answer, and reached
- * through it.
+ * The access store's operations over many senders at once: a whole list let in ahead, the listing a page or a
+ * terminal reads, bounded, and the rows kept as somebody typed them read again. Apart from `access.store.ts`, which
+ * is about one sender and one answer, and reached through it.
  */
 
+import { senderIdWritten } from "@nouride/gateways";
 import { createLogger } from "@nouride/shared";
 import type { SqliteDb } from "@nouride/runtime";
 import type { AuditPort } from "@/commons/audit.store.ts";
@@ -93,4 +94,37 @@ export function listedRows(db: SqliteDb, status?: AccessStatus, find?: string, o
         ? db.prepare<Row>(`SELECT * FROM sender_access WHERE status = ?${within} ORDER BY requested_at DESC`).all(status, ...onIds)
         : db.prepare<Row>(`SELECT * FROM sender_access WHERE status != 'approved'${within} ORDER BY requested_at DESC`).all(...onIds);
   return { rows: [...rest, ...approved], approvedTotal, approvedOn };
+}
+
+/** Which of two rows for one person stands: a block before anything, and an answer before a question. */
+const STANDS: Record<AccessStatus, number> = { blocked: 3, approved: 2, denied: 1, pending: 0 };
+
+/**
+ * Every row kept under an id as somebody typed it (`628…`, `+62 …`) moved to the id a message of theirs carries.
+ * Answers given one sender at a time were kept as typed: somebody let in by their phone number was ignored, and somebody
+ * blocked by it was not kept out. Where the other id has a row too, both are the same person's: one is left, with
+ * the answer that stands (`STANDS`) and the name either has. An id nobody can read stays as it is, to be revoked.
+ */
+export function readAsSent(on: { db: SqliteDb }): number {
+  const rows = on.db.prepare<Row>("SELECT * FROM sender_access").all();
+  const under = new Map(rows.map((row) => [`${row.gateway_id} ${row.sender_id}`, row] as const));
+  const moves = rows.flatMap((row) => {
+    const sent = senderIdWritten(row.gateway_id, row.sender_id);
+    return sent === null || sent === row.sender_id ? [] : [{ row, sent }];
+  });
+  if (moves.length === 0) return 0;
+  const drop = on.db.prepare("DELETE FROM sender_access WHERE gateway_id = ? AND sender_id = ?");
+  const keep = on.db.prepare("UPDATE sender_access SET sender_id = ?, sender_name = ? WHERE gateway_id = ? AND sender_id = ?");
+  on.db.transaction(() => {
+    for (const { row, sent } of moves) {
+      const there = under.get(`${row.gateway_id} ${sent}`);
+      const [stands, goes] = there && STANDS[there.status as AccessStatus] >= STANDS[row.status as AccessStatus] ? [there, row] : [row, there];
+      if (goes) drop.run(goes.gateway_id, goes.sender_id);
+      const left = { ...stands, sender_id: sent, sender_name: stands.sender_name ?? goes?.sender_name ?? null };
+      keep.run(left.sender_id, left.sender_name, stands.gateway_id, stands.sender_id);
+      under.set(`${row.gateway_id} ${sent}`, left);
+    }
+  });
+  log.info("senders kept as they were typed are now matched by the id their messages carry", { count: moves.length });
+  return moves.length;
 }

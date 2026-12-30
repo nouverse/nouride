@@ -31,7 +31,7 @@
 import { createLogger, type Port} from "@nouride/shared";
 import { randomHex, type SqliteDb } from "@nouride/runtime";
 import type { AuditLog } from "@/commons/audit.store.ts";
-import { allowMany, listedRows } from "./access-many.store.ts";
+import { allowMany, listedRows, readAsSent } from "./access-many.store.ts";
 
 const log = createLogger("access");
 
@@ -386,6 +386,11 @@ export class AccessStore {
   /** A whole list let in ahead at once (`access-many.store.ts`). */
   allowMany(gatewayId: string, senders: readonly { senderId: string; name?: string }[], by: string, dryRun = false): { added: number; already: number; blocked: number } {
     return allowMany({ db: this.options.db, audit: this.options.audit, now: this.now }, gatewayId, senders, by, dryRun);
+  }
+
+  /** Rows kept as somebody typed them, moved to the id a message carries (`access-many.store.ts`). At boot. */
+  readAsSent(): number {
+    return readAsSent(this.options);
   }
 
   /** Take an approval back. They may ask again: this is not a block. */
