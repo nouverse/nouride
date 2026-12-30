@@ -7,6 +7,7 @@
  * the work goes on without anybody reading it.
  */
 
+import { writtenOut } from "@nouride/shared";
 import { AcpError, INTERNAL_ERROR, INVALID_PARAMS, type PermissionOption, type SessionChannel, type StopReason } from "@nouride/acp";
 import { type AppLine, Lost, Refused } from "./app-line.ts";
 import { type Asking, callAsked, type Door, notFound, type Prompt, trouble, waitsForYou } from "./door.ts";
@@ -144,7 +145,7 @@ export function appDoor({ line, agent: wanted, patience }: { line: AppLine; agen
     const { id, why } = asked;
     if (asked.only_they_answer || !(await line.tools()).includes("approval_answer")) return await here.telling.aside(waitsForYou(asked, "Answer it in your chat there, or on the dashboard."), channel);
     const toolCallId = here.waiting.get(id)?.callId ?? id;
-    const outcome = await channel.requestPermission({ toolCallId, title: callAsked(asked), ...(why ? { content: [{ type: "content", content: { type: "text", text: why } }] } : {}) }, OPTIONS);
+    const outcome = await channel.requestPermission({ toolCallId, title: callAsked(asked), ...(why ? { content: [{ type: "content", content: { type: "text", text: writtenOut(why) } }] } : {}) }, OPTIONS);
     // Closed without an answer: it is asked in Nouride too, and waits there.
     if (outcome.outcome === "selected") await line.call("approval_answer", { approval: id, answer: outcome.optionId });
   }

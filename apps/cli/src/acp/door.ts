@@ -4,6 +4,7 @@
  * to the editor, and how, is the same through both (`commands/acp.ts`, `updates.ts`).
  */
 
+import { writtenOnOneLine, writtenOut } from "@nouride/shared";
 import { AcpError, type ContentBlock, RESOURCE_NOT_FOUND, type SessionChannel, type Speaker, type StopReason } from "@nouride/acp";
 import { fenced, literal } from "./prompt.ts";
 
@@ -37,12 +38,12 @@ export interface Asking {
 }
 
 /** Such a call as the app's own prompt names it: as the agent's steps do (`commons/activity.ts`), since it is one of them, and whole. */
-export const callAsked = ({ tool, what }: Asking): string => (what ? `${tool} ${what}` : tool);
+export const callAsked = ({ tool, what }: Asking): string => writtenOnOneLine(what ? `${tool} ${what}` : tool);
 
 /** One the app is not to answer for its person, in the answer: what it is, and where they do. */
 export function waitsForYou({ tool, what, question }: Asking, where: string): string {
-  if (question) return `Waiting for your yes in Nouride. ${literal(question)} ${where}`;
-  return `Waiting for your yes in Nouride, to use ${tool}.${what ? `\n\n${fenced(what)}\n\n` : " "}${where}`;
+  if (question) return `Waiting for your yes in Nouride. ${literal(writtenOut(question))} ${where}`;
+  return `Waiting for your yes in Nouride, to use ${writtenOnOneLine(tool)}.${what ? `\n\n${fenced(writtenOut(what))}\n\n` : " "}${where}`;
 }
 
 export interface Door {

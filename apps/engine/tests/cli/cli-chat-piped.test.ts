@@ -90,6 +90,12 @@ describe("nouride chat with a script on stdin", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   }, 30_000);
 
+  test("what a turn did is drawn with its control characters written out", () => {
+    const { stdout } = chatWith("a\u001b]0;b\n");
+    expect(stdout).toContain("thinking about a\\u{1b}]0;b");
+    expect(stdout).not.toContain("thinking about a\u001b");
+  }, 30_000);
+
   test("progress is this conversation's stream — its chat on the dashboard's connection, from now, with the thinking frames", () => {
     const run = chatWith("one\n");
     expect(run.opened).toHaveLength(1);

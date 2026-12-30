@@ -13,10 +13,11 @@ import { AcpError, INTERNAL_ERROR, INVALID_PARAMS, type PermissionOption, type S
 import type { ApprovalsResponse, Client, MessageResponse, StatusResponse, TurnInspection } from "@nouride/cli-kit";
 import { askedAtEveryLevel } from "@nouride/policy";
 import { resolve } from "@nouride/runtime";
-import { adminOnly, askedAbout, asksInWords, LOCAL_GATEWAY_ID } from "@nouride/shared";
+import { adminOnly, askedAbout, asksInWords, LOCAL_GATEWAY_ID, writtenOut } from "@nouride/shared";
 import type { UploadedFile } from "@nouride/wire";
 import { readFrames } from "../commands/events.ts";
 import { type Asking, callAsked, type Door, notFound, type Prompt, trouble, waitsForYou } from "./door.ts";
+import { seen } from "../seen.ts";
 import { messageOf, type PromptFile } from "./prompt.ts";
 import { DRAWN, type Picture, type Row, type SentFile, Telling } from "./telling.ts";
 import type { WaitingCall } from "./updates.ts";
@@ -140,8 +141,8 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
       ...(request.grantable ? [{ optionId: "allow-always", name: "Always allow", kind: "allow_always" as const }] : []),
       { optionId: "deny", name: "Deny", kind: "reject_once" },
     ];
-    const why = request.reason ? { content: [{ type: "content" as const, content: { type: "text" as const, text: request.reason } }] } : {};
-    const outcome = await channel.requestPermission({ toolCallId: waiting.callId ?? waiting.approvalId, title: callAsked(asked), rawInput: request.params, ...why }, options);
+    const why = request.reason ? { content: [{ type: "content" as const, content: { type: "text" as const, text: writtenOut(request.reason) } }] } : {};
+    const outcome = await channel.requestPermission({ toolCallId: waiting.callId ?? waiting.approvalId, title: callAsked(asked), rawInput: seen(request.params), ...why }, options);
     // Closed without an answer, or the prompt ended: left pending, it expires as a denial.
     if (outcome.outcome === "selected" && options.some(({ optionId }) => optionId === outcome.optionId)) await daemon.softPost(`/approvals/${waiting.approvalId}/${outcome.optionId}`);
   }

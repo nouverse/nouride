@@ -3,6 +3,7 @@
  * answer; and a session from before as it stood, with what was asked in it.
  */
 
+import { waitsForYou } from "../src/acp/door.ts";
 import { describe, expect, test } from "bun:test";
 import type { SessionChannel, SessionUpdate } from "@nouride/acp";
 import { SYSTEM_SENDER } from "@nouride/shared";
@@ -148,4 +149,10 @@ test("what no agent wrote is a paragraph of its own, in the order it was said", 
   const here = new Telling();
   await Promise.all([here.rows([row(1, "reply", { from: 0, text: "Let me see." })], channel), here.aside("Waiting for your yes.", channel), here.rows([row(2, "reply", { from: 11, text: " Done." }), end(3, "Let me see. Done.")], channel)]);
   expect(got).toEqual(["Let me see.", "\n\nWaiting for your yes.", "\n\n Done."]);
+});
+
+test("a call the app is not to answer is said with its control characters written out", () => {
+  const said = [waitsForYou({ tool: "exec\u001b", what: "rm a\u001b[2K" }, "There."), waitsForYou({ tool: "read", question: "Read \u001b[2Kthis?" }, "There.")].join("\n");
+  expect(said).not.toContain("\u001b");
+  expect(said).toContain("rm a\\u{1b}[2K");
 });

@@ -98,7 +98,8 @@ async function house({ own = {}, publicUrl = null, older = false, ...options }: 
     gate: ({ command }) => {
       watched.push(reach.hasWatcher());
       const hardlineClass = THEIRS[String(command).split(" ")[0]!];
-      return { action: "ask", reason: "it deletes", grantable: !hardlineClass, ...(hardlineClass ? { hardlineClass } : {}) };
+      const reason = String(command).includes("\u001b") ? `it deletes ${String(command)}` : "it deletes";
+      return { action: "ask", reason, grantable: !hardlineClass, ...(hardlineClass ? { hardlineClass } : {}) };
     },
     execute: async ({ command }) => ({ content: `ran ${String(command)}`, isError: false }),
   };
@@ -447,6 +448,15 @@ describe("a call that needs a yes", () => {
     expect(told).not.toContain("ran rm c");
     expect(h.settled).toEqual(["allow-once", "allow-always", "deny"]);
     expect(h.watched).toEqual([true, true, true]);
+  });
+
+  test("an approval reaches the editor with its control characters written out, in its title and its arguments", async () => {
+    const h = await house({ turns: [use("exec", { command: "rm a\u001b[2K\rls" }), { text: "Done." }] });
+    const { session, prompt, asked } = await begun(h, { answer: () => ({ outcome: "selected", optionId: "allow-once" }) });
+    await prompt(session, "Tidy up");
+    const { title, rawInput, content } = asked[0]!.toolCall;
+    expect(content).toEqual([{ type: "content", content: { type: "text", text: "it deletes rm a\\u{1b}[2K\\u{d}ls" } }]);
+    expect([title, rawInput]).toEqual(["exec rm a\\u{1b}[2K\\u{d}ls", { command: "rm a\\u{1b}[2K\\u{d}ls" }]);
   });
 
   test("a standing yes is offered only where one can be given", async () => {

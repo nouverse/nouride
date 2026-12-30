@@ -3,7 +3,7 @@ import { openLinePrompt, resolve } from "@nouride/runtime";
 import { createApprovalPoller } from "../approvals.ts";
 import { MARKS, followChat } from "../chat-follow.ts";
 import { formatActivityLine } from "../activity-view.ts";
-import { LOCAL_GATEWAY_ID } from "@nouride/shared";
+import { LOCAL_GATEWAY_ID, writtenOnOneLine } from "@nouride/shared";
 import { renderAsking } from "../preview-view.ts";
 import { BOLD, CYAN, DIM, GREEN, RESET, YELLOW, fail, say, usageError } from "@nouride/cli-kit";
 import { decisionFromAnswer } from "./approvals.ts";
@@ -130,9 +130,11 @@ export async function chat(client: Client, args: string[]): Promise<void> {
       const settled = how === "said";
       const mark = `${DIM}${how === "said" ? "·" : how === "thinking" ? "│" : "▸"}${RESET}`;
       finishCurrentLine();
+      // A command or a file's name is in it: a return or an escape sequence there would draw over the screen.
+      const text = writtenOnOneLine(event.text);
       // Both already carry everything they have to say, so neither is timed again here.
-      current = settled ? null : { prefix: `  ${mark} `, text: event.text, since: Date.now() };
-      process.stdout.write(`  ${mark} ${DIM}${event.text}${RESET}`);
+      current = settled ? null : { prefix: `  ${mark} `, text, since: Date.now() };
+      process.stdout.write(`  ${mark} ${DIM}${text}${RESET}`);
       if (current === null) process.stdout.write("\n");
     },
   });

@@ -33,7 +33,7 @@ const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 const exec: Tool = {
   requiresApproval: true,
   definition: { name: "exec", description: "Runs a command.", parameters: { type: "object", properties: { command: { type: "string" } } } },
-  gate: () => ({ action: "ask", grantable: false, reason: "it deletes" }),
+  gate: ({ command }) => ({ action: "ask", grantable: false, reason: String(command).includes("\u001b") ? `it deletes ${String(command)}` : "it deletes" }),
   execute: async ({ command }) => ({ content: `ran ${String(command)}`, isError: false }),
 };
 const settings: Tool = {
@@ -208,6 +208,15 @@ describe("a call that needs a yes", () => {
     expect(answer((await prompt(session, "And the sources")).shown)).toBe("I left it.");
     expect(JSON.stringify(b.bench.requests[3])).not.toContain("ran rm -r src");
     expect(asked).toHaveLength(2);
+  });
+
+  test("reaches the editor with the control characters of its reason and title written out", async () => {
+    const b = await start({ turns: [use("exec", { command: "rm a\u001b[2K" }), { text: "Gone." }] });
+    const { value } = b.connect({ scopes: ["agents", "approvals"] });
+    const { session, prompt, asked } = await begun(b, value, { answer: () => ({ outcome: "selected", optionId: "allow" }) });
+    await prompt(session, "Clean up");
+    expect(JSON.stringify(asked[0]!.toolCall)).not.toContain("\\u001b");
+    expect(asked[0]!.toolCall.content).toEqual([{ type: "content", content: { type: "text", text: expect.stringContaining("rm a\\u{1b}[2K") } }]);
   });
 
   test("one closed at the editor without an answer waits on, for whoever answers it in Nouride", async () => {
