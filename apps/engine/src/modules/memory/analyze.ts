@@ -7,8 +7,10 @@
  * episodes the audience may see (`EpisodeFilter.scope`).
  */
 
+import type { Person } from "@nouride/shared";
 import type { MemoryAnalyticsPort, Period } from "./memory-analytics.store.ts";
 import type { EpisodeFilter } from "./episode-filter.ts";
+import { normalizeTag } from "./tags.ts";
 
 export type AnalyzeField = "tags" | "people";
 
@@ -24,17 +26,53 @@ function normal(value: string): string {
   return value.replace(/^#/, "").trim().toLowerCase();
 }
 
-function narrowed(filter: EpisodeFilter, field?: AnalyzeField, value?: string): EpisodeFilter {
-  if (!field || !value) return filter;
-  return field === "tags" ? { ...filter, tags: [normal(value)] } : { ...filter, people: [normal(value)] };
+/** What a value is looked up in: the merged tag names, and People. */
+export interface AnalyzeNames {
+  aliases: ReadonlyMap<string, string>;
+  people: readonly Pick<Person, "key" | "name">[];
 }
 
-function about(field?: AnalyzeField, value?: string): string {
-  return field && value ? ` about ${field === "tags" ? "#" : ""}${normal(value)}` : "";
+/** A value as the index holds it, and `unknown` when it was asked as a person and People has no such name. */
+interface Sought {
+  value: string;
+  unknown?: string;
+}
+
+/**
+ * A tag as it is filed, a person by their key. Looked for as typed, "Liburan Bali" missed `liburan-bali` and a full
+ * name missed its key, and the answer said it never came up.
+ */
+function sought(field: AnalyzeField, value: string, names: AnalyzeNames): Sought {
+  if (field === "tags") return { value: normalizeTag(value, names.aliases) ?? normal(value) };
+  const asked = normal(value);
+  // A platform id is how someone without a key is filed.
+  if (asked.includes(":")) return { value: asked };
+  const only = (test: (person: AnalyzeNames["people"][number]) => boolean) => {
+    const found = names.people.filter(test);
+    return found.length === 1 ? found[0]!.key : undefined;
+  };
+  const key =
+    only((person) => person.key === asked) ??
+    only((person) => person.name.toLowerCase() === asked) ??
+    only((person) => person.name.toLowerCase().split(/\s+/).includes(asked));
+  return key ? { value: key } : { value: asked, unknown: value.trim() };
+}
+
+function narrowed(filter: EpisodeFilter, field?: AnalyzeField, asked?: Sought): EpisodeFilter {
+  if (!field || !asked) return filter;
+  return field === "tags" ? { ...filter, tags: [asked.value] } : { ...filter, people: [asked.value] };
+}
+
+function about(field?: AnalyzeField, asked?: Sought): string {
+  return field && asked ? ` about ${field === "tags" ? "#" : ""}${asked.value}` : "";
 }
 
 /** The answer as text a model reads — a few lines, never a table it has to parse. */
-export function analyze(index: MemoryAnalyticsPort, filter: EpisodeFilter, request: AnalyzeRequest, span: string): string {
+export function analyze(index: MemoryAnalyticsPort, filter: EpisodeFilter, request: AnalyzeRequest, span: string, names: AnalyzeNames): string {
+  const field = "field" in request ? request.field : undefined;
+  const asked = field && "value" in request && request.value ? sought(field, request.value, names) : undefined;
+  // Still counted first: a conversation keeps the key of somebody since taken out of People.
+  const nobody = asked?.unknown ? `Nobody called ${asked.unknown} is known here.` : null;
   switch (request.intent) {
     case "top": {
       const limit = Math.min(50, Math.max(1, Math.floor(request.limit ?? 10)));
@@ -43,14 +81,15 @@ export function analyze(index: MemoryAnalyticsPort, filter: EpisodeFilter, reque
       return [`Most frequent ${request.field} ${span} (conversations):`, ...top.map((row) => `- ${row.value}: ${row.n}`)].join("\n");
     }
     case "dates": {
-      const days = index.countBy(narrowed(filter, request.field, request.value), "day");
-      if (days.length === 0) return `${normal(request.value)} did not come up ${span} in what this chat may see.`;
-      return [`${normal(request.value)} came up on ${days.length} day(s) ${span}:`, ...days.map((row) => `- ${row.bucket}${row.n > 1 ? ` (${row.n} conversations)` : ""}`)].join("\n");
+      const days = index.countBy(narrowed(filter, field, asked), "day");
+      if (days.length === 0) return nobody ?? `${asked?.value} did not come up ${span} in what this chat may see.`;
+      return [`${asked?.value} came up on ${days.length} day(s) ${span}:`, ...days.map((row) => `- ${row.bucket}${row.n > 1 ? ` (${row.n} conversations)` : ""}`)].join("\n");
     }
     case "count": {
-      const buckets = index.countBy(narrowed(filter, request.field, request.value), request.period);
+      const buckets = index.countBy(narrowed(filter, field, asked), request.period);
+      if (buckets.length === 0 && nobody) return nobody;
       const total = buckets.reduce((sum, row) => sum + row.n, 0);
-      return [`Conversations${about(request.field, request.value)} per ${request.period} ${span}: ${total} in all.`, ...buckets.map((row) => `- ${row.bucket}: ${row.n}`)].join("\n");
+      return [`Conversations${about(field, asked)} per ${request.period} ${span}: ${total} in all.`, ...buckets.map((row) => `- ${row.bucket}: ${row.n}`)].join("\n");
     }
     case "activity": {
       const agents = index.byAgent(filter);
@@ -58,9 +97,9 @@ export function analyze(index: MemoryAnalyticsPort, filter: EpisodeFilter, reque
       return [`Conversations per agent ${span}:`, ...agents.map((row) => `- ${row.value}: ${row.n}`)].join("\n");
     }
     case "importance": {
-      const result = index.importance(narrowed(filter, request.field, request.value));
-      if (result.n === 0 || result.average === null) return `No filed conversations${about(request.field, request.value)} ${span}.`;
-      return `Average importance${about(request.field, request.value)} ${span}: ${result.average.toFixed(1)} of 5, over ${result.n} conversation(s); ${result.high} rated 4 or 5.`;
+      const result = index.importance(narrowed(filter, field, asked));
+      if (result.n === 0 || result.average === null) return nobody ?? `No filed conversations${about(field, asked)} ${span}.`;
+      return `Average importance${about(field, asked)} ${span}: ${result.average.toFixed(1)} of 5, over ${result.n} conversation(s); ${result.high} rated 4 or 5.`;
     }
   }
 }

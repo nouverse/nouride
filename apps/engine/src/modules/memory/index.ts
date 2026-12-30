@@ -334,7 +334,8 @@ export function createMemory(deps: MemoryDeps) {
         ...(range.until ? { until: range.until } : {}),
         ...(range.agents?.length ? { agents: range.agents } : {}),
       };
-      return analyze(analytics, filter, request, range.until ? `from ${since} to ${range.until}` : `since ${since}`);
+      // An open agent looks up nobody's name: an answer that told a known name from an unknown one would list the household.
+      return analyze(analytics, filter, request, range.until ? `from ${since} to ${range.until}` : `since ${since}`, { aliases: index.aliases(), people: isPublic(speaker) ? [] : config.people });
     },
 
     /**
