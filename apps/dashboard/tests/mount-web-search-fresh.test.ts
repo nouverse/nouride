@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { answer, press, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, press, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -37,5 +37,54 @@ describe("a test still running", () => {
     } finally {
       globalThis.fetch = real;
     }
+  });
+});
+
+describe("a page opened before somebody else saved", () => {
+  const exa = { ...settings, mode: "exa", effective: "exa", apiKeySecret: "exa_api_key" };
+
+  test("an untouched form follows what was saved, with nothing to save", async () => {
+    answer({ "/web-search": ok(settings), "/secrets": ok({ secrets: [] }) });
+    await renderPage("/web-search", async (h, app) => {
+      await eventually(() => radio(h, "Brave")?.getAttribute("aria-checked") === "true", 3000, "the form");
+      answer({ "/web-search": ok(exa), "/secrets": ok({ secrets: [] }) });
+      await app.queryClient.refetchQueries({ queryKey: ["web-search"] });
+      await eventually(() => radio(h, "Exa")?.getAttribute("aria-checked") === "true", 3000, "the other's service");
+      expect(h.textContent).not.toContain("Unsaved changes");
+      expect(button(h, "Save")?.disabled).toBe(true);
+    });
+  });
+
+  test("Save sends this person's change over what was saved meanwhile", async () => {
+    answer({ "/web-search": ok(settings), "/secrets": ok({ secrets: [] }) });
+    const record = recordPosts({ "/web-search": ok({ ok: true, restartRequired: true, settings: exa }) });
+    try {
+      await renderPage("/web-search", async (h, app) => {
+        await eventually(() => radio(h, "Brave")?.getAttribute("aria-checked") === "true", 3000, "the form");
+        const fallback = () => [...h.querySelectorAll("label")].find((l) => l.textContent?.includes("Fall back to the free sources"))!.querySelector("input")!;
+        fallback().click();
+        answer({ "/web-search": ok(exa), "/secrets": ok({ secrets: [] }) });
+        await app.queryClient.refetchQueries({ queryKey: ["web-search"] });
+        await eventually(() => radio(h, "Exa")?.getAttribute("aria-checked") === "true", 3000, "the other's service");
+        expect(fallback().checked).toBe(false);
+        press(h, "Save");
+        await eventually(() => record.posts.some((p) => p.path === "/web-search"), 3000, "the save");
+      });
+    } finally {
+      record.restore();
+    }
+    expect(record.posts.find((p) => p.path === "/web-search")?.body).toEqual({ mode: "exa", apiKeySecret: "exa_api_key", fallbackEnabled: false });
+  });
+
+  test("a service this person picked is not swapped under their hand", async () => {
+    answer({ "/web-search": ok(settings), "/secrets": ok({ secrets: [] }) });
+    await renderPage("/web-search", async (h, app) => {
+      await eventually(() => radio(h, "Brave")?.getAttribute("aria-checked") === "true", 3000, "the form");
+      radio(h, "SearXNG")!.click();
+      answer({ "/web-search": ok(exa), "/secrets": ok({ secrets: [] }) });
+      await app.queryClient.refetchQueries({ queryKey: ["web-search"] });
+      await eventually(() => (h.textContent ?? "").includes("Agents search withExa"), 3000, "what is in force");
+      expect(radio(h, "SearXNG")?.getAttribute("aria-checked")).toBe("true");
+    });
   });
 });

@@ -52,6 +52,30 @@ function draftFrom(settings: WebSearchSettings): Draft {
 }
 
 /**
+ * The form moved onto settings saved elsewhere since it was filled: what this person left alone follows them, so Save
+ * never puts an old value back. The service and what it needs go together: half of each would save a key under another.
+ */
+function rebase(draft: Draft, seed: Draft, next: Draft): Draft {
+  const service = (of: Draft) => JSON.stringify({ ...of, fallbackEnabled: null });
+  return {
+    ...(service(draft) === service(seed) ? next : draft),
+    fallbackEnabled: draft.fallbackEnabled === seed.fallbackEnabled ? next.fallbackEnabled : draft.fallbackEnabled,
+  };
+}
+
+/** The form, and `seed`, what it was filled from: what differs between the two is what this person changed. */
+function useFollowingForm(settings: WebSearchSettings | undefined) {
+  const [form, setForm] = useState<{ seed: Draft; draft: Draft } | null>(null);
+  // A refetch must not overwrite what is being typed, nor leave the rest as it was before somebody else saved.
+  useEffect(() => {
+    if (!settings) return;
+    const next = draftFrom(settings);
+    setForm((was) => ({ seed: next, draft: was ? rebase(was.draft, was.seed, next) : next }));
+  }, [settings]);
+  return [form, setForm] as const;
+}
+
+/**
  * The name the server keeps a pasted key under for each service that takes one, when it is given no other
  * (`settings/web.ts`). Exa's is its own, so a key pasted for Exa never replaces the one Brave uses.
  */
@@ -128,7 +152,8 @@ export default function WebSearchPage() {
   const queryClient = useQueryClient();
   const admin = isAdmin(me.data ?? null);
 
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [form, setForm] = useFollowingForm(settings.data);
+  const draft = form?.draft ?? null;
   // With what was tested: an answer that arrives after another service was picked says nothing about that one.
   const [test, setTest] = useState<{ of: string; result: WebSearchTest } | null>(null);
   const [saved, setSaved] = useState(false);
@@ -136,13 +161,8 @@ export default function WebSearchPage() {
   const restarts = useRestartsFinished();
   useEffect(() => setSaved(false), [restarts]);
 
-  // Seeded once from the server, then the form's own: a refetch must not overwrite what is being typed.
-  useEffect(() => {
-    if (settings.data && !draft) setDraft(draftFrom(settings.data));
-  }, [settings.data, draft]);
-
   const update = (patch: Partial<Draft>) => {
-    setDraft((current) => (current ? { ...current, ...patch } : current));
+    setForm((was) => (was ? { ...was, draft: { ...was.draft, ...patch } } : was));
     setTest(null);
     setSaved(false);
   };
@@ -156,7 +176,7 @@ export default function WebSearchPage() {
   const save = useMutation({
     mutationFn: (current: Draft) => api.setWebSearch(patchFrom(current)),
     onSuccess: (result) => {
-      setDraft(draftFrom(result.settings));
+      setForm({ seed: draftFrom(result.settings), draft: draftFrom(result.settings) });
       setSaved(true);
       announce(result, `Web search: ${EFFECTIVE_LABEL[result.settings.effective]}`);
       void queryClient.invalidateQueries({ queryKey: ["web-search"] });
@@ -167,7 +187,7 @@ export default function WebSearchPage() {
   const current = settings.data;
   const editable = admin && Boolean(current?.editable);
   const busy = save.isPending;
-  const dirty = Boolean(current && draft) && JSON.stringify(patchFrom(draft!)) !== JSON.stringify(patchFrom(draftFrom(current!)));
+  const dirty = Boolean(form) && JSON.stringify(patchFrom(form!.draft)) !== JSON.stringify(patchFrom(form!.seed));
 
   return (
     <div className="space-y-6">
