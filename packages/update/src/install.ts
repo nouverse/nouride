@@ -277,6 +277,12 @@ async function swap(
   names: readonly string[],
 ): Promise<{ replaced: string[]; backupDir: string }> {
   const backupDir = join(installDir, ".nouride-previous");
+  // A part a swap could not put back stands only in there: back in its place before the folder is emptied.
+  for (const name of names) {
+    const kept = join(backupDir, name);
+    const live = join(installDir, name);
+    if (standsAt(kept) && !standsAt(live)) renamePath(kept, live);
+  }
   removePath(backupDir);
   ensureDir(backupDir);
 

@@ -190,9 +190,17 @@ export function swapBack(installDir: string, move: (from: string, to: string) =>
     }
   };
   const swapped: string[] = [];
+  // Cut off before its last move: the older part is in place, and the one that ran stands only aside. The names before
+  // it were swapped before the cut, and swapping them once more would put half of each version side by side.
+  const cut = SWAPPED.findIndex((name) => standsAt(asideOf(name)) && standsAt(join(installDir, name)) && !standsAt(join(previous, name)));
   try {
-    for (const name of SWAPPED) {
+    for (const [at, name] of SWAPPED.entries()) {
+      if (at === cut) move(asideOf(name), join(previous, name));
       if (!standsAt(join(previous, name))) continue;
+      if (at <= cut) {
+        swapped.push(name);
+        continue;
+      }
       exchange(name);
       swapped.push(name);
     }

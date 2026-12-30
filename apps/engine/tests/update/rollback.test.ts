@@ -192,6 +192,14 @@ describe("swapping the kept build back", () => {
     expect(all()).toEqual({ here: ["0.7.3", "0.7.3"], kept: ["0.7.4", "0.7.4"], beside: [] });
   });
 
+  test("cut off before its last move, the next one finishes it and leaves the parts done before it as they are", () => {
+    swapBack(install);
+    // As the power cut left it: the dashboard's older one in place, the one that ran still aside.
+    renameSync(join(install, ".nouride-previous", "dashboard"), join(install, ".nouride-swap-dashboard"));
+    expect(swapBack(install)).toEqual(["nouride", "dashboard"]);
+    expect(all()).toEqual({ here: ["0.7.3", "0.7.3"], kept: ["0.7.4", "0.7.4"], beside: [] });
+  });
+
   test("a link that leads nowhere, a disk not plugged in, is kept as the part it is", () => {
     rmSync(join(install, "dashboard"), { recursive: true });
     symlinkSync(join(install, "nowhere"), join(install, "dashboard"));

@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync, existsSync, renameSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -279,6 +279,17 @@ describe("applying an update", () => {
     expect(
       spawnSync("sh", ["-c", `ls -d ${installDir}/.nouride-unpack-* 2>/dev/null | wc -l`]).stdout.toString().trim(),
     ).toBe("0");
+  });
+});
+
+describe("installing again after a swap that could not be undone", () => {
+  test("keeps the old part that stands only among the previous build", async () => {
+    existingInstall("OLD");
+    mkdirSync(join(installDir, ".nouride-previous"));
+    renameSync(join(installDir, "dashboard"), join(installDir, ".nouride-previous", "dashboard"));
+    const { path, sha256 } = buildTarball("NEW");
+    await installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${sha256}  ./${URLS.artifact}.tar.gz`) });
+    expect(readFileSync(join(installDir, ".nouride-previous", "dashboard", "index.html"), "utf8")).toBe("OLD");
   });
 });
 
