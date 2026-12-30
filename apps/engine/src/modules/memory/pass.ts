@@ -33,7 +33,8 @@ import { factsModeFor, nameOf } from "./people.ts";
 import { factsOf, findFact, keptOn, readProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
 import { listProposals, propose, type Proposal } from "./proposals.ts";
 import { fuse, rankByMeaning, type Semantic } from "./semantic.ts";
-import { SAME_FACT, wordOverlap } from "./terms.ts";
+import { likeness, saysMore } from "./restate.ts";
+import { SAME_FACT } from "./terms.ts";
 import { SHARED, subjectFile, type Vault } from "./vault.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import { mergeAnswers, passParts } from "./pass-split.ts";
@@ -261,11 +262,12 @@ function restated(operation: FactOperation, known: readonly Fact[]): FactOperati
   if (operation.op !== "add") return operation;
   let closest: { fact: Fact; overlap: number } | null = null;
   for (const fact of known) {
-    const overlap = wordOverlap(fact.text, operation.text);
+    const overlap = likeness(fact.text, operation.text);
     if (overlap >= SAME_FACT && (!closest || overlap > closest.overlap)) closest = { fact, overlap };
   }
   if (!closest) return operation;
-  return closest.overlap >= KNOWN ? null : { op: "update", n: closest.fact.n, text: operation.text };
+  if (closest.overlap >= KNOWN && !saysMore(operation.text, closest.fact.text)) return null;
+  return { op: "update", n: closest.fact.n, text: operation.text };
 }
 
 /** The model's operations on the facts as they are now: each number stood for a fact read before the model was asked. */

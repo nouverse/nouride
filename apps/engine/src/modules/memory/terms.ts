@@ -144,12 +144,16 @@ export function matchedLines(text: string, query: string, most = 3): string[] {
 /**
  * How much of two facts' wording is shared (Jaccard over words). Two conversations restating one
  * fact land around 0.8 — the same camera, the same addresses, a corrected path — while two different
- * facts about one subject stay near 0.2 however alike their opening words.
+ * facts about one subject stay near 0.2 however alike their opening words. Two that say the same of two people, or of
+ * two things, share as much as a restatement: `restate.ts` tells those apart.
  */
 export const SAME_FACT = 0.6;
 
+/** A number of one digit, which `tokens` leaves out: a search ranks nothing by it, and two facts may differ by it alone. */
+const DIGIT = /(?<![\p{L}\p{N}])\p{N}(?![\p{L}\p{N}])/gu;
+
 /** A text's words, each once — what two facts' wording is compared by. */
-export const wordSet = (text: string): Set<string> => new Set(tokens(text));
+export const wordSet = (text: string): Set<string> => new Set([...tokens(text), ...(text.match(DIGIT) ?? [])]);
 
 export function sharedWords(left: ReadonlySet<string>, right: ReadonlySet<string>): number {
   let shared = 0;
@@ -157,13 +161,8 @@ export function sharedWords(left: ReadonlySet<string>, right: ReadonlySet<string
   return shared;
 }
 
-/** `wordOverlap` of two word sets already read. */
 export function overlapOf(left: ReadonlySet<string>, right: ReadonlySet<string>): number {
   const shared = sharedWords(left, right);
   const union = left.size + right.size - shared;
   return union ? shared / union : 0;
-}
-
-export function wordOverlap(a: string, b: string): number {
-  return overlapOf(wordSet(a), wordSet(b));
 }

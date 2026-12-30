@@ -25,7 +25,8 @@ import { withFileLock } from "@/commons/file-lock.ts";
 import type { ChangeCause, MemoryChange } from "./changes.ts";
 import { datedBefore, FOLLOW_UPS } from "./fact-dates.ts";
 import { findFact, keptOn, type FactOperation, type Provenance, type Readers } from "./profile.ts";
-import { SAME_FACT, wordOverlap } from "./terms.ts";
+import { likeness } from "./restate.ts";
+import { SAME_FACT } from "./terms.ts";
 import { isSegment, SHARED, type Vault } from "./vault.ts";
 import { editProfile, writeSide, type ProfileWrites } from "./write.ts";
 
@@ -140,8 +141,8 @@ export async function propose(
 ): Promise<{ proposal: Proposal; merged: boolean } | null> {
   const { operation } = input;
   if (!revises && operation.op === "add") {
-    const twin = (await listProposals(vault)).find((pending) => pending.subject === input.subject && pending.operation.op === "add" && wordOverlap(pending.operation.text, operation.text) >= SAME_FACT);
-    if (twin && twin.operation.op === "add" && wordOverlap(twin.operation.text, operation.text) === 1) return { proposal: twin, merged: true };
+    const twin = (await listProposals(vault)).find((pending) => pending.subject === input.subject && pending.operation.op === "add" && likeness(pending.operation.text, operation.text) >= SAME_FACT);
+    if (twin && twin.operation.op === "add" && likeness(twin.operation.text, operation.text) === 1) return { proposal: twin, merged: true };
     if (twin) revises = twin;
   }
   if (revises) {

@@ -10,13 +10,14 @@
  *
  * Alike within one section only: by meaning when both have a vector — cosine at least `NEAR`, and half the shorter
  * one's words shared, so a model that scores unrelated texts high cannot join two facts with nothing in common — and by
- * their words alone otherwise (`SAME_FACT`). Of facts alike, the one that says everything the others say is shown, or
- * else the newest.
+ * their words alone otherwise (`SAME_FACT`); never two that each name what the other does not (`restate.ts`). Of facts
+ * alike, the one that says everything the others say is shown, or else the newest.
  *
  * Pure.
  */
 
 import type { IndexedFact } from "./memory-index.store.ts";
+import { aboutOthers } from "./restate.ts";
 import { similarity } from "./semantic.ts";
 import { overlapOf, SAME_FACT, sharedWords, wordSet } from "./terms.ts";
 import { episodeDay } from "./vault.ts";
@@ -39,7 +40,7 @@ interface Read {
 }
 
 function alike(a: Read, b: Read, vectors: ReadonlyMap<string, Int8Array> | undefined): boolean {
-  if (a.fact.section !== b.fact.section) return false;
+  if (a.fact.section !== b.fact.section || aboutOthers(a.fact.text, b.fact.text)) return false;
   const va = vectors?.get(a.fact.id);
   const vb = vectors?.get(b.fact.id);
   if (!va || !vb) return overlapOf(a.words, b.words) >= SAME_FACT;

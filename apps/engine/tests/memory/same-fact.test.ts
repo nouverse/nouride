@@ -56,6 +56,12 @@ describe("by meaning, with vectors", () => {
     expect(ids(facts, vectors(0.95, 0.5))).toEqual(["dm", "other", "group"]);
   });
 
+  test("close vectors and nearly the same words, of two people: both", () => {
+    const lessons = [fact("mia", "Mia takes piano lessons on Mondays.", "2026-09-10"), fact("tom", "Tom takes piano lessons on Mondays.", "2026-10-21")];
+    expect(ids(lessons, new Map([["mia", toward(1)], ["tom", toward(0.95)]]))).toEqual(["mia", "tom"]);
+    expect(ids(lessons)).toEqual(["mia", "tom"]);
+  });
+
   test("a fact with no vector yet is compared by its words", () => {
     expect(ids(facts, new Map([["dm", toward(1)]]))).toEqual(["dm", "other", "group"]);
   });

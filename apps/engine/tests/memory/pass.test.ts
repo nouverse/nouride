@@ -387,6 +387,47 @@ describe("one proposal per change", () => {
     expect(await profile("gading")).toContain("- Owns a MacBook Air M1 at 192.168.0.12, user gadingnst. ([[2026-09-25-1200-nouva]])");
   });
 
+  test("a fact in nearly the words of one about somebody else is kept beside it, and a changed number is never taken for nothing new", async () => {
+    const told = async (hour: number, said: string, text: string) => {
+      h.dm(GADING_DM, "nouva", said, "Oke.", at(hour));
+      h.clock.now = at(hour, 30);
+      return await h.memory.pass(scripted([{ when: said, answer: { summary: "The children.", facts: [{ person: "gading", op: "add", section: "Family", text }] } }]).ask);
+    };
+    await told(8, "Mia les piano tiap Senin", "Mia takes piano lessons on Mondays.");
+    await told(10, "Tom juga les piano tiap Senin", "Tom takes piano lessons on Mondays.");
+    await told(12, "anakku dua", "Has 2 children.");
+    expect(await told(14, "anak ketiga lahir", "Has 3 children.")).toMatchObject({ applied: 1, dropped: 0 });
+    const kept = await profile("gading");
+    for (const fact of ["Mia takes piano lessons on Mondays.", "Tom takes piano lessons on Mondays.", "Has 3 children."]) expect(kept).toContain(`- ${fact}`);
+  });
+
+  test("a long fact told again with one number changed is the newer telling, not nothing new", async () => {
+    const camera = (days: number) =>
+      `The camera in the garage records to the family server through a wired connection on port 554, keeps ${days} days of video, wakes when somebody walks past at night, sends a picture to the family group and was set up during the school holidays.`;
+    for (const [hour, said, days] of [[9, "kamera garasi nyimpen 14 hari", 14], [12, "sekarang nyimpen 30 hari", 30]] as const) {
+      h.dm(GADING_DM, "nouva", said, "Oke.", at(hour));
+      h.clock.now = at(hour, 30);
+      await h.memory.pass(scripted([{ when: said, answer: { summary: "The garage camera.", facts: [{ person: "gading", op: "add", section: "Homelab", text: camera(days) }] } }]).ask);
+    }
+    const kept = await profile("gading");
+    expect(kept).toContain("keeps 30 days");
+    expect(kept).not.toContain("keeps 14 days");
+  });
+
+  test("two proposals that differ by whom they are about both wait", async () => {
+    const lessons = (who: string) => ({ summary: "Lessons.", shared: [{ op: "add", section: "House", text: `${who} takes piano lessons on Mondays.` }] });
+    h.dm(GADING_DM, "nouva", "Mia les piano tiap Senin", "Oke.", at(9));
+    h.clock.now = at(9, 30);
+    await h.memory.pass(scripted([{ when: "Mia les", answer: lessons("Mia") }]).ask);
+    h.dm(GADING_DM, "nouva", "Tom juga les piano tiap Senin", "Oke.", at(12));
+    h.clock.now = at(12, 30);
+    await h.memory.pass(scripted([{ when: "Tom juga", answer: lessons("Tom") }]).ask);
+    expect((await h.memory.proposals()).map((waiting) => waiting.operation).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual([
+      { op: "add", section: "House", text: "Mia takes piano lessons on Mondays." },
+      { op: "add", section: "House", text: "Tom takes piano lessons on Mondays." },
+    ]);
+  });
+
   test("a shared addition restating shared knowledge proposes an update of it", async () => {
     await writeTextFile(h.vault.shared, "## House\n- The porch light turns off at 22:00.\n");
     await h.memory.sync();
