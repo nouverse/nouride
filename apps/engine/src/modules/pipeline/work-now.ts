@@ -9,9 +9,10 @@
  * cached part would write the whole prefix again on every turn. Nothing is said when nothing else is at work.
  *
  * **Whose words.** The request a turn is on, a helper's goal, a command line: each is what somebody asked. It is said
- * only where this chat's reader may know it: work in this chat, or work the person this turn answers began. Anything
- * else is named by its kind, its folder and its time. An agent told in one person's chat what another asked it in
- * private repeats it, and each person's chats are their own.
+ * only where this chat's reader may know it: work in this chat, or, in a person's own chat, work that person began.
+ * Anything else is named by its kind, its folder and its time. An agent told in one person's chat what another asked it
+ * in private repeats it, and each person's chats are their own. A room keeps the message this is said on, and its next
+ * turn answers somebody else with it in its history: what a person asked in private is never said in one.
  *
  * It tells and locks nothing. The agent is the one that waits, or works somewhere else.
  */
@@ -209,7 +210,7 @@ const short = (text: string) => clipTrimmed(oneLine(text), WHAT_MAX).replace(/[`
 
 export function workNow(src: WorkSources): { mates: RoomMate[]; work: WorkNow[] } {
   const here = (one: { gatewayId: string; chatId: string }) => one.gatewayId === src.at.gatewayId && one.chatId === src.at.chatId;
-  const readers = (sender: Sender | null) => sender !== null && src.reader !== undefined && src.samePerson(sender, src.reader);
+  const readers = (sender: Sender | null) => !src.at.room && sender !== null && src.reader !== undefined && src.samePerson(sender, src.reader);
 
   const mates: RoomMate[] = !src.at.room
     ? []

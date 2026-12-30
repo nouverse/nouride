@@ -284,9 +284,13 @@ describe("what the asker is told of what followed", () => {
 
   test("never in a room, even on a turn that answers the same person: the room keeps the message, and its next turn answers someone else", () => {
     expect(talkedNote(asker({ private: false }))).toBeNull();
-    // What this agent did for another is said there as before: it holds no words of a private chat.
-    const helped = row({ helper: "nestor", asker: "nouva" });
-    expect(doneNotes(asker({ private: false, helped: [helped] }))).toEqual([helpedNote(asker({ helped: [helped] }))!]);
+    // What this agent did for another is said there in words only where it was asked in this room.
+    const here = { gatewayId: "telegram:nestor", chatId: "-100" };
+    const room = (asked: Partial<WorkDone>) => doneNotes(asker({ at: here, private: false, helped: [row({ helper: "nestor", asker: "nouva", ...asked })] }));
+    const [elsewhere] = room({});
+    expect(elsewhere).toContain("asked from a chat whose words are not this one's");
+    expect(elsewhere).not.toContain("Run step 1 of the benchmark");
+    expect(room(here)[0]).toContain('asked "Run step 1 of the benchmark"');
   });
 
   test("both lines, the helper's first, on one turn's message", () => {
