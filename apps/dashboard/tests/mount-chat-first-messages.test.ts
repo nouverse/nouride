@@ -72,6 +72,30 @@ test("messages sent before the first is answered go to its conversation in order
   expect(sent()).toEqual([["plan my trip", null], ["to Kyoto, I mean", "ses_1"], ["in April", "ses_1"]]);
 });
 
+test("a second one sent from the new chat opened again takes the page to the first one's conversation", async () => {
+  hold();
+  let typed = "";
+  await renderPage("/chat?agent=nouva", async (host, app) => {
+    await send(host, "plan my trip");
+    await eventually(() => posted.length === 1, 3_000, "the first on its way");
+    const before = host.querySelector("textarea")!;
+    host.querySelector<HTMLElement>('a[href="/dashboard/agents"]')!.click();
+    await eventually(() => app.location().endsWith("/agents") && !before.isConnected, 3_000, "another page");
+    host.querySelector<HTMLElement>('a[href="/dashboard/chat"]')!.click();
+    await eventually(() => app.location().includes("/chat"), 3_000, "the new chat again");
+    await send(host, "to Kyoto, I mean");
+    posted[0]!.take();
+    await eventually(() => posted.length === 2, 3_000, "the second sent");
+    // Typed while the second is on its way: it goes to the conversation's box with the page.
+    type(host.querySelector("textarea")!, "in April");
+    posted[1]!.take();
+    await eventually(() => app.location().endsWith("/chat/ses_1") && host.querySelector("textarea")?.value === "in April", 3_000, "the conversation");
+    typed = host.querySelector("textarea")!.value;
+  });
+  expect(typed).toBe("in April");
+  expect(sent()).toEqual([["plan my trip", null], ["to Kyoto, I mean", "ses_1"]]);
+});
+
 test("what a person types on with as their new chat gets its address is in its box, and the keyboard with it", async () => {
   hold();
   const seen = { box: "", keyboard: false };

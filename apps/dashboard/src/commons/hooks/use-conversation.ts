@@ -584,8 +584,9 @@ export function useConversation(input: {
     onSuccess: (result, { outcome, from, message, turn }) => {
       const here = onScreen(from.chat);
       turn?.taken(result.sessionId, result.messageId, result.text);
-      // One that waited goes where the first went, which has moved the box and the page there already.
-      outcome?.({ here, ...(turn?.into ? {} : { sessionId: result.sessionId }) });
+      // One that waited goes where the first went, which has moved the box and the page there already, unless this one
+      // was sent from a new chat opened again meanwhile: that page is still to be moved (`here`).
+      outcome?.({ here, ...(turn?.into && !here ? {} : { sessionId: result.sessionId }) });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       // What had come back on Helpers and waited for an answer has it now: its page does not go on saying it needs one.
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
@@ -602,7 +603,7 @@ export function useConversation(input: {
        * by the time the send returns (`steer-accept.ts` in the engine), and the poll `send` woke went out before
        * it was — so without this the person's own message appeared a beat after the box had already emptied.
        */
-      if (result.sessionId === (turn?.into ?? from.sessionId)) {
+      if (result.sessionId === (turn?.into ?? from.sessionId) && !(turn && here)) {
         wake.current();
         return;
       }
