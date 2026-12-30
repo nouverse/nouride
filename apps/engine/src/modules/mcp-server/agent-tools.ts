@@ -127,7 +127,7 @@ export function agentTools(conversations: AppConversations, from: AgentSource): 
         case "conversation_stop":
           return await conversations.stop(token, args.conversation, how.signal);
         default:
-          return conversations.list(token, Math.min(Math.max(1, Math.floor(count(args.limit, LISTED))), 50));
+          return conversations.list(token, Math.min(Math.max(1, Math.floor(count(args.limit, LISTED) || LISTED)), 50));
       }
     },
   };

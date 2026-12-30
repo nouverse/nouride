@@ -75,6 +75,7 @@ describe("not measured — a host without /proc", () => {
 describe("how long a foreground command waits", () => {
   test("what it asked for, from a second to 240 seconds — the default when it asked for nothing", () => {
     expect(foregroundWait(undefined, 120_000)).toBe(120_000);
+    expect(foregroundWait(0, 120_000)).toBe(120_000);
     expect(foregroundWait(10, 120_000)).toBe(1000);
     expect(foregroundWait(90_000, 120_000)).toBe(90_000);
     expect(foregroundWait(600_000, 120_000)).toBe(240_000);

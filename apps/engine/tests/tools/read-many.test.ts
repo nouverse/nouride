@@ -142,6 +142,12 @@ describe("the single-file path still behaves exactly as it did", () => {
     expect(result.metadata).toMatchObject({ lines: 2, totalLines: 4 });
   });
 
+  test("a line range sent as zeroes is no range here either: the whole file, not its first line", async () => {
+    await writeTextFile(join(dir, "long.ts"), "one\ntwo\nthree\n");
+    const result = await read.execute({ path: "long.ts", offset: 0, limit: 0 }, ctx());
+    expect(result.content).toBe("one\ntwo\nthree\n");
+  });
+
   test("a missing file is still a plain error", async () => {
     const result = await read.execute({ path: "gone.ts" }, ctx());
     expect(result.isError).toBe(true);

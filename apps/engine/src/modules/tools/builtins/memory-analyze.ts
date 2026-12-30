@@ -22,7 +22,7 @@ function requestOf(args: Record<string, unknown>): AnalyzeRequest | string {
   if (value && !field) return "`value` needs a `field`: tags or people.";
   switch (args.intent) {
     case "top":
-      return field ? { intent: "top", field, ...(typeof args.limit === "number" ? { limit: args.limit } : {}) } : "`top` needs `field`: tags or people.";
+      return field ? { intent: "top", field, ...(typeof args.limit === "number" && args.limit > 0 ? { limit: args.limit } : {}) } : "`top` needs `field`: tags or people.";
     case "dates":
       return field && value ? { intent: "dates", field, value } : "`dates` needs `field` and `value`, e.g. field tags, value travel.";
     case "count": {

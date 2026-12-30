@@ -290,6 +290,14 @@ describe("whose conversation it is", () => {
     expect(data).toBeUndefined();
   };
 
+  test("are listed up to the `limit` it names, and as many as ever where it sends 0", async () => {
+    const b = await start({ turns: [{ text: "One." }, { text: "Two." }] });
+    const zed = b.connect();
+    for (const message of ["First", "Second"]) await b.call(zed.value, "agent_ask", { agent: "nova", message });
+    const listed = async (limit: number) => (await b.call(zed.value, "conversations_list", { limit })).data.conversations.length;
+    expect([await listed(1), await listed(0)]).toEqual([1, 2]);
+  });
+
   test("only the app that started it reads it, writes in it, stops it or lists it: another app of the same person's may not", async () => {
     const b = await start({ turns: [{ text: "Mine." }] });
     const zed = b.connect();

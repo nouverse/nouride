@@ -155,7 +155,7 @@ async function search(memory: MemoryToolsDeps, args: Record<string, unknown>, qu
     ...(said(args.since) ? { since: said(args.since)! } : {}),
     ...(said(args.until) ? { until: said(args.until)! } : {}),
     ...(people?.length ? { people } : {}),
-    ...(typeof args.limit === "number" ? { limit: args.limit } : {}),
+    ...(typeof args.limit === "number" && args.limit > 0 ? { limit: args.limit } : {}),
     ...(args.kind === "knowledge" ? { kind: "knowledge" as const } : {}),
   });
   const listed = query.trim() === "";

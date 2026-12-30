@@ -186,7 +186,9 @@ describe("it covers what exec covers", () => {
     await tool.execute({ args: ["status"] }, ctx);
     // Read as the CLI reads it, `--json` and all.
     await tool.execute({ args: ["--json", "tools", "run", "--", "npm", "i", "-g", "x"] }, ctx);
-    expect(seen.map((args) => args.timeout_ms)).toEqual([240_000, 60_000, undefined, 240_000]);
+    // A model that fills in every field says nothing with a 0.
+    await tool.execute({ args: ["tools", "run", "--", "npm", "i", "-g", "x"], timeout_ms: 0 }, ctx);
+    expect(seen.map((args) => args.timeout_ms)).toEqual([240_000, 60_000, undefined, 240_000, 240_000]);
   });
 
   test("a coding CLI's update runs in the background unless asked otherwise: cut off at 30 seconds it left the CLI held (2026-11-08)", async () => {

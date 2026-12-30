@@ -277,7 +277,9 @@ async function readOpened(opened: Beneath, path: string, rawPath: string, args: 
     if (images && picture) return await lookAt(images, ctx, { path, shown: rawPath, size: stat.size, mimeType: picture, bytes: () => readBeneath(opened) });
 
     const offset = typeof args.offset === "number" ? Math.max(1, Math.trunc(args.offset)) : 1;
-    const limit = typeof args.limit === "number" ? Math.max(1, Math.trunc(args.limit)) : undefined;
+    // A model that fills in every field sends 0 for one it does not mean, and 0 lines is no read anybody asks for: taken
+    // as one line, the file's first came back as the whole of it, and `write` then replaced a file seen in full.
+    const limit = typeof args.limit === "number" && args.limit > 0 ? Math.max(1, Math.trunc(args.limit)) : undefined;
     const windowed = offset > 1 || limit !== undefined;
 
     /**

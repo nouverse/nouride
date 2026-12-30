@@ -43,7 +43,8 @@ export const jobWithoutInput = (args: Record<string, unknown>): string | null =>
 
 /**
  * How long a foreground command waits: what the call asked for, from a second up to `max`, or `fallback` when it asked
- * for nothing.
+ * for nothing, which a model that fills in every field says as 0: taken as the least wait, its command was killed
+ * after a second.
  *
  * `max` is 240 seconds, below a turn's clock rather than equal to it. They were the same, so a command asking for its
  * full budget was guaranteed to be killed by the turn's deadline first — two limits that had never been compared
@@ -53,7 +54,7 @@ export const jobWithoutInput = (args: Record<string, unknown>): string | null =>
  * its toolset sets `ToolContext.commandMaxMs` higher, and its own clock bounds the rest.
  */
 export function foregroundWait(raw: unknown, fallback: number, max = FOREGROUND_MAX_MS): number {
-  if (typeof raw !== "number" || Number.isNaN(raw)) return fallback;
+  if (typeof raw !== "number" || !(raw > 0)) return fallback;
   return Math.min(Math.max(1000, Math.trunc(raw)), max);
 }
 
