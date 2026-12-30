@@ -307,6 +307,9 @@ export function unreadFlag(command: string, args: readonly string[]): string | n
   return null;
 }
 
+/** The flags an empty value says something for: an argument of another program's, a note cleared, no prefix. */
+const MAY_BE_EMPTY: ReadonlySet<string> = new Set(["--arg", "--note", "--prefix"]);
+
 /**
  * What is wrong with a flag's value, or null: one given to a flag that takes none (`--apply=false` applied), or none
  * given to a flag that takes one, which its command read as not given. `valued` is `dispatchedArgv`'s.
@@ -328,6 +331,8 @@ function misgivenValue(command: string, args: readonly string[], valued: readonl
     const next = args[at + 1];
     // What follows `--arg` is another program's word, whatever it looks like.
     if (next === undefined || (token !== "--arg" && (next === "--" || takes.has(next)))) return `\`${token}\` takes a value.`;
+    // An empty variable reads as the flag not given, and one that narrows then covers everything.
+    if (next.trim() === "" && !MAY_BE_EMPTY.has(token)) return `\`${token}\` was given an empty value.`;
     at += 1;
   }
   return null;

@@ -124,7 +124,10 @@ export async function secret(client: Client, args: string[]): Promise<void> {
   if (action === "give") {
     const to = flag("to");
     if (!name || !to) return usageError("Which secret, and to which agent?", "nouride secret give <name> --to <agent> [--only curl,gh]");
-    const commands = (flag("only") ?? "").split(",").map((one) => one.trim()).filter(Boolean);
+    const only = flag("only");
+    const commands = (only ?? "").split(",").map((one) => one.trim()).filter(Boolean);
+    // No program at all reads at the daemon as no `--only`: every command.
+    if (only !== undefined && commands.length === 0) return usageError("`--only` names no program.", "nouride secret give <name> --to <agent> --only curl,gh");
     const given = await client.post<{ commands: string[]; variable: string; reaches: "command" | "turn"; changed: boolean; others: string[] }>(`/secrets/${encodeURIComponent(name)}/give`, { agent: to, commands });
     const which = given.commands.includes("*") ? "every command" : given.commands.join(", ");
     say(`${GREEN}✓${RESET} ${BOLD}${to}${RESET}'s commands are handed ${BOLD}${name}${RESET} ${DIM}(${which}${given.changed ? "" : ", as before"})${RESET}`);
