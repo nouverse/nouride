@@ -3,6 +3,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { serveHttp } from "@nouride/runtime";
 import { connectTo } from "@nouride/cli-kit";
 
@@ -75,5 +78,36 @@ describe("a request answered when the work is done", () => {
     expect(await client.softPost<{ replies: string[] }>("/message", { text: "hello" }, { wait: true })).toEqual({ replies: ["the answer"] });
     await client.softPost("/stop");
     expect(asked.mock.calls.map(([, init]) => (init as { timeout?: boolean }).timeout)).toEqual([false, undefined]);
+  });
+});
+
+describe("whose daemon answers", () => {
+  test("is asked again after a refusal, once for requests made at once, and no more once it is this install's", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "client-refusal-"));
+    cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
+    writeFileSync(join(dataDir, ".control-token"), "a-control-token");
+    let looked = 0;
+    const daemon = (port: number) =>
+      serveHttp({
+        port,
+        hostname: "127.0.0.1",
+        fetch: (request) => {
+          if (new URL(request.url).pathname === "/health") looked++;
+          return Response.json({ install: "test", ok: true });
+        },
+      });
+    const first = daemon(0);
+    const port = first.port;
+    await first.stop(true);
+    delete process.env.NOURIDE_TOKEN;
+    process.env.NOURIDE_URL = `http://127.0.0.1:${port}`;
+    const client = await connectTo(async () => ({ port, dataDir, install: "test", controlEnabled: true, startHint: () => "" }), { soft: true });
+    await expect(client.softPost("/stop")).rejects.toThrow("Cannot reach the daemon");
+
+    const up = daemon(port);
+    cleanup.push(() => up.stop(true));
+    await Promise.all([client.softPost("/stop"), client.softPost("/stop")]);
+    await client.softPost("/stop");
+    expect(looked).toBe(1);
   });
 });

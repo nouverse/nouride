@@ -174,23 +174,28 @@ export async function connectTo(locate: Locate, options: { soft?: boolean; url?:
    */
   //
   // Asked before the first request rather than here, so a command asked wrongly still says so before anything is
-  // reached for — and once, whatever follows.
+  // reached for. Only "this install's daemon" is remembered: `nouride acp` lives through a restart, and a refusal kept
+  // was said for ever after one request made while the daemon was down. Requests made at once share one look.
   let checked: Promise<{ message: string; hint: string } | null> | undefined;
+  const look = async () => {
+    if (process.env.NOURIDE_TOKEN) return null;
+    const answering = await probeInstall(baseUrl);
+    const mine = place.install;
+    if (!answering.reached) return { message: `Cannot reach the daemon at ${baseUrl}.`, hint: `Is it running? ${place.startHint()}` };
+    if (answering.install === mine) return null;
+    return {
+      message:
+        answering.install === undefined
+          ? `What answers at ${baseUrl} is not this install's daemon, so its token was not sent.`
+          : `The daemon at ${baseUrl} belongs to another install (${answering.install}), not this one (${mine}), so its token was not sent.`,
+      hint: "Run it from the install whose daemon that is, or set $NOURIDE_URL with $NOURIDE_TOKEN for a daemon elsewhere.",
+    };
+  };
   const refusal = () =>
-    (checked ??= (async () => {
-      if (process.env.NOURIDE_TOKEN) return null;
-      const answering = await probeInstall(baseUrl);
-      const mine = place.install;
-      if (!answering.reached) return { message: `Cannot reach the daemon at ${baseUrl}.`, hint: `Is it running? ${place.startHint()}` };
-      if (answering.install === mine) return null;
-      return {
-        message:
-          answering.install === undefined
-            ? `What answers at ${baseUrl} is not this install's daemon, so its token was not sent.`
-            : `The daemon at ${baseUrl} belongs to another install (${answering.install}), not this one (${mine}), so its token was not sent.`,
-        hint: "Run it from the install whose daemon that is, or set $NOURIDE_URL with $NOURIDE_TOKEN for a daemon elsewhere.",
-      };
-    })());
+    (checked ??= look().then((why) => {
+      if (why) checked = undefined;
+      return why;
+    }));
 
   const request = async (method: string, path: string, body?: unknown, soft = false, { wait }: PostOptions = {}) => {
     /**
