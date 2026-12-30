@@ -439,6 +439,23 @@ describe("deleting an agent", () => {
     expect(existsSync(join(shares.copyDir(kept), "index.html"))).toBe(true);
   });
 
+  test("an agent whose pack does not load keeps its guest links through another agent's delete", async () => {
+    const i = await install();
+    const { db, dataDir, agentsDir, registry } = i.bench;
+    const shares = new ArtifactShareStore({ db, dataDir });
+    const id = "m".repeat(22);
+    db.prepare("INSERT INTO artifact_shares (id, agent_id, path, title, created_at, created_by, expires_at, copy_bytes, file_count) VALUES (?, 'milo', 'artifacts/a/index.html', 'A', ?, 'gading', ?, 1, 1)").run(id, Date.now(), Date.now() + 60_000);
+    mkdirSync(shares.copyDir(id), { recursive: true });
+    writeFileSync(join(shares.copyDir(id), "index.html"), "x");
+    writeFileSync(join(agentsDir, "milo", "config.toml"), "[agent\n");
+    await registry.reloadAll();
+    expect(registry.get("milo")).toBeUndefined();
+
+    expect((await i.call("/agents/rex/delete", { body: { confirm: "rex" } })).status).toBe(200);
+    expect(shares.live(id)?.agent).toBe("milo");
+    expect(existsSync(join(shares.copyDir(id), "index.html"))).toBe(true);
+  });
+
   test("a token another tool reaches Nouride with keeps its other agents and loses this one", async () => {
     const i = await install();
     const tokens = new McpTokenStore(i.bench.db, () => null);

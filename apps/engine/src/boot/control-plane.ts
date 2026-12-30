@@ -363,7 +363,7 @@ export async function startControlPlane(deps: {
   }
   mcpTokens.settleAccounts();
 
-  const shares = startShares({ db, dataDir: config.daemon.dataDir }, { agentThere: (agent) => registry.get(agent) !== undefined, timers: ctx.backgroundTimers, secrets, audit });
+  const shares = startShares({ db, dataDir: config.daemon.dataDir }, { agentsThere: () => registry.everyId(), timers: ctx.backgroundTimers, secrets, audit });
   deps.web?.serve(ctx, {
     mountArtifactGuest: (app) => mountArtifactGuest(app, { shares, publicUrl: () => ctx.config.dashboard.publicUrl, agentThere: (agent) => registry.get(agent) !== undefined }),
     ...(controlToken

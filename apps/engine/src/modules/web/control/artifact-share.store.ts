@@ -414,10 +414,13 @@ export class ArtifactShareStore {
   /**
    * What is left behind, removed: the links of an agent that is no longer there are revoked, and every folder under
    * `shares/` that no live link names (an ended link's copy, a copy cut off while it was made) is deleted.
+   *
+   * No agent at all is a folder of agents that could not be read, not every agent removed: no link ends for it, since a
+   * revoked one never comes back.
    */
-  sweep(agentThere: (agent: string) => boolean): { revoked: number; removed: number } {
+  sweep(agentsThere: ReadonlySet<string>): { revoked: number; removed: number } {
     let revoked = 0;
-    for (const one of this.liveOf()) if (!agentThere(one.agent) && this.revoke(one.id, "the agent was removed")) revoked++;
+    for (const one of this.liveOf()) if (agentsThere.size > 0 && !agentsThere.has(one.agent) && this.revoke(one.id, "the agent was removed")) revoked++;
     const kept = new Set(this.liveOf().map((one) => sha256Text(one.id).slice(0, 32)));
     let removed = 0;
     for (const entry of listDir(this.root)) {

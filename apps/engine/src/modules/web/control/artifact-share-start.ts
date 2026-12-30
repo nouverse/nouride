@@ -18,7 +18,8 @@ const log = createLogger("artifact-shares");
 
 /** What the links are started with: who is still there, the timers the daemon stops, the secrets to keep out of the copies, and where a change is written. */
 export interface SharesInstall {
-  agentThere: (agent: string) => boolean;
+  /** Every agent there is, one whose pack did not load among them (`AgentRegistry.everyId`). */
+  agentsThere: () => ReadonlySet<string>;
   timers: ReturnType<typeof setInterval>[];
   secrets: Pick<SecretStore, "onValues" | "knownValues">;
   audit: Pick<AuditPort, "record">;
@@ -49,7 +50,7 @@ export function startShares(options: SharesOptions, install: SharesInstall): Art
   const shares = new ArtifactShareStore(options);
   const sweep = () => {
     try {
-      const swept = shares.sweep(install.agentThere);
+      const swept = shares.sweep(install.agentsThere());
       if (swept.revoked + swept.removed > 0) log.info("guest links swept", swept);
     } catch (err) {
       log.warn("guest links could not be swept", { error: String(err) });

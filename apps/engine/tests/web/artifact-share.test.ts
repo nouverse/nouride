@@ -583,10 +583,10 @@ describe("a link that is not there", () => {
     mkdirSync(join(root, "data/shares/half.making"));
     mkdirSync(join(root, "data/shares/stray"));
     tick(DAY + 1);
-    expect(it.shares.sweep(() => true)).toEqual({ revoked: 0, removed: 3 });
+    expect(it.shares.sweep(new Set(["nova"]))).toEqual({ revoked: 0, removed: 3 });
     expect(existsSync(it.shares.copyDir(ended))).toBe(false);
     expect(existsSync(it.shares.copyDir(kept))).toBe(true);
-    expect(it.shares.sweep(() => false)).toEqual({ revoked: 1, removed: 0 });
+    expect(it.shares.sweep(new Set(["milo"]))).toEqual({ revoked: 1, removed: 0 });
     expect(existsSync(it.shares.copyDir(kept))).toBe(false);
     expect(it.shares.byId(kept)?.revokedBy).toBe("the agent was removed");
     expect((await it.open(frame.replace(/index\.html$/, "data/orders.csv"))).status).toBe(404);
