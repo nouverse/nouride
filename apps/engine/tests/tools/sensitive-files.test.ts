@@ -185,6 +185,60 @@ describe("a commit or a push that would carry a credential file", () => {
     git("config", "user.name", "e2e");
   });
 
+  test("taking one out of a repository is not refused, and putting one in still is", async () => {
+    const said = (line: string) => gitGuard(["bash", "-lc", line], dir, ctx());
+    const remote = mkdtempSync(join(tmpdir(), "nouride-remote-"));
+    try {
+      execFileSync("git", ["init", "-q", "--bare", remote]);
+      git("remote", "add", "origin", remote);
+      // The first commit of it, and a change to it.
+      git("add", ".env", "README.md");
+      expect(await said("git commit -m first")).toContain("`git commit` would commit it: `.env`");
+      git("commit", "-qm", "first");
+      writeFileSync(join(dir, ".env"), "TOKEN=changed123def456\n");
+      for (const line of ["git commit -am second", "git add -A"]) expect(await said(line)).toContain("`.env` holds credentials");
+      git("push", "-q", "origin", "HEAD");
+      // Deleted and not staged: `-a` takes the removal alone, and so does an add.
+      rmSync(join(dir, ".env"));
+      for (const line of ["git commit -am gone", "git add -A"]) expect(await said(line)).toBeNull();
+      // Out of the index, the file still there.
+      writeFileSync(join(dir, ".env"), "TOKEN=abc123def456ghi\n");
+      writeFileSync(join(dir, ".gitignore"), ".env\n");
+      git("rm", "-q", "--cached", ".env");
+      git("add", ".gitignore");
+      for (const line of ["git commit -m gone", "git commit --amend --no-edit", "git commit -am gone"]) expect(await said(line)).toBeNull();
+      git("commit", "-qm", "gone");
+      expect(await said("git push origin HEAD")).toBeNull();
+      // Added in one commit that was not sent and removed in the next: it still travels.
+      git("add", "-f", ".env");
+      git("commit", "-qm", "back");
+      git("rm", "-q", "--cached", ".env");
+      git("commit", "-qm", "out again");
+      expect(await said("git push origin HEAD")).toContain("the commits this push would send include `.env`");
+    } finally {
+      rmSync(remote, { recursive: true, force: true });
+    }
+  });
+
+  test("a file renamed to a credential's name is one, and so is one a merge itself brings", async () => {
+    rmSync(join(dir, ".env"));
+    writeFileSync(join(dir, "notes.txt"), "TOKEN=abc123def456ghi\n");
+    git("add", "notes.txt", "README.md");
+    git("commit", "-qm", "first");
+    git("mv", "notes.txt", ".env");
+    expect(await gitGuard(["bash", "-lc", "git commit -m renamed"], dir, ctx())).toContain("`.env` holds credentials");
+    git("reset", "-q", "--hard");
+    git("checkout", "-qb", "other");
+    git("commit", "-qm", "other", "--allow-empty");
+    git("checkout", "-q", "-");
+    git("commit", "-qm", "main", "--allow-empty");
+    git("merge", "-q", "--no-ff", "--no-commit", "other");
+    writeFileSync(join(dir, ".env"), "TOKEN=abc123def456ghi\n");
+    git("add", ".env");
+    git("commit", "-qm", "merged");
+    expect(await gitGuard(["bash", "-lc", "git push origin HEAD"], dir, ctx())).toContain("include `.env`");
+  });
+
   test("`git add` everything is refused while a credential file would go with it — and nothing is staged", async () => {
     for (const command of ["git add -A", "git add .", "git add .env", "git add . && git commit -qm all"]) {
       expect({ command, out: await run(command) }).toEqual({ command, out: expect.stringContaining("Refused: `git add` would stage it: `.env` holds credentials") });

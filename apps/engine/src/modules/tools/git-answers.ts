@@ -126,13 +126,17 @@ interface Named extends Listed {
 /** The paths of a list of names, as `git diff` and `git log` print one. */
 const listed = (output: string): Listed[] => output.split(/[\0\n]/).filter(Boolean).map((path) => ({ path, tracked: true, kept: false }));
 
-/** `git status -z`'s paths, with the two of a rename: what is new or changed, tracked or not, and what is ignored where that was asked for. */
+/**
+ * `git status -z`'s paths, with the two of a rename: what is new or changed, tracked or not, and what is ignored where that
+ * was asked for. A deletion is left out here as in what is asked of `diff` and `log`: it sends no value, and listed it
+ * refused every commit after `git rm --cached .env`, the fix a refused push is told.
+ */
 function statusPaths(output: string): Listed[] {
   const entries = output.split("\0").filter(Boolean);
   const paths: Listed[] = [];
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]!;
-    paths.push({ path: entry.slice(3), tracked: !/^(?:\?\?|!!)/.test(entry), kept: entry.startsWith("!!") });
+    if (!/^(?:D | D)/.test(entry)) paths.push({ path: entry.slice(3), tracked: !/^(?:\?\?|!!)/.test(entry), kept: entry.startsWith("!!") });
     // A rename's old name follows as an entry of its own.
     if (entry[0] === "R" || entry[0] === "C") i += 1;
   }
@@ -242,13 +246,13 @@ export class Answers {
   }
 
   async staged(call: Asked): Promise<readonly Named[]> {
-    return (await this.to(call, ["diff", "--cached", "--name-only", "-z"], listed)) ?? [];
+    return (await this.to(call, ["diff", "--cached", "--name-only", "--diff-filter=d", "-z"], listed)) ?? [];
   }
 
   /** What is in commits that no remote has yet, made a moment ago by this command or an earlier one. Null for a branch there is none of. */
   unsent(call: Asked, from: readonly string[]): Promise<readonly Named[] | null> {
     // With `-c`, what a merge itself brings: in neither of the two it merges.
-    return this.to(call, ["log", "-c", "--name-only", "--format=", "-z", ...from, "--not", "--remotes", "--"], listed);
+    return this.to(call, ["log", "-c", "--name-only", "--diff-filter=d", "--format=", "-z", ...from, "--not", "--remotes", "--"], listed);
   }
 
   /** Whether each of the lists that are above a file covers it as the line writes it: whichever of them it comes to, the file stays out. */
