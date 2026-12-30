@@ -6,6 +6,7 @@ import { SESSION_PLACEHOLDER } from "@nouride/llm";
 import { createLogger } from "@nouride/shared";
 import type { ProviderKind } from "@nouride/shared";
 import { removeTomlKey, upsertTomlTable, removeTomlTable } from "@/modules/config/edit.ts";
+import { readConfigText } from "@/modules/config/global/index.ts";
 import { endpointKeys } from "@/modules/config/known-endpoints.ts";
 import { editConfigFile } from "./file.ts";
 import {
@@ -123,6 +124,8 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
   /** Its extra headers, all of them (`headersFrom`). Absent: the ones it has are left as they are. */
   headers?: Record<string, string | null>;
   actor: string;
+  /** A new one, as the Models page's form adds it: a name a profile has already is refused, so its key is never replaced. */
+  adding?: boolean;
 }): Promise<SaveResult<ProviderField>> {
   const name = input.name.trim().toLowerCase();
   if (!NAME_PATTERN.test(name)) {
@@ -143,7 +146,11 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
   if (read && !read.ok) return { ok: false, field: "headers", error: read.error };
   const headers = read?.headers;
 
+  let taken = false;
   const saved = await editConfigFile(deps, (source) => {
+    // Asked of the file under its lock: two saves at once each found the name free in the running config.
+    taken = input.adding === true && readConfigText(source, deps.configPath).providers[name] !== undefined;
+    if (taken) return { refused: `there is a provider ${name} already` };
     // What its endpoint needs beyond the wire format, from the one table (`known-endpoints.ts`): OpenAI's own API
     // takes the output ceiling only as `max_completion_tokens` for its newer models. Read under the file lock, so a
     // key the operator wrote by hand is seen and kept.
@@ -161,6 +168,7 @@ export async function saveProvider(deps: Pick<SettingsDeps, "config" | "configPa
       ...keys.set,
     });
   });
+  if (taken) return { ok: false, field: "name", taken: true, error: `there is a provider ${name} already` };
   if (!saved.ok) return saved;
   // Once the save is through, so a refused one leaves the key that works in place.
   if (apiKey) await deps.secrets.set(apiKeySecret, apiKey);

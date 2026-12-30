@@ -307,6 +307,7 @@ function ProviderForm({
         name,
         kind,
         baseUrl,
+        ...(existing ? {} : { adding: true }),
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
         headers: draft.sentHeaders(),
       }),

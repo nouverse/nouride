@@ -88,6 +88,8 @@ export const settingsApi = {
     request<{ providers: ProviderProfileView[]; editable: boolean }>(`${control}/providers`),
 
   saveProviderProfile: (input: {
+    /** A new profile: a name that is taken is refused rather than changed. */
+    adding?: boolean;
     name: string;
     kind: string;
     baseUrl: string;
