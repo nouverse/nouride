@@ -141,6 +141,15 @@ export class McpLogins {
     return login ? { scope: login.scope, loggedInBy: login.loggedInBy, loggedInAt: login.loggedInAt, expiresAt: login.expiresAt } : undefined;
   }
 
+  /** Each login's tokens as the secret store names them, with whose login it is: what the Secrets page says uses them. */
+  tokenSecrets(): { name: string; usedBy: string }[] {
+    return this.options.store.all().flatMap(({ agentId, server }) =>
+      Object.values(loginSecrets(agentId, server) ?? {})
+        .filter((name) => this.options.secrets.resolve(name) !== undefined)
+        .map((name) => ({ name, usedBy: `MCP server ${server}'s login${agentId === SHARED_LOGIN ? "" : ` (agent ${agentId})`}` })),
+    );
+  }
+
   /** Where a person logs this login in. */
   link(holder: string, server: string): string {
     return loginLinkFor(this.options.dashboard, holder, server);

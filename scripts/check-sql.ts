@@ -277,6 +277,7 @@ export const SCANS_ALLOWED: Record<string, string> = {
   agent_pins: "at most eleven rows an account; read whole when the agents are loaded again, to let go of the pins of those that are gone",
   sign_ins: "one row per agent and account it is signed in to at a site, and place it has that in, a handful; the Secrets page and `agent_copy` list them whole",
   cron_jobs: "a handful of jobs; only the gateway rename tool's LIKE reads it whole, once, by hand",
+  mcp_oauth: "one row per remote MCP server's login — a handful; the Secrets page lists them whole",
   mcp_tokens: "one row per MCP client a person connected — a handful, listed whole",
   mcp_clients: "the apps that said who they are: two hundred at most that nobody let in, and the handful somebody did",
   mcp_access: "the keys of an hour of the apps that sign in, a few for each, the ended ones taken out at every new one",

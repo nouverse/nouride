@@ -11,8 +11,9 @@
 import { secretBindingWarnings } from "@nouride/policy";
 import { createLogger } from "@nouride/shared";
 import { envNamesFor, type FieldChange, SecretError, type SecretPart, type StoreLock } from "@nouride/secrets";
+import { fallbackKeyNames } from "@/modules/tools/builtins/search-backends.ts";
 import { givePackSecret, unnamePackSecret } from "./agents.ts";
-import type { SaveResult, SettingsDeps } from "./types.ts";
+import type { SaveResult, SecretUse, SettingsDeps } from "./types.ts";
 
 const log = createLogger("settings");
 
@@ -74,10 +75,11 @@ export function secretInventory(
   deps: SettingsDeps,
   /** A profile whose key is given by itself later, and that nothing asks for until then. */ waits?: (profile: { baseUrl: string }) => boolean,
   /**
-   * What uses a secret that no setting names: a coding CLI's account keeps its sign-in as one. Unsaid, Claude Code's
-   * was listed with "Nothing in your settings uses this name", and deleting it signed the account out.
+   * What uses a secret that no setting names: a coding CLI's account and an MCP server's login each keep a sign-in as
+   * one. Unsaid, Claude Code's was listed with "Nothing in your settings uses this name", and deleting it signed the
+   * account out.
    */
-  also: readonly { name: string; usedBy: string }[] = [],
+  also: readonly SecretUse[] = [],
 ): SecretEntry[] {
   const usage = new Map<string, string[]>();
   const note = (name: string | undefined, what: string): void => {
@@ -115,8 +117,12 @@ export function secretInventory(
   if (web.searchApiKey && (deps.secrets.origin(web.searchApiKey) || web.searchEndpoint || web.searchKind !== "brave")) {
     note(web.searchApiKey, "web search");
   }
+  // The services a failed search goes on to, each with a key under a name of its own: used where it is set, needed by none.
+  for (const { name } of web.fallbackEnabled ? fallbackKeyNames(web) : []) if (deps.secrets.origin(name)) note(name, "web search");
 
-  for (const one of also) note(one.name, one.usedBy);
+  // A key an MCP server is reached with is named in its own file: left out, the page called it unused, and a removed
+  // provider's key went from under the server that shared it.
+  for (const one of [...(deps.mcpSecrets?.() ?? []), ...also]) note(one.name, one.usedBy);
 
   const stored = new Set(deps.secrets.inventory().map((entry) => entry.name));
   const names = [...new Set([...stored, ...usage.keys()])].sort();

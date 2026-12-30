@@ -6,12 +6,17 @@
  * its next load.
  */
 
-import type { AgentRegistry } from "@nouride/persona";
-import { join } from "@nouride/runtime";
-import type { GlobalConfig } from "@nouride/shared";
+import { type AgentRegistry, mcpLibraryPath, parseMcpLibraryText } from "@nouride/persona";
+import { fileExistsSync, join, readTextFileSync } from "@nouride/runtime";
+import type { GlobalConfig, McpServerConfig } from "@nouride/shared";
 import { cliRows } from "@/modules/config/global/external-clis.ts";
-import type { PackSecrets } from "@/modules/config/settings/types.ts";
+import type { PackSecrets, SecretUse, SettingsDeps } from "@/modules/config/settings/types.ts";
 import { outOfReach } from "@/modules/external-agents/credentials.ts";
+
+/** Both lists as the settings ask for them, read at each use. */
+export function whatNamesASecret(registry: Pick<AgentRegistry, "all" | "reload">, config: Pick<GlobalConfig, "externalClis" | "daemon">): Required<Pick<SettingsDeps, "packs" | "mcpSecrets">> {
+  return { packs: () => packSecrets(registry, config), mcpSecrets: () => mcpSecrets(registry, config.daemon.agentsDir) };
+}
 
 export function packSecrets(registry: Pick<AgentRegistry, "all" | "reload">, config: Pick<GlobalConfig, "externalClis">): PackSecrets[] {
   const rows = cliRows(config.externalClis);
@@ -27,4 +32,36 @@ export function packSecrets(registry: Pick<AgentRegistry, "all" | "reload">, con
       outOfReach: outOfReach(agent, row ? [row.command, ...row.args] : null).map((secret) => secret.name),
     };
   });
+}
+
+/** What of an MCP server, or of an agent's word on one, names a secret. */
+type NamesSecrets = Pick<McpServerConfig, "authSecret" | "envSecrets" | "headerSecrets">;
+
+/**
+ * Each secret an MCP server is reached with, and which server: the library's own, on for an agent or not, and every
+ * agent's in their place, switched off too. The library is its file as it is now, and one that does not load names
+ * none: what its agents run with is still said.
+ */
+function mcpSecrets(registry: Pick<AgentRegistry, "all">, agentsDir: string): SecretUse[] {
+  const uses = new Map<string, SecretUse>();
+  const note = (server: string, from: NamesSecrets): void => {
+    for (const name of [from.authSecret, ...Object.values(from.envSecrets ?? {}), ...Object.values(from.headerSecrets ?? {})]) {
+      if (name) uses.set(`${server}\n${name}`, { name, usedBy: `MCP server ${server}` });
+    }
+  };
+  for (const server of libraryServers(agentsDir)) note(server.name, server);
+  for (const { config } of registry.all()) {
+    for (const server of config.mcpServers) note(server.name, server);
+    for (const [server, choice] of Object.entries(config.mcp ?? {})) note(server, choice);
+  }
+  return [...uses.values()];
+}
+
+function libraryServers(agentsDir: string): McpServerConfig[] {
+  const path = mcpLibraryPath(agentsDir);
+  try {
+    return fileExistsSync(path) ? parseMcpLibraryText(readTextFileSync(path)) : [];
+  } catch {
+    return [];
+  }
 }

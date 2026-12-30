@@ -47,6 +47,11 @@ export class McpLoginStore {
     return row ? loginOf(row) : undefined;
   }
 
+  /** Whose login of which server each is. */
+  all(): Pick<McpLogin, "agentId" | "server">[] {
+    return this.db.prepare<{ agentId: string; server: string }>("SELECT agent_id AS agentId, server FROM mcp_oauth ORDER BY server, agent_id").all();
+  }
+
   /** A login made, in place of the one before it. */
   put(login: McpLogin): void {
     this.db

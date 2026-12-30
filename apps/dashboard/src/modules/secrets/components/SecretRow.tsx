@@ -23,7 +23,7 @@ const ORIGIN: Record<SecretEntry["origin"], { label: string; className: string }
 
 /** What needs it, as the daemon names it, in the words the rest of the dashboard uses for those things. Pure. */
 export function plainUse(use: string): string {
-  return use.replace(/^gateway /, "connection ").replace(/^provider /, "AI provider ").replace(/ \(session encryption\)$/, " (its sign-in)");
+  return use.replace(/^gateway /, "connection ").replace(/^provider /, "AI provider ").replace(/^MCP server /, "connector ").replace(/ \(session encryption\)$/, " (its sign-in)");
 }
 
 /**

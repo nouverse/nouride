@@ -68,14 +68,14 @@ describe("a secret's details", () => {
     const React = await import("react");
     const { SecretRow } = await import("@/modules/secrets/components/SecretRow");
     const saved: unknown[] = [];
-    const entry = { name: "github_token", origin: "store", usedBy: ["gateway telegram:main"], shadowed: false, fields: { site: "github.com" }, addedAt: "2026-11-05T00:00:00Z", addedBy: "agent:nouva" };
+    const entry = { name: "github_token", origin: "store", usedBy: ["gateway telegram:main", "MCP server github"], shadowed: false, fields: { site: "github.com" }, addedAt: "2026-11-05T00:00:00Z", addedBy: "agent:nouva" };
     const { host, unmount } = await mountTo(
       React.createElement(SecretRow, { entry: entry as never, admin: true, busy: false, onReplace: () => {}, onDelete: () => {}, onSaveFields: async (change: unknown) => (saved.push(change), true), agents: [], onGive: async () => null, onTake: () => {} }),
     );
     try {
       await eventually(() => (host.textContent ?? "").includes("site:"));
       expect(host.textContent).toContain("github.com");
-      expect(host.textContent).toContain("Needed by connection telegram:main");
+      expect(host.textContent).toContain("Needed by connection telegram:main · connector github");
       expect(host.textContent).toContain("by nouva");
       button(host, "Details")?.click();
       await eventually(() => host.querySelectorAll("input").length >= 2);

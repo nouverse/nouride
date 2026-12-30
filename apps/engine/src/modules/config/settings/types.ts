@@ -111,7 +111,15 @@ export interface SettingsDeps {
    * config names one.
    */
   packs?: () => PackSecrets[];
+  /** Each secret an MCP server is reached with (`agents/mcp.toml`, an agent's own `mcp.toml`): named there, not in this config. */
+  mcpSecrets?: () => readonly SecretUse[];
   audit?: AuditPort;
+}
+
+/** A secret and one thing that uses it, as the Secrets page says it. */
+export interface SecretUse {
+  name: string;
+  usedBy: string;
 }
 
 /** One agent's pack as a secret reaches it: where it is, how its agent reloads, and the secrets its commands are handed. */

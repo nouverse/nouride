@@ -45,8 +45,8 @@ export function registerSecretRoutes(control: ControlApp, deps: ControlDeps): vo
     // said beside the names, where somebody looks. Where the key is, never the key.
     // A profile on the gateway this build carries, off: its key is the gateway's to make once it runs (`nougate-profiles.ts`).
     const gateway = { origin: deps.llmGateway?.carried && deps.ctx.config ? bundledOrigin(deps.ctx.config) : null, running: deps.llmGateway?.current() ?? null };
-    // A coding CLI's account keeps its sign-in as a secret no setting names: said as what uses it.
-    const signIns = deps.externalAgents?.accounts.tokenSecrets(deps.externalAgents.rows()) ?? [];
+    // A coding CLI's account and an MCP server's login keep their sign-ins as secrets no setting names: said as what uses them.
+    const signIns = [...(deps.externalAgents?.accounts.tokenSecrets(deps.externalAgents.rows()) ?? []), ...(deps.mcpLogins?.tokenSecrets() ?? [])];
     return c.json({ secrets: deps.settings.secretInventory((profile) => bundledState(profile.baseUrl, gateway) === "off", signIns), sealedInSnapshots: Boolean(deps.ctx.config.daemon.backupSeal), lock: deps.settings.secretLock() } satisfies { secrets: SecretEntry[]; sealedInSnapshots?: boolean; lock?: SecretLock });
   });
 

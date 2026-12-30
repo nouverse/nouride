@@ -14,7 +14,7 @@ import type { NotesPort } from "@/modules/notes/store.ts";
 import type { McpCatalog } from "@/modules/mcp-registry/index.ts";
 import type { McpLogins } from "@/modules/mcp-oauth/index.ts";
 import type { Licenses } from "@/modules/license/index.ts";
-import { packSecrets } from "@/boot/pack-secrets.ts";
+import { whatNamesASecret } from "@/boot/pack-secrets.ts";
 import { retireGateway } from "@/boot/retire-gateway.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { proHere } from "@/boot/license.ts";
@@ -347,7 +347,7 @@ export async function startControlPlane(deps: {
     providers,
     gatewayStatus: () => ctx.gateways,
     // What names a secret besides this config, and what deleting one takes it out of: each pack's `exec_secrets`.
-    packs: () => packSecrets(registry, config),
+    ...whatNamesASecret(registry, config),
     retireGateway: (id) => retireGateway(ctx.gateways, id),
     forgetGateway: (id) => profiles?.forget(id),
     // A key someone removed from People left memory or a live MCP token under: not handed to somebody new unasked.
