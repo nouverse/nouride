@@ -66,7 +66,7 @@ export const settingsApi = {
   deleteGateway: (id: string) =>
     // `restartRequired` unless the daemon could take the connection down itself.
     // `stillOnThePhone` where the number's phone was not told: it may still list the device.
-    request<{ ok: true; restartRequired?: boolean; stillOnThePhone?: boolean }>(`${control}/gateways/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    request<{ ok: true; restartRequired?: boolean; stillOnThePhone?: boolean; stillNamed?: string[] }>(`${control}/gateways/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   /** The profile of a connection's bot: what its chat app shows now, what each field may hold, and what was last set. */
   gatewayProfile: (id: string) => request<ConnectionProfile>(`${control}/gateways/${encodeURIComponent(id)}/profile`),

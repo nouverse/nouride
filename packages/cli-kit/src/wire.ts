@@ -251,6 +251,8 @@ export interface AckResponse {
   revoked?: number;
   removed?: number;
   restarted?: boolean;
+  /** A removed connection: agents whose `[channels]` still names it, so they do not load until it is taken out. */
+  stillNamed?: string[];
   /** Set by the routes that changed config the daemon only reads at boot. */
   restartRequired?: boolean;
   /** `POST /access/approve` echoes the sender it just let in. */

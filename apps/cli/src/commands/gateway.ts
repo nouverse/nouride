@@ -105,7 +105,9 @@ export async function gateway(client: Client, args: string[]): Promise<void> {
     if (!id) usageError("Which gateway?", "nouride gateway rm <platform:instance>");
     // Applied when the daemon could take the connection down itself; a restart otherwise (`removeGateway`).
     const removed = await client.del<AckResponse>(`/gateways/${encodeURIComponent(id)}`);
-    return saidSaved(`removed ${BOLD}${id}${RESET} ${DIM}(its sessions and history stay)${RESET}`, removed);
+    saidSaved(`removed ${BOLD}${id}${RESET} ${DIM}(its sessions and history stay)${RESET}`, removed);
+    if (removed.stillNamed) say(`${YELLOW}Take ${id} out of [channels] in the config.toml of ${removed.stillNamed.join(", ")}: it could not be changed, and an agent that names it does not load.${RESET}`);
+    return;
   }
 
   usageError(

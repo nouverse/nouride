@@ -132,8 +132,9 @@ export type SaveResult<Field extends string = string> =
   /**
    * `stillOnThePhone`: a number removed whose phone was not told, since it was not linked at the time or could not be
    * reached: the phone may still list it under Linked devices, and is the place to remove it.
+   * `stillNamed`: agents whose pack still lists chats for a removed connection, so they do not load until it is taken out.
    */
-  | { ok: true; restartRequired: boolean; stillOnThePhone?: true }
+  | { ok: true; restartRequired: boolean; stillOnThePhone?: true; stillNamed?: string[] }
   /**
    * `conflict`: refused because what it was made against changed meanwhile — a 409, not a 400. `probe`: because the
    * model it would use did not answer a test call (semantic search's embedding model), which the dashboard says in its

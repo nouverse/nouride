@@ -207,6 +207,7 @@ export async function deleteAgent(deps: AgentDeleteDeps, agentId: string, by: st
   for (const id of took.connections) {
     const removed = await deps.settings?.removeGateway(id, by, { keepToken: true });
     if (!removed?.ok) notes.push(`The connection ${id} could not be removed${removed && !removed.ok ? `: ${removed.error}` : ""}.`);
+    else if (removed.stillNamed) notes.push(`Take ${id} out of [channels] in the config.toml of ${removed.stillNamed.join(", ")}: it could not be changed.`);
   }
   deps.approvals.expireAll(agentId);
   deps.grants?.revokeAll(by, agentId);

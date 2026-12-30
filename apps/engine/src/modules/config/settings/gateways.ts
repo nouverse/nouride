@@ -10,7 +10,8 @@ import { createLogger } from "@nouride/shared";
 import { GROUP_CONTEXT_MAX, type ConfigurableGatewayName } from "@nouride/shared";
 import { holdsMoreThanLogin, removeWhatsAppLogin } from "@nouride/gateways";
 import { isAbsolute, join, randomBytes, statFile } from "@nouride/runtime";
-import { removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
+import { removeTomlKey, removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
+import { editPackFile } from "@/modules/config/config-file.ts";
 import { readConfigText } from "@/modules/config/global/index.ts";
 import { editConfigFile } from "./file.ts";
 import {
@@ -263,6 +264,7 @@ export async function removeGateway(deps: SettingsDeps, id: string, actor: strin
   const saved = await editConfigFile(deps, (source) => removeTomlTable(source, `gateways.${existing.platform}.${existing.name}`));
   if (!saved.ok) return saved;
   deps.forgetGateway?.(id);
+  const channels = await dropChannels(deps, id);
 
   // Read off the running config, which is the file's list now: a second connection a hand edit pointed at the same
   // secret is in it, restarted or not, and keeps its credential.
@@ -316,6 +318,7 @@ export async function removeGateway(deps: SettingsDeps, id: string, actor: strin
       sessionRemoved,
       stopped: retired?.stopped ?? false,
       loggedOut: retired?.loggedOut ?? false,
+      ...(channels.changed.length > 0 ? { agents: channels.changed } : {}),
     },
   });
 
@@ -323,5 +326,25 @@ export async function removeGateway(deps: SettingsDeps, id: string, actor: strin
   // the connection is already down and its files are gone sends the operator to do nothing.
   // A number removed without its phone being told is still listed there: said, as the place to finish removing it.
   const stillOnThePhone = hadLogin && sessionRemoved && retired?.loggedOut !== true;
-  return { ok: true, restartRequired: !retired?.stopped, ...(stillOnThePhone ? { stillOnThePhone: true as const } : {}) };
+  return {
+    ok: true,
+    restartRequired: !retired?.stopped,
+    ...(stillOnThePhone ? { stillOnThePhone: true as const } : {}),
+    ...(channels.kept.length > 0 ? { stillNamed: channels.kept } : {}),
+  };
+}
+
+/** A removed connection's `[channels]` line out of every pack: a pack naming a connection that is gone does not load. */
+async function dropChannels(deps: SettingsDeps, id: string): Promise<{ changed: string[]; kept: string[] }> {
+  const changed: string[] = [];
+  const kept: string[] = [];
+  for (const pack of deps.packs?.() ?? []) {
+    const saved = await editPackFile({ path: pack.configPath, reload: pack.reload, edit: (text) => removeTomlKey(text, "channels", id) })
+      .catch((err: unknown) => ({ ok: false as const, error: String(err) }));
+    if (!saved.ok) {
+      kept.push(pack.agentId);
+      log.warn("a removed connection is still named in an agent's [channels]", { id, agent: pack.agentId, error: saved.error });
+    } else if (saved.changed) changed.push(pack.agentId);
+  }
+  return { changed, kept };
 }
