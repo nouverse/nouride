@@ -128,6 +128,6 @@ export function listedOn(connection: string, entries: readonly string[], connect
  */
 export function listedNobody(entry: string, connections: readonly string[]): boolean {
   if (connections.length === 0) return false;
-  if (/^[a-z]+:[\w-]*[a-z][\w-]*:/i.test(entry.trim()) && !connections.some((connection) => entry.trim().startsWith(`${connection}:`))) return false;
+  if (/^[a-z]+:(?=[\w-]*:)[\d_-]*[a-z]/i.test(entry.trim()) && !connections.some((connection) => entry.trim().startsWith(`${connection}:`))) return false;
   return connections.every((connection) => listedOn(connection, [entry], connections).every((id) => senderIdWritten(connection, id) !== id));
 }
