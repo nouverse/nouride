@@ -56,6 +56,8 @@ export interface SignInStart {
   verification_uri_complete?: string;
   /** Seconds between polls, as the issuer asked. */
   interval?: number;
+  /** Seconds the code lasts. */
+  expires_in?: number;
 }
 
 export interface DevicePoll {

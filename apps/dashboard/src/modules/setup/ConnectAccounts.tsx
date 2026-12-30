@@ -229,6 +229,8 @@ function DeviceCode(props: { mount: string; provider: GatewayProvider; flow: Sig
   useEffect(() => {
     let stopped = false;
     const every = Math.max(3, props.flow.interval ?? 5) * 1000;
+    // Where the issuer says nothing, the ten minutes a code of its kind usually lasts.
+    const until = Date.now() + (props.flow.expires_in ?? 600) * 1000;
     const tick = async () => {
       if (stopped) return;
       try {
@@ -236,9 +238,12 @@ function DeviceCode(props: { mount: string; provider: GatewayProvider; flow: Sig
         if (stopped) return;
         if (result.status === "success") return props.onSuccess();
         if (result.status === "expired") return setError(result.error ?? "The code expired. Close this and sign in again.");
+        setError(null);
       } catch (err) {
-        if (!stopped) setError((err as Error).message);
-        return;
+        // One failed request is not the end: the approval may still come, for as long as the code lasts.
+        if (stopped) return;
+        if (Date.now() >= until) return setError("The code expired. Close this and sign in again.");
+        setError(`Could not check for the approval, trying again. ${(err as Error).message}`);
       }
       timer = setTimeout(tick, every);
     };
