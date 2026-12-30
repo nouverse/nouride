@@ -81,10 +81,10 @@ export const missionsApi = {
 
   /**
    * An ended mission deleted (0.8.13): its record, conversation and own folder. A 409 says why not — it is still open, or
-   * its folder holds work nobody committed, which `force` loses.
+   * its folder holds work nobody committed, which `force` loses. A copy of a large project takes minutes to remove.
    */
   deleteMission: (id: string, force = false) =>
-    request<{ ok: true; mission: string; turns: number }>(`${control}/missions/${encodeURIComponent(id)}${force ? "?force=1" : ""}`, { method: "DELETE" }),
+    request<{ ok: true; mission: string; turns: number }>(`${control}/missions/${encodeURIComponent(id)}${force ? "?force=1" : ""}`, { method: "DELETE", timeoutMs: 5 * 60_000 }),
 
   missionSettings: () => request<MissionSettings>(`${control}/policy/missions`),
 

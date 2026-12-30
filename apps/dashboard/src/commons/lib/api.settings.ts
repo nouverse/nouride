@@ -110,8 +110,9 @@ export const settingsApi = {
   probe: (input: { kind: string; baseUrl: string; apiKey: string; name?: string; headers?: Record<string, string | null> }) =>
     post<{ ok: boolean; models: string[]; error?: string; plain?: string }>(`${control}/providers/probe`, input),
 
+  /** A service that does not answer is given 15 seconds, and then said by name: waited for past that. */
   providerModels: (name: string) =>
-    request<{ ok: boolean; models: string[]; error?: string; plain?: string }>(`${control}/providers/${encodeURIComponent(name)}/models`),
+    request<{ ok: boolean; models: string[]; error?: string; plain?: string }>(`${control}/providers/${encodeURIComponent(name)}/models`, { timeoutMs: 30_000 }),
 
   /**
    * Answers at once; the daemon restarts once nothing is running — or at once, with `now`. Followed back by `restart.ts`.

@@ -7,7 +7,7 @@
 import { control, post, request } from "./api.client";
 import type { AgentNotes, Episode, EpisodeFilter, EpisodeSummary, FactsMode, FailedEpisode, ForgetReport, GraphFilter, MemoryChange, MemoryDocument, MemoryFacets, MemoryGraph, MemorySettings, MemoryStatus, PassReport, PersonSummary, Proposal, SettingsPatch, TagTidyChange, TagTidyPlan } from "@nouride/wire";
 
-const put = <T>(path: string, body: unknown) => request<T>(path, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const put = <T>(path: string, body: unknown, options: { timeoutMs?: number } = {}) => request<T>(path, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...options });
 
 const q = (params: Record<string, string | undefined>) =>
   new URLSearchParams(Object.entries(params).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
@@ -16,7 +16,8 @@ const subject = (key: string) => `${control}/memory/documents/${encodeURICompone
 
 export const memoryApi = {
   memorySettings: () => request<MemorySettings>(`${control}/memory/settings`),
-  setMemorySettings: (patch: SettingsPatch) => put<MemorySettings>(`${control}/memory/settings`, patch),
+  /** Semantic search is switched on once its model has made one embedding, which a local one takes most of a minute to. */
+  setMemorySettings: (patch: SettingsPatch) => put<MemorySettings>(`${control}/memory/settings`, patch, { timeoutMs: 90_000 }),
   memoryStatus: () => request<MemoryStatus>(`${control}/memory/status`),
 
   memoryPeople: () => request<{ people: PersonSummary[] }>(`${control}/memory/people`),

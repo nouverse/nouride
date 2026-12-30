@@ -11,13 +11,16 @@ export const cliLabel = (cli: { name: string; maker?: string }): string => (cli.
 
 const account = (cli: string, name: string) => `${control}/cli-accounts/${encodeURIComponent(cli)}/${encodeURIComponent(name)}`;
 
+/** Some makers are asked through their CLI, which is given 30 seconds to start and answer. */
+const USE_MS = 45_000;
+
 export const externalAgentsApi = {
   /** Asks each CLI on each account's agents, so it takes seconds; `fresh` asks again. */
   cliAccounts: (fresh = false) => request<{ clis: CliAccountsView[] }>(`${control}/cli-accounts${fresh ? "?fresh=1" : ""}`),
   /** The account a coding-CLI agent answers with now and the ones it goes on with; 404 for an agent on a model. */
-  agentCliLimits: (agent: string) => request<AgentCliLimits>(`${control}/agents/${encodeURIComponent(agent)}/cli-limits`),
+  agentCliLimits: (agent: string) => request<AgentCliLimits>(`${control}/agents/${encodeURIComponent(agent)}/cli-limits`, { timeoutMs: USE_MS }),
   /** Asks the account's maker, at most every few minutes; `use` null where it is not known. */
-  cliAccountUse: (cli: string, name: string) => request<CliAccountUse>(`${account(cli, name)}/use`),
+  cliAccountUse: (cli: string, name: string) => request<CliAccountUse>(`${account(cli, name)}/use`, { timeoutMs: USE_MS }),
   /** Admin only: which coding CLI answers an agent, on which account, or none for its own model again. */
   setAnsweredBy: (agent: string, to: { cli: string; profile?: string } | { cli: null }) => post<{ ok: true }>(`${control}/agents/${agent}/answered-by`, to),
   addCliAccount: (cli: string, name: string) => post<{ ok: true }>(`${control}/cli-accounts`, { cli, name }),

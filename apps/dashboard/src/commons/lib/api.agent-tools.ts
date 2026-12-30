@@ -31,8 +31,11 @@ export const agentToolsApi = {
   closeAgent: (id: string) => post<{ ok: true }>(`${control}/agents/${id}/close`, {}),
   /** Admin: the agent that answers when nobody is named, and the front desk of rooms. */
   setOrchestrator: (id: string) => post<{ ok: true }>(`${control}/agents/${id}/orchestrator`, {}),
-  /** Admin: what deleting this agent would take, counted for the question that asks. Refused for the orchestrator. */
-  agentDeletion: (id: string) => request<AgentDeletion>(`${control}/agents/${id}/delete`),
-  /** Admin: the agent deleted. `confirm` is its id, typed again by the person. */
-  deleteAgent: (id: string, confirm: string) => post<AgentDeleted>(`${control}/agents/${id}/delete`, { confirm }),
+  /**
+   * Admin: what deleting this agent would take, counted for the question that asks. Refused for the orchestrator. Each
+   * of its folders is weighed for up to 20 seconds: given up on before, an agent with a large one could not be deleted.
+   */
+  agentDeletion: (id: string) => request<AgentDeletion>(`${control}/agents/${id}/delete`, { timeoutMs: 2 * 60_000 }),
+  /** Admin: the agent deleted, all its folders and its account on the machine. `confirm` is its id, typed again by the person. */
+  deleteAgent: (id: string, confirm: string) => post<AgentDeleted>(`${control}/agents/${id}/delete`, { confirm }, { timeoutMs: 10 * 60_000 }),
 };

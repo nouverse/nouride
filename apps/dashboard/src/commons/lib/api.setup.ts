@@ -7,6 +7,7 @@
  * live, not about making callers name a second client.
  */
 
+import { FOLDER_WALK_MS } from "./api.agents";
 import { control, post, request } from "./api.client";
 import type { PresetId, SetupState } from "@nouride/wire";
 
@@ -16,7 +17,7 @@ export const setupApi = {
     post<{ ok: boolean; models: string[]; error?: string; plain?: string }>(`${control}/setup/probe`, input),
   saveProvider: (input: { kind: string; name?: string; base_url: string; api_key: string; headers?: Record<string, string | null>; skip_probe?: boolean }) =>
     post<{ ok: true; models: string[] }>(`${control}/setup/provider`, input),
-  setupModels: () => request<{ ok: true; models: string[] }>(`${control}/setup/models`),
+  setupModels: () => request<{ ok: true; models: string[] }>(`${control}/setup/models`, { timeoutMs: 30_000 }),
   /**
    * Point the daemon at the gateway it hosts — the key is minted there, never typed or shown. Answers
    * the models the signed-in accounts can serve, for the agent step.
@@ -47,5 +48,5 @@ export const setupApi = {
     external?: { cli: string; profile?: string };
     /** A project folder to let it into once it is made. */
     folder?: { path: string; access: "write" | "read" };
-  }) => post<{ ok: true; id: string; provider: string; folder?: { ok: true; said: string } | { ok: false; plain: string } }>(`${control}/setup/agent`, input),
+  }) => post<{ ok: true; id: string; provider: string; folder?: { ok: true; said: string } | { ok: false; plain: string } }>(`${control}/setup/agent`, input, { timeoutMs: FOLDER_WALK_MS }),
 };

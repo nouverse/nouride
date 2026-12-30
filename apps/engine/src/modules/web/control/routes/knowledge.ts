@@ -11,12 +11,12 @@
  * admin's (opened on purpose, by someone who may).
  */
 
-import type { MiddlewareHandler } from "hono";
 import type { KnowledgeCollection, KnowledgeDocument, KnowledgeHit, KnowledgeSection, RelatedDocument, SavedDocument } from "@nouride/wire";
 import { idsOf } from "@/modules/people/match.ts";
 import { collectionIdOf, NOTE_MAX, TITLE_MAX, type CollectionSettings, type CollectionView, type KnowledgeReaders, type KnowledgeRefusal } from "@/modules/memory/index.ts";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
-import type { ControlApp, ControlDeps, ControlEnv } from "../types.ts";
+import { keptOpen } from "../kept-open.ts";
+import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { notSaved } from "../plain.ts";
 
@@ -95,12 +95,6 @@ export function knowledgeRefusal(deps: ControlDeps, principal: Principal, role: 
   if (!deps.memory?.knowledge.enabled()) return ["the knowledge base is not wired in this process", 501];
   return null;
 }
-
-/** A removal waits for a reading under way, and a request with no body is cut at the server's idle time while it does. */
-const keptOpen: MiddlewareHandler<{ Bindings: ControlEnv }> = async (c, next) => {
-  c.env?.keepOpen?.(0);
-  await next();
-};
 
 export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps): void {
   const memory = () => deps.memory!;

@@ -65,9 +65,9 @@ export const cronApi = {
 
   /**
    * A script tried alone, as it is written on the page, saved or not: run once for real, for that agent, on what it is
-   * given to read. Answered with what it printed or why it failed; nothing is kept as a run.
+   * given to read. Answered with what it printed or why it failed; nothing is kept as a run. It may run for a minute.
    */
-  cronTry: (input: TryStepInput) => post<{ tried: TriedStep }>(`${control}/cron/try`, input),
+  cronTry: (input: TryStepInput) => post<{ tried: TriedStep }>(`${control}/cron/try`, input, { timeoutMs: 90_000 }),
 
   /** Whose an automation is, set by an admin: a person in People by their key, or `null` for nobody. */
   cronOwner: (id: string, person: string | null) => post<{ job: JobSummary }>(`${control}/cron/${id}/owner`, { person }),

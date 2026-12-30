@@ -36,6 +36,7 @@ import { LIMIT_KEYS } from "@/modules/missions/start.ts";
 import { isFinal, seenAs, type Mission, type SaidBy } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
+import { keptOpen } from "../kept-open.ts";
 import { jsonBody } from "../payloads.ts";
 import { alsoPlain, notMadePlain, refusedPlain, toldPlain } from "../mission-plain.ts";
 import { sentWords, type Sent } from "../mission-sent.ts";
@@ -307,7 +308,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
    * An ended mission deleted (0.8.13): `Missions.delete` refuses one still open, and work in its folder nobody
    * committed unless `force=1`; then its conversation ends the way deleting one does — turns, notes, approvals.
    */
-  control.delete("/missions/:id", async (c) => {
+  control.delete("/missions/:id", keptOpen, async (c) => {
     const missions = deps.missions;
     if (!missions) return c.json(unavailable, 501);
     const principal = c.get("principal");

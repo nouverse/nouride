@@ -13,6 +13,7 @@ import { VERSION } from "@/commons/version.ts";
 import { CONFIRM_WORD, PASSPHRASE_MIN, Transfer } from "@/modules/transfer/service.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { disposition, fileResponse } from "../file-response.ts";
+import { keptOpen } from "../kept-open.ts";
 import { leftOut } from "../system-files.ts";
 import { jsonBody } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -49,7 +50,7 @@ export function registerTransferRoutes(control: ControlApp, deps: ControlDeps, g
     return c.json(service().state() satisfies TransferState);
   });
 
-  control.get("/transfer/plan", async (c) => {
+  control.get("/transfer/plan", keptOpen, async (c) => {
     if (!admin(c)) return c.json(ADMIN_ONLY, 403);
     return c.json((await service().plan(c.req.query("folders") === "1")) satisfies ExportPlan);
   });

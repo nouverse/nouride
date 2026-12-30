@@ -11,6 +11,9 @@ import type { AgentFolders, AgentSkill, EffortLevels, FallbackPair, FileSummary,
 /** The levels an agent's effort can be set to (`LLM_EFFORTS` in the daemon, and typed as it), and "default" for the install's. */
 export const EFFORT_LEVELS: EffortLevels = ["low", "medium", "high", "xhigh", "max"];
 
+/** An agent let into a folder: all in it is walked, for up to 15 minutes. */
+export const FOLDER_WALK_MS = 16 * 60_000;
+
 export const agentsApi = {
   /** The library's servers with this agent's word on each, and any its pack still declares itself. */
   agentMcp: (agent: string) => request<{ servers: McpServer[]; error?: string }>(`${control}/agents/${agent}/mcp`),
@@ -46,11 +49,11 @@ export const agentsApi = {
   agentFolders: (agent: string) => request<AgentFolders>(`${control}/agents/${agent}/folders`),
 
   /** A folder added, or given again at the same access (the row's Fix). An admin's. */
-  addAgentFolder: (agent: string, path: string, access: "write" | "read") => post<FolderChanged>(`${control}/agents/${agent}/folders`, { path, access }),
+  addAgentFolder: (agent: string, path: string, access: "write" | "read") => post<FolderChanged>(`${control}/agents/${agent}/folders`, { path, access }, { timeoutMs: FOLDER_WALK_MS }),
 
   /** `now`: where a folder moved and not found is now, or that it was deleted. */
   removeAgentFolder: (agent: string, path: string, now?: { at: string } | { gone: true } | { driveGone: true }) =>
-    request<FolderChanged>(`${control}/agents/${agent}/folders?path=${encodeURIComponent(path)}${!now ? "" : "at" in now ? `&now-at=${encodeURIComponent(now.at)}` : "driveGone" in now ? "&drive-gone=1" : "&gone=1"}`, { method: "DELETE" }),
+    request<FolderChanged>(`${control}/agents/${agent}/folders?path=${encodeURIComponent(path)}${!now ? "" : "at" in now ? `&now-at=${encodeURIComponent(now.at)}` : "driveGone" in now ? "&drive-gone=1" : "&gone=1"}`, { method: "DELETE", timeoutMs: FOLDER_WALK_MS }),
 
   /** One folder of the host's and the folders in it, as Nouride's own user sees them; its files too, where asked. An admin's. */
   browseFolders: (path: string, files = false) => request<FolderBrowse>(`${control}/folders/browse?path=${encodeURIComponent(path)}${files ? "&files=1" : ""}`),

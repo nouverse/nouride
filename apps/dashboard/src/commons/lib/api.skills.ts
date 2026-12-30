@@ -113,12 +113,13 @@ export const skillsApi = {
   writeSeenSkill: (name: string) => post<{ ok: true; draft: SkillDraft }>(`${control}/skills/learning/seen/${encodeURIComponent(name)}/write`, {}, { timeoutMs: 5 * 60_000 }),
   forgetSeenSkill: (name: string) => request<{ ok: true }>(`${control}/skills/learning/seen/${encodeURIComponent(name)}`, { method: "DELETE" }),
 
-  // Skills from elsewhere. Search asks Nouverse's catalog, or the hubs when it does not answer; install raises
-  // drafts — nothing reaches the pool until one is approved on the Pending tab.
-  skillHubSearch: (query: string) => request<SkillHubSearch>(`${control}/skills/hub/search?${new URLSearchParams({ q: query })}`),
+  // Skills from elsewhere. Search asks Nouverse's catalog, or the hubs when it does not answer, so it is waited for as
+  // long as both may take; install downloads what is asked for and raises drafts — nothing reaches the pool until one is
+  // approved on the Pending tab.
+  skillHubSearch: (query: string) => request<SkillHubSearch>(`${control}/skills/hub/search?${new URLSearchParams({ q: query })}`, { timeoutMs: 45_000 }),
   /** Nouverse's own list, or the most used skills, shown on Explore before anything is typed; `plain`, why they are not, in the page's words (0.8.20). */
-  skillHubPopular: () => request<SkillHubPopular>(`${control}/skills/hub/popular`),
-  skillHubInstall: (ref: string) => post<SkillHubInstall>(`${control}/skills/hub/install`, { ref }),
+  skillHubPopular: () => request<SkillHubPopular>(`${control}/skills/hub/popular`, { timeoutMs: 45_000 }),
+  skillHubInstall: (ref: string) => post<SkillHubInstall>(`${control}/skills/hub/install`, { ref }, { timeoutMs: 3 * 60_000 }),
 
   learningSettings: () => request<LearningSettings>(`${control}/skills/learning`),
   // Minutes, not the client's seconds: a review asks a model once for the overlaps and once more per rewrite, each of
