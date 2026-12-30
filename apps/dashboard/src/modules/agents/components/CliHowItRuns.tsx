@@ -94,6 +94,12 @@ export function CliHowItRuns({
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["status"] }),
   });
 
+  // "Saved." is said of what was sent: a field changed since is not saved.
+  const edit = <T,>(set: (next: T) => void) => (next: T) => {
+    if (save.isSuccess) save.reset();
+    set(next);
+  };
+
   const options = models.map((entry) => entry.value);
   const named = (value: string) => models.find((entry) => entry.value === value)?.name;
   const same = model.trim() ? "the model above" : `${cliName}'s default`;
@@ -124,8 +130,8 @@ export function CliHowItRuns({
           <ModelEffort
             label="Model"
             hint={models.length > 0 ? `One ${cliName} offers, or another name it takes. Empty: ${cliName}'s own default.` : asking ? `Asking ${cliName} for its models…` : `${cliName} lists its models here once a profile is signed in. Empty: its own default.`}
-            model={{ value: model, onChange: setModel, options, describe: named, placeholder: `${cliName}'s default` }}
-            effort={levels({ value: effort, onChange: setEffort, follow: `Default${data.effortDefault ? ` (${data.effortDefault})` : ""}`, hint: effortHint(data, cliName) }, true)}
+            model={{ value: model, onChange: edit(setModel), options, describe: named, placeholder: `${cliName}'s default` }}
+            effort={levels({ value: effort, onChange: edit(setEffort), follow: `Default${data.effortDefault ? ` (${data.effortDefault})` : ""}`, hint: effortHint(data, cliName) }, true)}
             disabled={!admin}
             className={BESIDE_OTHERS}
           />
@@ -134,8 +140,8 @@ export function CliHowItRuns({
               key={tier}
               label={tierWords[tier].label}
               hint={tierWords[tier].hint}
-              model={{ value: tierModel[tier], onChange: (next) => setTierModel((was) => ({ ...was, [tier]: next })), options, describe: named, placeholder: `Same as ${same}` }}
-              effort={tiers?.[tier].effort ? levels({ value: effortOf(tier), onChange: (next) => setTierEffort((was) => ({ ...was, [tier]: next })), follow: tierFollows(tiers[tier].effort.install) }) : undefined}
+              model={{ value: tierModel[tier], onChange: edit((next: string) => setTierModel((was) => ({ ...was, [tier]: next }))), options, describe: named, placeholder: `Same as ${same}` }}
+              effort={tiers?.[tier].effort ? levels({ value: effortOf(tier), onChange: edit((next: string) => setTierEffort((was) => ({ ...was, [tier]: next }))), follow: tierFollows(tiers[tier].effort.install) }) : undefined}
               effortLabel={tierWords[tier].effort}
               disabled={!admin}
               className={BESIDE_OTHERS}
@@ -146,7 +152,7 @@ export function CliHowItRuns({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {PRESETS.map((preset) => (
               <label key={preset.id} className={`cursor-pointer rounded-xl border p-3 transition-colors ${permissions === preset.id ? "border-primary bg-primary/5" : "border-base-content/10"}`}>
-                <input type="radio" className="radio radio-sm radio-primary mr-2" name="preset" checked={permissions === preset.id} onChange={() => setPermissions(preset.id)} disabled={!admin} />
+                <input type="radio" className="radio radio-sm radio-primary mr-2" name="preset" checked={permissions === preset.id} onChange={() => edit(setPermissions)(preset.id)} disabled={!admin} />
                 <span className="text-sm font-semibold">{preset.label}</span>
                 <p className="text-base-content/65 mt-1 text-xs">{preset.id === "folder" && data.sharesUser ? FREE_WITH_NO_WALL : preset.summary}</p>
               </label>

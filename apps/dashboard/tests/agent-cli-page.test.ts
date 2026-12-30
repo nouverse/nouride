@@ -611,6 +611,27 @@ describe("an external agent's Brain tab", () => {
     }
   });
 
+  test("Saved goes once a field is changed after the save", async () => {
+    serve("admin", CLI, SIGNED_IN);
+    const { host, unmount } = await mount();
+    try {
+      await eventually(() => radios(host).length > 0 && !radios(host)[0]!.disabled, 2_000, "the form");
+      const said = () => [...host.querySelectorAll("form[data-how-it-runs] span")].some((span) => span.textContent === "Saved.");
+      const changes = [
+        () => radios(host).find((radio) => radio.textContent === "xhigh")!.click(),
+        () => host.querySelectorAll<HTMLInputElement>('input[name="preset"]')[2]!.click(),
+      ];
+      for (const change of changes) {
+        button(host, "Save")!.click();
+        await eventually(said, 2_000, "Saved");
+        change();
+        await eventually(() => !said(), 2_000, "Saved gone");
+      }
+    } finally {
+      unmount();
+    }
+  });
+
   // An agent on a coding app had one model for everything it started: a helper on a quick lookup ran on the model
   // picked for the hard work, and nothing on the page could say otherwise.
   test("the lighter and the stronger model each have their effort: its own checked, a pick sent as that model's effort before the rest of the form", async () => {
