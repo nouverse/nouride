@@ -350,13 +350,15 @@ export async function memoryCommand(client: Client, args: string[]): Promise<voi
   if (action === "forget") {
     if (!target) usageError(`usage: nouride memory forget <person> [--anonymize]`);
     const mode = hasFlag(args, "--anonymize") ? "anonymize" : "forget";
-    const result = await client.post<{ episodesDeleted: number; factsRemoved: number; factsChanged: number; factsLeft: number; summariesRewritten: number; summariesAnonymized: number; flagged: string[]; unreadable?: string[]; proposals: number }>(
+    const result = await client.post<{ episodesDeleted: number; factsRemoved: number; factsChanged?: number; factsLeft: number; summariesRewritten: number; summariesAnonymized: number; flagged: string[]; unreadable?: string[]; proposals: number }>(
       "/memory/forget",
       { person: target, mode },
       { wait: true },
     );
     say(
-      `${GREEN}✓${RESET} ${mode === "forget" ? "forgot" : "hid"} ${target}: ${result.episodesDeleted} conversation(s) deleted, ${result.factsRemoved} fact(s) removed, ${result.factsChanged} of other people's changed, ` +
+      `${GREEN}✓${RESET} ${mode === "forget" ? "forgot" : "hid"} ${target}: ${result.episodesDeleted} conversation(s) deleted, ${result.factsRemoved} fact(s) removed, ` +
+        // A daemon from before it counted these says nothing of them.
+        (result.factsChanged === undefined ? "" : `${result.factsChanged} of other people's changed, `) +
         `${result.summariesRewritten} summary(ies) rewritten, ${result.summariesAnonymized} anonymized, ${result.proposals} proposal(s)`,
     );
     for (const id of result.flagged) say(`  ${YELLOW}!${RESET} ${id} ${DIM}still named them after a rewrite: anonymized; read it${RESET}`);
