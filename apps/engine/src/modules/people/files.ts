@@ -31,6 +31,16 @@ const PERSON_TABLE = "person";
 /** A person's file: their key, then `.toml`. A backup (`sam.toml.bak.1`) or an editor's swap file is not one. */
 const PERSON_FILE = /^([a-z0-9][a-z0-9_-]{0,63})\.toml$/;
 
+/** Why what is named like a person's file is not read as one; null where it is read, or is plainly not one. */
+function unreadName(name: string, folder: boolean, names: ReadonlySet<string>): string | null {
+  if (name.startsWith(".") || !/\.toml$/i.test(name)) return null;
+  const small = name.toLowerCase();
+  if (folder) return "it is a folder, not a file: move it out of people/";
+  if (PERSON_FILE.test(name)) return null;
+  if (!PERSON_FILE.test(small)) return "it is not read: rename it using only small letters, digits, - and _, ending in .toml";
+  return names.has(small) ? `it is not read, only ${small} is: move what you need into that file and remove this one` : `it is not read: rename the file in small letters, to ${small}`;
+}
+
 /** Where a config's people live: `people/` beside it. */
 export function peopleDirOf(configPath: string): string {
   return join(dirname(configPath), "people");
@@ -54,13 +64,18 @@ export interface PeopleRead {
  */
 export function readPeopleDir(dir: string, override?: { key: string; text: string | null }): PeopleRead | null {
   if (!statFile(dir)?.isDirectory) return null;
-  const names = new Set(listDir(dir).filter((entry) => !entry.isDirectory).map((entry) => entry.name));
+  const entries = listDir(dir);
+  const names = new Set(entries.filter((entry) => !entry.isDirectory).map((entry) => entry.name));
   if (override) {
     if (override.text === null) names.delete(`${override.key}.toml`);
     else names.add(`${override.key}.toml`);
   }
   const people: Person[] = [];
-  const problems: string[] = [];
+  // Said as a file that does not load is: passed over in silence, the person was not in the household and nothing said why.
+  const problems = entries.flatMap((entry) => {
+    const why = unreadName(entry.name, entry.isDirectory, names);
+    return why ? [`people/${entry.name}: ${why}`] : [];
+  }).sort();
   for (const name of [...names].sort()) {
     const key = PERSON_FILE.exec(name)?.[1];
     if (!key) continue;

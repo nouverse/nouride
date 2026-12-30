@@ -169,6 +169,22 @@ describe("the loader, once people/ is there", () => {
     expect(readConfigText(broken, deps.configPath).people.map((person) => person.key)).toEqual(["ani", "budi", "gading"]);
   });
 
+  test("a file or folder named like a person's that is not read is said, with what to do; a note or a backup is not", async () => {
+    const deps = install();
+    await movePeopleToFiles(deps);
+    const text = '[person]\nname = "Sam"\n';
+    for (const name of ["Sam.toml", "Budi.toml", "dewi lestari.toml", "README.md", ".Hidden.toml", "Sam.toml~", "sam.toml.bak.1"]) writeFileSync(join(deps.dir, name), text);
+    mkdirSync(join(deps.dir, "x.toml"));
+    const read = readPeopleDir(deps.dir)!;
+    expect(read.people.map((person) => person.key)).toEqual(["ani", "budi", "gading"]);
+    expect(read.problems).toEqual([
+      "people/Budi.toml: it is not read, only budi.toml is: move what you need into that file and remove this one",
+      "people/Sam.toml: it is not read: rename the file in small letters, to sam.toml",
+      "people/dewi lestari.toml: it is not read: rename it using only small letters, digits, - and _, ending in .toml",
+      "people/x.toml: it is a folder, not a file: move it out of people/",
+    ]);
+  });
+
   test("a file that does not load is named and that person left out; everyone else loads", async () => {
     const deps = install();
     await movePeopleToFiles(deps);
