@@ -92,6 +92,19 @@ describe("tidying a profile that outgrew what is shown of it", () => {
     expect(h.memory.changes({ limit: 10 })).toEqual([]);
   });
 
+  test("a fact kept to direct chats is not merged with an ordinary one", async () => {
+    await bigProfile();
+    await writeTextFile(h.vault.person("gading"), (await profile()).replace("## Family", `- The car is blue. ${DM}\n- The car's fuel code is 4471. {gading, direct only}\n## Family`));
+    await h.memory.sync();
+    const before = await profile();
+    const n = factsOf(before).find((fact) => fact.text === "The car is blue.")!.n;
+    const model = scripted([{ when: "## Group", answer: { merge: [{ n: [n, n + 1], text: "The car is blue and its fuel code is 4471." }], remove: [] } }]);
+    expect(await h.memory.pass(model.ask)).toMatchObject({ tidied: 0 });
+    expect(await profile()).toBe(before);
+    // Shown to the model as two groups, so it is not asked for what would be refused.
+    expect(model.asked.find((ask) => ask.user.includes("## Group"))!.user).toContain("## Group 3");
+  });
+
   test("not under `ask`, where every change is a person's; never shared knowledge; not a profile that fits", async () => {
     const before = await bigProfile();
     h.config.memory.facts = "ask";

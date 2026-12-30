@@ -40,7 +40,8 @@ const PER_NIGHT = 3;
 const MAX_REMOVED_SHARE = 1 / 3;
 const MAX_FACT_CHARS = 400;
 
-const audienceOf = (readers: Readers | undefined): string => (readers ? `${[...readers.people].sort().join(",")}|${readers.chat ?? ""}` : "written by hand");
+// Kept to direct chats is an audience of its own: merged with an ordinary fact, the line lost the mark and was read in groups.
+const audienceOf = (readers: Readers | undefined): string => (readers ? `${[...readers.people].sort().join(",")}|${readers.chat ?? ""}|${readers.direct ? "direct" : ""}` : "written by hand");
 const dayOf = (source: string | undefined): string => episodeDay(source) ?? "undated";
 
 function needsTidying(facts: readonly Fact[]): boolean {
