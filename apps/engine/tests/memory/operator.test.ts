@@ -206,6 +206,16 @@ describe("routes", () => {
     expect((await hono.request("/memory/episodes/not-an-id", { method: "DELETE" })).status).toBe(404);
   });
 
+  test("a list that ends before the conversations do says so", async () => {
+    const { hono } = app("operator");
+    const listed = async (limit: number) => (await (await hono.request(`/memory/episodes?limit=${limit}`)).json()) as { episodes: { id: string }[]; cut: boolean };
+    const whole = await listed(100);
+    expect([whole.episodes.length > 1, whole.cut]).toEqual([true, false]);
+    expect(await listed(whole.episodes.length)).toEqual(whole);
+    const short = await listed(whole.episodes.length - 1);
+    expect([short.episodes.map((episode) => episode.id), short.cut]).toEqual([whole.episodes.slice(0, -1).map((episode) => episode.id), true]);
+  });
+
   test("conversations are found by a person's name and by a tag as it is shown, in any case", async () => {
     const { hono } = app("operator");
     const found = async (query: string) => ((await (await hono.request(`/memory/episodes?${query}`)).json()) as { episodes: { id: string }[] }).episodes.map((episode) => episode.id);

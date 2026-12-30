@@ -33,7 +33,7 @@ export const memoryApi = {
   forgetPerson: (person: string, mode: "forget" | "anonymize") => post<ForgetReport>(`${control}/memory/forget`, { person, mode }, { timeoutMs: 10 * 60_000 }),
 
   memoryEpisodes: (filter: EpisodeFilter) =>
-    request<{ episodes: EpisodeSummary[] }>(
+    request<{ episodes: EpisodeSummary[]; cut: boolean }>(
       `${control}/memory/episodes?${q({ q: filter.q, agent: filter.agent, person: filter.person, tag: filter.tag, since: filter.since, until: filter.until, status: filter.status, limit: String(filter.limit ?? 200) })}`,
     ),
   memoryGraph: (filter: GraphFilter) => {

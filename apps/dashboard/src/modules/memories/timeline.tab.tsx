@@ -199,7 +199,7 @@ export function TimelineTab({ editable }: { editable: boolean }) {
       ) : null}
 
       {list.length > 0 ? (
-        <ListCard title={`${list.length} conversation(s)`} description="Newest first. Open a day to see its conversations.">
+        <ListCard title={`${list.length} conversation(s)`} description={episodes.data?.cut ? `The newest ${list.length}, newest first. There are older ones: choose fewer days, a person or a tag to see them.` : "Newest first. Open a day to see its conversations."}>
           {/* A long history is a list of days, each closed until opened, not a wall: the page scrolls. */}
           <div className="-mx-2 space-y-1 px-2">
             {byDay(list).map(([day, dayEpisodes]) => (

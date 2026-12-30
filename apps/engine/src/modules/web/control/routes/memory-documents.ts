@@ -109,7 +109,8 @@ export function registerMemoryDocumentRoutes(control: ControlApp, deps: ControlD
     const tag = c.req.query("tag");
     const query = c.req.query("q");
     const limit = Math.min(EPISODES_MAX, Math.max(1, Number(c.req.query("limit") ?? 100) || 100));
-    const episodes = deps.memory!.episodes(
+    // One more than is given back, which is how the reader is told that the list ends before the conversations do.
+    const found = deps.memory!.episodes(
       {
         ...(agent ? { agents: [agent] } : {}),
         ...(person ? { people: [person] } : {}),
@@ -119,9 +120,9 @@ export function registerMemoryDocumentRoutes(control: ControlApp, deps: ControlD
         ...(status ? { statuses: [status] } : {}),
         ...(query ? { query } : {}),
       },
-      limit,
+      limit + 1,
     );
-    return c.json({ episodes } satisfies { episodes: EpisodeSummary[] });
+    return c.json({ episodes: found.slice(0, limit), cut: found.length > limit } satisfies { episodes: EpisodeSummary[]; cut: boolean });
   });
 
   /**

@@ -269,8 +269,10 @@ export async function memoryCommand(client: Client, args: string[]): Promise<voi
     const query = new URLSearchParams(Object.entries(filters).filter((entry): entry is [string, string] => Boolean(entry[1])));
     const q = words(args).join(" ");
     if (q) query.set("q", q);
-    const { episodes } = await client.get<{ episodes: EpisodeView[] }>(`/memory/episodes?${query}`);
-    return printEpisodes(episodes);
+    const { episodes, cut } = await client.get<{ episodes: EpisodeView[]; cut?: boolean }>(`/memory/episodes?${query}`);
+    printEpisodes(episodes);
+    if (cut) say(`${YELLOW}!${RESET} the newest ${episodes.length}: there are older ones ${DIM}(--until or another filter, or --limit up to 500)${RESET}`);
+    return;
   }
 
   if (action === "show") {
