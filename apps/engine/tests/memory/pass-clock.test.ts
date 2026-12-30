@@ -126,6 +126,23 @@ describe("the pass on its clock", () => {
     }
   });
 
+  test("a run that could not be written down as it began does not stand as running: the next one runs", async () => {
+    h.dm(GADING_DM, "nouva", "halo", "halo", at(9));
+    const { started } = h.memory.passRuns;
+    h.memory.passRuns.started = () => {
+      throw new Error("database or disk is full");
+    };
+    const memoryPass = pass();
+    try {
+      await expect(memoryPass.run()).rejects.toThrow("database or disk is full");
+      expect(memoryPass.status()).toMatchObject({ running: false, lastRun: null });
+      h.memory.passRuns.started = started;
+      expect(await memoryPass.run()).toMatchObject({ report: { filed: 1 } });
+    } finally {
+      clearInterval(memoryPass.timer);
+    }
+  });
+
   test("the status says a run is going on and since when, then when it ran, what it did and when the next one is", async () => {
     h.dm(GADING_DM, "nouva", "halo", "halo", at(9));
     let release = () => {};

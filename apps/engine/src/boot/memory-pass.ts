@@ -304,14 +304,15 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
     running = true;
     const startedAt = now();
     runningSince = startedAt;
-    // Written before any work, so a restart halfway through does not start the same night over.
-    const runId = deps.memory.passRuns.started({ startedAt, day: localTime(startedAt, config.daemon.timezone).day, scheduled });
     // The night's own budget, beside the day's: counted from this run's calls, read before each conversation — the
     // count still bounds a night per agent, and this bounds what a raised count may spend.
     const spent: PassSpend = { tokens: 0, estimated: false };
     // Before each conversation, and each batch of the embedding after them, while the box is busy.
     const roomed = room ? () => room.wait() : undefined;
     try {
+      // Written before any work, so a restart halfway through does not start the same night over. In here with the
+      // rest: one write that failed on a full disk left `running` set, and every night after it was refused.
+      const runId = deps.memory.passRuns.started({ startedAt, day: localTime(startedAt, config.daemon.timezone).day, scheduled });
       const filed = await deps.memory.pass(
         (agentId, prompt) => ask(agentId, prompt, MAX_OUTPUT_TOKENS, spent),
         () => budgetRefusal() ?? nightSpent(spent, config.memory.passMaxTokens),
