@@ -723,6 +723,8 @@ export class ExternalAgents implements RunnerHost {
     // An account signed in on the Models page gives the agent its sign-in, written into its folder before the CLI
     // starts; one that was not leaves the agent's own, from its Brain tab (`account-sign-in.ts`).
     const target = row.profileEnv ? profileDirOf(ownFolder(this.privateDir(agentId)), row.id, profile) : ownFolder(this.privateDir(agentId));
+    // The next account's sign-in goes over the last one's in that folder: what its CLI renewed there is taken first.
+    if (this.given.get(agentId)?.account !== account) await this.keepSignIn(agentId).catch((err: unknown) => log.warn("could not keep the sign-in an agent's CLI renewed before it moved to another account", { agent_id: agentId, error: String(err) }));
     const given = row.sharedLogin ? [] : await this.signIns.copyIn(row, account, agentId, target);
     const lent = row.mcpEnvHeaders && this.deps.mcpUrl?.() ? this.lent.env(agentId) : {};
     const launch = launchFor({ row, profile, privateDir: ownFolder(this.privateDir(agentId)), secrets: { ...secrets, ...this.tokenEnv(row, account), ...lent }, given: given.length > 0 });

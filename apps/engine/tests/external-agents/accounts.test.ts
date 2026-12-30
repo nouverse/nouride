@@ -72,9 +72,9 @@ function setup(terminal = false) {
     audit: { record: (entry) => void audits.push(entry) },
   });
   services.push(service);
-  const agent = (id: string, cli: string, profile: string) => {
+  const agent = (id: string, cli: string, profile: string, accounts?: string[]) => {
     mkdirSync(privateWorkspace(dir, id), { recursive: true });
-    return { config: { id, displayName: id[0]!.toUpperCase() + id.slice(1), external: { cli, profile } }, persona: { identity: "" }, dir } as unknown as LoadedAgent;
+    return { config: { id, displayName: id[0]!.toUpperCase() + id.slice(1), external: { cli, profile, accounts } }, persona: { identity: "" }, dir } as unknown as LoadedAgent;
   };
   return { service, secrets, agent, audits, dir };
 }
@@ -239,6 +239,25 @@ describe("coding-CLI accounts", () => {
     writeFileSync(join(privateWorkspace(dir, "coder"), ".cli", "solo", "work", "auth.json"), "the old sign-in's, refreshed");
     await service.keepSignIn("coder");
     expect(readFileSync(join(dir, ".cli-accounts", "solo", "work", "profile", "auth.json"), "utf8")).toBe("solo-token-1");
+  });
+
+  test("a token its CLI renewed before the agent moves to its next account is kept for the account it is of", async () => {
+    const { service, agent, dir } = setup();
+    for (const account of ["work", "spare"]) {
+      service.startAccountLogin("solo", account, "ada");
+      await eventually(() => service.login(`@solo/${account}`)?.running === false, 10_000, "the sign-in to end");
+    }
+    const coder = agent("coder", "solo", "work", ["work", "spare"]);
+    await service.connection(coder, "default");
+    const its = join(privateWorkspace(dir, "coder"), ".cli", "solo", "work", "auth.json");
+    writeFileSync(its, "work's, renewed");
+    // Refused at its limit in the same turn: its CLI is started again on the next, whose sign-in goes into that folder.
+    service.rotation.marked(PER_AGENT, { id: "coder", name: "Coder", external: coder.config.external! }, "work", { until: Date.now() + 3_600_000, known: true }, "default");
+    writeFileSync(join(dir, ".cli-accounts", "solo", "spare", "profile", "auth.json"), "spare's");
+    await service.connection(coder, "default");
+    expect(readFileSync(its, "utf8")).toBe("spare's");
+    const kept = (account: string) => readFileSync(join(dir, ".cli-accounts", "solo", account, "profile", "auth.json"), "utf8");
+    expect([kept("work"), kept("spare")]).toEqual(["work's, renewed", "spare's"]);
   });
 
   test("a sign-in that fails leaves the account's sign-in as it was", async () => {
