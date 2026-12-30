@@ -68,6 +68,18 @@ const propose = (args: Record<string, unknown>, ctx = DASHBOARD) => tool.execute
 const jobs = () => store.list({ includeDisabled: true });
 
 describe("a job's results", () => {
+  test("go to the group an emoji names, not to another whose name is an emoji too", async () => {
+    const group = (chatId: string, title: string): ReachableChat => ({ ...family, chatId, title });
+    const before = CHATS.nouva!.chats;
+    CHATS.nouva!.chats = [...before, group("1@g.us", "❤️"), group("2@g.us", "⚽")];
+    try {
+      expect((await propose({ to: "⚽" })).isError).toBe(false);
+      expect(jobs()[0]!.delivery.chatId).toBe("2@g.us");
+    } finally {
+      CHATS.nouva!.chats = before;
+    }
+  });
+
   test("go to the chat `to` names: kept on the job, and said on its card and in the tool's answer, in words", async () => {
     const result = await propose({ to: "whatsapp:nouva:2671@lid" });
     expect(result.isError).toBe(false);

@@ -45,6 +45,32 @@ describe("what `to` means", () => {
     expect(chatOf("Keluarga-Besar")).toBe("whatsapp:main:1203@g.us");
   });
 
+  test("a group named by an emoji alone is that group and no other, and a sign that names none matches none", () => {
+    const heart: ReachableChat = { ...family, chatId: "1@g.us", title: "❤️" };
+    const ball: ReachableChat = { gatewayId: "telegram:main", chatId: "-200", platform: "telegram", kind: "group", title: "⚽", people: [], lastActive: 1 };
+    const within = { chats: [heart, ball], othersGateways: [] };
+    const fromWhatsapp = { gatewayId: "whatsapp:main", chatId: "62811@s.whatsapp.net", gateway: "whatsapp" };
+    expect(chatOf("⚽", fromWhatsapp, within)).toBe("telegram:main:-200");
+    expect(chatOf("❤️", here, within)).toBe("whatsapp:main:1@g.us");
+    expect(chatOf("🎉", fromWhatsapp, within)).toStartWith('refused: No chat you can reach is "🎉".');
+    expect(chatOf("🎉", fromWhatsapp, { chats: [heart], othersGateways: [] })).toStartWith("refused: No chat");
+  });
+
+  test("a name written as the group writes it is that group, before another that differs from it in signs alone", () => {
+    const plain: ReachableChat = { ...family, chatId: "3@g.us", title: "C" };
+    const plus: ReachableChat = { gatewayId: "telegram:main", chatId: "-300", platform: "telegram", kind: "group", title: "C++", people: [], lastActive: 1 };
+    const within = { chats: [plain, plus], othersGateways: [] };
+    expect(chatOf(" C++ ", { gatewayId: "whatsapp:main", chatId: "x", gateway: "whatsapp" }, within)).toBe("telegram:main:-300");
+    expect(chatOf("C", here, within)).toBe("whatsapp:main:3@g.us");
+  });
+
+  test("a person's key is taken as the list says it, with its underscore", () => {
+    const mary: ReachableChat = { ...miraTelegram, chatId: "900", people: [{ key: "mary_jane", name: "Mary" }] };
+    const within = { chats: [mary], othersGateways: [] };
+    expect(chatOf("mary_jane", here, within)).toBe("telegram:main:900");
+    expect(chatOf("Mary_Jane", here, within)).toBe("telegram:main:900");
+  });
+
   test("a person's key or name is their one-to-one, when they have one", () => {
     const one = { chats: [gadingDm, miraWhatsapp], othersGateways: [] };
     expect(chatOf("mira", here, one)).toBe("whatsapp:main:62811@s.whatsapp.net");

@@ -105,6 +105,16 @@ function fold(name: string): string {
     .replace(/^-+|(?<!-)-+$/g, "");
 }
 
+/** The chats a name means: those that write it so, else those whose name folds to the same. */
+function chatsNamed(wanted: string, chats: readonly ReachableChat[]): ReachableChat[] {
+  const namesOf = (chat: ReachableChat): string[] =>
+    chat.kind === "group" ? [chat.title ?? ""] : chat.people.flatMap((person) => [person.key ?? "", person.name]);
+  const written = chats.filter((chat) => namesOf(chat).some((one) => one.trim() === wanted));
+  const name = fold(wanted);
+  if (written.length > 0 || !name) return written;
+  return chats.filter((chat) => namesOf(chat).some((one) => fold(one) === name));
+}
+
 /** One chat, in words: "the telegram one-to-one with Sam", "the whatsapp group "keluarga"". */
 function describeChat(chat: ReachableChat): string {
   // The platform as the daemon names it, lower case: a label table would be one more list of platforms to keep.
@@ -163,7 +173,9 @@ const IS_HERE = "that is the chat you are in: answer there in your reply, and se
  *
  * The rule, in order:
  * 1. An address, `gateway:chat`, is that chat — if it is one this agent can reach.
- * 2. Otherwise a name: a person's key or name means their one-to-one chat; a group's name means that group.
+ * 2. Otherwise a name: a person's key or name means their one-to-one chat; a group's name means that group. As it is
+ *    written first, and only where nothing is, with case, accents and signs set aside: every name of emoji alone is empty
+ *    then, so an empty one matches nothing, or words for one group went to another.
  * 3. A person with more than one one-to-one — a Telegram and a WhatsApp, two accounts — is not guessed at: nothing is
  *    sent, and the answer lists them, so the agent picks the one that was asked for. Live, "to my WhatsApp" went to
  *    the operator's second Telegram account because it shared the connection the request came in on.
@@ -184,12 +196,7 @@ export function resolveSendTarget(to: string, targets: SendTargets, here: { gate
   const others = targets.othersGateways.find((gatewayId) => wanted.startsWith(`${gatewayId}:`));
   if (others) return { ok: false, reason: `${others} is another agent's connection, and you only send through your own` };
 
-  const name = fold(wanted);
-  const named = targets.chats.filter(
-    (chat) =>
-      (chat.kind === "dm" && chat.people.some((person) => person.key === name || fold(person.name) === name)) ||
-      (chat.kind === "group" && chat.title !== undefined && fold(chat.title) === name),
-  );
+  const named = chatsNamed(wanted, targets.chats);
   const matches = named.filter((chat) => !isHere(chat));
   if (matches.length === 0) {
     if (named.length > 0) return { ok: false, reason: IS_HERE };
