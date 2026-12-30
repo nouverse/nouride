@@ -273,7 +273,7 @@ describe("ChatSecrets", () => {
   test("so does one that opens with whom it is for, as a room has it, and one that is quoted", () => {
     const agents = [["nouva", "Nouva"], ["nero", "Nero | Infra Agent"]].map(([id, displayName]) => ({ config: { id, displayName } }) as LoadedAgent);
     const secrets = new ChatSecrets(new TransientSecrets(), Date.now, () => false, () => agents);
-    for (const opening of ["@Nouva ", "@nouva, ", "nouva: ", "Nouva, ", "nouva ", "<@123456> ", "@NouvaHomeBot @Nero ", "Nero | Infra Agent: ", " \n"]) {
+    for (const opening of ["@Nouva ", "@nouva, ", "nouva: ", "Nouva, ", "nouva ", "<@123456> ", "@NouvaHomeBot @Nero ", "Nero | Infra Agent: ", "<@123456> nouva, ", "@NouvaHomeBot Nero | Infra Agent: ", "@Nero | Infra Agent, ", "nouva: Nouva, ", " \n"]) {
       const message = from(`${opening}/secret set wifi_kantor rumah123`, { chatType: "group" });
       expect([opening, secrets.take(message)]).toEqual([opening, []]);
       expect(message.text).toMatch(/\/secret set wifi_kantor \$TMP_SECRET_[0-9A-F]{12}$/);

@@ -125,7 +125,9 @@ export class ChatSecrets {
    */
   private toKeep(text: string): { before: string; value: string } | null {
     if (!/\/secret/i.test(text)) return null;
-    for (const said of [text, afterAddress(text), ...this.agents().map((agent) => stripAddressPrefix(text, agent))]) {
+    const addressed = afterAddress(text);
+    // Behind a tag as well: "@NouvaHomeBot nouva, /secret set …" opens with both.
+    for (const said of [text, addressed, ...this.agents().flatMap((agent) => [stripAddressPrefix(text, agent), stripAddressPrefix(addressed, agent)])]) {
       const keep = KEEP.exec(said);
       if (keep) return { before: text.slice(0, text.length - said.length) + keep[1]!, value: keep[2]! };
     }
