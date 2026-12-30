@@ -18,6 +18,10 @@ allowed to reach an agent is a real setting rather than an afterthought.
 The usual path is to set up with `pair`, then switch to `allowlist` once the people you want are in.
 Senders already approved keep talking; everyone else is stopped at the gate.
 
+Under both, a Telegram group is told, at most once a day, why an admin who writes to an agent anonymously
+gets no answer, and [what to change](/en/docs/start/troubleshooting/#the-agent-does-not-answer). That lets
+nobody in.
+
 No install lets everyone in. One agent can: a front desk that answers anybody who finds it, with a few
 tools of Nouride's own and none of yours. That is [an agent open to everyone](#an-agent-open-to-everyone),
 below. Before 0.8.48 there was a third posture, `open`, for the whole install;

@@ -18,6 +18,10 @@ siapa yang boleh mencapai sebuah agent adalah pengaturan sungguhan, bukan renung
 Jalur biasanya: pasang dengan `pair`, lalu pindah ke `allowlist` setelah orang-orang yang kamu inginkan
 masuk. Pengirim yang sudah disetujui tetap bisa bicara; sisanya dihentikan di gerbang.
 
+Di keduanya, sebuah grup Telegram diberi tahu, paling banyak sekali sehari, kenapa admin yang menulis ke
+agent secara anonim gak dijawab, dan [apa yang perlu diubah](/id/docs/start/troubleshooting/#agent-gak-menjawab).
+Itu gak membuat siapa pun diizinkan masuk.
+
 Gak ada instalasi yang membolehkan semua orang masuk. Satu agent bisa: meja depan yang menjawab siapa
 pun yang menemukannya, dengan beberapa tool milik Nouride sendiri dan tanpa satu pun tool kamu. Itu
 [agent yang terbuka untuk semua orang](#agent-yang-terbuka-untuk-semua-orang), di bawah. Sebelum 0.8.48

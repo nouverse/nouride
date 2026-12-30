@@ -75,7 +75,9 @@ it, and `always` still remembers.
 An answered question stays on record as long as the audit log does (`[retention] audit_days`), with the
 call it was about. A credential in that call is there while the question waits, so you see what you
 answer, and from 0.8.74 it is not kept after that: once the question is answered or expires, it reads
-`[redacted:…]` instead.
+`[redacted:…]` instead. It is known by its form or by the name in front of it (`PGPASSWORD=…`), as in the
+audit log, so a password that a program takes as an option (`mysql -p…`, `curl -u name:…`) stays as it
+was written.
 
 ## How much gets asked at all
 

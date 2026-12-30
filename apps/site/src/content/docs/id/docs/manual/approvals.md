@@ -77,7 +77,9 @@ yang bertanya tetap bisa menjawabnya, dan `always` tetap mengingatnya.
 Pertanyaan yang sudah dijawab tetap tercatat selama audit log disimpan (`[retention] audit_days`), bersama
 panggilan yang ditanyakannya. Kredensial di panggilan itu terlihat selama pertanyaannya menunggu, supaya
 kamu tahu apa yang kamu jawab, dan sejak 0.8.74 gak disimpan setelahnya: begitu dijawab atau kedaluwarsa,
-yang tertulis di sana jadi `[redacted:…]`.
+yang tertulis di sana jadi `[redacted:…]`. Ia dikenali dari bentuknya atau dari nama di depannya
+(`PGPASSWORD=…`), sama seperti di audit log, jadi password yang diterima program sebagai opsi (`mysql -p…`,
+`curl -u nama:…`) tetap tertulis apa adanya.
 
 ## Seberapa banyak yang ditanyakan sama sekali
 
