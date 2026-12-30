@@ -207,7 +207,8 @@ async function fromGithub(
     const tarball = join(work, "repo.tar.gz");
     await writeFileAtomic(tarball, await hubBytes(`https://codeload.github.com/${owner}/${repo}/tar.gz/${sha}`, deps, { maxBytes: MAX_TARBALL, timeoutMs: 60_000 }));
     const tree = join(work, "tree");
-    await extractTarGz(tarball, tree);
+    // A repository may hold links anywhere (`CLAUDE.md -> AGENTS.md`): left out, and said of the skills they were in.
+    const { links = [] } = await extractTarGz(tarball, tree, { skipLinks: true });
     // codeload wraps everything in one `<repo>-<sha>/` directory.
     const top = listDir(tree).find((entry) => entry.isDirectory);
     if (!top) throw new HubError(`${owner}/${repo} is empty`);
@@ -231,6 +232,11 @@ async function fromGithub(
     const skills = await Promise.all(
       dirs.map(async (dir) => {
         const skillPath = [path, dir].filter(Boolean).join("/");
+        const inside = [top.name, skillPath, ""].filter((part, at) => part || at === 2).join("/");
+        for (const link of links) {
+          const left = link.startsWith(inside) ? link.slice(inside.length) : "";
+          if (left && !left.split("/").some(skipped)) notes.push(`${skillPath.split("/").at(-1) || repo}: left out ${left}, a link`);
+        }
         return {
           dirName: (skillPath.split("/").at(-1) || repo),
           files: await readTree(join(base, dir)),
