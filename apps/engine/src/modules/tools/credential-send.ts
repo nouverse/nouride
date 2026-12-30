@@ -32,7 +32,14 @@ const SENDERS: Readonly<Record<string, readonly string[] | null>> = {
 
 /** Those that take a folder with all it holds, and the folders that hold little but credentials. */
 const COPIES = new Set(["scp", "sftp", "rsync", "rclone", "gsutil", "aws", "kubectl"]);
-const OF_CREDENTIALS = /(?:^|\/)\.(?:ssh|aws|gnupg|kube|config\/gh)(?:\/(?:[.*]?|\{.*\}))?$/;
+const OF_CREDENTIALS = /(?:^|\/)\.(?:ssh|aws|gnupg|kube|config\/gh)$/;
+
+/** Whether a path is one of those folders, or a pattern inside one that is not for the public halves of its keys. */
+function holdsCredentials(path: string): boolean {
+  const parts = path.split("/").filter((part, at) => at === 0 || (part !== "" && part !== "."));
+  const isOne = (upTo: number) => OF_CREDENTIALS.test(parts.slice(Math.max(0, upTo - 2), upTo).join("/"));
+  return isOne(parts.length) || (!path.endsWith(".pub") && parts.some((part, at) => /[*?[{]/.test(part) && isOne(at)));
+}
 
 /** The credential file a command sends off this machine, or null. */
 export function credentialSent(argv: readonly string[], cwd: string): string | null {
@@ -43,7 +50,7 @@ export function credentialSent(argv: readonly string[], cwd: string): string | n
     if (subcommands && !subcommands.includes(segment[1] ?? "")) continue;
     for (const word of sentWords(program, segment.slice(1))) {
       const kind = credentialKind(word.startsWith("/") ? word : join(cwd, word));
-      if (kind === "env" || kind === "credential" || (COPIES.has(program) && OF_CREDENTIALS.test(word))) return word;
+      if (kind === "env" || kind === "credential" || (COPIES.has(program) && holdsCredentials(word))) return word;
     }
   }
   return null;
@@ -57,12 +64,13 @@ export function credentialSent(argv: readonly string[], cwd: string): string | n
 function sentWords(program: string, args: readonly string[]): string[] {
   if (program === "curl" || program === "wget") {
     return args.flatMap((arg, i) => {
-      // A form's field: its files stand to the end of it, each with its own `;type=`, and a name may hold a blank.
-      const field = program === "curl" ? /^[^=\s]*=[@<]([\s\S]+)$/.exec(arg)?.[1] : undefined;
-      if (field) return field.split(/[,;{}"]+/).filter(Boolean);
+      const before = args[i - 1] ?? "";
+      // A form's field: its files stand to the end of it, each with what it is sent as, and either name may hold a blank.
+      const form = FORM.test(arg) || FORM.exec(before)?.[0] === before;
+      const field = program === "curl" ? (form ? /^[^=]*=[@<]([\s\S]+)$/ : /^[^=\s]*=[@<]([\s\S]+)$/).exec(arg.replace(FORM, ""))?.[1] : undefined;
+      if (field) return field.replace(SENT_AS, "").split(/[,;{}"]+/).filter(Boolean);
       const uploaded = arg.match(/(?:@|=<)([^;\s]+)/)?.[1];
       if (uploaded) return eachOf(uploaded);
-      const before = args[i - 1] ?? "";
       if (program === "curl" ? before === "--upload-file" || UPLOADS.exec(before)?.[1] === "" : BODY_FILE.exec(before)?.[1] === "") return eachOf(arg);
       const attached = program === "curl" ? UPLOADS.exec(arg)?.[1] : BODY_FILE.exec(arg)?.[1]?.slice(1);
       return attached ? eachOf(attached) : [];
@@ -80,6 +88,10 @@ function sentWords(program: string, args: readonly string[]): string[] {
   return words.filter((arg) => !arg.startsWith("-") && !arg.includes("://") && !isRemote(arg));
 }
 
+/** curl's option for a form's field, alone or behind flags that take no value, up to where the field is written on to it. */
+const FORM = /^(?:-[#012346aBfgGiIjJklLMnNOpqRsSvVZ]*F|--form(?:=|$))/;
+/** What a field's file is sent as: `;filename=.env` is the name it is given there, and no file of here. */
+const SENT_AS = /;\s*(?:filename|type|headers|encoder)=(?:"(?:[^"\\]|\\.)*"|[^;,]*)/g;
 /** curl's `-T`, alone or behind flags that take no value (`-XPUT` is none), and the file where it is written on to it. */
 const UPLOADS = /^-[#012346aBfgGiIjJklLMnNOpqRsSvVZ]*T(.*)$/;
 /** wget's `--post-file` and `--body-file`, shortened too, and the file behind its equals sign. */
