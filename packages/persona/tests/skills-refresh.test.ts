@@ -56,6 +56,20 @@ test("a skill added or edited on disk reaches the agent, its own listeners told 
   expect(reloaded).toEqual([]);
 });
 
+test("skills read while the agent's memory changed reach it, with the new memory", async () => {
+  const registry = await AgentRegistry.create({ agentsDir, llmDefaults: DEFAULTS, builtinSkillsDir: builtinDir });
+  registry.get("nova");
+  await writeTextFile(join(builtinDir, "diagrams", "SKILL.md"), skill("diagrams", "Draw boxes and arrows."));
+  await writeTextFile(join(agentsDir, "nova", "MEMORY.md"), "- Prefers Bun\n");
+
+  const refreshed = registry.refreshSkills();
+  // A turn asking for the agent while its skills are being read.
+  registry.get("nova");
+  expect(await refreshed).toEqual(["nova"]);
+  expect(registry.get("nova")!.skills.map((one) => one.name)).toEqual(["diagrams", "slides"]);
+  expect(registry.get("nova")!.persona.memory).toContain("Prefers Bun");
+});
+
 test("the stamp changes when a skill is added, removed or its SKILL.md edited — and not for a file beside it", async () => {
   const before = skillsStamp([builtinDir, join(agentsDir, "skills")]);
   await writeTextFile(join(builtinDir, "slides", "scripts", "render.mjs"), "// a script beside it\n");

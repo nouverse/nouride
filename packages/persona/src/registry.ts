@@ -150,10 +150,13 @@ export class AgentRegistry {
     const changed: LoadedAgent[] = [];
     for (const agent of [...this.agents.values()]) {
       const next = await reloadSkills(agent, options);
-      // Reloaded meanwhile — a save of its pack — is newer than this read: left as it is.
-      if (!next || this.agents.get(agent.config.id) !== agent) continue;
-      this.agents.set(agent.config.id, next);
-      changed.push(next);
+      // Reloaded meanwhile — a save of its pack — is newer than this read: left as it is. A fresh `MEMORY.md` alone
+      // (`withOwnMemory`, the same config) is not: the skills just read would be lost until a skill changed again.
+      const held = this.agents.get(agent.config.id);
+      if (!next || held?.config !== agent.config) continue;
+      const fresh = { ...held, skills: next.skills };
+      this.agents.set(agent.config.id, fresh);
+      changed.push(fresh);
     }
     for (const agent of changed) {
       for (const listener of this.skillsChanged) {
