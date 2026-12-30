@@ -69,13 +69,14 @@ const ENVELOPES = [["server", "tool", "arguments"], ["variant", "tool_name", "to
  * Never a call that runs a command: its title is the command, and one that had such a name among its words ran with
  * nobody asked. Nor one by another tool's name, whose title and input may be what a page told the agent to write. Nor,
  * without a name, one whose input holds more than such an envelope does, or whose title stands beside another tool's
- * input: there the words are that tool's arguments.
+ * input: there the words are that tool's arguments. An input that is no record, a list or a line, is a command's.
  */
 export function lentToolOf(call: Pick<ToolCall, "name" | "title" | "kind" | "rawInput">): string | null {
   const name = call.name?.trim();
   const byName = lentToolNamed(name);
   if (byName !== null || (name && name !== CALLS_ANY)) return byName;
-  const input = call.rawInput && typeof call.rawInput === "object" && !Array.isArray(call.rawInput) ? (call.rawInput as Record<string, unknown>) : {};
+  if (call.rawInput != null && (typeof call.rawInput !== "object" || Array.isArray(call.rawInput))) return null;
+  const input = (call.rawInput ?? {}) as Record<string, unknown>;
   const keys = Object.keys(input);
   if (commandOf(input) !== undefined || (!name && (input.server ?? input.ServerName ?? input.tool_name) !== undefined && !ENVELOPES.some((envelope) => keys.every((key) => envelope.includes(key))))) return null;
   const [server, tool] = [input.server ?? input.ServerName, input.tool ?? input.ToolName];

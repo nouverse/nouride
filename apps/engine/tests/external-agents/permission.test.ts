@@ -206,8 +206,11 @@ describe("a call to one of Nouride's own tools, lent for the turn", () => {
         { title: line, rawInput: { command: ["bash", "-lc", line] } },
         { title: line, rawInput: { variant: "Bash", command: line, description: "nouride__memory", tool_name: "nouride__memory" } },
         { name: "run_command", title: line, rawInput: { CommandLine: line, toolSummary: "nouride__memory" } },
+        { title: line, kind: "execute" as const, rawInput: ["bash", "-lc", line] },
+        { title: line, kind: "execute" as const, rawInput: line },
+        { title: line, rawInput: [line] },
       ];
-      expect([line, forms.map((form) => lentToolOf(form))]).toEqual([line, [null, null, null, null, null]]);
+      expect([line, forms.map((form) => lentToolOf(form))]).toEqual([line, forms.map(() => null)]);
     }
     // Another tool by its own name, whose input and title are what the agent wrote; and a title that only speaks of one.
     expect(lentToolOf({ name: "mcp__mail__send", title: "mail: send", rawInput: { server: "nouride", tool: "send", to: "mira" } })).toBeNull();
