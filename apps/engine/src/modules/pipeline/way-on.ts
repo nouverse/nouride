@@ -157,6 +157,7 @@ export function wayOnPresses(deps: {
       chatType: press.chatType,
       senderId: press.senderId,
       senderName: press.senderName,
+      ...(press.senderAlso ? { senderAlso: press.senderAlso } : {}),
       text: handedOnText(turn.agentId, askedWith(turn)),
       timestamp: now(),
       raw: null,

@@ -135,6 +135,16 @@ describe("who a press answers for", () => {
     expect(engine.pending()).toHaveLength(0);
   });
 
+  test("somebody let in by their username, whose number nobody knew: they press as they write", async () => {
+    const { bench, gateway, engine, draft, typed } = await withDraft({ buttons: true, config: { security: { access: { mode: "allowlist", allowlist: ["telegram:main:@Mira_K"] } } } });
+    await typed("/drafts", { senderId: "9001", senderAlso: ["@mira_k"] });
+    const pressed = (senderAlso?: string[]) => gateway.press({ chatId: "chat-1", chatType: "group", messageId: `${gateway.id}#1`, data: `draft:yes:${draft.id}`, senderId: "9001", senderName: "Mira", ...(senderAlso ? { senderAlso } : {}) });
+    expect([await pressed(), await pressed(["@sam_l"])]).toEqual(Array(2).fill({ notice: "Only a person this Nouride has let in can answer this one." }));
+    expect((await pressed(["@mira_k"])).notice).toBe("Approved.");
+    expect(engine.pending()).toHaveLength(0);
+    expect(bench.pipeline.takesCommandsFrom({ gatewayId: gateway.id, chatId: "chat-1", senderId: "9002" })).toBe(false);
+  });
+
   test("a stranger an open agent lets in has no `/drafts`, and no button of it either", async () => {
     // The agent's own door open on its bot, the install's closed: its strangers have three commands and no more.
     const { bench, gateway, engine, draft, typed } = await withDraft({

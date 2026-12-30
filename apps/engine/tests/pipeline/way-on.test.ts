@@ -124,10 +124,10 @@ describe("Hand to under handed-over work that ended early", () => {
     ctx.waysOn.offer(failed.id);
     const data = handToButtons(failed.id, [{ id: "nouva", name: "Nouva" }])[0]!.data;
 
-    const answer = await presses.press(press(data));
+    const answer = await presses.press(press(data, { senderAlso: ["@mira_k"] }));
     expect(back).toHaveLength(1);
     const handed = back[0]!;
-    expect(handed).toMatchObject({ gatewayId: "telegram:main", gateway: "telegram", chatId: "814", chatType: "group", senderId: "100", senderName: "Gading" });
+    expect(handed).toMatchObject({ gatewayId: "telegram:main", gateway: "telegram", chatId: "814", chatType: "group", senderId: "100", senderName: "Gading", senderAlso: ["@mira_k"] });
     expect(handed.text).toBe(handedOnText("nox", "nox: restart the cache"));
     expect(handed.text).toContain("nox could not finish this");
     // A person's word, not an agent's hand-over: the turn is theirs to steer and approve.

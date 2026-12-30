@@ -84,7 +84,7 @@ export interface DraftCardsDeps {
     deny(id: string, by: string): DiscardOutcome;
   };
   /** Whether this person's typed `/drafts` would be taken: an admin, or somebody the door lets in to type commands. */
-  mayAnswer: (press: Pick<ButtonPress, "gatewayId" | "chatId" | "senderId">) => boolean;
+  mayAnswer: (press: Pick<ButtonPress, "gatewayId" | "chatId" | "senderId" | "senderAlso">) => boolean;
   /** An agent's name, for the draft shown whole. */
   nameOf: (agentId: string) => string;
 }

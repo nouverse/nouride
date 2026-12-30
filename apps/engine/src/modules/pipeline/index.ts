@@ -398,7 +398,7 @@ export class Pipeline {
 
   /** Whoever may write to the agent in that chat may press: an admin, or a sender its allowlist takes. */
   private mayPress(press: ButtonPress, to: LoadedAgent): boolean {
-    return this.isAdmin(press) || this.admission.senderAuthorized(to, { gatewayId: press.gatewayId, senderId: press.senderId } as MessageEnvelope);
+    return this.isAdmin(press) || this.admission.senderAuthorized(to, { gatewayId: press.gatewayId, senderId: press.senderId, senderAlso: press.senderAlso } as MessageEnvelope);
   }
 
   /** Whether an agent's own list of who may write to it has this person: asked of an app's before it sends for them. */
@@ -419,8 +419,8 @@ export class Pipeline {
    * Whether a command typed by this person would be taken (`Admission.takesCommandsFrom`): what a press on a button is
    * asked where the command it stands for is asked nothing more than the door.
    */
-  takesCommandsFrom(who: { gatewayId: string; chatId: string; senderId: string }): boolean {
-    return this.admission.takesCommandsFrom({ gatewayId: who.gatewayId, chatId: who.chatId, senderId: who.senderId });
+  takesCommandsFrom(who: Parameters<Admission["takesCommandsFrom"]>[0]): boolean {
+    return this.admission.takesCommandsFrom({ gatewayId: who.gatewayId, chatId: who.chatId, senderId: who.senderId, ...(who.senderAlso ? { senderAlso: who.senderAlso } : {}) });
   }
 
   /**

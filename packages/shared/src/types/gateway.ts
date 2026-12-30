@@ -16,6 +16,8 @@ export interface ButtonPress {
   /** Who pressed it: their id on the platform, and the name they go by there. */
   senderId: string;
   senderName: string;
+  /** What else they are known by there, as a message of theirs carries it: somebody let in by username presses as they write. */
+  senderAlso?: string[];
 }
 
 /**

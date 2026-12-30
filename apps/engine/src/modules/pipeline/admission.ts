@@ -405,7 +405,7 @@ export class Admission {
    * are an open agent's strangers, who have three commands and no more (`open-door.ts`). Asks the door nothing that
    * changes it: no pairing code is made for a press.
    */
-  takesCommandsFrom(who: { gatewayId: string; chatId: string; senderId: string }): boolean {
+  takesCommandsFrom(who: Pick<MessageEnvelope, "gatewayId" | "chatId" | "senderId" | "senderAlso">): boolean {
     return this.admitsByName(who as MessageEnvelope);
   }
 

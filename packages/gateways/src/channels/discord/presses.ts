@@ -6,6 +6,7 @@
 import { ButtonStyle, ChannelType, ComponentType, DiscordAPIError, MessageFlags, type ButtonInteraction } from "discord.js";
 import type { ButtonPress, Logger, MessageButton, MessageLink, PressAnswer } from "@nouride/shared";
 import { withLinkLines } from "../../commons/text.ts";
+import { handleAlso } from "./envelope.ts";
 
 /**
  * How long a press may wait for its answer before it is acknowledged first and answered after. Discord fails an
@@ -65,6 +66,7 @@ export function discordPress(interaction: ButtonInteraction, gatewayId: string):
     data: interaction.customId,
     senderId: interaction.user.id,
     senderName: interaction.member && "displayName" in interaction.member ? String(interaction.member.displayName) : interaction.user.username,
+    ...handleAlso(interaction.user),
   };
 }
 

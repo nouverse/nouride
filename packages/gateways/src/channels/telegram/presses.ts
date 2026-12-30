@@ -5,7 +5,7 @@
 
 import type { CallbackQuery, InlineKeyboardMarkup } from "grammy/types";
 import type { ButtonPress, MessageButton, MessageLink } from "@nouride/shared";
-import { chatIdOf, chatTypeOf, displayName } from "./envelope.ts";
+import { chatIdOf, chatTypeOf, displayName, usernameAlso } from "./envelope.ts";
 
 /** How many buttons stand in one row: past it a button is too narrow for a thumb, a list's numbers above all. */
 const PER_ROW = 8;
@@ -52,5 +52,6 @@ export function telegramPress(query: CallbackQuery, gatewayId: string): ButtonPr
     data: query.data,
     senderId: String(query.from.id),
     senderName: displayName(query.from),
+    ...usernameAlso(query.from),
   };
 }

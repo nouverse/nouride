@@ -153,6 +153,15 @@ describe("a press", () => {
     ]);
   });
 
+  test("carries the presser's username beside their id, as a message of theirs does", async () => {
+    const t = await started();
+    const presses: ButtonPress[] = [];
+    t.gateway.onPress(async (press) => (presses.push(press), {}));
+    await t.update(pressing({ from: { id: 9, is_bot: false, first_name: "Ann", username: "Ann_B" } }));
+    await answered(t, 1);
+    expect(presses[0]).toMatchObject({ senderId: "9", senderAlso: ["@ann_b"] });
+  });
+
   test("in a topic, its chat is the topic; in a group, a group", async () => {
     const t = await started();
     const presses: ButtonPress[] = [];

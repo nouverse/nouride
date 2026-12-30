@@ -192,6 +192,7 @@ describe("a press", () => {
       data: "approval:once:apr_1",
       senderId: "5",
       senderName: "Ann",
+      senderAlso: ["@ann"],
     });
     expect(discordPress(interaction({ inGuild: () => false, channel: null, member: null }).interaction as never, "discord:main")).toMatchObject({ chatType: "dm", senderName: "ann" });
   });

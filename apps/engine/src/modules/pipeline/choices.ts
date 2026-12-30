@@ -178,6 +178,7 @@ export function choicePresses(deps: {
       chatType: press.chatType,
       senderId: press.senderId,
       senderName: press.senderName,
+      ...(press.senderAlso ? { senderAlso: press.senderAlso } : {}),
       text: choice,
       timestamp: (deps.now ?? Date.now)(),
       raw: null,
