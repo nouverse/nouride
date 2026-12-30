@@ -265,7 +265,7 @@ function CliRow({ cli, admin, open, linked, onToggle, onChanged, onRecheck }: { 
           <p className="text-base-content/65 text-xs">No account yet.</p>
         )}
 
-        {signing ? <AccountSignIn cli={cli} account={signing} admin={admin} onEnded={() => { setSigning(null); onRecheck(); }} /> : null}
+        {signing ? <AccountSignIn key={signing} cli={cli} account={signing} admin={admin} onEnded={() => { setSigning(null); onRecheck(); }} /> : null}
 
         {cli.installed && cli.canLogin ? (
           adding ? (
