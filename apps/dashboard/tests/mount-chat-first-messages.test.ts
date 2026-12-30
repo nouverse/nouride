@@ -5,7 +5,7 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { joinBeginning, visitOf } from "@/commons/lib/chat-beginning";
-import { answer, dom, renderPage, type, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, renderPage, type, useMountHarness, type MountedApp } from "./mount-harness.ts";
 import { eventually, sleep } from "./wait.ts";
 
 useMountHarness();
@@ -52,6 +52,11 @@ const drawn = (words: string) => {
   return count(dom.document.body.textContent) - [...dom.document.querySelectorAll("textarea")].reduce((sum, box) => sum + count(box.textContent), 0);
 };
 const sent = () => posted.map((one) => [one.text, one.sessionId]);
+/** Goes on in the same breath as it is so: a page that changes then is not drawn anew yet. */
+async function atOnce(so: () => boolean): Promise<void> {
+  for (let turn = 1; !so(); turn++) await (turn % 50 === 0 ? sleep(0) : null);
+}
+const answered = (app: MountedApp) => app.queryClient.getMutationCache().getAll().some((one) => one.state.status === "success");
 
 test("messages sent before the first is answered go to its conversation in order, and stay on the page", async () => {
   hold();
@@ -120,7 +125,7 @@ test("what a person types on with as their new chat gets its address is in its b
     type(before, "to Ky");
     posted[0]!.take();
     // The words have gone over and the page is not drawn anew yet: the next letters are typed in the box before.
-    for (let turn = 1; before.value !== ""; turn++) await (turn % 50 === 0 ? sleep(0) : null);
+    await atOnce(() => before.value === "");
     expect(before.isConnected).toBe(true);
     type(before, "oto");
     await eventually(() => app.location().endsWith("/chat/ses_1") && !before.isConnected && host.querySelector("textarea") !== null, 3_000, "the new address");
@@ -128,6 +133,56 @@ test("what a person types on with as their new chat gets its address is in its b
     seen.keyboard = (dom.document.activeElement as unknown) === host.querySelector("textarea");
   });
   expect(seen).toEqual({ box: "to Kyoto", keyboard: true });
+});
+
+// The second presses the box and has typed nothing yet.
+test.each(["to Kyoto", ""])("so is what is typed right after Send was pressed with the mouse, and the keyboard with it (%p)", async (words) => {
+  hold();
+  const seen = { box: "", keyboard: false };
+  await renderPage("/chat?agent=nouva", async (host, app) => {
+    await send(host, "plan my trip");
+    await eventually(() => posted.length === 1, 3_000, "the first on its way");
+    const before = host.querySelector("textarea")!;
+    // The mouse has taken the keyboard out of the box, and nothing is typed as the answer comes.
+    before.blur();
+    posted[0]!.take();
+    await atOnce(() => answered(app));
+    expect(before.isConnected).toBe(true);
+    before.focus();
+    if (words) type(before, words);
+    await eventually(() => app.location().endsWith("/chat/ses_1") && !before.isConnected && host.querySelector("textarea") !== null, 3_000, "the new address");
+    seen.box = host.querySelector("textarea")!.value;
+    seen.keyboard = (dom.document.activeElement as unknown) === host.querySelector("textarea");
+  });
+  expect(seen).toEqual({ box: words, keyboard: true });
+});
+
+test("a new chat opened as the first one's answer comes keeps what is written in it when that conversation is opened", async () => {
+  hold();
+  const seen = { conversation: "", newChat: "" };
+  await renderPage("/chat?agent=nouva", async (host, app) => {
+    const go = (to: string) => host.querySelector<HTMLElement>(`a[href="/dashboard${to}"]`)!.click();
+    const box = () => host.querySelector<HTMLTextAreaElement>("textarea:not(:disabled)");
+    await send(host, "plan my trip");
+    await eventually(() => posted.length === 1, 3_000, "the first on its way");
+    const before = box()!;
+    posted[0]!.take();
+    await atOnce(() => answered(app));
+    go("/agents");
+    await eventually(() => app.location().endsWith("/agents") && !before.isConnected, 3_000, "another page");
+    go("/chat");
+    await eventually(() => box() !== null, 3_000, "the new chat");
+    const written = box()!;
+    type(written, "a private subject");
+    go("/chat/ses_1");
+    await eventually(() => app.location().endsWith("/chat/ses_1") && !written.isConnected && box() !== null, 3_000, "the conversation");
+    const later = box()!;
+    seen.conversation = later.value;
+    app.back();
+    await eventually(() => app.location().endsWith("/chat") && !later.isConnected && box() !== null, 3_000, "the new chat again");
+    seen.newChat = box()!.value;
+  });
+  expect(seen).toEqual({ conversation: "", newChat: "a private subject" });
 });
 
 test("with the first refused, the next goes as a first message, and the one after it waits for that", async () => {
