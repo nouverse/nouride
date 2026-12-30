@@ -32,7 +32,7 @@ declare module "nouride-oauth" {
 
   export type CallbackResult =
     | { ok: true; identity: OidcIdentity }
-    | { ok: false; error: string };
+    | { ok: false; error: string; unverified?: true };
 
   export interface FlowStart {
     authorizeUrl: string;

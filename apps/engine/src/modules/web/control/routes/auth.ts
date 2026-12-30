@@ -272,7 +272,7 @@ export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limit
 
     if (!result.ok) {
       log.warn("oauth login failed", { reason: result.error });
-      return c.redirect(loginAgain("oauth_failed", next));
+      return c.redirect(loginAgain(result.unverified ? "email_unverified" : "oauth_failed", next));
     }
 
     const user = deps.users.byUsername(result.identity.email);
