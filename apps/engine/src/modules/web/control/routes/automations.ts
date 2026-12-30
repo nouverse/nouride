@@ -12,7 +12,7 @@ import { describeTrigger } from "@/modules/cron/parse.ts";
 import { jsonBody, webhookView } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { NOT_CHANGED } from "../plain.ts";
-import { thingOfJob, thingsFor, type Things } from "../whose.ts";
+import { shownJob, thingOfJob, thingsFor, type Things } from "../whose.ts";
 
 function startOf(job: Job): AutomationStart {
   return job.trigger.kind === "webhook" ? "webhook" : job.trigger.kind === "manual" ? "manual" : "scheduled";
@@ -24,14 +24,12 @@ function startOf(job: Job): AutomationStart {
  */
 function automationOf(job: Job, deps: ControlDeps, all: readonly Job[], things: Things): AutomationSummary {
   const cron = deps.cron!;
-  const { owner: _owner, ...shown } = job;
   const said = things.said(thingOfJob(job));
   const hook = job.trigger.kind === "webhook" && said.changeable ? webhookView(job, deps) : null;
   const [lastRun] = cron.store.runs(job.id, 1);
   const suggested = all.find((other) => other.proposal?.replaces === job.id);
   return {
-    ...shown,
-    ...(said.changeable ? {} : { webhookToken: undefined }),
+    ...shownJob(job, said.changeable),
     describes: describeTrigger(job.trigger, cron.timezone),
     start: startOf(job),
     ...(hook ? { hook: { webhookToken: hook.webhookToken, path: hook.path, url: hook.url, urlGuessed: hook.urlGuessed, reach: hook.reach } } : {}),

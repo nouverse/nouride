@@ -194,6 +194,21 @@ describe("an operator's lists", () => {
     expect(((await h.ask("GET", `/automations/${h.jobs.hook.id}`)).body.automation as AutomationSummary).hook?.webhookToken).toBe(h.jobs.hook.webhookToken!);
   });
 
+  test("nor does the schedule's own route hand it to her, nor the address another app is sent results at: by that job, or by a change to it proposed in her chat", async () => {
+    const h = await house();
+    const delivery = { mode: "webhook" as const, webhookUrl: "https://hooks.example/in/k3y" };
+    const sends = h.store.create(job({ name: "sends", owner: "web:u1", target: HER_CHAT, delivery }));
+    const change = h.store.create(job({ name: "change", createdBy: "agent:nova", target: HER_WEB, delivery, proposal: proposalFor("nova", { ...HER_WEB, senderId: "u2" }, 1, { replaces: sends.id }) }));
+    const holds = async (path: string) => {
+      const { status, body } = await h.ask("GET", path);
+      return { path, status, holds: [delivery.webhookUrl, h.jobs.hook.webhookToken!].some((one) => JSON.stringify(body).includes(one)) };
+    };
+    const paths = [`/cron/${h.jobs.hook.id}`, `/cron/${sends.id}`, `/cron/${change.id}`, "/cron?all=1", "/automations", `/automations/${change.id}`];
+    expect(await Promise.all(paths.map(holds))).toEqual(paths.map((path) => ({ path, status: 200, holds: false })));
+    as = "gading";
+    expect(await Promise.all(paths.map(holds))).toEqual(paths.map((path) => ({ path, status: 200, holds: true })));
+  });
+
   test("missions: her own, the one that reports to her chat, and the one proposed there", async () => {
     const h = await house();
     expect(await h.names("/missions", "missions")).toEqual(["hers", "proposed", "to her"]);

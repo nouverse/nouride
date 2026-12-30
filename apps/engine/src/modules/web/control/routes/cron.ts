@@ -14,7 +14,7 @@ import type { JobPayload } from "@nouride/shared";
 import { cronInputFrom, cronPatchFrom, cronRefusalField, isCronRefusal, jsonBody } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { NOBODY_TO_HOLD_IT, NOT_CHANGED, NOT_YOURS_TO_HAND, notSaved, TIME_PASSED } from "../plain.ts";
-import { jobFor, thingOfJob, thingsFor, type Things } from "../whose.ts";
+import { jobFor, shownJob, thingOfJob, thingsFor, type Things } from "../whose.ts";
 import { registerCronTryRoute } from "./cron-try.ts";
 
 /** Each field a job or a webhook can be refused for, as the Schedule and Webhooks pages' forms name it. */
@@ -280,8 +280,8 @@ export function registerCronRoutes(control: ControlApp, deps: ControlDeps): void
  * the reader may change it. Its owner goes out as the person, never as the id it is kept under.
  */
 function summaryOf(job: Job, timezone: string, things: Things): JobSummary {
-  const { owner: _owner, ...shown } = job;
-  return { ...shown, describes: describeTrigger(job.trigger, timezone), ...things.said(thingOfJob(job)) };
+  const said = things.said(thingOfJob(job));
+  return { ...shownJob(job, said.changeable), describes: describeTrigger(job.trigger, timezone), ...said };
 }
 
 /**

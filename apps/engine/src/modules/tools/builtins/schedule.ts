@@ -490,7 +490,7 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
         const what = waiting ? `Your proposal ${job.id} is changed, and still waits.` : `Proposed as ${job.id}, an automation, not a mission.`;
         // Read once as "the old one is a duplicate now", the job was removed and the change had nothing left to change.
         const runs = replaces && !waiting ? ` ${replaces} keeps running as it is until then, and this change then replaces it: never remove it.` : "";
-        const goesTo = elsewhere ? describeAddress(options.chats(agentId), elsewhere) : null;
+        const goesTo = elsewhere && job.delivery.mode === "announce" ? describeAddress(options.chats(agentId), elsewhere) : null;
         const told = toldWhere(ctx, { there, app, posted, goesTo });
         return {
           content: `${what}${told}${runs} Say so in one line; do not ask them again.${page ? ` Its page: ${page}` : ""}`,

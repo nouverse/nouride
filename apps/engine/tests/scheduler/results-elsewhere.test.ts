@@ -206,6 +206,19 @@ describe("a job's results", () => {
   });
 });
 
+describe("a change to a job that tells no chat", () => {
+  test("keeps it so, and neither its card nor the answer names a chat, or the address another app is sent results at", async () => {
+    const live = (delivery: { mode: "none" } | { mode: "webhook"; webhookUrl: string }) =>
+      store.create({ agentId: "nouva", name: "Berita", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "x" }, target: { gatewayId: "whatsapp:nouva", chatId: "1203@g.us" }, delivery, createdBy: "cli" });
+    const said = async (id: string) => {
+      const { content } = await propose({ replaces: id });
+      return { names: content.includes("result goes to") || content.includes("hooks.example"), results: /^Results: .*$/m.exec(cardsSaid.at(-1)!)?.[0] };
+    };
+    expect(await said(live({ mode: "none" }).id)).toEqual({ names: false, results: "Results: kept with each run, and nothing is sent" });
+    expect(await said(live({ mode: "webhook", webhookUrl: "https://hooks.example/in/k3y" }).id)).toEqual({ names: false, results: "Results: sent to another app, as they are now" });
+  });
+});
+
 describe("a chat named for a quiet job's results", () => {
   test("is told", async () => {
     const quiet = store.create({ agentId: "nouva", name: "Berita", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "x" }, target: { gatewayId: "web:dashboard", chatId: "web-1" }, delivery: { mode: "none" }, createdBy: "cli" });

@@ -127,6 +127,13 @@ function exitsOf(step: JobStep, index: number, steps: readonly JobStep[]): strin
   return said;
 }
 
+/** Where each run's result goes, as the card says it: a change of an automation that tells nobody, or another app, keeps it so. */
+function resultsSaid(mode: Job["delivery"]["mode"], elsewhere: string | undefined): string {
+  if (mode === "none") return "kept with each run, and nothing is sent";
+  if (mode === "webhook") return "sent to another app, as they are now";
+  return elsewhere ? `sent to ${elsewhere}, not here` : "here";
+}
+
 /** The card: who proposes what, when it runs, and where it reports — and how to answer it without buttons. */
 export function proposalCard(job: Job, when: string, shown: { buttons: boolean; nameOf: NameOf; /** Where its results go when not here, in words. */ results?: string | undefined }): string {
   const change = job.proposal?.replaces ? ` (a change to job ${job.proposal.replaces})` : "";
@@ -137,7 +144,7 @@ export function proposalCard(job: Job, when: string, shown: { buttons: boolean; 
     // Read in the person's own chat, where they asked for nothing.
     ...(job.proposal?.app ? [`Asked for ${job.proposal.app}, a connected app.`] : []),
     // Named on the card a person turns on, since that is their yes to it: results sent elsewhere are not asked about again.
-    `Results: ${shown.results ? `sent to ${shown.results}, not here` : "here"}`,
+    `Results: ${resultsSaid(job.delivery.mode, shown.results)}`,
     ...(job.delivery.once ? ["Tells once: after the first run that tells you something, it turns itself off."] : []),
     ...(job.delivery.lasts !== undefined ? [`Lasts: ${lastsWords(job.delivery.lasts)} from when it is turned on. Then it turns itself off and says so${job.delivery.once ? ", if it has told nothing by then" : ""}.`] : []),
     "It stays off until somebody turns it on.",

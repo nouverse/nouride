@@ -168,6 +168,17 @@ export function thingOfJob(job: Pick<Job, "owner" | "proposal" | "target" | "del
   return { owner: job.owner, reportsTo: { gatewayId: asked.gatewayId, chatId: asked.chatId }, proposed: true, askedFor: ownerIdentity(asked.gatewayId, asked.for), ...(asked.replaces ? { replaces: asked.replaces } : {}) };
 }
 
+/**
+ * A job's own fields as its reader gets them: never the id its owner is kept under. The way to call it, and the address its
+ * results are sent to, which can hold another app's key, are for whoever may change it: a proposed change carries those
+ * of the job it would rewrite, into a chat whose person may not open that job.
+ */
+export function shownJob(job: Job, changeable: boolean): Omit<Job, "owner"> {
+  const { owner: _owner, webhookToken, delivery, ...shown } = job;
+  const { webhookUrl, ...sent } = delivery;
+  return { ...shown, ...(changeable && webhookToken ? { webhookToken } : {}), delivery: { ...sent, ...(changeable && webhookUrl ? { webhookUrl } : {}) } };
+}
+
 export function thingOfMission(mission: Pick<Mission, "owner" | "gatewayId" | "chatId" | "status" | "waitKind" | "startedAt">): Thing {
   const proposed = mission.owner === null && isDraft(mission);
   return { owner: mission.owner, reportsTo: { gatewayId: mission.gatewayId, chatId: mission.chatId }, ...(proposed ? { proposed } : {}) };
