@@ -1022,6 +1022,7 @@ nouride mission pause <id>               # hold a running or queued one where it
 nouride mission continue <id> [text]     # on past a limit it reached or after a pause, with a line for it if you like;
                                          # an ended one is opened again, with what to do now (0.8.73)
 nouride mission accept <id>              # starts a draft; done, where one waits for your yes
+nouride mission accept <id> --outside "<where>"   # done another way: its checks are not run
 nouride mission tell <id> <words>        # words for it while it works (0.8.10): read before its next step, never a new goal
 nouride mission stop <id>
 ```

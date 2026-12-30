@@ -69,7 +69,7 @@ export async function mission(client: Client, args: string[]): Promise<void> {
 
   if (action === "stop" || action === "pause" || action === "continue" || action === "accept" || action === "answer") {
     if (!id) usageError(`usage: nouride mission ${action} <id>${action === "answer" ? " <answer>" : ""}`);
-    if (action === "accept" && hasFlag(rest, "--outside")) {
+    if (action === "accept" && hasFlag(args, "--outside")) {
       // Done outside its checks (0.8.7): the work landed another way; the note says where. Its checks are not run.
       const note = rest.filter((word) => word !== "--outside").join(" ").trim();
       if (!note) usageError('usage: nouride mission accept <id> --outside "<where it was done>"');
