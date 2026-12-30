@@ -86,6 +86,17 @@ describe("hand-written shapes", () => {
     expect(after).toContain("# who may talk");
   });
 
+  test("a table written inline over several lines, with comments and a last comma, is read as the daemon reads it", () => {
+    const provider = `home = { # this box\n  kind = "openai",\n  base_url = "http://127.0.0.1:1/v1", # } not its end\n  headers = { a = "1", },\n}`;
+    const before = `[providers]\n${provider} # after it\nother = {}\n\n[dashboard]\nport = 1\n`;
+    expect(upsertTomlTable(before, "dashboard", { port: 2 })).toBe(before.replace("port = 1", "port = 2"));
+    const after = upsertTomlTable(before, "providers.home", { kind: "anthropic" });
+    expectChange(before, after, (parsed) => (at(parsed, ["providers", "home"]).kind = "anthropic"));
+    expect(after).toContain("# after it\nother = {}");
+    expectChange(before, removeTomlKey(before, "providers", "home"), (parsed) => delete at(parsed, ["providers"]).home);
+    for (const broken of ["x = { a = 1", "x = { , }", "x = { a = 1 b = 2 }", "x = {\n  a = 1\n  b = 2\n}"]) expect(() => upsertTomlTable(`${broken}\n[dashboard]\nport = 1\n`, "dashboard", { port: 2 })).toThrow();
+  });
+
   test("a table written as dotted keys in its parent is changed there", () => {
     const before = `[security]\naccess.mode = "pair" # dotted\n`;
     const after = upsertTomlTable(before, "security.access", { mode: "open", allowlist: ["a"] });

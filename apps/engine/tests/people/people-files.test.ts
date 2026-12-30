@@ -137,6 +137,7 @@ describe("the move", () => {
     ["an indented header", `[daemon]\nname = "home"\n\n  [[people]]\n  key = "ani"\n  name = "Ani"\n\n  [[people]]\n  key = "budi"\n  name = "Budi"\n`],
     ["spaces inside the brackets", `[[ people ]]\nkey = "ani"\nname = "Ani"\n\n[[ people ]]\nkey = "budi"\nname = "Budi"\n`],
     ["a list on one key", `people = [{ key = "ani", name = "Ani" }, { key = "budi", name = "Budi" }]\n\n[daemon]\nname = "home"\n`],
+    ["a table over several lines elsewhere in the file", `[[people]]\nkey = "ani"\nname = "Ani"\n\n[[people]]\nkey = "budi"\nname = "Budi"\n\n[providers]\nhome = {\n  kind = "openai",\n  base_url = "http://127.0.0.1:1/v1",\n  api_key = "home_key", # its name\n}\n`],
   ])("people written with %s are moved once: a removal and an edit stay at the next start", async (_shape, text) => {
     const deps = install(text);
     expect(await movePeopleToFiles(deps)).toBe(2);
