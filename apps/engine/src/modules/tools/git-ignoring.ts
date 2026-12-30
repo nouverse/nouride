@@ -17,7 +17,7 @@
 
 import { basename, dirname } from "@nouride/runtime";
 import { completesTo, innermost, shellScript } from "@nouride/policy";
-import { holdsInOrder } from "@/commons/in-order.ts";
+import { gitKeeps, KEEPS, LIST, mayRewrite, takenAway, writtenOver } from "@/modules/tools/git-writers.ts";
 
 /** A line that a command adds to a `.gitignore`, and the folder of that file: it covers what is below it. */
 export interface Ignoring {
@@ -67,27 +67,13 @@ export interface Asks {
   isThere: (folder: string) => boolean;
 }
 
-/** Programs that leave every `.gitignore` as it is, but for a stream they are sent to, which is read by itself. */
-const KEEPS = new Set("echo printf cat tee cd pushd ls pwd mkdir touch grep egrep fgrep head tail wc sort uniq cut test [ [[ true false : sleep date set export unset shopt".split(" "));
-/** The same of git's commands. */
-const GIT_KEEPS = new Set("add stage status diff log show commit init config rev-parse ls-files check-ignore branch remote fetch push tag".split(" "));
-/** Whether a git command leaves the files alone: these take from the index, unless they are told otherwise. */
-const gitKeeps = ({ command, args }: { command: string; args: readonly string[] }): boolean =>
-  GIT_KEEPS.has(command) || (command === "rm" && args.includes("--cached")) || (command === "reset" && !args.some((arg) => /^--(?:h|m|k)/.test(arg) && arg !== "--mixed"));
+/** Each one there is, where a text that is not read says no more than that one may go. */
+const EACH: Rewritten = { folder: "/", below: true, rules: [], back: false };
 /** Those that never fail, so what stands behind their `&&` runs as they do. */
 const NEVER_FAILS = new Set(["echo", "printf", "true", ":"]);
 /** After one of these a word need not mean what it says. */
 const CHANGES_ALL = new Set(["alias", "eval", "source", ".", "trap", "function", "case", "select", "coproc"]);
 
-const LIST = ".gitignore";
-/** Each one there is, where a text that is not read says no more than that one may go. */
-const EACH: Rewritten = { folder: "/", below: true, rules: [], back: false };
-/** What empties a file, takes it away or puts another in its place, by the way it is named. */
-const WRITES = /(?<!>)>(?!>)|\b(?:tee|rm|mv|cp|ln|install|unlink|shred|truncate|dd|curl|wget)\b/;
-const NAMES_LIST = /\.gitignore(?![\w./-])/;
-/** Whether such a text may rewrite one: a command in it names one behind what writes, or has `find` take away what it finds. */
-const mayRewrite = (text: string): boolean =>
-  text.split(/[\n;&]|(?<!>)\|/).some((command) => holdsInOrder(command, WRITES, NAMES_LIST) || (holdsInOrder(command, /\bfind\b/, NAMES_LIST) && holdsInOrder(command, /\bfind\b/, /(?:-delete|\brm)\b/)));
 /** How deep a line may hold another: `bash -c '…'`. */
 const LINES_DEEP = 5;
 /** So many files a line may write anew: each is held against each file that one of them keeps out. */
@@ -236,21 +222,6 @@ function printedBy(words: readonly Word[], fed: Fed | null): string | null {
   const text = from < 0 ? "" : said.slice(from).join(" ");
   const read = /[eE]/.test(flags) || text.includes("\\") ? (flags.includes("E") ? null : flags.includes("e") ? escaped(text) : null) : text;
   return read === null ? null : `${read}${flags.includes("n") ? "" : "\n"}`;
-}
-
-/** The files a command takes away or puts another in the place of, as its words name them. */
-function takenAway(run: readonly string[], git: { command: string; args: readonly string[] } | null): readonly string[] {
-  const [program, given] = git ? [`git ${git.command}`, git.args] : [basename(run[0] ?? ""), run.slice(1)];
-  const words = given.filter((word) => !word.startsWith("-"));
-  if (/^(?:rm|unlink|shred|truncate)$/.test(program) || (program === "git rm" && !given.includes("--cached"))) return words;
-  if (/^(?:(?:git )?mv|cp|ln|install)$/.test(program)) {
-    const [from, to] = [words.slice(0, -1), words.at(-1) ?? ""];
-    return [...(program.endsWith("mv") ? from : []), to, ...from.map((one) => `${to}/${basename(one)}`)];
-  }
-  // In whatever folder it finds one.
-  if (program === "find" && words.includes(LIST) && given.some((word) => word === "-delete" || word === "rm")) return [...(given.includes("-mindepth") ? [] : [LIST]), `$/${LIST}`];
-  // One that a program is told to write: `dd of=x`, `curl -o x`, `wget -Ox`.
-  return /^(?:dd|curl|wget)$/.test(program) ? given.filter((word) => !word.includes("://")).map((word) => word.replace(/^(?:of=|-\w*[oO]|--output(?:-document)?=)(?=.)/, "")) : [];
 }
 
 /** The file that a test is about, and whether it says that it is there: `[ -f x ]`, `test ! -e x`. */
@@ -420,7 +391,8 @@ class Reading {
     else if (git?.command === "init" || program === "mkdir" || (!keeps && !MAKES_NONE.has(git ? `git ${git.command}` : program))) this.mayMake = true;
     const tee = program === "tee" ? words.slice(1).filter(({ text }) => !text.startsWith("-")).map((to) => ({ to, anew: !run.some((word) => /^-\w*a|^--append$/.test(word)), prints: true })) : [];
     const text = own.length === 0 ? this.closed : program === "tee" ? (fed ? fed.text : this.printed) : printedBy(words, fed);
-    for (const one of [...sent, ...tee]) this.writes(one, one.prints ? text : null);
+    const over = writtenOver(run).map((text) => ({ to: { text, open: words.some((word) => word.open && word.text.endsWith(text)) }, anew: true, prints: false }));
+    for (const one of [...sent, ...tee, ...over]) this.writes(one, one.prints ? text : null);
     for (const file of takenAway(run, git)) this.rewrites(file, [], false, git ? (from) => this.asks.gitCommand(run, from)?.dirs ?? [] : undefined);
     const line = deep < LINES_DEEP ? shellScript(run) : null;
     if (line !== null) {
