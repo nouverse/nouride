@@ -4,14 +4,14 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { joinBeginning, leftBeginning } from "@/commons/lib/chat-beginning";
+import { joinBeginning, visitOf } from "@/commons/lib/chat-beginning";
 import { answer, dom, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { eventually, sleep } from "./wait.ts";
 
 useMountHarness();
 
 /** Every message posted, held until the test answers it. */
-let posted: { text: string; sessionId: string | null; take: () => void; refuse: () => void }[] = [];
+let posted: { text: string; sessionId: string | null; take: (into?: string) => void; refuse: () => void }[] = [];
 let real: typeof fetch | undefined;
 afterEach(() => {
   if (real) globalThis.fetch = real;
@@ -32,7 +32,7 @@ function hold() {
       posted.push({
         text: body.text,
         sessionId: body.sessionId ?? null,
-        take: () => done(json({ sessionId: "ses_1", chatId: "web-1", messageId: `msg_${n}`, agentId: "nouva" }, 200)),
+        take: (into = "ses_1") => done(json({ sessionId: into, chatId: "web-1", messageId: `msg_${n}`, agentId: "nouva" }, 200)),
         refuse: () => done(json({ error: `refused ${body.text}` }, 400)),
       });
     });
@@ -75,18 +75,18 @@ test("messages sent before the first is answered go to its conversation in order
 
 // Between the answer and the page's next drawing, a few milliseconds: Send still belongs to the chat not begun.
 test("one sent as the first is answered, before the page has moved, goes to its conversation too", async () => {
-  const words = (text: string) => ({ text, answers: null });
-  const into = (text: string) => joinBeginning("a new chat", words(text)).before;
-  joinBeginning("a new chat", words("plan my trip")).taken("ses_1", "msg_1", undefined, true);
-  const quick = await into("to Kyoto, I mean");
-  leftBeginning("a new chat");
-  const next = await into("something else");
+  const visit = visitOf("a new chat", false);
+  const join = (text: string, at = visit) => joinBeginning(at, { text, answers: null });
+  join("plan my trip").taken("ses_1", "msg_1", undefined);
+  const quick = await join("to Kyoto, I mean").before;
+  const next = await join("something else", visitOf("a new chat", false)).before;
   expect([quick, next]).toEqual(["ses_1", undefined]);
 });
 
-test("a second one sent from the new chat opened again takes the page to the first one's conversation", async () => {
+test("a new chat opened again is one of its own: the first one's answer leaves its words and its page, and what is sent there opens another", async () => {
   hold();
-  let typed = "";
+  answer({ "/sessions/ses_1/live": { status: 200, body: { jobs: [], turn: null } }, "/sessions/ses_2/live": { status: 200, body: { jobs: [], turn: null } } });
+  const seen = { box: "", at: "" };
   await renderPage("/chat?agent=nouva", async (host, app) => {
     await send(host, "plan my trip");
     await eventually(() => posted.length === 1, 3_000, "the first on its way");
@@ -94,18 +94,19 @@ test("a second one sent from the new chat opened again takes the page to the fir
     host.querySelector<HTMLElement>('a[href="/dashboard/agents"]')!.click();
     await eventually(() => app.location().endsWith("/agents") && !before.isConnected, 3_000, "another page");
     host.querySelector<HTMLElement>('a[href="/dashboard/chat"]')!.click();
-    await eventually(() => app.location().includes("/chat"), 3_000, "the new chat again");
-    await send(host, "to Kyoto, I mean");
+    await eventually(() => host.querySelector("textarea:not(:disabled)") !== null, 3_000, "the new chat again");
+    type(host.querySelector("textarea")!, "a private subject");
     posted[0]!.take();
+    await eventually(() => app.queryClient.getMutationCache().getAll().some((one) => one.state.status === "success"), 3_000, "the first answered");
+    seen.box = host.querySelector("textarea")!.value;
+    await send(host, "a private subject");
     await eventually(() => posted.length === 2, 3_000, "the second sent");
-    // Typed while the second is on its way: it goes to the conversation's box with the page.
-    type(host.querySelector("textarea")!, "in April");
-    posted[1]!.take();
-    await eventually(() => app.location().endsWith("/chat/ses_1") && host.querySelector("textarea")?.value === "in April", 3_000, "the conversation");
-    typed = host.querySelector("textarea")!.value;
+    posted[1]!.take("ses_2");
+    await eventually(() => app.location().includes("/chat/ses_"), 3_000, "its own conversation");
+    seen.at = app.location().replace(/^.*\//, "");
   });
-  expect(typed).toBe("in April");
-  expect(sent()).toEqual([["plan my trip", null], ["to Kyoto, I mean", "ses_1"]]);
+  expect(seen).toEqual({ box: "a private subject", at: "ses_2" });
+  expect(sent()).toEqual([["plan my trip", null], ["a private subject", null]]);
 });
 
 test("what a person types on with as their new chat gets its address is in its box, and the keyboard with it", async () => {

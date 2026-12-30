@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Conversation } from "@/commons/components/chat/Conversation";
 import { EmptyState } from "@/commons/components/ui/ui";
+import type { Began } from "@/commons/hooks/use-conversation";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { useRoom } from "@/commons/hooks/use-room";
 import { useChatAsks } from "@/commons/lib/chat-draft";
@@ -78,7 +79,7 @@ function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen, readAs 
    * A new chat's first message has its conversation, and the page goes there while that new chat is what the person is
    * looking at. One who had gone on to another page, or another chat, was pulled back here as the daemon answered.
    */
-  const goToStarted = (id: string, _agent: string, here: boolean) => {
+  const goToStarted = (id: string, _agent: string, { here }: Began) => {
     if (here) void navigate({ to: "/chat/$sessionId", params: { sessionId: id }, replace: true });
   };
 

@@ -24,7 +24,7 @@ import { useAnswerApproval } from "@/commons/hooks/use-answer-approval";
 import { useAttachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import { useChatBox } from "@/commons/hooks/use-chat-box";
-import { useConversation, type Conversation as ConversationHeld } from "@/commons/hooks/use-conversation";
+import { useConversation, type Began, type Conversation as ConversationHeld } from "@/commons/hooks/use-conversation";
 import { useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { usePageFollows } from "@/commons/hooks/use-page-follows";
@@ -89,7 +89,7 @@ export interface ConversationProps {
    * A new chat's first message has a conversation, and the daemon says which agent's: the Chats page goes to its
    * address while that chat is on screen (`here`), the floating chat keeps its id.
    */
-  onSession: (sessionId: string, agentId: string, here: boolean) => void;
+  onSession: (sessionId: string, agentId: string, from: Began) => void;
   header: (now: ConversationNow) => ReactNode;
   /** Panels beside it, under its bar: an agent's History, its work notes. */
   aside?: (now: ConversationNow) => ReactNode;

@@ -16,7 +16,7 @@
  * list.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { follow, splitForDisplay, type Followed } from "@/commons/lib/turn-display";
 import { useEventStream } from "@/commons/hooks/use-event-stream";
@@ -26,7 +26,7 @@ import { usePendingMessages, wordsAndFiles, type PendingMessage, type PendingMes
 import { notesKey } from "@/commons/hooks/use-notes";
 import { paneOpenIn, type PaneReport } from "@/commons/components/pane/open";
 import { api, ApiError } from "@/commons/lib/api";
-import { joinBeginning, leftBeginning, type InTurn, type OnItsWay } from "@/commons/lib/chat-beginning";
+import { joinBeginning, openedSince, sameChat, visited, visitOf, type InTurn, type OnItsWay, type Visit } from "@/commons/lib/chat-beginning";
 import type { ReadyAttachment } from "@/commons/lib/chat-box";
 import type { Answered } from "@/commons/lib/said";
 import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningHere, RunningJob } from "@nouride/wire";
@@ -181,10 +181,17 @@ export interface Conversation {
 }
 
 /**
- * Told what came of a message: the conversation it is in, or why it was refused. `here`: the chat it was sent from is
- * still the one on screen; the person may have gone to another, or left the page, before the daemon answered.
+ * Told what came of a message: why it was refused, and the conversation what is written in its chat goes on in, where it
+ * has one now. `here`: the chat it was sent from is still the one on screen; the person may have gone to another, or left
+ * the page, before the daemon answered.
  */
 export type Outcome = (came: { here: boolean; sessionId?: string | undefined; error?: Error }) => void;
+
+/** The new chat a conversation began in: `Outcome`'s `here`, and the new chat with the same agent opened since, if one was. */
+export interface Began {
+  here: boolean;
+  since: Visit | undefined;
+}
 
 /** What goes with a message besides its words. */
 interface SentWith {
@@ -196,7 +203,7 @@ interface SentWith {
   outcome?: Outcome;
 }
 
-type Sending = SentWith & { text: string; message: PendingMessage; turn: InTurn | undefined; from: { chat: string | undefined; sessionId: string | undefined } };
+type Sending = SentWith & { text: string; message: PendingMessage; turn: InTurn | undefined; from: { visit: Visit; sessionId: string | undefined } };
 
 /** One message posted: where it goes, and what goes with it. */
 async function post(input: Sending, at: { roomChatId: string | undefined; sessionId: string | undefined; agentId: string; first: () => { model?: string; effort?: string } | undefined }) {
@@ -235,17 +242,16 @@ async function post(input: Sending, at: { roomChatId: string | undefined; sessio
   });
 }
 
-/** Whether a chat is the one on screen here: no more once another is, or the page it was on is left. */
-function useOnScreen(chat: string | undefined): (chat: string | undefined) => boolean {
-  const shown = useRef<{ chat: string | undefined } | null>(null);
+/** The chat on screen as opened this time, and whether the one a message was sent from still is, or is again. */
+function useVisit(chat: string | undefined, begun: boolean): { visit: Visit; onScreen: (from: Visit) => boolean } {
+  const visit = useMemo(() => visitOf(chat, begun), [chat, begun]);
+  const shown = useRef<Visit | null>(null);
   useEffect(() => {
-    shown.current = { chat };
-    return () => {
-      shown.current = null;
-      leftBeginning(chat);
-    };
-  }, [chat]);
-  return (one) => shown.current !== null && shown.current.chat === one;
+    shown.current = visit;
+    visited(visit);
+    return () => void (shown.current = null);
+  }, [visit]);
+  return { visit, onScreen: (from) => shown.current !== null && sameChat(shown.current, from) };
 }
 
 export function useConversation(input: {
@@ -259,15 +265,15 @@ export function useConversation(input: {
    */
   roomChatId?: string;
   agentId: string;
-  /** This chat's name (`boxOf`), by which a message knows the chat it was sent from: one not begun has no id. */
+  /** This chat's name (`boxOf`): one not begun has no id to know it by. */
   chat?: string;
-  /** Called with the daemon's session id once a new conversation has one, the agent it is with, and `Outcome`'s `here`. */
-  onSession: (sessionId: string, agentId: string, here: boolean) => void;
+  /** Called with the daemon's session id once a new conversation has one, and the agent it is with. */
+  onSession: (sessionId: string, agentId: string, from: Began) => void;
   /** A model and an effort picked for a new conversation, read as its first message is sent (`ChatChoice`). */
   firstChoice?: () => { model?: string; effort?: string };
 }): Conversation {
   const { sessionId, roomChatId, agentId, onSession, chat = roomChatId ?? sessionId } = input;
-  const onScreen = useOnScreen(chat);
+  const { visit, onScreen } = useVisit(chat, (roomChatId ?? sessionId) !== undefined);
   const queryClient = useQueryClient();
   /** Read when a message is sent, not when the hook was last drawn: the pick may be a moment old. */
   const firstChoice = useRef(input.firstChoice);
@@ -583,11 +589,11 @@ export function useConversation(input: {
     // What came of a message is told of the chat it was sent from (`from`): these are the newest render's, and the chat
     // on screen by then, with a message of its own on the way, took the other's words, its error and its address.
     onSuccess: (result, { outcome, from, message, turn }) => {
-      const here = onScreen(from.chat);
-      turn?.taken(result.sessionId, result.messageId, result.text, here);
-      // One that waited goes where the first went, which has moved the box and the page there already, unless this one
-      // was sent from a new chat opened again meanwhile: that page is still to be moved (`here`).
-      outcome?.({ here, ...(turn?.into && !here ? {} : { sessionId: result.sessionId }) });
+      const began = { here: onScreen(from.visit), since: openedSince(from.visit) };
+      turn?.taken(result.sessionId, result.messageId, result.text);
+      // What was written after it goes on there: moved already behind one that waited, by the first one's answer, and
+      // left where it is with a new chat opened since, which it is written in.
+      outcome?.({ here: began.here, ...(turn?.into || began.since ? {} : { sessionId: result.sessionId }) });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       // What had come back on Helpers and waited for an answer has it now: its page does not go on saying it needs one.
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
@@ -604,14 +610,14 @@ export function useConversation(input: {
        * by the time the send returns (`steer-accept.ts` in the engine), and the poll `send` woke went out before
        * it was — so without this the person's own message appeared a beat after the box had already emptied.
        */
-      if (result.sessionId === (turn?.into ?? from.sessionId) && !(turn && here)) {
+      if (result.sessionId === (turn?.into ?? from.sessionId)) {
         wake.current();
         return;
       }
       // A new conversation, or the same chat with a different agent. Carry the message across the
       // route change so it does not blink out of existence.
       justSent.set(result.sessionId, { sent: carriedOn(turn, message, result), at: Date.now() });
-      onSession(result.sessionId, result.agentId, here);
+      onSession(result.sessionId, result.agentId, began);
     },
     // Refused: no turn comes to clear the message drawn as sent. It stayed, with the chat held as busy and a question's
     // choices held, until the wait for a turn to start ran out; the error says what happened.
@@ -619,7 +625,7 @@ export function useConversation(input: {
       dropPending(message);
       turn?.refused(error);
       // One that waited has its conversation: its words go back to that one's box, and it may be on screen there.
-      outcome?.({ here: onScreen(from.chat) || turn?.one.shown?.() === true, error, ...(turn?.into ? { sessionId: turn.into } : {}) });
+      outcome?.({ here: onScreen(from.visit) || turn?.one.shown?.() === true, error, ...(turn?.into ? { sessionId: turn.into } : {}) });
     },
   });
 
@@ -632,14 +638,14 @@ export function useConversation(input: {
       setStartError(null);
       const drawn = { ...wordsAndFiles(trimmed, files), answers: more.answers ?? null };
       const message = addPending(drawn);
-      const turn = !roomChatId && !sessionId && chat !== undefined ? joinBeginning(chat, drawn) : undefined;
-      sendMutation.mutate({ ...more, text: trimmed, message, turn, from: { chat, sessionId } });
+      const turn = !roomChatId && !sessionId ? joinBeginning(visit, drawn) : undefined;
+      sendMutation.mutate({ ...more, text: trimmed, message, turn, from: { visit, sessionId } });
       wake.current();
     },
-    [sendMutation, addPending, roomChatId, sessionId, chat],
+    [sendMutation, addPending, roomChatId, sessionId, visit],
   );
   /** The last message sent, while the chat it was sent from is the one on screen. */
-  const sent = sendMutation.variables?.from.chat === chat ? sendMutation : undefined;
+  const sent = sendMutation.variables && sameChat(visit, sendMutation.variables.from.visit) ? sendMutation : undefined;
 
   const stopMutation = useMutation({
     mutationFn: (input: { chatId: string; agent?: string }) =>

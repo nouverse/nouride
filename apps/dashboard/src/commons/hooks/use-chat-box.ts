@@ -50,10 +50,10 @@ export function useChatBox({ roomChatId, sessionId, agentId }: BoxChat): ChatBox
     box,
     known,
     outcomeOf: (message, to) => ({ here, sessionId: started, error }) => {
-      message.outcome(!error);
+      const next = started && !begun ? boxOf(who, { sessionId: started }) : undefined;
+      message.outcome(!error, next);
       // A new chat's first message has a conversation: what was written after it goes on there.
-      if (started && !begun) {
-        const next = boxOf(who, { sessionId: started });
+      if (next && !error) {
         moveBox(box, next);
         if (here && typing()) typedOver = { from: box, to: next };
       }

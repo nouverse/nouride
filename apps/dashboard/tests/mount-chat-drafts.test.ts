@@ -643,6 +643,125 @@ describe("the floating chat", () => {
     });
   });
 
+  const press = () => (card()!.querySelector('button[aria-label="Send message"]') as HTMLButtonElement).click();
+  const began = (sessionId: string, n: number) => ok({ sessionId, chatId: `web-${sessionId}`, messageId: `msg_${n}`, agentId: "nouva" });
+  const posts = (sends: { sent: unknown }[]) => sends.map(({ sent }) => { const { text, sessionId } = sent as { text: string; sessionId?: string }; return [text, sessionId ?? null]; });
+  /** The daemon's answers so far are heard, and the page has done all it does on hearing them. */
+  const heard = (app: MountedApp, many: number) => eventually(() => app.queryClient.getMutationCache().getAll().filter((mutation) => mutation.state.status === "success").length === many, 2_000, `${many} answered`);
+
+  test("New chat pressed while a second message of the one before is on its way: it keeps what is typed in it, and is a conversation of its own", async () => {
+    answer({ ...AT_REST, "/sessions/ses_2/live": ok({ turn: null, jobs: [] }) });
+    const sends = slow("/chat/send");
+    await renderPage("/skills", async (host, app) => {
+      await openPanel(host);
+      newChat();
+      await on("?agent=nouva");
+      for (const text of ["first", "and second"]) {
+        await writeHere(text);
+        press();
+        await holding("");
+      }
+      sends[0]!.answer(began("ses_new", 1));
+      await on("/ses_new");
+      await eventually(() => sends.length === 2, 2_000, "the second sent");
+      newChat();
+      await on("?agent=nouva");
+      await writeHere("a private subject");
+      sends[1]!.answer(began("ses_new", 2));
+      await heard(app, 2);
+      await holding("a private subject");
+      press();
+      await eventually(() => sends.length === 3, 2_000, "the third sent");
+      sends[2]!.answer(began("ses_2", 3));
+      await on("/ses_2");
+    });
+    expect(posts(sends)).toEqual([["first", null], ["and second", "ses_new"], ["a private subject", null]]);
+  });
+
+  test("New chat asked for again while the first message of the one before is on its way: that one's answer leaves it alone, also once it has begun", async () => {
+    answer({ ...AT_REST, "/sessions/ses_2/live": ok({ turn: null, jobs: [] }) });
+    const sends = slow("/chat/send");
+    await renderPage("/skills", async (host, app) => {
+      await openPanel(host);
+      for (const text of ["first", "a private subject"]) {
+        newChat();
+        await on("?agent=nouva");
+        await writeHere(text);
+        press();
+        await holding("");
+        await eventually(() => sends.length > 0, 2_000, "sent");
+        await pick("Nix");
+        await on("?agent=nix");
+        await pick("Nouva");
+        await on("/ses_1");
+      }
+      newChat();
+      await on("?agent=nouva");
+      await writeHere("a third");
+      sends[0]!.answer(began("ses_new", 1));
+      await heard(app, 1);
+      await holding("a third");
+      press();
+      await eventually(() => sends.length === 3, 2_000, "all sent");
+      sends[2]!.answer(began("ses_2", 3));
+      await on("/ses_2");
+      sends[1]!.answer(began("ses_3", 2));
+      await heard(app, 3);
+      await on("/ses_2");
+    });
+    expect(posts(sends)).toEqual([["first", null], ["a private subject", null], ["a third", null]]);
+  });
+
+  test("a second message refused once a new chat is open: its words are back with its conversation, not in the new one", async () => {
+    answer(AT_REST);
+    const sends = slow("/chat/send");
+    await renderPage("/skills", async (host) => {
+      await openPanel(host);
+      newChat();
+      await on("?agent=nouva");
+      for (const text of ["first", "and second"]) {
+        await writeHere(text);
+        press();
+        await holding("");
+      }
+      sends[0]!.answer(began("ses_new", 1));
+      await on("/ses_new");
+      await eventually(() => sends.length === 2, 2_000, "the second sent");
+      newChat();
+      await on("?agent=nouva");
+      await writeHere("a private subject");
+      sends[1]!.answer({ status: 409, body: { error: "nouva is asleep" } });
+      await eventually(() => notice().includes("nouva is asleep"), 2_000, "said in the corner");
+      await holding("a private subject");
+    });
+    expect(kept().map((key) => [key.replace(/^.*tester:/, ""), dom.localStorage.getItem(key)])).toEqual([["new:nouva", '"a private subject"'], ["ses_new", '"and second"']]);
+  });
+
+  test("an agent with no conversation, left and come back to while a first message is on its way: what is typed stays on the page", async () => {
+    answer({ ...AT_REST, "/sessions/ses_new/live": ok({ turn: null, jobs: [] }) });
+    const sends = slow("/chat/send");
+    await renderPage("/skills", async (host, app) => {
+      await openPanel(host);
+      await pick("Nix");
+      await on("?agent=nix");
+      await writeHere("first");
+      press();
+      await holding("");
+      await pick("Nouva");
+      await on("/ses_1");
+      await pick("Nix");
+      await on("?agent=nix");
+      await writeHere("something else");
+      sends[0]!.answer(ok({ sessionId: "ses_new", chatId: "web-9", messageId: "msg_1", agentId: "nix" }));
+      await heard(app, 1);
+      await on("?agent=nix");
+      await holding("something else");
+      // Nix picked again, the panel is on the conversation there is by now.
+      await pick("Nix");
+      await on("/ses_new");
+    });
+  });
+
   test("comes back to a new chat with words in it, after being put away and from another agent; its agent picked again goes to the newest one", async () => {
     answer(AT_REST);
     await renderPage("/skills", async (host) => {
