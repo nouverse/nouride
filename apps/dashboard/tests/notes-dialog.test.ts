@@ -78,3 +78,15 @@ test("text put back to the old while a save is under way is not lost when the sa
   expect(box().value).toBe("old");
   notes.end();
 });
+
+test("Discard after the notes changed underneath shows the text saved now, not the one from before", async () => {
+  const notes = await editing();
+  type(box(), "old typed");
+  await eventually(() => button("Discard") !== undefined, 2_000, "unsaved");
+  notes.draw("old, and the agent's new line");
+  expect(box().value).toBe("old typed");
+  button("Discard")!.click();
+  await eventually(() => button("Discard") === undefined, 2_000, "discarded");
+  expect(box().value).toBe("old, and the agent's new line");
+  notes.end();
+});

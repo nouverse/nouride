@@ -96,20 +96,20 @@ export function NotesModal({
     }
   };
 
-  const reload = () => {
+  /** Drop what was typed for the saved text as it is now: a change that arrived meanwhile was not taken in. */
+  const discard = () => {
     setDraft(null);
     setFailure(null);
     if (content !== undefined) setOpened(content);
-    onReload?.();
   };
 
   const close = async () => {
     if (asking.current) return;
     if (dirty) {
       asking.current = true;
-      const discard = await confirm.ask({ title: "Discard your changes?", body: "What you typed has not been saved.", confirmLabel: "Discard" });
+      const sure = await confirm.ask({ title: "Discard your changes?", body: "What you typed has not been saved.", confirmLabel: "Discard" });
       asking.current = false;
-      if (!discard) return;
+      if (!sure) return;
     }
     onClose();
   };
@@ -183,7 +183,7 @@ export function NotesModal({
           <div className="space-y-2">
             <ErrorNote error={failure} />
             {onReload ? (
-              <button type="button" className="btn btn-ghost btn-xs rounded-lg" onClick={reload}>
+              <button type="button" className="btn btn-ghost btn-xs rounded-lg" onClick={() => (discard(), onReload())}>
                 Reload the saved text (drops what you typed)
               </button>
             ) : null}
@@ -195,7 +195,7 @@ export function NotesModal({
             <span className="text-base-content/65 text-xs">{dirty ? "Unsaved changes" : "Markdown"}</span>
             <div className="grow" />
             {dirty ? (
-              <button type="button" className="btn btn-ghost btn-sm rounded-xl" disabled={saving} onClick={() => setDraft(null)}>
+              <button type="button" className="btn btn-ghost btn-sm rounded-xl" disabled={saving} onClick={discard}>
                 Discard
               </button>
             ) : null}
