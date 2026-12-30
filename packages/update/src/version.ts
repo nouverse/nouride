@@ -5,10 +5,7 @@
  * project publishes — `0.3.2`, and a tag `v0.3.2` — and a dependency here would be a
  * dependency in a module whose entire point is having none.
  *
- * Pre-release suffixes are parsed and then ordered the simple way: a pre-release sorts
- * *below* the release of the same numbers, and two pre-releases compare as strings. That
- * is enough to stop `0.4.0-rc.1` being offered as an upgrade from `0.4.0`, which is the
- * only mistake in this area that would actually reach somebody.
+ * A pre-release sorts *below* the release of the same numbers, and two pre-releases are ordered as semver orders them.
  */
 
 export interface ParsedVersion {
@@ -45,7 +42,20 @@ export function compareVersions(a: ParsedVersion, b: ParsedVersion): -1 | 0 | 1 
   // A release outranks any pre-release carrying the same numbers.
   if (a.prerelease === "") return 1;
   if (b.prerelease === "") return -1;
-  return a.prerelease < b.prerelease ? -1 : 1;
+  return comparePrereleases(a.prerelease.split("."), b.prerelease.split("."));
+}
+
+/** Part by part, numbers as numbers and below words, fewer parts first: as text, `rc.10` was older than `rc.2`. */
+function comparePrereleases(a: readonly string[], b: readonly string[]): -1 | 0 | 1 {
+  for (let at = 0; at < Math.min(a.length, b.length); at += 1) {
+    const [left, right] = [a[at]!, b[at]!];
+    if (left === right) continue;
+    const [leftNumber, rightNumber] = [/^\d+$/.test(left), /^\d+$/.test(right)];
+    if (leftNumber !== rightNumber) return leftNumber ? -1 : 1;
+    if (!leftNumber) return left < right ? -1 : 1;
+    if (Number(left) !== Number(right)) return Number(left) < Number(right) ? -1 : 1;
+  }
+  return Math.sign(a.length - b.length) as -1 | 0 | 1;
 }
 
 /**

@@ -1347,7 +1347,7 @@
   "packages/update/src/release.ts": { "version": 3 },
   "packages/update/src/signing.ts": { "version": 1, "date": 1 },
   "packages/update/src/track.ts": { "version": 2 },
-  "packages/update/src/version.ts": { "version": 5 },
+  "packages/update/src/version.ts": { "version": 3 },
   "packages/update/tests/check-edges.test.ts": { "version": 3 },
   "packages/update/tests/download.test.ts": { "version": 2 },
   "packages/update/tests/floor.test.ts": { "version": 21, "date": 1 },
