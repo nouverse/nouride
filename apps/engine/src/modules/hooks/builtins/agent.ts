@@ -30,7 +30,7 @@ export const agentHooks: Hook[] = [
           return { handled: true, reply: `Current model: ${chosen ? named(chosen, offered) : `\`${own}\``}${offers(cliName, offered)}` };
         }
 
-        if (requested === "reset" || requested === "default") {
+        if (/^(reset|default)$/i.test(requested)) {
           ctx.deps.modelOverrides.clear(session.id);
           return { handled: true, reply: `Back to \`${own}\`.` };
         }

@@ -46,6 +46,15 @@ async function chat(options: { external?: boolean; answering?: CliAnswering | nu
 
 const CLAUDE: CliAnswering = { cli: "Claude Code", running: null, model: { name: "Opus 5.5", by: "cli" }, context: null };
 
+describe("/model default, however it is written", () => {
+  test.each(["Default", "RESET"])("%s goes back to the agent's own model", async (word) => {
+    const { say, overrides } = await chat({ external: false });
+    await say("other-model");
+    expect(await say(word)).toBe("Back to `claude-sonnet-5-5`.");
+    expect(overrides.get(ID)).toBeUndefined();
+  });
+});
+
 describe("/model of an agent a coding CLI answers", () => {
   test("names the CLI's model as its own, asked for this chat, and goes back to it", async () => {
     const { say, overrides, asked } = await chat({ answering: CLAUDE });
