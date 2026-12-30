@@ -518,7 +518,7 @@ export class TelegramGateway extends BaseGateway {
       album: {
         take: telegramAlbumRun,
         send: async (files, ids) =>
-          void ids.push(...(await sendTelegramAlbum(files, { api: bot.api, chatId, threadId, captionMax: MAX_CAPTION_CHARS, retry: (call) => this.afterRetryAfter(call), refused: (err) => telegramRefusal(err) !== null, one: (file) => this.deliverAttachment(file, chatId, threadId), log: this.log }))),
+          sendTelegramAlbum(files, ids, { api: bot.api, chatId, threadId, captionMax: MAX_CAPTION_CHARS, retry: (call) => this.afterRetryAfter(call), refused: (err) => telegramRefusal(err) !== null, one: (file) => this.deliverAttachment(file, chatId, threadId), log: this.log }),
       },
     }, () => this.pacer.take(chatId));
   }

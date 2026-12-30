@@ -8,11 +8,13 @@
 
 import { describe, expect, test } from "bun:test";
 import type { Attachment, OutboundMessage } from "@nouride/shared";
+import { HttpError } from "grammy";
 import { deliverInParts, PartialDeliveryError } from "../src/commons/resilience.ts";
 import { discordAlbumRun } from "../src/channels/discord/album.ts";
 import { DiscordGateway } from "../src/channels/discord/gateway.ts";
 import { telegramAlbumRun } from "../src/channels/telegram/album.ts";
 import { TelegramGateway } from "../src/channels/telegram/gateway.ts";
+import { eventually } from "./wait.ts";
 
 const bytes = new Uint8Array([1, 2, 3]);
 const file = (filename: string, type: Attachment["type"] = "image", more: Partial<Attachment> = {}): Attachment => ({ type, mimeType: "application/octet-stream", filename, buffer: bytes, ...more });
@@ -128,6 +130,38 @@ describe("Telegram, through its own deliver", () => {
     return { deliver, calls };
   }
   const slides = [file("s1.png", "image", { caption: "Tiga langkah" }), file("s2.png"), file("s3.mp4", "video")];
+
+  test("a refused album sent file by file and cut on the line goes on from the first file that did not land", async () => {
+    const gateway = new TelegramGateway({ id: "telegram:main", platform: "telegram", token: "1:a", mode: "polling" });
+    const arrived: string[] = [];
+    let cut = true;
+    const { GrammyError } = await import("grammy");
+    Object.assign(gateway as unknown as Record<string, unknown>, {
+      _status: "connected",
+      bot: {
+        api: {
+          getMe: async () => ({}),
+          sendMediaGroup: async () => {
+            throw new GrammyError("Bad Request", { ok: false, error_code: 400, description: "Bad Request: PHOTO_INVALID_DIMENSIONS" }, "sendMediaGroup", {});
+          },
+          sendPhoto: async (_chat: string, photo: { filename: string }) => {
+            if (cut && photo.filename === "b.png") {
+              cut = false;
+              throw new HttpError("Network request for 'sendPhoto' failed!", new Error("socket hang up"));
+            }
+            arrived.push(photo.filename);
+            return { message_id: arrived.length };
+          },
+        },
+      },
+    });
+    const left: (string | undefined)[][] = [];
+    const ids = await gateway.send({ ...message([file("a.png"), file("b.png"), file("c.png")]), gatewayId: "telegram:main", onPartial: (rest) => void left.push(names(rest.attachments ?? [])) });
+    expect(ids).toEqual(["1"]);
+    expect(left).toEqual([["b.png", "c.png"]]);
+    await eventually(() => arrived.includes("c.png"), 4_000, "the rest sent");
+    expect(arrived).toEqual(["a.png", "b.png", "c.png"]);
+  });
 
   test("a set of pictures is one media group, its caption under the first, and an id for each", async () => {
     const { deliver, calls } = telegram();
