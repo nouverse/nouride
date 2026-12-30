@@ -276,6 +276,28 @@ describe("an open agent", () => {
     expect(posted.posts).toEqual([{ path: "/agents/nora/open", body: { maxDailyTokens: 90_000, maxDailyMessagesPerPerson: 30 } }]);
   });
 
+  test("a limit nobody typed follows what another admin saved while the form was open, and Save sends that", async () => {
+    answer(withNora(OPEN, "open"));
+    const posted = recordPosts({ "/agents/nora/open": ok({ ok: true }) });
+    let followed: string[] = [];
+    await renderPage("/agents/nora/access", async (host, app) => {
+      await drawn(host);
+      press(host, "Change its limits");
+      await eventually(() => host.querySelector("[data-open-form]") !== null, 2_000, "the form");
+      type(field(host, "Most messages one person may send it in a day"), "40");
+      answer(withNora({ ...OPEN, limits: { maxDailyTokens: 50_000, maxDailyMessagesPerPerson: 20, closedReply: "Back tomorrow." } }, "open"));
+      await app.queryClient.invalidateQueries({ queryKey: ["status"] });
+      await eventually(() => field(host, "Most tokens it may use in a day").value === "50000", 2_000, "the saved limit");
+      followed = [field(host, "Most messages one person may send it in a day").value, field(host, "What people are told").value];
+      await enabled(host, "Save limits");
+      press(host, "Save limits");
+      await eventually(() => posted.posts.length === 1, 2_000, "the post");
+    });
+    posted.restore();
+    expect(followed).toEqual(["40", "Back tomorrow."]);
+    expect(posted.posts).toEqual([{ path: "/agents/nora/open", body: { maxDailyTokens: 50_000, maxDailyMessagesPerPerson: 40, closedReply: "Back tomorrow." } }]);
+  });
+
   test("an operator may close it, and is not offered its limits", async () => {
     answer({ ...withNora(OPEN, "open"), "/auth/me": ok({ ...ME, role: "operator", user: { ...ME.user, role: "operator" } }) });
     const posted = recordPosts({ "/agents/nora/close": ok({ ok: true }) });

@@ -60,9 +60,14 @@ function OpenForm({ agent, open, onClose }: { agent: AgentSummary; open: AgentOp
   const saved = useSaved();
   const isOpen = agent.access === "open";
   const name = agent.displayName || agent.id;
-  const [tokens, setTokens] = useState(open.limits ? String(open.limits.maxDailyTokens) : "");
-  const [messages, setMessages] = useState(open.limits ? String(open.limits.maxDailyMessagesPerPerson) : "");
-  const [closedReply, setClosedReply] = useState(open.limits?.closedReply ?? "");
+  // Null until typed in: a field nobody touched follows what is saved, so Save does not put back a limit another admin
+  // has changed since the form was opened.
+  const [typedTokens, setTokens] = useState<string | null>(null);
+  const [typedMessages, setMessages] = useState<string | null>(null);
+  const [typedReply, setClosedReply] = useState<string | null>(null);
+  const tokens = typedTokens ?? (open.limits ? String(open.limits.maxDailyTokens) : "");
+  const messages = typedMessages ?? (open.limits ? String(open.limits.maxDailyMessagesPerPerson) : "");
+  const closedReply = typedReply ?? open.limits?.closedReply ?? "";
   const [knowsNotes, setKnowsNotes] = useState(false);
   const maxDailyTokens = limitTyped(tokens);
   const maxDailyMessagesPerPerson = limitTyped(messages);
