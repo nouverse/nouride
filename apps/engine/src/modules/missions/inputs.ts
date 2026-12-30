@@ -96,6 +96,7 @@ const SENTENCE = "Given with the brief, in this mission's own folder: open each 
  */
 export function briefWithInputs(brief: string, inputs: readonly KeptInput[]): string {
   const at = brief.indexOf(HEADING);
+  if (at < 0 && inputs.length === 0) return brief;
   const before = (at < 0 ? brief : brief.slice(0, at)).trimEnd();
   const rest = at < 0 ? "" : brief.slice(at + HEADING.length);
   const next = rest.search(/\n#{1,6} /);

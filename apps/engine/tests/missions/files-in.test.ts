@@ -96,6 +96,19 @@ describe("given by ref, with a draft the agent makes", () => {
   });
 });
 
+describe("its only file taken away", () => {
+  test("a brief saved with the file still listed no longer names it", async () => {
+    const { h, draft } = await setup();
+    const { mission } = await draft(["att_shot"]);
+    const typed = h.briefs.get(mission!.id)!;
+    await h.missions.changeInputs(mission!.id, { drop: "login bug.png" });
+    // The box on the page still holds the list as it was.
+    await h.missions.edit(mission!.id, { brief: typed }, {});
+    await h.settle();
+    expect(h.briefs.get(mission!.id)).toBe("The button is cut off on phones.\n");
+  });
+});
+
 describe("once it starts", () => {
   test("its first turn carries its pictures as pictures, with their bytes; a file that is no picture is by path alone", async () => {
     const { h, draft } = await setup();
@@ -130,6 +143,8 @@ describe("what is kept", () => {
     const twice = briefWithInputs(once, [{ name: "b.csv", path: "/x/inputs/b.csv", size: 10 }]);
     expect(twice).toBe("Do it.\n\n## Files given with the brief\n\nGiven with the brief, in this mission's own folder: open each where the work needs it.\n\n- `inputs/b.csv`: a file, 10B\n");
     expect(briefWithInputs(twice, [])).toBe("Do it.\n");
+    // Given none and naming none, it is what was typed.
+    expect(briefWithInputs("Do it.", [])).toBe("Do it.");
   });
 
   test("what a person wrote below the list stays, when a file is added and when the last one is taken away", () => {

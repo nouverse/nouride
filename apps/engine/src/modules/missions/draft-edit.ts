@@ -101,7 +101,8 @@ export async function editDraft(missions: Missions, deps: MissionsDeps, id: stri
   log.info("a draft changed", { mission: next.id, by: editor.byAgent ?? "a person", changed: result.changed });
   // A brief written anew keeps the files it was given named under it (`inputs.ts`).
   const given = deps.inputsOf?.(next) ?? [];
-  const brief = change.brief !== undefined && given.length > 0 ? briefWithInputs(change.brief, given) : change.brief;
+  // With none left too: the brief as it was typed may still name the one taken away.
+  const brief = change.brief !== undefined ? briefWithInputs(change.brief, given) : undefined;
   const briefFailed = await announceDraft(deps, next, { brief, changed: result.changed, rewritten: change.brief !== undefined && editor.byAgent !== undefined, retold: aboutIt(next) !== aboutIt(mission) });
   return { mission: next, changed: result.changed, briefFailed };
 }

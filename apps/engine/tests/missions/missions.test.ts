@@ -628,6 +628,10 @@ describe("a person", () => {
     expect(h.missions.find(mission.id.slice(0, 10))?.id).toBe(mission.id);
     expect(h.missions.find(mission.id.slice(4, 12))?.id).toBe(mission.id);
     expect(h.missions.find("msn_")).toBeNull();
+    // Still open, however many were made after it.
+    const later = h.store.get(mission.id)!;
+    for (let at = 1; at <= 500; at += 1) h.store.save({ ...later, id: `msn_later${at}`, status: "done", createdAt: later.createdAt + at });
+    expect(h.missions.find(mission.id.slice(0, 10))?.id).toBe(mission.id);
   });
 });
 

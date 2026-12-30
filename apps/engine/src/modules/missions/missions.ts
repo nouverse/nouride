@@ -224,7 +224,9 @@ export class Missions implements TurnShaper {
     // At least the four characters after `msn_` a person could tell apart — `msn_` alone names none.
     const prefix = wanted.startsWith("msn_") ? wanted : `msn_${wanted}`;
     if (prefix.length < "msn_".length + 4) return null;
-    const matches = this.deps.store.recent(500).filter((mission) => mission.id.startsWith(prefix));
+    // The open ones too, however old: one still waiting is typed by the id its notice gave long ago.
+    const known = new Map([...this.deps.store.open(), ...this.deps.store.recent(500)].map((mission) => [mission.id, mission]));
+    const matches = [...known.values()].filter((mission) => mission.id.startsWith(prefix));
     return matches.length === 1 ? matches[0]! : null;
   }
 
