@@ -7,7 +7,7 @@ import { api } from "@/commons/lib/api";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
-import type { Typed } from "./pool.typed";
+import { afterSave, type Typed, type TypedWrite } from "./pool.typed";
 
 /**
  * The `SKILL.md` itself, fetched only when a row is opened.
@@ -15,7 +15,7 @@ import type { Typed } from "./pool.typed";
  * Not preloaded with the catalogue: a body is a few KB and a pool of thirty would make the page's
  * first render carry everything nobody asked to read.
  */
-export function SkillSource({ name, editable, typed, setTyped }: { name: string; editable: boolean; typed: Typed | null; setTyped: (next: Typed | null) => void }) {
+export function SkillSource({ name, editable, typed, setTyped }: { name: string; editable: boolean; typed: Typed | null; setTyped: (next: TypedWrite) => void }) {
   const queryClient = useQueryClient();
   const source = useQuery({
     queryKey: ["skill-source", name],
@@ -33,10 +33,10 @@ export function SkillSource({ name, editable, typed, setTyped }: { name: string;
     mutationFn: (next: Typed) => api.saveSkillSource(name, next.text, next.base),
     // A save refused because the file changed: read it again, so Revert shows what it holds now.
     onError: () => queryClient.invalidateQueries({ queryKey: ["skill-source", name] }),
-    onSuccess: async (written) => {
+    onSuccess: async (written, sent) => {
       // Before the box is let go: typing begun on the old text here would be refused as written over another.
       queryClient.setQueryData(["skill-source", name], (was: object | undefined) => was && { ...was, source: written.source });
-      setTyped(null);
+      setTyped(afterSave(sent.text, written.source));
       await queryClient.invalidateQueries({ queryKey: ["skill-source", name] });
       // The catalogue too: `description` is in this file, and it is what the list renders.
       await queryClient.invalidateQueries({ queryKey: ["skill-catalog"] });

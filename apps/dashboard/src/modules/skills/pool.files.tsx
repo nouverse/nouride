@@ -13,7 +13,7 @@ import { api } from "@/commons/lib/api";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
-import type { Typed, UnsavedTexts } from "./pool.typed";
+import { afterSave, type Typed, type TypedWrite, type UnsavedTexts } from "./pool.typed";
 
 /**
  * What a skill ships beside its body.
@@ -119,14 +119,14 @@ function SkillFileBody({ name, path, editable, unsaved }: { name: string; path: 
   // A skill's name holds no slash, so this never meets the key of a `SKILL.md`.
   const key = `${name}/${path}`;
   const typed = unsaved.texts[key] ?? null;
-  const setTyped = (next: Typed | null) => unsaved.keep(key, next);
+  const setTyped = (next: TypedWrite) => unsaved.keep(key, next);
   const save = useMutation({
     mutationFn: (next: Typed) => api.saveSkillFile(name, path, next.text, next.base),
     // A save refused because the file changed: read it again, so Revert shows what it holds now.
     onError: () => queryClient.invalidateQueries({ queryKey: ["skill-file", name, path] }),
     onSuccess: async (_, sent) => {
       queryClient.setQueryData(["skill-file", name, path], (was: object | undefined) => was && { ...was, source: sent.text });
-      setTyped(null);
+      setTyped(afterSave(sent.text, sent.text));
       await queryClient.invalidateQueries({ queryKey: ["skill-file", name, path] });
       await queryClient.invalidateQueries({ queryKey: ["skill-files", name] });
     },

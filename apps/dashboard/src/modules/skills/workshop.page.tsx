@@ -84,8 +84,9 @@ export default function SkillWorkshopPage() {
     keep: (name, next) =>
       setTexts((was) => {
         const kept = { ...was };
-        if (next === null) delete kept[name];
-        else kept[name] = next;
+        const now = typeof next === "function" ? next(was[name] ?? null) : next;
+        if (now === null) delete kept[name];
+        else kept[name] = now;
         return kept;
       }),
   };

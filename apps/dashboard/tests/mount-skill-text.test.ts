@@ -24,12 +24,20 @@ const pages = {
 function onDisk() {
   const disk = { body: "v1 text", file: "file v1", writes: [] as { source: string; expected?: string; status: number }[] };
   const spy = globalThis.fetch;
+  let held: Promise<void> | null = null;
+  /** Holds the next writes until the returned function is called. */
+  const hold = () => {
+    let release = () => {};
+    held = new Promise<void>((resolve) => (release = resolve));
+    return () => release();
+  };
   globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
     const path = new URL(String(typeof input === "string" ? input : (input as Request).url), "http://localhost").pathname.replace("/api/control", "");
     const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     const which = path === "/skills/pdf/source" ? "body" : path.startsWith("/skills/pdf/files/") ? "file" : null;
     if (!which) return (spy as typeof fetch)(input as RequestInfo, init);
     if (init?.method !== "POST") return reply(200, { name: "pdf", path: which === "body" ? skill.path : "references/a.md", kind: "markdown", source: disk[which] });
+    await held;
     const sent = JSON.parse(String(init.body)) as { source: string; expected?: string };
     const status = sent.expected === undefined || sent.expected === disk[which] ? 200 : 409;
     disk.writes.push({ source: sent.source, ...(sent.expected === undefined ? {} : { expected: sent.expected }), status });
@@ -37,7 +45,7 @@ function onDisk() {
     disk[which] = sent.source;
     return reply(200, { ok: true, source: sent.source });
   }) as typeof fetch;
-  return { disk, restore: () => void (globalThis.fetch = spy) };
+  return { disk, hold, restore: () => void (globalThis.fetch = spy) };
 }
 
 const openRow = async (h: HTMLElement) => {
@@ -113,4 +121,37 @@ describe("what was typed into a support file", () => {
       server.restore();
     }
   });
+});
+
+describe("words typed while a save is on its way", () => {
+  for (const [name, box, which] of [
+    ["the skill's text", BODY, "body"],
+    ["a support file", FILE, "file"],
+  ] as const) {
+    test(`${name}: stay, unsaved, and the next save is taken`, async () => {
+      answer(pages);
+      const server = onDisk();
+      try {
+        await renderPage("/skills", async (h) => {
+          await openRow(h);
+          if (which === "file") await openFile(h);
+          type(q(h, box), "first words");
+          await eventually(() => !under(h, box, "Save").disabled, 3000, "Save on");
+          const release = server.hold();
+          under(h, box, "Save").click();
+          await eventually(() => under(h, box, "Saving…") !== undefined, 3000, "the save on its way");
+          type(q(h, box), "first words, and more");
+          release();
+          await eventually(() => under(h, box, "Save") !== undefined && !under(h, box, "Save").disabled, 3000, "Save on for the rest");
+          expect(q<HTMLTextAreaElement>(h, box).value).toBe("first words, and more");
+          under(h, box, "Save").click();
+          await eventually(() => server.disk.writes.length === 2 && under(h, box, "Revert").disabled, 3000, "the second save");
+        });
+      } finally {
+        server.restore();
+      }
+      expect(server.disk.writes.map((w) => w.status)).toEqual([200, 200]);
+      expect(server.disk[which]).toBe("first words, and more");
+    });
+  }
 });
