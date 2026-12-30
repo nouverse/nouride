@@ -6,6 +6,7 @@
  */
 
 import { sha256Text } from "@nouride/runtime";
+import { commandOf } from "@nouride/shared";
 
 /** What the loop already knows about the calls before this one. */
 interface Step {
@@ -204,6 +205,14 @@ export function nudgeRead(note: string): string {
 const SAME_ANSWER_NOTE_AT = 3;
 export const SAME_ANSWER_END_AT = 5;
 
+/** A command that only lets time pass, or says a line to itself. */
+const PASSES_TIME = /^(?:|sleep\s+[\d.]+[smhd]?|wait|true|:|date|echo\b[^&|<>`$()]*)$/;
+
+/** Whether a call does nothing but wait: each part of its command does, and it has one. */
+function onlyWaits(call: { arguments: Record<string, unknown> }): boolean {
+  return commandOf(call.arguments)?.split(/&&|[;\n]/).every((part) => PASSES_TIME.test(part.trim())) ?? false;
+}
+
 /**
  * The same call, answered the same, again and again — polling, inside one turn, for something that only ever arrives
  * after it.
@@ -215,7 +224,8 @@ export const SAME_ANSWER_END_AT = 5;
  * Nor is one that is made again because the work went on: a call never made before in the turn begins every count anew.
  * Each file edited and the types checked after it, the check says nothing each time, and that is the answer looked for:
  * counted over the whole turn, it ended the turn at the fifth file of eight. Calls made in turns, waiting between two
- * looks, and the same few files read over and over, are all repeats, and are counted as one alone is.
+ * looks, and the same few files read over and over, are all repeats, and are counted as one alone is. A wait is no work
+ * however long it is: `sleep 1`, `sleep 2`, `sleep 3` are each a call never made before.
  */
 export class SameAnswers {
   private readonly last = new Map<string, { answer: string; times: number }>();
@@ -225,7 +235,7 @@ export class SameAnswers {
     const key = `${call.name}\u0000${JSON.stringify(call.arguments)}`;
     const answer = sha256Text(content);
     const before = this.last.get(key);
-    if (!before) for (const kept of this.last.values()) kept.times = 0;
+    if (!before && !onlyWaits(call)) for (const kept of this.last.values()) kept.times = 0;
     const times = before?.answer === answer ? before.times + 1 : 1;
     this.last.set(key, { answer, times });
     return times;
