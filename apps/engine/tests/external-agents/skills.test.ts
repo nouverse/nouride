@@ -186,6 +186,36 @@ describe("an external agent's skills in its CLI", () => {
     }
   });
 
+  test("a new version that cannot be read leaves the old copy in place, is said once for each change, and is tried again", async () => {
+    const { folder, skill, run, runs, agent } = setup();
+    const review = skill("review");
+    const fresh = skill("fresh");
+    const copy = join(folder, ".claude/skills/review/SKILL.md");
+    const sync = () => syncSkills(agent([review, fresh]), ROW, folder, run);
+    await syncSkills(agent([review]), ROW, folder, run);
+    writeFileSync(join(review.path, "..", "references", "more.md"), "More on review, edited.\n");
+    const locked = [join(review.path, "..", "references", "more.md"), join(fresh.path, "..", "SKILL.md")];
+    for (const file of locked) chmodSync(file, 0o000);
+    try {
+      expect((await sync()).sort()).toEqual(["fresh", "review"]);
+      expect(readFileSync(copy, "utf8")).toContain("Do review.");
+      expect(existsSync(join(folder, ".claude/skills/fresh"))).toBe(false);
+      const writes = runs.length;
+      expect(await sync()).toEqual([]);
+      expect(runs.length).toBe(writes);
+      writeFileSync(join(review.path, "..", "references", "added.md"), "Added.\n");
+      expect(await sync()).toEqual(["review"]);
+    } finally {
+      for (const file of locked) chmodSync(file, 0o644);
+    }
+    expect(await sync()).toEqual([]);
+    expect(readFileSync(join(folder, ".claude/skills/review/references/more.md"), "utf8")).toBe("More on review, edited.\n");
+    expect(existsSync(join(folder, ".claude/skills/fresh/SKILL.md"))).toBe(true);
+    // Still Nouride's after failing: switched off, both are taken out.
+    await syncSkills(agent([]), ROW, folder, run);
+    expect(existsSync(join(folder, ".claude/skills/review"))).toBe(false);
+  });
+
   test("a skill whose folder went since the agent loaded is taken out, not named as one it could not read (0.8.8, the live box)", async () => {
     // Three skill drafts approved one after another: each reloaded every pack, and a reload's copy that waited behind the
     // one before still held github-pr, archived by a merge meanwhile — "could not read some skills" for each CLI agent.

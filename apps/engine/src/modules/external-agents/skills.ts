@@ -50,6 +50,9 @@ const MOST_FILES = 200;
 /** The skills already said to be somebody's own, by the folder that is there: said when found, not at every copy. */
 const saidOwn = new Set<string>();
 
+/** The skills already said to be unreadable, by where their copy goes, each with what it held then. */
+const saidUnread = new Map<string, string>();
+
 /**
  * What a skill's folder holds, as its files' count and size and its newest change: a file edited, added or removed
  * anywhere in it changes it. Its `SKILL.md` and folder alone missed an edit to a file in `references/`.
@@ -123,6 +126,24 @@ async function filesOf(root: string): Promise<SkillFiles | null> {
 }
 
 /**
+ * What the list holds where `failed` could not be read: each keeps the line it had, so its old copy stays and is still
+ * Nouride's, and one never copied has none; with no new stamp it is tried again at the next copy. `skipped` names those
+ * not yet said for what they hold now.
+ */
+function notMade(target: string, failed: readonly string[], lines: ReadonlyMap<string, string>, before: ReadonlyMap<string, string>) {
+  const held = new Map(lines);
+  const skipped = failed.filter((name) => saidUnread.get(join(target, name)) !== lines.get(name));
+  for (const name of lines.keys()) if (!failed.includes(name)) saidUnread.delete(join(target, name));
+  for (const name of failed) {
+    saidUnread.set(join(target, name), lines.get(name)!);
+    const old = before.get(name);
+    if (old) held.set(name, old);
+    else held.delete(name);
+  }
+  return { skipped, held };
+}
+
+/**
  * Copy the agent's skills into its CLI's skills folder in `folder` — its profile; none where the row names no folder. The daemon reads
  * them — a skill's folder is the daemon's, not every agent's to read — and writes them as the agent. Returns the skills
  * it could not read, for the turn to say; `own` is told those not given because somebody's own is in their place.
@@ -164,11 +185,15 @@ export async function syncSkills(agent: LoadedAgent, row: CliRow, folder: string
   // Only what changed is touched: a skill taken out and written again was missing meanwhile, to a CLI watching the folder.
   const changed = skills.filter((skill) => before.get(skill.name) !== lines.get(skill.name));
   const copied = await Promise.all(changed.map(async (skill) => ({ name: skill.name, files: await filesOf(dirname(skill.path)) })));
-  const skipped = copied.filter((skill) => !skill.files).map((skill) => skill.name);
-  const gone = [...[...before.keys()].filter((name) => !lines.has(name)), ...copied.map((skill) => skill.name)];
-  const entries = copied.flatMap((skill) => [...(skill.files?.files ?? []), ...(skill.files?.links ?? [])].map((entry) => `${skill.name}/${entry.path}`));
-  const dirs = [...copied.map((skill) => skill.name), ...entries.map(dirname)];
-  const links = copied.flatMap((skill) => (skill.files?.links ?? []).flatMap((link) => [`${skill.name}/${link.path}`, link.target]));
+  const made = copied.filter((skill) => skill.files !== null);
+  const { skipped, held: stays } = notMade(target, copied.filter((skill) => !skill.files).map((skill) => skill.name), lines, before);
+  const gone = [...[...before.keys()].filter((name) => !lines.has(name)), ...made.map((skill) => skill.name)];
+  const list = `${[...stays.values()].sort().join("\n")}\n`;
+  // Nothing to take out or make, and the list reads so already: a skill that fails every time costs no run a turn.
+  if (gone.length === 0 && kept === list) return skipped;
+  const entries = made.flatMap((skill) => [...(skill.files?.files ?? []), ...(skill.files?.links ?? [])].map((entry) => `${skill.name}/${entry.path}`));
+  const dirs = [...made.map((skill) => skill.name), ...entries.map(dirname)];
+  const links = made.flatMap((skill) => (skill.files?.links ?? []).flatMap((link) => [`${skill.name}/${link.path}`, link.target]));
   // Named as Nouride's before any is made, without its stamp: a daemon stopped halfway left copies no list named, taken
   // for the person's own from then on. The next run copies them again.
   const touched = new Set(gone);
@@ -185,8 +210,8 @@ export async function syncSkills(agent: LoadedAgent, row: CliRow, folder: string
   ].join("\n");
   const out = await run(["sh", "-c", script, "nouride-skills", target, ...gone, "--", ...new Set(dirs), "--", ...links], { cwd: folder, env: { PATH: "/usr/bin:/bin" }, timeoutMs: 30_000, maxOutputBytes: 4096, agent: agent.config.id, stdin: `${pending.join("\n")}\n` });
   if (out.exitCode !== 0) throw new Error(`could not make its skills folder: ${out.stderr.trim() || `exit ${out.exitCode}`}`);
-  for (const skill of copied) for (const file of skill.files?.files ?? []) await writeFileAsAgent(agent.config.id, join(target, skill.name, file.path), file.data);
-  await writeFileAsAgent(agent.config.id, join(target, KEPT), `${wanted.join("\n")}\n`);
+  for (const skill of made) for (const file of skill.files?.files ?? []) await writeFileAsAgent(agent.config.id, join(target, skill.name, file.path), file.data);
+  await writeFileAsAgent(agent.config.id, join(target, KEPT), list);
   return skipped;
 }
 
