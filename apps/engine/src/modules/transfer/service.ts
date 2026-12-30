@@ -14,7 +14,7 @@ import type { ExportPlan, ExportStatus, ImportChecked, ImportReport, TransferSta
 import { forgetImportFailure, importStaged, installFolder, lastImportFailure, stageImport, stagingOf, unstageImport } from "@/boot/staged-import.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import { exportPlan, placesOf, writeExport, type HoldsCredential, type SnapshotSource } from "./archive.ts";
-import { heldBack, importedOf, markLive } from "./held.ts";
+import { heldBack, importedOf, markLive, putAway } from "./held.ts";
 import { openImport, type ImportRefusal, type OpenedImport } from "./import.ts";
 
 const log = createLogger("transfer");
@@ -255,9 +255,6 @@ export class Transfer {
 
   /** The note of an import put away, once it is live: the page stops showing it. */
   putAway(): boolean {
-    const imported = importedOf(this.deps.state);
-    if (!imported?.live) return false;
-    this.deps.state.set("imported", "null");
-    return true;
+    return putAway(this.deps.state);
   }
 }

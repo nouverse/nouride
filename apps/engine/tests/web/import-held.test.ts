@@ -26,7 +26,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { loadGlobalConfig } from "@/modules/config/global/index.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { CronScheduler, type CronExecutors } from "@/modules/cron/scheduler.ts";
-import { connectionsFor, heldBack, importedOf } from "@/modules/transfer/held.ts";
+import { connectionsFor, heldBack, importedOf, workFrom } from "@/modules/transfer/held.ts";
 import { Transfer } from "@/modules/transfer/service.ts";
 import { registerTransferRoutes } from "@/modules/web/control/routes/transfer.ts";
 import { eventually } from "../wait.ts";
@@ -402,7 +402,13 @@ describe("before Go live", () => {
     expect((await fresh.call<{ restarting: boolean }>("POST", "/transfer/live")).body).toMatchObject({ restarting: false });
     expect(fresh.restarted).toHaveLength(1);
     // The note of the import stays until it is put away, which it can be once live.
+    const at = importedOf(fresh.state)!.at;
     expect((await fresh.call<TransferState>("DELETE", "/transfer/imported")).body).toMatchObject({ imported: null, held: false });
+    // Gone from the page, and no more: what the old machine had under way is still not taken up here, a turn that waits
+    // days for a plan's limit among it.
+    expect([importedOf(fresh.state), heldBack(fresh.state), workFrom(fresh.state)]).toEqual([null, false, at]);
+    expect((await fresh.call("DELETE", "/transfer/imported")).status).toBe(409);
+    expect((await fresh.call("POST", "/transfer/live")).status).toBe(409);
   });
 
   test("an install that was never imported has nothing to go live, and its note cannot be put away before it is", async () => {
