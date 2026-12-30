@@ -11,8 +11,7 @@
  * connection chosen, asks for a new check.
  */
 
-import { useQueryClient } from "@tanstack/react-query";
-import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { FileUp, ListPlus, X } from "lucide-react";
 import type { AccessImported, GatewayInstance } from "@nouride/wire";
@@ -38,6 +37,9 @@ export function ImportList({ gateways: all }: { gateways: readonly GatewayInstan
   );
 }
 
+/** A list and the connection it is for, as they are sent. */
+type Sent = { gateway: string; text: string };
+
 function ImportBox({ gateways, onClose }: { gateways: readonly GatewayInstance[]; onClose: () => void }) {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -45,16 +47,17 @@ function ImportBox({ gateways, onClose }: { gateways: readonly GatewayInstance[]
   const [gateway, setGateway] = useState(gateways[0]?.id ?? "");
   const [text, setText] = useState("");
   /** The last check, with the list and the connection it was of. */
-  const [checked, setChecked] = useState<{ gateway: string; text: string; result: AccessImported } | null>(null);
+  const [checked, setChecked] = useState<(Sent & { result: AccessImported }) | null>(null);
   const how = HOW_TO_WRITE[gateways.find((one) => one.id === gateway)?.platform ?? "whatsapp"];
   const current = checked && checked.gateway === gateway && checked.text === text ? checked.result : null;
 
-  const check = useShownMutation({
-    mutationFn: () => api.importSenders({ gateway, text, dryRun: true }),
-    onSuccess: (result) => setChecked({ gateway, text, result }),
+  // Recorded as it was sent: the fields can change while the answer is on its way.
+  const check = useMutation({
+    mutationFn: (sent: Sent) => api.importSenders({ ...sent, dryRun: true }),
+    onSuccess: (result, sent) => setChecked({ ...sent, result }),
   });
-  const letIn = useShownMutation({
-    mutationFn: () => api.importSenders({ gateway, text, dryRun: false }),
+  const letIn = useMutation({
+    mutationFn: (sent: Sent) => api.importSenders({ ...sent, dryRun: false }),
     onSuccess: async (result) => {
       toast.success(letInSaid(result));
       await queryClient.invalidateQueries({ queryKey: ["access"] });
@@ -78,8 +81,8 @@ function ImportBox({ gateways, onClose }: { gateways: readonly GatewayInstance[]
         className="modal-box flex max-h-[90dvh] max-w-lg flex-col gap-4 overflow-y-auto rounded-[26px] p-5 sm:p-6"
         onSubmit={(event) => {
           event.preventDefault();
-          if (current && current.added > 0) letIn.mutate();
-          else if (text.trim() && gateway) check.mutate();
+          if (current && current.added > 0) letIn.mutate({ gateway, text });
+          else if (text.trim() && gateway) check.mutate({ gateway, text });
         }}
       >
         <div className="flex items-start gap-3">

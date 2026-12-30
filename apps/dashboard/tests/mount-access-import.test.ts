@@ -115,6 +115,42 @@ describe("the panel", () => {
     expect(posts.filter((post) => post.path === "/access/import").map((post) => (post.body as { dryRun: boolean }).dryRun)).toEqual([true]);
   });
 
+  test("a list changed while its check is on the way is not offered as the one checked", async () => {
+    answer({ "/access": LISTING, "/gateways": GATEWAYS });
+    const sent: { text: string; dryRun: boolean }[] = [];
+    const held: (() => void)[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+      if (!String(input).includes("/access/import")) return (real as typeof fetch)(input as RequestInfo, init);
+      sent.push(JSON.parse(String(init?.body)) as { text: string; dryRun: boolean });
+      return new Promise<Response>((done) => held.push(() => done(new Response(JSON.stringify(result({ added: 1 })), { headers: { "content-type": "application/json" } }))));
+    }) as typeof fetch;
+    const offered: string[] = [];
+    try {
+      await renderPage("/access?tab=approved", async (host) => {
+        await eventually(() => [...host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Let in a list" && !button.disabled), 3_000, "the button");
+        press(host, "Let in a list");
+        await eventually(() => dialog(host) !== null, 2_000, "the panel");
+        const box = dialog(host)!;
+        const submit = () => box.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+        type(box.querySelector("textarea")!, "62 813 0000 0002");
+        await eventually(() => !submit().disabled, 2_000, "the check");
+        submit().click();
+        await eventually(() => held.length === 1, 2_000, "the check on its way");
+        type(box.querySelector("textarea")!, "62 813 0000 0003\n62 813 0000 0004");
+        held[0]!();
+        await eventually(() => !submit().disabled, 3_000, "the check answered");
+        offered.push(submit().textContent?.trim() ?? "");
+        submit().click();
+        await eventually(() => held.length === 2, 2_000, "the next press on its way");
+      });
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(offered).toEqual(["Check the list"]);
+    expect(sent.map((one) => [one.text, one.dryRun])).toEqual([["62 813 0000 0002", true], ["62 813 0000 0003\n62 813 0000 0004", true]]);
+  });
+
   test("only an admin is offered it, and only connections that run take a list", async () => {
     answer({ "/access": LISTING, "/gateways": GATEWAYS, "/auth/me": ok({ kind: "user", role: "operator", actor: "sam", user: { id: "usr_2", username: "sam", displayName: "", role: "operator", createdAt: 1, updatedAt: 1, mustChangePassword: false, lastLoginAt: null, hasPassword: true } }) });
     let operator = true;
