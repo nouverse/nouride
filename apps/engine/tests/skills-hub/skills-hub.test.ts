@@ -393,3 +393,9 @@ describe("a repository that holds links", () => {
     expect(got.notes).toEqual(["pdf: left out host.txt, a link"]);
   });
 });
+
+describe("a reference that climbs out of the repository", () => {
+  test.each(["github:o/r/../../..", "o/r/skills/../..", "skills.sh:../../x", "skills.sh:o/r/..", "https://github.com/o/r/tree/main/.."])("%p is answered with how to write one", (ref) => {
+    expect(parseRef(ref)).toEqual(expect.stringContaining("Name a source"));
+  });
+});
