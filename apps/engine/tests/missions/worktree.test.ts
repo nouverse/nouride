@@ -164,6 +164,21 @@ describe("a mission's worktree", () => {
     expect(await git(repo, "branch", "--list", "mission/m1-helper-*")).toContain("mission/m1-helper-2");
   }, GIT_MS);
 
+  test("a helper's worktree the mission removed leaves the later ones seen, and its number is not given again", async () => {
+    const { repo, own } = await repository();
+    await makeWorktree(input({ mission: { id: "m1", workdir: repo, branch: null }, own }));
+    const mission = { id: "m1", workdir: join(own, "worktree"), branch: null };
+    const helper = () => helperWorktreeFor({ mission, own: () => own, exists: existsSync, run });
+    await helper();
+    await helper();
+    await git(join(own, "worktree"), "worktree", "remove", join(own, "helpers", "1"));
+    writeFileSync(join(own, "helpers", "2", "app", "notes.md"), "a helper's draft\n");
+
+    expect(await uncommittedFiles(own, run)).toEqual(["helpers/2/app/notes.md"]);
+    expect(await removeOwnFolder(own, run, { keepUnsaved: true })).toEqual([join(own, "helpers", "2")]);
+    expect(await helper()).toEqual({ path: join(own, "helpers", "3"), branch: "mission/m1-helper-3" });
+  }, GIT_MS);
+
   test("a helper has none outside a mission, or in a mission that works in its folder", async () => {
     const { repo, own } = await repository();
     expect(await helperWorktreeFor({ mission: null, own: () => own, exists: existsSync, run })).toMatchObject({ refused: expect.stringContaining("is a mission's") });

@@ -145,10 +145,12 @@ export async function makeWorktree(input: {
  * over the mission, and each hands back a branch. The mission merges it, through the gate, as it would any.
  */
 async function makeHelperWorktree(input: { mission: { id: string; branch: string | null }; own: string; exists: (path: string) => boolean; run: AsAgent }): Promise<{ path: string; branch: string } | { refused: string }> {
+  // A number is taken by its folder or by its branch, which stays where the mission removed the worktree after a merge.
+  const branchAt = (n: number) => `${branchOf(input.mission)}-helper-${n}`;
   let n = 1;
-  while (input.exists(join(input.own, "helpers", String(n)))) n += 1;
+  while (input.exists(join(input.own, "helpers", String(n))) || (await input.run(["git", "-C", join(input.own, "worktree"), "rev-parse", "--verify", "--quiet", `refs/heads/${branchAt(n)}`])).ok) n += 1;
   const path = join(input.own, "helpers", String(n));
-  const branch = `${branchOf(input.mission)}-helper-${n}`;
+  const branch = branchAt(n);
   const made = await input.run(["git", "-C", join(input.own, "worktree"), "worktree", "add", "-b", branch, path, "HEAD"]);
   return made.ok ? { path, branch } : { refused: `git worktree add refused: ${made.out.trim().slice(0, 200)}` };
 }
@@ -212,18 +214,28 @@ export function removeLeftFolder(own: string, run: AsAgent, how: { keepUnsaved?:
 }
 
 /**
- * The worktrees in a mission's folder holding changes nobody committed: its own, then its helpers' (`helpers/<n>`, from 1).
- * It only reads: what a stop's notice names, and what a removal asks before it removes.
+ * The mission's worktree and each helper's (`helpers/<n>`) that is still one, with what `git status` says of it. The
+ * numbers are listed, not counted up: a mission removes a helper's worktree once it is merged, and counting stopped
+ * there, so later helpers' work was removed unasked. Listed as the agent, whose folder the daemon may not read.
+ */
+async function worktreesIn(own: string, run: AsAgent): Promise<{ path: string; within: string; status: string }[]> {
+  const listed = await run(["ls", "-1", join(own, "helpers")]);
+  const numbers = listed.ok ? listed.out.split("\n").filter((name) => /^\d+$/.test(name)).sort((a, b) => Number(a) - Number(b)) : [];
+  const found: { path: string; within: string; status: string }[] = [];
+  for (const within of ["", ...numbers.map((n) => `helpers/${n}/`)]) {
+    const path = join(own, ...(within ? within.split("/", 2) : ["worktree"]));
+    const status = await run(["git", "-C", path, "status", "--porcelain"]);
+    if (status.ok) found.push({ path, within, status: status.out });
+  }
+  return found;
+}
+
+/**
+ * The worktrees in a mission's folder holding changes nobody committed: its own, then its helpers'. It only reads: what
+ * a stop's notice names, and what a removal asks before it removes.
  */
 export async function uncommittedIn(own: string, run: AsAgent): Promise<string[]> {
-  const found: string[] = [];
-  // A helper's worktree is made only inside a mission's, numbered without a gap: the first that is not one ends the list.
-  for (let n = 0; ; n += 1) {
-    const path = n === 0 ? join(own, "worktree") : join(own, "helpers", String(n));
-    const status = await run(["git", "-C", path, "status", "--porcelain"]);
-    if (!status.ok) return found;
-    if (status.out.trim()) found.push(path);
-  }
+  return (await worktreesIn(own, run)).filter((one) => one.status.trim()).map((one) => one.path);
 }
 
 /**
@@ -233,16 +245,14 @@ export async function uncommittedIn(own: string, run: AsAgent): Promise<string[]
  */
 export async function uncommittedFiles(own: string, run: AsAgent): Promise<string[]> {
   const found: string[] = [];
-  for (let n = 0; ; n += 1) {
-    const path = n === 0 ? join(own, "worktree") : join(own, "helpers", String(n));
-    const status = await run(["git", "-C", path, "status", "--porcelain"]);
-    if (!status.ok) return found;
-    for (const line of status.out.split("\n")) {
+  for (const { within, status } of await worktreesIn(own, run)) {
+    for (const line of status.split("\n")) {
       // `XY name`, or `XY old -> new` for one renamed: the name it has now.
       const name = line.slice(3).split(" -> ").at(-1)?.trim().replace(/^"|"$/g, "");
-      if (name) found.push(n === 0 ? name : `helpers/${n}/${name}`);
+      if (name) found.push(`${within}${name}`);
     }
   }
+  return found;
 }
 
 /** Whether a folder is the mission's own worktree or one of its helpers' — the daemon's, kept with the mission's branch. */
