@@ -16,6 +16,7 @@ import { Hono } from "hono";
 import { mkdtempSync, mkdirSync, readdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { listSkills } from "@nouride/persona";
 import { registerSkillRoutes } from "@/modules/web/control/routes/skills.ts";
 
 const root = mkdtempSync(join(tmpdir(), "nouride-skill-edit-"));
@@ -57,6 +58,8 @@ interface Harness {
   putFile: (name: string, body: unknown) => Promise<Response>;
   writeReference: (name: string, text: string) => void;
   reference: (name: string) => string;
+  /** The pool's skills by the names they are listed under. */
+  listed: () => Promise<string[]>;
 }
 
 function harness(role = "operator"): Harness {
@@ -92,6 +95,7 @@ function harness(role = "operator"): Harness {
       writeFileSync(referencePath(name), text);
     },
     reference: (name) => readFileSync(referencePath(name), "utf8"),
+    listed: async () => (await listSkills(join(agentsDir, "skills"), "shared", {})).map((skill) => skill.name),
     put: async (name, body) =>
       await app.request(`/skills/${name}/source`, {
         method: "POST",
@@ -168,6 +172,8 @@ describe("POST /skills/:name/source", () => {
     expect((await h.put("deployment", { source })).status).toBe(200);
     const today = new Date().toISOString().slice(0, 10);
     expect(h.poolFile("deployment")).toBe(source.replace("created: 2026-08-01\n", `created: 2026-08-01\nupdated: ${today}\n`));
+    // Listed by the other name, it could be neither saved nor deleted again.
+    expect(await h.listed()).toEqual(["deployment"]);
   });
 
   test("each text a save replaces is kept, however soon the next one comes: the last ten, oldest first", async () => {

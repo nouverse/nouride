@@ -128,7 +128,7 @@ describe("parseFrontmatter", () => {
   test("a list of names in brackets, or with a remark behind it, is its names alone", () => {
     const { fields } = parseFrontmatter("---\nagents: [nova, \"nox\"]\nrequires: [sh, ls] # both are everywhere\nneeds_tools: [exec,\n  send]\nname: ship\n---\n");
     expect(fields).toEqual({ agents: "nova, nox", requires: "sh, ls", needs_tools: "exec, send", name: "ship" });
-    expect(parseFrontmatter("---\nagents:\n  - nova # hers\n  # - nox\n  - claude\nrequires: []\n---\n").fields).toEqual({ agents: "nova, claude", requires: "" });
+    expect(parseFrontmatter("---\nagents:\n  - nova # hers\n  # - nox\n  - claude\nrequires: []\n---\n").fields).toEqual({ agents: "nova, claude", requires: "[]" });
     expect(parseFrontmatter("---\nagents: nova nox\nneeds_tools: exec, send\ndescription: Issue #4, [in] brackets\n---\n").fields).toEqual({ agents: "nova nox", needs_tools: "exec, send", description: "Issue #4, [in] brackets" });
   });
 
@@ -137,8 +137,15 @@ describe("parseFrontmatter", () => {
     expect(fields).toEqual({ agents: "nova, nox", needs_tools: "exec, send", name: "ship" });
   });
 
-  test("keys under a key, and an indented key, are read as before", () => {
-    expect(parseFrontmatter("---\nmetadata:\n  author: Ada\n  version: 2\n---\n").fields).toEqual({ metadata: "", author: "Ada", version: "2" });
+  test("an empty line or a remark leaves a list of names whole", () => {
+    expect(parseFrontmatter("---\nagents:\n  - nova\n\n  - claude\n\nname: ship\n---\n").fields).toEqual({ agents: "nova, claude", name: "ship" });
+    expect(parseFrontmatter("---\nagents: # who\n- nova\nname: ship\n---\n").fields).toEqual({ agents: "nova", name: "ship" });
+  });
+
+  test("a key under another is read where the skill does not say it itself, and never names, describes or signs the skill", () => {
+    const { fields } = parseFrontmatter('---\nname: ship\nrequires: git\nmetadata: # theirs\n  name: Shipping\n  author: Ada\n  description: "Theirs"\n  requires: curl\n  version: 2\nauthor: nova\n---\n');
+    expect(fields).toEqual({ name: "ship", requires: "git", metadata: "", version: "2", author: "nova" });
+    expect(parseFrontmatter("---\nmetadata:\n  requires: curl\nrequires: git\n---\n").fields.requires).toBe("git");
     expect(parseFrontmatter("---\nname: ship\n  description: Ship it\ntags:\n  - one\n---\n").fields).toEqual({ name: "ship", description: "Ship it", tags: "" });
   });
 

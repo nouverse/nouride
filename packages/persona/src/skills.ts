@@ -34,7 +34,8 @@ export interface SkillState extends Skill {
  *
  * Not YAML — a dependency for two fields is not worth its supply chain (TD-014).
  * Quotes are stripped and everything else is taken literally, so a value containing a
- * colon survives. A value written over several lines is read as one.
+ * colon survives. A value written over several lines is read as one. A key under another
+ * (`metadata:`) is read too, where the skill does not say it itself.
  */
 export function parseFrontmatter(source: string): Frontmatter {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source);
@@ -42,17 +43,24 @@ export function parseFrontmatter(source: string): Frontmatter {
 
   const fields: Record<string, string> = {};
   const lines = (match[1] ?? "").split(/\r?\n/);
+  // The last line that stands under a key of no value of its own.
+  let underAnother = -1;
   for (let at = 0; at < lines.length; at += 1) {
     const line = lines[at]!;
     const colon = line.indexOf(":");
     if (colon <= 0) continue;
     const key = line.slice(0, colon).trim();
-    const first = line.slice(colon + 1).trim();
+    const said = line.slice(colon + 1).trim();
+    const under = indentedUnder(lines, at).length;
+    const first = said.startsWith("#") && (under > 0 || NAME_LISTS.has(key)) ? "" : said;
+    const nested = at <= underAnother;
+    if (!nested && first === "") underAnother = at + under;
     const block = /^[>|][-+0-9]*$/.test(first);
     const more = block ? indentedUnder(lines, at) : continuation(lines, at, key, first);
     at += more.length;
+    if (nested && (SAID_ITSELF.has(key) || Object.hasOwn(fields, key))) continue;
     const value = [block ? "" : first, ...more.map((next) => next.trim())].filter(Boolean);
-    if (NAME_LISTS.has(key)) fields[key] = namesIn(value).map((item) => unquoted(item.trim())).filter(Boolean).join(", ");
+    if (NAME_LISTS.has(key)) fields[key] = namesIn(value).map((item) => unquoted(item.trim())).filter(Boolean).join(", ") || (first.startsWith("[") ? NOBODY : "");
     else if (key) fields[key] = block ? value.join(" ") : unquoted(value.join(" "));
   }
 
@@ -61,6 +69,12 @@ export function parseFrontmatter(source: string): Frontmatter {
 
 /** The keys read as a list of names, which may be written one `- name` to a line, or in brackets: `[nova, claude]`. */
 const NAME_LISTS = new Set(["agents", "requires", "needs_tools"]);
+
+/** Such a list written empty: a skill for `agents: []` is for no agent, and one that does not say is for all. */
+const NOBODY = "[]";
+
+/** What a skill says of itself or not at all. Under `metadata:`, where skills from elsewhere keep theirs, each means something else. */
+const SAID_ITSELF = new Set(["name", "description", "author"]);
 
 /** The names of such a list, each as written, a remark behind them left out. */
 function namesIn(value: readonly string[]): string[] {
@@ -83,8 +97,8 @@ function indentedUnder(lines: readonly string[], at: number): string[] {
 /** The lines a plain or quoted value goes on in. A map under a key is not one: its lines are read each as its own. */
 function continuation(lines: readonly string[], at: number, key: string, first: string): string[] {
   if (first === "" && NAME_LISTS.has(key)) {
-    // YAML lets a list sit at its key's own depth, and a remark stand among its items.
-    const end = lines.findIndex((line, i) => i > at && !/^\s*(?:- |#)/.test(line));
+    // YAML lets a list sit at its key's own depth, and a remark or an empty line stand among its items.
+    const end = lines.findIndex((line, i) => i > at && !/^\s*(?:- |#|$)/.test(line));
     const items = lines.slice(at + 1, end < 0 ? lines.length : end);
     if (items.length > 0) return items;
   }
@@ -210,7 +224,7 @@ export async function readSkills(
       // Absent means a person wrote this one — see `Skill.author`. Read here rather than re-parsed
       // by every caller that needs to know who may change it.
       ...(fields.author?.trim() ? { author: fields.author.trim() } : {}),
-      ...(agents.length > 0 ? { agents } : {}),
+      ...(agents.length > 0 || fields.agents === NOBODY ? { agents } : {}),
     });
   }
 
@@ -225,7 +239,7 @@ export async function readSkills(
  * a version constraint would imply this checks versions, and it checks `PATH`.
  */
 function parseRequires(value: string | undefined): string[] {
-  if (!value) return [];
+  if (!value || value === NOBODY) return [];
   return [...new Set(value.split(/[,\s]+/).map((name) => name.trim()).filter(Boolean))];
 }
 

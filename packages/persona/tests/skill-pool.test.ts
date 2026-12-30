@@ -52,6 +52,20 @@ describe("agentSkillPool", () => {
     });
   });
 
+  test("a skill for `agents: []` is on for no agent, and one that names nobody at all for each of them", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "skill-pool-agents-"));
+    try {
+      for (const [name, agents] of [["for-none", "agents: []"], ["for-nova", "agents: [nova]"], ["for-all", "agents:"], ["said-by-another", "metadata:\n  agents: [nox]\nagents: [nova]"]] as const) {
+        writeTextFile(join(dir, name, "SKILL.md"), `---\nname: ${name}\ndescription: d\n${agents}\n---\n\nBody.\n`);
+      }
+      const on = async (agent: string) => (await agentSkillPool({ poolDir: dir, states: {}, agent })).filter((s) => s.enabled).map((s) => s.name);
+      expect(await on("nova")).toEqual(["for-all", "for-nova", "said-by-another"]);
+      expect(await on("nox")).toEqual(["for-all"]);
+    } finally {
+      removePath(dir);
+    }
+  });
+
   test("without a built-in directory, the pool alone", async () => {
     const pool = await agentSkillPool({ poolDir, states: {} });
     expect(pool.map((s) => s.name)).toEqual(["deploy", "document-reading"]);
