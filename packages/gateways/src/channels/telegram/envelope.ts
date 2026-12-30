@@ -69,6 +69,20 @@ export function usernameAlso(from: { username?: string } | undefined): { senderA
   return from?.username ? { senderAlso: [`@${from.username.toLowerCase()}`] } : {};
 }
 
+/**
+ * What to say where Telegram keeps back who wrote a message: an admin who remains anonymous writes as the group, and
+ * anybody with a channel may write as that. Either comes from a bot of Telegram's own. A post that a channel's group is
+ * handed by itself does not: nobody wrote that one to us.
+ */
+export function hiddenSender(message: Pick<Message, "from" | "sender_chat" | "chat">): { senderHidden?: string } {
+  if (!message.from?.is_bot || !message.sender_chat) return {};
+  const [name, way] =
+    message.sender_chat.id === message.chat.id
+      ? ["the group's", "Turn off “Remain anonymous” in your admin rights here"]
+      : ["a channel's", "Pick your own account beside the message box"];
+  return { senderHidden: `I can't tell who wrote this, because it was sent in ${name} name, so I don't answer it. ${way}, then send it again.` };
+}
+
 /** Who wrote it, as a person reads a name — their name, else their username. */
 export function displayName(from: { first_name?: string; last_name?: string; username?: string } | undefined): string {
   return [from?.first_name, from?.last_name].filter(Boolean).join(" ") || from?.username || "unknown";
@@ -96,6 +110,7 @@ export function telegramEnvelope(message: Message, self: TelegramSelf): MessageE
     senderId: String(message.from?.id ?? message.chat.id),
     ...usernameAlso(message.from),
     ...(message.from?.is_bot ? { senderIsBot: true } : {}),
+    ...hiddenSender(message),
     senderName: displayName(message.from),
     text,
     ...quotedContext(message),

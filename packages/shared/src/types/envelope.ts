@@ -164,6 +164,11 @@ export interface MessageEnvelope {
    */
   senderIsBot?: boolean;
   /**
+   * What to tell the chat where the platform keeps back which person wrote this: one sent in the name of the group or of
+   * a channel. It comes as a bot's (`senderIsBot`), under one id for everybody who writes so, and nobody is let in by it.
+   */
+  senderHidden?: string;
+  /**
    * The platform resolved a mention of **this connection's own bot identity**.
    *
    * Separate from `mentions` because that list is raw platform strings, and a bot's platform name is

@@ -10,7 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import { ChannelType } from "discord.js";
 import { discordEnvelope, handleAlso } from "../src/channels/discord/envelope.ts";
-import { telegramEnvelope, usernameAlso } from "../src/channels/telegram/envelope.ts";
+import { hiddenSender, telegramEnvelope, usernameAlso } from "../src/channels/telegram/envelope.ts";
 import { whatsappEnvelope } from "../src/channels/whatsapp/envelope.ts";
 import { listedNobody, listedOn, senderIdWritten, senderRefused, senderShown } from "../src/index.ts";
 
@@ -64,6 +64,23 @@ describe("Telegram", () => {
     expect(telegramEnvelope(message({ username: "Sam_Lee" }), self)).toMatchObject({ senderId: "5550001111", senderAlso: ["@sam_lee"] });
     expect("senderAlso" in telegramEnvelope(message({}), self)!).toBe(false);
     expect(usernameAlso(undefined)).toEqual({});
+  });
+
+  test("one sent in the group's or a channel's name says what its writer can do, and nobody else's says anything", () => {
+    const group = { id: -100200, type: "supergroup" as const, title: "Family" };
+    const channel = { id: -100900, type: "channel" as const, title: "News" };
+    const message = (from: Record<string, unknown>, sender_chat?: unknown) => ({ message_id: 1, date: 1_700_000_000, chat: group, text: "halo", from: { first_name: "x", ...from }, ...(sender_chat ? { sender_chat } : {}) }) as never;
+    const self = { gatewayId: "telegram:main", me: { id: 1, username: "bot" } };
+    const asGroup = telegramEnvelope(message({ id: 1087968824, is_bot: true, username: "GroupAnonymousBot" }, group), self)!;
+    expect(asGroup).toMatchObject({ senderIsBot: true, senderHidden: expect.stringContaining("“Remain anonymous”") });
+    expect(asGroup.senderHidden).toContain("in the group's name");
+    const asChannel = telegramEnvelope(message({ id: 136817688, is_bot: true, username: "Channel_Bot" }, channel), self)!;
+    expect(asChannel.senderHidden).toContain("in a channel's name");
+    expect(asChannel.senderHidden).toContain("your own account beside the message box");
+    // Another bot, a person, and what a channel's own group is handed of each of its posts.
+    expect(hiddenSender(message({ id: 5, is_bot: true }))).toEqual({});
+    expect(hiddenSender(message({ id: 9, is_bot: false }))).toEqual({});
+    expect(hiddenSender(message({ id: 777000, is_bot: false, first_name: "Telegram" }, channel))).toEqual({});
   });
 });
 

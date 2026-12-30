@@ -91,6 +91,11 @@ in BotFather, or make the bot an admin. If several of your bots share the group,
 name one of them. Otherwise `groups_require_mention` is doing what it says, and the agent is waiting
 to be addressed by name.
 
+**It ignores one admin of a Telegram group.** That admin remains anonymous, so Telegram sends what they write in the
+group's name and nobody can tell who it was. The same goes for somebody who writes as a channel. From 0.8.74 the agent
+says so in the group, at most once a day, and what to change: turn off **Remain anonymous** in the admin rights, or pick
+your own account beside the message box.
+
 **It says it was offline when you sent a message.** The message arrived more than 15 minutes before
 the daemon could take it, during an outage or a long restart, so it was not answered late. Send it
 again.

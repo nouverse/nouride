@@ -43,6 +43,8 @@ export class Admission {
   private readonly toldSlowDown = rateLimiter([{ by: "sender", limit: 1, window: "1m" }]);
   /** A chat is told a message of theirs was dropped once per `DROP_NOTICE_THROTTLE_MS`. See `noticeDropped`. */
   private readonly dropNotices = rateLimiter([{ by: "chat", limit: 1, window: DROP_NOTICE_THROTTLE_MS }], { maxKeys: DROP_NOTICE_CAP });
+  /** A chat is told once a day why somebody whose name the platform keeps back gets no answer there. See `noticeHidden`. */
+  private readonly hiddenNotices = rateLimiter([{ by: "chat", limit: 1, window: "24h" }], { maxKeys: DROP_NOTICE_CAP });
   /**
    * Consecutive job wake-ups per conversation, with no person having spoken.
    *
@@ -459,6 +461,15 @@ export class Admission {
     if (!text) return null;
 
     return this.dropNotices.check({ chat: `${envelope.gatewayId}:${envelope.chatId}` }).ok ? text : null;
+  }
+
+  /**
+   * What the chat is told where nobody can say who wrote a message (`MessageEnvelope.senderHidden`), and null where it
+   * was told today. By the platform's chat: each of our bots there has a copy, and one of them says it.
+   */
+  noticeHidden(envelope: MessageEnvelope): string | null {
+    if (!envelope.senderHidden) return null;
+    return this.hiddenNotices.check({ chat: `${envelope.gateway}:${envelope.chatId}` }).ok ? envelope.senderHidden : null;
   }
 }
 

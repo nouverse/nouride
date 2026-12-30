@@ -192,6 +192,20 @@ export class InboundRouter {
     return this.route(envelope, instance).agent?.config.id ?? null;
   }
 
+  /**
+   * A message of a bot that is not ours: it gets no answer. Where a person wrote it whose name the platform keeps back,
+   * they would wait for one, so the chat is told why, by the bot that would have answered them.
+   */
+  private async leaveUnanswered(envelope: MessageEnvelope, instance: GatewayInstanceConfig | undefined): Promise<void> {
+    log.debug("ignoring a message from a bot that is not ours", { chat_id: envelope.chatId });
+    if (!envelope.senderHidden) return;
+    const asked = { ...envelope, senderIsBot: false };
+    const { agent } = this.route(asked, instance, repliedAgents(this.ctx, asked, { kind: "human" }, instance?.agent)[0]);
+    if (!agent || (instance?.agent && instance.agent !== agent.config.id)) return;
+    const why = this.admission.noticeHidden(envelope);
+    if (why) await this.ctx.deps.notifier?.toChat({ gatewayId: envelope.gatewayId, chatId: envelope.chatId, replyTo: envelope.id }, why);
+  }
+
   async handle(envelope: MessageEnvelope): Promise<void> {
     // Handed to a running turn and never read (`TurnContext.releaseTurn`): its agent's next turn. Routed and
     // claimed once already — doing either again would drop it, or answer it twice in a room that named two.
@@ -237,10 +251,7 @@ export class InboundRouter {
     // public group would have kept two of the household's agents talking for as long as visitors wrote.
     if (verdict.kind === "human" && !this.admission.strangerOf(envelope)) this.ctx.voice.outbound.setHops(envelope.gateway, envelope.chatId, 0);
 
-    if (verdict.kind === "foreign_bot") {
-      log.debug("ignoring a message from a bot that is not ours", { chat_id: envelope.chatId });
-      return;
-    }
+    if (verdict.kind === "foreign_bot") return await this.leaveUnanswered(envelope, instance);
     // The exhausted notice is *not* sent here.
     //
     // It reads "nouva and I have gone back and forth four times", so the "I" is the agent that would

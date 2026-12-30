@@ -96,6 +96,11 @@ di BotFather, atau jadikan bot admin. Kalau beberapa bot kamu ada di grup yang s
 menyebut salah satunya. Kalau bukan itu, `groups_require_mention` sedang bekerja sesuai namanya, dan
 agent menunggu dipanggil.
 
+**Mengabaikan satu admin grup Telegram.** Admin itu memilih tetap anonim, jadi Telegram mengirim tulisannya atas nama
+grup dan gak ada yang bisa tahu siapa penulisnya. Begitu juga orang yang menulis sebagai channel. Sejak 0.8.74 agent
+mengatakannya di grup itu, paling banyak sekali sehari, beserta apa yang perlu diubah: matikan **Remain anonymous** di
+hak admin, atau pilih akunmu sendiri di samping kotak pesan.
+
 **Ia bilang sedang offline waktu kamu mengirim pesan.** Pesannya tiba lebih dari 15 menit sebelum
 daemon bisa menerimanya, saat gangguan atau restart yang lama, jadi gak dijawab terlambat. Kirim
 lagi.
