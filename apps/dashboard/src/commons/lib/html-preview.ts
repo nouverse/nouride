@@ -42,27 +42,31 @@ export function turnHtmlPreview(turnId: string, reply: string): HtmlBlockPreview
  * Where a block's words are in a reply, each as a place and a length: as they are, and as whole lines written under
  * something (a list's item), where each line begins with the indent the block is drawn without. The address names the
  * lines as the reply holds them, indent and all.
+ *
+ * The indent is read from the block's first line that has words: an empty one, which a block may begin with, says
+ * nothing of it.
  */
 function* writtenAt(reply: string, text: string): Generator<[number, number]> {
   for (let at = reply.indexOf(text); at >= 0; at = reply.indexOf(text, at + 1)) yield [at, text.length];
   const lines = text.split("\n");
-  for (let found = reply.indexOf(lines[0]!); found >= 0; found = reply.indexOf(lines[0]!, found + 1)) {
-    const start = reply.lastIndexOf("\n", found - 1) + 1;
-    const indent = reply.slice(start, found);
+  const first = lines.findIndex((line) => line.trim() !== "");
+  if (first < 0) return;
+  const written = reply.split("\n");
+  for (let row = 0, start = 0; row + lines.length <= written.length; start += written[row]!.length + 1, row++) {
+    const words = bare(written[row + first]!);
+    const indent = words.slice(0, words.length - lines[first]!.length);
     if (indent.trim() !== "") continue;
-    let end = start;
-    const held = lines.every((line, index) => {
-      const next = reply.indexOf("\n", end);
-      const written = reply.slice(end, next < 0 ? reply.length : next);
-      // A line of the block, under the same indent or under less where it is short of it (an empty line). A Windows
-      // line end's first half is the reply's alone: the block is drawn without it, and the address's length holds it.
-      const bare = written.replace(/\r$/, "");
-      const same = bare.startsWith(indent) ? bare.slice(indent.length) === line : bare.trimStart() === line && bare.length - line.length <= indent.length;
-      if (same) end = index < lines.length - 1 ? (next < 0 ? reply.length : next + 1) : end + written.length;
-      return same && (index === lines.length - 1 || next >= 0);
-    });
-    if (held) yield [start, end - start];
+    if (lines.every((line, index) => writtenUnder(indent, bare(written[row + index]!), line))) yield [start, written.slice(row, row + lines.length).join("\n").length];
   }
+}
+
+/** A line of a reply without the first half of a Windows line end: the block is drawn without it, and the address's length holds it. */
+const bare = (written: string) => written.replace(/\r$/, "");
+
+/** Whether a line of a reply is a block's line under its indent, or under less where it is short of it (an empty line). */
+function writtenUnder(indent: string, written: string, line: string): boolean {
+  if (written.startsWith(indent)) return written.slice(indent.length) === line;
+  return written.trimStart() === line && written.length - line.length <= indent.length;
 }
 
 /** The preview of an `.html` file among Nouride's files, by its path there. */
