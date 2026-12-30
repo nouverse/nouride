@@ -11,7 +11,7 @@ import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import { factsOf, readProfile, rewriteFacts, rewriteProse, writeProfile } from "./profile.ts";
 import { denyProposal, listProposals, rewriteProposal } from "./proposals.ts";
-import { SHARED, subjectFile } from "./vault.ts";
+import { isSegment, SHARED, subjectFile } from "./vault.ts";
 import { rewriteProfile, scrubVersions, type ProfileWrites } from "./write.ts";
 
 export interface FactForget extends Omit<ProfileWrites, "state"> {
@@ -53,9 +53,11 @@ export interface FactsForgotten {
 /** Take them out of every profile but their own, and of `shared.md`. */
 export async function forgetInFacts(deps: FactForget, key: string, anyCase: Names, mode: ForgetMode): Promise<FactsForgotten> {
   const names = asWritten(anyCase);
+  // A profile is named by a key. Another file in there, a sync's conflict copy or a note somebody keeps, is none of memory's.
   const others = listDir(deps.vault.peopleDir)
-    .filter((entry) => !entry.isDirectory && entry.name.endsWith(".md") && entry.name !== `${key}.md`)
-    .map((entry) => entry.name.slice(0, -3));
+    .filter((entry) => !entry.isDirectory && entry.name.endsWith(".md"))
+    .map((entry) => entry.name.slice(0, -3))
+    .filter((name) => name !== key && isSegment(name));
   const done: FactsForgotten = { removed: 0, changed: 0, left: 0 };
   for (const subject of [...others, SHARED]) {
     const file = subjectFile(deps.vault, subject);

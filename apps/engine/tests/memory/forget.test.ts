@@ -5,7 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { gunzipText, readFileBytes, readTextFileIfExists, writeTextFile } from "@nouride/runtime";
+import { gunzipText, join, readFileBytes, readTextFileIfExists, writeTextFile } from "@nouride/runtime";
 import { anonymize, namesOf } from "@/modules/memory/forget-names.ts";
 import type { ForgetReport } from "@/modules/memory/forget.ts";
 import { FAMILY, GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
@@ -209,6 +209,16 @@ describe("what other people's memory says about them", () => {
     await nowhere();
     // Made of the words as they named them; the next catch-up makes each again.
     expect(vectors()).toBe(before - 3);
+  });
+
+  test("a file in people/ that is nobody's profile is passed over, and the rest of the forget is done", async () => {
+    await written();
+    const copy = join(h.vault.peopleDir, "gading.sync-conflict-20260901-101010-ABCDEFG.md");
+    await writeTextFile(copy, "- Sam's, from the other machine.\n");
+    await writeTextFile(join(h.vault.peopleDir, "Untitled.md"), "");
+    await forget("anonymize");
+    await nowhere();
+    expect(await readTextFileIfExists(copy)).toBe("- Sam's, from the other machine.\n");
   });
 
   test("forget has a model write each fact without them, and no kept version goes to it", async () => {
