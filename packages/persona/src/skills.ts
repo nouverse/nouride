@@ -100,12 +100,14 @@ function continuation(lines: readonly string[], at: number, key: string, first: 
     // YAML lets a list sit at its key's own depth, and a remark or an empty line stand among its items.
     const end = lines.findIndex((line, i) => i > at && !/^\s*(?:- |#|$)/.test(line));
     const items = lines.slice(at + 1, end < 0 ? lines.length : end);
-    if (items.length > 0) return items;
+    // Empty lines alone are no items: the names may stand below them, on a line of their own.
+    if (items.some((line) => line.trimStart().startsWith("- "))) return items;
   }
   const under = indentedUnder(lines, at);
   if (/^["']/.test(first) && !first.slice(1).endsWith(first[0]!)) return under;
   const next = under.findIndex((line) => /^\s*(- |[\w-]+:(\s|$))/.test(line));
-  return next < 0 ? under : under.slice(0, next);
+  // A remark on a line of its own is no part of the value.
+  return (next < 0 ? under : under.slice(0, next)).map((line) => (line.trimStart().startsWith("#") ? "" : line));
 }
 
 /**

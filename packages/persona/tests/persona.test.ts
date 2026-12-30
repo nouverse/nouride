@@ -140,6 +140,13 @@ describe("parseFrontmatter", () => {
   test("an empty line or a remark leaves a list of names whole", () => {
     expect(parseFrontmatter("---\nagents:\n  - nova\n\n  - claude\n\nname: ship\n---\n").fields).toEqual({ agents: "nova, claude", name: "ship" });
     expect(parseFrontmatter("---\nagents: # who\n- nova\nname: ship\n---\n").fields).toEqual({ agents: "nova", name: "ship" });
+    // Written on a line of their own, below an empty one: read as no names, the skill was on for every agent.
+    expect(parseFrontmatter("---\nagents:\n\n  nova, claude\nrequires:\n\n  [dot]\nneeds_tools:\n  # none yet\n---\n").fields).toEqual({ agents: "nova, claude", requires: "dot", needs_tools: "" });
+  });
+
+  test("a remark on a line of its own is no part of a name or a description; in quotes it is", () => {
+    expect(parseFrontmatter("---\nname: ship\n  # to the shop\ndescription:\n  # why\n  Ship it\n  # and more\n  today\n---\n").fields).toEqual({ name: "ship", description: "Ship it today" });
+    expect(parseFrontmatter('---\ndescription: "Ship\n  #4 today"\n---\n').fields.description).toBe("Ship #4 today");
   });
 
   test("a key under another is read where the skill does not say it itself, and never names, describes or signs the skill", () => {
