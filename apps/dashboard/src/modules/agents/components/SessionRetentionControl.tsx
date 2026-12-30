@@ -23,6 +23,7 @@ import { ErrorNote } from "@/commons/components/ui/ui";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { useToast } from "@/commons/components/ui/toast";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { showsError } from "@/commons/lib/held-read";
 
 const MAX_DAYS = 3650;
 
@@ -59,7 +60,7 @@ export function SessionRetentionControl() {
 
   // Nothing until the number is known: a box showing a default that is not this daemon's value is
   // worse than a box that has not appeared yet.
-  if (windows.error || saved === undefined) return null;
+  if (showsError(windows) || saved === undefined) return null;
 
   const value = draft ?? String(saved);
   const parsed = value.trim() === "" ? Number.NaN : Number(value);

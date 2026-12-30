@@ -14,6 +14,7 @@ import { isTableFile } from "@/commons/lib/files/table";
 import { formatBytes } from "@/commons/lib/format";
 import { openPicked } from "@/commons/lib/view";
 import { CutNote, OpenedFile } from "./Opened";
+import { showsError } from "@/commons/lib/held-read";
 
 export function DraftPane({ id }: { id: string }) {
   const draft = useDraft(id);
@@ -32,7 +33,7 @@ export function DraftPane({ id }: { id: string }) {
   return (
     <PaneFrame title={file.name} line={`${formatBytes(file.size)} · Not sent yet`} tag={{ "data-draft-pane": id }}>
       <div className={table ? "flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3" : words ? "min-h-0 min-w-0 flex-1 space-y-3 overflow-auto overscroll-contain p-3" : "flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto p-3"} data-file-shown={read.data?.kind ?? ""}>
-        {read.error ? <ErrorNote error={read.error} /> : !read.data ? <TextLoading lines={6} /> : (
+        {showsError(read) ? <ErrorNote error={read.error} /> : !read.data ? <TextLoading lines={6} /> : (
           <>
             {read.data.cut ? <CutNote /> : null}
             <OpenedFile src={url} name={file.name} read={read.data} keep={() => null} fill />

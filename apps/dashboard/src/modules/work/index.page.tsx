@@ -35,6 +35,7 @@ import { WaitingCards } from "./components/WaitingCards";
 import { busyLine } from "./lib/greeting";
 import { helpingOut } from "./lib/helping";
 import { overviewCounts, overviewMissions } from "./lib/overview-missions";
+import { showsError } from "@/commons/lib/held-read";
 
 const RUNNING_MS = 5_000;
 const SETTLED_MS = 30_000;
@@ -70,7 +71,7 @@ export default function WorkPage() {
   const beats = dayBeats({ runs: runs.data?.runs ?? [], automations: scheduled, timezone, now });
   const next = comingNext(scheduled, now)[0];
 
-  if (approvals.error) return <ErrorNote error={approvals.error} />;
+  if (showsError(approvals)) return <ErrorNote error={approvals.error} />;
   // No part says it is empty before its answer does: the whole page waits for the five it is made of.
   if (approvals.isPending || missions.isPending || jobs.isPending || automations.isPending || runs.isPending) return <ListLoading shape="cards" count={2} />;
   if (count === 0 && overviewCounts(groups).length === 0 && helping.length === 0 && beats.length === 0) {

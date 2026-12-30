@@ -9,6 +9,7 @@ import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { formatBytes } from "@/commons/lib/format";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { composing } from "@/commons/lib/enter-sends";
+import { showsError } from "@/commons/lib/held-read";
 
 /** Days a transcript stays readable when it is not kept forever, and what a switch back to days restores. */
 const DEFAULT_DAYS = 180;
@@ -38,7 +39,7 @@ export function TranscriptsCard({ editable }: { editable: boolean }) {
       if (settings.data) setDays(String(settings.data.transcriptDays));
     },
   });
-  if (settings.error) return <ErrorNote error={settings.error} />;
+  if (showsError(settings)) return <ErrorNote error={settings.error} />;
   if (!settings.data) return null;
   const current = settings.data;
   const forever = current.transcriptDays === 0;

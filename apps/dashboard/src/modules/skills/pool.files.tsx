@@ -15,6 +15,7 @@ import { useConfirm } from "@/commons/components/ui/confirm";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
 import { useToast } from "@/commons/components/ui/toast";
 import { afterSave, type Typed, type TypedWrite, type UnsavedTexts } from "./pool.typed";
+import { showsError } from "@/commons/lib/held-read";
 
 /**
  * What a skill ships beside its body.
@@ -146,7 +147,7 @@ function SkillFileBody({ name, path, editable, unsaved }: { name: string; path: 
   });
 
   if (file.isPending) return <TextLoading lines={5} className="mt-2" />;
-  if (file.error) return <div className="mt-1"><ErrorNote error={file.error} /></div>;
+  if (showsError(file)) return <div className="mt-1"><ErrorNote error={file.error} /></div>;
 
   const saved = file.data?.source ?? "";
   const text = typed?.text ?? null;

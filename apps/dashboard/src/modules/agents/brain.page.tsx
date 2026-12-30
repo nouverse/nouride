@@ -27,6 +27,7 @@ import { HowItRuns } from "./components/HowItRuns";
 import { NextAccounts } from "./components/NextAccounts";
 import { NougateHidden, nougateStanding, ProviderWays } from "./components/NougateStanding";
 import { SideJobTrouble } from "./components/SideJobTrouble";
+import { showsError } from "@/commons/lib/held-read";
 
 export default function AgentBrainPage({ agentId }: { agentId: string }) {
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
@@ -94,7 +95,7 @@ function CliBrain({ agent }: { agent: AgentSummary }) {
   }, [signingIn, askAgain]);
 
   if (cli.isPending) return <CardLoading lines={4} />;
-  if (cli.error || !cli.data) return <ErrorNote error={cli.error} />;
+  if (showsError(cli) || !cli.data) return <ErrorNote error={cli.error} />;
   const data = cli.data;
   const row = scan.data?.clis.find((entry) => entry.id === data.cli);
   const cliName = row?.name ?? data.cli;

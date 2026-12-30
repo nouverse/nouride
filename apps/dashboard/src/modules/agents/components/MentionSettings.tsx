@@ -22,6 +22,7 @@ import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { showsError } from "@/commons/lib/held-read";
 
 const MIN_HOPS = 1;
 const MAX_HOPS = 20;
@@ -56,7 +57,7 @@ export function MentionSettings() {
   });
 
   // A daemon with no config file to write gets no control rather than a dead one.
-  if (settings.error || !settings.data) return null;
+  if (showsError(settings) || !settings.data) return null;
 
   const savedEnabled = settings.data.mentionsEnabled;
   const savedHops = settings.data.mentionMaxHops;

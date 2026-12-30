@@ -7,6 +7,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { rendersSettled } from "./borrowed-globals.ts";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -115,6 +116,41 @@ describe("a markdown page", () => {
       seen.closed = app.search().pane === undefined;
     });
     expect(seen).toEqual({ asked: "Discard your changes?", kept: "punyaku\n", pane: `artifact:nouva/${NOTE}`, closed: true });
+  });
+
+  test("a draft stays under a read that fails, and under a page deleted meanwhile; with nothing unsaved the page is said to be gone", async () => {
+    answer(NOTE_OPEN);
+    const field = () => (one("[data-artifact-text]") as HTMLTextAreaElement | null)?.value ?? null;
+    const seen = { cut: "" as string | null, back: "" as string | null, deleted: "" as string | null, gone: "", field: "" as string | null };
+    await renderPage(beside(NOTE), async (_host, app) => {
+      const read = () => app.queryClient.refetchQueries({ queryKey: ["artifact-about"] });
+      await eventually(() => one('[data-mode="edit"]') !== null && !(one('[data-mode="edit"]') as HTMLButtonElement).disabled, 3_000, "Edit");
+      one('[data-mode="edit"]')!.click();
+      await eventually(() => field() !== null, 2_000, "the text in a field");
+      type(one("[data-artifact-text]") as HTMLTextAreaElement, "punyaku\n");
+      await eventually(() => one("[data-save]") !== null, 2_000, "Save");
+      // A restart of the daemon, or a line that was cut, under the page's own clock.
+      answer({ ...NOTE_OPEN, "/artifacts/about": { status: 502, body: { error: "bad gateway" } } });
+      await read();
+      await rendersSettled();
+      seen.cut = field();
+      answer(NOTE_OPEN);
+      await read();
+      await rendersSettled();
+      seen.back = field();
+      answer({ ...NOTE_OPEN, "/artifacts/about": { status: 404, body: { error: "not there", plain: "This page is not there any more." } } });
+      await read();
+      await rendersSettled();
+      seen.deleted = field();
+      one("[data-discard]")!.click();
+      await eventually(() => one("[data-save]") === null, 2_000, "nothing unsaved");
+      await read();
+      await eventually(() => one('[data-artifact-gone="gone"]') !== null, 2_000, "said to be gone");
+      seen.gone = text('[data-artifact-gone="gone"]');
+      seen.field = field();
+    });
+    expect(seen).toMatchObject({ cut: "punyaku\n", back: "punyaku\n", deleted: "punyaku\n", field: null });
+    expect(seen.gone).toContain("This page is not there any more.");
   });
 
   test("a save the daemon refuses keeps the person's text in the field, and says why", async () => {

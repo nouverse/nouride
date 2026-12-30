@@ -21,6 +21,7 @@ import type { AgentSummary, SenderRecord } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
 import { todaySaid } from "@/commons/lib/open-agent";
 import { isAdmin, useMe } from "@/commons/lib/session";
+import { showsError } from "@/commons/lib/held-read";
 import { Card, EmptyState, PageHeader } from "@/commons/components/ui/ui";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { AgentSelect } from "@/commons/components/agents/AgentSelect";
@@ -161,7 +162,7 @@ export default function OpenAgentsPage({ search, onSearch }: { search: OpenAgent
    * listing, "nobody is blocked" would be a guess. As the Access page holds its lists (`useOpenConnections`).
    */
   const opened = useOpenConnections();
-  const whose: "known" | "waiting" | "failed" = opened.failed || access.error ? "failed" : opened.known && access.data ? "known" : "waiting";
+  const whose: "known" | "waiting" | "failed" = opened.failed || showsError(access) ? "failed" : opened.known && access.data ? "known" : "waiting";
 
   return (
     // A tab's panel fades in as it is drawn (`*:animate-fade`), as on the Access page.

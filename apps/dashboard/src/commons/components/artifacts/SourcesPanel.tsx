@@ -18,6 +18,7 @@ import { formatBytes } from "@/commons/lib/format";
 import { cn } from "@/commons/lib/utils";
 import { ArtifactSide } from "./ArtifactSide";
 import { useSources } from "./use-sources";
+import { showsError } from "@/commons/lib/held-read";
 
 const ENTRY = "rounded-2xl border border-base-content/10 bg-base-100";
 const ROW = "flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left";
@@ -28,7 +29,7 @@ const count = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 
 function Rows({ agentId, path, file }: { agentId: string; path: string; file: ArtifactSourceFile }) {
   const rows = useQuery({ queryKey: ["artifact-source-rows", agentId, path, file.path], queryFn: () => api.artifactSourceRows(agentId, path, file.path), retry: false });
   if (rows.isPending) return <Spinner />;
-  if (rows.isError) return <p role="alert" className="border-t border-base-content/10 px-3 py-2.5 text-[13px] text-error">{rows.error.message}</p>;
+  if (showsError(rows) || !rows.data) return <p role="alert" className="border-t border-base-content/10 px-3 py-2.5 text-[13px] text-error">{rows.error?.message}</p>;
   const table = rows.data;
   return (
     <div className="border-t border-base-content/10 px-3 pt-2.5 pb-3 text-[13px]">

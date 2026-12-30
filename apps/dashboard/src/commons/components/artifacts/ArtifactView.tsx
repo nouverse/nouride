@@ -15,6 +15,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileX } from "lucide-react";
 import { api, ApiError } from "@/commons/lib/api";
+import { showsError } from "@/commons/lib/held-read";
+import { holdsUnsaved } from "@/commons/lib/unsaved";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { ArtifactHtml } from "./ArtifactHtml";
 import { ArtifactShell } from "./ArtifactShell";
@@ -30,9 +32,12 @@ export function ArtifactView({ at, mode, from, agentName }: { at: ArtifactAt; mo
       </ArtifactShell>
     );
   }
-  if (about.isError) return <NotThere at={at} mode={mode} from={from} who={agentName ?? at.agentId} error={about.error} onAgain={() => void about.refetch()} />;
-  const kind = about.data.kind;
-  const pages = about.data.pages.map((one) => one.path);
+  const page = about.data;
+  // Read every few seconds while it is open: one read that failed takes nothing away, and a page deleted under words
+  // not saved leaves them on show, for its Save to answer for.
+  if (!page || (showsError(about) && !holdsUnsaved())) return <NotThere at={at} mode={mode} from={from} who={agentName ?? at.agentId} error={about.error} onAgain={() => void about.refetch()} />;
+  const kind = page.kind;
+  const pages = page.pages.map((one) => one.path);
   if (kind === "html") return <ArtifactHtml at={at} mode={mode} from={from} agentName={agentName} pages={pages} />;
   return <ArtifactShown at={at} kind={kind} mode={mode} from={from} agentName={agentName} pages={pages} />;
 }

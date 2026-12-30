@@ -17,6 +17,7 @@ import { ListLoading } from "@/commons/components/ui/Spinner";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { agentFolder, WORKSPACE_FOLDERS } from "@/commons/lib/files/workspace";
 import { FoldersCard } from "./components/FoldersCard";
+import { showsError } from "@/commons/lib/held-read";
 
 interface Props {
   path: string;
@@ -31,7 +32,7 @@ function WorkspaceFiles({ path, onOpen, agentId }: Props) {
   const where = useQuery({ queryKey: ["system", "workspace"], queryFn: api.systemWorkspace, staleTime: 5 * 60_000, retry: false, enabled: admin });
   const status = useQuery({ queryKey: ["status"], queryFn: api.status, enabled: admin && agentId !== undefined });
   if (!admin) return <EmptyState pose="searching" title="For an admin" description="What agents keep in their folders is an admin's to look at." />;
-  if (where.error) return <ErrorNote error={where.error} />;
+  if (showsError(where)) return <ErrorNote error={where.error} />;
   if (!where.data) return <ListLoading />;
   if (where.data.path === null) return <EmptyState pose="searching" title="Not shown here" description="On this server the workspace is kept apart from the rest of Nouride's files, so it cannot be looked through here." />;
   const name = agentId === undefined ? "Workspace" : `${status.data?.agents.find((agent) => agent.id === agentId)?.displayName || agentId}'s folder`;

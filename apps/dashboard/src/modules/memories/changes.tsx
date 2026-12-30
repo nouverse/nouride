@@ -14,6 +14,7 @@ import { api } from "@/commons/lib/api";
 import type { ChangeCause, ChangeKind } from "@nouride/wire";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { Expandable } from "@/commons/components/ui/ListCard";
+import { showsError } from "@/commons/lib/held-read";
 
 const KIND: Record<ChangeKind, { label: string; badge: string }> = {
   added: { label: "Added", badge: "badge-success" },
@@ -36,7 +37,7 @@ const subjectName = (subject: string, nameOf: (key: string) => string) => (subje
 export function RecentChanges({ nameOf, onOpenEpisode }: { nameOf: (key: string) => string; onOpenEpisode: (id: string) => void }) {
   const changes = useQuery({ queryKey: ["memory-changes"], queryFn: () => api.memoryChanges() });
   const list = changes.data?.changes ?? [];
-  if (changes.error) return <ErrorNote error={changes.error} />;
+  if (showsError(changes)) return <ErrorNote error={changes.error} />;
   if (list.length === 0) return null;
   const today = list.filter((change) => Date.now() - change.at < 86_400_000).length;
   const secondhand = list.filter((change) => change.secondhand).length;

@@ -13,6 +13,7 @@ import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { showsError } from "@/commons/lib/held-read";
 
 type Switches = { reply: boolean; ack: boolean };
 
@@ -46,7 +47,7 @@ export function SteeringControl() {
   });
 
   // A daemon with no config file to write gets no control rather than a dead one.
-  if (policy.error || !policy.data) return null;
+  if (showsError(policy) || !policy.data) return null;
   const data = policy.data;
   const current: Switches = { reply: draft.reply ?? data.reply, ack: draft.ack ?? data.ack };
   const changed = Object.fromEntries((["reply", "ack"] as const).filter((key) => current[key] !== data[key]).map((key) => [key, current[key]])) as Partial<Switches>;

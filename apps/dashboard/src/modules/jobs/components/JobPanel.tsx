@@ -21,6 +21,7 @@ import { ApiError } from "@/commons/lib/api.client";
 import { ago, howLong, lasted } from "@/commons/lib/format";
 import { jobTitle, ranFor } from "@/commons/lib/job-words";
 import { clockWhen } from "@/commons/lib/when";
+import { showsError } from "@/commons/lib/held-read";
 import type { OpenJob } from "../hooks/use-open-job";
 import { givenOf, placedAt } from "../lib/job";
 import { JobAnswer, PRINTED } from "./JobAnswer";
@@ -122,7 +123,7 @@ function Shown({ id, row, open, alone, faceOf, now }: { id: string; row: Backgro
   const job = found.data?.job ?? row;
   usePageSubject(job ? jobTitle(job) : undefined);
   if (gone(found.error)) return <Gone job={job} />;
-  if (!job) return found.error ? <ErrorNote error={found.error} /> : <DetailLoading cards={2} />;
+  if (!job) return showsError(found) ? <ErrorNote error={found.error} /> : <DetailLoading cards={2} />;
 
   const running = job.status === "running";
   // Where it is the whole page its name is the page's heading.

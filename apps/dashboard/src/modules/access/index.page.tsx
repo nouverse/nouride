@@ -21,8 +21,8 @@ import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Lock, Shield } from "lucide-react";
-import { api } from "@/commons/lib/api";
-import { Card, PageHeader } from "@/commons/components/ui/ui";
+import { api, ApiError } from "@/commons/lib/api";
+import { Card, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { useState } from "react";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
@@ -39,6 +39,7 @@ import { ListLoading } from "@/commons/components/ui/Spinner";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 import { useOpenConnections } from "@/commons/hooks/use-open-connections";
 import { approvedCounted } from "./approved-count";
+import { showsError } from "@/commons/lib/held-read";
 
 const count = (n: number, highlight = false) => (n > 0 ? <Count n={n} highlight={highlight} /> : null);
 
@@ -87,6 +88,8 @@ export default function AccessPage({ search, onSearch }: { search: AccessSearch;
   });
 
   const mode = access.data?.mode ?? "pair";
+  // Only the daemon's own word that it is off: said of a read that failed, it told an admin anybody could write.
+  const off = access.error instanceof ApiError && access.error.status === 501;
   const unreachable = access.error instanceof Error && /did not answer|cannot reach/i.test(access.error.message);
 
   return (
@@ -98,11 +101,15 @@ export default function AccessPage({ search, onSearch }: { search: AccessSearch;
         description="Who may talk to your agents: who is waiting for an answer, who is in, who is kept out, and what was decided."
       />
 
-      {access.error ? (
-        <Card title={unreachable ? "Nouride is not answering" : "Access control is off"}>
-          <p className="text-base-content/65 text-sm">
-            {unreachable ? `${access.error.message}. Whoever runs this server can check that Nouride is running.` : "Access control is not turned on for this server, so there is nothing to list."}
-          </p>
+      {showsError(access) ? (
+        <Card title={off ? "Access control is off" : unreachable ? "Nouride is not answering" : "The senders could not be read"}>
+          {off || unreachable ? (
+            <p className="text-base-content/65 text-sm">
+              {off ? "Access control is not turned on for this server, so there is nothing to list." : `${access.error?.message}. Whoever runs this server can check that Nouride is running.`}
+            </p>
+          ) : (
+            <ErrorNote error={access.error} />
+          )}
         </Card>
       ) : (
         <>

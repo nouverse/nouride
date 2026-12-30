@@ -22,6 +22,7 @@ import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useToast } from "@/commons/components/ui/toast";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { showsError } from "@/commons/lib/held-read";
 
 const MAX_CAP = 10_000;
 
@@ -64,7 +65,7 @@ export function SpendCapControl() {
   });
 
   // A daemon with no config file to write gets no control rather than a dead one.
-  if (policy.error || !policy.data) return null;
+  if (showsError(policy) || !policy.data) return null;
 
   const saved = policy.data.maxDailyCostUsd;
   const value = draft ?? (saved === 0 ? "" : String(saved));

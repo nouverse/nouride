@@ -27,6 +27,7 @@ import { cn } from "@/commons/lib/utils";
 import { drawsFrame, useViewFull } from "@/commons/lib/view-full";
 import { isMarkdown } from "@/commons/lib/files/paths";
 import { openFile, ownFile } from "@/commons/lib/view";
+import { showsError } from "@/commons/lib/held-read";
 
 const ACTION = "btn btn-ghost btn-sm gap-1.5 rounded-lg";
 
@@ -93,7 +94,7 @@ export default function ViewPage({ src, name }: { src: string; name: string }) {
         <ScrollArea className={cn("lg:-mr-6 lg:pr-6", full && "lg:pb-0")}>
           {!own ? (
             <EmptyState icon={FileQuestion} title="Not a file of Nouride's" description="This page opens a file Nouride keeps: an attachment of a chat, a picture, a page an agent wrote. Its address names none of them." className="py-8" />
-          ) : file.error ? (
+          ) : showsError(file) ? (
             <ErrorNote error={file.error} />
           ) : !read ? (
             <TextLoading lines={8} />

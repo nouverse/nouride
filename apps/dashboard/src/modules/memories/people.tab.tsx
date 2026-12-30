@@ -35,6 +35,7 @@ import { Leaving, overPage } from "@/commons/components/ui/OverPage";
 import { DocumentDialog, type OpenDocument } from "./knowledge/document.dialog";
 import { DocumentsAbout } from "./knowledge/documents-about";
 import { ListLoading } from "@/commons/components/ui/Spinner";
+import { showsError } from "@/commons/lib/held-read";
 
 const FACTS: { value: FactsMode; label: string }[] = [
   { value: "auto", label: "Save and update facts on their own" },
@@ -168,7 +169,7 @@ function PersonRecall({ person, fallback, editable }: { person: PersonSummary; f
 
 function Profile({ person, mode, nameOf, onOpenEpisode, inGroups }: { person: PersonSummary; mode: FactsMode; nameOf: (key: string) => string; onOpenEpisode: (id: string) => void; inGroups: boolean }) {
   const doc = useQuery({ queryKey: ["memory-document", person.key], queryFn: () => api.memoryDocument(person.key) });
-  if (doc.error) return <ErrorNote error={doc.error} />;
+  if (showsError(doc)) return <ErrorNote error={doc.error} />;
   const facts = factsOf(doc.data?.content ?? "");
   if (facts.length === 0) {
     return (
@@ -195,7 +196,7 @@ function EveryoneFacts({ editable }: { editable: boolean }) {
     },
     onError: (err) => toast.error("Could not save", err),
   });
-  if (settings.error) return <ErrorNote error={settings.error} />;
+  if (showsError(settings)) return <ErrorNote error={settings.error} />;
   if (!settings.data) return null;
   return (
     <div className="border-base-content/[0.08] bg-base-200/40 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-3.5">

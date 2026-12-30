@@ -23,6 +23,7 @@ import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { showsError } from "@/commons/lib/held-read";
 
 export function AccessModeSwitch() {
   const me = useMe();
@@ -47,7 +48,7 @@ export function AccessModeSwitch() {
 
   // A daemon with no access store, or one we cannot reach, gets no switch at all rather than a dead
   // one: the per-agent Access page is where that condition is explained.
-  if (access.error || !access.data) return null;
+  if (showsError(access) || !access.data) return null;
 
   const pairingOn = access.data.mode !== "allowlist";
   // Older daemons do not report this field; assume they can edit rather than showing a dead switch.

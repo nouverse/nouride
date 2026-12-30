@@ -23,6 +23,7 @@ import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { showsError } from "@/commons/lib/held-read";
 
 const MAX = 100;
 
@@ -54,7 +55,7 @@ export function GroupContextControl() {
   });
 
   // A daemon with no config file to write gets no control rather than a dead one.
-  if (groupContext.error || !groupContext.data) return null;
+  if (showsError(groupContext) || !groupContext.data) return null;
 
   const saved = groupContext.data.messages;
   const value = draft ?? String(saved);

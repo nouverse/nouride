@@ -31,6 +31,7 @@ import { fileHtmlPreview, isHtmlFile } from "@/commons/lib/html-preview";
 import type { FileActions } from "@/commons/lib/files/use-file-actions";
 import { MediaShown } from "./Shown";
 import { TableShown } from "./TableShown";
+import { showsError } from "@/commons/lib/held-read";
 
 const NOTE = "flex items-start gap-2 rounded-xl bg-base-200/50 px-3 py-2 text-xs text-base-content/65";
 const ACTION = "btn btn-ghost btn-sm gap-1.5 rounded-lg";
@@ -109,7 +110,7 @@ export function FileView({ entry, actions, onBack }: { entry: SystemFileEntry; a
         ) : null}
       </div>
       <ScrollArea className="lg:-mr-6 lg:pr-6">
-        {file.error ? (
+        {showsError(file) ? (
           <ErrorNote error={file.error} />
         ) : !read ? (
           <TextLoading lines={8} />

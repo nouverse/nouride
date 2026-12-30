@@ -18,6 +18,7 @@ import { gatewayApi, parsePastedCode, signInHref, type GatewayProvider, type Sig
 import { accountProviders, providerCopy } from "./gateway-providers";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { Words } from "@/commons/components/ui/Words";
+import { showsError } from "@/commons/lib/held-read";
 
 export function ConnectAccounts({ mount }: { mount: string }) {
   const gateway = gatewayApi(mount);
@@ -26,7 +27,7 @@ export function ConnectAccounts({ mount }: { mount: string }) {
   const rows = accountProviders(providers.data);
 
   if (providers.isPending) return <ListLoading />;
-  if (providers.isError) {
+  if (showsError(providers)) {
     return (
       <div className="alert alert-error bg-error/10 border border-error/30 text-error text-xs rounded-xl p-3 flex items-center gap-2">
         <AlertTriangle size={15} className="shrink-0" />

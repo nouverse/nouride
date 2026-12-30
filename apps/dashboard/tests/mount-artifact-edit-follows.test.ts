@@ -7,6 +7,7 @@
  */
 
 import { beforeEach, expect, test } from "bun:test";
+import { rendersSettled } from "./borrowed-globals.ts";
 import { answer, dom, recordPosts, renderPage, useMountHarness, viewsAsked } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -132,6 +133,31 @@ test("words not saved are kept and a line says whose change waits; taken back, t
   expect(seen.kept).toBe("1");
   expect(seen.opened).toBe(1);
   expect(seen.after).toBeNull();
+});
+
+test("a read that fails, or says the page is gone, leaves the frame and the words not saved in it", async () => {
+  answer(fileAt("aaa"));
+  const record = recordPosts(ANSWERS);
+  const seen = { cut: null as string | null, same: false, deleted: null as string | null, loads: 0 };
+  try {
+    await renderPage(FULL, async (_host, app) => {
+      const channel = await openEdit(record);
+      const before = frame();
+      await toldUntil(words(channel, "Pempek paling enak"), () => unsaved() === "1", "a change");
+      for (const [status, at] of [[502, "cut"], [404, "deleted"]] as const) {
+        answer({ ...fileAt("aaa"), "/artifacts/about": { status, body: { error: "no" } } });
+        await app.queryClient.refetchQueries({ queryKey: ["artifact-about"] });
+        await rendersSettled();
+        seen[at] = unsaved();
+      }
+      // The frame itself, not one like it: what was typed lives in it.
+      seen.same = frame() === before && before !== null;
+      seen.loads = edited(record.posts).length;
+    });
+  } finally {
+    record.restore();
+  }
+  expect(seen).toEqual({ cut: "1", same: true, deleted: "1", loads: 1 });
 });
 
 test("Discard under the agent's change leaves Edit for the page as it is now", async () => {

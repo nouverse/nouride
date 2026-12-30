@@ -21,6 +21,7 @@ import { ApiError } from "@/commons/lib/api.client";
 import { artifactPicture } from "@/commons/lib/api.artifacts";
 import { ago } from "@/commons/lib/format";
 import type { PageWritten, SentPage } from "@/commons/lib/conversation-artifacts";
+import { showsError } from "@/commons/lib/held-read";
 import { cardAbout } from "@/commons/hooks/use-sent-in-cards";
 import { fileIconFor } from "@/commons/components/ui/FileDrop";
 import { OpenPaneContext } from "@/commons/components/pane/open";
@@ -102,7 +103,7 @@ export function ArtifactCard({ at, how, when, sessionId, sent = [], gone = false
   const [unloaded, setUnloaded] = useState<string | null>(null);
   const title = about.data?.title ?? folderName(at.path);
   const removed = gone || (about.error instanceof ApiError && about.error.status === 404);
-  const line = removed ? REMOVED : about.isError ? "Could not be opened" : `${how} ${ago(when)}`;
+  const line = removed ? REMOVED : showsError(about) ? "Could not be opened" : `${how} ${ago(when)}`;
   const picture = about.data?.picture && about.data.picture !== unloaded ? about.data.picture : null;
   return (
     <div className="w-full min-w-0 max-w-md overflow-hidden rounded-2xl border border-base-content/[0.12] bg-base-100" data-artifact-card={at.path} data-artifact-removed={removed ? "" : undefined}>

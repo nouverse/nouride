@@ -24,6 +24,7 @@ import { isTableFile } from "@/commons/lib/files/table";
 import { ago, formatBytes } from "@/commons/lib/format";
 import { openFile, viewPage } from "@/commons/lib/view";
 import { CutNote, OpenedFile } from "./Opened";
+import { showsError } from "@/commons/lib/held-read";
 
 /** What a file is, in a word, for its bar. */
 const WORDS = { picture: "Picture", video: "Video", audio: "Sound", pdf: "PDF", text: "Text", other: "File" } as const;
@@ -74,7 +75,7 @@ function Opened({ id, found, src }: { id: string; found: FoundFile; src: string 
   return (
     <PaneFrame title={file.name} line={line} pages={pages} buttons={buttons} changed={changed.get(id) ?? null} chat={{ agentId: turn.agentId, who: agent }} tag={{ "data-file-pane": id }}>
       <div className={table ? "flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3" : words ? "min-h-0 min-w-0 flex-1 space-y-3 overflow-auto overscroll-contain p-3" : "flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto p-3"} data-file-shown={read.data?.kind ?? ""}>
-        {read.error ? <ErrorNote error={read.error} /> : !read.data ? <TextLoading lines={6} /> : (
+        {showsError(read) ? <ErrorNote error={read.error} /> : !read.data ? <TextLoading lines={6} /> : (
           <>
             {read.data.cut ? <CutNote /> : null}
             <OpenedFile src={src} name={file.name} read={read.data} keep={keep} fill />
@@ -119,7 +120,7 @@ export function FilePane({ id }: { id: string }) {
       </PaneFrame>
     );
   }
-  if (transcript.isError) {
+  if (showsError(transcript)) {
     return (
       <PaneFrame title="Not opened">
         <div className="p-3">

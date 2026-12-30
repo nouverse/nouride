@@ -19,6 +19,7 @@ import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
+import { showsError } from "@/commons/lib/held-read";
 import { listed } from "@/commons/lib/listed";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { AccessForm, fitting, isWhole, type AccessChoice, useChoice } from "./components/AccessForm";
@@ -190,8 +191,7 @@ function Asked({ id }: { id: string }) {
   const { loading } = useActsFor();
   const { loading: picking } = useAgentPicks();
   if (asked.error instanceof ApiError && asked.error.status === 404) return <Over />;
-  const error = asked.error ?? server.error;
-  if (error) return <ErrorNote error={error} />;
+  if (showsError(asked) || showsError(server)) return <ErrorNote error={asked.error ?? server.error} />;
   if (!asked.data || !server.data || loading || picking) return <DetailLoading cards={1} />;
   return <Answer id={id} asked={asked.data} server={server.data} />;
 }

@@ -10,6 +10,7 @@ import { Details } from "@/commons/components/ui/Details";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
 import { useToast } from "@/commons/components/ui/toast";
 import { afterSave, type Typed, type TypedWrite } from "./pool.typed";
+import { showsError } from "@/commons/lib/held-read";
 
 /**
  * The `SKILL.md` itself, fetched only when a row is opened.
@@ -58,7 +59,7 @@ export function SkillSource({ name, editable, typed, setTyped }: { name: string;
   });
 
   if (source.isPending) return <TextLoading lines={5} className="mt-3 ml-10" />;
-  if (source.error) return <div className="mt-3 ml-10"><ErrorNote error={source.error} /></div>;
+  if (showsError(source)) return <div className="mt-3 ml-10"><ErrorNote error={source.error} /></div>;
 
   const saved = source.data?.source ?? "";
   const text = typed?.text ?? null;

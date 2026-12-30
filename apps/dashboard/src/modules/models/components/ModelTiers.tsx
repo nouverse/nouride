@@ -26,6 +26,7 @@ import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { EFFORT_LEVELS } from "@/commons/lib/api.agents";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { chatModels } from "@/commons/lib/model-kind";
+import { showsError } from "@/commons/lib/held-read";
 
 /** Each helper, as a person knows it, and what its empty setting means — they do not all mean the same thing. */
 const HELPERS: { key: TierHelper; label: string; setting: string; unset: string }[] = [
@@ -57,7 +58,7 @@ export function ModelTiersButton() {
   const [open, setOpen] = useState(false);
   const view = useQuery({ queryKey: ["model-tiers"], queryFn: api.modelTiers, retry: false });
   // A daemon with no config file to write, or one too old to have tiers: no control rather than a dead one.
-  if (view.error || !view.data) return null;
+  if (showsError(view) || !view.data) return null;
   return (
     <>
       <button
@@ -113,7 +114,7 @@ function ModelTiersDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  if (view.error || !view.data) return null;
+  if (showsError(view) || !view.data) return null;
   const live = view.data;
   const editable = live.editable && isAdmin(me.data ?? null);
   const models = modelList.data?.ok ? chatModels(modelList.data.models) : [];

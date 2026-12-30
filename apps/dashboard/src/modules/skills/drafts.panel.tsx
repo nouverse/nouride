@@ -24,6 +24,7 @@ import { useToast } from "@/commons/components/ui/toast";
 import { DiffCounts, DiffView } from "@/commons/components/ui/DiffView";
 import { diffCounts, diffLines } from "@/commons/lib/diff";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
+import { showsError } from "@/commons/lib/held-read";
 
 /** What the trigger badge says. The kind is a slug; this is the sentence it stands for. */
 const TRIGGER_LABEL: Record<SkillDraft["triggerKind"], string> = {
@@ -363,7 +364,7 @@ function SkillDiff({ name, proposed }: { name: string; proposed: string }) {
   });
 
   if (source.isPending) return <TextLoading lines={5} />;
-  if (source.error) return <ErrorNote error={source.error} />;
+  if (showsError(source)) return <ErrorNote error={source.error} />;
 
   // The body only: the frontmatter is regenerated on write, so diffing it would show churn the
   // reviewer has no decision to make about.
