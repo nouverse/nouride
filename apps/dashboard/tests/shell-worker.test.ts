@@ -12,7 +12,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildOf, CACHE_PREFIX, shellWorker, type BuildMessage, type ShellExtendableEvent, type ShellFetchEvent, type ShellScope } from "@/shell-worker/worker";
+import { buildOf, CACHE_PREFIX, shellWorker, type BuildMessage, type ShellExtendableEvent, type ShellFetchEvent, type ShellScope, type ShellTapEvent } from "@/shell-worker/worker";
 import { shellOf, withBuild, writeShellWorker } from "../scripts/shell-worker";
 
 const ORIGIN = "https://nouride.example";
@@ -64,10 +64,12 @@ function rig(build: string) {
   const listeners: Record<string, ((event: never) => void)[]> = {};
   const told: BuildMessage[] = [];
   const registration = { updates: 0, unregistered: false, update: async () => void (registration.updates += 1), unregister: async () => (registration.unregistered = true) };
+  const tabs = { open: 1, focused: 0, opened: [] as string[] };
+  const tab = { postMessage: (message: unknown) => void told.push(message as BuildMessage), focus: async () => void (tabs.focused += 1) };
   const scope: ShellScope = {
     addEventListener: ((type: string, listener: (event: never) => void) => void (listeners[type] ??= []).push(listener)) as ShellScope["addEventListener"],
     caches,
-    clients: { claim: async () => undefined, matchAll: async () => [{ postMessage: (message: unknown) => void told.push(message as BuildMessage) }] },
+    clients: { claim: async () => undefined, matchAll: async () => Array.from({ length: tabs.open }, () => tab), openWindow: async (url) => void tabs.opened.push(url) },
     registration,
     location: { origin: ORIGIN },
     skipWaiting: async () => undefined,
@@ -92,7 +94,16 @@ function rig(build: string) {
     await Promise.all(waits);
     return response;
   };
-  return { server, asked, stores, told, registration, lifecycle, request };
+  /** A tap on a notification the worker showed: whether it was taken down. */
+  const tap = async (data: { page?: string } | null) => {
+    const waits: Promise<unknown>[] = [];
+    let closed = false;
+    const event: ShellTapEvent = { notification: { data, close: () => void (closed = true) }, waitUntil: (promise) => void waits.push(promise) };
+    for (const listener of listeners.notificationclick ?? []) listener(event as never);
+    await Promise.all(waits);
+    return closed;
+  };
+  return { server, asked, stores, told, tabs, registration, lifecycle, request, tap };
 }
 
 describe("installing", () => {
@@ -195,6 +206,15 @@ test("a worker already replaced never makes its deleted cache again, answering w
   expect([...r.stores.keys()]).toEqual([]);
 });
 
+test("a tap on a notification goes to its page in the tab that is open, and opens one where none is", async () => {
+  const r = rig("0.8.50-aaa");
+  expect(await r.tap({ page: "/missions/msn_n" })).toBe(true);
+  expect({ focused: r.tabs.focused, told: r.told as unknown[], opened: r.tabs.opened }).toEqual({ focused: 1, told: [{ type: "nouride-open", page: "/missions/msn_n" }], opened: [] });
+  r.tabs.open = 0;
+  await r.tap({ page: "/missions/msn_n" });
+  expect(r.tabs.opened).toEqual(["/dashboard/missions/msn_n"]);
+});
+
 test("everything that is not the shell is left to the network: the API, the event stream, a write, another site", async () => {
   const r = rig("0.8.50-aaa");
   await r.lifecycle("install");
@@ -243,7 +263,7 @@ describe("the build step", () => {
       const seen: string[] = [];
       const self = { addEventListener: (type: string) => void seen.push(type), location: { origin: ORIGIN } };
       new Function("self", script)(self);
-      expect(seen).toEqual(["install", "activate", "fetch"]);
+      expect(seen).toEqual(["install", "activate", "notificationclick", "fetch"]);
       expect(script).toContain(JSON.stringify(decided.shell));
     } finally {
       rmSync(out, { recursive: true, force: true });

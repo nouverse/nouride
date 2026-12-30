@@ -18,6 +18,7 @@ import { useToast } from "@/commons/components/ui/toast";
 import { api } from "@/commons/lib/api";
 import { missionName } from "@/commons/lib/mission-name";
 import { newNotices, noticeWords, type Announced, type Kept } from "@/commons/lib/mission-notices";
+import { notifyThroughWorker, onNotificationTap } from "@/commons/lib/shell-worker";
 import { MOVING_MISSIONS } from "./use-needs-you";
 
 const KEY = "nouride.mission-notices";
@@ -41,9 +42,17 @@ function keep(kept: Kept): void {
 }
 
 /** The browser's own notification, where it was allowed and the dashboard's tab is behind another. */
-function notifyBrowser(title: string, body: string, tag: string, open: () => void): void {
+function notifyBrowser(title: string, body: string, tag: string, page: string, open: () => void): void {
   if (typeof Notification === "undefined" || Notification.permission !== "granted" || document.visibilityState === "visible") return;
-  const shown = new Notification(title, { body, tag });
+  let shown: Notification;
+  try {
+    shown = new Notification(title, { body, tag });
+  } catch {
+    // Chrome on Android makes none from a page, only from a service worker. Its refusal, thrown out of an effect that
+    // stands on every page, put the whole dashboard on its error page.
+    void notifyThroughWorker(title, { body, tag }, page).catch(() => undefined);
+    return;
+  }
   shown.onclick = () => {
     window.focus();
     open();
@@ -74,6 +83,8 @@ export function useMissionNotices(): void {
   const list = missions.data?.missions;
   const agents = status.data?.agents;
 
+  useEffect(() => onNotificationTap((page) => void router.navigate({ to: page as "/" })), [router]);
+
   useEffect(() => {
     // Once the agents' names are read too, or known not to be: a notice says whose mission it is.
     if (!list || status.isPending) return;
@@ -85,7 +96,7 @@ export function useMissionNotices(): void {
       const words = noticeWords(mission, as, agent);
       const open = () => void navigate({ to: "/missions/$missionId", params: { missionId: mission.id } });
       if (!onItsPage(router, mission)) toast.show({ message: missionName(mission), detail: words.line, duration: 0, notice: { pose: words.pose, label: words.label, tone: words.tone }, action: { label: "Open", onPress: open } });
-      notifyBrowser(`${words.label}: ${missionName(mission)}`, words.line, `${mission.id}:${as}`, open);
+      notifyBrowser(`${words.label}: ${missionName(mission)}`, words.line, `${mission.id}:${as}`, `/missions/${mission.id}`, open);
     }
     // Read again when the names change, which announces nothing again: what was said is kept before it is said.
   }, [list, agents, status.isPending, toast, navigate, router]);

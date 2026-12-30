@@ -85,6 +85,24 @@ export function watchForNewBuild(registration: Pick<ServiceWorkerRegistration, "
   every(ask, CHECK_MS);
 }
 
+/**
+ * A notification shown by the worker, for a browser that makes none from a page. Nothing where no worker is registered:
+ * the page has said the same in a toast. `page` is where a tap on it leads, an address of the router's.
+ */
+export async function notifyThroughWorker(title: string, words: { body: string; tag: string }, page: string): Promise<void> {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  await registration?.showNotification(title, { ...words, data: { page } });
+}
+
+/** A tap on one of those, which the worker tells the tab it brings to the front (`worker.ts`). */
+export function onNotificationTap(open: (page: string) => void): () => void {
+  const listen = (event: MessageEvent<{ type?: string; page?: string }>) => {
+    if (event.data?.type === "nouride-open" && event.data.page) open(event.data.page);
+  };
+  navigator.serviceWorker?.addEventListener("message", listen);
+  return () => navigator.serviceWorker?.removeEventListener("message", listen);
+}
+
 /** Registers the worker, where the browser has them and the page came from a build. */
 export function registerShellWorker(): void {
   if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
