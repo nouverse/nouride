@@ -49,7 +49,7 @@ export interface ApprovalPromptsDeps {
   gateways: Map<string, Gateway>;
   notifier: Pick<Notifier, "ask" | "settle">;
   /** The gate — built after this is, so read when a press or a settlement comes. */
-  approvals: () => { get(id: string): ApprovalRequest | null; resolve(id: string, decision: ApprovalDecision, by: Answerer): boolean };
+  approvals: () => { get(id: string): ApprovalRequest | null; pending(agentId: string): ApprovalRequest[]; resolve(id: string, decision: ApprovalDecision, by: Answerer): boolean };
   /**
    * The connection an agent's question goes out on in a chat, and so where a press on it comes from. `askedBy`: the agent
    * that asked it for the work, whose chat that is (`boot/heard-on.ts`).
@@ -71,9 +71,10 @@ export interface ApprovalPromptsDeps {
   appOf?: (request: ApprovalRequest) => AskedForApp | null;
   /**
    * *Approve similar from this mission* (0.8.7, `missions/similar-calls.ts`): what else a yes to a request covers, in
-   * words — null where the button is not offered — and the yes that allows it for its mission.
+   * words — null where the button is not offered — the yes that allows it for its mission, and whether one given there
+   * covers a request.
    */
-  similar?: { covers(request: ApprovalRequest): string | null; allow(request: ApprovalRequest): void };
+  similar?: { covers(request: ApprovalRequest): string | null; allow(request: ApprovalRequest): void; allows(request: ApprovalRequest): boolean };
   /**
    * Each admin's own chat (0.8.10): where a question only an admin answers is put in front of them too, when it was asked
    * somewhere else — a family member's chat, a room, a mission's. Absent: only where it was asked, and the dashboard.
@@ -278,16 +279,31 @@ export class ApprovalPrompts {
     this.letGo(request.id, press.messageId);
     await this.rewriting.get(request.id);
     const name = press.senderName || press.senderId;
+    // First, while they wait behind it: this one settled, the next of them would be put in front of the person.
+    const alike = asked.similar && gate.get(request.id)?.status === "pending" ? this.answerAlike(request, { id: press.senderId, name }) : 0;
     if (!gate.resolve(request.id, asked.decision, { id: press.senderId, name })) return this.alreadySettled(gate.get(request.id) ?? request, press);
-    if (asked.similar) {
-      this.deps.similar?.allow(request);
-      log.info("commands like this one allowed for its mission", { approval: request.id, actor: press.senderId });
-    }
     const now = gate.get(request.id) ?? request;
     log.info("approval answered by a button", { approval: request.id, decision: asked.decision, actor: press.senderId });
     const forJob = this.forJob.get(request.id) === true;
     const notice = asked.similar ? "Approved, and commands like it for this mission, until it ends." : answered(now, asked.decision, forJob);
-    return { notice, settled: approvalSettledLine(now, name, forJob, this.deps.nameOf) };
+    const more = alike > 0 ? `\nThe same yes answered ${alike === 1 ? "one more like it that was" : `${alike} more like it that were`} waiting.` : "";
+    return { notice, settled: approvalSettledLine(now, name, forJob, this.deps.nameOf) + more };
+  }
+
+  /**
+   * *Approve similar*, given: calls like this one run in its mission from now on, and its questions like this one that
+   * wait already are answered by the same yes. Returns how many those were.
+   */
+  private answerAlike(request: ApprovalRequest, by: Answerer): number {
+    const { similar } = this.deps;
+    if (!similar) return 0;
+    similar.allow(request);
+    const gate = this.deps.approvals();
+    // One that always asks is not covered by a kind, as it is not when it is asked (`SqliteApprovalGate.request`).
+    const alike = gate.pending(request.agentId).filter((one) => one.id !== request.id && one.grantable && similar.allows(one));
+    for (const one of alike) gate.resolve(one.id, "allow-once", by);
+    log.info("commands like this one allowed for its mission", { approval: request.id, actor: by.id, answered_too: alike.length });
+    return alike.length;
   }
 
   /** The chat a request is put in front of a person in: its own, unless it was asked where nobody reads. And the connection its prompt goes out on, and so a press on it comes from. */

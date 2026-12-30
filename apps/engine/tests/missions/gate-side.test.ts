@@ -36,6 +36,8 @@ describe("a yes to the commands like one, for a mission", () => {
     side.similar.allow(first);
     const covered = () => [asks("bun test b.test.ts"), asks("cd /tmp/x && bun test"), asks("bun test", mission.id, "telegram:nova")].map((ask) => side.allowedBefore(ask));
     expect(covered()).toEqual(["approve similar from this mission", null, null]);
+    // Asked of those that wait already, too: the same answer.
+    expect([asks("bun test b.test.ts"), asks("cd /tmp/x && bun test"), asks("bun test", mission.id, "telegram:nova")].map((ask) => side.similar.allows(ask))).toEqual([true, false, false]);
     h.store.save({ ...h.store.get(mission.id)!, status: "stopped", endedAt: 1 });
     expect(covered()).toEqual([null, null, null]);
   });

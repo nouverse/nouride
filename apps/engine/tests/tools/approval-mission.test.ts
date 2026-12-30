@@ -63,6 +63,7 @@ function process(gateway: FakeGateway, own?: FakeGateway) {
         const given = similarTo(request.tool, request.params);
         if (given) similar.allow(request.chatId, given);
       },
+      allows: (request) => similar.allows(request.chatId, similarTo(request.tool, request.params)),
     },
   });
   gate = new SqliteApprovalGate({
@@ -179,6 +180,43 @@ describe("Approve similar from this mission", () => {
     // Another mission's question goes to its own chat, which this test has none of: that it was asked is its row.
     void gate.request(ask({ chatId: "msn_other00000000", params: { command: "bun test" } }));
     await eventually(() => gate.pending().some((request) => request.chatId === "msn_other00000000"), 2_000, "the other mission asked");
+  });
+
+  test("answers the ones like it that wait already, so the next question put in front of the person is another", async () => {
+    const gateway = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
+    const { gate } = process(gateway);
+    const first = await asked(gateway, gate);
+    // Behind it: one whose turn still waits, one whose turn went on with something else, and one that is not like it.
+    const waits = gate.request(ask({ params: { command: "bun test ./packages/acp/" } }));
+    expect(await gate.request(ask({ params: { command: "bun test ./packages/llm/" }, waitMs: 1 }))).toEqual({ status: "expired", stillAnswerable: true });
+    void gate.request(ask({ params: { command: "git push origin main" } }));
+    // Of the kind, and asked every time all the same; and the kind in another mission.
+    void gate.request(ask({ grantable: false, params: { command: "bun test ./outside/" } }));
+    void gate.request(ask({ chatId: "msn_other00000000", params: { command: "bun test ./packages/acp/" } }));
+
+    const answer = await gateway.press({ chatId: CHAT.chatId, chatType: "dm", messageId: first.messageId, data: `approval:similar:${first.id}`, senderId: "8142", senderName: "Rina" });
+    expect(answer.settled).toBe("✅ Approved by Rina: **nix** may run **claude-code:Bash**\n`bun test ./apps/engine/tests/missions/`\nThe same yes answered 2 more like it that were waiting.");
+    expect(await waits).toMatchObject({ status: "approved", by: "8142", decision: "allow-once" });
+    expect(gate.pending().map((one) => [one.chatId === MISSION, one.params.command])).toEqual([[true, "git push origin main"], [true, "bun test ./outside/"], [false, "bun test ./packages/acp/"]]);
+
+    await eventually(() => gateway.sent.some((message) => message.text.includes("git push origin main")), 2_000, "the next question posted");
+    expect(gateway.sent.filter((message) => message.text.includes("./packages/"))).toEqual([]);
+  });
+
+  test("one like it that waits is said as one; answered elsewhere while the press is on its way, it allows and answers nothing", async () => {
+    const gateway = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
+    const { gate, similar } = process(gateway);
+    const first = await asked(gateway, gate);
+    void gate.request(ask({ params: { command: "bun test ./packages/acp/" } }));
+    const press = { chatId: CHAT.chatId, chatType: "dm" as const, senderId: "8142", senderName: "Rina" };
+    expect((await gateway.press({ ...press, messageId: first.messageId, data: `approval:similar:${first.id}` })).settled).toEndWith("\nThe same yes answered one more like it that was waiting.");
+
+    const later = await asked(gateway, gate, { params: { command: "bun run lint" } });
+    void gate.request(ask({ params: { command: "bun run lint" }, waitMs: 1 }));
+    const pressed = gateway.press({ ...press, messageId: later.messageId, data: `approval:similar:${later.id}` });
+    gate.resolve(later.id, "deny", "dashboard");
+    expect((await pressed).notice).toStartWith("Already settled: denied");
+    expect([similar.allows(MISSION, similarTo("claude-code:Bash", { command: "bun run lint" })), gate.pending().length]).toEqual([false, 1]);
   });
 
   test("a program that runs another one has no kind: a yes to it would cover whatever it is handed next", () => {

@@ -31,13 +31,14 @@ export function gateSide(store: Pick<MissionsPort, "get">, similar: SimilarAllow
       const mission = missionAt({ gatewayId: request.gateway, chatId: request.chatId });
       return mission && { id: shortId(mission.id), title: mission.title };
     },
-    /** *Approve similar from this mission*: what a yes to a request covers, in words, and the yes that allows it there. */
+    /** *Approve similar from this mission*: what a yes to a request covers, in words, the yes that allows it there, and whether one given covers a request. */
     similar: {
       covers: (request: Parameters<typeof similarOf>[0]) => similarOf(request)?.says ?? null,
       allow: (request: Parameters<typeof similarOf>[0]) => {
         const given = similarOf(request);
         if (given) similar.allow(request.chatId, given);
       },
+      allows: (request: Parameters<typeof similarOf>[0]) => similar.allows(request.chatId, similarOf(request)),
     },
     /** Whether a mission's call is covered by such a yes — who gave it, for the gate (`allowedBefore`). */
     allowedBefore: (ask: { gatewayId: string; chatId: string; tool: string; params: Record<string, unknown> }) =>
