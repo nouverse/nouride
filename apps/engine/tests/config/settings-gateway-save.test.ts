@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SecretStore } from "@nouride/secrets";
+import type { GlobalConfig } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { SettingsService } from "@/modules/config/settings/index.ts";
 import { ProviderRegistry } from "@/modules/llm/providers.ts";
@@ -13,6 +14,7 @@ const TOKEN = "5550001111:AAH-this-is-a-live-looking-bot-token";
 
 let dir: string;
 let secrets: SecretStore;
+let config: GlobalConfig;
 let settings: SettingsService;
 
 beforeEach(async () => {
@@ -20,7 +22,7 @@ beforeEach(async () => {
   mkdirSync(dir, { recursive: true });
   const configPath = join(dir, "config.toml");
   writeFileSync(configPath, '[daemon]\nname = "nouride"\n');
-  const config = structuredClone(DEFAULT_CONFIG);
+  config = structuredClone(DEFAULT_CONFIG);
   config.daemon.dataDir = dir;
   config.gateways = [];
   secrets = await SecretStore.open(dir, {});
@@ -41,4 +43,35 @@ test("a save that does not say on or off leaves a connection that was turned off
   expect(result).toMatchObject({ ok: true });
   expect(read()).toContain("enabled = false");
   expect(read()).not.toContain("enabled = true");
+});
+
+test("a connection is added with a stored secret as its token, under that name", async () => {
+  await secrets.set("my-bot", TOKEN);
+
+  expect(await settings.saveGateway({ platform: "telegram", name: "nouva", tokenSecret: "my-bot", actor: "test" })).toMatchObject({ ok: true });
+
+  expect(read()).toContain('token = "my-bot"');
+  expect(read()).not.toContain(TOKEN);
+});
+
+test("a secret that is not saved, or a token in place of a name, is refused and nothing is written", async () => {
+  const missing = await settings.saveGateway({ platform: "telegram", name: "nouva", tokenSecret: "nobody", actor: "test" });
+  const value = await settings.saveGateway({ platform: "telegram", name: "nouva", tokenSecret: TOKEN, actor: "test" });
+  const whatsapp = await settings.saveGateway({ platform: "whatsapp", name: "shop", tokenSecret: "nobody", actor: "test" });
+
+  expect(missing).toMatchObject({ ok: false, field: "tokenSecret", error: expect.stringContaining('no secret "nobody"') });
+  expect(value).toMatchObject({ ok: false, field: "tokenSecret" });
+  expect(JSON.stringify(value)).not.toContain(TOKEN);
+  expect(whatsapp).toMatchObject({ ok: false, field: "tokenSecret", error: expect.stringContaining("WhatsApp") });
+  expect(read()).not.toContain("gateways");
+});
+
+test("removing a connection keeps a secret something else names", async () => {
+  await secrets.set("my-bot", TOKEN);
+  await settings.saveGateway({ platform: "telegram", name: "nouva", tokenSecret: "my-bot", actor: "test" });
+  config.providers.mine = { ...config.providers.mine!, apiKeySecret: "my-bot" };
+
+  expect(await settings.removeGateway("telegram:nouva", "test")).toMatchObject({ ok: true });
+
+  expect(secrets.has("my-bot")).toBe(true);
 });

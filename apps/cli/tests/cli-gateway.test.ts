@@ -46,6 +46,10 @@ test("set says on or off only when asked, and add is on", async () => {
   expect((await saved(["add", ...MAIN])).body.enabled).toBe(true);
 });
 
+test("--token-secret reaches the daemon", async () => {
+  expect((await saved(["add", ...MAIN, "--token-secret", "my-bot"])).body.tokenSecret).toBe("my-bot");
+});
+
 test("set says where it leaves a connection off", async () => {
   expect((await saved(["set", ...MAIN, "--agent", "nox"], false)).out).toContain("it is off: --enabled switches it on");
 });

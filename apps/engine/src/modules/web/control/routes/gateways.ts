@@ -17,6 +17,7 @@ const GATEWAY_FIELDS: Record<GatewayField, string> = {
   platform: "the chat app",
   name: "the connection's name",
   token: "the key",
+  tokenSecret: "the saved key's name",
   groupContextMessages: "the group context",
 };
 
@@ -54,6 +55,7 @@ export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): v
       ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
       actor: principal.actor,
       ...(typeof body.token === "string" ? { token: body.token } : {}),
+      ...(typeof body.tokenSecret === "string" ? { tokenSecret: body.tokenSecret } : {}),
       ...(typeof body.agent === "string" ? { agent: body.agent } : {}),
       ...(typeof body.sessionDir === "string" ? { sessionDir: body.sessionDir } : {}),
       ...(body.adding === true ? { adding: true } : {}),

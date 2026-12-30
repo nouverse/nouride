@@ -81,16 +81,6 @@ export async function gateway(client: Client, args: string[]): Promise<void> {
       if (!token) return fail("--stdin was given but nothing arrived on stdin");
     }
     const tokenSecret = flag("token-secret");
-    if (tokenSecret && !token) {
-      /**
-       * A stored secret is referenced by writing the config without a token.
-       *
-       * `saveGateway` derives the secret name from the instance, so the honest way to reuse an
-       * existing one is to store it under that name first. Said rather than silently ignored.
-       */
-      say(`${DIM}  using the stored secret: make sure it is named for this instance${RESET}`);
-    }
-
     if (has("enabled") && has("disabled")) usageError("Give --enabled or --disabled, not both.");
     // `set` says nothing about it unless asked, or a change of agent switches a bot that was turned off back on.
     const enabled = has("disabled") ? false : has("enabled") || action === "add" ? true : undefined;
@@ -100,6 +90,7 @@ export async function gateway(client: Client, args: string[]): Promise<void> {
       name: instance,
       ...(enabled === undefined ? {} : { enabled }),
       ...(token ? { token } : {}),
+      ...(tokenSecret ? { tokenSecret } : {}),
       ...(flag("agent") ? { agent: flag("agent") } : {}),
       ...(flag("session-dir") ? { sessionDir: flag("session-dir") } : {}),
     });

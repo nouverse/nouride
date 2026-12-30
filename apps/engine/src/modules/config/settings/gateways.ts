@@ -6,6 +6,7 @@
  * the file but still holding a socket is a connection nothing can account for.
  */
 
+import { assertSecretName } from "@nouride/secrets";
 import { createLogger } from "@nouride/shared";
 import { GROUP_CONTEXT_MAX, type ConfigurableGatewayName } from "@nouride/shared";
 import { holdsMoreThanLogin, removeWhatsAppLogin } from "@nouride/gateways";
@@ -21,11 +22,12 @@ import {
   type SaveResult,
   type SettingsDeps,
 } from "./types.ts";
+import { secretInventory } from "./secrets.ts";
 
 const log = createLogger("settings");
 
 /** A field of a connection's form a refusal names (0.8.23): the chat app, its name, its key, its own group context. */
-export type GatewayField = "platform" | "name" | "token" | "groupContextMessages";
+export type GatewayField = "platform" | "name" | "token" | "tokenSecret" | "groupContextMessages";
 
 export function gateways(deps: SettingsDeps): GatewayView[] {
   const live = deps.gatewayStatus();
@@ -68,6 +70,8 @@ export async function saveGateway(deps: SettingsDeps, input: {
   /** Omitted leaves a connection as it is; a new one is on. */
   enabled?: boolean;
   token?: string;
+  /** A stored secret to use as the token, in place of the one named for the connection. */
+  tokenSecret?: string;
   agent?: string;
   actor: string;
   /** WhatsApp only; ignored elsewhere. */
@@ -109,12 +113,17 @@ export async function saveGateway(deps: SettingsDeps, input: {
    * then could not start.
    */
   const pairs = platform === "whatsapp";
+  const named = input.tokenSecret?.trim();
+  if (named !== undefined) {
+    const refused = refusedTokenSecret(deps, named, pairs, Boolean(input.token?.trim()));
+    if (refused) return { ok: false, field: "tokenSecret", error: refused };
+  }
   const secretName = pairs
     ? (existing?.encryptionKeySecret ?? `${platform}-${name}-key`)
-    : (existing?.tokenSecret ?? `${platform}-${name}`);
+    : (named ?? existing?.tokenSecret ?? `${platform}-${name}`);
 
   let token = input.token?.trim();
-  if (!token && !existing) {
+  if (!token && !named && !existing) {
     if (!pairs) return { ok: false, field: "token", error: "a token is required to add a gateway" };
     // Generated once, at creation, and kept. Nobody should have to run `openssl rand -hex 32` to
     // add a gateway — and generating it per boot instead would lock you out of your own session,
@@ -231,6 +240,19 @@ export async function saveGateway(deps: SettingsDeps, input: {
   return { ok: true, restartRequired: true };
 }
 
+/** Why a connection cannot take the stored secret `name` as its token, or null. */
+function refusedTokenSecret(deps: SettingsDeps, name: string, pairs: boolean, withToken: boolean): string | null {
+  if (pairs) return "a WhatsApp connection has no token: it is linked by scanning a code";
+  if (withToken) return "give a token or the name of a saved one, not both";
+  try {
+    // Never the value in the message: what was typed here may be the token itself.
+    assertSecretName(name, "the token's secret name");
+  } catch (err) {
+    return (err as Error).message;
+  }
+  return deps.secrets.has(name) ? null : `no secret "${name}" is saved: nouride secret set ${name} --stdin`;
+}
+
 /**
  * Forget a gateway instance, and everything that only existed for it.
  *
@@ -271,9 +293,7 @@ export async function removeGateway(deps: SettingsDeps, id: string, actor: strin
   // Read off the running config, which is the file's list now: a second connection a hand edit pointed at the same
   // secret is in it, restarted or not, and keeps its credential.
   const secretName = existing.encryptionKeySecret ?? existing.tokenSecret;
-  const stillUsed = deps.config.gateways.some(
-    (gateway) => (gateway.encryptionKeySecret ?? gateway.tokenSecret) === secretName,
-  );
+  const stillUsed = secretInventory(deps).some((entry) => entry.name === secretName && entry.usedBy.length > 0);
   let credentialRemoved = false;
   // `keepToken`, for a connection that goes with its deleted agent: a token a person obtained stays in Secrets, where
   // they can delete it or name it in another connection. A session key the daemon made itself goes as it always did.
