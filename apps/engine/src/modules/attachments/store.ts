@@ -434,8 +434,8 @@ export function describeStoredAttachments(
      * failure from the same incident: an agent that still could not find what it needed reached for
      * `exec` and wrote a pixel-counting script, so the note says where the answer actually is.
      */
-    const attachedImages = stored.filter((item) => item.type === "image");
-    if (options.native && attachedImages.length > 0) {
+    const attachedImages = options.native ? stored.filter((item) => item.type === "image" && !item.visionError) : [];
+    if (attachedImages.length > 0) {
       lines.push(
         ``,
         `The ${attachedImages.length} image(s) above are in your context as pictures: you are looking`,
@@ -448,11 +448,10 @@ export function describeStoredAttachments(
 
     // Only when an image was NOT described and is not attached. Saying it unconditionally would
     // make the agent disclaim an ability it has, right after using it.
-    const blindImages = options.native
-      ? []
-      : stored.filter((item) => item.type === "image" && !item.description);
+    const blindImages = stored.filter((item) => item.type === "image" && !item.description && !attachedImages.includes(item));
     if (blindImages.length > 0 && options.ownTools) {
-      lines.push(`The ${blindImages.length} image(s) above are not in your context: open each at its path with your file-reading tool to look at it.`);
+      const named = attachedImages.length > 0 ? ` (${blindImages.map((item) => item.filename ?? item.localPath).join(", ")})` : "";
+      lines.push(`The ${blindImages.length} image(s) above${named} are not in your context: open each at its path with your file-reading tool to look at it.`);
     } else if (blindImages.length > 0) {
       lines.push(
         `${blindImages.length} image(s) are on disk but were not read: ${blindImages

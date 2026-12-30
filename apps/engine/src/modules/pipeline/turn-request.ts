@@ -5,6 +5,7 @@
  */
 
 import { shownNote } from "./active-artifact.ts";
+import { statFile } from "@nouride/runtime";
 import { isOpenAgent, newId, turnTierModel, type ChatMessage, type LLMProvider } from "@nouride/shared";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { TurnRequest, Unattended } from "@/modules/llm/executor/types.ts";
@@ -114,8 +115,10 @@ export async function compose(
     ...(await attachments.quotedFiles(envelope)),
     ...rooms.filesBefore(envelope, history, session.startedAt),
   ]);
-  const attachmentNotice = carried.length > 0
-    ? `${intake.notice}\n[${carried.length} image(s) from earlier in this conversation are in` +
+  // Said of those a request takes: one heavier is a line in its place, which says how to look at it (`llm/images.ts`).
+  const seen = carried.filter((part) => (statFile(part.localPath)?.size ?? 0) <= ctx.deps.config.media.maxImageBytes).length;
+  const attachmentNotice = seen > 0
+    ? `${intake.notice}\n[${seen} image(s) from earlier in this conversation are in` +
       ` your context as pictures: the message you are replying to, or what was posted here` +
       ` while nobody was talking to you. Read what you need from them.]`.trim()
     : intake.notice;

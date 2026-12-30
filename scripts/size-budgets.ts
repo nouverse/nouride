@@ -96,7 +96,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "the learning loop in its order: a turn or mission observed, triage, the writing call, the draft raised and told, and the queue a person decides from; its buttons' wiring (cards, posted) is the growth",
   },
   "apps/engine/src/modules/pipeline/attachments.ts": {
-    lines: 428,
+    lines: 434,
     why: "the one place a message's files become what the agent gets (stored, shown, described, heard, transcribed, put in a CLI's folder, or handed to a turn at work) and the note that says which",
   },
   "scripts/build/core.ts": {

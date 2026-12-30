@@ -29,23 +29,26 @@ const SENT: Record<string, Uint8Array> = {
   pdf: new TextEncoder().encode("%PDF-1.7\n"),
 };
 
-const intake = new AttachmentIntake({
-  config: { media: { imageModel: "", readImages: true, maxImageBytes: 8_388_608 } },
-  attachments: new AttachmentStore({ rootDir: root, maxBytes: 1024 * 1024 }),
-  attachmentIndex: { markStored: () => {} },
-  gateways: { get: () => ({ fetchAttachment: async (attachment: Attachment) => SENT[attachment.url!] ?? null }) },
-} as unknown as PipelineDeps);
+const intakeOf = (maxImageBytes: number, more: object = {}) =>
+  new AttachmentIntake({
+    config: { media: { imageModel: "", readImages: true, maxImageBytes }, daemon: { workspaceDir: root } },
+    attachments: new AttachmentStore({ rootDir: root, maxBytes: 1024 * 1024 }),
+    attachmentIndex: { markStored: () => {} },
+    gateways: { get: () => ({ fetchAttachment: async (attachment: Attachment) => SENT[attachment.url!] ?? null }) },
+    ...more,
+  } as unknown as PipelineDeps);
+const intake = intakeOf(8_388_608);
 
-const sent = (attachment: Attachment): MessageEnvelope =>
+const sent = (...attachments: Attachment[]): MessageEnvelope =>
   ({
-    id: `msg-${attachment.url}`,
+    id: `msg-${attachments.map((one) => one.url).join("-")}`,
     gateway: "telegram",
     gatewayId: "telegram:nouva",
     chatId: "100000001",
     chatType: "dm",
     senderId: "100000001",
     text: "nah ini maksud saya",
-    attachments: [attachment],
+    attachments,
     timestamp: 1_800_000_000_000,
   }) as MessageEnvelope;
 
@@ -91,4 +94,35 @@ test("a picture in a format no provider takes is said as such, never sent — it
     type: "text",
     text: "[image: IMG_0412.HEIC: image/heic is not a format the model can be sent; ask for a PNG or JPEG, or convert it with your tools]",
   });
+});
+
+/** The PNG here is 12 bytes and the JPEG 8, so a limit of 10 takes the one and not the other. */
+const BIG: Attachment = { type: "image", mimeType: "image/png", filename: "scan.png", url: "png" };
+const SMALL: Attachment = { type: "image", mimeType: "image/jpeg", filename: "photo.jpg", url: "jpeg" };
+
+test("a picture heavier than a model is sent is said not to be seen, with its size and the limit", async () => {
+  const { notice, media } = await intakeOf(10).store("nouva", sent(BIG));
+  expect(media).toEqual([]);
+  expect(notice).toContain("1 image(s) are on disk but were not read: scan.png is 12B, more than the 10B a picture sent to a model may be.");
+  expect(notice).not.toContain("no vision model configured");
+  expect(notice).not.toContain("in your context as pictures");
+});
+
+test("beside one that fits, only that one is said to be in front of the model", async () => {
+  const { notice, media } = await intakeOf(10).store("nouva", sent(BIG, SMALL));
+  expect(media).toMatchObject([{ filename: "photo.jpg" }]);
+  expect(notice).toContain("The 1 image(s) above are in your context as pictures");
+  expect(notice).toContain("were not read: scan.png is 12B");
+});
+
+test("a coding CLI is told which it has to open, and an agent open to everyone which was not looked at", async () => {
+  const cli = intakeOf(10, { externalAgents: { takes: async () => ({ image: true, audio: false }) }, registry: { get: () => ({ config: { id: "nouva" } }) } });
+  const told = (await cli.store("nouva", sent(BIG, SMALL))).notice;
+  expect(told).toContain("The 1 image(s) above are in your context as pictures");
+  expect(told).toContain("The 1 image(s) above (scan.png) are not in your context: open each at its path");
+
+  const open = intakeOf(10, { registry: { get: () => ({ config: { id: "nouva", access: "open" } }) } });
+  const said = (await open.store("nouva", sent(BIG, SMALL))).notice;
+  expect(said).toContain("The 1 image(s) above are in your context as pictures");
+  expect(said).toContain("1 image(s) could not be looked at here (scan.png). Say so plainly");
 });
