@@ -57,7 +57,9 @@ function sendTarget(chatId: string): { to: string; resolved: boolean } {
 }
 
 /** A send whose time ran out. Baileys cannot be told to stop, so what it was sending may still arrive. */
-class SendTimedOut extends Error {}
+class SendTimedOut extends Error {
+  override name = "SendTimedOut";
+}
 
 /**
  * A send that cannot hang forever.
