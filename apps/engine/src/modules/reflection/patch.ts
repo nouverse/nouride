@@ -45,7 +45,13 @@ function places(text: string, needle: string): { at: number; length: number }[] 
 function placesLoosely(text: string, needle: string): { at: number; length: number }[] {
   const lines = needle.trim().split("\n").map((line) => line.replace(/(?<![ \t])[ \t]+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (lines.every((line) => !line)) return [];
-  return [...text.matchAll(new RegExp(lines.join("[ \\t]*\\n"), "g"))].map((match) => ({ at: match.index, length: match[0].length }));
+  // An indented `old` takes the body's indent with it: left in place, the indent `new` brings was added to it.
+  const indented = /^(?:[ \t]*\n)*[ \t]/.test(needle);
+  return [...text.matchAll(new RegExp(lines.join("[ \\t]*\\n"), "g"))].map((match) => {
+    const head = indented ? text.slice(text.lastIndexOf("\n", match.index - 1) + 1, match.index) : "";
+    const indent = /^[ \t]*$/.test(head) ? head.length : 0;
+    return { at: match.index - indent, length: match[0].length + indent };
+  });
 }
 
 /**

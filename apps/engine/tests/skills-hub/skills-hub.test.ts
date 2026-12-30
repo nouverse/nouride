@@ -60,6 +60,7 @@ describe("references", () => {
     expect(parseRef("https://agentskills.io/.well-known/skills/agent/SKILL.md")).toEqual({ kind: "well-known", origin: "https://agentskills.io", name: "agent" });
     expect(parseRef("well-known:http://insecure.example")).toContain("Name a source");
     expect(parseRef("justaword")).toContain("Name a source");
+    expect(parseRef("https://")).toContain("Name a source");
   });
 });
 

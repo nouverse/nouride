@@ -114,6 +114,7 @@ export function parseRef(input: string): Ref | string {
   }
 
   if (/^https?:\/\//i.test(raw)) {
+    if (!URL.canParse(raw)) return usage;
     const url = new URL(raw);
     if (url.hostname === "github.com" || url.hostname === "www.github.com") return githubRef(raw) ?? usage;
     if (url.hostname.endsWith("skills.sh")) {

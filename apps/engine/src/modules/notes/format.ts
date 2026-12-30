@@ -19,7 +19,8 @@ export const NOTES_MAX_BYTES = 8 * 1024;
 /** The longest title: a task is named in a line, not described in one. */
 const TITLE_MAX = 120;
 
-const HEADING = /^## (.*)$/;
+/** A task's line. One with no words is none: as a task without a title, a save dropped it with all that was under it. */
+const HEADING = /^## (?![\s#]*$)(.*)$/;
 
 /** The tasks a notes file holds, in its order. Text before the first heading is kept as a task without a title. */
 export function parseNotes(text: string): Task[] {

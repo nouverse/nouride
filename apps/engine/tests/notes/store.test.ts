@@ -99,6 +99,12 @@ describe("writing", () => {
     expect(await notes.sweep(now)).toBe(1);
     expect(notes.tasks(MIRA).map((task) => task.title)).toEqual([AUDIT]);
   });
+
+  test("a heading with no words under it is kept as words, never dropped with what stood under it", async () => {
+    const { notes } = store();
+    const tasks = await notes.replace(MIRA, "## Audit\n\n- Done: 1\n\n## \n\n- Next: 2\n");
+    expect(tasks).toEqual([{ title: "Audit", body: "- Done: 1\n\n### \n\n- Next: 2" }]);
+  });
 });
 
 describe("clearing and setting aside", () => {
