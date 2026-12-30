@@ -128,6 +128,11 @@ export async function setMentionsEnabled(deps: SettingsDeps, params: {
   return { ok: true, restartRequired: false };
 }
 
+/** Why a hop limit is not one, or null: asked by a route that writes something else beside it, before it writes either. */
+export function mentionHopsRefusal(maxHops: number): string | null {
+  return Number.isInteger(maxHops) && maxHops >= 1 && maxHops <= 20 ? null : "mention_max_hops must be a whole number between 1 and 20";
+}
+
 /**
  * How many agent-to-agent hops a mention chain may take before the daemon stops forwarding.
  *
@@ -139,9 +144,8 @@ export async function setMentionMaxHops(deps: SettingsDeps, params: {
   actor?: string;
 }): Promise<SaveResult> {
   const { maxHops } = params;
-  if (!Number.isInteger(maxHops) || maxHops < 1 || maxHops > 20) {
-    return { ok: false, error: "mention_max_hops must be a whole number between 1 and 20" };
-  }
+  const refused = mentionHopsRefusal(maxHops);
+  if (refused) return { ok: false, error: refused };
 
   const previous = deps.config.agents.mentionMaxHops;
   if (maxHops === previous) return { ok: true, restartRequired: false };
