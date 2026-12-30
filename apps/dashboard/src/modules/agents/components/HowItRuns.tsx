@@ -168,7 +168,7 @@ export function HowItRuns({ agent, editable, own = false }: { agent: AgentSummar
         ) : null}
         {own ? <p className="text-base-content/65 text-xs" data-own-efforts>Each thinks at the effort set above, with its coding app's models.</p> : null}
 
-        <ErrorNote error={save.error} />
+        <ErrorNote error={save.error ?? fetchModels.error} />
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" className="btn btn-primary btn-sm rounded-xl gap-1.5 shadow-xs active:scale-95 transition-all" disabled={!editable || !dirty || !currentModel.trim() || save.isPending}>
             {save.isPending ? <span className="loading loading-spinner loading-xs" /> : <Check size={14} aria-hidden="true" />}

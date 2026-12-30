@@ -179,6 +179,7 @@ export function ExportCard({ state }: { state: TransferState }) {
             </button>
           </div>
         ) : null}
+        <ErrorNote error={drop.error} />
       </div>
     </Card>
   );

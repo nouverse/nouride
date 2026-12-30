@@ -129,7 +129,7 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
 
   return (
     <>
-      <ErrorNote error={toggle.error ?? remove.error} />
+      <ErrorNote error={toggle.error ?? remove.error ?? global_.error} />
       <ul className="divide-base-content/10 divide-y">
         {skills.map((skill) => (
           <SkillRow

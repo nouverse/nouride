@@ -21,6 +21,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { follow, splitForDisplay, type Followed } from "@/commons/lib/turn-display";
 import { useEventStream } from "@/commons/hooks/use-event-stream";
 import { useRevealing, useRoomRevealing } from "@/commons/hooks/use-revealing";
+import { useStops } from "@/commons/hooks/use-stops";
 import { usePageVisible } from "@/commons/hooks/use-page-visible";
 import { usePendingMessages, wordsAndFiles, type PendingMessage, type PendingMessages } from "@/commons/hooks/use-pending-messages";
 import { notesKey } from "@/commons/hooks/use-notes";
@@ -171,7 +172,7 @@ export interface Conversation {
   current: boolean;
   /** The conversation's event stream is open — the page's polls are a net under it. */
   streaming: boolean;
-  /** A send that was refused, or a turn that never started. */
+  /** A send that was refused, a turn that never started, or a stop that was refused. */
   error: Error | null;
   send: (text: string, more?: SentWith) => void;
   /** Everything in the chat, or one agent when a card names it. */
@@ -647,11 +648,6 @@ export function useConversation(input: {
   /** The last message sent, while the chat it was sent from is the one on screen. */
   const sent = sendMutation.variables && sameChat(visit, sendMutation.variables.from.visit) ? sendMutation : undefined;
 
-  const stopMutation = useMutation({
-    mutationFn: (input: { chatId: string; agent?: string }) =>
-      api.stop(input.chatId, input.agent),
-  });
-
   /**
    * The chat to stop in.
    *
@@ -659,19 +655,8 @@ export function useConversation(input: {
    * first — without it the stop button on the first turn of a new room had nothing to send.
    */
   const chatId = roomChatId ?? transcript.data?.session?.chatId ?? live?.chatId;
-  const stop = useCallback(
-    (agent?: string) => {
-      if (chatId) stopMutation.mutate({ chatId, ...(agent ? { agent } : {}) });
-    },
-    [chatId, stopMutation],
-  );
-
-  const stopWaitingMutation = useMutation({
-    mutationFn: (job: RunningJob): Promise<unknown> => (job.waited ? api.stopWaited(job.id) : api.stopJob(job.id)),
-    // Looked at again at once: the row goes, or says it ended, without waiting for the next poll.
-    onSettled: () => wake.current(),
-  });
-  const stopWaiting = useCallback((job: RunningJob) => stopWaitingMutation.mutate(job), [stopWaitingMutation]);
+  const atWork = roomChatId ? liveTurns.some((turn) => turn.status === "running") : live?.status === "running";
+  const stops = useStops({ chatId, atWork, jobs: running.jobs, looked: () => wake.current() });
 
   return {
     session: transcript.data?.session ?? null,
@@ -694,17 +679,15 @@ export function useConversation(input: {
      * stayed enabled while two agents worked.
      */
     busy:
-      (roomChatId
-        ? liveTurns.some((turn) => turn.status === "running")
-        : live?.status === "running") ||
+      atWork ||
       sent?.isPending === true ||
       pending.length > 0,
     loading: transcript.isLoading,
     current: sent?.isPending === true || (transcript.isFetchedAfterMount && transcript.isSuccess),
     streaming,
-    error: startError ?? sent?.error ?? null,
+    error: startError ?? sent?.error ?? stops.failed,
     send,
-    stop,
-    stopWaiting,
+    stop: stops.stop,
+    stopWaiting: stops.stopWaiting,
   };
 }

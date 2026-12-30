@@ -153,6 +153,7 @@ export default function BoxPage() {
       )}
 
       {!state && !notABox ? <ErrorNote error={box.error} /> : null}
+      <ErrorNote error={refresh.error} />
 
       {notABox && (
         <Card title="Not a Nouride Box">

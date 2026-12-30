@@ -312,7 +312,8 @@ function ProviderForm({
   const toTest = () => ({ kind, baseUrl, apiKey: apiKey.trim(), headers: draft.sentHeaders(), ...(existing ? { name: existing.name } : {}) });
   const probe = useMutation({ mutationFn: api.probe });
   // An answer speaks only for what was sent: a key or an address changed since has not been tried.
-  const answer = JSON.stringify(probe.variables) === JSON.stringify(toTest()) ? probe.data : undefined;
+  const tried = JSON.stringify(probe.variables) === JSON.stringify(toTest());
+  const answer = tried ? probe.data : undefined;
   const saved = useSaved();
   const save = useShownMutation({
     mutationFn: () =>
@@ -413,7 +414,7 @@ function ProviderForm({
           )}
         </div>
       )}
-      <ErrorNote error={save.error} />
+      <ErrorNote error={save.error ?? (tried ? probe.error : null)} />
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <button

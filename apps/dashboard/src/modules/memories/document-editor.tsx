@@ -184,7 +184,7 @@ export function DocumentEditor({
           </button>
         </div>
 
-        {doc.error ? <ErrorNote error={doc.error} /> : null}
+        <ErrorNote error={doc.error ?? undo.error} />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_220px]">
           <div className="min-w-0 space-y-3">
