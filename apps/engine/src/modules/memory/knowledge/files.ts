@@ -7,6 +7,7 @@
  */
 
 import { dirExists, ensureDir, join, listDir, readTextFileSync, removePath, renamePath, statFile, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
+import { startOf } from "@nouride/shared";
 import { shortened, UNSEEN } from "@/commons/file-name.ts";
 import { NOTE_MAX, isCollectionId, readCollection, renderSettings, SETTINGS_FILE, type Collection, type CollectionSettings } from "./collections.ts";
 
@@ -121,7 +122,7 @@ export async function writeNote(root: string, id: string, path: string, note: st
   if (unread) return unread;
   const notes = { ...collection.settings.notes };
   if (note === null) delete notes[path];
-  else notes[path] = note.trim().slice(0, NOTE_MAX);
+  else notes[path] = startOf(note.trim(), NOTE_MAX);
   return await writeSettings(root, id, { ...collection.settings, notes });
 }
 

@@ -10,6 +10,7 @@
  */
 
 import { join, listDir, parseToml, readTextFileSync, statFile } from "@nouride/runtime";
+import { startOf } from "@nouride/shared";
 import type { Audience } from "../access.ts";
 
 /** The settings file in a collection's folder. */
@@ -140,7 +141,7 @@ function linesFrom(value: unknown, max: number): Record<string, string> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const lines: Record<string, string> = {};
   for (const [path, line] of Object.entries(value)) {
-    if (typeof line === "string" && line.trim() && path.trim()) lines[path] = line.trim().slice(0, max);
+    if (typeof line === "string" && line.trim() && path.trim()) lines[path] = startOf(line.trim(), max);
   }
   return lines;
 }

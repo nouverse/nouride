@@ -12,6 +12,7 @@ import { AttachmentStore, isStored, sentName } from "@/modules/attachments/store
 import { renderMemory } from "@/modules/llm/prompt/harness-memory.ts";
 import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
+import { NOTE_MAX, readCollection } from "@/modules/memory/knowledge/collections.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { registerKnowledgeRoutes } from "@/modules/web/control/routes/knowledge.ts";
 import { registerKnowledgeWaitingRoutes } from "@/modules/web/control/routes/knowledge-waiting.ts";
@@ -56,6 +57,23 @@ describe("keeping a document from a chat", () => {
       expect(String(kept.content)).toContain("a kept document is read as it is");
     }
     expect(existsSync(join(h.knowledgeRoot, "ops"))).toBe(false);
+  });
+
+  test("a long line with an emoji at its limit leaves the collection's settings readable, written or put in by hand", async () => {
+    const { h, workspace, keep, found } = await home();
+    writeFileSync(join(workspace, "porch.png"), "png");
+    const long = `${"x".repeat(NOTE_MAX - 1)}\u{1F389} and more`;
+    expect(await keep({ collection: "House", title: "Porch photo", content: long, file: "porch.png" })).toMatchObject({ isError: false });
+    const read = () => readCollection(h.knowledgeRoot, "house");
+    expect(read().problem).toBeUndefined();
+    expect(read().settings.readers).toEqual({ kind: "people", people: ["gading"] });
+    expect(await found(GADING_DM, "porch")).toEqual(["knowledge:house/porch.png#0"]);
+
+    // Typed into the file by hand, past the limit: cut as it is read, and written back with the next change.
+    const file = join(h.knowledgeRoot, "house", "knowledge.toml");
+    writeFileSync(file, readFileSync(file, "utf8").replace(/^"porch.png" = "x+"$/m, `"porch.png" = "${long}"`));
+    expect(await h.memory.knowledge.retitle("house", "porch.png", "Front porch")).not.toHaveProperty("refused");
+    expect(read().problem).toBeUndefined();
   });
 
   test("a new collection is made for the person in the chat, and the document is searched at once, there only", async () => {
