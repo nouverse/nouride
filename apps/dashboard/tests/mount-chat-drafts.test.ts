@@ -115,6 +115,27 @@ describe("coming back to a chat", () => {
     expect(seen).toEqual({ words: "half a thought\nabout the build", file: { picture: true, open: true, send: true } });
   });
 
+  test("copied cells that also carry a picture of them are left to the box as words; a screenshot is attached", async () => {
+    answer(AT_REST);
+    slow("/chat/upload");
+    const seen = { cells: true, shot: false, attached: false };
+    await renderPage("/chat/ses_1", async () => {
+      await drawn();
+      const copied = (text: string) => {
+        const event = new (dom as unknown as typeof globalThis).Event("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "clipboardData", { value: { files: [new File(["png"], "image.png", { type: "image/png" })], getData: () => text } });
+        box()!.dispatchEvent(event);
+        // Not prevented, the browser types the words.
+        return event.defaultPrevented;
+      };
+      seen.cells = copied("Q3 total: 1,200");
+      seen.attached = row("image.png") !== null;
+      seen.shot = copied("");
+      await eventually(() => row("image.png") !== null, 2_000, "the screenshot's row");
+    });
+    expect(seen).toEqual({ cells: false, attached: false, shot: true });
+  });
+
   test("the box is as tall as the words it comes back with, not one line of them", async () => {
     answer(AT_REST);
     const Box = (dom as unknown as { HTMLTextAreaElement: { prototype: object } }).HTMLTextAreaElement.prototype;

@@ -15,6 +15,7 @@ import { cn } from "@/commons/lib/utils";
 import { NOTE_FILES_MAX, type NoteDraft } from "../hooks/use-note-draft";
 import { CHIP, CHIP_ICON } from "./NoteFiles";
 import { PickPlaces } from "./PickPlaces";
+import { pastedFiles } from "@/commons/lib/pasted-text";
 
 const ATTACH = "btn btn-ghost h-11 gap-2 border border-base-content/20 px-3.5 text-sm font-semibold";
 
@@ -68,7 +69,7 @@ export function TellBox({ agent, draft, again, folded, places, pending, onOpen, 
               onFocus={onOpen}
               onChange={(event) => draft.setText(event.target.value)}
               onPaste={(event) => {
-                const files = [...event.clipboardData.files];
+                const files = pastedFiles(event.clipboardData);
                 if (files.length === 0) return;
                 event.preventDefault();
                 take(files);

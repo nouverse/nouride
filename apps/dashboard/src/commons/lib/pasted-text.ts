@@ -14,3 +14,16 @@ export function pastedAsFile(text: string, n: number): File | null {
   if (text.length <= LONGEST_CHARACTERS && lines <= LONGEST_LINES) return null;
   return new File([text], `pasted-${n}.txt`, { type: "text/plain" });
 }
+
+/**
+ * The files of a paste to attach. Copied cells or words come as text with a picture of them drawn beside it, one
+ * `image.png`: the words are what was copied, and the picture alone took their place. A screenshot brings no words, a
+ * picture copied from a page no plain text, and a file copied in a file manager comes with its name or path as the text.
+ */
+export function pastedFiles(data: { getData: (type: string) => string; files: ArrayLike<File> }): File[] {
+  const files = Array.from(data.files);
+  const [first] = files;
+  if (files.length !== 1 || first!.name !== "image.png" || !first!.type.startsWith("image/")) return files;
+  const words = data.getData("text/plain").trim();
+  return words === "" || /(^|[/\\])image\.png$/.test(words) ? files : [];
+}

@@ -25,7 +25,7 @@ import { AskRows } from "./AskRows.tsx";
 import { MentionMenu, type MentionCandidate } from "./MentionMenu.tsx";
 import { SlashMenu } from "./SlashMenu.tsx";
 import { completionKey } from "@/commons/lib/completion";
-import { pastedAsFile } from "@/commons/lib/pasted-text";
+import { pastedAsFile, pastedFiles } from "@/commons/lib/pasted-text";
 import { continueListOnNewLine } from "@/commons/lib/list-continue";
 
 
@@ -232,7 +232,7 @@ export function Composer(props: ComposerProps) {
                 // A screenshot on the clipboard is the most common attachment there is, and the
                 // browser offers it here as a file. A long text paste becomes one too (`pastedAsFile`).
                 const long = pastedAsFile(e.clipboardData.getData("text/plain"), attachments.files.length + 1);
-                const pasted = [...e.clipboardData.files, ...(long ? [long] : [])];
+                const pasted = [...pastedFiles(e.clipboardData), ...(long ? [long] : [])];
                 if (pasted.length > 0) {
                   e.preventDefault();
                   attachments.add(pasted);
