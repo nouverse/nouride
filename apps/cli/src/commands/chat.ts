@@ -73,7 +73,7 @@ export async function chat(client: Client, args: string[]): Promise<void> {
       const data = await client.softGet<ApprovalsResponse>("/approvals").catch(() => null);
       return data?.pending ?? null;
     },
-    ask: async (request) => {
+    ask: async (request, signal) => {
 
       finishCurrentLine();
       say();
@@ -95,8 +95,9 @@ export async function chat(client: Client, args: string[]): Promise<void> {
         // `a` is offered only when it would do something. A prompt that lists an option the
         // daemon will silently downgrade teaches the operator that the prompt lies.
         const options = request.grantable ? "[y]es / [a]lways / [N]o" : "[y]es / [N]o";
-        answer = await rl.ask(`${YELLOW}approve? ${options} ${RESET}`);
+        answer = await rl.ask(`${YELLOW}approve? ${options} ${RESET}`, { signal });
       } catch {
+        if (signal.aborted) return sayCalledOff(request.id, signal.reason);
         // stdin ended while we were asking. Leaving the request pending is correct — it expires
         // as a denial rather than being approved by an absent human.
         say(`${DIM}  input closed; left pending${RESET}`);
@@ -227,6 +228,7 @@ export async function chat(client: Client, args: string[]): Promise<void> {
         result = await send(client, { ...body, chatId, ...(agent ? { agent } : {}) }, interactive);
       } finally {
         awaiting = false;
+        await approvals.callOff();
         // What the turn did in its last moment, drawn above its answer rather than under the next prompt.
         settling = true;
         await activity.settle().catch(() => {});
@@ -253,6 +255,12 @@ export async function chat(client: Client, args: string[]): Promise<void> {
     activity.stop();
     rl.close();
   }
+}
+
+/** The line under a question nobody is asked any more, on a line of its own: the question's is still open. */
+function sayCalledOff(id: string, why: unknown): void {
+  say();
+  say(why === "gone" ? `${DIM}  no longer waiting: it was answered somewhere else, or its time ran out${RESET}` : `${DIM}  the turn is over; answer it with: nouride approvals allow-once ${id}${RESET}`);
 }
 
 /** Not `post`, which exits on a refusal and takes the reply being waited for with it. */

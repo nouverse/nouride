@@ -28,8 +28,9 @@ function chatAt(routes: string) {
       const path = new URL(req.url).pathname;
       if (path === "/health") return Response.json({ install: "me" });
       if (path === "/api/control/status") return Response.json({ agents: [{ id: "a", enabled: true, state: "running" }] });
-      return (await answer(path.replace("/api/control", ""))) ?? Response.json({ error: "none" }, { status: 501 });
+      return (await answer(path.replace("/api/control", ""), req)) ?? Response.json({ error: "none" }, { status: 501 });
     } });
+    console.log("PORT " + server.port);
     const client = await connectTo(async () => ({ port: server.port, dataDir: ${JSON.stringify(dir)}, install: "me", controlEnabled: true, startHint: () => "" }));
     const plain = globalThis.fetch;
     globalThis.fetch = (url, init) => {
@@ -47,6 +48,12 @@ function chatAt(routes: string) {
   const ended = new Promise<number | null>((done) => child.on("close", done));
   return {
     type: (line: string) => child.stdin.write(`${line}\n`),
+    /** Something that happens beside the terminal: the daemon's `/elsewhere` route. */
+    elsewhere: async () => {
+      await eventually(() => /PORT \d+/.test(out), 15_000, "the port");
+      await fetch(`http://127.0.0.1:${/PORT (\d+)/.exec(out)![1]}/api/control/elsewhere`);
+    },
+    never: (text: string) => expect(out).not.toContain(text),
     shows: (text: string, times = 1) => eventually(() => out.split(text).length > times, 15_000, text),
     end: async () => {
       child.stdin.end("/quit\n");
@@ -90,5 +97,62 @@ test("a message the daemon fails is said, and the next one is sent", async () =>
   chat.type("two");
   await chat.shows("SECOND REPLY");
   await chat.shows("MESSAGE TIMEOUT false", 2);
+  expect(await chat.end()).toBe(0);
+}, 40_000);
+
+test("a question whose request is answered elsewhere is called off, and the next line is a message", async () => {
+  const chat = chatAt(`
+    let release, listed = true;
+    const answered = new Promise((done) => (release = done));
+    const answer = async (path, req) => {
+      if (path === "/approvals") return Response.json({ pending: listed ? [{ id: "apr_1", tool: "exec", params: {}, agentId: "a" }] : [] });
+      if (path.startsWith("/approvals/")) { console.log("DECIDED " + path); return Response.json({}); }
+      if (path === "/elsewhere") { if (!listed) release(); listed = false; return Response.json({}); }
+      if (path === "/message") {
+        const { text } = await req.json();
+        if (text !== "run ls") return Response.json({ replies: ["HEARD " + text], answered: true });
+        await answered;
+        return Response.json({ replies: ["RAN"], answered: true });
+      }
+    };
+  `);
+  chat.type("run ls");
+  await chat.shows("approve?");
+  await chat.elsewhere();
+  // Said while the turn is still at work, not only when it ends.
+  await chat.shows("no longer waiting: it was answered somewhere else, or its time ran out");
+  await chat.elsewhere();
+  await chat.shows("RAN");
+  await chat.shows("you ›", 2);
+  chat.type("are you there?");
+  await chat.shows("HEARD are you there?");
+  chat.never("DECIDED");
+  expect(await chat.end()).toBe(0);
+}, 40_000);
+
+test("a question still open when its turn ends is called off, with how to answer it", async () => {
+  const chat = chatAt(`
+    let release;
+    const over = new Promise((done) => (release = done));
+    const answer = async (path, req) => {
+      if (path === "/approvals") return Response.json({ pending: [{ id: "apr_1", tool: "exec", params: {}, agentId: "a" }] });
+      if (path.startsWith("/approvals/")) { console.log("DECIDED " + path); return Response.json({}); }
+      if (path === "/elsewhere") { release(); return Response.json({}); }
+      if (path === "/message") {
+        const { text } = await req.json();
+        if (text !== "run ls") return Response.json({ replies: ["HEARD " + text], answered: true });
+        await over;
+        return Response.json({ replies: ["GAVE UP"], answered: true });
+      }
+    };
+  `);
+  chat.type("run ls");
+  await chat.shows("approve?");
+  await chat.elsewhere();
+  await chat.shows("the turn is over; answer it with: nouride approvals allow-once apr_1");
+  await chat.shows("you ›", 2);
+  chat.type("are you there?");
+  await chat.shows("HEARD are you there?");
+  chat.never("DECIDED");
   expect(await chat.end()).toBe(0);
 }, 40_000);

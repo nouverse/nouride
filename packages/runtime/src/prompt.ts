@@ -46,8 +46,8 @@ export class MuteableOutput extends Writable {
 }
 
 export interface LinePrompt {
-  /** Ask, and return what was typed. */
-  ask(question: string): Promise<string>;
+  /** Ask, and return what was typed. `signal` calls the question off: it rejects, and no line is its answer any more. */
+  ask(question: string, options?: { signal?: AbortSignal }): Promise<string>;
   /**
    * Ask without the answer appearing on screen.
    *
@@ -78,7 +78,7 @@ export function openLinePrompt(io: LinePromptIO = {}): LinePrompt {
 
   return {
     raw: rl,
-    ask: (question) => rl.question(question),
+    ask: (question, { signal } = {}) => (signal ? rl.question(question, { signal }) : rl.question(question)),
     askHidden: async (question) => {
       const pending = rl.question(question);
       output.muted = true;
@@ -132,18 +132,32 @@ function scriptedPrompt(input: NodeJS.ReadableStream, output: { write(chunk: str
   );
 
   // A question past the last line is not written: the transcript would end on a prompt nothing answers.
-  const next = (question: string): Promise<string> => {
+  const next = (question: string, signal?: AbortSignal): Promise<string> => {
+    if (signal?.aborted) return Promise.reject(new Error("the question was called off"));
     const line = lines.shift();
     if (line === undefined && ended) return Promise.reject(new Error("the input ended"));
     output.write(question);
     if (line !== undefined) return Promise.resolve(line);
-    return new Promise((take, refuse) => waiting.push({ take, refuse }));
+    return new Promise((take, refuse) => {
+      const mine = { take, refuse };
+      waiting.push(mine);
+      // Its place in the queue given back: the next line is the next question's.
+      signal?.addEventListener(
+        "abort",
+        contained(log, "could not call a question off", () => {
+          const at = waiting.indexOf(mine);
+          if (at < 0) return;
+          waiting.splice(at, 1);
+          refuse(new Error("the question was called off"));
+        }),
+      );
+    });
   };
 
   return {
     raw: rl,
-    ask: async (question) => {
-      const line = await next(question);
+    ask: async (question, { signal } = {}) => {
+      const line = await next(question, signal);
       output.write(`${line}\n`);
       return line;
     },
