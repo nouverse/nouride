@@ -35,7 +35,7 @@ async function room(answered: number): Promise<Transcript> {
     c.set("principal", { kind: "user", actor: "admin", role: "admin", user: { id: "u0", username: "admin" } });
     await next();
   });
-  registerChatRoutes(app as never, { local: { id: ROOM.gatewayId }, sessions: new SessionStore(db), turns, roomMessages: said, rooms: { hasMembers: () => true, membersOf: () => ["nouva"], get: () => null }, audit: { record: () => undefined }, ctx: { config: { daemon: {}, people: [] } } } as never);
+  registerChatRoutes(app as never, { local: { id: ROOM.gatewayId }, sessions: new SessionStore(db), turns, roomMessages: said, rooms: { has: () => true, membersOf: () => ["nouva"], get: () => null }, audit: { record: () => undefined }, ctx: { config: { daemon: {}, people: [] } } } as never);
   const say = (id: string, at: number) => said.record({ ...ROOM, id, senderId: "u0", text: id, at });
   say("aside", 1);
   for (let i = 0; i < answered; i += 1) {
