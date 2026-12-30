@@ -88,7 +88,9 @@ function written(deps: ChangeDeps, field: SettingField, value: TomlValue | undef
   let next: string;
   try {
     before = readerOf(deps, text, agent)(field);
-    next = value === undefined ? withoutSetting(text, table, key) : upsertTomlTable(text, table, { [key]: value });
+    // A list that stands in tables of its own, `[[llm.fallbacks]]`, goes first: a line beside them is a second one.
+    const listed = Array.isArray(value) && text !== removeTomlTable(text, field.path);
+    next = value === undefined ? withoutSetting(text, table, key) : upsertTomlTable(listed ? withoutSetting(text, table, key) : text, table, { [key]: value });
   } catch (err) {
     return { refused: `The settings file cannot be changed as it is: ${messageOf(err)}` };
   }
