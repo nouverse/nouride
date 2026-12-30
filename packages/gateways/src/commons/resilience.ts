@@ -146,6 +146,14 @@ export function remainingAfter(
     : { ...rest, text: "", attachments: (msg.attachments ?? []).slice(at.attachmentIndex) };
 }
 
+/** The files behind one still on its way (`UnderWayError`), which nobody tried yet; null when there are none. */
+function behindUnderWay(msg: OutboundMessage, err: unknown): OutboundMessage | null {
+  const partial = err instanceof PartialDeliveryError ? err : null;
+  if (!((partial?.reason ?? err) instanceof UnderWayError)) return null;
+  const rest = remainingAfter(partial?.remaining ?? msg, { attachmentIndex: 1 });
+  return rest.attachments?.length ? rest : null;
+}
+
 /**
  * Send a message the way every adapter does — its text in parts, then its files, each part pushing the id
  * it got onto `ids` — and when a part fails after an earlier one landed, throw a `PartialDeliveryError`
@@ -882,6 +890,9 @@ export abstract class BaseGateway implements Gateway {
         // Refused, or failing every time on a platform that takes others: dropped, so one bad message cannot hold the rest forever.
         this.retry = undefined;
         this.log.error("buffered send failed, dropping", { chat_id: msg.chatId, error: refused ?? String(err) });
+        // Of several files, only the one whose time ran out is let go: the rest went with it, and nobody was told.
+        const untried = behindUnderWay(msg, err);
+        if (untried) this.outboundBuffer.unshift(untried);
       }
     }
   }

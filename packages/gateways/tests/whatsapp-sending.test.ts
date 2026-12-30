@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 /** A linked gateway whose bridge is this: each command goes to `answer`, and what that returns comes back. */
-async function linked(answer: (command: BridgeCommand) => BridgeEvent | undefined | Promise<BridgeEvent | undefined>) {
+async function linked(answer: (command: BridgeCommand) => BridgeEvent | undefined | Promise<BridgeEvent | undefined>, before: (gateway: WhatsAppGateway) => Promise<unknown> = async () => {}) {
   const written: BridgeCommand[] = [];
   const lines: string[] = [];
   let wake = () => {};
@@ -46,6 +46,7 @@ async function linked(answer: (command: BridgeCommand) => BridgeEvent | undefine
   };
   const gateway = new WhatsAppGateway({ id: "whatsapp:main", platform: "whatsapp", sessionDir: "/tmp/wa-session", encryptionKey: "a".repeat(64), openChannel: () => channel });
   built.push(gateway);
+  await before(gateway);
   await gateway.start();
   push({ type: "ready", version: BRIDGE_PROTOCOL_VERSION, jid: "628999@s.whatsapp.net" });
   await eventually(() => gateway.status === "connected");
@@ -130,6 +131,20 @@ describe("a file whose time ran out while it was on its way", () => {
     const ids = await gateway.send(message({ text: "here it is", attachments: [video], onPartial: (rest, _why, underWay) => left.push([rest.attachments?.length, underWay]) }));
     await gateway.send(message({ text: "next" }));
     expect([ids.length, left, sent("send_media").length, sent("send").length]).toEqual([1, [[1, true]], 1, 2]);
+  });
+
+  test("does not take the files behind it along when the reply was held", async () => {
+    let first = true;
+    const answer = (command: BridgeCommand): BridgeEvent | undefined => {
+      if (command.type !== "send_media" || !first) return "id" in command ? { type: "ack", id: command.id } : undefined;
+      first = false;
+      return stillUploading(command);
+    };
+    const two = message({ attachments: [video, { type: "file", mimeType: "application/pdf", filename: "second.pdf", buffer: new TextEncoder().encode("bytes") }] });
+    // Answered while the number was not connected yet: held, and sent once it is.
+    const { sent } = await linked(answer, (gateway) => gateway.send(two));
+    await eventually(() => sent("send_media").length === 2);
+    expect(sent("send_media").map((command) => command.fileName)).toEqual([undefined, "second.pdf"]);
   });
 
   test("is given a second more for each megabyte begun", async () => {
