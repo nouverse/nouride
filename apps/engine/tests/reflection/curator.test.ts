@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import type { LLMProvider, SkillLearningSection } from "@nouride/shared";
-import { skillsDirFor, writeNewSkill, type AgentRegistry } from "@nouride/persona";
+import { skillsDirFor, updateExistingSkill, writeNewSkill, type AgentRegistry } from "@nouride/persona";
 import { migrate } from "@/db/index.ts";
 import type { AuditEntry, AuditPort } from "@/commons/audit.store.ts";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
@@ -233,6 +233,15 @@ describe("approving what it proposed", () => {
     expect(existsSync(h.path("deployment-docker"))).toBe(false);
     expect(existsSync(join(skillsDirFor(h.agentsDir), ".archive", "deployment-docker"))).toBe(true);
     expect(h.audited.find((entry) => entry.action === "skill_draft_updated")?.details).toMatchObject({ skill: "deployment", archived: ["deployment-docker"] });
+  });
+
+  test("not once a skill it would archive was written again: its new lines are in no draft", async () => {
+    const h = await library({ merge: [{ into: "deployment", skills: ["deployment-docker"], why: "one subject" }] });
+    for (const name of ["deployment", "deployment-docker"]) await h.skill(name, procedure(3));
+    await h.engine.library.run();
+    await updateExistingSkill(h.agentsDir, { name: "deployment-docker", description: "Use when deploying with Docker.", body: `${procedure(3)}\n4. Never push on Friday.`, author: "nouva", updated: "2026-10-23" });
+    expect(await h.engine.approve(h.drafts.pending()[0]!.id, "gading")).toMatchObject({ ok: false, error: expect.stringContaining('"deployment-docker" was changed') });
+    expect(readFileSync(h.path("deployment-docker"), "utf8")).toContain("Never push on Friday.");
   });
 });
 

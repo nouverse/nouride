@@ -282,7 +282,13 @@ export function registerDraftRoutes(control: ControlApp, deps: ControlDeps): voi
 
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const result = await deps.reflection.approve(c.req.param("id"), principal.actor, readEdits(body));
-    if (!result.ok) return c.json({ error: result.error, plain: "The skill was not kept. Check its name and what you changed, and try again." }, 400);
+    if (!result.ok) {
+      const plain =
+        result.why === "changed-since"
+          ? "It was not kept: the skill was changed after this draft was made, and keeping it would take those changes out. Open the draft to see them, edit it and keep it, or delete it."
+          : "The skill was not kept. Check its name and what you changed, and try again.";
+      return c.json({ error: result.error, plain }, 400);
+    }
 
     // Kept, and the agents not loaded again: said with the answer, the command line's words with the reason in them,
     // and the page's. The page's are a chat's too (`NOT_LOADED_AFTER_APPROVAL`), held to these by the route's test.

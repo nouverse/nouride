@@ -46,6 +46,7 @@ interface DraftRow {
   files: string | null;
   carries: string | null;
   retire: string | null;
+  based_on: string | null;
 }
 
 /**
@@ -97,6 +98,7 @@ function toDraft(row: DraftRow): SkillDraft {
     // Stored in the same column as the additions, under a reserved path prefix — see `NewDraft`.
     removeFiles: parseRemovals(row.files),
     retire: parseStrings(row.retire),
+    basedOn: row.based_on,
     /**
      * The `why` lines of the drafts this one absorbed, oldest first.
      *
@@ -169,6 +171,8 @@ export interface NewDraft {
   removeFiles?: string[];
   /** Skills archived on approval — see `SkillDraft.retire`. */
   retire?: string[];
+  /** What it was written from — see `SkillDraft.basedOn`. */
+  basedOn?: string | null;
   transcript?: string;
   model?: string;
 }
@@ -192,8 +196,8 @@ export class DraftStore {
         `INSERT INTO skill_drafts
            (id, created_at, agent_id, gateway_id, chat_id, session_id,
             trigger_kind, trigger_reason, name, description, requires, needs_tools, body,
-            transcript, model, target, files, carries, retire, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+            transcript, model, target, files, carries, retire, based_on, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
       )
       .run(
         id,
@@ -215,6 +219,7 @@ export class DraftStore {
         serializeFiles(draft.files ?? [], draft.removeFiles ?? []),
         draft.carries && draft.carries.length > 0 ? JSON.stringify(draft.carries) : null,
         draft.retire && draft.retire.length > 0 ? JSON.stringify(draft.retire) : null,
+        draft.basedOn ?? null,
       );
     return this.get(id)!;
   }

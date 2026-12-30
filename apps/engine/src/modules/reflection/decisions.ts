@@ -9,10 +9,11 @@
 import { createLogger } from "@nouride/shared";
 import { VALID_SKILL_NAME, archivePoolSkill, updateExistingSkill, writeNewSkill, type AgentRegistry } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
+import { changedSince, skillTexts } from "./basis.ts";
 import { applyEdits } from "./draft-fields.ts";
 import type { DraftsPort } from "./drafts.store.ts";
 import { installedFields } from "./install.ts";
-import { writeRefusal } from "./pool.ts";
+import { readPool, writeRefusal } from "./pool.ts";
 import type { DraftEdits, SkillDraft } from "./types.ts";
 
 const log = createLogger("reflection");
@@ -32,7 +33,7 @@ export interface DecisionDeps {
 
 export type ApprovalOutcome =
   | { ok: true; draft: SkillDraft; path: string; /** Why the agents could not be loaded again after it, where they could not: nobody has the skill yet. */ notLoaded?: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; /** Set where a page has more to say than that nothing was kept. */ why?: "changed-since" };
 
 /**
  * Approve: write the skill into the pool and reload every pack.
@@ -71,6 +72,18 @@ export async function approveDraft(deps: DecisionDeps, id: string, by: string, e
   // A create is checked too: a new skill under a built-in's name would shadow it. See `writeRefusal`.
   const refusal = await writeRefusal(deps.agentsDir, deps.builtinSkillsDir, draft.target ?? fields.name, !draft.target);
   if (refusal) return { ok: false, error: refusal };
+
+  // A body the person sends is one they wrote over the skill as the Skills page shows it now; the draft's own is not.
+  if (draft.basedOn && edits?.body === undefined) {
+    const changed = changedSince(draft.basedOn, await skillTexts(await readPool(deps.agentsDir, deps.builtinSkillsDir)));
+    if (changed) {
+      return {
+        ok: false,
+        error: `"${changed}" was changed after this draft was made, and approving it would take those changes out. Open the draft on the Skills page, which shows them: edit it there and approve, or discard it.`,
+        why: "changed-since",
+      };
+    }
+  }
 
   const today = new Date(deps.now()).toISOString().slice(0, 10);
   const document = {

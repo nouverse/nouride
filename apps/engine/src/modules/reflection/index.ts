@@ -37,6 +37,7 @@ import { redactAll } from "./draft-fields.ts";
 import { detectTrigger } from "./trigger.ts";
 import { authorSkill, synthesizeSkill, type SynthesisInput, type SynthesisResult } from "./synthesis.ts";
 import { buildTranscript } from "./transcript.ts";
+import { basisOf, skillTexts } from "./basis.ts";
 import { approveDraft, denyDraft, type ApprovalOutcome } from "./decisions.ts";
 import { passInput } from "./pass-input.ts";
 import { tryOut, type TryOut } from "./try-out.ts";
@@ -436,9 +437,10 @@ export class ReflectionEngine {
      */
     const triageModel = model;
     const existing = await readPool(this.deps.agentsDir, this.deps.builtinSkillsDir);
+    const texts = await skillTexts(existing);
     const { synthesized, seenAgain } = await this.write(turn, trigger, { provider, model, triageModel, transcript, existing, explicit, inPlay: skillsRead(existing, source), ...asked });
     if (!synthesized) return null;
-    return await this.keep(turn, trigger, synthesized, { existing, transcript, model, redactions, ...(seenAgain ? { seenAgain } : {}), ...(asked.said ? { said: asked.said } : {}) });
+    return await this.keep(turn, trigger, synthesized, { existing, texts, transcript, model, redactions, ...(seenAgain ? { seenAgain } : {}), ...(asked.said ? { said: asked.said } : {}) });
   }
 
   /** A pass ended with nothing and said why: kept where a person can read it (`skill_pass_nothing`). */
@@ -451,7 +453,7 @@ export class ReflectionEngine {
     turn: ObservedTurn,
     trigger: Trigger,
     synthesized: SynthesisResult,
-    made: { existing: Awaited<ReturnType<typeof readPool>>; transcript: string; model: string; redactions: string[]; seenAgain?: string; said?: (why: string) => void },
+    made: { existing: Awaited<ReturnType<typeof readPool>>; texts: ReadonlyMap<string, string>; transcript: string; model: string; redactions: string[]; seenAgain?: string; said?: (why: string) => void },
   ): Promise<SkillDraft | null> {
     const { existing, transcript, model, redactions, seenAgain } = made;
 
@@ -558,6 +560,8 @@ export class ReflectionEngine {
       ...(synthesized.needsTools ? { needsTools: synthesized.needsTools } : {}),
       body: scrubbedBody.body,
       ...(synthesized.target ? { target: synthesized.target } : {}),
+      // Built on a waiting draft's body, it holds what that one was written from and no more.
+      basedOn: waiting ? waiting.basedOn : basisOf(made.texts, [synthesized.target]),
       /**
        * The superseded draft's files come along, unless this one replaces them by name.
        *

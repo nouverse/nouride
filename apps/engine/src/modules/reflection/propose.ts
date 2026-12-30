@@ -16,6 +16,7 @@ import type { AuditPort } from "@/commons/audit.store.ts";
 import { readPool, shippedSkillRefusal } from "./pool.ts";
 import { announceDraft, type NotifyDeps } from "./notify.ts";
 import { redact } from "@nouride/secrets";
+import { basisOf, skillTexts } from "./basis.ts";
 import { REASON_SEPARATOR, lessonOf, type DraftsPort } from "./drafts.store.ts";
 import type { SkillDraft, SkillFile } from "./types.ts";
 
@@ -83,6 +84,9 @@ input: {
     };
   }
 
+  // Read here, with nothing waited for between retiring a waiting draft and keeping this one.
+  const texts = await skillTexts(pool);
+
   /**
    * A draft is already waiting for this skill, and this body was not written on top of it.
    *
@@ -132,7 +136,11 @@ ${waiting.body}`,
   const description = redact(input.description?.trim() || target.description);
   const masked = [...new Set([...body.hits, ...description.hits])];
 
+  // Built on a waiting draft's body, it holds what that one was written from and no more.
+  const basedOn = waiting ? waiting.basedOn : basisOf(texts, [target.name]);
+
   const draft = deps.drafts.create({
+    basedOn,
     agentId: input.agentId,
     ...(input.gatewayId ? { gatewayId: input.gatewayId } : {}),
     ...(input.chatId ? { chatId: input.chatId } : {}),

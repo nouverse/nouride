@@ -46,7 +46,7 @@ beforeEach(async () => {
       return { ok: true as const, draft: { id: "dft_1", name, files: [], carries: [], retire: [], removeFiles: [] } };
     },
     forgetCandidate: (name: string, by: string) => (calls.push(`forget ${name} by ${by}`), name === "restart-stuck-ingress"),
-    approve: async (id: string) => ({
+    approve: async (id: string) => id === "dft_changed" ? { ok: false as const, error: "the daemon's reason", why: "changed-since" as const } : ({
       ok: true as const,
       draft: { id, name: "restart-stuck-ingress" },
       path: "/pool/restart-stuck-ingress/SKILL.md",
@@ -201,6 +201,11 @@ describe("the replay of a recorded conversation", () => {
 });
 
 describe("a draft approved", () => {
+  test("refused for a skill changed since, the page is told that", async () => {
+    const refused = await post("/skills/drafts/dft_changed/approve");
+    expect([refused.status, await refused.json()]).toEqual([400, { error: "the daemon's reason", plain: expect.stringContaining("changed after this draft was made") }]);
+  });
+
   test("answers the skill and where it is; kept while the agents could not be loaded again, it says so in the page's words with the reason beside", async () => {
     expect(await (await post("/skills/drafts/dft_1/approve")).json()).toEqual({ ok: true, skill: "restart-stuck-ingress", path: "/pool/restart-stuck-ingress/SKILL.md" });
     const stale = await post("/skills/drafts/dft_stale/approve");

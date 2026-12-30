@@ -25,6 +25,7 @@ import { readTextFileIfExists } from "@nouride/runtime";
 import type { SkillRead } from "@/commons/audit.store.ts";
 import { extractJson } from "@/modules/llm/json-answer.ts";
 import { withMoreRoom } from "@/modules/llm/more-room.ts";
+import { basisOf, skillTexts } from "./basis.ts";
 import { BODY_CHARS, notAProcedure } from "./draft-lint.ts";
 import type { DraftsPort } from "./drafts.store.ts";
 import { refusalOf } from "./gates.ts";
@@ -158,8 +159,9 @@ async function rewrite(deps: ReviewDeps, pool: SkillState[], entry: Entry, reaso
 /** Read the library and leave what it should become as drafts. */
 export async function reviewLibrary(deps: ReviewDeps): Promise<ReviewReport> {
   const report: ReviewReport = { tighten: [], merge: [], archive: [], declined: [] };
-  const all = await entries(deps);
   const pool = await readPool(deps.agentsDir, deps.builtinSkillsDir);
+  const texts = await skillTexts(pool);
+  const all = await entries(deps);
   const now = deps.now();
   const draft = (entry: Entry, fields: { body: string; description?: string; requires?: string; needsTools?: string; files?: SynthesisResult["files"]; retire: string[]; why: string; reason: string }) =>
     deps.drafts.create({
@@ -175,6 +177,7 @@ export async function reviewLibrary(deps: ReviewDeps): Promise<ReviewReport> {
       ...(fields.files?.length ? { files: fields.files } : {}),
       ...(fields.retire.length ? { retire: fields.retire } : {}),
       transcript: fields.reason,
+      basedOn: basisOf(texts, [entry.skill.name, ...fields.retire]),
     });
 
   const groups = await mergeGroups(deps, all);
