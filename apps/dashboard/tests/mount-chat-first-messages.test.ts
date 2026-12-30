@@ -4,6 +4,7 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
+import { joinBeginning, leftBeginning } from "@/commons/lib/chat-beginning";
 import { answer, dom, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { eventually, sleep } from "./wait.ts";
 
@@ -70,6 +71,17 @@ test("messages sent before the first is answered go to its conversation in order
   expect(seen.before).toEqual([["plan my trip", null]]);
   expect(seen.after).toEqual([1, 1, 1]);
   expect(sent()).toEqual([["plan my trip", null], ["to Kyoto, I mean", "ses_1"], ["in April", "ses_1"]]);
+});
+
+// Between the answer and the page's next drawing, a few milliseconds: Send still belongs to the chat not begun.
+test("one sent as the first is answered, before the page has moved, goes to its conversation too", async () => {
+  const words = (text: string) => ({ text, answers: null });
+  const into = (text: string) => joinBeginning("a new chat", words(text)).before;
+  joinBeginning("a new chat", words("plan my trip")).taken("ses_1", "msg_1", undefined, true);
+  const quick = await into("to Kyoto, I mean");
+  leftBeginning("a new chat");
+  const next = await into("something else");
+  expect([quick, next]).toEqual(["ses_1", undefined]);
 });
 
 test("a second one sent from the new chat opened again takes the page to the first one's conversation", async () => {

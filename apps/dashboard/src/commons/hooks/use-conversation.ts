@@ -26,7 +26,7 @@ import { usePendingMessages, wordsAndFiles, type PendingMessage, type PendingMes
 import { notesKey } from "@/commons/hooks/use-notes";
 import { paneOpenIn, type PaneReport } from "@/commons/components/pane/open";
 import { api, ApiError } from "@/commons/lib/api";
-import { joinBeginning, type InTurn, type OnItsWay } from "@/commons/lib/chat-beginning";
+import { joinBeginning, leftBeginning, type InTurn, type OnItsWay } from "@/commons/lib/chat-beginning";
 import type { ReadyAttachment } from "@/commons/lib/chat-box";
 import type { Answered } from "@/commons/lib/said";
 import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningHere, RunningJob } from "@nouride/wire";
@@ -242,6 +242,7 @@ function useOnScreen(chat: string | undefined): (chat: string | undefined) => bo
     shown.current = { chat };
     return () => {
       shown.current = null;
+      leftBeginning(chat);
     };
   }, [chat]);
   return (one) => shown.current !== null && shown.current.chat === one;
@@ -583,7 +584,7 @@ export function useConversation(input: {
     // on screen by then, with a message of its own on the way, took the other's words, its error and its address.
     onSuccess: (result, { outcome, from, message, turn }) => {
       const here = onScreen(from.chat);
-      turn?.taken(result.sessionId, result.messageId, result.text);
+      turn?.taken(result.sessionId, result.messageId, result.text, here);
       // One that waited goes where the first went, which has moved the box and the page there already, unless this one
       // was sent from a new chat opened again meanwhile: that page is still to be moved (`here`).
       outcome?.({ here, ...(turn?.into && !here ? {} : { sessionId: result.sessionId }) });
