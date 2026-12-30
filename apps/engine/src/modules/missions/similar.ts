@@ -168,7 +168,8 @@ function kindOf(words: readonly string[], named: string): string | null {
   // `python3.11` is python. The run of digits is begun where it begins, or a long name of them is looked through again from each.
   const plain = program.replace(/(?<![\d.])[\d.]+$/, "");
   if (RUNS_CODE.has(plain) && !RUNS_TASK.has(both)) return begins ? whole(false) : null;
-  if (USED_ON.has(program)) return [named, ...optionsOf(given)].join(" ");
+  // `gcc @opts` reads more of its options from that file.
+  if (USED_ON.has(program)) return [named, ...given.filter((word) => word.startsWith("@")), ...optionsOf(given)].join(" ");
   if (!WITH_SUBCOMMAND.has(plain) && !RUNS_TASK.has(both)) return whole(false);
   // A workflow is a task of the repository, with its name behind `run`.
   const deep = both === "gh workflow" ? 3 : program === "gh" || RUNS_TASK.has(both) || OF_A_THING.has(both) ? 2 : 1;

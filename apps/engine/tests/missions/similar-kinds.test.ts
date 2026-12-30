@@ -118,6 +118,8 @@ describe("a yes covers a command with the same options, in the same folder", () 
       ["kubectl delete pod a", "kubectl delete namespace a"],
       ["aws s3 rm s3://a --exclude a --include b", "aws s3 rm s3://a --include a --exclude b"],
       ["dotnet ef database update", "dotnet ef database drop"],
+      ["gcc a.c -o a", "gcc @options -o a"],
+      ["curl -d @a.json https://a.test", "curl -d @b.json https://a.test"],
     ];
     expect(others.filter(([yes, next]) => kind(yes) === null || covers(yes, next))).toEqual([]);
   });
