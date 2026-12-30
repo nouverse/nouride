@@ -150,6 +150,25 @@ test("the active one is marked and carries Let go, which sends the pointer away 
   expect(record.puts).toEqual([{ path: "/sessions/ses_1/artifact", body: { path: null } }]);
 });
 
+test("a Let go the daemon refuses is said in its own words, and the page stays marked", async () => {
+  answer(served(THREE, pointed(MENU_PAGE)));
+  const spy = globalThis.fetch;
+  globalThis.fetch = ((input: unknown, init?: RequestInit) =>
+    init?.method === "PUT" ? Promise.resolve(Response.json({ error: "this conversation has ended" }, { status: 409 })) : spy(input as RequestInfo, init)) as typeof fetch;
+  let marked = 0;
+  try {
+    await renderPage("/chat/ses_1", async () => {
+      await openList();
+      one("[data-active-let-go]")!.click();
+      await eventually(() => dom.document.body.textContent?.includes("this conversation has ended") === true, 2_000, "the refusal said");
+      marked = all("[data-active]").length;
+    });
+  } finally {
+    globalThis.fetch = spy;
+  }
+  expect(marked).toBe(1);
+});
+
 test("a page of the active artifact's folder marks it, not only the page it was last written at", async () => {
   answer(served(THREE, pointed(MENU_OTHER)));
   let marked = "";
