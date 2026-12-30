@@ -27,7 +27,7 @@ export { anothersFolder, anothersFolderSaid, type OwnFolders } from "./private-f
 export { completesTo, ownSecretReached, type OwnSecrets, type SecretReached } from "./own-secrets.ts";
 export { commandsSeen, innermost } from "./commands-run.ts";
 export { behind, filesTold, holdsLine, MOST_FILES, namedInLine, readsInput } from "./files-run.ts";
-export { MOST_PLACES, placedIn, type Placed } from "./places-run.ts";
+export { makesSeveral, MOST_PLACES, placedIn, type Placed } from "./places-run.ts";
 export {
   execGrantKey,
   toolGrantKey,

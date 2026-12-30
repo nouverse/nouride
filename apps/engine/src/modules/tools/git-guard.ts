@@ -15,7 +15,7 @@
  */
 
 import { readPlainTextFile } from "@nouride/runtime";
-import { behind, commandSegments, innermost, looseSegments, MOST_PLACES, placedIn, shellScript, type Placed } from "@nouride/policy";
+import { behind, commandSegments, innermost, looseSegments, makesSeveral, MOST_PLACES, placedIn, shellScript, type Placed } from "@nouride/policy";
 import { homeOf, pathFrom, withHome } from "@/modules/tools/credential-files.ts";
 import { LONGEST_PATH } from "@/modules/tools/drives.ts";
 import { Answers, foldersAs, gitAs, isCredential, NoAnswer, takesBack, type FolderRunner, type GitRunner, type Whose } from "@/modules/tools/git-answers.ts";
@@ -43,8 +43,8 @@ function folderFrom(here: string, word: string, home: string | undefined): strin
   return to.length <= LONGEST_PATH ? to : here;
 }
 
-/** The folders that a word leads to from one: each that a shell completes it to, where it is a pattern. */
-type Go = (from: string, to: string) => readonly string[];
+/** The folders that a word leads to from one: each that a shell completes it to, where it is a pattern and not one in quotes, `asWritten`. */
+type Go = (from: string, to: string, asWritten?: boolean) => readonly string[];
 
 /** The git invocation some words are, where a shell would run them: `cd app && git add -A` is app's repository. Null for any other command. */
 function callOf({ run, dirs, or }: Placed, home: string | undefined, go: Go, named: readonly string[] = []): GitCall | null {
@@ -82,7 +82,11 @@ function gitCalls(argv: readonly string[], cwd: string, home: string | undefined
   const known = new Set(found.map(said));
   let here: readonly string[] = [cwd];
   const fed = partsOf(argv).flatMap((words) => {
-    if ((words[0] === "cd" || words[0] === "pushd") && words[1] && words[1] !== "-") here = go(here[0] ?? cwd, words[1]);
+    if ((words[0] === "cd" || words[0] === "pushd") && words[1] && words[1] !== "-") {
+      const to = go(here[0] ?? cwd, words[1]);
+      // Its quotes are gone by here, and in quotes a pattern leads to no folder but the one of that very name.
+      here = isPattern(words[1]) ? [...new Set([...to, ...here])] : to;
+    }
     return callOf({ run: words, dirs: here, or: [] }, home, go) ?? [];
   });
   return { calls: [...found, ...fed.filter((call) => !known.has(said(call)))], grown };
@@ -176,7 +180,7 @@ interface Line {
 }
 
 /** Whether a shell completes a word by what is there, or makes several of it: `ap*`, `[a]pp`, `@(a|b)`, `{a,b}`. */
-const isPattern = (word: string): boolean => /[*?[]|[@+!]\(/.test(word) || [...word.matchAll(/\{[^{}]*\}/g)].some(([braces]) => /,|\.\./.test(braces));
+const isPattern = (word: string): boolean => /[*?[]|[@+!]\(/.test(word) || makesSeveral(word);
 
 /**
  * Reads a line with each folder that a shell completes in it, `cd ap*`, in place of the pattern: git was asked in a
@@ -189,8 +193,9 @@ async function read(argv: readonly string[], cwd: string, home: string | undefin
   for (let round = 0; round <= MOST_PLACES; round += 1) {
     const open = new Map<string, readonly [from: string, to: string]>();
     const doubted = new Map<string, readonly [from: string, to: string]>();
-    const go: Go = (from, to) => {
-      if (!isPattern(to)) return [folderFrom(from, to, home)];
+    const go: Go = (from, to, asWritten = false) => {
+      // In quotes nothing of it is a shell's to read, the sign for a home folder neither.
+      if (asWritten || !isPattern(to)) return [folderFrom(from, asWritten && to.startsWith("~") ? `./${to}` : to, home)];
       const asked = `${from}\0${to}`;
       if (!known.has(asked)) open.set(asked, [from, to]);
       return known.get(asked) ?? [];

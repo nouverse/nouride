@@ -58,6 +58,12 @@ describe("where each command of a line is run", () => {
     ["true && cd sub && x", "sub"],
     ["cd a || cd b; x", "a a/b b"],
     ["cd a || exit 1; x", "a"],
+    // What has parts of its own is over with the pipe it stands in, and holds for what comes behind it in a list.
+    ["{ cd sub; } | true; x", "."],
+    ["for d in a; do cd sub; done | true; x", "."],
+    ["{ cd sub; } && x", "sub"],
+    ["{ cd a; } || cd b; x", "a a/b b"],
+    ["y() { cd sub; }; x", "sub ."],
   ])("%j", (line, places) => {
     expect(placesOf(line).map(({ dirs }) => short(dirs)).join(", ")).toBe(places);
   });
@@ -86,17 +92,28 @@ describe("where each command of a line is run", () => {
     ["cd *; x", "a app ."],
     ["pushd su*; popd; x", "."],
     ["cd a || cd su*; x", "a a/sub sub"],
+    // In quotes, or behind a backslash, it is the folder of that very name.
+    ["cd 'su*'; x", "su*"],
+    ['cd "su*" && x', "su*"],
+    ["cd su\\*; x", "su*"],
+    ["cd 's'u* && x", "sub"],
+    ['cd "$PWD/su*"; x', "$PWD/su*"],
+    // A word that braces make two of is one too many for bash.
+    ["cd s{ub,x}; x", "sub ."],
+    ["cd 's{ub,x}'; x", "s{ub,x}"],
   ])("%j, where a pattern stands for what is there", (line, places) => {
-    const completes = (from: string, to: string) => (to === "*" ? ["a", "app", "b"].map((one) => join(from, one)) : to === "su*" ? [join(from, "sub")] : to === "none*" ? [] : go(from, to));
+    const completes = (from: string, to: string, asWritten: boolean) => (asWritten ? go(from, to) : to === "s{ub,x}" ? [join(from, "sub")] : to === "*" ? ["a", "app", "b"].map((one) => join(from, one)) : to === "su*" ? [join(from, "sub")] : to === "none*" ? [] : go(from, to));
     expect(placedIn(line, root, completes).filter(({ run }) => run[0] === "x").map(({ dirs }) => short(dirs)).join(", ")).toBe(places);
   });
 
   test("a line that goes everywhere is read in no time, and says of no command more folders than are looked at", () => {
-    const start = performance.now();
-    for (const token of ["cd a;", "true && cd a;", "(cd a;", "if cd a; then cd b; fi;", "pushd a;", "cd a || ", "cd a | "]) {
+    // By the processor's time, which does not grow because the machine is busy.
+    const started = process.cpuUsage();
+    for (const token of ["cd a;", "true && cd a;", "(cd a;", "if cd a; then cd b; fi;", "pushd a;", "cd a || ", "cd a | ", "{ cd a;", "{ cd a; };", "cd 'a*';", "cd {a,b};"]) {
       const places = placedIn(`${token.repeat(Math.ceil(50_000 / token.length))} x`, "/", (from, to) => (from.length > 200 ? from : join(from, to)));
       expect({ token, most: Math.max(...places.map(({ dirs, or }) => Math.max(dirs.length, or.length))) <= MOST_PLACES + 1 }).toEqual({ token, most: true });
     }
-    expect(performance.now() - start < 5_000).toBe(true);
-  });
+    const { user, system } = process.cpuUsage(started);
+    expect((user + system) / 1_000).toBeLessThan(5_000);
+  }, 30_000);
 });

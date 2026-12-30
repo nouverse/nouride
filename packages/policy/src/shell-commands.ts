@@ -38,14 +38,33 @@ export const MARKS = {
   begins: mark("if"),
   otherwise: mark("else"),
   ends: mark("fi"),
+  group: mark("{"),
+  grouped: mark("}"),
 } as const;
 const ALL_MARKS = new Set<string[]>(Object.values(MARKS));
-/** The words that begin, divide and end what may be run, or run more than once. */
+/** The words that begin, divide and end what may be run, or run more than once, and what is run as one: `{ …; }`. */
 const PARTS_OF_ONE = new Map([
   ...["if", "for", "while", "until", "case", "select"].map((word) => [word, MARKS.begins] as const),
   ...["else", "elif"].map((word) => [word, MARKS.otherwise] as const),
   ...["fi", "done", "esac"].map((word) => [word, MARKS.ends] as const),
+  ["{", MARKS.group] as const,
+  ["}", MARKS.grouped] as const,
 ]);
+
+/** The signs a shell completes a word by or makes several of it, and how one stands in a word: as it is written, in quotes or behind a backslash, or to be read by the shell. */
+const SIGNS = "*?[{";
+const WRITTEN = 1;
+const READ = 2;
+/** The words of a command that have a sign as it is written, by the list they stand in. */
+const quotedWords = new WeakMap<readonly string[], Map<string, number>>();
+/**
+ * Whether a shell takes the signs in a word of such a command as they are written: `cd "ap*"` goes to no folder but the
+ * one of that very name. All of them, some, or none, which is most words.
+ */
+export function quotedIn(command: readonly string[], word: string): "all" | "some" | "none" {
+  const how = quotedWords.get(command)?.get(word);
+  return how === undefined ? "none" : how === WRITTEN ? "all" : "some";
+}
 
 /**
  * What a shell is started with, past what its options take (in `bash -euo pipefail -c "…"` the first word that is no
@@ -93,6 +112,7 @@ interface Interrupted {
   quoted: boolean;
   words: string[];
   word: string | null;
+  signs: number;
   toDrop: boolean;
   inPattern: boolean;
   toAShell: boolean;
@@ -109,6 +129,8 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
   let quoted = text;
   let words: string[] = [];
   let word: string | null = null;
+  // How the signs in that word stand there.
+  let signs = 0;
   // The next word is a redirect's file, not the command's.
   let toDrop = false;
   // After `;;`, a `)` ends a `case` pattern, not the bracket around it.
@@ -117,18 +139,25 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
   let toAShell = false;
 
   const add = (text: string) => (word = (word ?? "") + text);
+  // A home folder's sign is one only where the word begins.
+  const isSign = (one: string) => SIGNS.includes(one) || (one === "~" && !word);
   const endWord = () => {
     if (word === null) return;
     if (!toDrop) words.push(word);
+    if (!toDrop && signs & WRITTEN) quotedWords.set(words, (quotedWords.get(words) ?? new Map<string, number>()).set(word, signs));
+    signs = 0;
     if (!toDrop && READS_A_SCRIPT.has(programName(word))) toAShell = true;
     [word, toDrop] = [null, false];
   };
   const endCommand = () => {
     endWord();
     if (words[0] === "esac") inPattern = false;
-    for (const one of words[0] === "function" ? words.slice(2) : words) {
+    const named = words[0] === "function";
+    for (const one of named ? words.slice(2) : words) {
       const part = PARTS_OF_ONE.get(one);
-      if (part) between(part);
+      // What a function does is run once it is called, if it is: `x() { …; }`.
+      const body = part === MARKS.group && (named || (found.at(-1) === MARKS.close && found.at(-2) === MARKS.open));
+      if (part) between(body ? MARKS.begins : part);
       if (!BEFORE_A_PART.has(one)) break;
     }
     if (words.length > 0) found.push(words);
@@ -137,17 +166,19 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
   const open = (by: Interrupted["by"], from: number) => {
     if (by === "(") endCommand();
     between(MARKS.open);
-    around.push({ by, from, quoted, words, word, toDrop, inPattern, toAShell });
-    [quoted, words, word, toDrop, inPattern, toAShell] = [false, [], null, false, false, false];
+    around.push({ by, from, quoted, words, word, signs, toDrop, inPattern, toAShell });
+    [quoted, words, word, signs, toDrop, inPattern, toAShell] = [false, [], null, 0, false, false, false];
   };
   const close = (at: number) => {
     endCommand();
     between(MARKS.close);
     const { by, from, ...outer } = around.pop()!;
-    ({ quoted, words, word, toDrop, inPattern, toAShell } = outer);
+    ({ quoted, words, word, signs, toDrop, inPattern, toAShell } = outer);
     // What a substitution printed is not known here; that there was one is.
-    if (by === "@(") add(patternSaid(script.slice(from, at + 1), around.at(-1)?.by === "@("));
-    else if (by !== "(") add("$()");
+    if (by === "@(") {
+      add(patternSaid(script.slice(from, at + 1), around.at(-1)?.by === "@("));
+      signs |= READ;
+    } else if (by !== "(") add("$()");
   };
 
   for (let i = 0; i < script.length; i++) {
@@ -156,6 +187,7 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
     if (ch === "\\") {
       i += 1;
       if (next === undefined || next === "\n") continue;
+      if (isSign(next)) signs |= WRITTEN;
       add(quoted && !'$`"\\'.includes(next) ? ch + next : next);
     } else if (ch === "`") {
       if (around.at(-1)?.by === "`") close(i);
@@ -167,9 +199,11 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
       quoted = !quoted;
       add("");
     } else if (quoted) {
+      if (isSign(ch)) signs |= WRITTEN;
       add(ch);
     } else if (ch === "'" || (ch === "$" && next === "'")) {
       const read = singleQuoted(script, i);
+      if (/[*?[{]/.test(read.text) || (!word && read.text.startsWith("~"))) signs |= WRITTEN;
       add(read.text);
       i = read.end;
     } else if (ch === "(") {
@@ -220,13 +254,14 @@ export function shellCommands(script: string, depth = 0, text = false, marked = 
       const end = script.indexOf("\n", i);
       i = end === -1 ? script.length : end - 1;
     } else {
+      if (isSign(ch)) signs |= READ;
       add(ch);
     }
   }
   endCommand();
   while (around.length > 0) {
     between(MARKS.close);
-    ({ words, word, toDrop } = around.pop()!);
+    ({ words, word, signs, toDrop } = around.pop()!);
     endCommand();
   }
   return found.flatMap((one) => (ALL_MARKS.has(one) ? [one] : fromItsProgram(one, depth, marked)));
@@ -258,6 +293,8 @@ function fromItsProgram(words: readonly string[], depth: number, marked: boolean
     }
   }
   const command = words.slice(at);
+  const quoted = quotedWords.get(words);
+  if (quoted) quotedWords.set(command, quoted);
   if (command[0] === "eval") return shellCommands(command.slice(1).join(" "), depth + 1, false, marked);
   return command.length > 0 ? [command] : [];
 }

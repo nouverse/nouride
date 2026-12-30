@@ -70,6 +70,20 @@ describe("a folder that a shell completes", () => {
     expect(await wrongOf(lines)).toEqual([]);
   }, 60_000);
 
+  test("is none in quotes, where the line is left where it was, and none of several", async () => {
+    const lines = [
+      ...['cd "do*"\ngit add .', 'cd "ap*"; git add app', "cd 'ap*'; git add -A app", 'cd "$PWD/ap*"; git add app', 'cd "ap*" || git add app', "cd do\\*\ngit add .", 'cd "do*"\ngit add docs', "pushd 'do*'; git add .", "cd '~'; git add app", "cd docs; cd '~/app'; git add .", "bash -c 'cd \"do*\"; git add .'"],
+      ...['cd "do"*\ngit add .', "cd do*\ngit add .", 'cd "docs"\ngit add .', 'cd "app"\ngit add src', "cd \"[id]\"\ngit add page.tsx", 'git -C "docs" add .'],
+      // A word that a shell makes two of is one too many for a `cd`, whatever there is of them.
+      ...["cd do{cs,x}; git add app", "cd do{cs,x}\ngit add .", "cd app/{conf,src} && cd docs || git add -A app", "cd {docs,app}; git add docs"],
+      // What a group goes to is over where it stands in a pipe, and holds behind it where it does not.
+      ...["{ cd ap*; } | git add app", "for i in 1 2; do cd ap*; done | git add -A app", "{ cd docs; } | true; git add .", "{ cd docs; }; git add .", "{ cd docs; } && git add .", "{ cd ap*; }\ngit add conf"],
+      // A list of what is ignored is written where the quotes say: nowhere.
+      ...["echo '.env*' > \"ap*/.gitignore\"; git add app", "echo '.env*' > 'app/.gitignore'; git add app", "cd \"do*\"; echo '.env*' > .gitignore; git add app", "cat <<E | sh\ncd \"do*\"\ngit add app\nE", "cat > run.sh <<'E'\ncd \"do*\"\ngit add app\nE\nsh run.sh"],
+    ];
+    expect(await wrongOf(lines)).toEqual([]);
+  }, 60_000);
+
   test("is looked into where it is a repository of its own, and where the line makes one of it", async () => {
     execFileSync("git", ["init", "-q", "pack/one"], { cwd: dir });
     expect(await guard("cd pack/o* && git add -A")).toContain("`.env` holds credentials");

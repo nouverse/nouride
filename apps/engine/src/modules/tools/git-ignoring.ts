@@ -55,7 +55,8 @@ export interface Ignored {
 
 /** What the reading asks of the guard: where a folder leads, whether some words are an add, and which git command they are, run where. */
 export interface Asks {
-  go: (from: string, to: string) => readonly string[];
+  /** `asWritten`: in quotes, where nothing of it is completed. */
+  go: (from: string, to: string, asWritten?: boolean) => readonly string[];
   isAdd: (words: readonly string[]) => boolean;
   /** The last line of a file where nothing ends it, so that what is added goes on with it. */
   unended: (path: string) => string;
@@ -120,6 +121,8 @@ interface Word {
   /** Whether a variable or a pattern stands in it. */
   open: boolean;
 }
+/** One whose signs are all in quotes: a shell completes nothing of it. */
+const inQuotes = ({ text, open }: Word): boolean => !open && HALF_SAID.test(text);
 
 /** A file that a command's output goes to, or another stream of it than what it prints (`2>`). */
 interface Sent {
@@ -409,7 +412,7 @@ class Reading {
       this.leaves(run.join(" "));
       if (/\b(?:cd|pushd|popd)\b/.test(run.join(" "))) this.astray = true;
     }
-    if (program === "cd" || program === "pushd" || program === "popd") this.moves(run);
+    if (program === "cd" || program === "pushd" || program === "popd") this.moves(run, words);
     const git = this.asks.gitCommand(run, this.place.here);
     const keeps = run.length === 0 || (git === null ? KEEPS.has(program) : gitKeeps(git));
     if (!keeps && this.lines.length > 0) this.lost = true;
@@ -460,10 +463,11 @@ class Reading {
     return own;
   }
 
-  private moves(run: readonly string[]): void {
+  private moves(run: readonly string[], words: readonly Word[]): void {
     const { here, last, pushed } = this.place;
-    const word = run.slice(1).find((one) => one === "-" || !one.startsWith("-"));
-    const to = word === "-" ? [last] : run[0] === "popd" ? pushed.slice(-1) : this.asks.go(here, word ?? "~");
+    const nth = run.findIndex((one, at) => at > 0 && (one === "-" || !one.startsWith("-")));
+    const word = run[nth];
+    const to = word === "-" ? [last] : run[0] === "popd" ? pushed.slice(-1) : this.asks.go(here, word ?? "~", words[nth] && inQuotes(words[nth]));
     const folder = to[0] ?? (word ? `${here}/${word}` : here);
     // One that may not have run leaves it open which folder the next line is for.
     if (this.within.at(-1)?.from === null) this.lost = true;
@@ -483,8 +487,8 @@ class Reading {
   }
 
   /** Where a word leads from here. One that a shell completes to no folder is taken as it is written: nothing is in it. */
-  private folder(word: string): string {
-    return this.asks.go(this.place.here, word)[0] ?? `${this.place.here}/${word}`;
+  private folder(word: string, asWritten = false): string {
+    return this.asks.go(this.place.here, word, asWritten)[0] ?? `${this.place.here}/${word}`;
   }
 
   private at(path: string): string {
@@ -504,7 +508,7 @@ class Reading {
     if (this.lines.length > 0 && (anew || !counts)) this.lost = true;
     if (!counts) return;
     if (!this.sure) this.onlyBehind = true;
-    const folder = this.folder(dirname(to.text));
+    const folder = this.folder(dirname(to.text), inQuotes(to));
     const rules = `${anew ? "" : (this.endings.get(folder) ?? this.asks.unended(`${folder}/${LIST}`))}${text}`.split("\n");
     // One that this text goes on with is another rule from here on.
     if (this.endings.get(folder) && !text.startsWith("\n")) this.lost = true;
