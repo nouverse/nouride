@@ -45,6 +45,10 @@ describe("what it is told", () => {
     expect(note).toContain('What was done before the restart, its log to where it stopped:\n```\n10:00:01 → exec {"command":"deploy"}\n```');
   });
 
+  test("a log that holds a fence of its own stays inside its block", () => {
+    expect(startedAgainNote({ job: "job_1", log: "wrote:\n```\ndone\n```", ranMs: 0 })).toContain("to where it stopped:\n````\nwrote:\n```\ndone\n```\n````");
+  });
+
   test("with an empty log, that it wrote nothing — not an empty block to read as nothing done", () => {
     expect(startedAgainNote({ job: "job_1", log: "  \n", ranMs: 0 })).toContain("It wrote nothing to its log before the restart.");
   });

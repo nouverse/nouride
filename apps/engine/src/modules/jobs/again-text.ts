@@ -8,6 +8,7 @@
  * asserted by a test: its log up to where it stopped, and that it checks what is done before doing anything again.
  */
 
+import { fenced } from "@/commons/text.ts";
 import { duration } from "./wake-text.ts";
 
 /** A job started again: the one the restart cut off, what its log said, and how long it had run. */
@@ -32,6 +33,6 @@ export function startedAgainNote(again: StartedAgain): string {
     `[A restart of Nouride cut this work off ${duration(again.ranMs)} after it began (${again.job}). It is started again ` +
       "now, once: cut off again, it is not started a third time.]",
     CHECK_BEFORE_AGAIN,
-    again.log.trim() ? ["What was done before the restart, its log to where it stopped:", "```", again.log.trim(), "```"].join("\n") : "It wrote nothing to its log before the restart.",
+    again.log.trim() ? ["What was done before the restart, its log to where it stopped:", ...fenced(again.log.trim())].join("\n") : "It wrote nothing to its log before the restart.",
   ].join("\n\n");
 }

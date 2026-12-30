@@ -11,6 +11,12 @@ export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** `text` in a Markdown block whose fence is longer than any run of backticks in it, so that none closes it early. */
+export function fenced(text: string): string[] {
+  const fence = "`".repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((run) => run.length + 1)));
+  return [fence, text, fence];
+}
+
 /** What a line says as a Markdown heading, and how deep, or null. The signs that may close it are no part of it; the one of `# C#` is. */
 export function headingIn(line: string): { level: number; words: string } | null {
   const opens = /^ {0,3}(#{1,6})[ \t]+(?=\S)/.exec(line);

@@ -156,7 +156,7 @@ describe("inline", () => {
   });
 
   test("a path's stars at its start or its end, and a name's underscores before its ending, are what was written", () => {
-    const written = ["Clean build/** and dist/**?", "skip **/*.test.ts and **/*.spec.ts", "(src/**)", "Keep __init__.py and __main__.py", "call __init__() first"];
+    const written = ["Clean build/** and dist/**?", "skip **/*.test.ts and **/*.spec.ts", "(src/**)", "Keep __init__.py and __main__.py", "call __init__() first", "see src/**/*.ts and apps/*/x", "copy a/*/b to c/*/d", "list apps/*/x, then 2*", "a glob *like apps/*/x stays"];
     expect(written.map((line) => toPlainText(parseMarkdown(line)))).toEqual(written);
     expect(parse("skip **/*.ts, it is **big**")).toEqual([text("skip **/*.ts, it is "), { type: "bold", children: [text("big")] }]);
   });

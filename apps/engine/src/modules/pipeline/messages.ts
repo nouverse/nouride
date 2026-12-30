@@ -53,11 +53,12 @@ export function cutAnswer(text: string, where: { goesOn: boolean }): string {
 /** A text cut inside a block of code, with the block closed: what goes under it was drawn as one more line of the code. */
 function withBlockClosed(text: string): string {
   let open = "";
-  for (const line of text.split("\n")) {
-    const [, marks, after] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
-    if (!marks) continue;
+  for (const line of text.split(/\r?\n/)) {
+    const [, marks, after = ""] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    // Backticks after a run of backticks are code within a line: read as a block's start, a stray fence was added.
+    if (!marks || (!open && marks.startsWith("`") && after.includes("`"))) continue;
     if (!open) open = marks;
-    else if (marks.startsWith(open) && !after!.trim()) open = "";
+    else if (marks.startsWith(open) && !after.trim()) open = "";
   }
   return open ? `${text}\n${open}` : text;
 }

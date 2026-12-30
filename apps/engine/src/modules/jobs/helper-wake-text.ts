@@ -14,6 +14,7 @@ import { goalLine, renderBrief } from "@/modules/tools/builtins/delegate-brief.t
 import type { JobCompletion, JobRecord } from "./jobs.store.ts";
 import { duration, type WakeChain } from "./wake-text.ts";
 import { SAY_NOTHING } from "@/commons/silence.ts";
+import { fenced } from "@/commons/text.ts";
 
 /** The helper by id and goal, as every line here names it. */
 function named(job: JobRecord): string {
@@ -84,7 +85,7 @@ export function helperWakeMessage(completion: JobCompletion, chain?: WakeChain):
     // Its brief, where starting it again is on the table: a new helper begins from it, with what this one did added.
     ...(job.brief && job.status !== "succeeded" && !(job.status === "killed" && !stop) ? ["", "Its brief:", renderBrief(job.brief)] : []),
     // What it had done, from its own log, when a restart cut it off before it could say.
-    ...(job.status === "interrupted" && tail ? ["", "Its log, to where it stopped:", "```", tail, "```"] : []),
+    ...(job.status === "interrupted" && tail ? ["", "Its log, to where it stopped:", ...fenced(tail)] : []),
     `\nFull log: ${job.logPath}`,
     ...(exhausted
       ? [

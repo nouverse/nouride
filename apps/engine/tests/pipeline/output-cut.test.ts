@@ -95,6 +95,13 @@ describe("in a person's chat", () => {
     expect(await whole.say("how do I build it?")).toBe(`Run this:\n\`\`\`sh\nbun install\n\`\`\`\nand then\n\n${CUT}`);
   });
 
+  test("a line that only has code in backticks opens no block, and a block with Windows line ends is closed", async () => {
+    const inline = await daemon([{ text: "```npm i``` installs it, then", cut: true }]);
+    expect(await inline.say("how do I install it?")).toBe(`\`\`\`npm i\`\`\` installs it, then\n\n${CUT}`);
+    const windows = await daemon([{ text: "Run this:\r\n```sh\r\nbun install", cut: true }]);
+    expect(await windows.say("how do I build it?")).toBe(`Run this:\r\n\`\`\`sh\r\nbun install\n\`\`\`\n\n${CUT}`);
+  });
+
   test("cut off while it still thought, it is asked again with its tools, and the person reads the answer alone", async () => {
     const d = await daemon([look("a"), THINKING, look("b"), { text: "Both are there." }]);
     expect(await d.say("look at both")).toBe("Both are there.");

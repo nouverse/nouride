@@ -39,7 +39,7 @@ const NO_END = String.raw`(?<=\d)\*\*\d|(?<=\d\s)\*\*\s|(?<=\s)\*\*/\*|(?<=/)\*\
  */
 const CLOSED_BY = {
   "`": /`/,
-  "*": /(?<![\s*])\*(?![*A-Za-z0-9]|\.[A-Za-z0-9])/,
+  "*": /(?<![\s*])(?!(?<=\/)\*\/)\*(?![*A-Za-z0-9]|\.[A-Za-z0-9])/,
   "**": new RegExp(`(?!${NO_END})\\*\\*`),
   "***": /\*\*\*/,
   _: /(?<![\s_])_(?![A-Za-z0-9_])/,
@@ -216,6 +216,8 @@ function emphasis(marks: Marks, at: number, to: number, mark: "*" | "_"): Found 
   const { source } = marks;
   const first = at + 1 < to ? (source[at + 1] as string) : mark;
   if (first === mark || /\s/.test(first)) return null;
+  // A part of a path by itself, `apps/*/x`, or the last star of `**/*`: read as a mark, both lost their stars.
+  if (mark === "*" && first === "/" && /[/*]/.test(source[at - 1] ?? "")) return null;
   if (mark === "*" && ((WORD.test(first) && WORD.test(source[at - 1] ?? "")) || (first === "." && WORD.test(source[at + 2] ?? "")))) return null;
   const end = marks.next(mark, at + 2);
   if (!closed(marks, at, end + 1, to)) return null;

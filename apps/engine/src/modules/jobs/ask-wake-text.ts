@@ -10,6 +10,7 @@
  */
 
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
+import { fenced } from "@/commons/text.ts";
 import { renderHandoff } from "@/modules/tools/handoff.ts";
 import { goalLine } from "@/modules/tools/builtins/delegate-brief.ts";
 import type { JobCompletion, JobRecord } from "./jobs.store.ts";
@@ -91,7 +92,7 @@ export function askWakeMessage(completion: JobCompletion, context: { timeZone: s
     "",
     instruction(completion, who, job.gatewayId === MISSION_GATEWAY_ID),
     // What it had done, from its log, when a restart cut it off before it could say.
-    ...(job.status === "interrupted" && tail ? ["", "Its log, to where it stopped:", "```", tail, "```"] : []),
+    ...(job.status === "interrupted" && tail ? ["", "Its log, to where it stopped:", ...fenced(tail)] : []),
     `\nFull log: ${job.logPath}`,
     ...(exhausted
       ? [
