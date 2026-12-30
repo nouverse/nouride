@@ -12,6 +12,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
+import { without } from "@/commons/lib/unsent";
 import { useEffect, useState } from "react";
 import { Save } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -240,11 +241,6 @@ function SemanticSearch({
   );
 }
 
-/** A draft without the fields that hold the same as `same`. */
-function without<T extends object>(draft: Partial<T>, same: Partial<T>): Partial<T> {
-  return Object.fromEntries(Object.entries(draft).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(same[key as keyof T]))) as Partial<T>;
-}
-
 /**
  * `section`: the card a link led to, shown from its top once the tab is drawn. The page's own scroll goes to the top
  * of a tab it opens, before this, so the card is where the page ends up. Under the row of tabs that stays at the top
@@ -295,14 +291,15 @@ export function SettingsTab({ editable, admin, section }: { editable: boolean; a
   const set = <K extends keyof Editable>(key: K, next: Editable[K]) =>
     setDraft((before) => {
       const copy = { ...before, [key]: next };
-      if (JSON.stringify(next) === JSON.stringify(current[key])) delete copy[key];
+      // Put back to the saved value while a save is on its way, it is still a change: the saved one is about to be another.
+      if (!save.isPending && JSON.stringify(next) === JSON.stringify(current[key])) delete copy[key];
       return copy;
     });
   const semantic = <K extends keyof Semantic>(key: K): Semantic[K] => (key in semanticDraft ? (semanticDraft[key] as Semantic[K]) : current.semantic[key]);
   const setSemantic = <K extends keyof Semantic>(key: K, next: Semantic[K]) =>
     setSemanticDraft((before) => {
       const copy = { ...before, [key]: next };
-      if (next === current.semantic[key]) delete copy[key];
+      if (!save.isPending && next === current.semantic[key]) delete copy[key];
       return copy;
     });
   const dirty = Object.keys(draft).length > 0 || Object.keys(semanticDraft).length > 0;

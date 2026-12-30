@@ -9,12 +9,13 @@
  */
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { AgentCli, AgentSummary, CliPreset } from "@nouride/wire";
 import { BESIDE_OTHERS, ModelEffort, type EffortPick, type LevelNote } from "@/commons/components/models/ModelEffort";
 import { Card, ErrorNote, Field } from "@/commons/components/ui/ui";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { api } from "@/commons/lib/api";
+import { without } from "@/commons/lib/unsent";
 import { tierFollows } from "./HowItRuns";
 
 /** Free in its folder on a server where nothing holds an agent to its folder: said as what it is there. */
@@ -28,6 +29,17 @@ const PRESETS: { id: CliPreset; label: string; summary: string }[] = [
 
 type Tier = "small" | "high";
 const TIERS = ["small", "high"] as const;
+
+/** The form's fields. A model or an effort that is "" follows what is said beside it. */
+interface Fields {
+  permissions: CliPreset;
+  model: string;
+  effort: string;
+  small: string;
+  high: string;
+  smallEffort: string;
+  highEffort: string;
+}
 
 /** Its own `[llm] effort` as the chips hold it: "" where it follows the one set for every agent. */
 function ownEffort(data: Pick<AgentCli, "effort" | "effortDefault">): string {
@@ -63,20 +75,13 @@ export function CliHowItRuns({
   onSaved: () => Promise<void>;
 }) {
   const queryClient = useQueryClient();
-  const [permissions, setPermissions] = useState<CliPreset>(data.permissions);
-  const [model, setModel] = useState(data.model ?? "");
-  const [tierModel, setTierModel] = useState<Record<Tier, string>>({ small: data.smallModel ?? "", high: data.highModel ?? "" });
-  const [effort, setEffort] = useState(ownEffort(data));
-  /** Each tier's effort as picked; absent follows the daemon until it is touched. */
-  const [tierEffort, setTierEffort] = useState<Partial<Record<Tier, string>>>({});
-  useEffect(() => {
-    setPermissions(data.permissions);
-    setModel(data.model ?? "");
-    setTierModel({ small: data.smallModel ?? "", high: data.highModel ?? "" });
-    setEffort(ownEffort(data));
-  }, [data.permissions, data.model, data.smallModel, data.highModel, data.effort, data.effortDefault]);
-
-  const effortOf = (tier: Tier) => tierEffort[tier] ?? tiers?.[tier].effort?.own ?? "";
+  /** What was picked here. A field that was not follows the daemon, so an answer that comes late takes nothing picked since. */
+  const [picked, setPicked] = useState<Partial<Fields>>({});
+  const permissions = picked.permissions ?? data.permissions;
+  const model = picked.model ?? data.model ?? "";
+  const effort = picked.effort ?? ownEffort(data);
+  const tierModel: Record<Tier, string> = { small: picked.small ?? data.smallModel ?? "", high: picked.high ?? data.highModel ?? "" };
+  const effortOf = (tier: Tier) => picked[`${tier}Effort`] ?? tiers?.[tier].effort?.own ?? "";
   // Each only when it changed: a page saved by someone who never touched a field writes nothing for it.
   const kept = { small: data.smallModel ?? "", high: data.highModel ?? "" };
   const changedModels = { ...(tierModel.small !== kept.small ? { small_model: tierModel.small } : {}), ...(tierModel.high !== kept.high ? { high_model: tierModel.high } : {}) };
@@ -85,19 +90,20 @@ export function CliHowItRuns({
     mutationFn: async () => {
       // The efforts first: one its coding app does not offer is refused there, before anything else is written.
       if (Object.keys(changedEfforts).length > 0) await api.saveAgentTiers(agentId, changedEfforts);
-      return await api.setAgentCli(agentId, { permissions, model, ...changedModels, ...(effort !== ownEffort(data) ? { effort: effort || "default" } : {}) });
+      await api.setAgentCli(agentId, { permissions, model, ...changedModels, ...(effort !== ownEffort(data) ? { effort: effort || "default" } : {}) });
+      return picked;
     },
-    onSuccess: async () => {
-      setTierEffort({});
+    onSuccess: async (sent) => {
       await onSaved();
+      setPicked((was) => without(was, sent));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["status"] }),
   });
 
   // "Saved." is said of what was sent: a field changed since is not saved.
-  const edit = <T,>(set: (next: T) => void) => (next: T) => {
+  const pick = <K extends keyof Fields>(field: K) => (next: Fields[K]) => {
     if (save.isSuccess) save.reset();
-    set(next);
+    setPicked((was) => ({ ...was, [field]: next }));
   };
 
   const options = models.map((entry) => entry.value);
@@ -130,8 +136,8 @@ export function CliHowItRuns({
           <ModelEffort
             label="Model"
             hint={models.length > 0 ? `One ${cliName} offers, or another name it takes. Empty: ${cliName}'s own default.` : asking ? `Asking ${cliName} for its models…` : `${cliName} lists its models here once a profile is signed in. Empty: its own default.`}
-            model={{ value: model, onChange: edit(setModel), options, describe: named, placeholder: `${cliName}'s default` }}
-            effort={levels({ value: effort, onChange: edit(setEffort), follow: `Default${data.effortDefault ? ` (${data.effortDefault})` : ""}`, hint: effortHint(data, cliName) }, true)}
+            model={{ value: model, onChange: pick("model"), options, describe: named, placeholder: `${cliName}'s default` }}
+            effort={levels({ value: effort, onChange: pick("effort"), follow: `Default${data.effortDefault ? ` (${data.effortDefault})` : ""}`, hint: effortHint(data, cliName) }, true)}
             disabled={!admin}
             className={BESIDE_OTHERS}
           />
@@ -140,8 +146,8 @@ export function CliHowItRuns({
               key={tier}
               label={tierWords[tier].label}
               hint={tierWords[tier].hint}
-              model={{ value: tierModel[tier], onChange: edit((next: string) => setTierModel((was) => ({ ...was, [tier]: next }))), options, describe: named, placeholder: `Same as ${same}` }}
-              effort={tiers?.[tier].effort ? levels({ value: effortOf(tier), onChange: edit((next: string) => setTierEffort((was) => ({ ...was, [tier]: next }))), follow: tierFollows(tiers[tier].effort.install) }) : undefined}
+              model={{ value: tierModel[tier], onChange: pick(tier), options, describe: named, placeholder: `Same as ${same}` }}
+              effort={tiers?.[tier].effort ? levels({ value: effortOf(tier), onChange: pick(`${tier}Effort`), follow: tierFollows(tiers[tier].effort.install) }) : undefined}
               effortLabel={tierWords[tier].effort}
               disabled={!admin}
               className={BESIDE_OTHERS}
@@ -152,7 +158,7 @@ export function CliHowItRuns({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {PRESETS.map((preset) => (
               <label key={preset.id} className={`cursor-pointer rounded-xl border p-3 transition-colors ${permissions === preset.id ? "border-primary bg-primary/5" : "border-base-content/10"}`}>
-                <input type="radio" className="radio radio-sm radio-primary mr-2" name="preset" checked={permissions === preset.id} onChange={() => edit(setPermissions)(preset.id)} disabled={!admin} />
+                <input type="radio" className="radio radio-sm radio-primary mr-2" name="preset" checked={permissions === preset.id} onChange={() => pick("permissions")(preset.id)} disabled={!admin} />
                 <span className="text-sm font-semibold">{preset.label}</span>
                 <p className="text-base-content/65 mt-1 text-xs">{preset.id === "folder" && data.sharesUser ? FREE_WITH_NO_WALL : preset.summary}</p>
               </label>
@@ -167,7 +173,7 @@ export function CliHowItRuns({
         <ErrorNote error={save.error} />
         <div className="flex items-center gap-3">
           <button type="submit" className="btn btn-primary btn-sm rounded-xl active:scale-95" disabled={!admin || save.isPending}>Save</button>
-          {save.isSuccess ? <span className="text-success text-xs font-semibold">Saved.</span> : null}
+          {save.isSuccess && Object.keys(picked).length === 0 ? <span className="text-success text-xs font-semibold">Saved.</span> : null}
         </div>
       </form>
     </Card>

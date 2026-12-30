@@ -117,11 +117,13 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
   /** The row whose name is being changed, and the one whose menu takes the focus back once its form has gone. */
   const [renaming, setRenaming] = useState<string | null>(null);
   const focusBack = useRef<string | null>(null);
-  const doneRenaming = () => {
-    focusBack.current = renaming;
+  /** Its own row's field only: a rename that answers late leaves the one opened since, with what is typed in it. */
+  const doneRenaming = (id: string) => {
+    if (renaming !== id) return;
+    focusBack.current = id;
     setRenaming(null);
   };
-  const rename = useRename(doneRenaming);
+  const rename = useRename((_title, id) => doneRenaming(id));
   const pin = usePinConversation();
   const writes = canWrite(useMe().data ?? null);
 
@@ -152,7 +154,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
                 if (session.id === renaming) {
                   return (
                     <div key={session.id} className="flex min-h-16 items-center rounded-2xl bg-base-content/[0.04] px-2" data-renaming="">
-                      <NameForm label="The conversation's name" name={session.title?.trim() ?? ""} placeholder={AUTOMATIC_NAME} saving={rename.isPending} onSave={(title) => rename.mutate({ id: session.id, title })} onClose={doneRenaming} className="flex-1" />
+                      <NameForm label="The conversation's name" name={session.title?.trim() ?? ""} placeholder={AUTOMATIC_NAME} saving={rename.isPending} onSave={(title) => rename.mutate({ id: session.id, title })} onClose={() => doneRenaming(session.id)} className="flex-1" />
                     </div>
                   );
                 }

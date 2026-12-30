@@ -19,6 +19,7 @@ import { ModelField } from "@/commons/components/models/ModelField";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { isAdmin, useMe } from "@/commons/lib/session";
+import { unlessSent } from "@/commons/lib/unsent";
 
 /**
  * The three modes, in order of how much runs without a person. A radio group rather than a toggle because the middle
@@ -76,7 +77,8 @@ export function LearningSettingsPanel({ canEdit, onShowPending }: { canEdit: boo
         answer,
         patch.mode ? `Self-Improving Skill: ${MODES[patch.mode].chip}` : patch.notifyChat !== undefined ? (patch.notifyChat ? "New drafts are announced in their conversation" : "New drafts are not announced") : "Self-Improving Skill model",
       );
-      setModel(null);
+      // A switch sends no model, and a name typed while a save was on its way was not sent.
+      if (patch.model !== undefined) setModel(unlessSent<string | null>(patch.model));
       await refresh();
     },
   });

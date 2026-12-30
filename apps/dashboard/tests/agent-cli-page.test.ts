@@ -632,6 +632,39 @@ describe("an external agent's Brain tab", () => {
     }
   });
 
+  test("what is changed while a save is on its way stays, is not said to be saved, and goes with the next save", async () => {
+    const cli = { ...CLI, model: "gpt-5.5-codex" };
+    const { posted } = serve("admin", cli, SIGNED_IN);
+    const through = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const answer = await through(input, init);
+      if (init?.method === "POST") await gate;
+      return answer;
+    }) as typeof fetch;
+    const { host, unmount } = await mount();
+    try {
+      const model = () => host.querySelector<HTMLInputElement>('form[data-how-it-runs] input[role="combobox"]')!;
+      await eventually(() => !model().disabled && model().value === "gpt-5.5-codex", 2_000, "the form");
+      type(model(), "gpt-5.5-mini");
+      await eventually(() => model().value === "gpt-5.5-mini", 2_000, "the first pick");
+      button(host, "Save")!.click();
+      await eventually(() => posted.length === 1 && button(host, "Save")!.disabled, 2_000, "the save on its way");
+      type(model(), "gpt-6-codex");
+      cli.model = "gpt-5.5-mini";
+      release();
+      await eventually(() => !button(host, "Save")!.disabled, 2_000, "it landed");
+      expect(model().value).toBe("gpt-6-codex");
+      expect(host.querySelector("form[data-how-it-runs]")!.textContent).not.toContain("Saved.");
+      button(host, "Save")!.click();
+      await eventually(() => host.querySelector("form[data-how-it-runs]")!.textContent!.includes("Saved."), 2_000, "the next save");
+      expect(posted.map((post) => (post.body as { model: string }).model)).toEqual(["gpt-5.5-mini", "gpt-6-codex"]);
+    } finally {
+      unmount();
+    }
+  });
+
   // An agent on a coding app had one model for everything it started: a helper on a quick lookup ran on the model
   // picked for the hard work, and nothing on the page could say otherwise.
   test("the lighter and the stronger model each have their effort: its own checked, a pick sent as that model's effort before the rest of the form", async () => {

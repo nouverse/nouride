@@ -184,7 +184,7 @@ describe("the board", () => {
     expect(seen.draft).not.toContain("Drop");
     expect(posted.posts.map((post) => [post.path, post.body])).toEqual([
       ["/missions/msn_d/accept", {}],
-      ["/missions/msn_q/answer", { text: "Keep it" }],
+      ["/missions/msn_q/answer", { text: "Keep it", question: ASKS.answers[0]!.at }],
     ]);
   });
 });

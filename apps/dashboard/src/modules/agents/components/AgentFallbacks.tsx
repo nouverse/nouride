@@ -90,7 +90,8 @@ export function AgentFallbacks({ agent, profiles, editable, note }: { agent: Age
     mutationFn: (next: FallbackPair[]) => api.saveAgentFallbacks(agent.id, next),
     onSuccess: async (answer, next) => {
       saved(answer, next.length > 0 ? `${agent.id} falls back to ${next.map((pair) => `${pair.model} on ${pair.provider}`).join(", then ")}` : `${agent.id} has no fallbacks of its own`, "From its next turn.");
-      setTyped(undefined);
+      // Only the list that was sent is let go: one changed since the press stays.
+      setTyped((now) => (now && !same(now.map((pair) => ({ provider: pair.provider, model: pair.model.trim() })), next) ? now : undefined));
       await queryClient.invalidateQueries({ queryKey: ["status"] });
     },
   });

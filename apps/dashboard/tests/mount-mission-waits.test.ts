@@ -152,3 +152,43 @@ describe("a mission at work that asked a question, in the list of missions", () 
     expect(seen).toEqual({ needs: "Needs you2", works: "Working1", columns: [["msn_waits", "msn_asks"], ["msn_works"]] });
   });
 });
+
+describe("answering from a card", () => {
+  const [first] = (WIRE["/missions"] as { missions: Record<string, unknown>[] }).missions;
+  const asking = (at: number) => ({ "/missions": ok({ missions: [{ ...first, id: "msn_waits", status: "waiting", seen: "needs_you", waitKind: "input", reason: "Which folder?", answers: [{ question: "Which folder?", at }] }] }) });
+  const box = (host: HTMLElement) => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Your answer"]');
+
+  test("the words are not typed over while they are sent, name their question, and are not shown under another", async () => {
+    answer(asking(5));
+    const record = recordPosts({ "/missions/msn_waits/answer": { status: 409, body: { error: "it is not waiting for that" } } });
+    const through = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      if (init?.method === "POST") await gate;
+      return through(input as RequestInfo, init);
+    }) as typeof fetch;
+    const seen = { held: false, after: "?" };
+    try {
+      await renderPage("/missions", async (host) => {
+        await eventually(() => buttons(host).includes("Answer"), 3_000, "the card");
+        press(host, "Answer");
+        await eventually(() => box(host) !== null, 2_000, "the box");
+        type(box(host)!, "the old one");
+        await enabled(host, "Send");
+        press(host, "Send");
+        await eventually(() => box(host)?.readOnly === true, 2_000, "held while it is sent");
+        seen.held = true;
+        answer(asking(9));
+        release();
+        await eventually(() => box(host)?.value === "", 3_000, "another question, an empty box");
+        seen.after = box(host)!.value;
+      });
+    } finally {
+      globalThis.fetch = through;
+      record.restore();
+    }
+    expect(seen).toEqual({ held: true, after: "" });
+    expect(record.posts).toEqual([{ path: "/missions/msn_waits/answer", body: { text: "the old one", question: 5 } }]);
+  });
+});

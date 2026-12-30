@@ -27,6 +27,7 @@ import { EFFORT_LEVELS } from "@/commons/lib/api.agents";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { chatModels } from "@/commons/lib/model-kind";
 import { showsError } from "@/commons/lib/held-read";
+import { without } from "@/commons/lib/unsent";
 
 /** Each helper, as a person knows it, and what its empty setting means — they do not all mean the same thing. */
 const HELPERS: { key: TierHelper; label: string; setting: string; unset: string }[] = [
@@ -100,7 +101,8 @@ function ModelTiersDialog({ onClose }: { onClose: () => void }) {
     mutationFn: (patch: ModelTiersPatch) => api.saveModelTiers(patch),
     onSuccess: async (answer, patch) => {
       saved(answer, `Model tiers: ${Object.keys(patch).length} setting(s) changed`, "From the next piece of work.");
-      setDraft({});
+      // A field changed since the press stays.
+      setDraft((was) => without(was, patch));
       await queryClient.invalidateQueries({ queryKey: ["model-tiers"] });
       await queryClient.invalidateQueries({ queryKey: ["status"] });
     },

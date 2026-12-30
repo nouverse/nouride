@@ -371,6 +371,107 @@ describe("one that starts once, on a browser east of the server", () => {
   });
 });
 
+describe("written in while its save is on the way", () => {
+  /** Every write kept waiting until `release`, so that what is typed meanwhile is typed while it is on its way. */
+  async function held(answers: Record<string, { status: number; body: unknown }>, during: (release: () => void, posts: { path: string; body: unknown }[]) => Promise<void>) {
+    const record = recordPosts(answers);
+    const through = globalThis.fetch;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      // The save alone: a switch pressed meanwhile goes through, and its answer brings a refresh.
+      if (init?.method && init.method !== "GET" && !String(input).endsWith("/disable")) await gate;
+      return through(input as RequestInfo, init);
+    }) as typeof fetch;
+    try {
+      await during(release, record.posts);
+    } finally {
+      globalThis.fetch = through;
+      record.restore();
+    }
+  }
+  const name = (host: HTMLElement) => host.querySelector('input[aria-label="Name"]') as HTMLInputElement;
+
+  for (const [what, typed] of [["more", "Shop watch, typed during the save"], ["the old name back", "Shop check"]] as const) {
+    test(`${what}: stays on the page as unsaved, and the next save sends it alone`, async () => {
+      answer({ [PAGE]: detail(automation()) });
+      const seen = { name: "", bar: "", second: [] as unknown[] };
+      await renderPage(PAGE, async (host) => {
+        await flowDrawn(host);
+        type(name(host), "Shop watch");
+        await held({ "/cron/cron_e": job }, async (release, posts) => {
+          await eventually(() => barButton(host, "Save")?.disabled === false, 2_000, "Save offered");
+          barButton(host, "Save")!.click();
+          await eventually(() => [...(saveBar(host)?.querySelectorAll("button") ?? [])].at(-1)?.disabled === true, 2_000, "on its way");
+          type(name(host), typed);
+          answer({ [PAGE]: detail(automation({ name: "Shop watch" })) });
+          release();
+          await eventually(() => posts.length === 1 && barButton(host, "Save")?.disabled === false, 2_000, "landed, with something left");
+        });
+        seen.name = name(host).value;
+        seen.bar = saveBar(host)?.textContent ?? "";
+        seen.second = (await save(host)).map((post) => post.body);
+      });
+      expect(seen.name).toBe(typed);
+      expect(seen.bar).not.toContain("Changed elsewhere");
+      expect(seen.second).toEqual([{ name: typed }]);
+    });
+  }
+
+  test("a refresh that brings the saved one in before the save's own answer drops nothing either", async () => {
+    answer({ [PAGE]: detail(automation()) });
+    let shown = "";
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host);
+      type(name(host), "Shop watch");
+      await held({ "/cron/cron_e": job, "/cron/cron_e/disable": job }, async (release, posts) => {
+        await eventually(() => barButton(host, "Save")?.disabled === false, 2_000, "Save offered");
+        barButton(host, "Save")!.click();
+        await eventually(() => [...(saveBar(host)?.querySelectorAll("button") ?? [])].at(-1)?.disabled === true, 2_000, "on its way");
+        type(name(host), "Shop check");
+        answer({ [PAGE]: detail(automation({ name: "Shop watch", enabled: false })) });
+        host.querySelector<HTMLInputElement>('input[role="switch"]')!.click();
+        await eventually(() => host.querySelector<HTMLInputElement>('input[role="switch"]')?.checked === false, 2_000, "refreshed");
+        release();
+        await eventually(() => posts.length === 2 && barButton(host, "Save")?.disabled === false, 2_000, "landed, with something left");
+      });
+      shown = name(host).value;
+    });
+    expect(shown).toBe("Shop check");
+  });
+
+  test("a new one: what was typed since is on its own page, unsaved", async () => {
+    answer({ ...TWO_AGENTS, "/automations/cron_new": detail(automation({ id: "cron_new", name: "Morning brief", payload: { kind: "agentTurn", message: "Sum up the mail." } })) });
+    const seen = { name: "", bar: "" };
+    await renderPage("/automations/new", async (host, app) => {
+      await eventually(() => saveBar(host) !== null, 3_000, "the bar");
+      type(name(host), "Morning brief");
+      ([...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Add the first step")) as HTMLElement).click();
+      const kinds = () => [...host.ownerDocument.body.querySelectorAll<HTMLElement>('[role="dialog"][aria-label="Add a step"] button')];
+      await eventually(() => kinds().length === 7, 2_000, "the picker");
+      kinds().find((button) => button.querySelector("span span")?.textContent === "Ask an agent")!.click();
+      await eventually(() => host.textContent?.includes("What to ask") === true, 2_000, "the step's fields");
+      type(field(host, "What to ask"), "Sum up the mail.");
+      labelled(host, "Change where its results go").click();
+      await eventually(() => host.querySelector('input[placeholder="Pick a chat, or type its id"]') !== null, 2_000, "the chat's field");
+      type(host.querySelector('input[placeholder="Pick a chat, or type its id"]') as HTMLInputElement, "-100200");
+      await held({ "/cron": ok({ job: automation({ id: "cron_new" }) }) }, async (release) => {
+        await eventually(() => barButton(host, "Save automation")?.disabled === false, 2_000, "Save offered");
+        barButton(host, "Save automation")!.click();
+        await eventually(() => [...(saveBar(host)?.querySelectorAll("button") ?? [])].at(-1)?.disabled === true, 2_000, "on its way");
+        type(name(host), "Morning brief, typed during the save");
+        release();
+        await eventually(() => app.location() === "/automations/cron_new", 3_000, "its own page");
+        await eventually(() => saveBar(host) !== null && name(host).value.includes("typed"), 3_000, "what was typed since");
+      });
+      seen.name = name(host).value;
+      seen.bar = saveBar(host)?.textContent ?? "";
+    });
+    expect(seen.name).toBe("Morning brief, typed during the save");
+    expect(seen.bar).toContain("You left this unsaved");
+  });
+});
+
 describe("changed elsewhere while this page holds a draft", () => {
   const elsewhere = detail(automation({ name: "Renamed elsewhere", target: { gatewayId: "telegram:nouva", chatId: "-999" } }));
 

@@ -19,6 +19,7 @@ import { Lit } from "@/commons/components/ui/Lit";
 import { ENTER, type Motion } from "@/commons/hooks/use-motion-list";
 import { useMissionAct } from "@/commons/hooks/use-mission-act";
 import { isHeldUp } from "@/commons/lib/mission-road";
+import { openQuestion } from "@/commons/lib/mission-waits";
 import { actionsFor } from "../lib/mission";
 import { badgeOf, barFill, cardLine, columnOf, outcomeOf } from "../lib/board";
 import { WhenLine } from "./WhenLine";
@@ -39,7 +40,11 @@ export function BoardCard({ mission, motion = "", writable, showWhose }: { missi
   const face = useAgentFace(mission.agentId);
   const act = useMissionAct(mission.id);
   const [answering, setAnswering] = useState(false);
-  const [answer, setAnswer] = useState("");
+  // Words are one question's: under another they are not shown, and the answer names the one it is for.
+  const asked = openQuestion(mission)?.at;
+  const [written, setWritten] = useState<{ of: number | undefined; text: string }>({ of: undefined, text: "" });
+  const answer = written.of === asked ? written.text : "";
+  const setAnswer = (text: string) => setWritten({ of: asked, text });
   const column = columnOf(mission);
   const line = cardLine(mission);
   const list = mission.checklist;
@@ -120,10 +125,10 @@ export function BoardCard({ mission, motion = "", writable, showWhose }: { missi
           onSubmit={(event) => {
             event.preventDefault();
             if (!answer.trim()) return;
-            act.mutate({ verb: "answer", text: answer.trim() }, { onSuccess: () => (setAnswering(false), setAnswer("")) });
+            act.mutate({ verb: "answer", text: answer.trim(), ...(asked === undefined ? {} : { question: asked }) }, { onSuccess: () => (setAnswering(false), setAnswer("")) });
           }}
         >
-          <textarea className="textarea textarea-sm w-full rounded-xl" rows={2} aria-label="Your answer" value={answer} onChange={(event) => setAnswer(event.target.value)} autoFocus />
+          <textarea className="textarea textarea-sm w-full rounded-xl" rows={2} aria-label="Your answer" value={answer} readOnly={act.isPending} onChange={(event) => setAnswer(event.target.value)} autoFocus />
           <div className="flex gap-2">
             <button type="submit" className="btn btn-primary btn-sm min-h-11 rounded-xl sm:min-h-8" disabled={act.isPending || !answer.trim()}>
               Send

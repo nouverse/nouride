@@ -23,32 +23,41 @@ export interface Saving {
   forget: () => void;
 }
 
-/** `id`: the automation being changed; none for one being made. `onSaved` is told the id it has now. */
-export function useSave(id: string | null, was: Draft, now: Draft, onSaved: (id: string) => void): Saving {
+/**
+ * `id`: the automation being changed; none for one being made. `onSaved` is told the id it has now and what was sent,
+ * which is not what the page holds if it was written in meanwhile. `onSending` is told what sets out, or null when it was refused.
+ */
+export function useSave(id: string | null, was: Draft, now: Draft, onSaved: (id: string, sent: Draft) => void | Promise<void>, onSending: (sent: Draft | null) => void): Saving {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [error, setError] = useState<unknown>(null);
   const saving = useMutation({
-    mutationFn: async (): Promise<string> => {
+    mutationFn: async ({ was, now }: { was: Draft; now: Draft }): Promise<string> => {
       if (id) return (await api.cronUpdate(id, patchBody(was, now))).job.id;
       const body = createBody(now);
       return now.start === "webhook" ? (await api.webhookCreate(body)).webhook.id : (await api.cronCreate(body as JobInput)).job.id;
     },
-    onSuccess: async (saved) => {
+    onSuccess: async (saved, { now }) => {
       setError(null);
       toast.success(id ? "Changes saved" : "Automation saved", now.name.trim());
       // Asked again before the page lets go of the draft, so it is never drawn as it was before the save.
       await queryClient.invalidateQueries({ queryKey: ["automations"] });
-      onSaved(saved);
+      await onSaved(saved, now);
     },
-    onError: setError,
+    onError: (failed) => {
+      onSending(null);
+      setError(failed);
+    },
   });
 
   // The route's own words name the step; they are under Details, and the everyday ones are what the card says.
   const said = error instanceof ApiError ? (error.server?.error ?? error.message) : undefined;
   const index = refusedStep(said);
   return {
-    save: () => saving.mutate(),
+    save: () => {
+      onSending(now);
+      saving.mutate({ was, now });
+    },
     pending: saving.isPending,
     error,
     refused: error && index !== null && index < now.steps.length ? { index, message: failureWords(error).said } : null,

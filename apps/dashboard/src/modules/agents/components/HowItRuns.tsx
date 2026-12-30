@@ -25,6 +25,7 @@ import { api } from "@/commons/lib/api";
 import { EFFORT_LEVELS } from "@/commons/lib/api.agents";
 import { offeredProfiles } from "@/commons/lib/bundled-gateway";
 import { chatModels } from "@/commons/lib/model-kind";
+import { unlessSent, without } from "@/commons/lib/unsent";
 import { AgentWindow } from "./AgentWindow";
 import { NougateHidden } from "./NougateStanding";
 
@@ -83,19 +84,20 @@ export function HowItRuns({ agent, editable, own = false }: { agent: AgentSummar
   // then written for. One that is refused stops the rest, and its reason is said under the form.
   const save = useShownMutation({
     mutationFn: async () => {
+      const sent = { provider, model, effort, tierModel, tierEffort };
       let answer: unknown = { ok: true };
       if (modelDirty) answer = await api.saveAgentModel(agent.id, { provider: currentProvider, model: currentModel.trim() });
       if (effortDirty) answer = await api.saveAgentEffort(agent.id, currentEffort || "default");
       if (Object.keys(tierChanges).length > 0) answer = await api.saveAgentTiers(agent.id, tierChanges);
-      return answer;
+      return { answer, sent };
     },
-    onSuccess: (answer) => {
+    onSuccess: ({ answer, sent }) => {
       saved(answer, `${agent.displayName || agent.id} runs as set`, "From its next turn, and the next piece of work it hands off.");
-      setProvider(null);
-      setModel(null);
-      setEffort(null);
-      setTierModel({});
-      setTierEffort({});
+      setProvider(unlessSent(sent.provider));
+      setModel(unlessSent(sent.model));
+      setEffort(unlessSent(sent.effort));
+      setTierModel((was) => without(was, sent.tierModel));
+      setTierEffort((was) => without(was, sent.tierEffort));
     },
     // Also after a refusal: what was sent before it was kept, and the page shows it.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["status"] }),

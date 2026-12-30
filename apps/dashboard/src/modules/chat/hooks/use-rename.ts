@@ -11,7 +11,7 @@ import { refreshChatLists } from "@/commons/lib/chat-lists";
 /** What an emptied name comes to, said in the field it was emptied in. */
 export const AUTOMATIC_NAME = "Named automatically";
 
-export function useRename(onNamed: (title: string) => void) {
+export function useRename(onNamed: (title: string, id: string) => void) {
   const queryClient = useQueryClient();
   const toast = useToast();
   return useMutation({
@@ -19,7 +19,7 @@ export function useRename(onNamed: (title: string) => void) {
     onSuccess: (named, { id }) => {
       refreshChatLists(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["transcript", id] });
-      onNamed(named.title);
+      onNamed(named.title, id);
     },
     onError: (error: unknown) => toast.error("Could not rename the conversation", error),
   });

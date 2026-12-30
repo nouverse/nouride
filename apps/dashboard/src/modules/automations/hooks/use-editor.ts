@@ -51,17 +51,32 @@ interface State {
   keptAt: number | null;
   /** Changes kept from before the automation was changed by someone else: offered, not drawn. */
   older: KeptDraft | null;
+  /** What a save on its way was sent. Nothing is carried meanwhile: from before it, what was saved would read as changed elsewhere. */
+  sent: Draft | null;
+  /** The automation as it was at the last press. A landed save is not carried back onto it while the saved one is still being drawn. */
+  before: Draft | null;
 }
 
 /** A page as it opens: on the draft kept for it, where one is and the automation is as it was when the draft was made. */
 function opening(loaded: Draft, fresh: boolean, keeping: Keeping | null): State {
-  const blank: State = { draft: null, from: null, base: null, twice: [], open: null, resets: [], keptAt: null, older: null };
+  const blank: State = { draft: null, from: null, base: null, twice: [], open: null, resets: [], keptAt: null, older: null, sent: null, before: null };
   const kept = keeping ? keptOf(keeping) : undefined;
   if (!kept) return blank;
   const draft = restored(kept.draft, loaded);
   // One being made has nothing it could have been changed under; what it opens with (an agent, a connection) is not it.
   if (!fresh && kept.base !== baseOf(loaded)) return { ...blank, older: kept };
   return changed(loaded, draft) ? { ...blank, draft, from: loaded, base: loaded, keptAt: kept.at } : blank;
+}
+
+/**
+ * A save has landed: only what it sent is dropped. A draft changed since the press stays, as changes over what was
+ * sent, to be carried onto the saved automation.
+ */
+function landedOn(state: State): State {
+  const { draft, sent } = state;
+  if (!sent) return state;
+  if (!draft || differing(sent, draft).length === 0) return { ...state, draft: null, from: null, base: null, twice: [], open: null, resets: [], keptAt: null, sent: null };
+  return { ...state, from: sent, base: sent, twice: [], keptAt: null, sent: null };
 }
 
 /** The state with its draft carried onto the automation as it is saved now. */
@@ -101,6 +116,10 @@ export interface Editor {
   twice: readonly string[];
   /** Forgets a path's "put back to its default" note. */
   forget: (reset: ExitReset) => void;
+  /** A save set out with this draft, or (null) was refused. */
+  sending: (sent: Draft | null) => void;
+  /** It landed (`landedOn`). */
+  landed: () => void;
   /** Back to what the server holds. */
   discard: () => void;
   /** The draft was kept from an earlier visit, and is as it was left: when that was. */
@@ -122,7 +141,7 @@ export interface Editor {
 export function useEditor(loaded: Draft, fresh: boolean, keeping: Keeping | null = null): Editor {
   const [state, setState] = useState<State>(() => opening(loaded, fresh, keeping));
   // The automation changed under a draft: it is carried over before anything is drawn. One being made has nobody else's.
-  if (!fresh && state.draft && state.from && state.from !== loaded) setState(carriedOn(state, state.draft, state.from, loaded));
+  if (!fresh && !state.sent && state.draft && state.from && state.from !== loaded && state.before !== loaded) setState(carriedOn(state, state.draft, state.from, loaded));
   const draft = state.draft ?? loaded;
   const mark = state.base ? baseOf(state.base) : null;
   const [key, id] = [keeping?.key, keeping?.id];
@@ -212,7 +231,9 @@ export function useEditor(loaded: Draft, fresh: boolean, keeping: Keeping | null
       twice: state.draft ? differing(state.draft, loaded).filter((part) => state.twice.includes(part)) : [],
       restore: (kept) => setState((was) => ({ ...was, from: was.from ?? loaded, base: was.base ?? loaded, draft: kept, keptAt: null })),
       forget: (reset) => setState((was) => ({ ...was, resets: was.resets.filter((one) => one !== reset) })),
-      discard: () => setState((was) => ({ draft: null, from: null, base: null, twice: [], open: null, resets: [], keptAt: null, older: was.older })),
+      sending: (sent) => setState((was) => ({ ...was, sent, before: sent ? loaded : null })),
+      landed: () => setState(landedOn),
+      discard: () => setState((was) => ({ draft: null, from: null, base: null, twice: [], open: null, resets: [], keptAt: null, older: was.older, sent: null, before: null })),
       keptAt: state.keptAt,
       olderAt: state.older?.at ?? null,
       bringBack: () => setState((was) => (was.older ? { ...was, from: loaded, base: loaded, twice: [], draft: restored(was.older.draft, loaded), older: null, keptAt: null } : was)),
