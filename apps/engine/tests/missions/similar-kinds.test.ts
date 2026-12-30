@@ -120,6 +120,8 @@ describe("a yes covers a command with the same options, in the same folder", () 
       ["dotnet ef database update", "dotnet ef database drop"],
       ["gcc a.c -o a", "gcc @options -o a"],
       ["curl -d @a.json https://a.test", "curl -d @b.json https://a.test"],
+      ["kubectl get pods -o yaml", "kubectl get secrets -o yaml"],
+      ["kubectl get pods -o yaml", "kubectl get pods,secret/a -o yaml"],
     ];
     expect(others.filter(([yes, next]) => kind(yes) === null || covers(yes, next))).toEqual([]);
   });
@@ -153,6 +155,22 @@ describe("a yes covers a command with the same options, in the same folder", () 
       ["useradd --uid=1000 a", "useradd --uid=0 a"],
       ["tool --timeout=5 a", "tool --timeout=0 a"],
       ["tool --set.a=1", "tool --set.a=2"],
+      ["gcc a.c -o a", "gcc b.c -o b"],
+      ["rustc a.rs -C opt-level=2", "rustc a.rs -C linker=/tmp/x"],
+      ['./deploy.sh "a b"', "./deploy.sh a b"],
+      ['./deploy.sh "a b" c', './deploy.sh a "b c"'],
+      ["cargo sqlx migrate info", "cargo sqlx database drop"],
+      ["cargo xtask check", "cargo xtask release"],
+      ["gh repo deploy-key list", "gh repo deploy-key delete 5"],
+      ["podman kube play a.yaml", "podman kube down a.yaml"],
+      ["docker model ls", "docker model rm a"],
+      ["nerdctl namespace ls", "nerdctl namespace rm a"],
+      ["pulumi env ls", "pulumi env rm a"],
+      ["pixi task list", "pixi task remove a"],
+      ["git subtree split --prefix=a", "git subtree push --prefix=a b c"],
+      ["git checkout main", "git checkout src/a.ts"],
+      ["npm audit", "npm audit fix"],
+      ["kubectl get secrets -o yaml", "kubectl get secrets -o json"],
     ];
     expect(others.filter(([yes, next]) => kind(yes) === null || covers(yes, next) || !covers(yes, yes) || !covers(next, next))).toEqual([]);
   });

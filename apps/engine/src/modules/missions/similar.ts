@@ -32,6 +32,8 @@ const EVERY_WORD = new Set([
 ]);
 /** Of those, what only looks: which one it looks at is free. */
 const LOOKS = new Set(["kubectl get", "kubectl logs", "kubectl describe", "kubectl top", "kubectl explain"]);
+/** What `kubectl get` prints the values of. */
+const SECRET_KEPT = /(?:^|[,/])secrets?(?:[,/.]|$)/i;
 /** Programs whose words are only what they are used on: what they do to it is in their name and their options. */
 const USED_ON = new Set([
   ...["ls", "cat", "tac", "nl", "head", "tail", "less", "more", "bat", "wc", "tree", "stat", "file", "du", "df", "cksum", "md5sum", "sha1sum", "sha256sum", "sha512sum", "shasum"],
@@ -39,7 +41,7 @@ const USED_ON = new Set([
   ...["echo", "printf", "basename", "dirname", "realpath", "readlink", "sleep", "seq", "id", "which", "man", "mkdir", "rmdir", "touch", "rm", "cp", "mv", "ln", "zip", "rsync", "scp", "sftp", "curl", "wget"],
   ...["ping", "dig", "host", "nslookup", "whois", "traceroute", "ps", "pgrep", "free", "lsof", "ss", "journalctl", "ffprobe", "identify", "pdftotext", "pdfinfo"],
   ...["pytest", "mypy", "pyright", "black", "isort", "flake8", "pylint", "eslint", "prettier", "tsc", "jest", "mocha", "vitest", "stylelint", "oxlint", "shellcheck", "shfmt", "gofmt", "rustfmt", "clang-format", "clang-tidy"],
-  ...["hadolint", "yamllint", "markdownlint", "actionlint", "gcc", "g++", "cc", "c++", "clang", "clang++", "rustc", "javac"],
+  ...["hadolint", "yamllint", "markdownlint", "actionlint"],
 ]);
 /** The programs of `WITH_SUBCOMMAND` whose second word can be a thing, by those things: the third is what is done to it, `git stash list` is not `git stash drop`. */
 const THINGS: readonly (readonly [programs: string, things: string])[] = [
@@ -70,7 +72,17 @@ const THINGS: readonly (readonly [programs: string, things: string])[] = [
   ["dnf yum", "history module group groups copr"],
   ["flutter", "pub config channel emulators"],
 ];
-const OF_A_THING = new Set(THINGS.flatMap(([programs, things]) => programs.split(" ").flatMap((program) => things.split(" ").map((thing) => `${program} ${thing}`))));
+const pairsOf = (list: typeof THINGS): Set<string> => new Set(list.flatMap(([programs, words]) => programs.split(" ").flatMap((program) => words.split(" ").map((word) => `${program} ${word}`))));
+const OF_A_THING = pairsOf(THINGS);
+/** Of the programs of `WITH_SUBCOMMAND`, what has commands or tasks of its own behind it, or takes a branch and a file alike: `git checkout a.ts` puts a file back. */
+const EVERY_WORD_OF = pairsOf([
+  ["cargo", "sqlx xtask make"],
+  ["docker podman nerdctl", "model checkpoint sandbox desktop namespace kube artifact"],
+  ["git", "checkout subtree svn flow"],
+  ["npm", "audit"],
+  ["pulumi", "env"],
+  ["pixi", "task"],
+]).add("gh repo deploy-key").add("gh repo autolink");
 /** Runners of a project's tasks: what stands behind a task says what that does, `npm run deploy staging` is not `… production`. */
 const RUNS_TASK = new Set(["npm run", "npm run-script", "npm rum", "npm urn", "pnpm run", "pnpm run-script", "deno task", "composer run", "composer run-script", "go tool"]);
 /**
@@ -141,6 +153,9 @@ function optionSaid(word: string, known: boolean): string {
   return !value || (known && /^\d+$/.test(value) && HOW_MUCH.test(name)) ? name : `${name}~${sha256Text(value).slice(0, 12)}`;
 }
 
+/** A word with a blank in it is one word: `x "a b"` is not `x a b`. */
+const asOne = (word: string): string => (/[\s"]|^$/.test(word) ? JSON.stringify(word) : word);
+
 /** The options among these words, each once and in one order. */
 const optionsOf = (words: readonly string[]): string[] => [...new Set(words.filter((word) => /^-./.test(word)).map((word) => optionSaid(word, true)))].sort();
 
@@ -163,8 +178,9 @@ function kindOf(words: readonly string[], named: string): string | null {
   const given = words.slice(1);
   const begins = sub !== undefined && !sub.startsWith("-");
   // All of it in its order: with two options changed about, each has the other's value behind it.
-  const whole = (known: boolean) => [named, ...given.map((word) => (/^-./.test(word) ? optionSaid(word, known) : word))].join(" ");
-  if (EVERY_WORD.has(program) && !LOOKS.has(both)) return begins ? whole(true) : null;
+  const whole = (known: boolean) => [named, ...given.map((word) => asOne(/^-./.test(word) ? optionSaid(word, known) : word))].join(" ");
+  const looks = LOOKS.has(both) && !given.some((word) => SECRET_KEPT.test(word));
+  if ((EVERY_WORD.has(program) && !looks) || EVERY_WORD_OF.has(both) || EVERY_WORD_OF.has(`${both} ${third}`)) return begins ? whole(true) : null;
   // `python3.11` is python. The run of digits is begun where it begins, or a long name of them is looked through again from each.
   const plain = program.replace(/(?<![\d.])[\d.]+$/, "");
   if (RUNS_CODE.has(plain) && !RUNS_TASK.has(both)) return begins ? whole(false) : null;
