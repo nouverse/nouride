@@ -71,10 +71,11 @@ function Drawn({ kind, name, title, page }: { kind: ShownKind; name: string; tit
     </a>
   );
   if (kind === "markdown" || kind === "table") {
-    if (!page.text) return page.failed ? null : <span className={WAITS} />;
+    // Before the file's text: a new read of it that fails must not take the person's own words off the page.
     if (page.draft) {
       return <textarea className="textarea h-full min-h-0 w-full flex-1 resize-none rounded-none border-0 bg-base-100 p-4 font-mono text-base leading-relaxed focus:outline-none sm:text-sm" value={page.draft.text} onChange={(event) => page.draft?.type(event.target.value)} disabled={page.draft.saving} spellCheck={false} aria-label={`The text of ${title}`} data-artifact-text />;
     }
+    if (!page.text) return page.failed ? null : <span className={WAITS} />;
     if (kind === "table") {
       return (
         <div className="flex min-h-0 w-full flex-1 flex-col p-3" data-artifact-words={kind} data-version={page.version}>

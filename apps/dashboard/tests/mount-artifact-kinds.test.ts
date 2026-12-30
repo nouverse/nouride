@@ -156,6 +156,22 @@ describe("a markdown page", () => {
     expect(seen).toEqual({ field: "punyaku\n", told: "Nouva changed this page while you were editing. Copy what you want to keep, then Discard to see it.", saveOff: true });
   });
 
+  test("the agent wrote the page under a draft and the new read fails: the draft stays on show", async () => {
+    answer(NOTE_OPEN);
+    let field = "";
+    await renderPage(beside(NOTE), async (_, app) => {
+      await eventually(() => one('[data-mode="edit"]:not([disabled])') !== null, 2_000, "Edit");
+      one('[data-mode="edit"]')!.click();
+      await eventually(() => one("[data-artifact-text]") !== null, 2_000, "the text in a field");
+      type(one("[data-artifact-text]") as HTMLTextAreaElement, "punyaku\n");
+      answer({ ...NOTE_OPEN, "/artifacts/about": about("markdown", { title: "Catatan baru", sha256: "bbb" }), "/artifacts/text": { status: 500, body: { error: "unreadable", plain: "The page could not be read." } } });
+      await app.queryClient.invalidateQueries({ queryKey: ["artifact-about"] });
+      await eventually(() => page().body.textContent?.includes("The page could not be read.") === true, 3_000, "the failed read");
+      field = (one("[data-artifact-text]") as HTMLTextAreaElement | null)?.value ?? "gone";
+    });
+    expect(field).toBe("punyaku\n");
+  });
+
   test("a page that holds a hidden secret is read, never edited by hand; who only reads has no Edit and no Ask", async () => {
     answer({ ...NOTE_OPEN, "/artifacts/text": ok({ ok: true, text: "# Kunci\n\ntoko: [hidden]\n", sha256: "s1", masked: true }) });
     const seen = { off: false, why: "", viewer: [] as string[] };
