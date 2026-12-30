@@ -69,7 +69,9 @@ export function NotesModal({
   const dirty = draft !== null && draft !== opened;
 
   useEffect(() => {
-    if (content === undefined || dirty) return;
+    // While a save is under way a draft is not yet settled: typed back to the old text, it still differs from what is
+    // being written.
+    if (content === undefined || dirty || (saving && draft !== null)) return;
     // Nothing written yet opens on Edit: there is nothing to preview, and the point is to write.
     if (opened === null && editable && !content.trim()) setMode("edit");
     setOpened(content);
@@ -84,7 +86,8 @@ export function NotesModal({
     try {
       const stored = await onSave(text, opened);
       setOpened(typeof stored === "string" ? stored : text);
-      setDraft(null);
+      // Only what was sent is saved: words typed while it was under way stay, unsaved, on top of it.
+      setDraft((now) => (now === text ? null : now));
       toast.success("Saved");
     } catch (err) {
       setFailure(err);
