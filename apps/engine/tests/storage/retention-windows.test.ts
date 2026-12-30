@@ -73,7 +73,7 @@ function runSweepOnce() {
     cron: { sweepRuns: () => undefined } as never,
     drafts: spy("drafts") as never,
     memoryChanges: { sweepChanges: () => ((seen.memoryChanges = -1), 0) },
-    missions: spy("missions") as never,
+    missions: { ...spy("missions"), openConversations: () => [] } as never,
   });
   clearInterval(timer);
   return seen;

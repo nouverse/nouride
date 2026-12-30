@@ -12,8 +12,9 @@
  */
 
 import type { SqliteDb } from "@nouride/runtime";
-import { newId, type Port } from "@nouride/shared";
+import { newId, type Port, type SessionKey } from "@nouride/shared";
 import type { MissionFile, MissionStatus, MissionWaitKind } from "@nouride/wire";
+import { MISSION_GATEWAY_ID } from "./gateway.ts";
 import type { Answered, Mission, NoteFile, OpenedAgain, Told } from "./types.ts";
 
 interface Row {
@@ -275,6 +276,11 @@ export class MissionStore {
       .prepare<Row>("SELECT * FROM missions WHERE status IN ('queued', 'running', 'waiting', 'checking') ORDER BY created_at, id")
       .all()
       .map(fromRow);
+  }
+
+  /** The conversations of those not yet final: housekeeping passes over them, however long one is paused or waits. */
+  openConversations(): SessionKey[] {
+    return this.open().map((mission) => ({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }));
   }
 
   /** The newest first, for the lists — `agentId` narrows to one agent's. */
