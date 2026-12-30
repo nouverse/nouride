@@ -408,13 +408,13 @@ export class AccessStore {
    * The state is part of the question so an answer given from a page a minute old cannot do something
    * else: Revoke pressed on an approval somebody has since turned into a block must not lift the block.
    */
-  private release(gatewayId: string, senderId: string, by: string, status: AccessStatus, action: AccessAction): boolean {
+  private release(gatewayId: string, senderId: string, by: string, status: AccessStatus, action: AccessAction, details?: Record<string, unknown>): boolean {
     const before = this.get(gatewayId, senderId);
     if (before?.status !== status) return false;
     this.options.db
       .prepare("DELETE FROM sender_access WHERE gateway_id = ? AND sender_id = ? AND status = ?")
       .run(gatewayId, senderId, status);
-    this.record(action, by, before);
+    this.record(action, by, before, details);
     log.info("access released", { gateway_id: gatewayId, sender: senderId, was: status, by });
     return true;
   }
@@ -428,7 +428,7 @@ export class AccessStore {
     const told = this.options.db
       .prepare("SELECT 1 FROM sender_access, json_each(not_for) WHERE gateway_id = ? AND sender_id = ? AND value IN (SELECT value FROM json_each(?))")
       .get(yes.gatewayId, yes.senderId, JSON.stringify(ids));
-    return Boolean(told) && this.release(yes.gatewayId, yes.senderId, "nouride", "approved", "access_revoked");
+    return Boolean(told) && this.release(yes.gatewayId, yes.senderId, "nouride", "approved", "access_revoked", { overruled: true });
   }
 
   /**

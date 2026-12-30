@@ -40,7 +40,8 @@ export interface AccessEvent {
   /** A dashboard user, `cli`, `system` for an expiry — or the sender themselves, for a request. */
   actor?: string;
   gatewayId?: string;
-  details?: { sender?: string; sender_name?: string | null; was?: string | null; now?: string; until?: number; added?: number; already?: number; blocked?: number };
+  /** `overruled`: a yes revoked for a no that was said after it, under another id of theirs. */
+  details?: { sender?: string; sender_name?: string | null; was?: string | null; now?: string; until?: number; added?: number; already?: number; blocked?: number; overruled?: boolean };
   timestamp: number;
 }
 

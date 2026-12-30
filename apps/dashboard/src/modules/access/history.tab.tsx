@@ -25,7 +25,11 @@ const SAID: Record<AccessEvent["action"], { icon: LucideIcon; tone: string; text
       `Denied${byWhom(event.actor)}${event.details?.until ? `, could ask again from ${new Date(event.details.until).toLocaleString()}` : ""}`,
   },
   access_blocked: { icon: Ban, tone: "text-error", text: (event) => `Blocked${byWhom(event.actor)}` },
-  access_revoked: { icon: UserX, tone: "text-warning", text: (event) => `Approval revoked${byWhom(event.actor)}` },
+  access_revoked: {
+    icon: UserX,
+    tone: "text-warning",
+    text: (event) => (event.details?.overruled ? "Approval revoked: they were turned away after it, under the id they write from" : `Approval revoked${byWhom(event.actor)}`),
+  },
   access_reset: { icon: RotateCcw, tone: "text-info", text: (event) => `Denial reset${byWhom(event.actor)}, may ask again` },
   access_unblocked: { icon: Unlock, tone: "text-info", text: (event) => `Unblocked${byWhom(event.actor)}, may ask again` },
   access_expired: { icon: Clock, tone: "text-base-content/65", text: () => "The code expired, unanswered" },

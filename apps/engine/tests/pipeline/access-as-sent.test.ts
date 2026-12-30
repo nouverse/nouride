@@ -125,7 +125,7 @@ describe("rows kept as they were typed", () => {
 });
 
 describe("a yes that let nobody in until now, and a no said since", () => {
-  const said = () => audit.ofActions(ACCESS_ACTIONS).map((line) => [line.action, line.actor, line.details?.sender, line.details?.now]);
+  const said = () => audit.ofActions(ACCESS_ACTIONS).map((line) => [line.action, line.actor, line.details?.sender, line.details?.now ?? line.details?.overruled]);
 
   test("under the same number, however it is written: the no stands, and nobody is let in", () => {
     for (const [at, [action, sender]] of ([["access_revoked", ADDRESS], ["access_denied", ADDRESS], ["access_blocked", ADDRESS], ["access_revoked", "+62 812-3456-7890"]] as const).entries()) {
@@ -149,7 +149,8 @@ describe("a yes that let nobody in until now, and a no said since", () => {
       expect(access.get(gatewayId, ADDRESS)?.status).toBe("approved");
       expect(lets(gatewayId, from, [also])).toBe(false);
       expect(access.get(gatewayId, ADDRESS)).toBeNull();
-      expect(said()[0]).toEqual(["access_revoked", "nouride", ADDRESS, undefined]);
+      // The page says why, since nobody pressed anything.
+      expect(said()[0]).toEqual(["access_revoked", "nouride", ADDRESS, true]);
       // Somebody else on the same connection, let in the same way, is let in.
       expect(lets(gatewayId, "100000000000002@lid", ["6289999999999@s.whatsapp.net"])).toBe(true);
     }

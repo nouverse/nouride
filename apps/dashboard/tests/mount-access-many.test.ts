@@ -87,6 +87,18 @@ test("somebody kept under a number as it was typed, whom the last start let in o
   expect(lines[1]).toMatch(/Rio.*Kept out from now on: as it was typed before, no message matched it/);
 });
 
+test("a yes that went for a no said after it says so; one that somebody took back says who", async () => {
+  const line = (actor: string, details: object) => ({ action: "access_revoked", actor, gatewayId: "whatsapp:main", details: { sender: "6281200000003@s.whatsapp.net", sender_name: "Mira", ...details }, timestamp: at });
+  answer({ "/access": page(newest, 2), "/access/history": ok({ entries: [line("nouride", { overruled: true }), line("gading", {})] }) });
+  let lines: string[] = [];
+  await renderPage("/access?tab=history", async (host) => {
+    await eventually(() => host.textContent?.includes("Mira") === true, 3_000, "the lines");
+    lines = [...host.querySelectorAll("li")].map((one) => one.textContent?.replace(/\s+/g, " ").trim() ?? "").filter((one) => one.includes("Approval revoked"));
+  });
+  expect(lines[0]).toContain("Approval revoked: they were turned away after it, under the id they write from ·");
+  expect(lines[1]).toContain("Approval revoked by gading ·");
+});
+
 test("a history cut short says how many it shows, and an agent's is asked of its own connections", async () => {
   answer({
     "/access": page(newest, 2),
