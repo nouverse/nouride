@@ -372,6 +372,19 @@ describe("an external agent's Brain tab", () => {
     }
   });
 
+  test("another account used from here goes first, and the ones it moves to at a limit stay", async () => {
+    const { posted } = serve("admin", { ...CLI, unavailable: null, login: null, accounts: ["work", "spare"] }, SIGNED_IN);
+    const { host, unmount } = await mount();
+    try {
+      await eventually(() => button(host, "Use for Coder")?.disabled === false, 2_000, "Use, once the admin is known");
+      button(host, "Use for Coder")!.click();
+      await eventually(() => posted.length === 1, 2_000, "the profile used");
+      expect(posted[0]!.body).toEqual({ profile: ["home", "work", "spare"] });
+    } finally {
+      unmount();
+    }
+  });
+
   test("each account says whether it is signed in; another is used from here, and one is added and signed in on the Models page", async () => {
     const { posted } = serve("admin", { ...CLI, unavailable: null, login: null }, SIGNED_IN);
     const { host, unmount } = await mount();

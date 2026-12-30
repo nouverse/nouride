@@ -129,6 +129,7 @@ function CliBrain({ agent }: { agent: AgentSummary }) {
         canLogin={row?.login ?? true}
         loginNote={row?.loginNote}
         login={data.login}
+        accounts={data.accounts}
         noModel={data.noModel === true}
         answer={profiles.data}
         checking={profiles.isFetching || recheck.isPending}

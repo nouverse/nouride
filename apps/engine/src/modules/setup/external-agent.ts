@@ -105,6 +105,9 @@ export async function setAnsweredBy(
   // Another CLI is not asked for the models named for the one before: the key was kept, so a switch from Codex to Claude
   // Code asked Claude Code for Codex's model. Without them, the new CLI answers on its own default until one is chosen.
   const switching = agent.config.external !== undefined && cli !== null && agent.config.external.cli !== cli;
+  // Another account of the same CLI goes first on its list: written alone, what it goes on with at a limit was dropped.
+  const kept = switching ? [] : (agent.config.external?.accounts ?? []);
+  const account = profile && kept.length > 1 ? [profile, ...kept.filter((name) => name !== profile)] : profile;
   const withoutModels = (source: string) => ["model", "small_model", "high_model"].reduce((text, key) => removeTomlKey(text, "external", key), source);
   const saved = await editPackFile({
     path: join(agent.dir, "config.toml"),
@@ -112,7 +115,7 @@ export async function setAnsweredBy(
     edit: (source) =>
       cli === null
         ? removeTomlTable(source, "external")
-        : upsertTomlTable(switching ? withoutModels(source) : source, "external", { cli, ...(profile ? { profile } : {}) }),
+        : upsertTomlTable(switching ? withoutModels(source) : source, "external", { cli, ...(account ? { profile: account } : {}) }),
   });
   if (!saved.ok) return saved;
   log.info("which CLI answers an agent changed", { agent: input.agentId, cli: input.cli, actor: input.actor });

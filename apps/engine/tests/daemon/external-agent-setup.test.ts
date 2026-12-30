@@ -173,6 +173,14 @@ describe("an external agent from the dashboard", () => {
     expect(registry.get("coder")?.config.external).toEqual({ cli: "codex", profile: "work" });
   });
 
+  test("another account of its CLI picked as what answers it goes first, and the rest of its list stays", async () => {
+    const { registry, setup } = await service();
+    await setup.createAgent({ id: "coder", displayName: "Coder", systemPrompt: "", model: "", actor: "t", external: { cli: "codex" } });
+    expect(await setup.setExternal({ agentId: "coder", settings: { profile: ["rina", "work", "spare"] }, actor: "t" })).toEqual({ ok: true });
+    expect(await setup.setAnsweredBy({ agentId: "coder", cli: "codex", profile: "work", actor: "t" })).toEqual({ ok: true });
+    expect(registry.get("coder")?.config.external).toEqual({ cli: "codex", profile: "work", accounts: ["work", "rina", "spare"] });
+  });
+
   test("its mark for moving on early is a number in its pack, changed in place, and taken out when turned off", async () => {
     const { registry, setup } = await service();
     await setup.createAgent({ id: "coder", displayName: "Coder", systemPrompt: "", model: "", actor: "t", external: { cli: "codex" } });
