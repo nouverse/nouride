@@ -218,9 +218,13 @@ export class NotesStore {
     const base = this.base(key);
     const tasks = this.tasks(key);
     const record = this.record(key);
-    if (options.keep === false) removePath(`${base}.prev.md`);
+    // All of it, before asking what is left: a task set aside is in the archive and named in the record, with no task left.
+    if (options.keep === false) {
+      for (const end of ["md", "json", "prev.md", "archive.md"]) removePath(`${base}.${end}`);
+      return tasks.length;
+    }
     if (tasks.length === 0 && !record.plan) return 0;
-    if (tasks.length > 0 && options.keep !== false) await writeTextFileAtomic(`${base}.prev.md`, renderNotes(tasks));
+    if (tasks.length > 0) await writeTextFileAtomic(`${base}.prev.md`, renderNotes(tasks));
     removePath(`${base}.md`);
     removePath(`${base}.json`);
     return tasks.length;
