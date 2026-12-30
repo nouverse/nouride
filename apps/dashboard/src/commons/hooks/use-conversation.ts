@@ -625,6 +625,8 @@ export function useConversation(input: {
     onError: (error, { outcome, from, message, turn }) => {
       dropPending(message);
       turn?.refused(error);
+      // `sent` below is the latest send's alone: an earlier one refused put its words back with no reason said.
+      if (onScreen(from.visit)) setStartError(error);
       // One that waited has its conversation: its words go back to that one's box, and it may be on screen there.
       outcome?.({ here: onScreen(from.visit) || turn?.one.shown?.() === true, error, ...(turn?.into ? { sessionId: turn.into } : {}) });
     },
@@ -654,9 +656,8 @@ export function useConversation(input: {
    * A room is addressed by its own id and may have no session at all yet, so the room id comes
    * first — without it the stop button on the first turn of a new room had nothing to send.
    */
-  const chatId = roomChatId ?? transcript.data?.session?.chatId ?? live?.chatId;
   const atWork = roomChatId ? liveTurns.some((turn) => turn.status === "running") : live?.status === "running";
-  const stops = useStops({ chatId, atWork, jobs: running.jobs, looked: () => wake.current() });
+  const stops = useStops({ chatId: roomChatId ?? transcript.data?.session?.chatId ?? live?.chatId, atWork, jobs: running.jobs, looked: () => wake.current() });
 
   return {
     session: transcript.data?.session ?? null,
