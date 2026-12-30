@@ -28,10 +28,16 @@ export type TarEntry =
   | { name: string; from: string; size: number; mode?: number; mtimeMs?: number; live?: true }
   | { name: string; bytes: Uint8Array; mode?: number; mtimeMs?: number };
 
-/** A `live` file as it is now, held open, so that one removed or replaced from here on is still read whole. Null: gone, or a plain file no more. */
+/** What says that a listed file is there no more: it, or a folder above it, is gone, a file, or a link. */
+const GONE = new Set(["ENOENT", "ENOTDIR", "ELOOP"]);
+
+/**
+ * A `live` file as it is now, held open, so that one removed or replaced from here on is still read whole. Null: gone,
+ * or a plain file no more. A link put in its place is not followed: it can name any file this process may read.
+ */
 async function asItIs(from: string) {
-  const file = await open(from, constants.O_RDONLY | constants.O_NONBLOCK).catch((err: unknown) => {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+  const file = await open(from, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW).catch((err: unknown) => {
+    if (GONE.has((err as NodeJS.ErrnoException).code ?? "")) return null;
     throw err;
   });
   const stat = await file?.stat();

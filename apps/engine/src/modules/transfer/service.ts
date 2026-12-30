@@ -151,7 +151,7 @@ export class Transfer {
       .then((made) => {
         removePath(join(this.exportDir, "work"));
         this.exporting = made.ok
-          ? { state: "ready", name, bytes: made.bytes, madeAt: made.manifest.madeAt, secrets: made.manifest.secrets !== null, folders: made.manifest.folders }
+          ? { state: "ready", name, bytes: made.bytes, madeAt: made.manifest.madeAt, secrets: made.manifest.secrets !== null, folders: made.manifest.folders, ...(made.manifest.passed.unread ? { unread: made.manifest.passed.unread } : {}) }
           : { state: "failed", error: made.error };
         if (made.ok) log.info("an export was made", { name, bytes: made.bytes, secrets: made.manifest.secrets, folders: made.manifest.folders });
         else log.error("an export could not be made", { error: made.error });

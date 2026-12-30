@@ -103,6 +103,7 @@ describe("the words of a file", () => {
       "3 files in the agents' folders that were links, or held a sign-in or a key",
     ]);
     expect(didNotCome({ ...REPORT, secrets: null, folders: true, passed: { links: 0, credentials: 0 } })).toContain("Secrets: the file held none, so each is entered again on Secrets");
+    expect(didNotCome({ ...REPORT, passed: { links: 0, credentials: 0, unread: 3 } })).toContain("3 of the agents' files and folders that could not be read when the file was made");
   });
 });
 

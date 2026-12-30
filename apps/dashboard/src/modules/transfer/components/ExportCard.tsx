@@ -101,7 +101,7 @@ export function ExportCard({ state }: { state: TransferState }) {
           <span>
             The agents' own folders
             <span className="block text-xs text-base-content/65">
-              {counted ? `${count(counted.folders.files, "file")}, ${formatBytes(counted.folders.bytes)}. ` : ""}What they work in. Files that hold a sign-in or a key are left out.
+              {counted ? `${count(counted.folders.files, "file")}, ${formatBytes(counted.folders.bytes)}. ` : ""}What they work in. Files that hold a sign-in or a key are left out{counted?.unread ? `, and so are ${counted.unread} that Nouride's account may not read` : ""}.
             </span>
           </span>
         </label>
@@ -167,6 +167,7 @@ export function ExportCard({ state }: { state: TransferState }) {
                 {formatBytes(made.bytes ?? 0)}
                 {made.secrets === undefined ? "" : made.secrets ? " · with the secrets, locked" : " · no secrets"}
                 {made.folders ? " · with the agents' folders" : ""}
+                {made.unread ? ` · without ${made.unread} that could not be read` : ""}
               </p>
             </div>
             <button type="button" className="btn btn-primary btn-sm gap-2 rounded-xl" onClick={() => save(api.exportDownload, made.name ?? "nouride-export.tar.gz")}>

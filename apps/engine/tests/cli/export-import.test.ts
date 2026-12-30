@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { extractTarGz, openDatabase, writeTarGz, type TarEntry } from "@nouride/runtime";
@@ -27,7 +27,7 @@ import { loadGlobalConfig } from "@/modules/config/global/index.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
-import { writeExport } from "@/modules/transfer/archive.ts";
+import { exportPlan, writeExport } from "@/modules/transfer/archive.ts";
 import { heldBack, importedOf } from "@/modules/transfer/held.ts";
 import { applyImport, configForHere, missingPlaces, openImport, type OpenedImport } from "@/modules/transfer/import.ts";
 import { DeviceTokenStore } from "@/modules/users/devices.store.ts";
@@ -236,25 +236,54 @@ describe("nouride export", () => {
     expect(existsSync(`${out}.partial`)).toBe(false);
   });
 
-  test("made while agents work: a file they remove or cut short in the meantime does not fail it", async () => {
-    const old = await oldMachine();
+  /** An export of `old` made here, its agents' folders with it, and unpacked. `worked`: once it is counted, and before any of it is written. */
+  async function unpacked(old: Install, worked: () => void = () => {}) {
     const { config } = await loadGlobalConfig(old.root, { quiet: true });
-    const own = join(config.daemon.workspaceDir, "private", "rex");
-    put(join(own, "run.lock"), "held");
-    put(join(own, "run.log"), "a long line\n".repeat(1_000));
-    const out = join(dir, "busy.tar.gz");
     const db = openDatabase(join(dir, "any.db"));
     db.exec("CREATE TABLE t (a)");
-    // Counted, and before any of it is written: where the agents' work of the minutes between falls.
-    const worked = () => (rmSync(join(own, "run.lock")), writeFileSync(join(own, "run.log"), "short\n"));
+    const out = join(dir, "busy.tar.gz");
     const made = await writeExport({ config, configPath: old.configPath, db: { backupTo: (path) => db.exec(`VACUUM INTO '${path}'`), userVersion: () => 1 }, version: VERSION, agents: ["rex"], out, work: join(dir, "work"), folders: true, credential: () => false, onCounted: worked });
     db.close();
-    expect(made).toMatchObject({ ok: true });
+    if (!made.ok) throw new Error(made.error);
     const into = join(dir, "opened");
     mkdirSync(into);
     await extractTarGz(out, into);
-    expect(existsSync(join(into, "workspace/private/rex/run.lock"))).toBe(false);
-    expect(readFileSync(join(into, "workspace/private/rex/run.log"), "utf8")).toBe("short\n");
+    const own = join(into, "workspace/private/rex");
+    return { manifest: made.manifest, has: (name: string) => existsSync(join(own, name)), read: (name: string) => readFileSync(join(own, name), "utf8") };
+  }
+
+  test("made while agents work: a file they remove, replace or cut short in the meantime does not fail it", async () => {
+    const old = await oldMachine();
+    const own = join(old.home, "workspace/private/rex");
+    for (const name of ["run.lock", "build/out.js", "notes.md"]) put(join(own, name), "held");
+    put(join(own, "run.log"), "a long line\n".repeat(1_000));
+    put(join(dir, "elsewhere"), "not the agent's");
+    const made = await unpacked(old, () => {
+      for (const name of ["run.lock", "build", "notes.md"]) rmSync(join(own, name), { recursive: true });
+      writeFileSync(join(own, "build"), "a file now");
+      symlinkSync(join(dir, "elsewhere"), join(own, "notes.md"));
+      writeFileSync(join(own, "run.log"), "short\n");
+    });
+    expect(["run.lock", "build/out.js", "notes.md"].map(made.has)).toEqual([false, false, false]);
+    expect(made.read("run.log")).toBe("short\n");
+  });
+
+  // Root reads everything.
+  test.skipIf(process.getuid?.() === 0)("what its account may not read in an agent's folder stays out, is counted, and the rest is there", async () => {
+    const old = await oldMachine();
+    const own = join(old.home, "workspace/private/rex");
+    put(join(own, "closed/work.md"), "work\n");
+    put(join(own, "alone.md"), "alone\n", 0o000);
+    chmodSync(join(own, "closed"), 0o000);
+    try {
+      const { config } = await loadGlobalConfig(old.root, { quiet: true });
+      expect(await exportPlan({ config, configPath: old.configPath, dbPath: old.db, folders: false, credential: () => false })).toMatchObject({ unread: 2 });
+      const made = await unpacked(old);
+      expect(made.manifest.passed.unread).toBe(2);
+      expect(["closed", "alone.md", "ledger.md"].map(made.has)).toEqual([false, false, true]);
+    } finally {
+      chmodSync(join(own, "closed"), 0o700);
+    }
   });
 
   test("without the folders and without secrets, each said before the file is made; never over a file that is there", async () => {
