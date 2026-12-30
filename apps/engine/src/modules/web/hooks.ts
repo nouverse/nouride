@@ -86,7 +86,8 @@ export function webhookUrl(
   // `0.0.0.0` is a bind address, not somewhere anyone can connect to. Shown as localhost because
   // that is at least true from the machine the daemon is on.
   const host = dashboard.host === "0.0.0.0" || dashboard.host === "::" ? "localhost" : dashboard.host;
-  return { url: `http://${host}:${dashboard.port}/hooks/${token}`, guessed: true };
+  // An IPv6 address stands in square brackets in a URL: without them its colons read as the port's.
+  return { url: `http://${host.includes(":") ? `[${host}]` : host}:${dashboard.port}/hooks/${token}`, guessed: true };
 }
 
 export interface HooksDeps {
