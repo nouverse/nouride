@@ -274,6 +274,11 @@ describe("entities", () => {
     expect(decodeEntities("?a=1&b=2&notanentity;")).toBe("?a=1&b=2&notanentity;");
   });
 
+  test("a link's parameter that is called as a sign is stays one, written with a bare `&` as most pages do", () => {
+    expect(htmlToMarkdown('<p><a href="https://example.com/p?id=1&copy=2&reg=eu&lt=3&times=4">the page</a></p>')).toContain("https://example.com/p?id=1&copy=2&reg=eu&lt=3&times=4");
+    expect(decodeEntities("&copy 2024, 3 &times 4, &copy;=&#169=")).toBe("© 2024, 3 × 4, ©=©=");
+  });
+
   test("an out-of-range code point is left as written rather than replaced", () => {
     expect(decodeEntities("&#x110000;")).toBe("&#x110000;");
   });

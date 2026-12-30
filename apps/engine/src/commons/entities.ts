@@ -17,10 +17,13 @@ const NAMED_ENTITIES: Record<string, string> = {
   larr: "←", rarr: "→", harr: "↔", check: "✓", cross: "✗",
 };
 
+/**
+ * A name with no `;` behind it and an `=` is a link's parameter, as a browser reads it too: `?id=1&copy=2` is no sign.
+ */
 export function decodeEntities(text: string): string {
   if (!text.includes("&")) return text;
 
-  return text.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);?/g, (whole, body: string) => {
+  return text.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*(?![a-zA-Z0-9=]));?/g, (whole, body: string) => {
     if (body.startsWith("#")) {
       const code = body[1] === "x" || body[1] === "X"
         ? Number.parseInt(body.slice(2), 16)
