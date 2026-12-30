@@ -23,7 +23,7 @@ import { useConfirm } from "@/commons/components/ui/confirm";
 import { givenTo, readsSaid, ticked } from "./pool.facts";
 import { SkillFiles } from "./pool.files";
 import { SkillSource } from "./pool.source";
-import type { Typed, UnsavedTexts } from "./pool.typed";
+import type { UnsavedTexts } from "./pool.typed";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { BADGE_WRAPS } from "@/commons/components/ui/Tag";
 
@@ -143,8 +143,7 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
             onToggle={(agent, enabled) => toggle.mutate({ skill: skill.name, agent, enabled })}
             onDelete={() => void confirmDelete(skill)}
             onToggleGlobal={() => void confirmGlobal(skill)}
-            typed={unsaved.texts[skill.name] ?? null}
-            onTyped={(next) => unsaved.keep(skill.name, next)}
+            unsaved={unsaved}
           />
         ))}
       </ul>
@@ -166,12 +165,10 @@ function SkillRow({
   onDelete,
   onToggleGlobal,
   switching,
-  typed,
-  onTyped,
+  unsaved,
 }: {
-  /** Its text as typed and not saved, kept by the page (`UnsavedTexts`); null when nothing is. */
-  typed: Typed | null;
-  onTyped: (next: Typed | null) => void;
+  /** Its texts as typed and not saved, kept by the page: they outlive the row and the file being closed. */
+  unsaved: UnsavedTexts;
   /** The agent whose switch for this skill is being saved, which spins. */
   switching?: string;
   skill: CatalogSkill;
@@ -308,8 +305,8 @@ function SkillRow({
 
       {expanded ? (
         <>
-          <SkillSource name={skill.name} editable={editable && skill.scope !== "builtin"} typed={typed} setTyped={onTyped} />
-          <SkillFiles name={skill.name} editable={editable && skill.scope !== "builtin"} />
+          <SkillSource name={skill.name} editable={editable && skill.scope !== "builtin"} typed={unsaved.texts[skill.name] ?? null} setTyped={(next) => unsaved.keep(skill.name, next)} />
+          <SkillFiles name={skill.name} editable={editable && skill.scope !== "builtin"} unsaved={unsaved} />
         </>
       ) : null}
     </li>

@@ -13,7 +13,7 @@ import { api } from "@/commons/lib/api";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
-import type { Typed } from "./pool.typed";
+import type { Typed, UnsavedTexts } from "./pool.typed";
 
 /**
  * What a skill ships beside its body.
@@ -32,7 +32,7 @@ import type { Typed } from "./pool.typed";
  * way. What is special about a script is that it was shipped *because it ran and worked*, and one
  * edited in a browser has by construction never run.
  */
-export function SkillFiles({ name, editable }: { name: string; editable: boolean }) {
+export function SkillFiles({ name, editable, unsaved }: { name: string; editable: boolean; unsaved: UnsavedTexts }) {
   const queryClient = useQueryClient();
   const listing = useQuery({ queryKey: ["skill-files", name], queryFn: () => api.skillFiles(name), retry: false });
   const [open, setOpen] = useState<string | null>(null);
@@ -103,7 +103,7 @@ export function SkillFiles({ name, editable }: { name: string; editable: boolean
                 <Trash2 size={12} />
               </button>
             </div>
-            {open === file.path ? <SkillFileBody name={name} path={file.path} editable={editable && file.editable} /> : null}
+            {open === file.path ? <SkillFileBody name={name} path={file.path} editable={editable && file.editable} unsaved={unsaved} /> : null}
           </li>
         ))}
       </ul>
@@ -113,10 +113,13 @@ export function SkillFiles({ name, editable }: { name: string; editable: boolean
 }
 
 /** One support file, in a text box when it may be replaced and a `<pre>` when it may not. */
-function SkillFileBody({ name, path, editable }: { name: string; path: string; editable: boolean }) {
+function SkillFileBody({ name, path, editable, unsaved }: { name: string; path: string; editable: boolean; unsaved: UnsavedTexts }) {
   const queryClient = useQueryClient();
   const file = useQuery({ queryKey: ["skill-file", name, path], queryFn: () => api.skillFile(name, path), retry: false });
-  const [typed, setTyped] = useState<Typed | null>(null);
+  // A skill's name holds no slash, so this never meets the key of a `SKILL.md`.
+  const key = `${name}/${path}`;
+  const typed = unsaved.texts[key] ?? null;
+  const setTyped = (next: Typed | null) => unsaved.keep(key, next);
   const save = useMutation({
     mutationFn: (next: Typed) => api.saveSkillFile(name, path, next.text, next.base),
     // A save refused because the file changed: read it again, so Revert shows what it holds now.

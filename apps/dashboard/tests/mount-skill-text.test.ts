@@ -88,3 +88,29 @@ describe("a save over a file written meanwhile", () => {
     });
   }
 });
+
+describe("what was typed into a support file", () => {
+  test("is still there after the file, and after the row, was closed", async () => {
+    answer(pages);
+    const server = onDisk();
+    try {
+      await renderPage("/skills", async (h) => {
+        await openRow(h);
+        await openFile(h);
+        type(q(h, FILE), "a long paragraph I typed");
+        fileButton(h)!.click();
+        await eventually(() => q(h, FILE) === null, 3000, "the file closed");
+        await openFile(h);
+        expect(q<HTMLTextAreaElement>(h, FILE).value).toBe("a long paragraph I typed");
+
+        q<HTMLElement>(h, '[aria-label="Collapse pdf"]').click();
+        await eventually(() => q(h, BODY) === null, 3000, "the row closed");
+        await openRow(h);
+        await openFile(h);
+        expect(q<HTMLTextAreaElement>(h, FILE).value).toBe("a long paragraph I typed");
+      });
+    } finally {
+      server.restore();
+    }
+  });
+});

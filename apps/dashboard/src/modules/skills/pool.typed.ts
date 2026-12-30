@@ -4,7 +4,7 @@ export interface Typed {
   base: string;
 }
 
-/** A skill's text as typed and not saved, by name, and a write to it: null takes the name out. */
+/** A skill's texts as typed and not saved, its `SKILL.md` by name and a support file by name and path, and a write to it: null takes the name out. */
 export interface UnsavedTexts {
   texts: Record<string, Typed>;
   keep: (name: string, next: Typed | null) => void;
