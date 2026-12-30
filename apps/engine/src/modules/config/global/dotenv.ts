@@ -29,8 +29,9 @@ export function parseDotEnv(text: string): Record<string, string> {
     const [, key, rest] = match as unknown as [string, string, string];
     const quote = rest[0];
     if (quote === "'" || quote === '"') {
-      const end = rest.indexOf(quote, 1);
-      const inner = end > 0 ? rest.slice(1, end) : rest.slice(1);
+      // In double quotes an escaped quote is part of the value, as a shell and systemd read it: cut there, JSON was lost.
+      const closed = quote === '"' ? /^"((?:\\.|[^"\\])*)"/.exec(rest)?.[1] : /^'([^']*)'/.exec(rest)?.[1];
+      const inner = closed ?? rest.slice(1);
       out[key] = quote === '"' ? inner.replace(/\\n/g, "\n").replace(/\\"/g, '"') : inner;
     } else {
       out[key] = rest.replace(/(?<!\s)\s+#.*$/, "").trim();
