@@ -21,7 +21,7 @@ import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
 import { listed } from "@/commons/lib/listed";
 import { isAdmin, useMe } from "@/commons/lib/session";
-import { AccessForm, fitting, isWhole, type AccessChoice } from "./components/AccessForm";
+import { AccessForm, fitting, isWhole, type AccessChoice, useChoice } from "./components/AccessForm";
 import { LetAppsIn } from "./components/LetAppsIn";
 import { isWaiting } from "./components/SetUp";
 import { useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
@@ -123,14 +123,16 @@ function Answer({ id, asked, server }: AskedProps) {
   const known = appFrom(asked.host);
   // A name nothing vouches for is said as the app's own word (`WhoAsks`), and not in the page's.
   const name = known?.name ?? (asked.host ? "" : asked.name);
-  const [{ from, again, ready }] = useState(() => startOf(asked, server, known, mine));
-  const [made, setMade] = useState<AccessChoice | null>(null);
+  const [start] = useState(() => startOf(asked, server, known, mine));
+  const { again, ready } = start;
+  // The connection as it is now, not as it was when this page opened: somebody may have taken a thing off it since.
+  const from = server.tokens.find((one) => one.id === start.from?.id) ?? start.from;
   const [changing, setChanging] = useState(!from && !mine);
   // One with nothing known of it starts narrow: one agent to ask, the orchestrator, for whoever reads the page. Where
   // that is nobody in People, the form is open from the start: whom it acts for is theirs to pick.
   const lasts = from ? (LASTS.find(({ days }) => days === (from.lastsDays ?? 0))?.days ?? NEW_LASTS) : NEW_LASTS;
   const agents = from?.agents.filter((one) => picks.some((pick) => pick.value === one)) ?? picks.slice(0, 1).map((pick) => pick.value);
-  const choice = made ?? fitting({ person: from?.person ?? people[0]?.key ?? "", agents, scopes: from?.scopes ?? ["agents"], days: lasts }, server);
+  const [choice, setChoice] = useChoice(fitting({ person: from?.person ?? people[0]?.key ?? "", agents, scopes: from?.scopes ?? ["agents"], days: lasts }, server), server);
   const answer = useShownMutation({
     mutationFn: (allow: boolean) => {
       const { person, agents: with_, scopes, days } = choice;
@@ -154,7 +156,7 @@ function Answer({ id, asked, server }: AskedProps) {
       </header>
       {/* What cannot be said yes to as it stands is opened to be put right. */}
       {changing || !whole ? (
-        <AccessForm choice={choice} people={withAlso(from?.person ?? "")} here={server} told={false} onChange={setMade} />
+        <AccessForm choice={choice} people={withAlso(from?.person ?? "")} here={server} told={false} onChange={setChoice} />
       ) : (
         <Gives choice={choice} here={server} person={nameOf(choice.person)} agents={choice.agents.map((one) => pickOf(one).name)} onChange={() => setChanging(true)} />
       )}

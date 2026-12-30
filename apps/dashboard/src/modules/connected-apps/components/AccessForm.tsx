@@ -28,6 +28,32 @@ export const isWhole = (choice: AccessChoice): boolean => choice.person !== "" &
 /** `choice` as it can be had: what only an admin's app may do is off where it acts for somebody else. */
 export const fitting = (choice: AccessChoice, here: Here): AccessChoice => ({ ...choice, scopes: granted(choice.scopes, choice.person, here) });
 
+/** A list the person changed, put on the newest one: what they added and took off, and everything else as it is now. */
+const moved = <T,>(was: readonly T[], mine: readonly T[], now: readonly T[]): T[] => [
+  ...now.filter((item) => mine.includes(item) || !was.includes(item)),
+  ...mine.filter((item) => !was.includes(item) && !now.includes(item)),
+];
+
+/**
+ * The form's choice over `newest`, what there is to start from as it stands now: what the person changed is kept, and
+ * the rest follows. Held as it was when the form opened, saving gave back what somebody else had taken away meanwhile.
+ */
+export function useChoice(newest: AccessChoice, here: Here): [AccessChoice, (next: AccessChoice) => void] {
+  const [made, setMade] = useState<{ was: AccessChoice; mine: AccessChoice } | null>(null);
+  const choice = made
+    ? fitting(
+        {
+          person: made.mine.person === made.was.person ? newest.person : made.mine.person,
+          agents: moved(made.was.agents, made.mine.agents, newest.agents),
+          scopes: moved(made.was.scopes, made.mine.scopes, newest.scopes),
+          days: made.mine.days === made.was.days ? newest.days : made.mine.days,
+        },
+        here,
+      )
+    : newest;
+  return [choice, (next) => setMade({ was: newest, mine: next })];
+}
+
 interface Switching {
   /** Say what the app will be told of each that is on: its set-up gives that to paste. */
   told: boolean;

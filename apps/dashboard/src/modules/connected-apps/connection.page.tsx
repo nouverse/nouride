@@ -10,7 +10,7 @@ import { WayBack } from "@/commons/components/ui/WayBack";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { api } from "@/commons/lib/api";
 import { isAdmin, useMe } from "@/commons/lib/session";
-import { AccessForm, fitting, isWhole, type AccessChoice } from "./components/AccessForm";
+import { AccessForm, fitting, isWhole, useChoice, type AccessChoice } from "./components/AccessForm";
 import { AdminsOnly, AfterRestart, Foot, Steps } from "./components/Parts";
 import { isWaiting, SetUp } from "./components/SetUp";
 import { CONNECTED_APPS, useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
@@ -41,7 +41,7 @@ function ChangeAccess({ token, here, between }: { token: Connected; here: Here; 
   const queryClient = useQueryClient();
   const toast = useToast();
   const { withAlso, error } = useActsFor();
-  const [choice, setChoice] = useState<AccessChoice>(() => fitting({ person: token.person, agents: token.agents, scopes: token.scopes, days: null }, here));
+  const [choice, setChoice] = useChoice(fitting({ person: token.person, agents: token.agents, scopes: token.scopes, days: null }, here), here);
   const save = useShownMutation({
     mutationFn: async () => {
       const to = changed(token, choice);

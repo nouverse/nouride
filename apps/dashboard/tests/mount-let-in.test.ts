@@ -79,6 +79,21 @@ describe("an app this page knows, by the site its answer goes to", () => {
   });
 });
 
+describe("what waits for it, changed while the question is open", () => {
+  test("is let in with what it has now, not with what somebody else has taken off it since", async () => {
+    const it = asking({}, [connection("made", { ...WAITING, agents: ["nova", "kelana"], scopes: ["agents", "exec"] })]);
+    await at(HERE, async (host, app) => {
+      await says(host, "What it may do");
+      it.now.tokens = it.now.tokens.map((one) => ({ ...one, agents: ["nova"], scopes: ["agents"] }));
+      await app.queryClient.invalidateQueries({ queryKey: ["mcp-server"] });
+      await eventually(() => may(host).join() === "Ask your agents", 3_000, "read again");
+      press(host, "Let it in");
+      await says(host, "Going back to ChatGPT");
+      expect(answered(it)).toMatchObject([{ agents: ["nova"], scopes: ["agents"] }]);
+    });
+  });
+});
+
 describe("an app nothing is known of", () => {
   test("from a site of its own: the site is what is said of it, its name is its own word, and what waits for another is not its", async () => {
     const it = asking({ host: "chatgpt.com.app.example" }, [connection("made", { ...WAITING, scopes: ["agents", "memory", "exec"] })]);

@@ -640,6 +640,24 @@ describe("one that is connected", () => {
   });
 });
 
+describe("changed by somebody else while its page is open", () => {
+  test("saving gives back nothing they took away, and keeps what this person changed", async () => {
+    const it = daemonOf(lent, [connection("a", { agents: ["nova", "kelana"], scopes: ["agents", "memory", "exec"] })]);
+    await at("/connected-apps/a", async (host, app) => {
+      await says(host, "What Zed may do");
+      await flip(host, "Read memory");
+      // Another admin takes "Run commands" and an agent away; the page reads the connections again.
+      it.now.tokens = it.now.tokens.map((one) => ({ ...one, agents: ["nova"], scopes: ["agents", "memory"] }));
+      await app.queryClient.invalidateQueries({ queryKey: ["mcp-server"] });
+      await eventually(() => said(more(host)).includes("All off"), 3_000, "read again");
+      choose(host, "Access lasts", "365");
+      press(host, "Save");
+      await eventually(() => app.location() === "/connected-apps", 3_000, "saved");
+      expect(it.now.asked.at(-1)!.body).toEqual({ scopes: ["agents"], ttl_days: 365 });
+    });
+  });
+});
+
 describe("from an update until the daemon is started anew", () => {
   const LATER = "Nouride is finishing an updateIt restarts by itself once nothing is running. You can connect an app, or change one, after that.";
   const before = (enabled = true) => {
