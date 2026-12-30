@@ -9,7 +9,8 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { realpath } from "node:fs/promises";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
 import { skipsApproval } from "@nouride/policy";
@@ -379,6 +380,23 @@ describe("what the agent reads about it", () => {
     for (const line of ["bash: /srv/nouride/workspace/private/nash/run.sh: Permission denied\n", "touch: cannot touch '/srv/nouride/workspace/private/nova/site/a': Permission denied\n", "/srv/nouride/workspace/private/fina is not mine\ncat: /home/peb/a.txt: Permission denied\n"]) {
       expect(said(line)).toContain("ask for it with `folder`");
       expect(said(line)).not.toContain("agent_copy");
+    }
+  });
+
+  test("a script of a folder it holds that is not executable is said to be that, and no folder is asked for", () => {
+    const held = mkdtempSync(join(tmpdir(), "held-"));
+    try {
+      writeFileSync(join(held, "deploy.sh"), "echo hi\n", { mode: 0o644 });
+      writeFileSync(join(held, "run"), "#!/usr/bin/env python3\n", { mode: 0o644 });
+      writeFileSync(join(held, "data.txt"), "1\n", { mode: 0o444 });
+      writeFileSync(join(held, "tool.sh"), "#!/bin/sh\n", { mode: 0o755 });
+      const said = (file: string, folders = [held]) => execHint(`bash: line 1: ${join(held, file)}: Permission denied\n`, 126, undefined, { privateDir: "/w/private/nash", beside: () => [], folders }) ?? "";
+      expect(said("deploy.sh")).toBe(`[hint] \`${join(held, "deploy.sh")}\` is not executable. Run it through its interpreter (\`bash <file>\` for a shell script), or \`chmod +x\` it first.`);
+      expect(said("run")).toContain("is not executable");
+      // Written to and refused, refused though it may run, or in a folder it does not hold: the line as before.
+      for (const other of [said("data.txt"), said("tool.sh"), said("deploy.sh", [])]) expect(other).not.toContain("is not executable");
+    } finally {
+      rmSync(held, { recursive: true, force: true });
     }
   });
 

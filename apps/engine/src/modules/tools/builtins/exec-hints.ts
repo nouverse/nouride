@@ -29,7 +29,7 @@
  */
 
 import { anothersFolder, type OwnFolders } from "@nouride/policy";
-import { agentCommandsHaveOwnUsers, dirname } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, dirname, readHeadSync, statFile } from "@nouride/runtime";
 import { pythonEnvDir } from "@/modules/toolchain/env.ts";
 import { describeHost } from "@/modules/toolchain/facts.ts";
 import { pythonEnvState } from "@/modules/toolchain/python.ts";
@@ -114,6 +114,19 @@ const RULES: { when: (tail: string, exitCode: number | null) => boolean; say: (i
 const ANOTHERS =
   "That is in another agent's private folder, which no other agent is let into: do not ask for it with `folder`. For a copy of a file there, or of that agent's sign-in to a site, ask with `agent_copy`. What you work on together goes in the shared folder.";
 
+/** A shell's own report of a file it may not run, by its full path: `bash: line 1: /a/deploy.sh: Permission denied`. */
+const NOT_RUN = /(?:^|\n)(?:\S*\/)?(?:ba|da)?sh: (?:(?:line )?\d+: )?(\/[^\n:]+): Permission denied/;
+
+/** A script in a folder the agent holds that only lacks its executable bit, which no ask to be let in mends. */
+function notExecutable(tail: string, { privateDir, folders }: OwnFolders): string | null {
+  const path = NOT_RUN.exec(tail)?.[1];
+  if (!path || ![privateDir, ...folders].some((folder) => path.startsWith(`${folder}/`))) return null;
+  const file = statFile(path);
+  if (!file || file.isDirectory || file.mode & 0o111) return null;
+  // A file that is no script is refused the same way where a line only writes to it.
+  return path.endsWith(".sh") || String.fromCharCode(...(readHeadSync(path, 2) ?? [])) === "#!" ? path : null;
+}
+
 /**
  * The hint for a command's output, or null. `installSteps` says how to install a program that is missing: absent, a shorter
  * line does. `own`: what is the agent's, beside which the others' private folders are.
@@ -122,6 +135,8 @@ export function execHint(output: string, exitCode: number | null, installSteps?:
   const tail = output.slice(-TAIL_CHARS);
   const refused = tail.split("\n").filter((line) => /\b(EACCES|Permission denied)\b/.test(line));
   if (own && anothersFolder(refused, undefined, own) !== null) return `[hint] ${ANOTHERS}`;
+  const script = own ? notExecutable(tail, own) : null;
+  if (script !== null) return `[hint] \`${script}\` is not executable. Run it through its interpreter (\`bash <file>\` for a shell script), or \`chmod +x\` it first.`;
   const rule = RULES.find((candidate) => candidate.when(tail, exitCode));
   return rule ? `[hint] ${rule.say(installSteps)}` : null;
 }
