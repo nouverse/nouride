@@ -25,6 +25,13 @@ const CASES: [string, { status?: number; message?: string }, FailureClass][] = [
   ["no credit", { status: 400, message: "Your credit balance is too low" }, "billing"],
   ["insufficient quota", { status: 429, message: "You exceeded your current quota, insufficient_quota" }, "billing"],
   ["rate limited", { status: 429, message: "Rate limit reached for requests" }, "rate_limit"],
+  // A passing limit whose message talks of money or of tokens all the same.
+  ["OpenAI's limit a minute, with its advice", { status: 429, message: "Rate limit reached for gpt-x on requests per min (RPM): Limit 3. Please try again in 20s. You can increase your rate limit by adding a payment method to your account at https://platform.openai.com/account/billing." }, "rate_limit"],
+  ["Gemini's limit a minute", { status: 429, message: '[{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. Quota exceeded for metric: generate_content_free_tier_requests, limit: 10. Please retry in 17.6s.","status":"RESOURCE_EXHAUSTED"}}]' }, "rate_limit"],
+  ["Bedrock's throttle", { status: 429, message: "Too many tokens, please wait before trying again." }, "rate_limit"],
+  ["the same words with another status", { status: 400, message: "Too many tokens in the request" }, "context_overflow"],
+  ["a quota with another status", { status: 403, message: "Quota exceeded for this project; enable billing" }, "billing"],
+  ["no credit, told with a 429", { status: 429, message: "You are out of credits. See your billing page." }, "billing"],
   ["overloaded", { status: 529, message: "Overloaded" }, "overloaded"],
   ["context overflow", { status: 400, message: "This model's maximum context length is 8192 tokens" }, "context_overflow"],
   ["prompt too long", { status: 400, message: "prompt is too long: 210000 tokens" }, "context_overflow"],
