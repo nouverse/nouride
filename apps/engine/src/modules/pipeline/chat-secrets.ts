@@ -80,21 +80,21 @@ export class ChatSecrets {
       return out + text.slice(at);
     };
 
-    // The value of a `/secret set` the text is, taken whatever it looks like. Null for any other text.
+    // The value of a `/secret set` the text is, taken whole and whatever it looks like. Null for any other text. Read
+    // before anything is taken out of it: a password was, from inside an address, and the address was then kept with the
+    // handle's name in its place.
     const keeping = (text: string): string | null => {
       const keep = this.toKeep(text);
       if (!keep) return null;
-      return HANDLE.test(keep.value) ? text : keep.before + hold(keep.value, "a secret to keep");
+      if (HANDLE.test(keep.value)) return text;
+      const known = findSecrets(keep.value, "ingress").find(({ start, end }) => start === 0 && end === keep.value.length);
+      return keep.before + hold(keep.value, known?.pattern.label ?? "a secret to keep");
     };
 
-    envelope.text = swap(envelope.text);
     const kept = keeping(envelope.text);
-    if (kept !== null) envelope.text = kept;
+    envelope.text = kept ?? swap(envelope.text);
     // Answered with a "yes, do", or by another person: the command stands in the quote with its value.
-    if (envelope.quotedText) {
-      const quoted = swap(envelope.quotedText);
-      envelope.quotedText = keeping(quoted) ?? quoted;
-    }
+    if (envelope.quotedText) envelope.quotedText = keeping(envelope.quotedText) ?? swap(envelope.quotedText);
     const taken = [...byHandle.values()];
     if (taken.length === 0) return [];
 

@@ -241,6 +241,24 @@ describe("ChatSecrets", () => {
     expect(secrets.putBack(message)).toEqual([]);
   });
 
+  test("`/secret set` keeps the whole value where a part of it is known as a credential: an address with its password, a header", () => {
+    const secrets = new ChatSecrets(new TransientSecrets());
+    const kept = (text: string | undefined) => secrets.held.get(text?.match(/\$TMP_SECRET_[0-9A-F]{12}$/)?.[0] ?? "", secretScope(from("")));
+    for (const value of ["postgres://app:S3cretPassw0rd@db.local:5432/main", `token: ${TOKEN}`, "Authorization: Bearer Zq9xW2vB7nM4kL8pQ1", 'password="two, words;"\nand a second line']) {
+      const message = from(`/secret set database_url ${value}`);
+      expect([value, secrets.take(message)]).toEqual([value, []]);
+      expect(message.text).toMatch(/^\/secret set database_url \$TMP_SECRET_[0-9A-F]{12}$/);
+      expect(kept(message.text)?.value).toBe(value);
+      const reply = from("yes, that one", { quotedText: `/secret set database_url ${value}` });
+      secrets.take(reply);
+      expect(kept(reply.quotedText)?.value).toBe(value);
+    }
+    // One that is a known kind of key as a whole is called what it is.
+    const key = from(`/secret set github ${TOKEN}`);
+    secrets.take(key);
+    expect(kept(key.text)).toMatchObject({ value: TOKEN, label: "a GitHub token" });
+  });
+
   test("so does one that opens with whom it is for, as a room has it, and one that is quoted", () => {
     const agents = [["nouva", "Nouva"], ["nero", "Nero | Infra Agent"]].map(([id, displayName]) => ({ config: { id, displayName } }) as LoadedAgent);
     const secrets = new ChatSecrets(new TransientSecrets(), Date.now, () => false, () => agents);
