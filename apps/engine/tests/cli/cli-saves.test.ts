@@ -80,6 +80,15 @@ describe("a save from the CLI says what happened", () => {
     });
   }
 
+  test("`people` reads a phone number as an account, not as a key", async () => {
+    const asked: unknown[] = [];
+    const client = { post: async (_path: string, body: unknown) => (asked.push(body), { ok: true }), del: async (path: string) => (asked.push(path), { ok: true }) } as unknown as Client;
+    await peopleCommand(client, ["set", "+62 812 3456 7890", "--name", "Sam"]);
+    await peopleCommand(client, ["set", "whatsapp:+62 812 3456 7890", "--name", "Sam"]);
+    await peopleCommand(client, ["remove", "+62 812 3456 7890"]);
+    expect(asked).toEqual([{ id: "+62 812 3456 7890", name: "Sam" }, { id: "whatsapp:+62 812 3456 7890", name: "Sam" }, "/people?id=%2B62%20812%203456%207890"]);
+  });
+
   test("`people set --note \"\"` takes a note away; with no `--note` the note is left as it is", async () => {
     // Walked: an empty `--note` was dropped, so the command could write a note and never take one away.
     const sent: unknown[] = [];

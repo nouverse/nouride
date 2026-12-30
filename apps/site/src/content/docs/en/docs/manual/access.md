@@ -401,7 +401,7 @@ An entry is written as a line of the lists above, with where it counts before it
 (`whatsapp:main`), or an app (`whatsapp`) for all of its connections. One with neither, such as
 `"123456789"`, counts on every connection. It is read as a phone number or a username only when a
 single one of your chat apps could mean somebody by it: a Telegram id and a phone number are both
-digits, and a username on Discord may be somebody else's on Telegram. An entry that can be nobody, such
+digits, and a username on Discord may be somebody else's on Telegram. An entry that cannot be anybody, such
 as a number without its country code, is named on the dashboard's Overview and by `nouride doctor`.
 
 ## Per-agent restriction
@@ -428,6 +428,7 @@ properly.
 nouride people                                        # who the agents know, and who has no name yet
 nouride people set sam --name "Kak Sam"               # somebody by key: added by name, no account yet
 nouride people set telegram:123456789 --name "Sam" --note "Alex's sister"   # whoever holds that account
+nouride people set "whatsapp:+62 812 3456 7890" --name "Sam"   # on WhatsApp, their phone number
 nouride people remove sam                             # by key, or by an account they hold; their memory stays
 ```
 
@@ -463,7 +464,9 @@ putting back what was there. One that does not load is named in the log and that
 Before 0.8.18 they were `[[people]]` entries in `config.toml`; the first start of 0.8.18 moves them.
 
 Every id is the platform and the account (`telegram:…`, `discord:…`, `whatsapp:…`) and names them on
-every bot of yours they talk to. An id written with a connection in the middle (`whatsapp:nouva:…`), as
+every bot of yours they talk to. For WhatsApp, write their phone number with its country code, as in
+`whatsapp:+62 812 3456 7890`: since 0.8.74 it is read as the address their messages come from, and one that
+cannot be anybody's, such as `whatsapp:0812…`, is refused with what to write instead. An id written with a connection in the middle (`whatsapp:nouva:…`), as
 before 0.7.0, is refused since 0.8.0, naming the id without it. Access is the one place the connection
 counts: it is which bot lets somebody in. A bare id is refused, for the same reason as above.
 

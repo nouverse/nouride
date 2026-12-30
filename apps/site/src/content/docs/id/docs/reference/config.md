@@ -455,7 +455,8 @@ morning_to = "telegram:5550001111"         # tujuannya, salah satu ids-nya; koso
 
 Gak ada secara default. Key berisi huruf kecil dan angka, kata-katanya disambung `-`. Akun ditulis
 `platform:akun`, bot mana pun yang ia hubungi, dan akun yang ditulis bersama koneksi tempat ia masuk
-(`telegram:nouva:814` itu `telegram:814`) ditolak. `morning` adalah jam, `HH:MM`, dan `morning_to` salah satu
+(`telegram:nouva:814` itu `telegram:814`) ditolak. Akun WhatsApp boleh berupa nomor telepon dengan kode
+negaranya, `whatsapp:+62 812 3456 7890`. `morning` adalah jam, `HH:MM`, dan `morning_to` salah satu
 `ids` telegram, discord atau whatsapp-nya. Berkas yang gak bisa dimuat (bukan TOML, akunnya sudah dipegang
 berkas orang lain, jam yang salah) disebut di log dan orang itu ditinggalkan; daemon tetap jalan. Halaman People,
 CLI dan agent menulis berkas ini, masing-masing menyimpan versi terakhirnya sebagai `<key>.toml.bak.N`, dan

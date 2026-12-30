@@ -19,8 +19,10 @@ import {
   findPerson,
   idFormsFor,
   idsOf,
+  namesConnection,
   personIdMatches,
   personOf,
+  refuseAccount,
   refusePersonId,
   senderIsAdmin,
   senderIsOwner,
@@ -59,6 +61,32 @@ describe("a shared channel with several of our bots", () => {
   test("a segment of digits is the account's, not a connection", () => {
     // A WhatsApp device id: `628…:12@s.whatsapp.net`. Dropping `628…` as if it were a bot would name nobody.
     expect(canonicalPersonId("whatsapp:628111000001:12@s.whatsapp.net")).toBe("whatsapp:628111000001:12@s.whatsapp.net");
+  });
+});
+
+describe("an account as a person writes one", () => {
+  const NUMBER = "whatsapp:6281234567890@s.whatsapp.net";
+
+  test("a phone number is the address its messages come from, however it is written, and with its + needs no platform", () => {
+    for (const id of ["whatsapp:6281234567890", "whatsapp:+62 812-3456-7890", "whatsapp:main:+62 (812) 3456 7890", "+62 812-3456-7890", " 6281234567890@s.whatsapp.net ", NUMBER]) expect([id, canonicalPersonId(id)]).toEqual([id, NUMBER]);
+    const mira: Person = { key: "mira", ids: ["whatsapp:+62 812-3456-7890"], name: "Mira" };
+    expect(findPerson([mira], sender("whatsapp:main", "6281234567890@s.whatsapp.net"))?.name).toBe("Mira");
+    expect(findPerson([mira], sender("whatsapp:main", "6281234567891@s.whatsapp.net"))).toBeUndefined();
+  });
+
+  test("a username is in lower case with its @, and what nobody can read stays as it is", () => {
+    expect(canonicalPersonId("telegram:Sam_Lee")).toBe("telegram:@sam_lee");
+    for (const id of ["whatsapp:0812-3456-7890", "discord:214", "6281234567890", "web:usr_1", "nouride:system", "whatsapp:"]) expect([id, canonicalPersonId(id)]).toEqual([id, id]);
+  });
+
+  test("only one written with its connection names one", () => {
+    expect(["telegram:nouva:814", "whatsapp:main:+62 812", "whatsapp:+62 812", "telegram:814", "+62 812", "814"].map(namesConnection)).toEqual([true, true, false, false, false, false]);
+  });
+
+  test("one that cannot be anybody's is told apart, with what to write", () => {
+    expect(refuseAccount("whatsapp:0812-3456-7890")).toContain("has no country code");
+    expect(refuseAccount("telegram:+62 812 3456 7890")).toContain("Write its @username, or its id in digits");
+    for (const id of [NUMBER, "whatsapp:+62 812 3456 7890", "whatsapp:100000000000001@lid", "telegram:5550001111", "telegram:@sam_lee", "discord:214777000000000001", "web:usr_1", "814"]) expect([id, refuseAccount(id)]).toEqual([id, null]);
   });
 });
 

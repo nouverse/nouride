@@ -85,6 +85,14 @@ export function senderRefused(connection: string, written: string): string {
   return `"${written.trim().slice(0, 60)}" ${platformOf(connection)?.instead(written) ?? "is no sender's id: one has no spaces in it."}`;
 }
 
+/**
+ * The platform somebody is on by what is written alone: a phone number with its `+`, or an address that is WhatsApp's
+ * own. Digits, and a username, are said by several.
+ */
+export function platformMeant(written: string): string | undefined {
+  return /^\+[\d\s().-]+$|^\d+@(?:s\.whatsapp\.net|lid)$/.test(written.trim()) ? "whatsapp" : undefined;
+}
+
 /** A sender's id in the form a person knows: the number behind WhatsApp's address of it, anything else as it is. */
 export function senderShown(senderId: string): string {
   const number = /^(\d+)@s\.whatsapp\.net$/.exec(senderId)?.[1];

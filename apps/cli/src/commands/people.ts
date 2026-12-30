@@ -2,6 +2,9 @@ import type { PeopleResponse, SenderRow, Client } from "@nouride/cli-kit";
 import { BOLD, DIM, GREEN, RESET, say, usageError, usageLines, YELLOW, flagValue, hasFlag, knownAction } from "@nouride/cli-kit";
 import { saidSaved } from "../saved.ts";
 
+/** An account, or a key: an account names its platform (`telegram:…`) or is a phone number with its `+`, and a key has neither. */
+const isAccount = (target: string): boolean => target.includes(":") || target.startsWith("+");
+
 /**
  * `nouride people` — who the agents know, and who is talking to them without a name yet.
  *
@@ -34,8 +37,7 @@ export async function peopleCommand(client: Client, args: string[]): Promise<voi
     }
     // `--note ""` is a note taken away: the daemon reads an empty one as a clear, and no `--note` as one left alone.
     const note = flagValue(args, "--note");
-    // An account names the platform (`telegram:…`); a key never has a colon. The daemon validates both.
-    const who = target.includes(":") ? { id: target } : { key: target };
+    const who = isAccount(target) ? { id: target } : { key: target };
     // `--reattach`: the key of someone removed from People, given on purpose with the memory still under it.
     const answer = await client.post<{ restartRequired?: boolean }>("/people", { ...who, name, ...(note !== undefined ? { notes: note } : {}), ...(hasFlag(args, "--reattach") ? { reattach: true } : {}) });
     return saidSaved(`${target} is ${name}`, answer);
@@ -48,7 +50,7 @@ export async function peopleCommand(client: Client, args: string[]): Promise<voi
    */
   if (action === "remove") {
     if (!target) usageError(`usage: nouride people remove <key|platform:account>  e.g. sam, or telegram:5550001111`);
-    const removed = await client.del<{ tokensRevoked?: number; restartRequired?: boolean }>(`/people?${target.includes(":") ? "id" : "key"}=${encodeURIComponent(target)}`);
+    const removed = await client.del<{ tokensRevoked?: number; restartRequired?: boolean }>(`/people?${isAccount(target) ? "id" : "key"}=${encodeURIComponent(target)}`);
     saidSaved(`removed ${target} from People${removed?.tokensRevoked ? `, and revoked ${removed.tokensRevoked} MCP token(s)` : ""}`, removed);
     say(`${DIM}what memory keeps about them stays under their key: nouride memory forget <key> removes it${RESET}`);
     return;

@@ -8,7 +8,7 @@
 import { ConfigError, type Person } from "@nouride/shared";
 import { CONFIG_ENUMS } from "@/modules/config/schema.ts";
 import { SHARED } from "@/modules/memory/index.ts";
-import { canonicalPersonId, refusePersonId } from "@/modules/people/match.ts";
+import { canonicalPersonId, namesConnection, refusePersonId } from "@/modules/people/match.ts";
 import { accountsAsWritten } from "@/modules/people/entry.ts";
 
 /** A morning line's time of day: `07:00`, `21:30`. */
@@ -45,7 +45,7 @@ export function validatePeople(people: readonly Person[], place: PersonPlace = B
       // The connection an account wrote in on is not part of it: 0.7.x rewrote such ids in every file, and 0.8.0 reads
       // only the account — `discord:214`, not `discord:nero:214`.
       const id = canonicalPersonId(written);
-      if (id !== written) {
+      if (namesConnection(written)) {
         throw new ConfigError(`${where} id "${written}" names the connection it came in on. Write it as "${id}": an account is the person's on every bot`);
       }
       if (mine.has(id)) continue;

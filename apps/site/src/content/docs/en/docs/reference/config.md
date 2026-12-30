@@ -445,7 +445,8 @@ morning_to = "telegram:5550001111"         # where it goes, one of their ids; ab
 
 None by default. A key is lowercase letters and digits, words joined by `-`. An account is `platform:account`
 whichever bot it writes to, and one written with the connection it came in on (`telegram:nouva:814` is
-`telegram:814`) is refused. `morning` is a time of day, `HH:MM`, and `morning_to` one of their telegram, discord
+`telegram:814`) is refused. A WhatsApp account can be the phone number with its country code,
+`whatsapp:+62 812 3456 7890`. `morning` is a time of day, `HH:MM`, and `morning_to` one of their telegram, discord
 or whatsapp `ids`. A file that does not load (not TOML, an account another person's file already holds, a bad
 time) is named in the log and that person left out; the daemon starts. The People page, the CLI and the agents
 write these files, each keeping its last versions as `<key>.toml.bak.N`, and a file edited by hand is what the

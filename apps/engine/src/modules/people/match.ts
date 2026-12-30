@@ -23,6 +23,7 @@
  * another platform's household member.
  */
 
+import { platformMeant, senderIdWritten, senderRefused } from "@nouride/gateways";
 import { type GatewayName, isAppChat, type MessageEnvelope, type Person, platformIdentity } from "@nouride/shared";
 
 /** The platforms an id may be qualified by. A first segment that is not one of these is a gateway id. */
@@ -33,23 +34,46 @@ export interface MatchedPerson {
   notes?: string;
 }
 
+/** An id's platform, the connection it is written with where it names one, and the account; null with no platform. */
+function partsOf(id: string): { platform: string; connection?: string; account: string } | null {
+  const [platform, first, ...rest] = id.split(":");
+  if (first === undefined || !PLATFORMS.includes(platform as GatewayName)) return null;
+  const named = rest.length > 0 && /^[a-z][\w-]*$/i.test(first);
+  return { platform: platform!, ...(named ? { connection: first } : {}), account: (named ? rest : [first, ...rest]).join(":") };
+}
+
 /**
  * An id as it is read and written today: `platform:account`.
  *
  * - **The connection is dropped.** `whatsapp:nouva:628…@s.whatsapp.net` is `whatsapp:628…@s.whatsapp.net`:
  *   a person's account is theirs whichever of our numbers or bots they write to. A segment that is not a
  *   name — digits, as in a WhatsApp device id `628…:12@s.whatsapp.net` — is part of the account, and kept.
+ * - **The account is what a message from it carries**, however it is written (`senderIdWritten`): `whatsapp:+62 812…`
+ *   is `whatsapp:62812…@s.whatsapp.net`. Kept as typed, somebody added by their phone number was never recognised.
+ *   A number with its `+` is WhatsApp's with no platform before it. One nobody can read stays as it is.
  *
  * The dashboard's `local:` (until 0.6) and a terminal's `web:dev` (until 0.7.18) are not read as today's any more: 0.7.x
  * rewrote them in every file, and `refusePersonId` names what to write instead.
  */
 export function canonicalPersonId(id: string): string {
   const trimmed = id.trim();
-  const [platform, connection, ...account] = trimmed.split(":");
-  if (account.length > 0 && PLATFORMS.includes(platform as GatewayName) && /^[a-z][\w-]*$/i.test(connection ?? "")) {
-    return `${platform}:${account.join(":")}`;
-  }
-  return trimmed;
+  const meant = platformMeant(trimmed);
+  const parts = meant ? { platform: meant, account: trimmed } : partsOf(trimmed);
+  return parts ? `${parts.platform}:${senderIdWritten(parts.platform, parts.account) ?? parts.account}` : trimmed;
+}
+
+/** Whether an id is written with the connection it came in on (`telegram:nouva:814`), which is no part of an account. */
+export function namesConnection(id: string): boolean {
+  return partsOf(id.trim())?.connection !== undefined;
+}
+
+/**
+ * Why an account can be nobody's on its platform (`whatsapp:0812…`), with what to write instead, or null. Asked of one
+ * being added: one a file has held since before is said by the config's own check, and its person still loads.
+ */
+export function refuseAccount(id: string): string | null {
+  const parts = partsOf(canonicalPersonId(id));
+  return parts && senderIdWritten(parts.platform, parts.account) === null ? senderRefused(parts.platform, parts.account) : null;
 }
 
 /** Every account one entry claims, in today's spelling, without blanks or duplicates. */
@@ -66,7 +90,7 @@ export function idsOf(person: Pick<Person, "ids">): string[] {
  */
 export function idFormsFor(input: { gatewayId: string; senderId: string }): string[] {
   const qualified = `${input.gatewayId}:${input.senderId}`;
-  const onPlatform = platformIdentity(input.gatewayId, input.senderId) ?? qualified;
+  const onPlatform = canonicalPersonId(platformIdentity(input.gatewayId, input.senderId) ?? qualified);
   return qualified === onPlatform || isAppChat(input) ? [onPlatform] : [qualified, onPlatform];
 }
 

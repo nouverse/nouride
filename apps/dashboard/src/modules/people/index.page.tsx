@@ -365,7 +365,7 @@ function PersonForm({
       </Field>
       {problem && key ? <p className="-mt-2 text-xs text-error">{problem}</p> : null}
 
-      <Field group label="Accounts (optional)" hint='One per account, with its platform: "whatsapp:100000000000003@lid", "telegram:5550001111", "discord:214…". Leave it empty to attach them later, and approve their account as this person in Access when they pair.'>
+      <Field group label="Accounts (optional)" hint='One per account, with its platform: "whatsapp:+62 812 3456 7890", "telegram:5550001111", "discord:214…". Leave it empty to attach them later, and approve their account as this person in Access when they pair.'>
         <div className="space-y-2">
           {ids.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -394,7 +394,7 @@ function PersonForm({
               className="input w-full font-mono text-sm rounded-xl"
               aria-label="An account to add"
               value={draft} readOnly={save.isPending}
-              placeholder="whatsapp:123456789@lid"
+              placeholder="whatsapp:+62 812 3456 7890"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 // Enter adds an id rather than submitting: this box is inside the form, and a person

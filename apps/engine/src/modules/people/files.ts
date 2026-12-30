@@ -22,7 +22,7 @@ import { ConfigError, createLogger, type Person } from "@nouride/shared";
 import { dirname, join, listDir, parseToml, readTextFileSync, statFile } from "@nouride/runtime";
 import { removeTomlKey, upsertTomlTable, type TomlScalar } from "@/modules/config/edit.ts";
 import { validatePeople } from "@/modules/config/global/validate-people.ts";
-import { readPeople } from "./entry.ts";
+import { readPeople, settleWritten } from "./entry.ts";
 
 const log = createLogger("people");
 
@@ -82,19 +82,29 @@ export function readPeopleDir(dir: string, override?: { key: string; text: strin
     problems.push(`people/${entry.name}: ${why}`);
     if (!entry.isDirectory) unread.push(`people/${entry.name}: ${why}`);
   }
+  const leftOut = (where: string, err: unknown) => {
+    const line = `${where}: ${err instanceof Error ? err.message : String(err)}; that person is left out until it loads`;
+    problems.push(line);
+    unread.push(line);
+  };
+  const read: { where: string; person: Person }[] = [];
   for (const name of [...names].sort()) {
     const key = PERSON_FILE.exec(name)?.[1];
     if (!key) continue;
-    const where = `people/${name}`;
     try {
       const text = override?.key === key && override.text !== null ? override.text : readTextFileSync(join(dir, name));
-      const person = personFrom(text, key);
+      read.push({ where: `people/${name}`, person: personFrom(text, key) });
+    } catch (err) {
+      leftOut(`people/${name}`, err);
+    }
+  }
+  settleWritten(read.map((one) => one.person));
+  for (const { where, person } of read) {
+    try {
       validatePeople([...people, person], (index) => (index === people.length ? where : `people/${people[index]!.key}.toml`));
       people.push(person);
     } catch (err) {
-      const line = `${where}: ${err instanceof Error ? err.message : String(err)}; that person is left out until it loads`;
-      problems.push(line);
-      unread.push(line);
+      leftOut(where, err);
     }
   }
   return { people, problems, unread };

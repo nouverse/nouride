@@ -10,8 +10,12 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { CHANGED_MEANWHILE, NOT_CHANGED, NO_SETTINGS, notSaved } from "../plain.ts";
 
-/** Each field a person's save can be refused for, as the People page's form names it. */
-const PERSON_FIELDS: Record<PersonField, string> = {
+/** An account added that cannot be anybody's: what to write, since "check the accounts" leaves the person to guess. */
+const NOBODYS_ACCOUNT =
+  "Nothing was saved: one of the accounts cannot be anybody's. Write a WhatsApp number with its country code, as in whatsapp:+62 812 3456 7890, and a Telegram or Discord account by its id or its username.";
+
+/** Each other field a person's save can be refused for, as the People page's form names it. */
+const PERSON_FIELDS: Record<Exclude<PersonField, "account">, string> = {
   name: "the display name",
   key: "the person key",
   ids: "the accounts",
@@ -89,7 +93,7 @@ export function registerPeopleRoutes(control: ControlApp, deps: ControlDeps): vo
 
     if (!result.ok) {
       const conflict = "conflict" in result && result.conflict === true;
-      return c.json({ error: result.error, plain: conflict ? CHANGED_MEANWHILE : notSaved(result.field && PERSON_FIELDS[result.field]) }, conflict ? 409 : 400);
+      return c.json({ error: result.error, plain: conflict ? CHANGED_MEANWHILE : result.field === "account" ? NOBODYS_ACCOUNT : notSaved(result.field && PERSON_FIELDS[result.field]) }, conflict ? 409 : 400);
     }
     return c.json({ ok: true, person: result.person, people: deps.ctx.config.people } satisfies { ok: boolean; person: PersonRecord; people: PersonRecord[] });
   });

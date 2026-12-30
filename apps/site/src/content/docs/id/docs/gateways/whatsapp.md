@@ -233,7 +233,8 @@ name = "Sam"
 ids  = ["whatsapp:15550001111@s.whatsapp.net", "whatsapp:100000000000002@lid"]
 ```
 
-`whatsapp:<id>` cocok di koneksi WhatsApp kamu yang mana pun; `whatsapp:main:<id>` cuma di koneksi itu.
+Nomor teleponnya boleh ditulis seperti biasa orang menulisnya, `whatsapp:+1 555 000 1111` (sejak 0.8.74). Id di
+sini berlaku di semua koneksi WhatsApp kamu, jadi ditulis tanpa nama koneksi: `whatsapp:main:<id>` ditolak.
 
 ## Tanda dibaca
 

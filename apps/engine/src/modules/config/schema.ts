@@ -38,6 +38,7 @@ import {
 } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { ADVANCED_KEYS } from "@/modules/config/advanced.ts";
+import { refuseAccount } from "@/modules/people/match.ts";
 import { fallbackKeyNames, isSearchKind, resolveSearch, SEARCH_KINDS } from "@/modules/tools/builtins/search-backends.ts";
 
 /** TOML is snake_case; the config object is camelCase. One conversion, used everywhere here. */
@@ -476,6 +477,12 @@ export function lintConfig(config: GlobalConfig, options: { secretSet?: (name: s
       message: `[security.access] allowlist has ${JSON.stringify(entry)}, which nobody who writes here can be: it lets nobody in`,
       hint: "Write a WhatsApp number with its country code (+62 812 3456 7890), and a Telegram or Discord account by its id or @username. Where more than one chat app is connected, put the connection before it, as in telegram:main:@sam_lee.",
     });
+  }
+  for (const person of config.people) {
+    for (const id of person.ids ?? []) {
+      const why = refuseAccount(id);
+      if (why) out.push({ level: "warn", message: `People: ${JSON.stringify(id)} cannot be anybody's account, so ${person.name} is not recognised by it`, hint: why });
+    }
   }
 
   const web = config.security.web;

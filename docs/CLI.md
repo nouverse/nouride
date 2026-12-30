@@ -1198,7 +1198,7 @@ deny_cooldown_ms = 86400000   # how long a denied sender is ignored before they 
 silence** — no reply at all. An entry is where it counts (a connection, or a platform for all of its
 connections) and who, written as `access allow` takes it. One with no place counts on every connection, and is
 read as a phone number or a username only where a single platform of the install could mean somebody by it. One
-that can be nobody (`0812…`, with no country code) is named by `nouride doctor` and on the Overview.
+that cannot be anybody (`0812…`, with no country code) is named by `nouride doctor` and on the Overview.
 
 **Turning pairing off, once you have paired the people you want.** `nouride access mode allowlist`, or
 the switch on the dashboard's Agent Settings page — it is daemon-wide, so it is not inside any one agent.
@@ -1225,6 +1225,7 @@ Who the agents know.
 nouride people                                          # [[people]], and paired senders nobody has named yet
 nouride people set sam --name "Kak Sam"                 # somebody by key — new, with no account yet
 nouride people set telegram:555000111 --name "Sam" --note "Alex's partner"   # whoever holds that account
+nouride people set "+62 812 3456 7890" --name "Sam"     # on WhatsApp: their phone number
 nouride people remove sam                               # by key, or by an account they hold; their memory stays — `memory forget` removes it
 ```
 
@@ -1906,9 +1907,10 @@ To give a family member or new person access to your agents and ensure the agent
    [[people]]
    key   = "sam"
    name  = "Kak Sam"
-   ids   = ["whatsapp:628111000001@s.whatsapp.net", "whatsapp:100000000000002@lid"]
+   ids   = ["whatsapp:+62 811 1000 001", "whatsapp:100000000000002@lid"]
    notes = "Sam, Alex's partner."
    ```
+   A WhatsApp account is their phone number with its country code, or the address their messages come from.
 
 3. **Durable Context & Memory**:
    - Their notes in People: markdown, read by every agent whenever they are the one speaking — what to call them, who they are to whom. (`USER.md` did this until 0.7.0, for everyone at once; it is no longer read.)

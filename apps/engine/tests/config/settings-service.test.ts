@@ -1239,9 +1239,9 @@ describe("naming a person", () => {
   });
 
   test("an account nobody holds is somebody new holding it, keyed by name", async () => {
-    const result = await settings.savePerson({ person: { name: "Kak Sam" }, account: "discord:214" });
-    expect(result).toMatchObject({ ok: true, person: { key: "sam", ids: ["discord:214"] } });
-    expect(parseToml<{ people: unknown[] }>(read()).people).toEqual([{ key: "sam", name: "Kak Sam", ids: ["discord:214"] }]);
+    const result = await settings.savePerson({ person: { name: "Kak Sam" }, account: "telegram:214" });
+    expect(result).toMatchObject({ ok: true, person: { key: "sam", ids: ["telegram:214"] } });
+    expect(parseToml<{ people: unknown[] }>(read()).people).toEqual([{ key: "sam", name: "Kak Sam", ids: ["telegram:214"] }]);
   });
 
   test("forgetting somebody — by key, or by any account they hold — removes them from both", async () => {
@@ -1353,10 +1353,10 @@ describe("naming a person", () => {
 
     test("an account that belongs to somebody else is refused, not written", async () => {
       writeAlex();
-      await settings.savePerson({ person: { name: "Sam" }, account: "discord:214" });
+      await settings.savePerson({ person: { name: "Sam" }, account: "telegram:214" });
       const before = read();
 
-      const result = await settings.savePerson({ person: { key: "alex", name: "Alex", ids: ["discord:214"] } });
+      const result = await settings.savePerson({ person: { key: "alex", name: "Alex", ids: ["telegram:214"] } });
 
       expect(result).toMatchObject({ ok: false, field: "ids" });
       // The refusal names who already holds it: the operator has to decide *whose* address it is, and a

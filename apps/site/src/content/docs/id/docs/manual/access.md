@@ -458,6 +458,7 @@ agent memanggil orang dengan benar.
 nouride people                                        # siapa yang dikenal agent, dan siapa yang belum bernama
 nouride people set sam --name "Kak Sam"               # orang lewat key: ditambah dengan nama, belum ada akun
 nouride people set telegram:123456789 --name "Sam" --note "Adiknya Alex"   # siapa pun pemegang akun itu
+nouride people set "whatsapp:+62 812 3456 7890" --name "Sam"   # di WhatsApp, nomor teleponnya
 nouride people remove sam                             # lewat key, atau lewat akun yang dia pegang; memorinya tetap
 ```
 
@@ -496,7 +497,10 @@ berkasnya bisa dimuat. Sebelum 0.8.18 mereka adalah entri `[[people]]` di `confi
 memindahkannya.
 
 Setiap id terdiri dari platform dan akunnya (`telegram:…`, `discord:…`, `whatsapp:…`), dan mengenali
-mereka di semua bot kamu yang mereka ajak bicara. Id yang ditulis dengan nama koneksi di tengah
+mereka di semua bot kamu yang mereka ajak bicara. Untuk WhatsApp, tulis nomor teleponnya lengkap dengan
+kode negara, misalnya `whatsapp:+62 812 3456 7890`: sejak 0.8.74 nomor itu dibaca sebagai alamat asal
+pesannya, dan yang gak mungkin milik siapa pun, seperti `whatsapp:0812…`, ditolak sambil menyebut apa yang
+harus ditulis. Id yang ditulis dengan nama koneksi di tengah
 (`whatsapp:nouva:…`), seperti sebelum 0.7.0, ditolak sejak 0.8.0 sambil menyebut id tanpa nama koneksi
 itu. Access satu-satunya tempat koneksi itu berarti: di sanalah bot mana yang mengizinkan siapa.
 Id polos ditolak, dengan alasan yang sama seperti di atas.

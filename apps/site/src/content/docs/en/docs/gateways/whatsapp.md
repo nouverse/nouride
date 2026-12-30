@@ -223,7 +223,8 @@ name = "Sam"
 ids  = ["whatsapp:15550001111@s.whatsapp.net", "whatsapp:100000000000002@lid"]
 ```
 
-`whatsapp:<id>` matches on any of your WhatsApp connections; `whatsapp:main:<id>` only on that one.
+The phone number can be written as people write it, `whatsapp:+1 555 000 1111` (since 0.8.74). An id here
+counts on every WhatsApp connection of yours, so it is written without one: `whatsapp:main:<id>` is refused.
 
 ## Read receipts
 

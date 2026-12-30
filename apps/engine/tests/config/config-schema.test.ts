@@ -177,6 +177,14 @@ describe("the semantic lint", () => {
     expect(local?.hint).toContain("with its country code (+62 812 3456 7890)");
   });
 
+  test("an account under People that cannot be anybody's is said, with what to write, and the person loads", () => {
+    const config = base({ people: [{ key: "mira", name: "Mira", ids: ["whatsapp:0812-3456-7890", "whatsapp:+62 812-3456-7890", "web:usr_1"] }] });
+    expect(config.people).toEqual([{ key: "mira", name: "Mira", ids: ["whatsapp:0812-3456-7890", "whatsapp:6281234567890@s.whatsapp.net", "web:usr_1"] }]);
+    expect(lintConfig(config).filter((lint) => lint.message.startsWith("People:"))).toEqual([
+      { level: "warn", message: 'People: "whatsapp:0812-3456-7890" cannot be anybody\'s account, so Mira is not recognised by it', hint: '"0812-3456-7890" has no country code. Write the number with it, as in +62 812 3456 7890.' },
+    ]);
+  });
+
   test("a private search endpoint without the flag is the headline case", () => {
     // Boots fine, then refuses every request. The RFC's own example configuration.
     const lints = lintConfig(

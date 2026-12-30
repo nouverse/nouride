@@ -8,7 +8,7 @@
  * does not know or a comment, stays as written. Built on the same reading and the same check as `edit.ts`.
  */
 
-import { canonicalPersonId } from "@/modules/people/match.ts";
+import { canonicalPersonId, namesConnection } from "@/modules/people/match.ts";
 import { checked, type Parsed } from "./edit-check.ts";
 import { appendBlock, apply, dropBlock, dropLines, insertAfter, renderKey, renderValue, replaceValue, type Splice } from "./edit.ts";
 import { readToml, samePath, valueOf, type TomlDocument, type TomlEntry, type TomlHeader } from "./toml-lines.ts";
@@ -196,12 +196,13 @@ function peopleBlocks(doc: TomlDocument): PersonBlock[] {
 }
 
 /**
- * Does this block speak for `id`? By the platform's spelling, so a sender as a connection saw it finds the person. The
- * block's own ids are taken as written: one that names its connection is a form the loader refuses, not one to match.
+ * Does this block speak for `id`? Both by the platform's spelling, so a sender as a connection saw it finds the person,
+ * and so does a phone number the block has as somebody typed it. Not by an id of the block's that names its connection:
+ * that is a form the loader refuses, not one to match.
  */
 function blockClaims(block: Pick<PersonBlock, "ids">, id: string): boolean {
   const wanted = canonicalPersonId(id);
-  return block.ids.includes(wanted);
+  return block.ids.some((own) => !namesConnection(own) && canonicalPersonId(own) === wanted);
 }
 
 /**

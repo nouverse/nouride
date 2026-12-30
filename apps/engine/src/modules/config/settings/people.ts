@@ -12,8 +12,8 @@ import { keepBefore } from "@/commons/backups.ts";
 import { VERSION } from "@/commons/version.ts";
 import type { FactsMode, Person } from "@nouride/shared";
 import { addMissingPeopleKeys, removePerson as removePersonFromToml, upsertPerson } from "@/modules/config/edit-blocks.ts";
-import { canonicalPersonId, idsOf, refusePersonId } from "@/modules/people/match.ts";
-import { freeKey, readPeople, refusePersonKey } from "@/modules/people/entry.ts";
+import { canonicalPersonId, idsOf, refuseAccount, refusePersonId } from "@/modules/people/match.ts";
+import { freeKey, personAsWritten, readPeople, refusePersonKey } from "@/modules/people/entry.ts";
 import { validatePeople } from "@/modules/config/global/validate-people.ts";
 import { readToml } from "@/modules/config/toml-lines.ts";
 import { holdingConfigFile } from "./file.ts";
@@ -34,8 +34,8 @@ const log = createLogger("settings");
  */
 export type PeopleWriteDeps = Pick<SettingsDeps, "config" | "configPath" | "audit" | "keyHeld">;
 
-/** A field of a person's form a refusal names (0.8.23): their name, their key, their accounts. */
-export type PersonField = "name" | "key" | "ids";
+/** A field of a person's form a refusal names (0.8.23): their name, their key, their accounts, one that can be nobody's. */
+export type PersonField = "name" | "key" | "ids" | "account";
 
 /** A save that went through, with the person as they now are. */
 export type SavedPerson = { ok: true; restartRequired: boolean; person: Person } | Extract<SaveResult<PersonField>, { ok: false }>;
@@ -128,8 +128,12 @@ export async function savePerson(
 ): Promise<SavedPerson> {
   return await holdingConfigFile(deps, async (file) => {
     const { people, unread } = peopleNow(deps);
-    const doubt = ownerUnknown([...(params.person.ids ?? []), ...(params.account ? [params.account] : [])].map(canonicalPersonId).filter(Boolean), people, unread);
-    return doubt ? { ok: false, field: "ids", error: doubt } : writePerson(deps, file, params);
+    const named = [...(params.person.ids ?? []), ...(params.account ? [params.account] : [])].map(canonicalPersonId).filter(Boolean);
+    const doubt = ownerUnknown(named, people, unread);
+    if (doubt) return { ok: false, field: "ids", error: doubt };
+    // Only of one nobody holds yet: an account a file has held all along does not stop a change to a name or to notes.
+    const nobodys = named.filter((id) => !people.some((person) => idsOf(person).includes(id))).map(refuseAccount).find((why) => why !== null);
+    return nobodys ? { ok: false, field: "account", error: nobodys } : writePerson(deps, file, params);
   });
 }
 
@@ -424,10 +428,12 @@ const PRINT = "# moved as: ";
 
 /**
  * The people a block says, as a print: each as the file the move writes for them, in key order. Their words, not the
- * file's layout: a version that lays `config.toml` out again without changing anyone is no change.
+ * file's layout: a version that lays `config.toml` out again without changing anyone is no change. Nor is one that
+ * reads an account another way, which is why the accounts are as the block spells them: a print that changed with the
+ * reading had the old block written over everybody's newer file.
  */
 function printOf(people: readonly Person[]): string {
-  return sha256Text([...people].sort((a, b) => a.key.localeCompare(b.key)).map((person) => personFileText(person)).join("\n"));
+  return sha256Text([...people].sort((a, b) => a.key.localeCompare(b.key)).map((person) => personFileText(personAsWritten(person))).join("\n"));
 }
 
 /** The `[[people]]` block as `config.toml` holds it now, and the print the last move left under its comment. */

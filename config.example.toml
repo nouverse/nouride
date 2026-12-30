@@ -752,7 +752,10 @@ track = "latest"
 # The platform and the account, and nothing between them:
 #
 #   "discord:214777"                        the person on Discord, whichever of our bots they address
-#   "whatsapp:628111000001@s.whatsapp.net"  the person on WhatsApp, whichever of our numbers they write to
+#   "whatsapp:+62 811 1000 001"             the person on WhatsApp, whichever of our numbers they write to
+#
+# On WhatsApp that is the phone number with its country code. The address it stands for,
+# "whatsapp:628111000001@s.whatsapp.net", is the same account.
 #
 # A connection in the middle — "discord:nero:214777", "whatsapp:nouva:628…" — is refused, naming the
 # account: it named somebody only while they talked to that one bot. Who may talk to which bot is a
@@ -777,7 +780,7 @@ track = "latest"
 # changes in it after a rollback is moved again at the next start of 0.8.18. people/gading.toml:
 #
 #   [person]
-#   ids   = ["telegram:5550001111", "discord:214777", "whatsapp:628111000001@s.whatsapp.net"]
+#   ids   = ["telegram:5550001111", "discord:214777", "whatsapp:+62 811 1000 001"]
 #   name  = "Gading"
 #   notes = "Runs the homelab. Prefers short answers and Indonesian."
 #   facts = "auto"     # what the nightly pass learns about them, over [memory] facts; absent follows it
