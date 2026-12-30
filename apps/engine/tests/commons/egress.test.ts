@@ -101,6 +101,22 @@ describe("a line a chat is sent", () => {
     expect(options).toEqual([{ closing: true }]);
     expect(gateway).toBeInstanceOf(FakeGateway);
   });
+
+  test("is masked in a question answered too: its message written again, by the daemon or as the answer to a press", async () => {
+    const gateway = new FakeGateway("telegram:nouva");
+    maskOutbound(gateway, () => known);
+    const line = `Approved: mysql -p'${KEY}'`;
+    const [asked = ""] = await gateway.send({ gatewayId: "telegram:nouva", chatId: "1", text: `May it run mysql -p'${KEY}'?`, buttons: [{ label: `Yes, ${KEY}`, data: "yes" }] });
+    await gateway.settleButtons("1", asked, `Waiting: ${KEY}`, [{ label: KEY, data: "yes" }]);
+    expect(gateway.sent[0]).toMatchObject({ text: "Waiting: [REDACTED:nougate]", buttons: [{ label: "[REDACTED:nougate]", data: "yes" }] });
+    // As Discord carries it out: what the handler answers is the message, with no `settleButtons` between.
+    gateway.onPress(async () => ({ notice: `You allowed ${KEY}.`, settled: line, links: [{ label: "Open", url: "https://example.test/a" }] }));
+    expect(await gateway.press({ chatId: "1", chatType: "dm", messageId: asked, data: "yes", senderId: "7", senderName: "Mira" })).toEqual({ notice: "You allowed [REDACTED:nougate].", settled: "Approved: mysql -p'[REDACTED:nougate]'", links: [{ label: "Open", url: "https://example.test/a" }] });
+    expect(gateway.settled.map((one) => one.text)).toEqual(["Waiting: [REDACTED:nougate]", "Approved: mysql -p'[REDACTED:nougate]'"]);
+    // One acknowledged and nothing more stays that.
+    gateway.onPress(async () => ({}));
+    expect(await gateway.press({ chatId: "1", chatType: "dm", messageId: asked, data: "yes", senderId: "7", senderName: "Mira" })).toEqual({});
+  });
 });
 
 describe("what a tool answers a connected app", () => {

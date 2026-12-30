@@ -15,7 +15,7 @@
  */
 
 import { masking, maskSecrets, SecretMasker } from "@nouride/secrets";
-import type { ChatParams, EmbedParams, Gateway, LLMProvider, MessageContent } from "@nouride/shared";
+import type { ChatParams, EmbedParams, Gateway, LLMProvider, MessageButton, MessageContent, PressAnswer } from "@nouride/shared";
 
 export type Values = Record<string, string>;
 
@@ -85,8 +85,22 @@ export function withEgressMask(provider: LLMProvider, known: () => Values): LLMP
  */
 export function maskOutbound(gateway: Gateway, known: () => Values): void {
   const mask: Mask = (text) => maskSecrets(text, egressValues(known()), { whole: true });
+  const labels = (buttons: readonly MessageButton[]): MessageButton[] => buttons.map((button) => ({ ...button, label: mask(button.label) }));
   const send = gateway.send.bind(gateway);
-  gateway.send = (message) => send({ ...message, text: mask(message.text) });
+  gateway.send = (message) => send({ ...message, text: mask(message.text), ...(message.buttons ? { buttons: labels(message.buttons) } : {}) });
   const edit = gateway.editMessage?.bind(gateway);
   if (edit) gateway.editMessage = (chatId, messageId, text, options) => edit(chatId, messageId, mask(text), options);
+  // A question answered is its message written again, with the command it asked about in it: masked as it was asked, a
+  // password in that command stood in the chat from the answer on.
+  const settle = gateway.settleButtons?.bind(gateway);
+  if (settle) gateway.settleButtons = (chatId, messageId, text, keep, links) => settle(chatId, messageId, mask(text), keep && labels(keep), links);
+  // Where the platform takes that as its answer to the press (Discord), it never goes through `settleButtons`.
+  const presses = gateway.onPress?.bind(gateway);
+  if (presses) gateway.onPress = (handler) => presses(async (press) => answerMasked(await handler(press), mask));
 }
+
+const answerMasked = (answer: PressAnswer, mask: Mask): PressAnswer => ({
+  ...answer,
+  ...(answer.notice === undefined ? {} : { notice: mask(answer.notice) }),
+  ...(answer.settled === undefined ? {} : { settled: mask(answer.settled) }),
+});
