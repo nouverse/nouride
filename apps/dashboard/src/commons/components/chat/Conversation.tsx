@@ -260,7 +260,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
 
   /** A choice pressed under a question: sent as the person's message, as typing it would. */
   const choose = (choice: string) => {
-    conversation.send(choice);
+    conversation.send(choice, { page: page?.() });
     scroll.toEnd();
   };
 
