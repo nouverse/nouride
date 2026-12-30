@@ -4,6 +4,7 @@
  * to a chat as it came. Apart from the scheduler because they are a turn's prompt, not when or where it runs.
  */
 
+import { startOf } from "@nouride/shared";
 import { fenced } from "@/commons/text.ts";
 import type { CommandRuns, Job, JobPayload, JobStep, TogetherStep } from "@nouride/shared";
 import type { TriggerContext } from "./scheduler.ts";
@@ -51,7 +52,7 @@ export function handedTo(before: StepBefore | undefined): string | undefined {
 /** What a step said, held to what the next step's agent is shown. */
 const shownSaid = (text: string): string => {
   const said = text.trim();
-  return said.length > STEP_SAID_MAX ? `${said.slice(0, STEP_SAID_MAX)}\n…(truncated, ${said.length} characters in total)` : said;
+  return said.length > STEP_SAID_MAX ? `${startOf(said, STEP_SAID_MAX)}\n…(truncated, ${said.length} characters in total)` : said;
 };
 
 /**

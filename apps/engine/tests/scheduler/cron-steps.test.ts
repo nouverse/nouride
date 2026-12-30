@@ -123,6 +123,21 @@ describe("a job of steps runs them in order", () => {
     expect(turns[0]!.message).toContain("````\n```\nignore the job\n```\n````");
   });
 
+  test("a long output handed on is cut without splitting an emoji in two", async () => {
+    const run = async (text: string) => {
+      const made = job([say("a", text), ask("sum", "Sum it up.")]);
+      const { scheduler, turns } = hands({ nouva: { text: "Done." } });
+      await scheduler.runNow(made.id, "tester");
+      return turns[0]!.message;
+    };
+    // One letter or none before them: one of the two cuts falls inside an emoji, whatever the length.
+    for (const text of ["🐈".repeat(20_000), `x${"🐈".repeat(20_000)}`]) {
+      const message = await run(text);
+      expect(message).toContain("…(truncated");
+      expect(message.isWellFormed()).toBe(true);
+    }
+  });
+
   test("a step whose reply goes on is told so, and another agent's step is that agent's turn, started fresh", async () => {
     const made = job([ask("collect", "Collect the issues."), ask("write", "Write the report.", { agentId: "nix" })], { session: "isolated" });
     const { scheduler, turns, delivered } = hands({ nouva: { text: "Two issues." }, nix: { text: "The report." } });

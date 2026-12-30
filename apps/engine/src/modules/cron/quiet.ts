@@ -10,7 +10,7 @@
  * or to nowhere, which wakes nobody; and a mission's own notices, which are the mission's to send.
  */
 
-import { createLogger, isQuiet, minutesToQuietEnd, parseQuietHours, type Job, type JobTarget, type QuietHours } from "@nouride/shared";
+import { createLogger, isQuiet, minutesToQuietEnd, parseQuietHours, type Job, type JobTarget, type QuietHours, startOf } from "@nouride/shared";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
 import { deliveryTarget } from "./addressing.ts";
 import type { CronPort } from "./cron.store.ts";
@@ -150,7 +150,7 @@ function digests(lines: readonly HeldLine[], jobs: (id: string) => Job | null, q
   return [...groups.values()].map(({ job, entries }) => {
     const ordered = [...entries.filter((entry) => entry.failed), ...entries.filter((entry) => !entry.failed)];
     const room = Math.max(LEAST_CHARS, Math.floor(DIGEST_CHARS / ordered.length));
-    const body = ordered.map((entry) => (entry.text.length > room ? `${entry.text.slice(0, room)}\n…(cut)` : entry.text)).join("\n\n");
+    const body = ordered.map((entry) => (entry.text.length > room ? `${startOf(entry.text, room)}\n…(cut)` : entry.text)).join("\n\n");
     const hours = quiet.words();
     return { job, text: `Kept during the quiet hours${hours ? ` (${hours})` : ""}:\n\n${body}` };
   });

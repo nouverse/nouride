@@ -543,6 +543,21 @@ describe("quiet hours", () => {
     expect(h.said()).toEqual([]);
   });
 
+  test("a long line is cut without splitting an emoji in two", async () => {
+    hours = "22:00-07:00";
+    clock = NIGHT;
+    // Every cut of an odd or an even length falls inside one of these, after one letter or none.
+    const made = [job([say("a", "🐈".repeat(2_000))], { delivery: { mode: "announce" } }), job([say("a", `x${"🐈".repeat(2_000)}`)], { delivery: { mode: "announce" } })];
+    const h = hands();
+    for (const one of made) await h.due(one.id);
+    clock = MORNING;
+    h.scheduler.start();
+    await eventually(() => !watch.holding(), 4_000, "the kept lines to be said");
+    await h.scheduler.stop();
+    expect(h.said().join("")).toContain("…(cut)");
+    expect(h.said().join("").isWellFormed()).toBe(true);
+  });
+
   test("a question answered from the dashboard in the night is not asked in the morning", async () => {
     hours = "22:00-07:00";
     clock = NIGHT;
