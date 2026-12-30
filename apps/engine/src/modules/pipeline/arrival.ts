@@ -162,7 +162,7 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
   if (parts.turnContext.voice.wroteInbound(envelope)?.said) return;
   if (!parts.admission.admit(envelope)) return;
   // Before anything is kept of them, or a turn asks who they are.
-  if (!isSystemEvent(envelope)) parts.deps.learnAccount?.(envelope);
+  if (!isSystemEvent(envelope)) parts.deps.learnAccount?.(envelope, parts.admission.strangerOf(envelope) !== undefined);
   tellTaken(parts.deps, gateway, envelope, taken, strangerTold(parts.admission, envelope));
   if (!parts.inbox.intake(envelope)) return;
   // A direct chat's message once its sender is let in, before it is steered into a turn, batched or taken as a command:

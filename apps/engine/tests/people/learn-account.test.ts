@@ -24,7 +24,7 @@ const mira = (...ids: string[]): Person => ({ key: "mira", name: "Mira", ids });
 const from = (gatewayId: string, senderId: string, ...senderAlso: string[]) => ({ gatewayId, senderId, senderAlso });
 
 describe("what a message adds to somebody in People", () => {
-  const learnt = (people: Person[], message: Parameters<typeof accountToLearn>[1]) => accountToLearn(people, message)?.ids ?? null;
+  const learnt = (people: Person[], message: Parameters<typeof accountToLearn>[1], stranger = false) => accountToLearn(people, message, stranger)?.ids ?? null;
 
   test("the id it came under, where they are there by the other one, whichever of the two that is", () => {
     expect(learnt([mira("telegram:5", `whatsapp:${NUMBER}`)], from("whatsapp:main", HIDDEN, NUMBER))).toEqual(["telegram:5", `whatsapp:${NUMBER}`, `whatsapp:${HIDDEN}`]);
@@ -35,6 +35,26 @@ describe("what a message adds to somebody in People", () => {
     expect(learnt([mira("telegram:@sam_lee", "web:usr_1")], from("telegram:main", "5550001111", "@sam_lee"))).toEqual(["web:usr_1", "telegram:5550001111"]);
     expect(learnt([mira("telegram:@sam_lee", "telegram:5550001111")], from("telegram:main", "5550001111", "@sam_lee"))).toEqual(["telegram:5550001111"]);
     expect(learnt([mira("telegram:5550001111")], from("telegram:main", "5550002222", "@sam_lee"))).toBeNull();
+  });
+
+  test("nothing, of whoever was given the name or the number since: each of theirs has its own id by then", () => {
+    expect(learnt([mira("telegram:5550001111", "telegram:@sam_lee")], from("telegram:main", "5550002222", "@sam_lee"))).toBeNull();
+    expect(learnt([mira("discord:214000000000000001", "discord:@sam.lee")], from("discord:main", "214000000000000002", "@sam.lee"))).toBeNull();
+    expect(learnt([mira(`whatsapp:${NUMBER}`, `whatsapp:${HIDDEN}`)], from("whatsapp:main", "100000000000002@lid", NUMBER))).toBeNull();
+    // A second number of theirs has a hidden id of its own to be learned, once, and an account elsewhere counts for nothing here.
+    const second = "6289999999999@s.whatsapp.net";
+    const two = [`whatsapp:${NUMBER}`, `whatsapp:${second}`, `whatsapp:${HIDDEN}`, "telegram:5550001111", "discord:@sam.lee"];
+    expect(learnt([mira(...two)], from("whatsapp:main", "100000000000002@lid", second))).toEqual([...two, "whatsapp:100000000000002@lid"]);
+    expect(learnt([mira(...two, "whatsapp:100000000000002@lid")], from("whatsapp:main", "100000000000003@lid", NUMBER))).toBeNull();
+    expect(learnt([mira(...two)], from("discord:main", "214000000000000001", "@sam.lee"))).toEqual([...two.slice(0, 4), "discord:214000000000000001"]);
+  });
+
+  test("of somebody only an open agent lets in, what a phone number says and not what a username does", () => {
+    expect(learnt([mira("telegram:@sam_lee")], from("telegram:main", "5550001111", "@sam_lee"), true)).toBeNull();
+    expect(learnt([mira(`whatsapp:${NUMBER}`)], from("whatsapp:main", HIDDEN, NUMBER), true)).toEqual([`whatsapp:${NUMBER}`, `whatsapp:${HIDDEN}`]);
+    const people = [mira("telegram:@sam_lee")];
+    learnAccounts({ config: { people } as never, configPath: "" })(from("telegram:main", "5550001111", "@sam_lee"), true);
+    expect(people[0]!.ids).toEqual(["telegram:@sam_lee"]);
   });
 
   test("nothing, of one known already, of a stranger, of a bot, of another platform's, or where two people are named", () => {
