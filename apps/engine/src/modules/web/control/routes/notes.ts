@@ -47,6 +47,11 @@ export function registerNotesRoutes(control: ControlApp, deps: ControlDeps): voi
     const body = await jsonBody(c);
     if (!body || typeof body.text !== "string") return c.json({ error: "send { text }" }, 400);
     if (body.text.length > MAX_EDIT_CHARS) return c.json({ error: "too long" }, 400);
+    // The agent writes these while they are open on the page: `expected` is the text the edit began on. Without it
+    // (an older page) the whole file is replaced, as asked.
+    if (typeof body.expected === "string" && body.expected !== renderNotes(deps.notes.tasks(key))) {
+      return c.json({ error: "the notes changed since they were read", plain: "Not saved: the notes changed since you opened them. Press Reload to see them as they are now, which drops what you typed." }, 409);
+    }
     try {
       const tasks = await deps.notes.replace(key, body.text);
       deps.audit.record({ action: "notes_edited", actor: principal.actor, agentId: key.agentId, chatId: key.chatId, details: { tasks: tasks.length } });

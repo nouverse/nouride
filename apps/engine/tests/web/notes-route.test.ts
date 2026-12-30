@@ -78,3 +78,29 @@ describe("GET /sessions/:id/notes", () => {
     expect((await read(control({}))).status).toBe(404);
   });
 });
+
+describe("PUT /sessions/:id/notes, with the text the edit began on", () => {
+  const put = (app: Hono, body: unknown) => app.request(`/api/control/sessions/${encodeURIComponent(SESSION)}/notes`, { method: "PUT", headers: { "x-nouride-token": TOKEN, "content-type": "application/json" }, body: JSON.stringify(body) }, { clientAddress: "203.0.113.10" });
+  const titles = () => notes.tasks(KEY).map((task) => task.title);
+
+  test("notes the agent wrote to since are not written over", async () => {
+    await notes.replace(KEY, "## Deploy\n\nTo staging.");
+    const app = control({ session: true });
+    const opened = ((await (await read(app)).json()) as { text: string }).text;
+    await notes.replace(KEY, `${opened}\n\n## Migration\n\nRun it first.`);
+    const res = await put(app, { text: "## Deploy\n\nTo production.", expected: opened });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { plain: string }).plain).toContain("the notes changed since you opened them");
+    expect(titles()).toEqual(["Deploy", "Migration"]);
+  });
+
+  test("unchanged since, they are saved; with no `expected` the file is replaced as asked", async () => {
+    await notes.replace(KEY, "## Deploy\n\nTo staging.");
+    const app = control({ session: true });
+    const opened = ((await (await read(app)).json()) as { text: string }).text;
+    expect((await put(app, { text: "## Release\n\nOn Friday.", expected: opened })).status).toBe(200);
+    expect(titles()).toEqual(["Release"]);
+    expect((await put(app, { text: "## Rollback\n\nReady." })).status).toBe(200);
+    expect(titles()).toEqual(["Rollback"]);
+  });
+});
