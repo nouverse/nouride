@@ -179,11 +179,12 @@ export class AccountSignIns {
       if (tab <= 0 || !data || !paths.includes(path) || kept.get(path) === data) continue;
       // As it was given: its CLI renewed nothing, and what the account holds now is another's newer one.
       if (given?.files.get(path) === sha256Text(data)) continue;
-      given?.files.set(path, sha256Text(data));
       const to = join(root, path);
       ensureDir(dirname(to), 0o700);
       writeBytesSync(`${to}.nouride-in`, Buffer.from(data, "base64"), 0o600);
       renamePath(`${to}.nouride-in`, to);
+      // Only once it is the account's: remembered first, one that failed to be written was never taken again.
+      given?.files.set(path, sha256Text(data));
       changed.push(path);
     }
     return changed;

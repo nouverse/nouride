@@ -116,6 +116,22 @@ describe("into an agent's folder and back", () => {
     expect(readFileSync(join(nox, "auth.json"), "utf8")).toBe("token two, refreshed");
   });
 
+  test("one that could not be written the first time is taken the next time", async () => {
+    signed(CODEX, "work", "auth.json", "token one");
+    const profile = join(dir, "kuro-profile");
+    const paths = await signIns.copyIn(CODEX, "work", "kuro", profile);
+    const account = join(signInRoot(CODEX, signIns.home("codex", "work")), "auth.json");
+    writeFileSync(join(profile, "auth.json"), "token two, renewed");
+    // A folder where the new copy is written first, so that writing it fails.
+    mkdirSync(`${account}.nouride-in`);
+    await expect(signIns.copyBack(CODEX, "work", "kuro", profile, paths)).rejects.toThrow();
+    expect(readFileSync(account, "utf8")).toBe("token one");
+
+    rmSync(`${account}.nouride-in`, { recursive: true });
+    expect(await signIns.copyBack(CODEX, "work", "kuro", profile, paths)).toEqual(["auth.json"]);
+    expect(readFileSync(account, "utf8")).toBe("token two, renewed");
+  });
+
   test("two agents on one account at once: the one that renewed nothing does not write its older copy over what the other renewed", async () => {
     signed(CODEX, "work", "auth.json", "token one");
     const kuro = join(dir, "kuro-profile");
