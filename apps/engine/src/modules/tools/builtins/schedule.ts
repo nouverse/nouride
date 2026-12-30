@@ -346,7 +346,8 @@ async function changeOpen(
       ...(lasts !== undefined ? { lasts } : {}),
       ...elsewhere,
     },
-    session: open.session === "chat" || open.session === "isolated" ? open.session : "fresh",
+    // A job of steps cannot read its chat's history.
+    session: open.session === "isolated" || (open.session === "chat" && payload.kind !== "steps") ? open.session : "fresh",
   };
   options.store.check({ ...change, trigger, createdBy: `agent:${ctx.agentId}`, ...(open.keepAfterRun ? { keepAfterRun: true } : {}) }, { startAsWas: asWas });
   const offer = options.proposeLiveEdit({ kind: "automation", target: ctx.liveEdit!.id, value: change, by: ctx.agentId, gatewayId: ctx.gatewayId, chatId: ctx.chatId, senderId: ctx.senderId });
