@@ -10,6 +10,9 @@
 import { createReadStream, createWriteStream } from "node:fs";
 import { once } from "node:events";
 import { createGzip } from "node:zlib";
+import { contained, createLogger } from "@nouride/shared";
+
+const log = createLogger("tar");
 
 const BLOCK = 512;
 /** The largest size a ustar header's eleven octal digits hold. */
@@ -28,14 +31,25 @@ export type TarEntry =
 export async function writeTarGz(out: string, entries: Iterable<TarEntry> | AsyncIterable<TarEntry>, onEntry?: (entry: TarEntry) => void): Promise<{ files: number; directories: number; bytes: number }> {
   const gzip = createGzip({ level: 6 });
   const file = createWriteStream(out, { mode: 0o600 });
-  const closed = once(file, "close");
+  const closed = new Promise<void>((resolve) => file.once("close", () => resolve()));
   let failed: unknown = null;
-  gzip.on("error", (err) => (failed = failed ?? err));
-  file.on("error", (err) => (failed = failed ?? err));
+  // A file that failed (a full disk) is unpiped, so gzip never drains: every wait ends with the failure too.
+  const broken = new AbortController();
+  const fail = contained(log, "could not end an archive that failed", (err: unknown): void => {
+    failed = failed ?? err;
+    broken.abort();
+    file.destroy();
+  });
+  gzip.on("error", fail);
+  file.on("error", fail);
   gzip.pipe(file);
   const write = async (chunk: Uint8Array): Promise<void> => {
     if (failed) throw failed;
-    if (!gzip.write(chunk)) await once(gzip, "drain");
+    if (!gzip.write(chunk)) {
+      await once(gzip, "drain", { signal: broken.signal }).catch((err: unknown) => {
+        throw failed ?? err;
+      });
+    }
   };
   let files = 0;
   let directories = 0;

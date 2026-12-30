@@ -121,6 +121,19 @@ describe("what it refuses", () => {
     expect(readdirSync(into)).toEqual([]);
   });
 
+  // More than the streams hold, so the writer is waiting for a drain when the file fails.
+  const large = () => Array.from({ length: 4 }, (_, n): TarEntry => ({ name: `data/${n}.bin`, bytes: Buffer.alloc(1 << 20, crypto.getRandomValues(new Uint8Array(65_536))) }));
+
+  test("a target that cannot be written is the caller's error, not a wait that never ends", async () => {
+    dir = mkdtempSync(join(tmpdir(), "nr-tar-write-"));
+    await expect(writeTarGz(dir, large())).rejects.toThrow("EISDIR");
+    await expect(writeTarGz(dir, [{ name: "a.txt", bytes: new Uint8Array(1) }])).rejects.toThrow("EISDIR");
+  });
+
+  test.skipIf(!existsSync("/dev/full"))("a disk that fills up while it writes is the caller's error too", async () => {
+    await expect(writeTarGz("/dev/full", large())).rejects.toThrow("ENOSPC");
+  });
+
   test("a name that leaves the archive, and nothing is left looking whole", async () => {
     dir = mkdtempSync(join(tmpdir(), "nr-tar-write-"));
     for (const name of ["../outside.txt", "/etc/passwd", "packs/../../x"]) {
