@@ -55,7 +55,7 @@ const SEARCH_KEYS = {
   related: { type: "boolean", description: "With `id`: also list the conversations next to it (the ones it continues, and others with the same people on the same subjects), each by summary and id." },
   since: { type: "string", description: "Earliest date, YYYY-MM-DD." },
   until: { type: "string", description: "Latest date, YYYY-MM-DD." },
-  people: { type: "array", items: { type: "string" }, description: "Only conversations with or about these people (their keys)." },
+  people: { type: "array", items: { type: "string" }, description: "Only conversations with or about these people (name or key)." },
   limit: { type: "number", description: "At most this many results (default 10, at most 30)." },
   agents: { type: "array", items: { type: "string" }, description: "Only conversations these agents took part in." },
   kind: { type: "string", enum: ["knowledge"], description: "Only documents kept for reference." },
@@ -114,6 +114,8 @@ export function createMemoryTool(memory: MemoryToolsDeps, earlier?: EarlierTurns
 
 /** Keys that do something only beside another: given without it they were read as nothing, and the call as another. */
 const ONLY_WITH: Record<string, string> = { page: "id", related: "id" };
+/** What each of those says when nothing is asked of it, as a model that fills every key sends it. */
+const AS_USUAL: Record<string, unknown> = { page: 1, related: false };
 
 const takesLine = (takes: readonly string[]): string => `It takes ${takes.map((key) => `\`${key}\``).join(", ")}`;
 
@@ -125,7 +127,7 @@ const takesLine = (takes: readonly string[]): string => `It takes ${takes.map((k
  */
 function refuseKeys(args: Record<string, unknown>, takes: readonly string[]): ToolResult | undefined {
   const unknown = Object.keys(args).filter((key) => key !== "agents" && !takes.includes(key));
-  const alone = Object.keys(args).filter((key) => takes.includes(key) && ONLY_WITH[key] !== undefined && said(args[ONLY_WITH[key]!]) === undefined);
+  const alone = Object.keys(args).filter((key) => takes.includes(key) && ONLY_WITH[key] !== undefined && args[key] !== AS_USUAL[key] && said(args[ONLY_WITH[key]!]) === undefined);
   const both = said(args.id) !== undefined && said(args.query) !== undefined && said(args.earlier) === undefined;
   if (unknown.length === 0 && alone.length === 0 && !both) return undefined;
   const why = unknown.length
@@ -143,15 +145,15 @@ function refuseKeys(args: Record<string, unknown>, takes: readonly string[]): To
 async function search(memory: MemoryToolsDeps, args: Record<string, unknown>, query: string, ctx: ToolContext): Promise<ToolResult> {
   for (const field of ["since", "until"] as const) {
     const value = args[field];
-    if (value !== undefined && (typeof value !== "string" || !DATE.test(value))) return { content: `\`${field}\` must be a date, YYYY-MM-DD.`, isError: true };
+    if (value !== undefined && value !== "" && (typeof value !== "string" || !DATE.test(value))) return { content: `\`${field}\` must be a date, YYYY-MM-DD.`, isError: true };
   }
   const people = Array.isArray(args.people) ? args.people.filter((who): who is string => typeof who === "string") : undefined;
   const agents = agentsOf(args);
   const hits = await memory.search(speakerOf(ctx), {
     ...(agents ? { agents } : {}),
     query,
-    ...(typeof args.since === "string" ? { since: args.since } : {}),
-    ...(typeof args.until === "string" ? { until: args.until } : {}),
+    ...(said(args.since) ? { since: said(args.since)! } : {}),
+    ...(said(args.until) ? { until: said(args.until)! } : {}),
     ...(people?.length ? { people } : {}),
     ...(typeof args.limit === "number" ? { limit: args.limit } : {}),
     ...(args.kind === "knowledge" ? { kind: "knowledge" as const } : {}),

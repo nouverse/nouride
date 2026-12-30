@@ -43,12 +43,16 @@ interface Sought {
  * name missed its key, and the answer said it never came up.
  */
 function sought(field: AnalyzeField, value: string, names: AnalyzeNames): Sought {
-  if (field === "tags") return { value: normalizeTag(value, names.aliases) ?? normal(value) };
+  return field === "tags" ? { value: normalizeTag(value, names.aliases) ?? normal(value) } : soughtPerson(value, names.people);
+}
+
+/** A person as the index holds them: by their key, whichever of their names was said. */
+export function soughtPerson(value: string, people: AnalyzeNames["people"]): Sought {
+  // A platform id is how someone without a key is filed, its letters as the platform has them.
+  if (value.includes(":")) return { value: value.trim() };
   const asked = normal(value);
-  // A platform id is how someone without a key is filed.
-  if (asked.includes(":")) return { value: asked };
   const only = (test: (person: AnalyzeNames["people"][number]) => boolean) => {
-    const found = names.people.filter(test);
+    const found = people.filter(test);
     return found.length === 1 ? found[0]!.key : undefined;
   };
   const key =

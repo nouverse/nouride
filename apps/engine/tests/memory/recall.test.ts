@@ -307,6 +307,16 @@ describe("memory_analyze", () => {
     for (const value of ["Siti Rahma", "siti"]) expect(await asked({ intent: "importance", field: "people", value })).toContain("about sam");
   });
 
+  test("a search by person takes their name as the other counts do, and an empty or usual value asks for nothing", async () => {
+    h.config.people[1]!.name = "Siti Rahma";
+    const found = async (args: Record<string, unknown>) => await createMemoryTool(h.memory).execute({ query: "lampu teras", ...args }, toolCtx(SAM_DM, "nix"));
+    for (const who of ["sam", "Siti Rahma", "siti"]) expect(String((await found({ people: [who] })).content)).toContain("Sam tanya jam lampu teras mati.");
+    expect(String((await found({ people: ["Budi"] })).content)).not.toContain("Sam tanya");
+    const usual = await found({ page: 1, related: false, since: "", until: "" });
+    expect(String(usual.content)).toContain("Sam tanya jam lampu teras mati.");
+    for (const args of [{ page: 2 }, { related: true }]) expect((await found(args)).isError).toBe(true);
+  });
+
   test("a name nobody here has is said to be unknown, not to have never come up", async () => {
     for (const intent of ["dates", "count", "importance"]) expect(await asked({ intent, field: "people", value: "Budi" })).toContain("Nobody called Budi is known here.");
     expect(await asked({ intent: "dates", field: "people", value: "Raka" })).toContain("raka did not come up");

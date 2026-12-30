@@ -19,7 +19,7 @@ import type { TagTidyKept } from "@/commons/daemon-state.ts";
 import { dirname, join } from "@nouride/runtime";
 import { createLogger, type ChatType, type MemorySection, type MemorySemanticSection, type Person } from "@nouride/shared";
 import { audienceOf, canSeeEpisode, memoryChatKey, scopeOf, type Audience } from "./access.ts";
-import { analyze, type AnalyzeRequest } from "./analyze.ts";
+import { analyze, soughtPerson, type AnalyzeRequest } from "./analyze.ts";
 import { passBacklog, type PassBacklog } from "./backlog.ts";
 import { localTime, startOfLocalDay } from "@/commons/clock.ts";
 import type { Episode } from "./episode.ts";
@@ -303,7 +303,7 @@ export function createMemory(deps: MemoryDeps) {
 
     async search(speaker: Speaker, query: { query: string; since?: string; until?: string; people?: string[]; agents?: readonly string[]; limit?: number; kind?: "knowledge" }): Promise<SearchHit[]> {
       const semantic = semanticNow();
-      const { kind, ...asked } = query;
+      const { kind, ...asked } = { ...query, ...(query.people ? { people: query.people.map((who) => soughtPerson(who, isPublic(speaker) ? [] : config.people).value) } : {}) };
       const scoped = (collection: Collection) => ({ id: collection.id, name: collection.settings.name, about: collection.settings.about });
       const scopes = [...knowledge.usable(who(speaker)).map(scoped), ...knowledge.brought(who(speaker)).map((collection) => ({ ...scoped(collection), own: true as const }))];
       const hits = await searchMemory(
