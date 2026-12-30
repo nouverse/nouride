@@ -81,6 +81,9 @@ describe("recall that knows the day", () => {
     expect(recall.profiles.flatMap((profile) => profile.facts)).toEqual([]);
     expect(recall.upcoming.map((fact) => fact.day)).toEqual(["2026-09-30"]);
     expect(renderRecall({ recall } as never)).toContain("Open follow-ups");
+    // With the tool that can: `memory_write` keeps the agent's own notes and turns a person's fact away.
+    expect(renderRecall({ recall } as never)).toContain('take it out with `person`: `change` "remove" and `fact` as the line reads:');
+    expect(renderRecall({ recall } as never)).not.toContain("memory_write");
     // When it was asked for, before whose it is — and the one coming up says it is the day it falls on.
     expect(renderRecall({ recall } as never)).toContain("- 2026-09-25 · Kak Sam · Pay the electricity bill (on 2026-09-30).");
     expect(renderRecall({ recall } as never)).toContain("Coming up in the next week, by the day it falls on");

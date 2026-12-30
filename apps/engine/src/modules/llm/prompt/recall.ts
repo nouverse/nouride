@@ -47,7 +47,7 @@ export function renderRecall(ctx: Pick<PromptContext, "recall">): string | undef
   if (recall.followUps.length) {
     parts.push(
       [
-        "Open follow-ups: what someone said would be done later, or asked to be reminded of. Bring one up when it fits; when one is done, drop it with `memory_write`:",
+        "Open follow-ups: what someone said would be done later, or asked to be reminded of. Bring one up when it fits. When one of the person you are talking to is done, take it out with `person`: `change` \"remove\" and `fact` as the line reads:",
         ...recall.followUps.map((fact) => line(fact.learned, fact.text, fact.name)),
       ].join("\n"),
     );
