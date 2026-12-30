@@ -383,6 +383,7 @@ export class AnthropicProvider implements LLMProvider {
       },
       params.signal,
       params.onRetry ? { ...this.options.http, onRetry: params.onRetry } : this.options.http,
+      { whole: !stream },
     );
     return sentWith(res, params.effort);
   }

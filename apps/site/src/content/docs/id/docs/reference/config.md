@@ -677,7 +677,7 @@ ditulis di `config.toml`, dan `nouride config explain <kunci>` menjelaskannya le
 | `[media] max_audio_bytes` | `20971520` | Klip yang lebih besar dari ini, setelah di-transcode, dilaporkan, bukan dikirim. |
 | `[control] enabled` | `true` | Sajikan control API ber-token yang dipakai CLI. |
 | `[control] chat` | `true` | Daftarkan gateway in-process yang dipakai `nouride chat`. |
-| `[llm.streaming] enabled` | `true` | Balasan provider di-stream, bukan ditunggu utuh. |
+| `[llm.streaming] enabled` | `true` | Balasan provider di-stream, bukan ditunggu utuh. Kalau dimatikan, satu jawaban boleh makan waktu 10 menit, dan yang lebih lama dari itu gak diminta ulang. |
 | `[llm.streaming] typing_indicator` | `true` | Tampilkan indikator "mengetik" platform selama giliran jalan. |
 | `[llm.streaming] progress_in_chat` | `true` | Satu baris hidup di chat yang menyebut tool yang sedang jalan, dan kalimat pembuka agent langsung dikirim. |
 | `[llm.context] max_context_ratio` | `0.8` | Porsi jendela model yang boleh diisi percakapan. |

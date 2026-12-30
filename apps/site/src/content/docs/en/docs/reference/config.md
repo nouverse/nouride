@@ -662,7 +662,7 @@ has a control for behind **Advanced**. Each works exactly as it always did when 
 | `[media] max_audio_bytes` | `20971520` | Clips larger than this, after any transcode, are reported rather than sent. |
 | `[control] enabled` | `true` | Serve the token-guarded control API the CLI talks to. |
 | `[control] chat` | `true` | Register the in-process gateway `nouride chat` delivers through. |
-| `[llm.streaming] enabled` | `true` | Stream replies from the provider rather than waiting for the whole message. |
+| `[llm.streaming] enabled` | `true` | Stream replies from the provider rather than waiting for the whole message. Off, one answer may take 10 minutes, and an answer that takes longer is not asked for again. |
 | `[llm.streaming] typing_indicator` | `true` | Show the platform's typing indicator while a turn runs. |
 | `[llm.streaming] progress_in_chat` | `true` | One live line in the chat naming the tool running now, and the agent's opening line sent at once. |
 | `[llm.context] max_context_ratio` | `0.8` | Share of the model's window the conversation may fill. |
