@@ -24,19 +24,19 @@ const health = (status: HealthPayload["status"], uptime: number): HealthPayload 
 
 describe("following a restart", () => {
   test("a daemon still starting is not back — even one already answering with a fresh uptime", () => {
-    expect(readRestart(health("starting", 1), 3_600, true)).toBe("away");
-    expect(readRestart(health("starting", 1), 3_600, false)).toBe("away");
+    expect(readRestart(health("starting", 1), 3_600, 60_000)).toBe("away");
+    expect(readRestart(health("starting", 1), 3_600, null)).toBe("away");
   });
 
   test("back once it is done: after a silence, or with an uptime smaller than before", () => {
-    expect(readRestart(health("ok", 2), 3_600, true)).toBe("back");
-    expect(readRestart(health("degraded", 2), 3_600, false)).toBe("back");
+    expect(readRestart(health("ok", 2), 3_600, 60_000)).toBe("back");
+    expect(readRestart(health("degraded", 2), 3_600, null)).toBe("back");
   });
 
   test("the process that was asked to restart, still running its work, is neither", () => {
-    expect(readRestart(health("ok", 3_700), 3_600, false)).toBe("same");
-    expect(readRestart(null, 3_600, false)).toBe("away");
-    expect(readRestart(health("shutting_down", 3_700), 3_600, false)).toBe("away");
+    expect(readRestart(health("ok", 3_700), 3_600, null)).toBe("same");
+    expect(readRestart(null, 3_600, null)).toBe("away");
+    expect(readRestart(health("shutting_down", 3_700), 3_600, null)).toBe("away");
   });
 });
 

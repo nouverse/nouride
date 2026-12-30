@@ -29,15 +29,20 @@ export type Progress =
   | { kind: "starting"; phase?: string }
   | { kind: "back"; version?: string; status: string };
 
+/** `/health` rounds its uptime to whole seconds, and a new process may have started as the wait did. */
+const YOUNG_MARGIN_S = 5;
+
 /**
- * Where a restart is, from one look and whether the old process has been seen to go. A process is the new one
- * once the old was seen to go — or when it is younger than the old one was, for a restart quicker than a poll.
- * Pure.
+ * Where a restart is, from one look, whether the old process has been seen to go, and how long the wait has run. A
+ * process is the new one when it is younger than the one asked to go, or, after a silence, younger than the wait: one
+ * unanswered look is also a busy old process, which answers the next. The silence alone decides only where an answer
+ * gives no uptime. Pure.
  */
-export function progressOf(before: { uptime: number }, seen: Seen, wentAway: boolean): Progress {
+export function progressOf(before: { uptime?: number }, seen: Seen, wentAway: boolean, waitedMs: number): Progress {
   if (!seen.reachable || seen.status === "shutting_down") return { kind: "down" };
   if (seen.status === "starting") return { kind: "starting", ...(seen.phase ? { phase: seen.phase } : {}) };
-  const fresh = wentAway || (seen.uptime !== undefined && seen.uptime < before.uptime);
+  const fresh =
+    seen.uptime === undefined ? wentAway : (before.uptime !== undefined && seen.uptime < before.uptime) || (wentAway && seen.uptime < waitedMs / 1000 + YOUNG_MARGIN_S);
   if (fresh && (seen.status === "ok" || seen.status === "degraded")) {
     return { kind: "back", status: seen.status, ...(seen.version ? { version: seen.version } : {}) };
   }
@@ -74,7 +79,7 @@ export interface WaitDeps {
 export type WaitOutcome = { back: true; version?: string; status: string; tookMs: number } | { back: false; tookMs: number; last: Progress };
 
 /** Look until the daemon is back, saying each change, or until the wait is over. */
-export async function waitUntilBack(before: { uptime: number }, deps: WaitDeps): Promise<WaitOutcome> {
+export async function waitUntilBack(before: { uptime?: number }, deps: WaitDeps): Promise<WaitOutcome> {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const started = now();
@@ -82,7 +87,8 @@ export async function waitUntilBack(before: { uptime: number }, deps: WaitDeps):
   let said = "";
   let last: Progress = { kind: "waiting" };
   while (now() - started < (deps.timeoutMs ?? WAIT_MS)) {
-    last = progressOf(before, await deps.look(), wentAway);
+    const seen = await deps.look();
+    last = progressOf(before, seen, wentAway, now() - started);
     if (last.kind === "down" || last.kind === "starting") wentAway = true;
     const line = progressLine(last, now() - started);
     // Said when where it is changes, not every half second it stays there.
@@ -120,10 +126,7 @@ export async function lookAtHealth(baseUrl: string): Promise<Seen> {
  * was meant to leave. `before` is a look taken before the restart was asked for.
  */
 export async function waitBack(before: Seen, baseUrl: string, expect?: { version: string }, deps: Partial<WaitDeps> = {}): Promise<void> {
-  const outcome = await waitUntilBack(
-    { uptime: before.uptime ?? Number.MAX_SAFE_INTEGER },
-    { look: () => lookAtHealth(baseUrl), say: (line) => say(`${DIM}${line}${RESET}`), ...deps },
-  );
+  const outcome = await waitUntilBack(before, { look: () => lookAtHealth(baseUrl), say: (line) => say(`${DIM}${line}${RESET}`), ...deps });
   if (!outcome.back && outcome.last.kind === "waiting") {
     // Not a restart that failed: one that has not begun. A background job has no time limit, and the daemon waits for it.
     fail(

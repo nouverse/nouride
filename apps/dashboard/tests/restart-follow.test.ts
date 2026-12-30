@@ -86,6 +86,13 @@ describe("a restart asked for here", () => {
     expect(log.filter((entry) => entry.startsWith("queries")).at(-1)).toBe("queries held");
   });
 
+  test("one unanswered look while it finishes its work lets the queries run again, and is not the restart", async () => {
+    const { io, log } = scripted({ looks: [health(999), null, health(1_005), null, health(2)] });
+    await follow(io, { kind: "restart", before: 998 });
+    expect(log.slice(0, 6)).toEqual(["health:ok/999", "health:none", "queries held", "health:ok/1005", "queries run", "health:none"]);
+    expect(log.indexOf("me:answers")).toBeGreaterThan(log.indexOf("health:ok/2"));
+  });
+
   test("a restart applies every save that waited for one; a blip applies none", async () => {
     markRestartPending("Web search");
     await follow(scripted({ looks: [health(9_000)] }).io, { kind: "outage", before: null, held: true });

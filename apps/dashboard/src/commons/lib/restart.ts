@@ -168,7 +168,7 @@ export function entryScript(html: string): string | null {
 export async function follow(io: RestartIo, start: { kind: RestartKind; before: number | null; note?: string | null; expected?: string; held?: boolean }): Promise<void> {
   const startedAt = io.now();
   const base = { kind: start.kind, note: start.note ?? null, startedAt, ...(start.expected ? { expected: start.expected } : {}) };
-  let watch: RestartWatch = { before: start.before, awaySince: null };
+  let watch: RestartWatch = { before: start.before, since: startedAt, awaySince: null };
   let held = start.held === true;
   // Before the first await, so two callers in one tick cannot both start one.
   const mine = (running = { io });
@@ -191,6 +191,15 @@ export async function follow(io: RestartIo, start: { kind: RestartKind; before: 
       version = health?.version ?? version;
       // Answering, and the same process, after a query could not reach it: a blip, not a restart — nothing to wait for.
       if (start.kind === "outage" && phase === "waiting") phase = "back";
+      // The process asked to restart answered again, so it had not gone: its silence counts towards no "stuck", and
+      // the queries held for it run again.
+      if (phase === "waiting" && watch.awaySince !== null) {
+        watch = { ...watch, awaySince: null };
+        if (held && !start.held) {
+          held = false;
+          io.setOnline(true);
+        }
+      }
       if (phase === "back" || phase === "rolled-back") break;
       if (phase !== "waiting" && !held) {
         held = true;
@@ -246,7 +255,7 @@ export async function afterSlowAnswer(io: RestartIo): Promise<void> {
   asking = true;
   try {
     const health = await io.health().catch(() => null);
-    if (readRestart(health, null, false) !== "away" || running) return;
+    if (readRestart(health, null, null) !== "away" || running) return;
   } finally {
     asking = false;
   }
