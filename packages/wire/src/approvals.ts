@@ -23,6 +23,8 @@ export interface ApprovalRequest {
   id: string;
   agentId: string;
   chatId: string;
+  /** The connection it is asked on: a chat id alone is that chat on every one. */
+  gateway: string;
   tool: string;
   params: Record<string, unknown>;
   preview?: ApprovalPreview;

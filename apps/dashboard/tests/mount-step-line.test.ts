@@ -12,7 +12,7 @@ useMountHarness();
 
 /** Somebody is asked for a yes in this chat. */
 const asking = (chatId: string) =>
-  answer({ "/approvals": { status: 200, body: { pending: [{ id: "ap_1", agentId: "nouva", chatId, tool: "exec", params: { command: "rm -rf build/cache" }, grantable: false, requestedAt: Date.now(), timeoutMs: 60_000 }] } } });
+  answer({ "/approvals": { status: 200, body: { pending: [{ id: "ap_1", agentId: "nouva", chatId, gateway: "web:dashboard", tool: "exec", params: { command: "rm -rf build/cache" }, grantable: false, requestedAt: Date.now(), timeoutMs: 60_000 }] } } });
 
 describe("an agent at work", () => {
   test("its steps fold to one line, the newest, the count and the time; a press opens them, another folds them", async () => {

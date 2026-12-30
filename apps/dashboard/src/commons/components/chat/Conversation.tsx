@@ -55,6 +55,7 @@ import { ToNewest } from "./ToNewest";
 import { Stream } from "./Stream";
 import type { StreamContext } from "./StreamEntry";
 import { cardsInForce } from "./mission-cards";
+import { askedHere } from "@/commons/lib/asked-here";
 
 /** What a conversation knows of itself now, for the bar over it and the panels beside it, which its caller draws. */
 export interface ConversationNow {
@@ -188,7 +189,7 @@ function useApprovalsHere({ busy, streaming, session, liveTurns }: Pick<Conversa
   // What an answer did — or that it changed nothing — is said by the hook, in a toast that outlives the card.
   const answer = useAnswerApproval();
   return {
-    requests: (query.data?.pending ?? []).filter((request) => chatId && request.chatId === chatId),
+    requests: (query.data?.pending ?? []).filter((request) => askedHere(request, chatId, session?.gatewayId)),
     answering: answer.isPending,
     onAnswer: (request, decision) => answer.mutate({ request, decision }),
   };

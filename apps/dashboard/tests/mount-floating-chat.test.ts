@@ -289,7 +289,7 @@ describe("the conversation in it", () => {
   });
 
   test("a turn at work is there as on Chats: its steps, its plan, the approval it waits on answered there, and Stop", async () => {
-    const approval = { id: "ap_1", agentId: "nouva", chatId: "web-1", tool: "exec", params: { command: "rm -rf build/cache" }, grantable: false, requestedAt: Date.now(), timeoutMs: 60_000 };
+    const approval = { id: "ap_1", agentId: "nouva", chatId: "web-1", gateway: "web:dashboard", tool: "exec", params: { command: "rm -rf build/cache" }, grantable: false, requestedAt: Date.now(), timeoutMs: 60_000 };
     // The conversation as the daemon's own fixture has it: a turn at work, a step of it waiting on an approval.
     answer({ "/status": AT_REST["/status"], "/approvals": { status: 200, body: { pending: [approval] } } });
     const posted = recordPosts({ "/approvals/ap_1/deny": { status: 200, body: { ok: true, id: "ap_1", decision: "deny" } }, "/stop": { status: 200, body: { stopped: 1 } } });

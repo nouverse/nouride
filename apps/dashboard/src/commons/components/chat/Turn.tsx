@@ -418,7 +418,7 @@ export function LiveTurnView({
     return () => clearInterval(timer);
   }, [turn.status]);
 
-  const asked = useAskedIn(turn.chatId);
+  const asked = useAskedIn(turn.chatId, sessionId);
   const { content } = splitThinking(turn.reply);
   const running = turn.status === "running";
   const revealed = useTypewriter(content, running);

@@ -7,8 +7,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
+import { askedHere } from "@/commons/lib/asked-here";
 
-export function useAskedIn(chatId: string): boolean {
+export function useAskedIn(chatId: string, sessionId = ""): boolean {
   const { data } = useQuery({ queryKey: ["approvals"], queryFn: api.approvals, retry: false });
-  return data === undefined || data.pending.some((request) => request.chatId === chatId);
+  // The conversation's connection, from the record the page that draws it has read; never asked for here.
+  const record = useQuery({ queryKey: ["transcript", sessionId], queryFn: () => api.transcript(sessionId), enabled: false });
+  return data === undefined || data.pending.some((request) => askedHere(request, chatId, record.data?.session?.gatewayId));
 }

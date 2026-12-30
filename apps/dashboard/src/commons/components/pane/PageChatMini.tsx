@@ -19,6 +19,7 @@ import { api } from "@/commons/lib/api";
 import { takeMessage, useAnswers, useWords } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { formatElapsed, newestStep } from "@/commons/lib/steps";
+import { askedHere } from "@/commons/lib/asked-here";
 
 const ROUND = "btn btn-ghost btn-circle btn-sm min-h-11 min-w-11 shrink-0 text-base-content/65 hover:text-base-content sm:min-h-9 sm:min-w-9";
 /** What goes with the message besides its words, pressed to be shown in the panel. */
@@ -52,7 +53,7 @@ export function PageChatMini({ from, agentId, who, asks, page, grip, onOpen, onC
   }, [working]);
   const chatId = conversation.session?.chatId ?? turn?.chatId;
   const approvals = useQuery({ queryKey: ["approvals"], queryFn: api.approvals, refetchInterval: conversation.busy ? 2_000 : 15_000, retry: false });
-  const waits = Boolean(chatId) && (approvals.data?.pending ?? []).some((request) => request.chatId === chatId);
+  const waits = (approvals.data?.pending ?? []).some((request) => askedHere(request, chatId, conversation.session?.gatewayId));
   const answered = turn && !working && (turn.endedAt ?? 0) > since && closedFor !== turn.id ? turn : undefined;
 
   const line = waits ? (

@@ -40,7 +40,7 @@ const ROAD = mission("msn_road", { agentId: "nix", title: "The release", goal: "
 const QUESTION = "Release without the Grok column, or wait?\n\nA) release\nB) wait";
 const ASKS = mission("msn_ask", { agentId: "nix", title: "The gate", status: "waiting", seen: "needs_you", waitKind: "input", checklist: null, answers: [{ question: QUESTION, at: NOW - 5 * MIN, asked: "wait" }] });
 
-const APPROVAL: ApprovalRequest = { id: "ap1", agentId: "nouva", chatId: "-100200", tool: "exec", params: { command: "bun test" }, preview: { kind: "command", command: "bun test", clipped: false }, reason: "Can I run the web tests?", grantable: false, requestedAt: NOW, timeoutMs: 600_000 };
+const APPROVAL: ApprovalRequest = { id: "ap1", agentId: "nouva", gateway: "telegram:main", chatId: "-100200", tool: "exec", params: { command: "bun test" }, preview: { kind: "command", command: "bun test", clipped: false }, reason: "Can I run the web tests?", grantable: false, requestedAt: NOW, timeoutMs: 600_000 };
 
 const job = (id: string, over: Partial<BackgroundJob> = {}): BackgroundJob => ({
   id, agentId: "nix", gatewayId: "telegram:main", chatId: "-100200", command: "bun test", kind: "command", cwd: "/srv/nouride/workspace", status: "running", pid: 7, exitCode: null,

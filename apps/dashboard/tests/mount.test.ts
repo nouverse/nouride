@@ -1228,7 +1228,7 @@ describe("answering an approval", () => {
   const settle = async () => {
     for (let i = 0; i < 8; i += 1) await sleep(10);
   };
-  const pending = { id: "ap1", agentId: "nouva", chatId: "web:usr_1", tool: "exec", params: { command: "ls" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
+  const pending = { id: "ap1", agentId: "nouva", chatId: "web:usr_1", gateway: "web:dashboard", tool: "exec", params: { command: "ls" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
   const allowOnce = async (host: HTMLElement) => {
     const button = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Allow once")) as HTMLElement | undefined;
     if (!button) throw new Error("no Allow once button");
