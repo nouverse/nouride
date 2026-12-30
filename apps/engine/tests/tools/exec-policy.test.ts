@@ -958,6 +958,16 @@ describe("approval_required, for the tools without a gate of their own", () => {
     expect(gated.action === "ask" && gated.toolGrant).toBeUndefined();
   });
 
+  test("a `~/` path is judged where the tool writes it, in HOME, and a held grant does not cover it", () => {
+    const toolset = toolsetFor(["write", "edit"], POLICY, {
+      liveToolGrants: () => new Set(["write", "edit"].map((tool) => toolGrantKey({ agentId: "nouva", tool, scopeDir: agentDir }))),
+    });
+    for (const tool of ["write", "edit"]) {
+      const gated = toolset.gate(tool, { path: "~/projects/x.md", content: "hi" }, ctx());
+      expect(gated).toMatchObject({ action: "ask", grantable: false });
+    }
+  });
+
   test("a call with no path cannot be granted", () => {
     // A grant scoped to a directory nobody named would be scoped to nothing.
     const toolset = toolsetFor(["write"], POLICY);

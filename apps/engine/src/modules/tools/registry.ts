@@ -39,7 +39,7 @@ import { createDelegateTool, type DelegateToolOptions } from "@/modules/tools/bu
 import { createAgentSearchTool, type AgentSearchOptions } from "@/modules/tools/builtins/agent-search.ts";
 import { createAskAgentTool, holdsAskAgent, type AskAgentToolOptions } from "@/modules/tools/builtins/ask-agent.ts";
 import { waitingForm, wrapBoth } from "@/modules/tools/builtins/wait-then-move.ts";
-import { createReadTool, editTool, writeTool } from "@/modules/tools/builtins/files.ts";
+import { createReadTool, editTool, expandAgentHome, writeTool } from "@/modules/tools/builtins/files.ts";
 import { readImagesFrom } from "@/modules/tools/builtins/read-image.ts";
 import { globTool, grepTool } from "@/modules/tools/builtins/search.ts";
 import { createNotesTool } from "@/modules/tools/builtins/notes.ts";
@@ -430,7 +430,8 @@ function grantScopeFor(args: Record<string, unknown>, ctx: ToolContext): string 
   try {
     // Resolved against the workspace only. `resolveWithin` throws when the path escapes it, which is
     // precisely the signal that this call is out of scope for a workspace grant.
-    resolveWithin(ctx.workspaceDir, args.path);
+    // As the tool will read it: `~/` taken for a folder named `~` passed a path under HOME as one of the workspace's.
+    resolveWithin(ctx.workspaceDir, expandAgentHome(ctx, args.path));
     return ctx.workspaceDir;
   } catch {
     return null;
