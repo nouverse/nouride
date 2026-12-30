@@ -115,6 +115,26 @@ describe("parseFrontmatter", () => {
     expect(fields.name).toBe("quoted");
   });
 
+  test("a description written as a block or over several lines is read as one line", () => {
+    for (const indicator of [">", ">-", "|", "|+", ">2-"]) {
+      const { fields } = parseFrontmatter(`---\ndescription: ${indicator}\n  Deploy the site.\n\n  Use: after a merge.\nrequires: curl\n---\n`);
+      expect(fields).toEqual({ description: "Deploy the site. Use: after a merge.", requires: "curl" });
+    }
+    expect(parseFrontmatter("---\ndescription: Deploy the site\n  after a merge.\n---\n").fields.description).toBe("Deploy the site after a merge.");
+    expect(parseFrontmatter("---\ndescription:\n  Deploy the site\n  after a merge.\n---\n").fields.description).toBe("Deploy the site after a merge.");
+    expect(parseFrontmatter('---\ndescription: "Deploy the site.\n  Use: after a merge."\n---\n').fields).toEqual({ description: "Deploy the site. Use: after a merge." });
+  });
+
+  test("a list of names written one to a line is the same as one written with commas", () => {
+    const { fields } = parseFrontmatter("---\nagents:\n  - nova\n  - \"nox\"\nneeds_tools:\n- exec\n- send\nname: ship\n---\n");
+    expect(fields).toEqual({ agents: "nova, nox", needs_tools: "exec, send", name: "ship" });
+  });
+
+  test("keys under a key, and an indented key, are read as before", () => {
+    expect(parseFrontmatter("---\nmetadata:\n  author: Ada\n  version: 2\n---\n").fields).toEqual({ metadata: "", author: "Ada", version: "2" });
+    expect(parseFrontmatter("---\nname: ship\n  description: Ship it\ntags:\n  - one\n---\n").fields).toEqual({ name: "ship", description: "Ship it", tags: "" });
+  });
+
   test("returns the whole source when there is no frontmatter", () => {
     expect(parseFrontmatter("# Just markdown\n")).toEqual({
       fields: {},

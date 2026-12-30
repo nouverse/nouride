@@ -34,25 +34,58 @@ export interface SkillState extends Skill {
  *
  * Not YAML — a dependency for two fields is not worth its supply chain (TD-014).
  * Quotes are stripped and everything else is taken literally, so a value containing a
- * colon survives.
+ * colon survives. A value written over several lines is read as one.
  */
 export function parseFrontmatter(source: string): Frontmatter {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source);
   if (!match) return { fields: {}, body: source };
 
   const fields: Record<string, string> = {};
-  for (const line of (match[1] ?? "").split(/\r?\n/)) {
+  const lines = (match[1] ?? "").split(/\r?\n/);
+  for (let at = 0; at < lines.length; at += 1) {
+    const line = lines[at]!;
     const colon = line.indexOf(":");
     if (colon <= 0) continue;
     const key = line.slice(0, colon).trim();
-    const value = line
-      .slice(colon + 1)
-      .trim()
-      .replace(/^["'](.*)["']$/, "$1");
-    if (key) fields[key] = value;
+    const first = line.slice(colon + 1).trim();
+    const block = /^[>|][-+0-9]*$/.test(first);
+    const more = block ? indentedUnder(lines, at) : continuation(lines, at, key, first);
+    at += more.length;
+    const value = [block ? "" : first, ...more.map((next) => next.trim())].filter(Boolean);
+    if (NAME_LISTS.has(key) && first === "" && value[0]?.startsWith("- ")) {
+      fields[key] = value.map((item) => unquoted(item.slice(2).trim())).join(", ");
+    } else if (key) fields[key] = block ? value.join(" ") : unquoted(value.join(" "));
   }
 
   return { fields, body: source.slice(match[0].length) };
+}
+
+/** The keys read as a list of names, which may be written one `- name` to a line. */
+const NAME_LISTS = new Set(["agents", "requires", "needs_tools"]);
+
+const unquoted = (value: string) => value.replace(/^["'](.*)["']$/, "$1");
+
+const depth = (line: string) => line.length - line.trimStart().length;
+
+/** The lines after `at` that are indented further than it, and the empty ones among them. */
+function indentedUnder(lines: readonly string[], at: number): string[] {
+  const own = depth(lines[at]!);
+  const end = lines.findIndex((line, i) => i > at && line.trim() !== "" && depth(line) <= own);
+  return lines.slice(at + 1, end < 0 ? lines.length : end);
+}
+
+/** The lines a plain or quoted value goes on in. A map under a key is not one: its lines are read each as its own. */
+function continuation(lines: readonly string[], at: number, key: string, first: string): string[] {
+  if (first === "" && NAME_LISTS.has(key)) {
+    // YAML lets a list sit at its key's own depth.
+    const end = lines.findIndex((line, i) => i > at && !line.trimStart().startsWith("- "));
+    const items = lines.slice(at + 1, end < 0 ? lines.length : end);
+    if (items.length > 0) return items;
+  }
+  const under = indentedUnder(lines, at);
+  if (/^["']/.test(first) && !first.slice(1).endsWith(first[0]!)) return under;
+  const next = under.findIndex((line) => /^\s*(- |[\w-]+:(\s|$))/.test(line));
+  return next < 0 ? under : under.slice(0, next);
 }
 
 /**
