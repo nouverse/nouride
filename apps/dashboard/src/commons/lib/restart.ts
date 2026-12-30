@@ -190,7 +190,11 @@ export async function follow(io: RestartIo, start: { kind: RestartKind; before: 
       phase = look.phase;
       version = health?.version ?? version;
       // Answering, and the same process, after a query could not reach it: a blip, not a restart — nothing to wait for.
-      if (start.kind === "outage" && phase === "waiting") phase = "back";
+      // Its silence before is no restart either: read as one, the "takes effect after a restart" of a save went with it.
+      if (start.kind === "outage" && phase === "waiting") {
+        phase = "back";
+        watch = { ...watch, awaySince: null };
+      }
       // The process asked to restart answered again, so it had not gone: its silence counts towards no "stuck", and
       // the queries held for it run again.
       if (phase === "waiting" && watch.awaySince !== null) {

@@ -97,7 +97,16 @@ describe("a restart asked for here", () => {
     markRestartPending("Web search");
     await follow(scripted({ looks: [health(9_000)] }).io, { kind: "outage", before: null, held: true });
     expect(restartPending()).toEqual(["Web search"]);
+    // Nor one whose first looks find nothing: a phone's Wi-Fi coming back, the same process behind it.
+    await follow(scripted({ looks: [null, null, health(90_000)] }).io, { kind: "outage", before: null, held: true });
+    expect(restartPending()).toEqual(["Web search"]);
     await follow(scripted({ looks: [null, health(1)] }).io, { kind: "restart", before: 50 });
+    expect(restartPending()).toEqual([]);
+  });
+
+  test("a restart nobody here asked for applies them too", async () => {
+    markRestartPending("Web search");
+    await follow(scripted({ looks: [null, health(1)] }).io, { kind: "outage", before: null, held: true });
     expect(restartPending()).toEqual([]);
   });
 });
