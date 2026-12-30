@@ -7,7 +7,7 @@
  * they can be checked against each other without a timer or a store in the way.
  */
 
-import type { Job, JobDelivery, JobTarget } from "@nouride/shared";
+import type { Job, JobDelivery, JobPayload, JobTarget } from "@nouride/shared";
 import { cronSessionChat } from "./session.ts";
 
 /** A conversation, as a session key's two halves: the gateway instance and the chat in it. */
@@ -29,18 +29,30 @@ export function deliveryTarget(job: Job): JobTarget {
     : job.target;
 }
 
+/** Whether it starts a mission, which always tells its chat. */
+export const startsMission = (payload: JobPayload): boolean =>
+  payload.kind === "mission" || (payload.kind === "steps" && payload.steps.some((step) => step.kind === "mission"));
+
 /**
- * The delivery of a change that waits for a yes, once the job it would rewrite sends its results elsewhere. One whose
- * card says they stay ("the chat they go to now", another app "as they are now") goes along with the job: turned on
- * as it was, it moved them back. One that names a chat keeps it, and so does one whose card says "here".
+ * The delivery of a change that waits for a yes, once the job it would rewrite sends its results elsewhere, or to nobody.
+ * What the change left as the job had it goes along with the job: turned on as it was, it undid what the owner had set
+ * since. A change that names another chat keeps it, and is told there.
  */
 export function carriedDelivery(change: Job, was: Job, now: Job): JobDelivery {
-  const { mode, webhookUrl, gatewayId, chatId, ...marks } = change.delivery;
-  const [before, after] = [deliveryTarget(was), deliveryTarget(now)];
-  if (mode === "webhook" ? webhookUrl !== was.delivery.webhookUrl : gatewayId !== before.gatewayId || chatId !== before.chatId) return change.delivery;
-  // An app's address goes with its mode. The chat beside it is where a run that fails says so.
-  const app = mode === "webhook" ? { mode: now.delivery.mode, ...(now.delivery.webhookUrl ? { webhookUrl: now.delivery.webhookUrl } : {}) } : { mode };
-  return { ...marks, ...app, ...after };
+  const its = deliveryTarget(change);
+  const before = deliveryTarget(was);
+  if (its.gatewayId !== before.gatewayId || its.chatId !== before.chatId) return change.delivery;
+  const { mode, webhookUrl, once, ...marks } = change.delivery;
+  const left = mode === was.delivery.mode && webhookUrl === was.delivery.webhookUrl && !startsMission(change.payload);
+  const how = left ? now.delivery : change.delivery;
+  return {
+    ...marks,
+    mode: how.mode,
+    ...(how.webhookUrl ? { webhookUrl: how.webhookUrl } : {}),
+    // Who tells nobody has no first time that it tells.
+    ...(once && how.mode !== "none" ? { once } : {}),
+    ...deliveryTarget(now),
+  };
 }
 
 /**

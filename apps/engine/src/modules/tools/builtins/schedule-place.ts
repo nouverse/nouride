@@ -5,7 +5,7 @@
  */
 
 import type { Job, JobDelivery, JobPayload, ToolContext } from "@nouride/shared";
-import { deliveryTarget } from "@/modules/cron/addressing.ts";
+import { deliveryTarget, startsMission } from "@/modules/cron/addressing.ts";
 import type { JobInput } from "@/modules/cron/cron.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { AppPlace } from "@/modules/tools/app-place.ts";
@@ -93,8 +93,7 @@ export function deliveryAndMemory(
   const was = replaced?.delivery;
   // A chat named to report to is told, and a mission always tells its chat.
   const { payload } = says;
-  const mission = payload.kind === "mission" || (payload.kind === "steps" && payload.steps.some((step) => step.kind === "mission"));
-  const tells = mission || (typeof args.to === "string" && args.to.trim() !== "");
+  const tells = startsMission(payload) || (typeof args.to === "string" && args.to.trim() !== "");
   const mode = tells ? "announce" : (was?.mode ?? "announce");
   return {
     delivery: {

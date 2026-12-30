@@ -246,17 +246,29 @@ describe("a change that waits while its job's results are sent elsewhere", () =>
     }
   });
 
-  test("goes where its card says where that names a chat, or is the chat of the card", async () => {
+  test("goes to the chat that it names itself", async () => {
     const live = digest({ mode: "announce" });
     await propose({ replaces: live.id, to: "Keluarga Besar" });
     store.update(live.id, { delivery: { mode: "announce", gatewayId: "whatsapp:nouva", chatId: "2671@lid" } }, "Gading");
     expect(accepted()).toEqual({ mode: "announce", gatewayId: "whatsapp:nouva", chatId: "1203@g.us" });
-
-    const here = digest({ mode: "announce", gatewayId: "web:dashboard", chatId: "web-1" });
-    await propose({ replaces: here.id });
-    expect(cardsSaid.at(-1)).toContain("Results: here");
-    store.update(here.id, { delivery: { mode: "announce" } }, "Gading");
+    // Told there, also once the owner wants the automation quiet.
+    await propose({ replaces: live.id, to: "web:dashboard:web-1" });
+    store.update(live.id, { delivery: { mode: "none" } }, "Gading");
     expect(accepted()).toEqual({ mode: "announce", gatewayId: "web:dashboard", chatId: "web-1" });
+  });
+
+  test("tells nobody, or tells, as the owner has set it since: but for a mission, which always tells", async () => {
+    const live = digest({ mode: "announce", gatewayId: "web:dashboard", chatId: "web-1" });
+    const after = async (set: JobDelivery, args: Record<string, unknown> = {}) => {
+      await propose({ replaces: live.id, ...args });
+      store.update(live.id, { delivery: set }, "Gading");
+      return accepted();
+    };
+    // Where the card said "here", and the change would tell once.
+    expect(await after({ mode: "none" }, { once: true, for: "30d" })).toEqual({ mode: "none", lasts: 30 * 86_400_000, endsAt: expect.any(Number) });
+    expect(await after({ mode: "announce" })).toMatchObject({ mode: "announce" });
+    expect(await after({ mode: "none" }, { prompt: undefined, mission: "The digest is written." })).toMatchObject({ mode: "announce" });
+    expect(deliveryTarget(store.get(live.id)!)).toEqual(live.target);
   });
 
   test("goes to the other app at the address it has by then, or to the chat they were taken back to", async () => {
