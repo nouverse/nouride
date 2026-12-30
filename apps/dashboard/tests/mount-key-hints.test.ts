@@ -133,6 +133,7 @@ describe("Extra headers, on the Models page", () => {
           baseUrl: "https://api.openai.com/v1",
           apiKey: "typed-key",
           headers: { "x-opencode-session": "{session}", "x-team": "ops" },
+          adding: true,
         });
       });
     } finally {
