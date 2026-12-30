@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { privateWorkspace } from "@nouride/persona";
@@ -26,6 +26,7 @@ import { ArtifactShareStore } from "@/modules/web/control/artifact-share.store.t
 import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
+import { NotesStore } from "@/modules/notes/store.ts";
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
 import { SetupService } from "@/modules/setup/service.ts";
 import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
@@ -56,6 +57,7 @@ interface Install {
   missions: Missions;
   cron: CronStore;
   rooms: RoomStore;
+  notes: NotesStore;
   /** What the delete asked of the daemon's other parts, in order. */
   asked: string[];
   /** Jobs "running" for an agent, until killed. */
@@ -114,6 +116,7 @@ async function install(over: { account?: ControlDeps["agentAccounts"]; folders?:
   });
   const cron = new CronStore({ db, config: config.cron, timezone: "Asia/Jakarta", now: () => NOW });
   const rooms = new RoomStore(db);
+  const notes = new NotesStore(join(dataDir, "notes"), () => NOW);
   const ctx = { config, db, gateways: bench.gateways, startedAt: NOW, configSource: configPath, status: "ready", agentCount: 3, providerErrors: new Map() } as unknown as DaemonContext;
   const app = new Hono();
   mountControlRoutes(app, {
@@ -132,6 +135,7 @@ async function install(over: { account?: ControlDeps["agentAccounts"]; folders?:
     missions,
     cron: { store: cron, scheduler: {} as never, timezone: "Asia/Jakarta" },
     rooms,
+    notes,
     mcpTokens: new McpTokenStore(db, () => null),
     shares: new ArtifactShareStore({ db, dataDir }),
     jobs: {
@@ -160,7 +164,7 @@ async function install(over: { account?: ControlDeps["agentAccounts"]; folders?:
         ...(ask.body === undefined ? {} : { body: JSON.stringify(ask.body) }),
       }),
     );
-  return { app, bench, configPath, secrets, audit, missions, cron, rooms, asked, running, forgotten, private: (agent) => privateWorkspace(workspace, agent), call };
+  return { app, bench, configPath, secrets, audit, missions, cron, rooms, notes, asked, running, forgotten, private: (agent) => privateWorkspace(workspace, agent), call };
 }
 
 /** One of everything, for `agent`: what goes and what stays. */
@@ -199,6 +203,7 @@ async function fill(i: Install, agent: string): Promise<{ open: string; ended: s
   mkdirSync(join(i.private(agent), ".cli", "codex", "default"), { recursive: true });
   writeFileSync(join(i.private(agent), ".cli", "codex", "default", "auth.json"), "{}");
   writeFileSync(join(i.private(agent), "notes.md"), "mine");
+  await i.notes.write({ agentId: agent, gatewayId: "telegram:nouva", chatId: "8142" }, "The report", "Half written.");
   return { open, ended, own, handed };
 }
 
@@ -221,6 +226,8 @@ function rowsLeft(i: Install, agent: string): string[] {
     .map(([column]) => column);
 }
 
+const weighed = async (i: Install, agent: string): Promise<number> => ((await (await i.call(`/agents/${agent}/delete`)).json()) as AgentDeletion).folder.files;
+
 describe("what a delete would take", () => {
   test("is counted for the dialog: its work, its automations, its connections, its seats, its grants, its sign-ins, its folders", async () => {
     const i = await install({ account: { own: () => true, remove: async () => ({ how: "removed", left: 0 }) } });
@@ -234,7 +241,10 @@ describe("what a delete would take", () => {
       agent: "rex", displayName: "Rex", missions: 1, jobs: 1, automations: 1, handed: 1, connections: ["telegram:rex", "telegram:rex-two"], rooms: 1, grants: 2, signIns: 1, account: true,
     });
     // Its pack's files and the three it has in its private folder; the size where `du` could read it.
-    expect(found.folder.files).toBeGreaterThanOrEqual(4);
+    // And its work notes: weighed with the rest.
+    const without = await weighed(i, "rex");
+    rmSync(i.notes.folderOf("rex"), { recursive: true });
+    expect(without).toBeGreaterThan(await weighed(i, "rex"));
     expect(found.folder.more).toBe(false);
     // Asking changes nothing.
     expect(i.bench.registry.get("rex")).toBeDefined();
@@ -398,6 +408,8 @@ describe("deleting an agent", () => {
     // The other agent has everything it had: its rows, its pack, its files, its running job, its open mission.
     expect(rowsOf(i, "milo")).toEqual(miloBefore);
     expect(existsSync(packOf("milo"))).toBe(true);
+    expect(existsSync(i.notes.folderOf("rex"))).toBe(false);
+    expect(existsSync(i.notes.folderOf("milo"))).toBe(true);
     expect(readFileSync(join(i.private("milo"), "notes.md"), "utf8")).toBe("mine");
     expect(i.running.get("milo")).toEqual(["job_milo_serve"]);
     expect(i.missions.get(milo.open)!.status).not.toBe("stopped");

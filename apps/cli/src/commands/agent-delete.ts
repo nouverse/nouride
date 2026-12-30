@@ -8,7 +8,7 @@ function goes(found: AgentDeletionResponse): string[] {
   const size = found.folder.bytes === null ? "" : `, ${formatBytes(found.folder.bytes)}`;
   const count = (n: number, one: string, many = `${one}s`) => `${n} ${plural(n, one, many)}`;
   return [
-    `its own files: its pack and its private folder, where a coding CLI's sign-ins are (${found.folder.more ? "over " : ""}${count(found.folder.files, "file")}${size})`,
+    `its own files: its pack, its private folder, where a coding CLI's sign-ins are, and its work notes (${found.folder.more ? "over " : ""}${count(found.folder.files, "file")}${size})`,
     ...(found.missions > 0 ? [`${count(found.missions, "mission")} still open: stopped first`] : []),
     ...(found.jobs > 0 ? [`${count(found.jobs, "background job")} running now: ended first`] : []),
     ...(found.automations > 0 ? [`${count(found.automations, "automation")} of its own`] : []),

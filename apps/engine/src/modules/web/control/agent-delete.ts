@@ -4,7 +4,7 @@
  * Nothing deleted one before: an agent could be turned off and its pack removed by hand, with its automations,
  * connections, grants and Linux user left behind. The rule: everything that makes the agent run is
  * deleted, with no folder to bring it back from; what happened stays. So its pack, its private folder with its coding
- * CLI's sign-ins, its automations, its grants and stored sign-ins, the connections only it answers, its seat in
+ * CLI's sign-ins, its work notes, its automations, its grants and stored sign-ins, the connections only it answers, its seat in
  * rooms, its background jobs and its user on the machine go, its open missions stopped first. Its chats, what it
  * remembered and the graph, its missions' records, the audit log and usage stay, and an agent made later under the
  * same id is joined to them. Which table is which is `ON_AGENT_DELETE` (`db/keys.ts`).
@@ -32,7 +32,7 @@ const log = createLogger("control.agent-delete");
 /** What the delete reaches of the daemon: the control routes' own, and the agents' users (`boot/agent-users.ts`). */
 export type AgentDeleteDeps = Pick<
   ControlDeps,
-  "ctx" | "registry" | "pipeline" | "approvals" | "grants" | "toolGrants" | "jobs" | "missions" | "cron" | "settings" | "rooms" | "mcpLogins" | "externalAgents" | "audit" | "folders" | "shares"
+  "ctx" | "registry" | "pipeline" | "approvals" | "grants" | "toolGrants" | "jobs" | "missions" | "cron" | "settings" | "rooms" | "mcpLogins" | "externalAgents" | "audit" | "folders" | "shares" | "notes"
 > & {
   /** The agent's connections to its connectors, closed with it. */
   mcp?: { disconnectAgent(agentId: string): Promise<void> | void } | undefined;
@@ -101,10 +101,11 @@ function connections(deps: Pick<AgentDeleteDeps, "ctx">, agentId: string): strin
   return deps.ctx.config.gateways.filter((gateway) => gateway.agent === agentId).map((gateway) => gateway.id);
 }
 
-/** Its own folders: its pack, and its private folder, which holds its coding CLI's sign-ins and its missions' folders. */
-function folders(deps: Pick<AgentDeleteDeps, "ctx" | "registry">, agentId: string): string[] {
+/** Its own folders: its pack, its private folder (its coding CLI's sign-ins and its missions' folders), its work notes. */
+function folders(deps: Pick<AgentDeleteDeps, "ctx" | "registry" | "notes">, agentId: string): string[] {
   const pack = deps.registry.get(agentId)?.dir;
-  return [...(pack ? [pack] : []), privateWorkspace(deps.ctx.config.daemon.workspaceDir, agentId)];
+  const notes = deps.notes?.folderOf(agentId);
+  return [...(pack ? [pack] : []), privateWorkspace(deps.ctx.config.daemon.workspaceDir, agentId), ...(notes ? [notes] : [])];
 }
 
 /** What `folders` hold together, as Files weighs a folder before it is deleted. */
