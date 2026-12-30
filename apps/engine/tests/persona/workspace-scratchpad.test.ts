@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync, existsSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { privateWorkspace, scratchpadFor, sharedWorkspace, sweepScratchpads } from "@nouride/persona";
@@ -56,10 +56,43 @@ describe("sweepScratchpads", () => {
     const dir = join(scratchpadFor(privateWorkspace(root, "nouva")), "build");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "out.js"), "x");
-    utimesSync(dir, daysAgo(9), daysAgo(9));
+    for (const path of [join(dir, "out.js"), dir]) utimesSync(path, daysAgo(9), daysAgo(9));
 
     expect(await sweepScratchpads(root, 3, NOW)).toBe(1);
     expect(existsSync(dir)).toBe(false);
+  });
+
+  /** A folder of nova's, everything in it last touched nine days ago but `changed`. */
+  function folder(changed?: string): { dir: string; deep: string } {
+    const dir = join(scratchpadFor(privateWorkspace(root, "nova")), "clone");
+    mkdirSync(join(dir, "src", "lib"), { recursive: true });
+    const deep = join(dir, "src", "lib", "a.ts");
+    writeFileSync(deep, "x");
+    for (const path of [deep, join(dir, "src", "lib"), join(dir, "src"), dir]) utimesSync(path, daysAgo(9), daysAgo(9));
+    if (changed) utimesSync(join(dir, changed), daysAgo(0), daysAgo(0));
+    return { dir, deep };
+  }
+
+  test("a folder being worked in deeper down stays, though its own time is old", async () => {
+    const { deep } = folder("src/lib/a.ts");
+
+    expect(await sweepScratchpads(root, 3, NOW)).toBe(0);
+    expect(existsSync(deep)).toBe(true);
+  });
+
+  // Root reads a folder whatever its mode says.
+  test.skipIf(process.getuid?.() === 0)("a folder that cannot be looked through stays, whole", async () => {
+    const { dir, deep } = folder();
+    const closed = join(dir, "closed");
+    mkdirSync(closed);
+    for (const path of [closed, dir]) utimesSync(path, daysAgo(9), daysAgo(9));
+    chmodSync(closed, 0o000);
+    try {
+      expect(await sweepScratchpads(root, 3, NOW)).toBe(0);
+      expect(existsSync(deep)).toBe(true);
+    } finally {
+      chmodSync(closed, 0o755);
+    }
   });
 
   test("0 keeps everything — the off position, not `delete all`", async () => {

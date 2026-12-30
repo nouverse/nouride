@@ -73,6 +73,20 @@ export function scratchpadFor(privateDir: string): string {
 }
 
 /**
+ * `$1` minutes, then the entries: each removed, but for a folder with something changed in it that recently, or one that
+ * could not be looked through. Says which were not read and which `rm` failed on, by their place among them.
+ */
+const REMOVE_QUIET = `age=$1; shift; at=0
+for entry; do
+  at=$((at + 1))
+  if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+    hit=$(find "$entry" -mmin "-$age" -print -quit) || { [ -n "$hit" ] || echo "unread $at"; continue; }
+    [ -z "$hit" ] || continue
+  fi
+  rm -rf -- "$entry" || echo "failed $at"
+done`;
+
+/**
  * Delete scratchpad entries older than `days`, across every agent. Returns how many went.
  *
  * A sweep rather than a delete at the end of the turn, and that is the part worth being explicit
@@ -82,8 +96,10 @@ export function scratchpadFor(privateDir: string): string {
  * for a few days costs a few megabytes and answers the follow-up.
  *
  * Per entry by mtime, not per directory as the tool-output spill does: a scratchpad's files are
- * unrelated to each other, so a fresh one is no reason to keep a stale one. `0` disables the sweep
- * rather than deleting everything — the same off position every other retention knob uses.
+ * unrelated to each other, so a fresh one is no reason to keep a stale one. A folder stays while anything
+ * in it changed within the days: its own time moves only when something is added straight in it, and a
+ * checkout worked in an hour ago went whole. `0` disables the sweep rather than deleting everything — the
+ * same off position every other retention knob uses.
  *
  * Removed as the agent whose scratchpad it is (`SandboxOptions.agent`): where each agent runs as its own user (0.8.0)
  * the scratchpad and everything in it are that user's, and the daemon may not remove them — the sweep failed on every
@@ -108,16 +124,26 @@ export async function sweepScratchpads(workspaceDir: string, days: number, now: 
         return stat !== null && stat.mtimeMs < cutoff;
       });
     if (stale.length === 0) continue;
-    await runCommand(["rm", "-rf", "--", ...stale], {
+    // `find -mmin` counts from the real clock, whatever `now` says the cutoff is.
+    const minutes = Math.ceil((Date.now() - cutoff) / 60_000);
+    const run = await runCommand(["sh", "-c", REMOVE_QUIET, "sh", String(minutes), ...stale], {
       cwd: scratchpad,
       env: { PATH: "/usr/bin:/bin" },
       timeoutMs: 120_000,
       maxOutputBytes: 8192,
       agent: agent.name,
     }).catch(() => null);
-    for (const path of stale) {
-      if (statFile(path) === null) {
+    const said = new Set(run?.stdout.split("\n"));
+    const unread: string[] = [];
+    for (const [index, path] of stale.entries()) {
+      const stat = statFile(path);
+      if (stat === null) {
         removed += 1;
+        continue;
+      }
+      // A folder goes from here only when it was found quiet and `rm` failed on it.
+      if (stat.isDirectory && !said.has(`failed ${index + 1}`)) {
+        if (!run || run.exitCode !== 0 || said.has(`unread ${index + 1}`)) unread.push(path);
         continue;
       }
       try {
@@ -127,6 +153,7 @@ export async function sweepScratchpads(workspaceDir: string, days: number, now: 
         log.warn("could not remove a stale scratchpad entry", { path, error: String(err) });
       }
     }
+    if (unread.length > 0) log.warn("a scratchpad folder could not be looked through, so it stays", { agent: agent.name, paths: unread });
   }
 
   return removed;
