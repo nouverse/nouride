@@ -18,7 +18,8 @@ import { useOpenConnections } from "@/commons/hooks/use-open-connections";
 import { Link } from "@tanstack/react-router";
 import { Lock, Shield } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { AdminsOnlyNote } from "@/commons/components/ui/AdminsOnlyNote";
+import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useSaved } from "@/commons/hooks/use-saved";
@@ -51,7 +52,7 @@ export function AccessModeSwitch() {
   const pairingOn = access.data.mode !== "allowlist";
   // Older daemons do not report this field; assume they can edit rather than showing a dead switch.
   const editable = access.data.editable !== false;
-  const writable = canWrite(me.data ?? null);
+  const writable = isAdmin(me.data ?? null);
   // As the Access page counts them: an open agent's requests are not there to approve. Counted once it is known whose
   // they are, as Home's count is: before that, an open agent's would be counted for a moment.
   const pending =
@@ -82,6 +83,7 @@ export function AccessModeSwitch() {
             </p>
           )}
           {!editable && <NoSettingsFile keys={["[security.access] mode"]} />}
+          <AdminsOnlyNote />
         </div>
 
         {/* The label is what a finger presses: the switch alone is shorter than one. */}

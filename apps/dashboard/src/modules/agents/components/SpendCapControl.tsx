@@ -16,7 +16,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { CircleDollarSign } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { AdminsOnlyNote } from "@/commons/components/ui/AdminsOnlyNote";
+import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useToast } from "@/commons/components/ui/toast";
@@ -74,7 +75,7 @@ export function SpendCapControl() {
     parsed <= MAX_CAP &&
     Math.round(parsed * 100) === parsed * 100;
   const editable = policy.data.editable !== false;
-  const writable = canWrite(me.data ?? null);
+  const writable = isAdmin(me.data ?? null);
   const dirty = valid && parsed !== saved;
 
   const spent = policy.data.spentTodayUsd;
@@ -125,6 +126,7 @@ export function SpendCapControl() {
           )}
 
           {!editable && <NoSettingsFile keys={["[llm.limits] max_daily_cost_usd"]} />}
+          <AdminsOnlyNote />
         </div>
 
         <div className="flex items-center gap-3">

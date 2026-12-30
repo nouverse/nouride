@@ -18,7 +18,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Ear } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { AdminsOnlyNote } from "@/commons/components/ui/AdminsOnlyNote";
+import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useSaved } from "@/commons/hooks/use-saved";
@@ -60,7 +61,7 @@ export function GroupContextControl() {
   const parsed = Number.parseInt(value, 10);
   const valid = Number.isInteger(parsed) && parsed >= 0 && parsed <= MAX;
   const editable = groupContext.data.editable !== false;
-  const writable = canWrite(me.data ?? null);
+  const writable = isAdmin(me.data ?? null);
   const dirty = valid && parsed !== saved;
 
   return (
@@ -83,6 +84,7 @@ export function GroupContextControl() {
             override this on its Connections page.
           </p>
           {!editable && <NoSettingsFile keys={["[agents] group_context_messages"]} />}
+          <AdminsOnlyNote />
         </div>
 
         <div className="flex items-center gap-2">

@@ -21,7 +21,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Repeat } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { AdminsOnlyNote } from "@/commons/components/ui/AdminsOnlyNote";
+import { isAdmin, useMe } from "@/commons/lib/session";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { useSaved } from "@/commons/hooks/use-saved";
 
@@ -69,7 +70,7 @@ export function ToolBudgetControl() {
   const current = data?.maxToolIterations;
   const value = draft ?? (current === undefined ? "" : String(current));
   const parsed = Number(value);
-  const writable = canWrite(me.data ?? null) && (data?.editable ?? false);
+  const writable = isAdmin(me.data ?? null) && (data?.editable ?? false);
 
   const outOfRange =
     value !== "" && (!Number.isInteger(parsed) || parsed < (data?.min ?? 5) || parsed > (data?.max ?? 9999));
@@ -124,6 +125,7 @@ export function ToolBudgetControl() {
       <p className="text-xs text-base-content/65 mt-2">
         Agents can override this in their own settings; ones that do not, follow this number.
       </p>
+      <AdminsOnlyNote />
       <ErrorNote error={save.error ?? policy.error} />
     </Card>
   );

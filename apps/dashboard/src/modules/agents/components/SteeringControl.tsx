@@ -8,7 +8,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { MessageCircleReply } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { AdminsOnlyNote } from "@/commons/components/ui/AdminsOnlyNote";
+import { isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { NoSettingsFile } from "@/commons/components/ui/NoSettingsFile";
 import { useSaved } from "@/commons/hooks/use-saved";
@@ -49,7 +50,7 @@ export function SteeringControl() {
   const data = policy.data;
   const current: Switches = { reply: draft.reply ?? data.reply, ack: draft.ack ?? data.ack };
   const changed = Object.fromEntries((["reply", "ack"] as const).filter((key) => current[key] !== data[key]).map((key) => [key, current[key]])) as Partial<Switches>;
-  const writable = canWrite(me.data ?? null) && data.editable;
+  const writable = isAdmin(me.data ?? null) && data.editable;
 
   return (
     <section aria-label="While an agent works" className="rounded-[22px] border border-base-content/[0.08] bg-base-100 p-5 shadow-soft space-y-4">
@@ -63,6 +64,7 @@ export function SteeringControl() {
           A message sent to an agent that is busy is read at its next step. These say what is sent back at once.
         </p>
         {!data.editable && <NoSettingsFile keys={["[queue] steer_ack", "steer_reply"]} />}
+        <AdminsOnlyNote />
       </div>
       <div className="space-y-3">
         {ROWS.map((row) => (
