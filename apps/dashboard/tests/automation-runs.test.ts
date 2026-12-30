@@ -70,6 +70,7 @@ describe("the path a run took", () => {
 describe("the words", () => {
   test("how long something took, to the unit a person reads", () => {
     expect([took(400), took(5_000), took(9_999), took(48_000), took(180_000), took(2 * 3_600_000)]).toEqual(["0.4 s", "5.0 s", "10.0 s", "48 s", "3 min", "2 h"]);
+    expect([took(59_600), took(3_599_000)]).toEqual(["1 min", "1 h"]);
     expect(ranFor({ startedAt: 1_000, finishedAt: 1_400 })).toBe(400);
     expect(ranFor({ startedAt: 1_000 }, 4_000)).toBe(3_000);
   });

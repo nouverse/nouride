@@ -22,8 +22,11 @@ const DAY = 24 * HOUR;
 /** A length of time, to the unit that matters: "less than a minute", "5 min", "3 h", "2 days". */
 export function howLong(ms: number): string {
   if (ms < MINUTE) return "less than a minute";
-  if (ms < HOUR) return `${Math.round(ms / MINUTE)} min`;
-  if (ms < DAY) return `${Math.round(ms / HOUR)} h`;
+  // Each unit is judged once rounded: 59 min 40s is "1 h", not "60 min".
+  const minutes = Math.round(ms / MINUTE);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.round(ms / HOUR);
+  if (hours < 24) return `${hours} h`;
   const days = Math.round(ms / DAY);
   return `${days} day${days === 1 ? "" : "s"}`;
 }

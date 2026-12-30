@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { formatBytes, lasted, plural } from "@/commons/lib/format";
+import { formatBytes, lasted, plural, howLong } from "@/commons/lib/format";
 import { clockWhen } from "@/commons/lib/when";
 
 describe("formatBytes", () => {
@@ -29,6 +29,10 @@ describe("how long something took", () => {
     expect([59.6 * SECOND, MINUTE, 74 * SECOND, 20 * MINUTE].map(lasted)).toEqual(["1 min", "1 min", "1 min 14s", "20 min"]);
     expect([HOUR, 2 * HOUR + 5 * MINUTE + 12 * SECOND, 72 * HOUR].map(lasted)).toEqual(["1 h", "2 h 5 min", "3 days"]);
   });
+});
+
+test("a length just short of a whole unit is said in that unit, never as 60 of the one below", () => {
+  expect([3_599_000, 86_000_000].map(howLong)).toEqual(["1 h", "1 day"]);
 });
 
 test("a count has its word in its number", () => {

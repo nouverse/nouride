@@ -21,6 +21,8 @@ describe("the clock", () => {
     expect(formatDuration(12_800)).toBe("13s");
     expect(formatDuration(480)).toBe("480ms");
     expect(formatDuration(224_000)).toBe("3m 44s");
+    // Just short of a whole unit is that unit, not "1m 60s", "60s" or "1000ms".
+    expect([999.6, 59_600, 119_600].map(formatDuration)).toEqual(["1s", "1m", "2m"]);
   });
 });
 

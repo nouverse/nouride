@@ -72,8 +72,10 @@ export const sameAsLastTime = (outcome: Pick<StepRunOutcome, "status" | "same">)
 /** How long something took, to the unit a person reads: "0.4 s", "48 s", "3 min", "2 h". */
 export function took(ms: number): string {
   if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;
-  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
-  if (ms < 3_600_000) return `${Math.round(ms / 60_000)} min`;
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${minutes} min`;
   return `${Math.round(ms / 3_600_000)} h`;
 }
 

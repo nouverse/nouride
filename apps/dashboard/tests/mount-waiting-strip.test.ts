@@ -6,7 +6,7 @@
  * are `mount-running-strip.test.ts`.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import type { RunningJob } from "@nouride/wire";
 import { waitLine } from "../src/commons/components/chat/Jobs.tsx";
 import { answer, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
@@ -44,6 +44,22 @@ const question = (host: HTMLElement) => host.querySelector<HTMLDialogElement>("[
 const yes = (host: HTMLElement) => [...question(host)!.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Stop it")!.click();
 
 describe("what the conversation waits on", () => {
+  test("a job a moment short of an hour says an hour, not 60 minutes", async () => {
+    // The clock held still, so the row's age is exactly this.
+    setSystemTime(new Date(AT));
+    try {
+      answer({ "/status": { status: 200, body: status }, "/sessions/ses_1/live": { status: 200, body: { ...LIVE, jobs: [{ ...ROWS[4]!, startedAt: AT - 3_599_600 }] } } });
+      let said = "";
+      await renderPage("/chat/ses_1", async (host) => {
+        await eventually(() => rows(host).length === 1, 3_000, "the job's row");
+        said = rows(host)[0]!.textContent ?? "";
+      });
+      expect(said).toContain("1h 0m");
+    } finally {
+      setSystemTime();
+    }
+  });
+
   test("each row: who, how it stands, what it was asked; a face for an agent asked; Stop only on one still at work", async () => {
     answer({ "/status": { status: 200, body: status }, "/sessions/ses_1/live": { status: 200, body: { ...LIVE, jobs: ROWS } } });
     const seen = { line: "", rows: [] as { id: string; text: string; state: string; face: boolean; stop: string | null }[] };

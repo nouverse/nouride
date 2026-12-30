@@ -71,7 +71,7 @@ export function waitLine(jobs: readonly RunningJob[], elsewhere = 0): { words: s
 
 /** Since when, in the largest two parts that say it: a server serves for days, and "4320m 12s" is not read. */
 function since(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
+  const minutes = Math.floor(Math.round(ms / 1000) / 60);
   if (minutes < 60) return formatDuration(ms);
   const hours = Math.floor(minutes / 60);
   return hours < 24 ? `${hours}h ${minutes % 60}m` : `${Math.floor(hours / 24)}d ${hours % 24}h`;

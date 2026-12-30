@@ -56,6 +56,7 @@ describe("the words beside the RAM bar", () => {
 
 test("how long it has been up, to the unit that matters", () => {
   expect([20, 59 * 60, 3 * 3600 + 120, 86_400, 3 * 86_400].map(upFor)).toEqual(["1 min", "59 min", "3 h", "1 day", "3 days"]);
+  expect([3599, 86_000].map(upFor)).toEqual(["1 h", "1 day"]);
 });
 
 test("a size past a gigabyte is said in gigabytes", () => {

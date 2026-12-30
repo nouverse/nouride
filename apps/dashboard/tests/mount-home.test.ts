@@ -106,6 +106,16 @@ describe("Home's line over the office", () => {
   });
 });
 
+test("Home says a box up a second short of an hour as 1h, not 60m", async () => {
+  answer({ "/health": { status: 200, body: { ...(WIRE["/health"] as Record<string, unknown>), uptime: 3599 } } });
+  let said = "";
+  await renderPage("/", async (host) => {
+    await eventually(() => host.textContent?.includes("Up for") === true, 3_000, "the box's line");
+    said = host.textContent ?? "";
+  });
+  expect(said).toContain("Up for 1h");
+});
+
 describe("a coding CLI's update, on Home", () => {
   const CLIS = { room: { enough: true, bytes: 0, needs: 0 }, clis: [{ id: "claude-code", name: "Claude Code", command: "claude-agent-acp", install: "", login: true, installed: true, version: "0.100.0", standing: { standing: "update", offer: "0.107.0" } }] };
   const HOME = (agents: unknown[]) => ({ ...NO_STEPS, "/status": ok({ status: "ready", gateways: [], providers: [], uptimeMs: 1000, orchestrator: "nouva", agents }), "/approvals": ok({ pending: [] }), "/missions": ok({ missions: [] }), "/knowledge": ok({ collections: [] }), "/external-clis": ok(CLIS) });
