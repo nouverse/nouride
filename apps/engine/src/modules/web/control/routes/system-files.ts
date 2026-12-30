@@ -71,6 +71,23 @@ export function hidden(text: string, stored: Record<string, string>): string {
 }
 
 const words = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+
+/**
+ * What is shown of a file read as far as `bytes` goes, a little past the most that is shown. Hidden with what follows
+ * the cut in view: a credential cut in two is told as none by its first half, and that half was shown. Where the two
+ * readings part, the text ends.
+ */
+function beginningOf(bytes: Uint8Array, stored: Record<string, string>): { text: string; masked: boolean } {
+  const raw = words(bytes.subarray(0, TEXT_MAX_BYTES));
+  let text = hidden(raw, stored);
+  if (bytes.length > TEXT_MAX_BYTES) {
+    const further = hidden(words(bytes), stored);
+    let end = 0;
+    while (end < text.length && text[end] === further[end]) end += 1;
+    text = text.slice(0, end);
+  }
+  return { text, masked: !raw.startsWith(text) };
+}
 const bytesOf = async (real: string, start: number, end: number) => new Uint8Array(await readFileRange(real, start, end).arrayBuffer());
 
 /**
@@ -173,9 +190,8 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     const kind = await kindOf(found);
     if (kind !== "text") return c.json({ entry: found.entry, kind } satisfies SystemFileOpened);
     const size = found.entry.sizeBytes ?? 0;
-    const raw = words(await bytesOf(found.real, 0, Math.min(size, TEXT_MAX_BYTES)));
-    const text = hidden(raw, deps.secrets.knownValues());
-    return c.json({ entry: found.entry, kind, text, truncated: size > TEXT_MAX_BYTES, masked: text !== raw } satisfies SystemFileOpened);
+    const bytes = await bytesOf(found.real, 0, Math.min(size, TEXT_MAX_BYTES + CHECK_OVERLAP));
+    return c.json({ entry: found.entry, kind, ...beginningOf(bytes, deps.secrets.knownValues()), truncated: size > TEXT_MAX_BYTES } satisfies SystemFileOpened);
   });
 
   /**

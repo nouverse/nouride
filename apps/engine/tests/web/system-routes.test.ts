@@ -287,6 +287,23 @@ describe("the data folder, to read", () => {
     const long = (await ask("/system/files/read?path=workspace/long.txt")).body as unknown as SystemFileOpened;
     expect(long).toMatchObject({ kind: "text", truncated: true });
     expect(long.text!.length).toBe(400 * 1024);
+    // What the end of the reading goes through is never shown in half: a credential of a shape it knows, and a letter,
+    // are left out, and a value the store holds is hidden there as anywhere.
+    const most = 400 * 1024;
+    const cuts = [
+      { name: "one", before: 13, cut: ` ${GITHUB_TOKEN}`, end: " ", masked: false },
+      { name: "two", before: 21, cut: ` ${STORED}`, end: " [REDACTED:GATEWAY_KEY]", masked: true },
+      { name: "three", before: 1, cut: "é", end: "", masked: false },
+    ];
+    for (const { name, before, cut, end, masked } of cuts) {
+      put(`workspace/cut-${name}.txt`, `${"a".repeat(most - before)}${cut}\n${"b".repeat(8 * 1024)}`);
+      const read = (await ask(`/system/files/read?path=workspace/cut-${name}.txt`)).body as unknown as SystemFileOpened;
+      expect({ name, truncated: read.truncated, masked: read.masked, after: read.text!.slice(most - before) }).toEqual({ name, truncated: true, masked, after: end });
+    }
+    // One that ends before the cut is hidden there and said to be, as in any file.
+    put("workspace/cut-before.txt", `${GITHUB_TOKEN}\n${"a".repeat(500 * 1024)}`);
+    const before = (await ask("/system/files/read?path=workspace/cut-before.txt")).body as unknown as SystemFileOpened;
+    expect(before).toMatchObject({ truncated: true, masked: true, text: expect.stringMatching(/^\[hidden: [^\]]+\]\na+$/) });
     const blob = (await ask("/system/files/read?path=workspace/blob.bin")).body as unknown as SystemFileOpened;
     expect(blob).toEqual({ entry: expect.objectContaining({ name: "blob.bin", sizeBytes: 5 }), kind: "other" });
   });
