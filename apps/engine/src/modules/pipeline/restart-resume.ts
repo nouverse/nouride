@@ -43,8 +43,10 @@ export function turnsToResume(input: {
   recovered: readonly Recovered[];
   turns: Pick<TurnsPort, "get" | "interruptedSince" | "startedFor">;
   now: number;
+  /** Nothing cut off before this: it was another machine's (`transfer/held.ts`). */
+  workFrom?: number;
 }): TurnRecord[] {
-  const since = input.now - INBOX_FRESH_MS;
+  const since = Math.max(input.now - INBOX_FRESH_MS, input.workFrom ?? 0);
   const found = new Set(input.recovered.map((turn) => turn.turnId));
   // Stopped by the last process's shutdown, which closed them as it stopped them…
   const stopped = input.turns.interruptedSince(since).filter((turn) => !found.has(turn.id));

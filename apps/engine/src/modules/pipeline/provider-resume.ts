@@ -102,17 +102,17 @@ export function scheduleProviderResume(
  * The turns a restart left with a promise to try again: failed within the timer's window — the most it waits — with
  * the promise marked on their record, and not taken up already, by the last process's timer or a boot before this one.
  * And a turn closed before a record carried the mark, by the words it was told in: the restart that brings the mark
- * is the one that meets it.
+ * is the one that meets it. None that ended before `workFrom`: that promise is another machine's (`transfer/held.ts`).
  */
-export function providerResumesOwed(turns: Pick<TurnsPort, "retryPromisedSince" | "failedSince" | "startedFor" | "heldSince">, now: number): TurnRecord[] {
-  const since = now - PROVIDER_RESUME_MS - SPREAD_MS;
+export function providerResumesOwed(turns: Pick<TurnsPort, "retryPromisedSince" | "failedSince" | "startedFor" | "heldSince">, now: number, workFrom = 0): TurnRecord[] {
+  const since = Math.max(now - PROVIDER_RESUME_MS - SPREAD_MS, workFrom);
   const marked = new Set(turns.retryPromisedSince(since).map((turn) => turn.id));
   const owed = turns
     .failedSince(since)
     .filter((turn) => turn.retryAt === undefined && (marked.has(turn.id) || promisedRetryBeforeTheMark(turn.reply)))
     .filter((turn) => !turns.startedFor(resumptionId(turn.id), since));
   // Held for a limit's end: owed until it is taken up, however long ago it failed, within the longest hold.
-  const held = turns.heldSince(now - HOLD_MAX_MS).filter((turn) => !turns.startedFor(resumptionId(turn.id), turn.endedAt ?? turn.startedAt));
+  const held = turns.heldSince(Math.max(now - HOLD_MAX_MS, workFrom)).filter((turn) => !turns.startedFor(resumptionId(turn.id), turn.endedAt ?? turn.startedAt));
   return [...owed, ...held];
 }
 
@@ -120,8 +120,8 @@ export function providerResumesOwed(turns: Pick<TurnsPort, "retryPromisedSince" 
  * The turns the last process said it was carrying on with (`cut-short.ts`), and ended before it did: within the window a
  * turn a restart cut off is taken up in. `why` is read from how each ended: its clock stops a turn, its CLI's end fails it.
  */
-export function carryingOnOwed(turns: Pick<TurnsPort, "retryPromisedSince" | "startedFor">, now: number): { turn: TurnRecord; why: "silent" | "cli" }[] {
-  const since = now - INBOX_FRESH_MS;
+export function carryingOnOwed(turns: Pick<TurnsPort, "retryPromisedSince" | "startedFor">, now: number, workFrom = 0): { turn: TurnRecord; why: "silent" | "cli" }[] {
+  const since = Math.max(now - INBOX_FRESH_MS, workFrom);
   return turns
     .retryPromisedSince(since, "now")
     .filter((turn) => !turns.startedFor(resumptionId(turn.id), since))

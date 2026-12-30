@@ -54,21 +54,21 @@ export function continueEndedButton(turnId: string): MessageButton {
 }
 
 /**
- * Whether a turn lost in a crash is one its person is asked about: cut off longer ago than the window and within
+ * Whether a turn lost in a crash is one its person is asked about: not one to take up unasked (`soon`) and cut off within
  * `ASK_WITHIN_MS`, in a chat somebody reads, and not a schedule's own.
  */
-export function asksAfterCrash(turn: { agoMs: number; chatId: string; scheduled: boolean }): boolean {
-  return turn.agoMs > INBOX_FRESH_MS && turn.agoMs <= ASK_WITHIN_MS && !turn.chatId.startsWith("cron:") && !turn.scheduled;
+export function asksAfterCrash(turn: { soon: boolean; agoMs: number; chatId: string; scheduled: boolean }): boolean {
+  return !turn.soon && turn.agoMs <= ASK_WITHIN_MS && !turn.chatId.startsWith("cron:") && !turn.scheduled;
 }
 
 /**
- * The turns the last process's shutdown stopped that are asked about now: cut off longer ago than the window, and
- * everything the header says. One lost in a crash is not here: its report, written as this boot closed it, is the
- * question (`boot/durable.ts`).
+ * The turns the last process's shutdown stopped that are asked about now: cut off longer ago than the window, or before
+ * `workFrom`, and everything the header says. One lost in a crash is not here: its report, written as this boot closed
+ * it, is the question (`boot/durable.ts`).
  */
-export function turnsToAsk(input: { turns: Pick<TurnsPort, "interruptedBetween" | "startedFor" | "startedInChatSince">; now: number }): TurnRecord[] {
+export function turnsToAsk(input: { turns: Pick<TurnsPort, "interruptedBetween" | "startedFor" | "startedInChatSince">; now: number; workFrom?: number }): TurnRecord[] {
   const from = input.now - ASK_WITHIN_MS;
-  return input.turns.interruptedBetween(from, input.now - INBOX_FRESH_MS).filter(
+  return input.turns.interruptedBetween(from, Math.max(input.now - INBOX_FRESH_MS, input.workFrom ?? 0)).filter(
     (turn) =>
       !turn.chatId.startsWith("cron:") &&
       turn.cause?.via !== SCHEDULED &&

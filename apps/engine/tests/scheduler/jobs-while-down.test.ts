@@ -144,6 +144,26 @@ describe("a job that ended while the daemon was down", () => {
     return [...woken, ...again].sort();
   }
 
+  test("one another machine was at when this install was exported there is neither started again nor told, at this start or the next", async () => {
+    const workFrom = Date.now();
+    /** One start here. Each way a job is told or started again reads its tail first, there and then. */
+    const start = (): string[] => {
+      const jobs = store();
+      const read: string[] = [];
+      const tail = jobs.tail.bind(jobs);
+      jobs.tail = (id, bytes) => (read.push(id), tail(id, bytes));
+      reportInterruptedJobs({ jobs, orphanedJobs: jobs.interruptOrphaned(), pipeline: { wakeForJob: () => {}, startAgain: () => true }, wakes: new JobWakeStore(db), workFrom });
+      return read;
+    };
+    leftRunning("job_d1111111111111111111");
+    leftRunning("job_d2222222222222222222");
+    db.prepare("UPDATE jobs SET status = 'succeeded', exit_code = 0, ended_at = ? WHERE id = 'job_d2222222222222222222'").run(workFrom - 1_000);
+    expect(start()).toEqual([]);
+    // This machine's own is, and is all the next start finds.
+    leftRunning("job_d3333333333333333333", null, workFrom);
+    expect(start()).toEqual(["job_d3333333333333333333"]);
+  });
+
   test("cut off and not yet taken by its agent, it is told again after the next restart", async () => {
     leftRunning("job_c1111111111111111111");
     expect(await started(1)).toEqual(["job_c1111111111111111111"]);

@@ -129,9 +129,10 @@ export class InboxDesk {
 
   /**
    * Messages the last process received and never got to — put back now that the gateways are up, or
-   * answered with a notice when they are too old (`boot/durable.ts`).
+   * answered with a notice when they are too old (`boot/durable.ts`), or from before `workFrom`: another machine's to
+   * answer (`transfer/held.ts`).
    */
-  reopen(rows: readonly InboxRow[], now: number = Date.now()): { redelivered: number; stale: number; interrupted: number } {
+  reopen(rows: readonly InboxRow[], now: number = Date.now(), workFrom = 0): { redelivered: number; stale: number; interrupted: number } {
     const counts = { redelivered: 0, stale: 0, interrupted: 0 };
     /**
      * What one person left waiting in one chat, as one message — in the order it was received. The batcher folds only
@@ -146,7 +147,7 @@ export class InboxDesk {
       if (row.status === "placed") {
         this.deps.inbox?.settle([row.id], "unanswered", "interrupted", now);
         counts.interrupted += 1;
-      } else if (now - row.sentAt > INBOX_FRESH_MS) {
+      } else if (now - row.sentAt > INBOX_FRESH_MS || row.sentAt < workFrom) {
         this.deps.inbox?.settle([row.id], "unanswered", "stale", now);
         if (this.forUs(row.envelope)) this.tellStale(row.gatewayId, row.chatId, row.sentAt);
         counts.stale += 1;

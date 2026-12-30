@@ -26,6 +26,14 @@ export function importedOf(rows: Pick<StateRows, "get">): ImportReport | null {
   }
 }
 
+/**
+ * When what this install holds was brought here, 0 for one that never was: what was under way before it goes on where it
+ * was, so no start here takes it up. A turn, a helper or a message of the last minutes was done on both machines.
+ */
+export function workFrom(rows: Pick<StateRows, "get">): number {
+  return importedOf(rows)?.at ?? 0;
+}
+
 /** Whether connections and automations are held back: imported, and not gone live. */
 export function heldBack(rows: Pick<StateRows, "get">): boolean {
   const imported = importedOf(rows);

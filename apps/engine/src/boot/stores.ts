@@ -49,6 +49,7 @@ import { setSecretFields } from "@/modules/tools/exec-secrets.ts";
 import { GrantStore } from "@/modules/tools/grants.store.ts";
 import { ToolGrantStore } from "@/modules/tools/tool-grants.store.ts";
 import { SignInStore } from "@/modules/setup/sign-ins.store.ts";
+import { workFrom } from "@/modules/transfer/held.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
 import { UploadStore } from "@/modules/web/control/uploads.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
@@ -153,6 +154,7 @@ export async function openStores(input: {
     turns,
     isRoom: (gatewayId, chatId) => chatKind({ rooms, roomMessages }, gatewayId, chatId) === "group",
     maxTurns: config.security.maxConversationTurns,
+    workFrom: workFrom(state),
   });
   /**
    * Swept here, reported much later.

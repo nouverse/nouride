@@ -229,13 +229,18 @@ describe("an approval across a restart", () => {
   test("one answered long before the restart is no news in a chat; the mission that may wait on it is told however long ago it was", async () => {
     const { durable, turns, notifier, pipeline } = await boot(null, [], { count: 0 });
     const minutesAgo = (gateway: string, chatId: string, minutes: number) => ({ by: "Mira", request: { id: `apr_${chatId}`, agentId: "nouva", gateway, chatId, tool: "probe", params: {}, status: "approved", decision: "allow-once", requestedAt: 0, resolvedAt: Date.now() - minutes * 60_000, timeoutMs: 1 } as unknown as ApprovalRequest });
-    const told: string[] = [];
-    await resumeAfterBoot({
-      recovered: [], orphaned: [], stores: durable, startedAt: Date.now(), turns, notifier, chatEvents: { record: () => null },
-      pipeline: Object.assign(Object.create(pipeline) as typeof pipeline, { resumeAfterApproval: (request: ApprovalRequest, decision: string, by: string) => (told.push(`${request.chatId}: ${decision} by ${by}`), true) }),
-      unclaimed: () => [minutesAgo("telegram:nouva", "chat-1", 14), minutesAgo("telegram:nouva", "chat-2", 16), minutesAgo(MISSION_GATEWAY_ID, "msn_1", 26 * 60)],
-    });
-    expect(told).toEqual(["chat-1: allow-once by Mira", "msn_1: allow-once by Mira"]);
+    const boots = async (workFrom?: number): Promise<string[]> => {
+      const told: string[] = [];
+      await resumeAfterBoot({
+        recovered: [], orphaned: [], stores: durable, startedAt: Date.now(), turns, notifier, chatEvents: { record: () => null }, ...(workFrom ? { workFrom } : {}),
+        pipeline: Object.assign(Object.create(pipeline) as typeof pipeline, { resumeAfterApproval: (request: ApprovalRequest, decision: string, by: string) => (told.push(`${request.chatId}: ${decision} by ${by}`), true) }),
+        unclaimed: () => [minutesAgo("telegram:nouva", "chat-1", 14), minutesAgo("telegram:nouva", "chat-2", 16), minutesAgo(MISSION_GATEWAY_ID, "msn_1", 26 * 60)],
+      });
+      return told;
+    };
+    expect(await boots()).toEqual(["chat-1: allow-once by Mira", "msn_1: allow-once by Mira"]);
+    // Brought here by an import since: they were answered on another machine, which goes on with them.
+    expect(await boots(Date.now())).toEqual([]);
   });
 
   test("one too old to keep is expired at boot, and its chat is told in words — nothing ran", async () => {

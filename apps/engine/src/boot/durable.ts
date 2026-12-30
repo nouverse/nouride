@@ -85,6 +85,8 @@ export function recoverTurns(input: {
   atomically: <T>(work: () => T) => T;
   maxTurns: number;
   now?: number;
+  /** One cut off before this is asked about and never taken up: it was another machine's (`transfer/held.ts`). */
+  workFrom?: number;
 }): RecoveredTurn[] {
   const recovered: RecoveredTurn[] = [];
   const now = input.now ?? Date.now();
@@ -110,11 +112,11 @@ export function recoverTurns(input: {
     const scheduled = record?.cause?.via === SCHEDULED;
     const elsewhere = scheduled || isMissionChat(head);
     const left = elsewhere || waiting.has(chatKey(head));
-    const soon = agoMs <= INBOX_FRESH_MS;
+    const soon = agoMs <= INBOX_FRESH_MS && cutAt >= (input.workFrom ?? 0);
     const again = isResumption(record?.messageId) && soon;
     // Its person's to say, though a message of theirs waits: answering that does not check what the call did.
     const check = soon && !elsewhere ? toCheck(closed.cutCalls) : null;
-    const asked = closed.answer === undefined && record?.status === "running" && (check !== null || (!left && (again || asksAfterCrash({ agoMs, chatId: head.chatId, scheduled }))));
+    const asked = closed.answer === undefined && record?.status === "running" && (check !== null || (!left && (again || asksAfterCrash({ soon, agoMs, chatId: head.chatId, scheduled }))));
     const onward: Onward = asked
       ? again
         ? { kind: "once" }
@@ -247,6 +249,8 @@ export function resumeAfterBoot(input: {
   keptFor?: (turn: TurnRecord) => ApprovalRequest[];
   /** The approvals answered with nobody waiting, which no call has taken: read once, and each its call's again. */
   unclaimed?: () => LateAnswer[];
+  /** Nothing under way before this is taken up: it goes on on the machine this install was exported from (`transfer/held.ts`). */
+  workFrom?: number;
 }): Promise<void> {
   const warn = (what: string) => (err: unknown) => log.warn(`could not ${what}`, { error: String(err) });
   const inRoom = (turn: Pick<TurnRecord, "gatewayId" | "chatId">) => (input.pipeline.chatTypeOf(turn.gatewayId, turn.chatId) ?? "dm") !== "dm";
@@ -254,7 +258,8 @@ export function resumeAfterBoot(input: {
   // after the inbox.
   // A mission's conversation is the mission's to take up — from its page, with what was cut off (`modules/missions/`).
   const now = Date.now();
-  const resuming = turnsToResume({ recovered: input.recovered, turns: input.turns, now }).filter((turn) => !isMissionChat(turn));
+  const workFrom = input.workFrom ?? 0;
+  const resuming = turnsToResume({ recovered: input.recovered, turns: input.turns, now, workFrom }).filter((turn) => !isMissionChat(turn));
   const gone = input.orphaned.filter((turn) => !isMissionChat(turn) && !resuming.some((resumed) => resumed.id === turn.turnId));
   // Read before a turn is taken up: the call it makes again may be the one that was answered.
   const answered = input.unclaimed?.() ?? [];
@@ -264,7 +269,7 @@ export function resumeAfterBoot(input: {
   // process left. Not a mission's, which goes on from its page; not a chat with a message waiting, which is answered.
   const open = input.stores.inbox.open(input.startedAt);
   const waiting = chatsWaiting({ open: () => open });
-  const toAsk = turnsToAsk({ turns: input.turns, now }).filter((turn) => !isMissionChat(turn) && !waiting.has(chatKey(turn)));
+  const toAsk = turnsToAsk({ turns: input.turns, now, workFrom }).filter((turn) => !isMissionChat(turn) && !waiting.has(chatKey(turn)));
   if (gone.length > 0) void announceInterrupted({ conversations: gone, notifier: input.notifier }).catch(warn("report interrupted turns"));
   const { delivery } = input.stores;
   const sent = announceRecovered({ recovered: input.recovered, notifier: input.notifier, delivery })
@@ -273,7 +278,7 @@ export function resumeAfterBoot(input: {
     // On the chat's timeline too: the dashboard reads a chat from its record, and this question is no turn's reply.
     .then(() => askToCarryOn({ toAsk, turns: input.turns, notifier: input.notifier, now, inRoom, onAsked: (turn, text) => void input.chatEvents.record({ gatewayId: turn.gatewayId, chatId: turn.chatId, audience: "ui", kind: "restart", text }) }))
     .then(() => {}, warn("ask whether to carry on with turns cut off a while ago"));
-  const reopened = input.pipeline.inbox.reopen(open);
+  const reopened = input.pipeline.inbox.reopen(open, now, workFrom);
   if (reopened.redelivered + reopened.stale + reopened.interrupted > 0) log.info("reopened the inbox", { ...reopened });
   // After the inbox, so what was waiting in a chat is answered first, in order, and then the work carries on.
   for (const turn of resuming) {
@@ -284,12 +289,12 @@ export function resumeAfterBoot(input: {
     }
   }
   // A turn its clock or its CLI's end cut off, whose chat was told that it goes on: the last process ended before it did.
-  for (const { turn, why } of carryingOnOwed(input.turns, now)) {
+  for (const { turn, why } of carryingOnOwed(input.turns, now, workFrom)) {
     if (input.pipeline.resumeTurn(turn, why)) log.info("taking up a turn that was cut short before the restart", { turn_id: turn.id, agent_id: turn.agentId, why });
   }
   // A turn its provider ended and its person was told would be tried again in a few minutes: the timer for that died
   // with the last process, so it is set again from when the turn failed (`pipeline/provider-resume.ts`).
-  for (const turn of providerResumesOwed(input.turns, Date.now())) {
+  for (const turn of providerResumesOwed(input.turns, Date.now(), workFrom)) {
     if (input.pipeline.resumeLater(turn, turn.endedAt)) log.info("will take up a turn its provider ended before the restart", { turn_id: turn.id, agent_id: turn.agentId });
   }
   // An approval answered with nobody waiting while its agent was at work: the message that tells it waited behind that
@@ -297,7 +302,7 @@ export function resumeAfterBoot(input: {
   // and is told however long ago it was.
   for (const { request, by } of answered) {
     const at = request.resolvedAt ?? 0;
-    if (!request.decision || (now - at > INBOX_FRESH_MS && !isMissionChat({ gatewayId: request.gateway })) || input.turns.startedFor(lateAnswerId(request.id), at)) continue;
+    if (!request.decision || at < workFrom || (now - at > INBOX_FRESH_MS && !isMissionChat({ gatewayId: request.gateway })) || input.turns.startedFor(lateAnswerId(request.id), at)) continue;
     input.pipeline.resumeAfterApproval(request, request.decision, by);
   }
   const chats = new Map([...input.recovered, ...input.orphaned].map((turn) => [`${turn.gatewayId} ${turn.chatId}`, turn]));

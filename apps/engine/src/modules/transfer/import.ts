@@ -295,7 +295,10 @@ export async function applyImport(input: {
         kept: input.kept,
         live: false,
       };
-      recordImport(new DaemonStateStore(db), report);
+      const state = new DaemonStateStore(db);
+      // Commands a coding CLI had left running are the other machine's: no agent is told here that a restart stopped them.
+      state.set("cli-left-running", "{}");
+      recordImport(state, report);
     } finally {
       db.close();
     }

@@ -18,6 +18,7 @@ import { extractTarGz, openDatabase, writeTarGz, type TarEntry } from "@nouride/
 import { SecretStore } from "@nouride/secrets";
 import type { ImportReport } from "@nouride/wire";
 import { commandKeyLayout } from "@/boot/secret-store.ts";
+import { cliLeftRunningState } from "@/commons/daemon-state.ts";
 import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { VERSION } from "@/commons/version.ts";
 import { openAndMigrate } from "@/db/index.ts";
@@ -29,7 +30,7 @@ import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { workedMs } from "@/modules/missions/page.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { exportPlan, writeExport } from "@/modules/transfer/archive.ts";
-import { heldBack, importedOf } from "@/modules/transfer/held.ts";
+import { heldBack, importedOf, workFrom } from "@/modules/transfer/held.ts";
 import { importStaged, lastImportFailure, stageImport, stagingOf } from "@/boot/staged-import.ts";
 import { applyImport, configForHere, missingPlaces, openImport, type OpenedImport } from "@/modules/transfer/import.ts";
 import { DeviceTokenStore } from "@/modules/users/devices.store.ts";
@@ -129,6 +130,9 @@ async function oldMachine(): Promise<Install & { session: string; device: string
   cron.create({ agentId: "rex", name: "Morning note", trigger: { kind: "every", everyMs: 3_600_000 }, target: { gatewayId: "telegram:rex", chatId: "8142" }, createdBy: "test", payload: { kind: "agentTurn", message: "good morning" } });
   addMission(db, "msn_running", "The report", ["running", null, null, null]);
   addMission(db, "msn_asked", "Ship it", ["waiting", "input", "which box?", 2500]);
+  const rows = new DaemonStateStore(db);
+  rows.set("cli-left-running", JSON.stringify({ "rex|s1": { agentId: "rex", gatewayId: "telegram:rex", chatId: "8142", chatType: "dm" } }));
+  expect(Object.keys(cliLeftRunningState(rows).load())).toEqual(["rex|s1"]);
   db.close();
 
   const store = await SecretStore.open(at.data, {}, { layout: commandKeyLayout({ dataDir: at.data, configPath: at.configPath }) });
@@ -455,6 +459,9 @@ describe("an export imported into another install", () => {
 
       const state = new DaemonStateStore(db);
       expect(heldBack(state)).toBe(true);
+      // What was under way when the export was made is the old machine's: a start here takes up nothing from before this.
+      expect(workFrom(state)).toBe(importedOf(state)!.at);
+      expect(cliLeftRunningState(state).load()).toEqual({});
       expect(importedOf(state)!.from.version).toBe(VERSION);
       expect(importedOf(state)).toMatchObject({
         agents: ["rex"],
