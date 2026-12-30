@@ -73,6 +73,8 @@ export function SecretRow({
   const fields = entry.fields ?? {};
   const [editing, setEditing] = useState<Row[] | null>(null);
   const [saving, setSaving] = useState(false);
+  // As they were when the rows were opened: one added meanwhile is not taken for one the person removed.
+  const [openedOn, setOpenedOn] = useState(fields);
   const added = addedLine(entry);
   // The agents it is given to are said with their commands below, so "Needed by" says the rest.
   const uses = usesBesideAgents(entry);
@@ -101,7 +103,10 @@ export function SecretRow({
               type="button"
               className="btn btn-ghost btn-xs rounded-lg gap-1.5"
               disabled={!admin || busy || editing !== null}
-              onClick={() => setEditing(rowsOf(fields, Object.keys(fields).length ? [] : ["site", "username"]))}
+              onClick={() => {
+                setOpenedOn(fields);
+                setEditing(rowsOf(fields, Object.keys(fields).length ? [] : ["site", "username"]));
+              }}
             >
               <ListPlus size={13} aria-hidden="true" /> Details
             </button>
@@ -145,7 +150,7 @@ export function SecretRow({
               disabled={saving}
               onClick={async () => {
                 setSaving(true);
-                const saved = await onSaveFields(changeFrom(fields, editing));
+                const saved = await onSaveFields(changeFrom(openedOn, editing));
                 setSaving(false);
                 if (saved) setEditing(null);
               }}
