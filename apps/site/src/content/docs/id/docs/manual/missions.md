@@ -496,7 +496,9 @@ baris yang berisi variabel, loop atau file yang ditulisi ditanyakan setiap kali.
 
 Semuanya ada di `[missions]` di `config.toml`, dan di **Limits** pada halaman Missions di dashboard, tanpa restart. Misi mengambil batasnya saat dibuat: perubahan
 berlaku untuk misi yang dimulai atau dibuat draft-nya setelah itu. Misi yang menunggu kamu gak memakai slot; yang
-berikutnya menunggu di antrean dan bilang sedang menunggu apa. Sebelum 0.8.46 tiga batas itu 8 jam, 100 giliran dan
+berikutnya menunggu di antrean dan bilang sedang menunggu apa. Begitu kamu menjawabnya, ia langsung lanjut, juga kalau
+semua slot sudah dipakai misi lain: sampai salah satunya selesai atau menunggu, yang bekerja satu lebih banyak dari
+angkanya. Sebelum 0.8.46 tiga batas itu 8 jam, 100 giliran dan
 100.000.000 token, dan sebelum 0.8.73 gilirannya 250, maksimal 1.000. Nilai yang kamu isi sendiri tetap dipakai.
 
 **Batas milik satu misi** (0.8.46) gak mengubah setelan di atas. Agent mengisinya di draft (`limit_hours`,

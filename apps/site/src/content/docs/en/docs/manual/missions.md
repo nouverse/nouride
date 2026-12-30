@@ -473,6 +473,8 @@ covered only as it was written, and a line with a variable, a loop or a file it 
 
 They are `[missions]` in `config.toml`, also under **Limits** on the dashboard's Missions page, with no restart. A mission takes them when it is made: a change reaches the
 missions started or drafted after it. One waiting for you holds no slot; the next waits in the queue and says what for.
+Once you answer it, it goes on at once, even where others have taken every slot since: until one of them ends or waits,
+one more is at work than the number says.
 The three limits were 8 hours, 100 turns and 100,000,000 tokens before 0.8.46, and the turns 250, at most 1,000,
 before 0.8.73. A value you set yourself is kept.
 
