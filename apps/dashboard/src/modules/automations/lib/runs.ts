@@ -7,6 +7,7 @@
  */
 
 import type { JobRunSummary, StepRunOutcome } from "@nouride/wire";
+import { daysFromNow, formatter } from "@/commons/lib/automation-day";
 import { landsAt, type ExitName, type Step } from "./steps";
 
 export type RunStatus = JobRunSummary["status"];
@@ -131,17 +132,17 @@ export function runWords(run: Pick<JobRunSummary, "status" | "waiting">, whom?: 
 /** How long a run took, or has taken so far. */
 export const ranFor = (run: Pick<JobRunSummary, "startedAt" | "finishedAt">, now = Date.now()): number => (run.finishedAt ?? now) - run.startedAt;
 
-const DAY = 86_400_000;
-const midnight = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
-
-/** When something happened or will: "Today 09:40", "Yesterday 21:14", "Tomorrow 07:00", "1 Nov 09:00". */
-export function whenWords(at: number, now = Date.now()): string {
-  const when = new Date(at);
-  const clock = when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const days = Math.round((midnight(at) - midnight(now)) / DAY);
+/**
+ * When something happened or will: "Today 09:40", "Yesterday 21:14", "Tomorrow 07:00", "1 Nov 09:00". On the browser's
+ * clock, or on `timeZone`'s where it stands beside a time written in that zone.
+ */
+export function whenWords(at: number, now = Date.now(), timeZone?: string): string {
+  const said = (options: Intl.DateTimeFormatOptions, when = at) => formatter(timeZone, options, []).format(when);
+  const clock = said({ hour: "2-digit", minute: "2-digit" });
+  const days = daysFromNow(at, now, timeZone);
   if (days === 0) return `Today ${clock}`;
   if (days === -1) return `Yesterday ${clock}`;
   if (days === 1) return `Tomorrow ${clock}`;
-  const day = when.toLocaleDateString([], when.getFullYear() === new Date(now).getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
-  return `${day} ${clock}`;
+  const sameYear = said({ year: "numeric" }) === said({ year: "numeric" }, now);
+  return `${said(sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" })} ${clock}`;
 }

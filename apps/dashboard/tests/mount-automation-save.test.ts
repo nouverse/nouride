@@ -4,7 +4,7 @@
  * refusal marks the step it names. And the head of the page: its name, its switch, Run now, Delete.
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { answer, buttons, dropdown, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { addStep, automation, barButton, detail, drawn, editStep, field, flowDrawn, labelled, ok, saveBar, stepCard, STEPS, TWO_AGENTS } from "./automation-fixtures.ts";
 import { eventually } from "./wait.ts";
@@ -331,5 +331,42 @@ describe("the head of the page", () => {
       await eventually(() => host.textContent?.includes("not turned on") === true, 3_000, "not turned on");
     });
     expect(off).toContain("Automations are not turned on for this server.");
+  });
+});
+
+describe("one that starts once, on a browser east of the server", () => {
+  let was: string | undefined;
+  beforeAll(() => {
+    was = process.env.TZ;
+    process.env.TZ = "Asia/Jakarta";
+  });
+  afterAll(() => {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  });
+  const once = automation({ trigger: { kind: "at", at: Date.UTC(2027, 0, 10, 9, 0) }, payload: { kind: "agentTurn", message: "Sum up the mail." } });
+
+  test("moving only the day keeps the hour, and a save that leaves the time alone sends none", async () => {
+    answer({ [PAGE]: detail(once) });
+    const sent: unknown[] = [];
+    let shown = "";
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host, 1);
+      editStep(host, 1).click();
+      await eventually(() => host.textContent?.includes("What to ask") === true, 2_000, "its fields");
+      type(field(host, "What to ask"), "Sum up the news.");
+      sent.push((await save(host))[0]!.body);
+    });
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host, 1);
+      labelled(host, "Change how it starts").click();
+      const when = () => host.querySelector<HTMLInputElement>('input[type="datetime-local"]');
+      await eventually(() => when() !== null, 2_000, "the time");
+      shown = when()!.value;
+      type(when()!, shown.replace("01-10", "01-11"));
+      sent.push((await save(host))[0]!.body);
+    });
+    expect(shown).toBe("2027-01-10T09:00");
+    expect(sent).toEqual([{ payload: { kind: "agentTurn", message: "Sum up the news." } }, { at: "2027-01-11 09:00", tz: "UTC" }]);
   });
 });

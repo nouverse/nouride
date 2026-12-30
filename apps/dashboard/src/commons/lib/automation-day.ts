@@ -32,11 +32,11 @@ export interface DayBeat {
 const DAY = 86_400_000;
 
 /** A zone the browser does not know reads as the browser's own, rather than failing the page. */
-function formatter(timeZone: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+export function formatter(timeZone: string | undefined, options: Intl.DateTimeFormatOptions, locale: string | string[] = "en-GB"): Intl.DateTimeFormat {
   try {
-    return new Intl.DateTimeFormat("en-GB", { ...options, timeZone });
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone });
   } catch {
-    return new Intl.DateTimeFormat("en-GB", options);
+    return new Intl.DateTimeFormat(locale, options);
   }
 }
 
@@ -46,14 +46,14 @@ export function clockAt(at: number, timeZone: string): string {
 }
 
 /** The calendar day there, as a count of days: two moments on one day give one number. */
-function dayNumber(at: number, timeZone: string): number {
+function dayNumber(at: number, timeZone: string | undefined): number {
   const parts = formatter(timeZone, { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
   const part = (type: string) => Number(parts.find((one) => one.type === type)?.value ?? 0);
   return Math.round(Date.UTC(part("year"), part("month") - 1, part("day")) / DAY);
 }
 
 /** Whole calendar days from `now` to `at` in that zone: 0 today, 1 tomorrow, -1 yesterday. */
-function daysFromNow(at: number, now: number, timeZone: string): number {
+export function daysFromNow(at: number, now: number, timeZone: string | undefined): number {
   return dayNumber(at, timeZone) - dayNumber(now, timeZone);
 }
 

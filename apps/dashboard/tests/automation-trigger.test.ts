@@ -8,7 +8,7 @@
  * running on the schedule it was created with.
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   describeDraft,
   draftFromTrigger,
@@ -53,7 +53,8 @@ describe("reading a stored trigger", () => {
   });
 
   test("a one-shot opens on the once tab", () => {
-    const at = new Date(2026, 8, 20, 7, 30).getTime();
+    // 07:30 in Jakarta, the zone it is read in.
+    const at = Date.UTC(2026, 8, 20, 0, 30);
     const draft = draftFromTrigger({ kind: "at", at }, TZ);
     expect(draft.mode).toBe("once");
     expect(draft.at).toBe("2026-09-20T07:30");
@@ -153,5 +154,32 @@ describe("the sentence under the form", () => {
     expect(startWords({ kind: "cron", expr: "0 9 * * 1-5", tz: "Europe/Berlin" }, TZ)).toBe("on weekdays at 09:00 (Europe/Berlin time)");
     expect(startWords({ kind: "manual" }, TZ)).toBe("when you press Run now");
     expect(startWords({ kind: "webhook" }, TZ)).toBe("when its address is called");
+  });
+});
+
+describe("a one-time start, on a browser in another zone than the one it is written in", () => {
+  let was: string | undefined;
+  beforeAll(() => {
+    was = process.env.TZ;
+    process.env.TZ = "Asia/Jakarta";
+  });
+  afterAll(() => {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  });
+  const at = (instant: number, zone: string) => draftFromTrigger({ kind: "at", at: instant }, zone).at;
+
+  test("the field and the sentence say the clock of the zone named beside them, over a day's edge", () => {
+    // 23:30 in UTC is already the next morning in the browser.
+    expect(at(Date.UTC(2027, 0, 10, 23, 30), "UTC")).toBe("2027-01-10T23:30");
+    expect(startWords({ kind: "at", at: Date.UTC(2027, 0, 10, 9, 0) }, "UTC")).toBe("once, on 2027-01-10 at 09:00");
+    expect(at(Date.UTC(2027, 0, 1, 0, 0), "Pacific/Honolulu")).toBe("2026-12-31T14:00");
+    expect(at(Date.UTC(2027, 0, 10, 17, 0), "Asia/Jakarta")).toBe("2027-01-11T00:00");
+  });
+
+  test("and follows that zone's clock change on the night of it", () => {
+    // New York goes back an hour at 06:00 UTC on the first of these nights, and forward at 07:00 UTC on the second.
+    expect([Date.UTC(2026, 10, 1, 4, 30), Date.UTC(2026, 10, 1, 7, 30)].map((when) => at(when, "America/New_York"))).toEqual(["2026-11-01T00:30", "2026-11-01T02:30"]);
+    expect([Date.UTC(2027, 2, 14, 6, 30), Date.UTC(2027, 2, 14, 7, 30)].map((when) => at(when, "America/New_York"))).toEqual(["2027-03-14T01:30", "2027-03-14T03:30"]);
   });
 });

@@ -12,6 +12,7 @@
  */
 
 import type { JobScheduleInput } from "@nouride/wire";
+import { formatter } from "./automation-day";
 
 export type TriggerMode = "interval" | "daily" | "cron" | "once";
 
@@ -55,7 +56,7 @@ export function draftFromTrigger(
   }
 
   if (trigger.kind === "at" && typeof trigger.at === "number") {
-    return { ...base, mode: "once", at: localInputValue(trigger.at) };
+    return { ...base, mode: "once", at: inputValueAt(trigger.at, base.tz) };
   }
 
   if (trigger.kind === "cron" && typeof trigger.expr === "string") {
@@ -179,9 +180,9 @@ function parseDays(field: string): number[] {
   return [...days].sort();
 }
 
-/** A timestamp as `datetime-local` wants it: the browser's own zone, seconds dropped. */
-function localInputValue(at: number): string {
-  const when = new Date(at);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`;
+/** A timestamp as `datetime-local` wants it, seconds dropped, on the clock of `timeZone`: the zone the daemon reads the field back in. */
+function inputValueAt(at: number, timeZone: string): string {
+  const parts = formatter(timeZone, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
+  const part = (type: string) => parts.find((one) => one.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
 }
