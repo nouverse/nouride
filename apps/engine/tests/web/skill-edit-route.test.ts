@@ -13,7 +13,7 @@
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { registerSkillRoutes } from "@/modules/web/control/routes/skills.ts";
@@ -52,6 +52,8 @@ interface Harness {
   reloads: () => number;
   audited: () => { action: string; details?: Record<string, unknown> }[];
   poolFile: (name: string) => string;
+  /** What the pool keeps of the skill's earlier texts, oldest first. */
+  kept: (name: string) => string[];
   putFile: (name: string, body: unknown) => Promise<Response>;
   writeReference: (name: string, text: string) => void;
   reference: (name: string) => string;
@@ -99,6 +101,10 @@ function harness(role = "operator"): Harness {
     reloads: () => reloads,
     audited: () => audited,
     poolFile: (name) => readFileSync(join(agentsDir, "skills", name, "SKILL.md"), "utf8"),
+    kept: (name) => {
+      const dir = join(agentsDir, "skills", ".history", name);
+      return readdirSync(dir).toSorted().map((file) => readFileSync(join(dir, file), "utf8"));
+    },
   };
 }
 
@@ -154,6 +160,24 @@ describe("POST /skills/:name/source", () => {
     // Saved again as it stands: the date is the line it has, not one more.
     expect((await h.put("deployment", { source: h.poolFile("deployment") })).status).toBe(200);
     expect(h.poolFile("deployment").match(/^updated: /gm)).toHaveLength(1);
+  });
+
+  test("a name and a date under another key are that key's, and stay as they were written", async () => {
+    const h = harness();
+    const source = POOL_SKILL.replace("author: nouva\n", 'author: nouva\nmetadata:\n  name: Shipping\n  updated: "last spring"\n');
+    expect((await h.put("deployment", { source })).status).toBe(200);
+    const today = new Date().toISOString().slice(0, 10);
+    expect(h.poolFile("deployment")).toBe(source.replace("created: 2026-08-01\n", `created: 2026-08-01\nupdated: ${today}\n`));
+  });
+
+  test("each text a save replaces is kept, however soon the next one comes: the last ten, oldest first", async () => {
+    const h = harness();
+    const step = (n: number) => POOL_SKILL.replace("1. build it", `1. build it, take ${n}`);
+    for (let n = 1; n <= 3; n += 1) expect((await h.put("deployment", { source: step(n) })).status).toBe(200);
+    const takes = () => h.kept("deployment").map((text) => Number(/take (\d+)/.exec(text)?.[1] ?? 0));
+    expect(takes()).toEqual([0, 1, 2]);
+    for (let n = 4; n <= 14; n += 1) await h.put("deployment", { source: step(n) });
+    expect(takes()).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   });
 
   test("an empty description is refused", async () => {

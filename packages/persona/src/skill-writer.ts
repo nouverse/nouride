@@ -350,11 +350,14 @@ export async function updateExistingSkill(
   return { ok: true, path };
 }
 
-/** `source` with `key:` of its frontmatter saying `value`, where it says it already or as a new last line. */
+/**
+ * `source` with `key:` of its frontmatter saying `value`, where it says it already or as a new last line. A line set in
+ * from the edge is part of another key's value (`metadata:` with a `name:` under it), and stays as it is.
+ */
 function withField(source: string, key: string, value: string): string {
   const [open = "", block = ""] = /^---\n([\s\S]*?)\n---/.exec(source) ?? [];
   const lines = block.split("\n");
-  const says = (line: string) => line.slice(0, Math.max(0, line.indexOf(":"))).trim() === key;
+  const says = (line: string) => line.slice(0, Math.max(0, line.indexOf(":"))).trimEnd() === key;
   const written = lines.some(says) ? lines.map((line) => (says(line) ? `${key}: ${value}` : line)) : [...lines, `${key}: ${value}`];
   return `---\n${written.join("\n")}\n---${source.slice(open.length)}`;
 }
@@ -382,11 +385,13 @@ const SKILL_VERSIONS = 10;
  */
 async function keepPreviousSkill(agentsDir: string, name: string, text: string, now: number = Date.now()): Promise<void> {
   const dir = join(skillsDirFor(agentsDir), ".history", name);
-  await writeTextFileAtomic(join(dir, `${snapshotStamp(now)}.md`), text);
-  const versions = listDir(dir)
-    .filter((entry) => !entry.isDirectory)
-    .map((entry) => entry.name)
-    .sort();
+  const kept = () => listDir(dir).filter((entry) => !entry.isDirectory).map((entry) => entry.name).sort();
+  // Two in one second are two versions. The later one's name sorts after the first's: `_` comes after the dot.
+  const stamp = snapshotStamp(now);
+  const last = kept().findLast((file) => file.startsWith(stamp));
+  const again = last === undefined ? "" : `_${String(Number(/_(\d+)\.md$/.exec(last)?.[1] ?? 1) + 1).padStart(3, "0")}`;
+  await writeTextFileAtomic(join(dir, `${stamp}${again}.md`), text);
+  const versions = kept();
   for (const old of versions.slice(0, Math.max(0, versions.length - SKILL_VERSIONS))) removePath(join(dir, old));
 }
 
