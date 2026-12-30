@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { answer, buttons, dropdown, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { addStep, automation, barButton, detail, drawn, editStep, field, flowDrawn, labelled, ok, saveBar, stepCard, STEPS, TWO_AGENTS } from "./automation-fixtures.ts";
 import { eventually } from "./wait.ts";
-import { READS_OUTPUT } from "@/modules/automations/lib/draft";
+import { draftOf, READS_OUTPUT } from "@/modules/automations/lib/draft";
+import { baseOf } from "@/modules/automations/lib/kept-draft";
 
 useMountHarness();
 
@@ -368,5 +369,74 @@ describe("one that starts once, on a browser east of the server", () => {
     });
     expect(shown).toBe("2027-01-10T09:00");
     expect(sent).toEqual([{ payload: { kind: "agentTurn", message: "Sum up the news." } }, { at: "2027-01-11 09:00", tz: "UTC" }]);
+  });
+});
+
+describe("changed elsewhere while this page holds a draft", () => {
+  const elsewhere = detail(automation({ name: "Renamed elsewhere", target: { gatewayId: "telegram:nouva", chatId: "-999" } }));
+
+  /** The third step's question rewritten, then another tab's rename and new chat brought in by a refresh (the switch's). */
+  async function rewriteThenRefresh(host: HTMLElement) {
+    await flowDrawn(host);
+    editStep(host, 2).click();
+    await eventually(() => host.textContent?.includes("What to ask") === true, 2_000, "fields");
+    type(field(host, "What to ask"), "Look into it.");
+    answer({ [PAGE]: elsewhere, ...TWO_AGENTS });
+    const record = recordPosts({ "/cron/cron_e/disable": job });
+    host.querySelector<HTMLInputElement>('input[role="switch"]')!.click();
+    await eventually(() => host.textContent?.includes("Renamed elsewhere") === true, 2_000, "what was changed elsewhere, shown");
+    record.restore();
+  }
+
+  test("a save sends what was changed here and nothing that was changed there, which the page shows as it is now", async () => {
+    answer({ [PAGE]: detail(automation()), ...TWO_AGENTS });
+    let sent: { path: string; body: unknown }[] = [];
+    let step = "";
+    await renderPage(PAGE, async (host) => {
+      await rewriteThenRefresh(host);
+      step = field(host, "What to ask").value;
+      sent = await save(host);
+    });
+    expect(step).toBe("Look into it.");
+    expect(sent.map((post) => Object.keys(post.body as object))).toEqual([["payload"]]);
+  });
+
+  test("and the draft left like that opens again as it was left, not as an older one to ask about", async () => {
+    answer({ [PAGE]: detail(automation()), ...TWO_AGENTS });
+    await renderPage(PAGE, rewriteThenRefresh);
+    let bar = "";
+    let sent: { path: string; body: unknown }[] = [];
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host);
+      await eventually(() => saveBar(host) !== null, 2_000, "the bar");
+      bar = saveBar(host)!.textContent ?? "";
+      sent = await save(host);
+    });
+    expect(bar).toContain("You left this unsaved");
+    expect(sent.map((post) => Object.keys(post.body as object))).toEqual([["payload"]]);
+  });
+
+  test("the same where all that changed elsewhere is what was changed here too", async () => {
+    answer({ [PAGE]: detail(automation()), ...TWO_AGENTS });
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host);
+      editStep(host, 2).click();
+      await eventually(() => host.textContent?.includes("What to ask") === true, 2_000, "fields");
+      type(field(host, "What to ask"), "Look into it.");
+      // Somebody else rewrites that same step: the page holds the words typed here.
+      answer({ [PAGE]: detail(automation({ payload: { kind: "steps", steps: STEPS.map((step) => (step.id === "find" ? { ...step, message: "Theirs." } : step)) }, runCount: 1 })), ...TWO_AGENTS });
+      const record = recordPosts({ "/cron/cron_e/disable": job });
+      host.querySelector<HTMLInputElement>('input[role="switch"]')!.click();
+      await eventually(() => record.posts.length > 0, 2_000, "a refresh asked");
+      record.restore();
+      await eventually(() => Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith("nouride.automation-drafts"))!) ?? "{}") as Record<string, { base: string }>)[0]?.base === baseOf(draftOf(automation({ payload: { kind: "steps", steps: STEPS.map((step) => (step.id === "find" ? { ...step, message: "Theirs." } : step)) } }), "UTC")), 2_000, "kept as of the newer one");
+    });
+    let bar = "";
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host);
+      await eventually(() => saveBar(host) !== null, 2_000, "the bar");
+      bar = saveBar(host)!.textContent ?? "";
+    });
+    expect(bar).toContain("You left this unsaved");
   });
 });

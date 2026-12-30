@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AutomationChange, AutomationSummary } from "@nouride/wire";
 import {
-  READS_OUTPUT, blankDraft, changed, createBody, deliveryOf, draftAfter, draftOf, draftProblems, listedSteps, openValue, patchBody, payloadOf, savesAsList, sessionOf, settled, stepsOf, turnsIntoList, withMark, type Draft,
+  READS_OUTPUT, blankDraft, carried, changed, createBody, deliveryOf, draftAfter, draftOf, draftProblems, listedSteps, openValue, patchBody, payloadOf, savesAsList, sessionOf, settled, stepsOf, turnsIntoList, withMark, type Draft,
 } from "@/modules/automations/lib/draft";
 import type { Step } from "@/modules/automations/lib/steps";
 
@@ -292,4 +292,15 @@ describe("the draft with an agent's change made", () => {
     // Undo puts the object back, and a draft that is what was loaded sends nothing.
     expect(changed(was, was)).toBe(false);
   });
+});
+
+test("carried onto a newer copy, each part the person changed stays theirs and the rest is the newer one's", () => {
+  const from = loaded({ payload: { kind: "steps", steps: [say("s1"), say("s2")] } });
+  const draft = { ...from, name: "Mine", steps: from.steps.slice(1) };
+  const saved = loaded({ payload: { kind: "steps", steps: [say("s1"), say("s2")] }, name: "Theirs", target: { gatewayId: "telegram:nouva", chatId: "-999" }, trigger: { kind: "manual" }, start: "manual" });
+  const out = carried(from, draft, saved);
+  expect({ name: out.name, steps: out.steps, chat: out.chatId, start: out.start }).toEqual({ name: "Mine", steps: draft.steps, chat: "-999", start: "manual" });
+  expect(Object.keys(patchBody(saved, out)).sort()).toEqual(["name", "payload"]);
+  // Nothing moved, nothing made: whoever holds the draft by itself still holds it.
+  expect(carried(from, draft, from)).toBe(draft);
 });

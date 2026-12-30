@@ -281,6 +281,23 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 /** A delivery's fields in one order: the same marks set in another order are the same delivery, and not a change to save. */
 const ordered = (delivery: Delivery): [string, unknown][] => Object.entries(delivery).sort(([a], [b]) => a.localeCompare(b));
 
+/** The fields of a draft that are changed together: one of them the person's makes the rest theirs too. */
+const PARTS: (keyof Draft)[][] = [["name"], ["agentId"], ["start", "trigger", "keepAfterRun"], ["gatewayId", "chatId"], ["delivery"], ["session"], ["steps", "then", "list"]];
+
+/**
+ * A draft begun on `from`, carried onto the automation as it is saved now: what the person changed stays as they have
+ * it, and every other part is `saved`'s, so a save never sends back what was changed elsewhere. The draft itself where
+ * nothing of it moves.
+ */
+export function carried(from: Draft, draft: Draft, saved: Draft): Draft {
+  let out = draft;
+  for (const keys of PARTS) {
+    const part = (one: Draft) => keys.map((key) => one[key]);
+    if (same(part(draft), part(from)) && !same(part(draft), part(saved))) out = { ...out, ...Object.fromEntries(keys.map((key) => [key, saved[key]])) };
+  }
+  return out;
+}
+
 /** What a save sends for an automation that exists: each part that differs from what was loaded, and no other. */
 export function patchBody(was: Draft, now: Draft): JobPatch {
   const patch: JobPatch = {};
