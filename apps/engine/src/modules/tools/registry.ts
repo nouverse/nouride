@@ -212,7 +212,8 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
       ...(options.heldSecrets ? { heldSecrets: options.heldSecrets } : {}),
       known: (ctx) => ({ ...options.ownSecrets?.(), ...options.childEnv?.(ctx.agentId) }),
     }),
-    createMemoryWriteTool(options.memory, options.attachmentRead, options.memoryCeiling),
+    // A file it keeps is checked for credentials with what a sent file is checked with.
+    createMemoryWriteTool(options.memory, options.attachmentRead, options.memoryCeiling, options.sendFile),
     createWebFetchTool({
       ...options.web,
       urlPolicy: { allowPrivate: options.security.web.allowPrivateUrls },

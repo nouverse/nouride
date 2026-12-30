@@ -10,6 +10,8 @@ import type { ToolContext, ToolResult } from "@nouride/shared";
 import { sentName, storedName } from "@/modules/attachments/store.ts";
 import { memoryTextIsEnglish, TITLE_MAX, type Memory, type Speaker } from "@/modules/memory/index.ts";
 import type { AttachmentReadOptions } from "@/modules/tools/builtins/attachment.ts";
+import { textHoldsCredential, type FileChecks } from "@/modules/tools/builtins/local-file.ts";
+import { credentialKind } from "@/modules/tools/credential-files.ts";
 
 /** A file the agent may hand over: one under the roots this turn may read, a chat's attachments among them. */
 function rootsOf(ctx: ToolContext): string[] {
@@ -61,7 +63,7 @@ const KEEP_TITLE =
  * `memory_write` about=knowledge (0.8.20): a document someone handed over to keep, into a collection.
  * A new collection is for the people in this chat; one wider than them waits for an admin's yes, which the agent says.
  */
-export async function keepDocument(knowledge: Pick<Memory["knowledge"], "keep"> & Partial<Pick<Memory["knowledge"], "note">>, args: Record<string, unknown>, ctx: ToolContext, speaker: Speaker, files?: Pick<AttachmentReadOptions, "list">): Promise<ToolResult> {
+export async function keepDocument(knowledge: Pick<Memory["knowledge"], "keep"> & Partial<Pick<Memory["knowledge"], "note">>, args: Record<string, unknown>, ctx: ToolContext, speaker: Speaker, files?: Pick<AttachmentReadOptions, "list">, checks: Pick<FileChecks, "childEnv" | "daemonValues"> = {}): Promise<ToolResult> {
   // A file already kept, named by its id: `content` is what it is, and nothing new is kept.
   if (typeof args.document === "string" && args.document.trim()) return await noteDocument(knowledge, args.document.trim(), args, ctx, speaker);
   const collection = typeof args.collection === "string" ? args.collection.trim() : "";
@@ -84,7 +86,11 @@ export async function keepDocument(knowledge: Pick<Memory["knowledge"], "keep"> 
     if (opened === "missing") return { content: `No file "${asked}" that you may read here: an attachment of this chat, or one in your workspace.`, isError: true };
     if (opened === "moved") return { content: movedWhileRead(asked), isError: true };
     try {
-      file = { name: nameAsSent(path, ctx, files), bytes: readBeneath(opened) };
+      // Whoever reads the collection reads a kept file as it is, so one with credentials is refused as a sent one is.
+      if (credentialKind(opened.at)) return { content: `\`${asked}\` holds credentials, and a kept document is read as it is: nothing masks it there. Leave it where it is, or keep a copy without the values.`, isError: true };
+      const bytes = readBeneath(opened);
+      if (textHoldsCredential(bytes, ctx.agentId, checks)) return { content: `\`${asked}\` contains the value of a credential, and a kept document is read as it is: nothing masks it there. Take the value out, then keep it.`, isError: true };
+      file = { name: nameAsSent(path, ctx, files), bytes };
     } finally {
       closeBeneath(opened);
     }

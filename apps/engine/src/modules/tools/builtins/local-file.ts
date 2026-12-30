@@ -72,6 +72,11 @@ export function checkBytes(
   return { mimeType: sniffed && named.type === "image" ? sniffed : named.mimeType };
 }
 
+/** Whether a file that is text holds one of the agent's credentials or of the daemon's. */
+export function textHoldsCredential(bytes: Uint8Array, agentId: string, checks: Pick<FileChecks, "childEnv" | "daemonValues">): boolean {
+  return !looksBinary(bytes.subarray(0, 4096)) && holdsCredential(new TextDecoder().decode(bytes), checks.childEnv?.(agentId), checks.daemonValues?.());
+}
+
 /**
  * A file of the workspace, read and checked as every file `send` sends is, or why it is not sent: inside the
  * directories the agent may read, there, not empty, under the install's limit, no credential file, none of the
@@ -162,7 +167,7 @@ async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx
   const filename = basename(resolved);
   const extension = extname(filename).toLowerCase();
   const buffer = Buffer.from(readBeneath(opened));
-  if (!looksBinary(buffer.subarray(0, 4096)) && holdsCredential(new TextDecoder().decode(buffer), options.childEnv?.(ctx.agentId), options.daemonValues?.())) {
+  if (textHoldsCredential(buffer, ctx.agentId, options)) {
     return { error: `\`${raw}\` contains the value of a credential, and a file sent to a chat goes as it is: nothing can mask it there. Take the value out, or send the file without it.`, why: "holds" };
   }
   /**

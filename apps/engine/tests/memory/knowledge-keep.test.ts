@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { AttachmentStore, isStored, sentName } from "@/modules/attachments/store.ts";
 import { renderMemory } from "@/modules/llm/prompt/harness-memory.ts";
 import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
+import { createBuiltinTools } from "@/modules/tools/registry.ts";
+import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { registerKnowledgeRoutes } from "@/modules/web/control/routes/knowledge.ts";
 import { registerKnowledgeWaitingRoutes } from "@/modules/web/control/routes/knowledge-waiting.ts";
 import { FAMILY, GADING_DM, household, SAM_DM, speaker, type Household } from "./fixture.ts";
@@ -37,6 +39,25 @@ async function home() {
 }
 
 describe("keeping a document from a chat", () => {
+  test("a file that holds credentials is not kept, by its kind or by what is in it", async () => {
+    const { h, workspace, ctx } = await home();
+    const value = "abcdef0123456789abcdef";
+    // As the daemon builds it, with the checks of a sent file.
+    const tools = createBuiltinTools({
+      security: DEFAULT_CONFIG.security,
+      memory: h.memory,
+      sendFile: { send: async () => {}, maxBytes: 1024 * 1024, childEnv: () => ({ API_TOKEN: value }), daemonValues: () => ({ NOUGATE_API_KEY: "zyxw9876543210zyxw9876" }) } as never,
+    });
+    const files = { "credentials.json": '{"client_secret":"s3cret-s3cret-s3cret"}', "agent-notes.md": `token ${value}`, "daemon-notes.md": "key zyxw9876543210zyxw9876" };
+    for (const [name, text] of Object.entries(files)) {
+      writeFileSync(join(workspace, name), text);
+      const kept = await tools.get("memory_write")!.execute({ about: "knowledge", collection: "Ops", title: "Ops notes", file: name }, ctx(GADING_DM, "Gading"));
+      expect(kept.isError).toBe(true);
+      expect(String(kept.content)).toContain("a kept document is read as it is");
+    }
+    expect(existsSync(join(h.knowledgeRoot, "ops"))).toBe(false);
+  });
+
   test("a new collection is made for the person in the chat, and the document is searched at once, there only", async () => {
     const { h, keep, found } = await home();
     const kept = await keep({ collection: "Health", title: "Lab results", content: "Cholesterol 180 in October." });
