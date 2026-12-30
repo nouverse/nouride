@@ -202,8 +202,8 @@ export default function SecretsPage() {
         <SecretForm key={editing}
           /** Non-empty means replace: the name is fixed. A form per name: what was typed for one is never sent for another. */
           name={editing}
-          pending={save.isPending}
-          onCancel={() => setEditing(null)}
+          saved={entries.filter((entry) => entry.origin === "store" || entry.shadowed).map((entry) => entry.name)}
+          pending={save.isPending} onCancel={() => setEditing(null)}
           onSubmit={(name, value, fields) => save.mutate({ name, value, ...(fields ? { fields } : {}) })}
         />
       ) : null}

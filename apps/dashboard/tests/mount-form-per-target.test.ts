@@ -50,6 +50,25 @@ describe("a form that moves to another thing starts anew", () => {
     // The first mount of a file loads the whole app.
   }, 20_000);
 
+  // The value it would take the place of is shown nowhere, and can be got back from nowhere.
+  test("a new secret under a name that is saved is refused, and one that only a setting names is not", async () => {
+    answer({ "/secrets": { status: 200, body: { secrets: [secret("alpha"), { ...secret("bravo"), origin: "missing" }] } } });
+    const seen: [string, boolean, boolean][] = [];
+    await renderPage("/secrets", async (host) => {
+      await eventually(() => host.textContent?.includes("alpha") === true, 3_000, "the rows");
+      press(host, "Add Secret");
+      await eventually(() => passwordIn(host) !== null, 3_000, "the form");
+      const form = passwordIn(host)!.closest("form")!;
+      type(passwordIn(host)!, "a new value");
+      for (const name of ["alpha", "bravo", "alpha_2"]) {
+        type(form.querySelector("input")!, name);
+        await eventually(() => form.querySelector("input")!.value === name, 3_000, name);
+        seen.push([name, form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled, form.textContent!.includes("is saved already")]);
+      }
+    });
+    expect(seen).toEqual([["alpha", true, true], ["bravo", false, false], ["alpha_2", false, false]]);
+  });
+
   test("a key typed for one chat app is not there when another is picked", async () => {
     answer({
       "/gateways": { status: 200, body: { editable: true, groupContextDefault: 20, gateways: [] } },
