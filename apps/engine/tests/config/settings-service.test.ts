@@ -1120,6 +1120,9 @@ describe("the daily spend cap", () => {
 });
 
 describe("skill learning settings", () => {
+  test("two saves at once each keep the other's: two skills switched off, two learning fields", async () => {
+    expect(await Promise.all([...["one", "two"].map((name) => settings.setSkillOffGlobally({ name, off: true })), settings.setSkillLearning({ patch: { model: "haiku" } }), settings.setSkillLearning({ patch: { mode: "off" } })]).then(() => [config.skills.off, config.skills.learning.model, config.skills.learning.mode])).toEqual([["one", "two"], "haiku", "off"]);
+  });
   test("writes [skills.learning] whole and applies it in place", async () => {
     const held = config.skills.learning;
 

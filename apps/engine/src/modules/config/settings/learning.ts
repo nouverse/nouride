@@ -27,24 +27,25 @@ export type LearningField = keyof SkillLearningSection;
  */
 export async function setSkillLearning(deps: SettingsDeps, params: { patch: LearningPatch; actor?: string }): Promise<SaveResult<LearningField>> {
   const { patch } = params;
-  const current = deps.config.skills.learning;
-
   const refused = validate(patch);
   if (refused) return { ok: false, ...refused };
 
-  const next: SkillLearningSection = {
-    mode: patch.mode ?? current.mode,
-    model: patch.model === undefined ? current.model : patch.model.trim(),
-    notifyChat: patch.notifyChat ?? current.notifyChat,
-  };
-  const changed = (Object.keys(next) as (keyof SkillLearningSection)[]).filter((key) => next[key] !== current[key]);
-  if (changed.length === 0) return { ok: true, restartRequired: false };
-
-  // The whole table, not only what changed: the file states the configuration in force.
-  const saved = await editConfigFile(deps, (source) =>
-    upsertTomlTable(source, "skills.learning", { mode: next.mode, model: next.model, notify_chat: next.notifyChat }),
-  );
+  let next = deps.config.skills.learning;
+  let changed: (keyof SkillLearningSection)[] = [];
+  // Under the file's lock, so that two saves at once each keep the other's field. The whole table is written, not only
+  // what changed: the file states the configuration in force.
+  const saved = await editConfigFile(deps, (source) => {
+    const current = deps.config.skills.learning;
+    next = {
+      mode: patch.mode ?? current.mode,
+      model: patch.model === undefined ? current.model : patch.model.trim(),
+      notifyChat: patch.notifyChat ?? current.notifyChat,
+    };
+    changed = (Object.keys(next) as (keyof SkillLearningSection)[]).filter((key) => next[key] !== current[key]);
+    return changed.length === 0 ? source : upsertTomlTable(source, "skills.learning", { mode: next.mode, model: next.model, notify_chat: next.notifyChat });
+  });
   if (!saved.ok) return saved;
+  if (changed.length === 0) return { ok: true, restartRequired: false };
 
   // At warn for either end: switched off is what somebody finding out why the agents went quiet needs, and `auto` is
   // the moment the pool stopped needing a person.

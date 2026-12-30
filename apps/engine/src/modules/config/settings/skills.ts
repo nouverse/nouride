@@ -31,17 +31,19 @@ export async function setSkillOffGlobally(
   params: { name: string; off: boolean; actor?: string },
 ): Promise<SaveResult> {
   const { name, off } = params;
-  const current = deps.config.skills.off;
-  const wanted = off ? [...new Set([...current, name])].sort() : current.filter((n) => n !== name);
+  let wanted: string[] = [];
 
-  if (wanted.length === current.length && wanted.every((n, i) => n === current[i])) {
-    return { ok: true, restartRequired: false };
-  }
-
+  // The new list is made under the file's lock: made before it, the second of two saves at once dropped the first's.
   // The running list changes with the file, in the same array (`config/follow.ts`): the registry reads
   // `config.skills.off` on every pack reload, which the caller runs next.
-  const saved = await editConfigFile(deps, (source) => upsertTomlTable(source, "skills", { off: wanted }));
+  const saved = await editConfigFile(deps, (source) => {
+    const current = deps.config.skills.off;
+    wanted = off ? [...new Set([...current, name])].sort() : current.filter((n) => n !== name);
+    const same = wanted.length === current.length && wanted.every((n, i) => n === current[i]);
+    return same ? source : upsertTomlTable(source, "skills", { off: wanted });
+  });
   if (!saved.ok) return saved;
+  if (!saved.changed) return { ok: true, restartRequired: false };
 
   // At warn when something is switched off, matching `setSensitivePaths` and the RSI writer: an
   // operator working out why an agent stopped using a skill should not have to grep info lines.
