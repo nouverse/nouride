@@ -224,3 +224,74 @@ describe("a `.gitignore` that the line writes anew or takes away", () => {
     expect(await guard("rm docs/.gitignore; git init -q && git add -A", alone)).toBeNull();
   });
 });
+
+describe("a file that was taken out of the repository", () => {
+  const SECOND = "K=second";
+  beforeEach(() => {
+    git("config", "user.name", "t");
+    git("config", "user.email", "t@example.com");
+    writes({ ".env": "K=first\n", "a.ts": `${SECOND}\n`, "app/b.ts": "b\n", "app/.env.local": "K=first\n", ".gitignore": "keep\n" });
+    git("add", "-A");
+    git("commit", "-qm", "first");
+    git("tag", "first");
+  });
+  /** Out of what git keeps, each still in its folder with another text. */
+  const outOfTheIndex = (ignored: boolean) => {
+    git("rm", "-q", "--cached", ".env", "app/.env.local");
+    writes({ ".env": `${SECOND}\n`, "app/.env.local": `${SECOND}\n`, "a.ts": `${SECOND}\nmore\n`, ...(ignored ? { ".gitignore": ".env*\n" } : {}) });
+    git("add", ".gitignore");
+  };
+  const outOfTheFolder = () => {
+    for (const file of [".env", "app/.env.local"]) rmSync(join(dir, file));
+    writes({ "a.ts": `${SECOND}\nmore\n` });
+  };
+  /** The lines of which the guard and git say different things, each from the same state. Git takes a file where its other text is staged or in a commit. */
+  async function differ(state: () => void, lines: readonly string[]): Promise<string[]> {
+    const wrong: string[] = [];
+    for (const line of lines) {
+      state();
+      const said = await guard(line);
+      runs(line);
+      const takes = [git("diff", "--cached", "first", "--", "*.env*"), git("log", "-p", "--format=", "first..HEAD", "--", "*.env*")].some((text) => text.includes(`+${SECOND}`));
+      if ((said !== null) !== takes) wrong.push(`${line}: ${said === null ? "goes" : "refused"}, and git ${takes ? "took it" : "left it"}`);
+      git("reset", "-q", "--hard", "first");
+      git("clean", "-fdqx");
+      git("stash", "clear");
+    }
+    return wrong;
+  }
+
+  test("stays out by the commit of its removal, and by all that comes after it", async () => {
+    const lines = [
+      ...["git commit -qm x", "git commit -qam x", "git commit -qm x a.ts", "git commit -qm x -- app/b.ts a.ts", "git add -u", "git add a.ts app/b.ts && git commit -qm x", "git commit -q --amend --no-edit"],
+      // Put back into the index, it is in a commit only where one takes what is not staged.
+      ...["git reset -q && git commit -qm x", "git reset -q && git add a.ts && git commit -qm x", "git restore --staged a.ts && git commit -qm x"],
+      // The file comes from the commit with it, or the index is left as it is.
+      ...["git reset -q --hard && git commit -qam x", "git reset -q --soft HEAD && git commit -qam x", "git restore -SW . && git commit -qam x", "git checkout -qf && git commit -qam x", "git stash list; git commit -qam x"],
+    ];
+    for (const ignored of [true, false]) expect(await differ(() => outOfTheIndex(ignored), lines)).toEqual([]);
+    expect(await differ(() => outOfTheIndex(true), ["git add -A", "git add . && git commit -qm x"])).toEqual([]);
+  }, 60_000);
+
+  test("is refused where the line puts it back: named to a commit, or in the index again before one that takes every change", async () => {
+    const lines = [
+      ...["git commit -qm x .env", "git commit -qm x -- .env", "git commit -qm x .", "git commit -qm x app", "git commit -qm x '*.local'", "git --literal-pathspecs commit -qm x .env", "echo .env > list; git commit -qm x --pathspec-from-file=list", "cd app && git commit -qm x .env.local"],
+      ...["git reset -q && git commit -qam x", "git reset -q HEAD .env; git commit -qam x", "git reset -q --mixed && git add -u && git commit -qm x", "git reset -q --keep; git commit -qam x", "git reset -q && git add .", "git reset -q && git add app"],
+      ...["git restore --staged .env && git commit -qam x", "git restore -S . && git add -u", "git read-tree HEAD && git commit -qam x", "git stash -q && git stash pop -q; git commit -qam x", "git stash -q && git stash apply -q; git add -u", "cat <<E | sh\ngit reset -q\ngit commit -qam x\nE"],
+    ];
+    for (const ignored of [true, false]) expect(await differ(() => outOfTheIndex(ignored), lines)).toEqual([]);
+    outOfTheIndex(true);
+    expect([await guard("git commit -m x .env"), await guard("git reset -q && git add -u")]).toEqual([expect.stringContaining("where a plain `git commit` keeps it out: `.env` holds credentials"), expect.stringContaining("`git add` would stage it again: `.env` holds credentials")]);
+  }, 60_000);
+
+  test("out of its folder alone, it is refused where the line writes one of its name, and one that is gone from both never is", async () => {
+    const lines = [
+      ...["cp a.ts .env && git commit -qam x", "cp a.ts .env; git add -A", "cp a.ts .env && git add -u", "cp a.ts .env && git commit -qm x .env", "cat a.ts > .env; git commit -qam x", `echo ${SECOND} >.env && git add . && git commit -qm x`, "cat a.ts | tee .env >/dev/null; git commit -qam x", "git show HEAD:a.ts > '.env' && git commit -qam x", "dd if=a.ts of=.env 2>/dev/null; git commit -qam x"],
+      ...["cd app && cp ../a.ts .env.local && git commit -qam x", `python3 -c "open('.env','w').write('${SECOND}')"; git commit -qam x`, `cat <<E > .env\n${SECOND}\nE\ngit commit -qam x`, "sort -o .env a.ts; git commit -qam x", `cat <<E | sh\ncp a.ts .env\ngit commit -qam x\nE`],
+      // Its removal, whatever the line says of it.
+      ...["git commit -qam x", "git commit -qm x .env", "git add -A && git commit -qm x", "cp a.ts .env.example; git commit -qam x", "cp a.ts .env && git commit -qm x", "rm -f .env; git commit -qam x", "[ -f .env ] || echo none; git commit -qam x", "grep -c K .env; sed -i s/.env/x/ a.ts; git commit -qam 'no .env'", "git checkout -q -- .env && git commit -qam x"],
+    ];
+    expect(await differ(outOfTheFolder, lines)).toEqual([]);
+    expect(await differ(() => git("rm", "-q", ".env", "app/.env.local"), ["git commit -qm x .env", "git commit -qm x .", "git reset -q && git commit -qam x", "git reset -q && git add -A"])).toEqual([]);
+  }, 60_000);
+});

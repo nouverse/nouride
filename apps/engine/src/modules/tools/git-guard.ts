@@ -18,13 +18,12 @@ import { readPlainTextFile } from "@nouride/runtime";
 import { behind, commandSegments, innermost, looseSegments, makesSeveral, MOST_PLACES, placedIn, shellScript, type Placed } from "@nouride/policy";
 import { homeOf, pathFrom, withHome } from "@/modules/tools/credential-files.ts";
 import { LONGEST_PATH } from "@/modules/tools/drives.ts";
-import { Answers, foldersAs, gitAs, isCredential, NoAnswer, takesBack, type FolderRunner, type GitRunner, type Whose } from "@/modules/tools/git-answers.ts";
+import { Answers, foldersAs, gitAs, isCredential, NoAnswer, READS_WORDS, takesBack, type FolderRunner, type GitRunner, type Whose } from "@/modules/tools/git-answers.ts";
 import { ignoredIn, MOST_REWRITTEN, type Ignoring, type Rewritten } from "@/modules/tools/git-ignoring.ts";
+import { namesWritten } from "@/modules/tools/git-writers.ts";
 
 /** Options git reads before its command, and whether each takes the next word. */
 const GLOBAL_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--attr-source", "--config-env"]);
-/** Those of them that change which files a word stands for. */
-const READS_WORDS = /^--(?:literal|(?:no)?glob|icase)-pathspecs$/;
 
 /** One git invocation in a command: the directories it may work in, the repository it names itself (`--git-dir`), its subcommand and that subcommand's words. */
 interface GitCall extends Pick<Placed, "dirs" | "or"> {
@@ -68,8 +67,8 @@ function callOf({ run, dirs, or }: Placed, home: string | undefined, go: Go, nam
 /** A repository a line names to git by a variable: `GIT_DIR=x/.git git add .`. */
 const NAMED_REPOSITORY = /(?<![\w$])GIT_(DIR|WORK_TREE)=(?:"([^"]*)"|'([^']*)'|([^\s;&|()<>"']*))/g;
 
-/** Every git invocation of a command, by the words a shell would hand it, and the folders that it makes. Lines that a shell is fed (`cat <<EOF | sh`) stand in its parts alone. */
-function gitCalls(argv: readonly string[], cwd: string, home: string | undefined, go: Go): Pick<Line, "calls" | "grown"> {
+/** Every git invocation of a command, by the words a shell would hand it, with the folders that it makes and the files it writes. Lines that a shell is fed (`cat <<EOF | sh`) stand in its parts alone. */
+function gitCalls(argv: readonly string[], cwd: string, home: string | undefined, go: Go): Pick<Line, "calls" | "grown" | "written"> {
   const { run } = innermost(argv);
   const line = shellScript(run);
   const placed = line === null ? [{ run, dirs: [cwd], or: [] }] : placedIn(line, cwd, go);
@@ -77,11 +76,13 @@ function gitCalls(argv: readonly string[], cwd: string, home: string | undefined
   const calls = placed.flatMap((one) => callsBehind(one, go));
   const named = [...(line ?? "").matchAll(NAMED_REPOSITORY)].map(([, what, ...values]) => `--${what === "DIR" ? "git-dir" : "work-tree"}=${withHome(values.find((value) => value !== undefined) ?? "", home)}`);
   const found = calls.flatMap((one) => [callOf(one, home, go), ...(named.length > 0 ? [callOf(one, home, go, named)] : [])]).filter((call) => call !== null);
-  if (!argv.some((word) => word.includes("<<"))) return { calls: found, grown };
+  const runs = placed.map((one) => one.run);
+  if (!argv.some((word) => word.includes("<<"))) return { calls: found, grown, written: namesWritten(argv.join(" "), runs) };
   const said = ({ dirs, command, args }: GitCall) => [dirs[0], command, ...args].join("\u0000");
   const known = new Set(found.map(said));
   let here: readonly string[] = [cwd];
-  const fed = partsOf(argv).flatMap((words) => {
+  const parts = partsOf(argv);
+  const fed = parts.flatMap((words) => {
     if ((words[0] === "cd" || words[0] === "pushd") && words[1] && words[1] !== "-") {
       const to = go(here[0] ?? cwd, words[1]);
       // Its quotes are gone by here, and in quotes a pattern leads to no folder but the one of that very name.
@@ -89,7 +90,7 @@ function gitCalls(argv: readonly string[], cwd: string, home: string | undefined
     }
     return callOf({ run: words, dirs: here, or: [] }, home, go) ?? [];
   });
-  return { calls: [...found, ...fed.filter((call) => !known.has(said(call)))], grown };
+  return { calls: [...found, ...fed.filter((call) => !known.has(said(call)))], grown, written: namesWritten(argv.join(" "), [...runs, ...parts]) };
 }
 
 /** Whether a command makes a repository, or brings one: a folder that is new by then may be the top of it. */
@@ -177,6 +178,8 @@ interface Line {
   made: ReadonlySet<string>;
   /** The folders it makes in a repository that is there. */
   grown: readonly string[];
+  /** The names of the files it may write. */
+  written: ReadonlySet<string>;
 }
 
 /** Whether a shell completes a word by what is there, or makes several of it: `ap*`, `[a]pp`, `@(a|b)`, `{a,b}`. */
@@ -206,8 +209,8 @@ async function read(argv: readonly string[], cwd: string, home: string | undefin
       if (!known.has(asked)) doubted.set(asked, [folder, "."]);
       return known.get(asked)?.length !== 0;
     };
-    const { calls, grown } = gitCalls(argv, cwd, home, go);
-    const line = { calls, grown, ignored: ignoredBy(argv, calls.filter(isAdd), cwd, go, isThere), made: new Set(calls.filter(({ command }) => command === "init").flatMap((call) => madeIn(call, go))) };
+    const { calls, grown, written } = gitCalls(argv, cwd, home, go);
+    const line = { calls, grown, written, ignored: ignoredBy(argv, calls.filter(isAdd), cwd, go, isThere), made: new Set(calls.filter(({ command }) => command === "init").flatMap((call) => madeIn(call, go))) };
     // Where a `cd` that comes to nothing leaves the line is asked only for one that takes such a file from where it is.
     if (line.ignored.takes) for (const [asked, folder] of doubted) open.set(asked, folder);
     if (open.size === 0 || !argv.some((word) => word.includes("git"))) return line;
@@ -240,13 +243,14 @@ async function refusedOf(argv: readonly string[], cwd: string, home: string | un
   if (line === null) return TOO_MANY;
   const { calls, ignored, made, grown } = line;
   const answers = new Answers(run, made, ignored.lines, grown);
+  const back: Back = { restages: calls.some(restages), written: line.written };
   const taken: string[] = [];
   for (const call of calls) {
     if (answers.asked > MOST_ASKED || call.dirs.length > MOST_PLACES || ignored.rewritten.length > MOST_REWRITTEN) return TOO_MANY;
     const why = isAdd(call)
-      ? await addRefused(call, home, ignored.before(call), answers)
+      ? await addRefused(call, home, ignored.before(call), back, answers)
       : call.command === "commit"
-        ? await commitRefused(call, home, answers)
+        ? await commitRefused(call, home, back, answers)
         : call.command === "push"
           ? await pushRefused(call, taken, answers)
           : call.command === "mv" && isCredential(call.args.at(-1) ?? "")
@@ -262,10 +266,23 @@ async function refusedOf(argv: readonly string[], cwd: string, home: string | un
 const has = (args: readonly string[], letter: string, name: string): boolean =>
   args.some((arg) => (/^--[a-z]/.test(arg) ? name.startsWith(arg.slice(2).replace(/=.*/s, "")) : /^-[a-zA-Z]+$/.test(arg) && letter !== "" && arg.includes(letter)));
 
+/** What brings a file back that was taken out of a repository: whether a line puts it into the index again, and the names of the files that it writes. */
+interface Back {
+  restages: boolean;
+  written: ReadonlySet<string>;
+}
+
+/** Whether a git command puts back into the index what was taken out of it, and leaves the file in its folder as it is: `git reset`, and not one that takes the file from the commit too. */
+const restages = ({ command, args }: GitCall): boolean =>
+  (command === "reset" && !["hard", "soft", "merge"].some((name) => has(args, "", name))) ||
+  (command === "restore" && has(args, "S", "staged") && !has(args, "W", "worktree")) ||
+  (command === "stash" && /^(?:pop|apply|branch)$/.test(args[0] ?? "")) ||
+  command === "read-tree";
+
 /** A path that `git add` is told to leave out: `':!.env'`. */
 const LEFT_OUT = /^:(?:[!^]|\([^)]*exclude)/;
 
-async function addRefused(call: GitCall, home: string | undefined, { ignored, rewritten }: Standing, answers: Answers): Promise<string | null> {
+async function addRefused(call: GitCall, home: string | undefined, { ignored, rewritten }: Standing, back: Back, answers: Answers): Promise<string | null> {
   // `update-index` takes what is ignored too, and a file as `100644,<its hash>,<its path>`.
   const plain = call.command === "update-index";
   const words = wordsOf(call.args, home).map((word) => (plain ? word.replace(/^.*,/s, "") : word));
@@ -279,19 +296,27 @@ async function addRefused(call: GitCall, home: string | undefined, { ignored, re
   const paths = words.flatMap(asPaths);
   const files = await (forced || updateOnly ? answers.news(call, paths, forced) : answers.newsWithout(call, paths, rewritten));
   const found = files.find((file) => file.tracked || (!updateOnly && (forced || file.ignored >= ignored)));
-  if (!found) return null;
+  if (!found) {
+    const again = await answers.returned(call, paths, back.restages, back.written);
+    return again ? refusal(again.path, "it was taken out of the repository, and `git add` would stage it again") : null;
+  }
   if (forced && !found.tracked) return refusal(found.path, "`git add -f` would stage it, ignored or not");
   return refusal(found.path, found.kept ? "`git add` would stage it, once this line has written the `.gitignore` that keeps it out anew or taken it away" : "`git add` would stage it");
 }
 
-async function commitRefused(call: GitCall, home: string | undefined, answers: Answers): Promise<string | null> {
-  const everything = has(call.args, "a", "all") || has(call.args, "", "pathspec-from-file");
+async function commitRefused(call: GitCall, home: string | undefined, back: Back, answers: Answers): Promise<string | null> {
+  const fromFile = has(call.args, "", "pathspec-from-file");
+  const everything = has(call.args, "a", "all") || fromFile;
   // The paths it is given, less what its flags take: a message that says "ignore .env" is none.
   const words = wordsOf(call.args.filter((_, at) => !COMMIT_WITH_VALUE.test(call.args[at - 1] ?? "")), home);
   const [staged] = await answers.staged(call);
-  const changed = everything || words.length > 0 ? (await answers.news(call, everything ? [] : words.flatMap(asPaths))).find((file) => file.tracked) : undefined;
-  const found = staged ?? changed;
-  return found ? refusal(found.path, "`git commit` would commit it") : null;
+  const paths = everything ? [] : words.flatMap(asPaths);
+  const takes = everything || words.length > 0;
+  const found = staged ?? (takes ? (await answers.news(call, paths)).find((file) => file.tracked) : undefined);
+  if (found) return refusal(found.path, "`git commit` would commit it");
+  // One that is named is taken from its folder, whatever is staged of it.
+  const again = takes ? await answers.returned(call, paths, back.restages || fromFile || words.length > 0, back.written) : undefined;
+  return again ? refusal(again.path, "it was taken out of the repository, and this would put it back, where a plain `git commit` keeps it out") : null;
 }
 
 const COMMIT_WITH_VALUE = /^(?:-[a-zA-Z]*[mFCct]|--(?:message|file|author|date|template|fixup|squash|reuse-message|reedit-message|cleanup|trailer|pathspec-from-file))$/;

@@ -109,11 +109,15 @@ interface Asked {
   repository: readonly string[];
 }
 
-/** A path git names, from the top of its repository, and whether it is in there already or ignored as things are. */
+/** Options of git's own that change which files a word stands for. */
+export const READS_WORDS = /^--(?:literal|(?:no)?glob|icase)-pathspecs$/;
+
+/** A path git names, from the top of its repository, and whether it is in there already or ignored as things are. `out`: what a file was taken out of, the index or only its folder. */
 interface Listed {
   path: string;
   tracked: boolean;
   kept: boolean;
+  out?: "index" | "folder";
 }
 
 /** One with the folder that git was asked in, that repository's top, and from which line of the command's own `.gitignore` on it is ignored. */
@@ -126,17 +130,13 @@ interface Named extends Listed {
 /** The paths of a list of names, as `git diff` and `git log` print one. */
 const listed = (output: string): Listed[] => output.split(/[\0\n]/).filter(Boolean).map((path) => ({ path, tracked: true, kept: false }));
 
-/**
- * `git status -z`'s paths, with the two of a rename: what is new or changed, tracked or not, and what is ignored where that
- * was asked for. A deletion is left out here as in what is asked of `diff` and `log`: it sends no value, and listed it
- * refused every commit after `git rm --cached .env`, the fix a refused push is told.
- */
+/** `git status -z`'s paths, with the two of a rename: what is new or changed, tracked or not, what was taken out, and what is ignored where that was asked for. */
 function statusPaths(output: string): Listed[] {
   const entries = output.split("\0").filter(Boolean);
   const paths: Listed[] = [];
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]!;
-    if (!/^(?:D | D)/.test(entry)) paths.push({ path: entry.slice(3), tracked: !/^(?:\?\?|!!)/.test(entry), kept: entry.startsWith("!!") });
+    paths.push({ path: entry.slice(3), tracked: !/^(?:\?\?|!!)/.test(entry), kept: entry.startsWith("!!"), ...(entry.startsWith("D ") ? { out: "index" } : entry.startsWith(" D") ? { out: "folder" } : {}) });
     // A rename's old name follows as an entry of its own.
     if (entry[0] === "R" || entry[0] === "C") i += 1;
   }
@@ -224,9 +224,32 @@ export class Answers {
     return this.known.size + this.without.size;
   }
 
-  /** What is new or changed, of what these words name as git reads them, or all of it for none; `ignored`: and what is ignored. */
-  async news(call: Asked, words: readonly string[], ignored = false): Promise<readonly Named[]> {
+  /** What stands other than in the last commit, of what these words name as git reads them, or all of it for none; `ignored`: and what is ignored. */
+  private async status(call: Asked, words: readonly string[], ignored: boolean): Promise<readonly Named[]> {
     return (await this.to(call, ["status", "--porcelain=v1", "-z", "--untracked-files=all", ...(ignored ? ["--ignored"] : []), "--"], statusPaths, words)) ?? [];
+  }
+
+  /**
+   * The same of what is new or changed. What was taken out is left out here as in what is asked of `diff` and `log`: it
+   * sends no value, and listed it refused every commit after `git rm --cached .env`, the fix a refused push is told.
+   */
+  async news(call: Asked, words: readonly string[], ignored = false): Promise<readonly Named[]> {
+    return (await this.status(call, words, ignored)).filter(({ out }) => out === undefined);
+  }
+
+  /** One that was taken out and that the line puts back: out of the index and still in its folder, where it is `restaged`, or out of the folder, where a file of its name is `written`. */
+  async returned(call: Asked, words: readonly string[], restaged: boolean, written: ReadonlySet<string>): Promise<Named | undefined> {
+    for (const file of await this.status(call, words, false)) {
+      if (file.out === "folder" && written.has(basename(file.path))) return file;
+      if (file.out === "index" && restaged && (await this.isThere(call, file))) return file;
+    }
+    return undefined;
+  }
+
+  /** Whether a file that git does not keep is in its folder, ignored or not. */
+  private async isThere({ repository }: Asked, { dir, path }: Named): Promise<boolean> {
+    const asked = [...repository.filter((word) => !READS_WORDS.test(word)), "ls-files", "--others", "--full-name", "-z", "--", `:(top,literal)${path}`];
+    return ((await this.inAnyOf([dir], asked, listed)) ?? []).length > 0;
   }
 
   /** The same by the time a line has written these lists anew: what is ignored by one of them alone is new too, but for what the line's own words in it cover. */

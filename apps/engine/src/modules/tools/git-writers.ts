@@ -34,6 +34,19 @@ export function writtenOver([program = "", ...args]: readonly string[]): string[
   const read = operands(args, /^(?:-[a-zA-Z]*[kotST]|--(?:key|output|field-separator|buffer-size|temporary-directory))$/);
   return valuesOf(args, SORT_OUTPUT).filter((to) => read.length === 0 || read.some((from) => from !== to));
 }
+/** Programs that make no file of a name they are told, beside those of `KEEPS`: they look at it, or it goes. */
+const MAKES_NONE = new Set("git rm unlink shred stat file diff cmp find rg sed awk jq source . chmod chown".split(" "));
+const SENT_TO = />\|?\s*["']?([^\s"'`;&|<>()]+)/g;
+/** The names of the files that a line may write: what a stream goes to, and what a program is told of that does more than look at it or take it away. */
+export function namesWritten(line: string, runs: readonly (readonly string[])[]): ReadonlySet<string> {
+  const told = runs.flatMap((run) => {
+    const program = basename(run[0] ?? "");
+    if (program !== "tee" && program !== "touch" && (KEEPS.has(program) || MAKES_NONE.has(program))) return writtenOver(run);
+    // In a word of a script too, and behind its option: `of=x`, `-Ox`, `open('x', 'w')`.
+    return run.slice(1).flatMap((word) => word.replace(/^-\w*[oO](?=\W)/, "").split(/[\s'"`(),;=]+/));
+  });
+  return new Set([...[...line.matchAll(SENT_TO)].map(([, to]) => to!), ...told].map((path) => basename(path)));
+}
 /** What empties a file, takes it away or puts another in its place, by the way it is named. */
 const WRITES = /(?<!>)>(?!>)|\b(?:tee|rm|mv|cp|ln|install|unlink|shred|truncate|dd|curl|wget)\b/;
 const NAMES_LIST = /\.gitignore(?![\w./-])/;
