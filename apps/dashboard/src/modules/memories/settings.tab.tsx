@@ -240,6 +240,11 @@ function SemanticSearch({
   );
 }
 
+/** A draft without the fields that hold the same as `same`. */
+function without<T extends object>(draft: Partial<T>, same: Partial<T>): Partial<T> {
+  return Object.fromEntries(Object.entries(draft).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(same[key as keyof T]))) as Partial<T>;
+}
+
 /**
  * `section`: the card a link led to, shown from its top once the tab is drawn. The page's own scroll goes to the top
  * of a tab it opens, before this, so the card is where the page ends up. Under the row of tabs that stays at the top
@@ -254,18 +259,28 @@ export function SettingsTab({ editable, admin, section }: { editable: boolean; a
   const [draft, setDraft] = useState<Partial<Editable>>({});
   const [semanticDraft, setSemanticDraft] = useState<Partial<Semantic>>({});
 
+  // Read again, what was typed stays; only what now says the same as the saved one is nothing left to save. Cleared
+  // whole, a change made elsewhere took the unsaved draft with it.
   useEffect(() => {
-    setDraft({});
-    setSemanticDraft({});
+    const saved = settings.data;
+    if (!saved) return;
+    setDraft((before) => without(before, saved));
+    setSemanticDraft((before) => without(before, saved.semantic));
   }, [settings.data]);
 
   const save = useShownMutation({
-    mutationFn: () => api.setMemorySettings({ ...draft, ...(Object.keys(semanticDraft).length ? { semantic: semanticDraft } : {}) }),
-    onSuccess: async (answer) => {
+    mutationFn: async () => ({
+      answer: await api.setMemorySettings({ ...draft, ...(Object.keys(semanticDraft).length ? { semantic: semanticDraft } : {}) }),
+      sent: { draft, semanticDraft },
+    }),
+    onSuccess: async ({ answer, sent }) => {
       saved(answer, "Memory settings", "In effect from the next turn.");
       await queryClient.invalidateQueries({ queryKey: ["memory-settings"] });
       await queryClient.invalidateQueries({ queryKey: ["memory-people"] });
       await queryClient.invalidateQueries({ queryKey: ["memory-status"] });
+      // What was sent is saved now, however the daemon wrote it. A field typed in since keeps its words.
+      setDraft((before) => without(before, sent.draft));
+      setSemanticDraft((before) => without(before, sent.semanticDraft));
     },
   });
 
