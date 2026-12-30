@@ -278,3 +278,29 @@ describe("an engine that answers with someone else's results", () => {
     expect(looksPoisoned(offTopic, "go ai")).toBe(false);
   });
 });
+
+describe("a search that did not go through", () => {
+  const search = (fetchImpl: () => Promise<Response>) =>
+    createWebSearchTool({ fetchImpl: fetchImpl as unknown as typeof fetch })!.execute({ query: "bun" }, ctx);
+
+  test("no source answering is an error that says how, not \"No results.\"", async () => {
+    const offline = await search(async () => Promise.reject(new Error("ENETUNREACH")));
+    expect(offline).toMatchObject({ isError: true, content: expect.stringContaining("no connection") });
+    const refused = await search(async () => new Response("slow down", { status: 429 }));
+    expect(refused).toMatchObject({ isError: true, content: expect.stringContaining("turned away") });
+  });
+
+  test("general engines turned away are not made up for by a community source's empty list", async () => {
+    const community = sources({ duckduckgo: () => new Response("no", { status: 429 }), "bing.com": () => new Response("no", { status: 429 }), "wikipedia.org": () => new Response('{"query":{"search":[]}}') });
+    const result = await createWebSearchTool({ fetchImpl: community.impl })!.execute({ query: "bun" }, ctx);
+    expect(result).toMatchObject({ isError: true, content: expect.stringContaining("turned away") });
+  });
+
+  test("an engine answering 202 has turned the search away", async () => {
+    expect(await search(async () => new Response("<html></html>", { status: 202 }))).toMatchObject({ isError: true, content: expect.stringContaining("turned away") });
+  });
+
+  test("sources that answered with nothing are no results", async () => {
+    expect(await search(async () => new Response("<html></html>"))).toMatchObject({ isError: false, content: "No results." });
+  });
+});
