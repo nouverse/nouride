@@ -35,9 +35,9 @@ const ASKS = [
 /**
  * `/secret set <name> <value>`: the value is taken whatever it looks like — the person said it is a secret. So is that of
  * a word the command does not know, `/secret add wifi …` or `/secret wifi …`, and of `wifi=…` and `wifi: …`: refused, each
- * stayed in the record as typed. Not what follows one of `ASKS`, as a word of its own: `new-wifi` is a name.
+ * stayed in the record as typed. Not what follows one of `ASKS`, as a word of its own: `new-wifi` and `can/bus` are names.
  */
-const KEEP = new RegExp(String.raw`^(/secrets?(?:@\S+)?\s+(?:(?:${PUTS})(?:\s+|:\s*)(?:\S+\s+|[^\s=:]+[=:](?=\S+\s*$))|(?!(?:${PUTS}|${ASKS})(?![\w.-]))[^\s=:]+(?:[=:]\s*|\s+)))(\S(?:[\s\S]*\S)?)\s*$`, "i");
+const KEEP = new RegExp(String.raw`^(/secrets?(?:@\S+)?\s+(?:(?:${PUTS})(?:\s+|:\s*)(?:\S+\s+|[^\s=:]+[=:](?=\S+\s*$))|(?!(?:${PUTS}|${ASKS})(?:[\s?!,;'’"]|:\s|$))[^\s=:]+(?:[=:]\s*|\s+)))(\S(?:[\s\S]*\S)?)\s*$`, "i");
 /** A name written on to a value, before another word: what follows the first `=` or `:` of the last word there. */
 const JOINED = /(?<=\s[^\s=:]+[=:])\S+(?=\s+$)/;
 /** So many tags and names a message opens with are taken off. */

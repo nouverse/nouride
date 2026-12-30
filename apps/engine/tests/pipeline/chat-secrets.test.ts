@@ -287,11 +287,11 @@ describe("ChatSecrets", () => {
     secrets.take(onto);
     expect(onto.text).toMatch(/^\/secret store:\S+ \$TMP_SECRET_[0-9A-F]{12}$/);
     // The command's other words name a secret and hold none.
-    for (const [typed, kept] of [["/secret wifi_kantor rumah123", "/secret wifi_kantor "], ["/secret wifi_kantor:rumah123", "/secret wifi_kantor:"], ["/secret keep wifi_kantor rumah 123", "/secret keep wifi_kantor "], ["/secret create wifi_kantor rumah123", "/secret create wifi_kantor "], ["/secret set wifi_kantor:rumah123", "/secret set wifi_kantor:"], ["/secrets set wifi_kantor rumah123", "/secrets set wifi_kantor "], ["/secret simpan wifi_kantor rumah123", "/secret simpan "], ["/secret new-wifi rumah123", "/secret new-wifi "], ["/secret can.bus rumah123", "/secret can.bus "], ["/secret wifi_kantor: rumah123", "/secret wifi_kantor: "]]) {
+    for (const [typed, kept] of [["/secret wifi_kantor rumah123", "/secret wifi_kantor "], ["/secret wifi_kantor:rumah123", "/secret wifi_kantor:"], ["/secret keep wifi_kantor rumah 123", "/secret keep wifi_kantor "], ["/secret create wifi_kantor rumah123", "/secret create wifi_kantor "], ["/secret set wifi_kantor:rumah123", "/secret set wifi_kantor:"], ["/secrets set wifi_kantor rumah123", "/secrets set wifi_kantor "], ["/secret simpan wifi_kantor rumah123", "/secret simpan "], ["/secret new-wifi rumah123", "/secret new-wifi "], ["/secret can.bus rumah123", "/secret can.bus "], ["/secret can/bus rumah123", "/secret can/bus "], ["/secret new@home rumah123", "/secret new@home "], ["/secret get:rumah123", "/secret get:"], ["/secret wifi_kantor: rumah123", "/secret wifi_kantor: "]]) {
       const message = from(typed!);
       expect([typed, secrets.take(message), message.text.replace(/\$TMP_SECRET_[0-9A-F]{12}$/, "")]).toEqual([typed, [], kept]);
     }
-    for (const text of ["/secret undo", "/secret list", "/secret forget wifi_kantor", "/secret set wifi_kantor", "/secret remove wifi_kantor please", "/secret how do I keep one?", "/secret do you keep these?", "/secret which ones are here", "/secret apa itu wifi_kantor?", "/secret lihat wifi_kantor", "/secret: what is it"]) {
+    for (const text of ["/secret undo", "/secret list", "/secret forget wifi_kantor", "/secret set wifi_kantor", "/secret remove wifi_kantor please", "/secret how do I keep one?", "/secret do you keep these?", "/secret which ones are here", "/secret apa itu wifi_kantor?", "/secret lihat wifi_kantor", "/secret: what is it", "/secret help: how do I keep one", "/secret what's this about", "/secret list, please"]) {
       const message = from(text);
       secrets.take(message);
       expect(message.text).toBe(text);
