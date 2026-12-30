@@ -257,6 +257,23 @@ describe("every tool's result is masked of what the daemon holds itself", () => 
     expect([out.includes(one), out.includes(two)]).toEqual([false, false]);
   });
 
+  test("one of its files called as a page's words are is a login all the same: a password that reads like words is hidden", async () => {
+    const said = ["correct horse battery staple", "Sunshine harbor lights"];
+    // Where an install keeps them by default: no dot in the folder's name, which would say it as well.
+    const folder = join(install, "credentials");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "mail-auth.json"), JSON.stringify({ password: said[0] }));
+    writeFileSync(join(folder, "tokens.yaml"), `mail:\n  password: ${said[1]}\n`);
+    setCredentialsDir(folder);
+    try {
+      const out = await run(`one: ${said[0]}\ntwo: ${said[1]}\n`);
+      expect(said.filter((value) => out.includes(value))).toEqual([]);
+      expect(out).toContain("[REDACTED:mail-auth.json#");
+    } finally {
+      setCredentialsDir(credentials);
+    }
+  });
+
   test("a file rewritten — an OAuth cache refreshed — is masked as it is now", async () => {
     const fresh = "ya29.a0AfB_byRefreshedTok3n-9876543210";
     writeFileSync(join(credentials, "tokens.json"), oauthCache(fresh));

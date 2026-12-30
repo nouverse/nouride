@@ -413,11 +413,13 @@ function filesUnder(dir: string, depth: number): string[] {
   return files;
 }
 
-function hideValues(path: string, text: string, seen?: (value: string) => void, kind = credentialKind(path)): { text: string; note: string } {
+/** `lies`: what the file is by where it lies, whatever it is called. */
+function hideValues(path: string, text: string, seen?: (value: string) => void, lies?: "env" | "credential"): { text: string; note: string } {
+  const kind = lies ?? credentialKind(path);
   if (kind === null || kind === "own") return { text, note: "" };
   let hidden = 0;
   // Of a page's words, `"password": "Password"` is one to read, and "your password again" is no login's `password again`.
-  const page = saysLittle(path);
+  const page = lies === undefined && saysLittle(path);
   const isSecret = (key: string, value: string) => isSecretKey(key) && !PLACEHOLDER.test(value) && !isAddress(key, value) && !(page && isWords(value));
   const hide = (value: string) => {
     hidden += 1;
