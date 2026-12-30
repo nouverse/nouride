@@ -30,7 +30,7 @@ import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import { ADDS_PER_PERSON, buildPassPrompt, inEnglishPrompt, nonEnglishParts, parsePassAnswer, SHARED_MIN_IMPORTANCE, SHARED_PER_EPISODE, withoutNonEnglish, type PassAnswer, type PassPrompt, type PromptFact, type PromptPerson } from "./pass-prompt.ts";
 import { factsModeFor, nameOf } from "./people.ts";
-import { factsOf, keptDirect, readProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
+import { factsOf, findFact, keptDirect, readProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
 import { listProposals, propose, type Proposal } from "./proposals.ts";
 import { fuse, rankByMeaning, type Semantic } from "./semantic.ts";
 import { SAME_FACT, wordOverlap } from "./terms.ts";
@@ -194,7 +194,7 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
   const done: { facts: Applied | null } = { facts: null };
   const summarized = await changeEpisode(deps, episode.id, async (current) => {
     if (current.status !== "raw") return null;
-    done.facts = await applyAnswer(deps, current, answered, { visible, revisable, provenance });
+    done.facts = await applyAnswer(deps, current, answered, { audience, visible, revisable, provenance });
     return { ...current, status: "summarized", summary: answered.summary, tags: tags.tags, importance: answered.importance, mentions: answered.mentions.filter((key) => !current.people.includes(key)), related: [...new Set([...current.related, ...related])] };
   });
   if (!summarized || !done.facts) return { status: "gone" };
@@ -265,16 +265,35 @@ function restated(operation: FactOperation, known: readonly Fact[]): FactOperati
   return closest.overlap >= KNOWN ? null : { op: "update", n: closest.fact.n, text: operation.text };
 }
 
+/** The model's operations on the facts as they are now: each number stood for a fact read before the model was asked. */
+function onFactsNow(operations: readonly FactOperation[], shown: readonly Fact[], now: readonly Fact[]): FactOperation[] {
+  return operations.flatMap((operation): FactOperation[] => {
+    if (operation.op === "add") return [operation];
+    const was = shown.find((fact) => fact.n === operation.n);
+    const fact = was && findFact(now, was);
+    return fact ? [{ ...operation, n: fact.n }] : [];
+  });
+}
+
 async function applyAnswer(
   deps: PassDeps,
   episode: Episode,
   parsed: PassAnswer,
-  context: { visible: Map<string, Fact[]>; revisable: Map<string, Map<number, Proposal>>; provenance: Provenance },
+  context: { audience: Audience; visible: Map<string, Fact[]>; revisable: Map<string, Map<number, Proposal>>; provenance: Provenance },
 ): Promise<Applied> {
   const out: Applied = { applied: 0, proposed: 0, dropped: 0 };
   const now = deps.now();
   const app = writtenByApp(episode.chat);
   const toApply = new Map<string, FactOperation[]>();
+
+  /** A change to a numbered fact names it by the words the model read, never by a line of the file as it is by now. */
+  const proposeChange = async (subject: string, operation: FactOperation, why: Proposal["why"]) => {
+    const was = operation.op === "add" ? undefined : context.visible.get(subject)?.find((fact) => fact.n === operation.n);
+    const revises = operation.op === "add" ? undefined : context.revisable.get(subject)?.get(operation.n);
+    const change = { episode: episode.id, subject, operation, ...(was ? { current: was.text } : {}), provenance: context.provenance, why };
+    if ((operation.op === "add" || was) && (await propose(deps.vault, change, now, revises))) out.proposed += 1;
+    else out.dropped += 1;
+  };
 
   const added = new Map<string, number>();
   for (const { subject, operation: said } of parsed.facts) {
@@ -303,9 +322,7 @@ async function applyAnswer(
       continue;
     }
     if (mode === "ask" || app) {
-      const revises = operation.op === "add" ? undefined : context.revisable.get(subject)?.get(operation.n);
-      if (await propose(deps.vault, { episode: episode.id, subject, operation, provenance: context.provenance, why: app ? "app" : "review" }, now, revises)) out.proposed += 1;
-      else out.dropped += 1;
+      await proposeChange(subject, operation, app ? "app" : "review");
     } else toApply.set(subject, [...(toApply.get(subject) ?? []), operation]);
   }
   /**
@@ -321,16 +338,26 @@ async function applyAnswer(
       out.dropped += 1;
       continue;
     }
-    const revises = operation.op === "add" ? undefined : context.revisable.get(SHARED)?.get(operation.n);
-    if (await propose(deps.vault, { episode: episode.id, subject: SHARED, operation, provenance: context.provenance, why: "shared" }, now, revises)) out.proposed += 1;
-    else out.dropped += 1;
+    await proposeChange(SHARED, operation, "shared");
   }
 
   for (const [subject, operations] of toApply) {
     // One edit per profile, the way every other writer makes one. An operation the file no longer fits is dropped, never forced.
-    const written = await editProfile(deps, subject, { operations, provenance: (replaced) => keptDirect(context.provenance, replaced), cause: "pass", secondhand: !episode.people.includes(subject), name: nameOf(deps.config.people, subject) });
+    const shown = context.visible.get(subject) ?? [];
+    let gone = 0;
+    const written = await editProfile(deps, subject, {
+      operations: (facts) => {
+        const found = onFactsNow(operations, shown, facts.filter((fact) => canSeeFact(fact, subject, context.audience)));
+        gone = operations.length - found.length;
+        return found;
+      },
+      provenance: (replaced) => keptDirect(context.provenance, replaced),
+      cause: "pass",
+      secondhand: !episode.people.includes(subject),
+      name: nameOf(deps.config.people, subject),
+    });
     out.applied += written.applied;
-    out.dropped += written.rejected;
+    out.dropped += written.rejected + gone;
   }
   return out;
 }

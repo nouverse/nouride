@@ -68,6 +68,15 @@ export function keptDirect(provenance: Provenance, replaced?: Fact): Provenance 
   return replaced?.readers?.direct ? { ...provenance, readers: { ...provenance.readers, direct: true } } : provenance;
 }
 
+/**
+ * The fact a number stood for when it was read, as the facts are now: by its words, the same number first among twins.
+ * Undefined when it is gone. A number held over a wait names whatever moved onto that line.
+ */
+export function findFact(facts: readonly Fact[], was: { n: number; text: string }): Fact | undefined {
+  const same = facts.filter((fact) => fact.text === was.text);
+  return same.find((fact) => fact.n === was.n) ?? same[0];
+}
+
 const HEADING = /^##\s+(\S(?:.*\S)?)\s*$/;
 const FACT = /^[-*]\s+(.*?)(?:(?<!\s)\s+\(\[\[([^[\]|]+)\]\]\))?(?:(?<!\s)\s+\{([^{}]*)\})?$/;
 const factIn = (line: string) => FACT.exec(line.trimEnd());

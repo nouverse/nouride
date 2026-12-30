@@ -342,6 +342,14 @@ describe("one proposal per change", () => {
     expect(model.asked[0]!.system).toContain("what was built, fixed, designed or decided inside a piece of work. The summary keeps that");
   });
 
+  test("a rewrite of shared knowledge by a number the model was not shown is not proposed", async () => {
+    await writeTextFile(h.vault.shared, "## House\n- The porch light goes on at 17:00.\n");
+    await h.memory.sync();
+    h.dm(GADING_DM, "nouva", "lampu teras nyala jam 6", "ok", at(9));
+    await h.memory.pass(scripted([{ when: "lampu", answer: { summary: "Porch light.", importance: 4, shared: [{ op: "update", n: 7, text: "The porch light goes on at 18:00." }] } }]).ask);
+    expect(await h.memory.proposals()).toEqual([]);
+  });
+
   test("shared knowledge only from a conversation that mattered, two at most", async () => {
     const house = (n: number) => ({ op: "add", section: "House", text: `House rule number ${n} about ${["shoes", "lights", "trash", "guests"][n]}.` });
     h.dm(GADING_DM, "nouva", "cuma nanya jam", "Jam 9.", at(9));

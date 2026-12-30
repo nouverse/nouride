@@ -160,8 +160,9 @@ export async function tidyProfiles(deps: TidyDeps): Promise<number> {
     const result = await rewriteProfile(deps, subject, (existing) => {
       const profile = readProfile(existing);
       const current = factsOf(profile.body);
-      // Written against the facts the model read; anything changed since is the next night's.
-      if (current.length !== shown.length || current.some((fact, index) => fact.text !== shown[index]!.text)) return { refused: "the profile changed while it was being tidied" };
+      // Written against the facts the model read; anything changed since is the next night's. A mark or a source changed
+      // under the same words too: the merged line would be written with the old ones.
+      if (JSON.stringify(current) !== JSON.stringify(shown)) return { refused: "the profile changed while it was being tidied" };
       const done = rewrite(shown, tidying, { subject, at: deps.now() });
       return { text: writeProfile({ front: profile.front, body: rewriteFacts(profile.body, done.replaced) }), changes: done.changes };
     });

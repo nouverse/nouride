@@ -24,9 +24,9 @@ import { join, listDir, randomHex, readTextFileIfExists, removePath } from "@nou
 import { withFileLock } from "@/commons/file-lock.ts";
 import type { ChangeCause, MemoryChange } from "./changes.ts";
 import { datedBefore, FOLLOW_UPS } from "./fact-dates.ts";
-import { factsOf, keptDirect, readProfile, type FactOperation, type Provenance, type Readers } from "./profile.ts";
+import { findFact, keptDirect, type FactOperation, type Provenance, type Readers } from "./profile.ts";
 import { SAME_FACT, wordOverlap } from "./terms.ts";
-import { isSegment, SHARED, subjectFile, type Vault } from "./vault.ts";
+import { isSegment, SHARED, type Vault } from "./vault.ts";
 import { editProfile, writeSide, type ProfileWrites } from "./write.ts";
 
 export type ProposalReason = "shared" | "review" | "app";
@@ -128,7 +128,7 @@ function narrower(a: Readers, b: Readers): Readers {
  */
 export async function propose(
   vault: Vault,
-  input: Omit<Proposal, "id" | "createdAt" | "current" | "revisedAt">,
+  input: Omit<Proposal, "id" | "createdAt" | "revisedAt">,
   now: number,
   revises?: Proposal,
 ): Promise<{ proposal: Proposal; merged: boolean } | null> {
@@ -158,12 +158,7 @@ export async function propose(
     if (operation.op !== "add") return null;
     return await propose(vault, input, now);
   }
-  let current: string | undefined;
-  if (operation.op !== "add") {
-    const n = operation.n;
-    current = factsOf(readProfile((await readTextFileIfExists(subjectFile(vault, input.subject))) ?? "").body).find((fact) => fact.n === n)?.text;
-  }
-  const proposal: Proposal = { ...input, id: randomHex(6), createdAt: now, ...(current ? { current } : {}) };
+  const proposal: Proposal = { ...input, id: randomHex(6), createdAt: now };
   await writeSide(proposalFile(vault, proposal.id), () => `${JSON.stringify(proposal, null, 2)}\n`);
   return { proposal, merged: false };
 }
@@ -210,7 +205,7 @@ export async function approveProposal(deps: ProfileWrites, id: string, cause: Ch
       // Named by its words, not its number: numbers move when anything above the fact is edited.
       operations: (facts) => {
         if (operation.op === "add") return [operation];
-        const fact = facts.find((candidate) => candidate.text === proposal.current);
+        const fact = proposal.current === undefined ? undefined : findFact(facts, { n: operation.n, text: proposal.current });
         return fact ? [{ ...operation, n: fact.n }] : { refused: "that fact has changed since this was proposed: deny it and let the next night propose again" };
       },
       provenance: (replaced) => keptDirect(proposal.provenance, replaced),
