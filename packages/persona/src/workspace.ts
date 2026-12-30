@@ -24,7 +24,7 @@
  * derivations of one layout is how a directory ends up created in one place and swept in another.
  */
 
-import { join, listDir, namesIn, removePath, runCommand, statFile } from "@nouride/runtime";
+import { fileOwner, join, linkAt, listDir, namesIn, removePath, runCommand, statFile } from "@nouride/runtime";
 import { SCRATCHPAD_DIRNAME } from "@nouride/policy";
 import { createLogger } from "@nouride/shared";
 
@@ -103,8 +103,12 @@ done`;
  *
  * Removed as the agent whose scratchpad it is (`SandboxOptions.agent`): where each agent runs as its own user (0.8.0)
  * the scratchpad and everything in it are that user's, and the daemon may not remove them — the sweep failed on every
- * entry, live, and a scratchpad kept growing. Elsewhere that runs as the daemon, as it always did; and a folder whose
- * agent has no user any more (one deleted) is the daemon's own, so what the agent could not remove the daemon tries.
+ * entry, live, and a scratchpad kept growing. Elsewhere that runs as the daemon, as it always did.
+ *
+ * What the agent could not remove, the daemon tries only where the private folder is its own: every agent's where they
+ * share its user, and that of an agent deleted, which it took over. A scratchpad that is a link is not looked into at
+ * all. An agent can put a link there, and the daemon may delete what the agent may not: its settings, its database,
+ * another agent's work.
  *
  * Failures are logged and skipped. This runs on a boot-and-daily timer, and a file that cannot be
  * removed — a permission, a mount that went away — must not take the rest of the sweep with it.
@@ -116,7 +120,11 @@ export async function sweepScratchpads(workspaceDir: string, days: number, now: 
 
   for (const agent of listDir(join(workspaceDir, "private"))) {
     if (!agent.isDirectory) continue;
-    const scratchpad = scratchpadFor(privateWorkspace(workspaceDir, agent.name));
+    const own = privateWorkspace(workspaceDir, agent.name);
+    const scratchpad = scratchpadFor(own);
+    const leads = linkAt(scratchpad);
+    if (typeof leads === "string") log.warn("a scratchpad that is a link is not swept", { agent: agent.name, path: scratchpad, to: leads });
+    if (leads !== null) continue;
     const stale = listDir(scratchpad)
       .map((entry) => join(scratchpad, entry.name))
       .filter((path) => {
@@ -134,7 +142,9 @@ export async function sweepScratchpads(workspaceDir: string, days: number, now: 
       agent: agent.name,
     }).catch(() => null);
     const said = new Set(run?.stdout.split("\n"));
-    const unread: string[] = [];
+    // Asked of the folder above, which the agent cannot put another in the place of.
+    const ours = fileOwner(own) === process.getuid?.();
+    const [unread, left]: [string[], string[]] = [[], []];
     for (const [index, path] of stale.entries()) {
       const stat = statFile(path);
       if (stat === null) {
@@ -146,6 +156,10 @@ export async function sweepScratchpads(workspaceDir: string, days: number, now: 
         if (!run || run.exitCode !== 0 || said.has(`unread ${index + 1}`)) unread.push(path);
         continue;
       }
+      if (!ours) {
+        left.push(path);
+        continue;
+      }
       try {
         removePath(path);
         removed += 1;
@@ -154,6 +168,7 @@ export async function sweepScratchpads(workspaceDir: string, days: number, now: 
       }
     }
     if (unread.length > 0) log.warn("a scratchpad folder could not be looked through, so it stays", { agent: agent.name, paths: unread });
+    if (left.length > 0) log.warn("the agent could not remove these from its scratchpad, so they stay", { agent: agent.name, paths: left });
   }
 
   return removed;
