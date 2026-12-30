@@ -41,6 +41,12 @@ interface Context {
  */
 const DEEPEST_MARK = 16;
 
+/** The longest cell repeated in each place it is merged over; a longer one stands once, its other places empty. */
+const LONGEST_REPEATED = 100;
+/** The widest one cell is taken to be, and the most places a table's merged cells add before it is left as written. */
+const WIDEST_SPAN = 100;
+const MOST_SPANNED = 10_000;
+
 /** The chosen content container as Markdown, with the blank lines normalised. */
 export function renderMarkdown(content: ElementNode, baseUrl?: string): string {
   return tidy(render(content, { pre: false, baseUrl, within: 0 }));
@@ -286,7 +292,7 @@ function renderTable(table: ElementNode, ctx: Context): string {
 
   const filled = rows.filter((row) => row.length > 0);
   const laysOut = filled.some((row) => row.some((cell) => findFirst(cell, "table")));
-  const own = laysOut ? filled.flat().map((cell) => render(cell, ctx).trim()).filter(Boolean).join("\n\n") : pipeTable(filled, ctx);
+  const own = laysOut ? filled.flat().map((cell) => render(cell, ctx).trim()).filter(Boolean).join("\n\n") : pipeTable(gridOf(rows, ctx));
   return [above.join("").trim(), own].filter(Boolean).join("\n\n");
 }
 
@@ -294,9 +300,47 @@ function isCell(node: Node): node is ElementNode {
   return node.type === "element" && (node.name === "td" || node.name === "th");
 }
 
+/**
+ * Each row's words by the column they stand in. A cell takes the first free place in its row and a merged one the
+ * places it covers: read cell after cell, the row under a merged one moved left, and a price was read as a region.
+ * A row with nothing in it is left out.
+ */
+function gridOf(rows: ElementNode[][], ctx: Context): string[][] {
+  const words = rows.map((row) => row.map((cell) => joinLines(render(cell, ctx)).replace(/\|/g, "\\|")));
+  const grid: string[][] = rows.map(() => []);
+  let spare = MOST_SPANNED;
+  for (const [y, row] of rows.entries()) {
+    let x = 0;
+    for (const [at, cell] of row.entries()) {
+      while (grid[y]![x] !== undefined) x += 1;
+      const across = Math.min(spanOf(cell.attrs.colspan) || 1, WIDEST_SPAN);
+      // 0 is HTML's "to the end"; no span reaches past the rows there are.
+      const down = Math.min(spanOf(cell.attrs.rowspan) || rows.length, rows.length - y);
+      spare -= across * down - 1;
+      // Spans that multiply into more than any real table holds: left as written rather than built.
+      if (spare < 0) return words.filter((line) => line.length > 0);
+      const text = words[y]![at]!;
+      const again = text.length > LONGEST_REPEATED ? "" : text;
+      for (let dy = 0; dy < down; dy++) {
+        for (let dx = 0; dx < across; dx++) grid[y + dy]![x + dx] ??= dy || dx ? again : text;
+      }
+      x += across;
+    }
+  }
+  // A place no cell reached, left of one that came down from above, is empty.
+  if (grid.reduce((places, line) => places + line.length, 0) > words.flat().length + MOST_SPANNED) return words.filter((line) => line.length > 0);
+  return grid.filter((line) => line.length > 0).map((line) => Array.from(line, (text) => text ?? ""));
+}
+
+/** A `colspan` or `rowspan` as written: 1 where there is none or it is no number. */
+function spanOf(written: string | undefined): number {
+  const span = Number.parseInt(written ?? "1", 10);
+  return span >= 0 ? span : 1;
+}
+
 /** The rows as they are, the first one alone filled up to the widest: a reader of Markdown fills the others itself. */
-function pipeTable(rows: ElementNode[][], ctx: Context): string {
-  const [head, ...body] = rows.map((row) => row.map((cell) => joinLines(render(cell, ctx)).replace(/\|/g, "\\|")));
+function pipeTable(rows: string[][]): string {
+  const [head, ...body] = rows;
   if (!head) return "";
   const width = body.reduce((most, row) => Math.max(most, row.length), head.length);
   const line = (row: string[]): string => `| ${row.join(" | ")} |`;
