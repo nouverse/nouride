@@ -188,7 +188,8 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
     if (!body) return c.json({ error: "body must be a JSON object" }, 400);
     const settings = settingsFrom(body, current.settings);
     if ("error" in settings) return c.json({ error: settings.error, plain: notSaved(settings.field && COLLECTION_FIELDS[settings.field]) }, 400);
-    if (body.readers !== undefined && !atLeast(principal, "admin") && !onlyThem(settings.readers, personOf(principal))) {
+    // Sent back as they are is no change. Narrowed to the operator themself is one: everybody else would lose it.
+    if (!atLeast(principal, "admin") && JSON.stringify(settings.readers) !== JSON.stringify(current.settings.readers)) {
       return c.json({ error: "only an admin changes who may be answered from a collection" }, 403);
     }
     const written = await memory().knowledge.configure(current.id, settings);

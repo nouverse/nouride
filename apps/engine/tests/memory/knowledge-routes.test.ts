@@ -162,6 +162,21 @@ describe("documents", () => {
     expect(opened.collection).toMatchObject({ archived: false, readers: { kind: "group", chat: "telegram:nouva:-100" } });
   });
 
+  test("an operator does not make everybody's collection their own; readers sent back as they are change nothing", async () => {
+    const mine = { kind: "people", people: ["gading"] };
+    const { hono } = app("operator");
+    const file = () => readFileSync(join(h.knowledgeRoot, "ops", "knowledge.toml"), "utf8");
+    const before = file();
+    expect((await hono.request("/knowledge/ops", json("PATCH", { readers: mine }))).status).toBe(403);
+    expect(file()).toBe(before);
+    const saved = await hono.request("/knowledge/ops", json("PATCH", { description: "How things run", readers: { kind: "everyone" } }));
+    expect(saved.status).toBe(200);
+    expect((await read(saved)).collection).toMatchObject({ description: "How things run", readers: { kind: "everyone" } });
+    // Their own, sent back whole, is saved as well.
+    await hono.request("/knowledge", json("POST", { name: "Diary" }));
+    expect((await hono.request("/knowledge/diary", json("PATCH", { description: "Mine", readers: mine }))).status).toBe(200);
+  });
+
   test("whether it goes with its reader into a group: its own yes or no, null to follow the memory setting, in its file", async () => {
     const file = () => readFileSync(join(h.knowledgeRoot, "ops", "knowledge.toml"), "utf8");
     const no = await read(await app("operator").hono.request("/knowledge/ops", json("PATCH", { inGroups: false })));
