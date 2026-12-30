@@ -149,6 +149,10 @@ const PATTERNS: { class: FailureClass; patterns: RegExp[]; not429?: RegExp[] }[]
       /maximum prompt length/,
       /input tokens exceed the configured limit/,
       /exceeds? the available context size/,
+      // Bedrock's, and two more providers' own sentences for it, each a 400 that read as our own bug.
+      /input is too long for requested model/,
+      /exceeded model token limit/,
+      /prompt exceeds max length/,
     ],
     not429: [/too many tokens/],
   },
