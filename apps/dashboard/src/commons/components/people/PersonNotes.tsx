@@ -34,7 +34,8 @@ export function PersonNotes({ person, editable, onClose }: { person: { key: stri
       editable={editable && entry !== undefined}
       placeholder="e.g. Call her Kak Sam. Alex's sister; prefers short answers."
       onSave={async (text, opened) => {
-        if (!entry) return;
+        // Removed meanwhile: a return here was said as "Saved", with nothing written.
+        if (!entry) throw new Error(`${person.name} is no longer in People.`);
         // By key, with their name as it is: only the notes change, and `ids` left out keeps every address.
         await api.savePerson({ key: entry.key, name: entry.name, notes: text.trim(), expectedNotes: opened });
         await queryClient.invalidateQueries({ queryKey: ["people"] });

@@ -24,6 +24,7 @@ import { Markdown } from "./Markdown";
 import { overPage } from "./OverPage";
 import { SegmentedTabs } from "./SegmentedTabs";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
+import { composing } from "@/commons/lib/enter-sends";
 
 export function NotesModal({
   title,
@@ -122,7 +123,7 @@ export function NotesModal({
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         void keys.current.save();
-      } else if (event.key === "Escape" && !asking.current) {
+      } else if (event.key === "Escape" && !asking.current && !composing({ keyCode: event.keyCode, nativeEvent: event })) {
         // Taken, or the browser treats this same key press as a close request for the "discard?"
         // question it is about to open, and answers it before anyone has read it.
         event.preventDefault();
