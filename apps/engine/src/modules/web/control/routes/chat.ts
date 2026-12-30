@@ -22,6 +22,7 @@ import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import { statFile } from "@nouride/runtime";
 import {
   historyOf,
+  roomHistory,
   messagesToTranscript,
   resolveCursor,
   toTurnPayload,
@@ -418,13 +419,7 @@ function transcript(
      * here too, got drawn as a *finished* exchange — `… 0 steps` and an empty answer — and the live
      * feed was suppressed because the turn was "already in the transcript". The page then sat there
      * forever while the daemon happily finished the work. One turn has one owner: history, or now.
-     */
-    const turns = historyOf(
-      isRoom && roomChat && deps.local
-        ? stores.turns.forChat(deps.local.id, roomChat)
-        : stores.turns.forSession(sessionId),
-    );
-    /**
+     *
      * The room's own messages: what people said, whether or not anybody answered.
      *
      * This is what makes a room a conversation rather than a list of answered questions. An untagged
@@ -437,10 +432,11 @@ function transcript(
      * from here now and a turn carries only the reply, joined back by `messageId`. A group on a chat app reads its own
      * log the same way, with each person under the name the dashboard knows them by (`senders.ts`).
      */
-    const messages =
-      isRoom && roomChat && deps.local && deps.roomMessages
-        ? deps.roomMessages.forChat(deps.local.id, roomChat)
-        : groupLog(deps, session);
+    const local = deps.local;
+    const { turns, messages } =
+      isRoom && roomChat && local
+        ? roomHistory((limit) => stores.turns.forChat(local.id, roomChat, limit), deps.roomMessages?.forChat(local.id, roomChat) ?? [])
+        : { turns: historyOf(stores.turns.forSession(sessionId)), messages: groupLog(deps, session) };
 
     /**
      * The earlier part, older than the oldest turn the log keeps — and **never for a room**.
