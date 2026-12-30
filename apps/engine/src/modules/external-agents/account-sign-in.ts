@@ -16,6 +16,9 @@
  * replaced, and the next CLI to start on it was signed out. What an agent was given is remembered, and only a file
  * its CLI changed from that goes back. A CLI left with the older one is started again on the account's at its next
  * turn (`index.ts`), and one refused as signed out meanwhile is too, and sent its message again (`runner.ts`).
+ *
+ * Nor does anything go back to an account signed in anew, or deleted, since the agent was given it: what its CLI renewed
+ * is of the sign-in before.
  */
 
 import { dirname, ensureDir, fileExistsSync, join, listDir, readBytesSync, removePath, renamePath, runCommand, sha256Text, statFile, writeBytesSync } from "@nouride/runtime";
@@ -93,9 +96,15 @@ exit 0`;
 
 export class AccountSignIns {
   /** What each agent's folder was last given of its account's sign-in, a hash a file: what its CLI changed is told from it. */
-  private readonly gave = new Map<string, Map<string, string>>();
+  private readonly gave = new Map<string, { files: Map<string, string>; signIn: number }>();
+  /** Which sign-in of each account (`<cli>/<account>`) is the current one. In memory: no turn outlives the daemon. */
+  private readonly signIns = new Map<string, number>();
 
   constructor(private readonly deps: { dir: () => string; run?: typeof runCommand }) {}
+
+  private signIn(cli: string, account: string): number {
+    return this.signIns.get(`${cli}/${account}`) ?? 0;
+  }
 
   /** The account's own HOME, where its CLI signed in. */
   home(cli: string, account: string): string {
@@ -124,6 +133,8 @@ export class AccountSignIns {
   async copyIn(row: CliRow, account: string, agentId: string, target: string): Promise<string[]> {
     const files = this.files(row, account);
     if (files.length === 0) return [];
+    // Taken as the files are read: one signed in while they are being written is newer than what is given.
+    const signIn = this.signIn(row.id, account);
     const out = await (this.deps.run ?? runCommand)(["sh", "-c", WRITE, "nouride-sign-in", target], {
       cwd: "/",
       env: { PATH: "/usr/bin:/bin" },
@@ -136,7 +147,7 @@ export class AccountSignIns {
       const why = out.stderr.trim() || (out.timedOut ? "it took too long" : `exit ${out.exitCode}`);
       throw new NourideError("external_agent", `${row.name}'s sign-in of the account ${account} could not be written into ${agentId}'s folder: ${why}`, `The account ${account}'s sign-in could not be given to this agent: ${why}`);
     }
-    this.gave.set(agentId, new Map(files.map((file) => [file.path, sha256Text(file.data)])));
+    this.gave.set(agentId, { files: new Map(files.map((file) => [file.path, sha256Text(file.data)])), signIn });
     return files.map((file) => file.path);
   }
 
@@ -155,9 +166,11 @@ export class AccountSignIns {
       agent: agentId,
     });
     if (out.exitCode !== 0) return [];
+    const given = this.gave.get(agentId);
+    // Asked after the read, so that a sign-in finished while it ran counts too.
+    if (given && given.signIn !== this.signIn(row.id, account)) return [];
     const root = signInRoot(row, this.home(row.id, account));
     const kept = new Map(signInFiles(row, root).map((file) => [file.path, file.data]));
-    const given = this.gave.get(agentId);
     const changed: string[] = [];
     for (const line of out.stdout.split("\n")) {
       const tab = line.indexOf("\t");
@@ -165,8 +178,8 @@ export class AccountSignIns {
       const data = line.slice(tab + 1);
       if (tab <= 0 || !data || !paths.includes(path) || kept.get(path) === data) continue;
       // As it was given: its CLI renewed nothing, and what the account holds now is another's newer one.
-      if (given?.get(path) === sha256Text(data)) continue;
-      given?.set(path, sha256Text(data));
+      if (given?.files.get(path) === sha256Text(data)) continue;
+      given?.files.set(path, sha256Text(data));
       const to = join(root, path);
       ensureDir(dirname(to), 0o700);
       writeBytesSync(`${to}.nouride-in`, Buffer.from(data, "base64"), 0o600);
@@ -182,12 +195,24 @@ export class AccountSignIns {
    * behind.
    */
   renewedSince(row: CliRow, account: string, agentId: string): boolean {
-    const given = this.gave.get(agentId);
+    const given = this.gave.get(agentId)?.files;
     return given !== undefined && this.files(row, account).some((file) => given.get(file.path) !== sha256Text(file.data));
+  }
+
+  /** A sign-in that ended well, in the HOME `signing`: the account's from here, over the one before. */
+  replace(cli: string, account: string, signing: string): void {
+    this.forget(cli, account);
+    renamePath(signing, this.home(cli, account));
+  }
+
+  /** What agents were given before is no longer the account's sign-in. */
+  private signedOut(cli: string, account: string): void {
+    this.signIns.set(`${cli}/${account}`, this.signIn(cli, account) + 1);
   }
 
   /** The account's sign-in, gone with the account. */
   forget(cli: string, account: string): void {
+    this.signedOut(cli, account);
     removePath(this.home(cli, account));
   }
 }

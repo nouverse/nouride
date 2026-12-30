@@ -34,7 +34,7 @@
 
 import { BUILT_IN_CLIS, helpersUpdate, type CliRow, type CliUse, type McpServer } from "@nouride/acp";
 import { clip, contained, createLogger, NourideError, type ExternalAgentConfig, type ExternalPermissions, type LoadedAgent, type Skill } from "@nouride/shared";
-import { agentCommandsHaveOwnUsers, commandsListedUnder, commandsRunningUnder, type CommandUnder, join, removePath, renamePath, runCommand, sha256Text, spawnInteractive, spawnLongLived } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, commandsListedUnder, commandsRunningUnder, type CommandUnder, join, removePath, runCommand, sha256Text, spawnInteractive, spawnLongLived } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import type { ExecutorDeps, TurnBrain, TurnRequest } from "@/modules/llm/executor/types.ts";
 import type { PlanStep } from "@/modules/notes/store.ts";
@@ -980,8 +980,7 @@ export class ExternalAgents implements RunnerHost {
    */
   private startFilesLogin(row: CliRow, account: string, actor: string): ProfileLogin {
     const key = `@${row.id}/${account}`;
-    const home = this.signIns.home(row.id, account);
-    const signing = `${home}.signing`;
+    const signing = `${this.signIns.home(row.id, account)}.signing`;
     removePath(signing);
     const launch = accountLaunch(row, signing, row.login ?? []);
     const login = new CliLogin((this.deps.interactive ?? spawnInteractive)(launch.cmd, { cwd: launch.cwd, env: launch.env }));
@@ -994,8 +993,7 @@ export class ExternalAgents implements RunnerHost {
         const signedIn = login.signedIn && signInFiles(row, signInRoot(row, signing)).length > 0;
         log.info("a coding-CLI account's sign-in ended", { cli: row.id, account, code, signed_in: signedIn });
         if (!signedIn) return removePath(signing);
-        removePath(home);
-        renamePath(signing, home);
+        this.signIns.replace(row.id, account, signing);
         this.accounts.add(row.id, account);
         this.deps.audit?.record({ action: "cli_account_signed_in", actor, details: { cli: row.id, account } });
         this.checks.forget((_agent, profile) => profile === account);

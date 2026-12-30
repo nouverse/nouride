@@ -228,6 +228,19 @@ describe("coding-CLI accounts", () => {
     expect(service.signInRenewed("nox")).toBe(false);
   });
 
+  test("an account signed in anew during a turn keeps the new sign-in, not the old one's renewed token", async () => {
+    const { service, agent, dir } = setup();
+    const coder = agent("coder", "solo", "work");
+    service.startAccountLogin("solo", "work", "ada");
+    await eventually(() => service.login("@solo/work")?.running === false, 10_000, "the first sign-in to end");
+    await service.connection(coder);
+    service.startAccountLogin("solo", "work", "ada");
+    await eventually(() => service.login("@solo/work")?.running === false, 10_000, "the second sign-in to end");
+    writeFileSync(join(privateWorkspace(dir, "coder"), ".cli", "solo", "work", "auth.json"), "the old sign-in's, refreshed");
+    await service.keepSignIn("coder");
+    expect(readFileSync(join(dir, ".cli-accounts", "solo", "work", "profile", "auth.json"), "utf8")).toBe("solo-token-1");
+  });
+
   test("a sign-in that fails leaves the account's sign-in as it was", async () => {
     const { service, agent, dir } = setup();
     service.startAccountLogin("solo", "work", "ada");

@@ -152,6 +152,16 @@ describe("into an agent's folder and back", () => {
     expect(existsSync(join(signInRoot(CODEX, signIns.home("codex", "work")), "history.jsonl"))).toBe(false);
   });
 
+  test("an account deleted during a turn is not made again by what its CLI renewed", async () => {
+    signed(CODEX, "work", "auth.json", "token one");
+    const profile = join(dir, "kuro-profile");
+    const paths = await signIns.copyIn(CODEX, "work", "kuro", profile);
+    signIns.forget("codex", "work");
+    writeFileSync(join(profile, "auth.json"), "token two");
+    expect(await signIns.copyBack(CODEX, "work", "kuro", profile, paths)).toEqual([]);
+    expect(signIns.signedIn(CODEX, "work")).toBe(false);
+  });
+
   test("forgotten with the account", () => {
     signed(CODEX, "work", "auth.json", "a");
     signIns.forget("codex", "work");
