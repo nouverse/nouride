@@ -81,6 +81,9 @@ Two ways to say no, and they are different answers:
 
 Neither is said to them: a reply would invite retrying, and confirm the bot is live.
 
+What they wrote before that is still answered. Who may write is asked as a message arrives, so one that waits its turn
+when you deny, block or revoke its sender gets its answer, and the next one does not.
+
 ![The Denied tab: two denials counting down to when they may ask again, each with Reset and Block](/media/dashboard-access-denied.png)
 
 Before 0.7.0 Deny was the block: one "no" pressed at a code nobody recognised kept that person out

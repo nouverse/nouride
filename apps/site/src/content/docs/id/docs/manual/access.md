@@ -88,6 +88,10 @@ Dua cara bilang tidak, dan artinya beda:
 Keduanya gak diberitahukan ke orangnya: balasan cuma mengundang mereka mencoba lagi, dan memberi tahu
 bahwa botnya hidup.
 
+Yang mereka tulis sebelum itu tetap dijawab. Boleh atau gaknya seseorang menulis dilihat saat pesannya masuk, jadi pesan
+yang masih menunggu giliran waktu kamu menekan Deny, Block atau Revoke untuk pengirimnya tetap dapat jawaban, dan pesan
+berikutnya gak.
+
 ![Tab Denied: dua penolakan yang menghitung mundur sampai mereka boleh minta lagi, masing-masing dengan Reset dan Block](/media/dashboard-access-denied.png)
 
 Sebelum 0.7.0, Deny itulah block-nya: satu "tidak" yang ditekan pada kode yang gak dikenali membuat
