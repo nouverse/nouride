@@ -155,6 +155,18 @@ describe("inline", () => {
     for (const source of written) expect(parse(source)).toEqual([text(source)]);
   });
 
+  test("a path's stars at its start or its end, and a name's underscores before its ending, are what was written", () => {
+    const written = ["Clean build/** and dist/**?", "skip **/*.test.ts and **/*.spec.ts", "(src/**)", "Keep __init__.py and __main__.py", "call __init__() first"];
+    expect(written.map((line) => toPlainText(parseMarkdown(line)))).toEqual(written);
+    expect(parse("skip **/*.ts, it is **big**")).toEqual([text("skip **/*.ts, it is "), { type: "bold", children: [text("big")] }]);
+  });
+
+  test("bold may end after a blank, or on a path's slash", () => {
+    const bold = (value: string) => ({ type: "bold" as const, children: [text(value)] });
+    expect(parse("**Note: ** keep it, **now**")).toEqual([bold("Note: "), text(" keep it, "), bold("now")]);
+    expect(parse("**build/** is old, **/etc/hosts** is not")).toEqual([bold("build/"), text(" is old, "), bold("/etc/hosts"), text(" is not")]);
+  });
+
   test("beside them, and around them, a mark is still one", () => {
     const italic = (value: string) => ({ type: "italic", children: [text(value)] });
     expect(parse("5*3 is *fifteen*, *.log is _any_.")).toEqual([text("5*3 is "), italic("fifteen"), text(", *.log is "), italic("any"), text(".")]);

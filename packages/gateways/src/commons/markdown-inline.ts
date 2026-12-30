@@ -22,22 +22,28 @@ export function escapeMarkdown(text: string): string {
   return text.replace(new RegExp(ESCAPABLE, "g"), "\\$&");
 }
 
-/** Two stars that are a sign of what is written and no mark: a power, `2**10` or `2 ** 10`, and a path's `src/**\/*.ts`. */
-const SIGN = String.raw`(?<=\d)\*\*\d|(?<=\s)\*\*\s|(?<=/)\*\*/`;
+/**
+ * Two stars that are a sign of what is written and open no mark: a power, `2**10` or `2 ** 10`, and a path's, at its
+ * start, in it or at its end: `**\/*.ts`, `src/**\/*.ts`, `build/**`.
+ */
+const NO_START = String.raw`(?<=\d)\*\*\d|(?<=\s)\*\*\s|\*\*/\*|(?<=/)\*\*(?:[/\s.,;:!?)\]]|$)`;
+
+/** And that close none, which is less: bold may end after a blank (`**Note: ** keep it`) or a slash (`**build/** is old`). */
+const NO_END = String.raw`(?<=\d)\*\*\d|(?<=\d\s)\*\*\s|(?<=\s)\*\*/\*|(?<=/)\*\*/`;
 
 /**
  * What a mark is closed by. One star or one underscore closes the word it stands right after, and only where that word
  * ends: closed by the next one of its kind wherever it stood, `rm *.log and *.tmp` was sent without its stars, and
- * `5*3 = 15, 4*2 = 8` as 53 and 42. Two underscores that a letter follows close nothing: `mcp__nouride__notes` is a
- * name. Two stars may close after a blank, since `**Note: **` is what models write.
+ * `5*3 = 15, 4*2 = 8` as 53 and 42. Two underscores that a letter, a file's ending or a bracket follows close nothing:
+ * `mcp__nouride__notes`, `__init__.py` and `__init__()` are names.
  */
 const CLOSED_BY = {
   "`": /`/,
   "*": /(?<![\s*])\*(?![*A-Za-z0-9]|\.[A-Za-z0-9])/,
-  "**": new RegExp(`(?!${SIGN})\\*\\*`),
+  "**": new RegExp(`(?!${NO_END})\\*\\*`),
   "***": /\*\*\*/,
   _: /(?<![\s_])_(?![A-Za-z0-9_])/,
-  __: /__(?![A-Za-z0-9])/,
+  __: /__(?![A-Za-z0-9(]|\.[A-Za-z0-9])/,
   ___: /___(?![A-Za-z0-9])/,
   "~~": /~~/,
   "[": /\]/,
@@ -193,12 +199,12 @@ function doubled(marks: Marks, at: number, to: number, row: number, mark: "**" |
   return { node: { type, children: nodesIn(marks, at + 2, end) }, end: end + 2 };
 }
 
-/** Whether the two stars at `at` are a sign (`SIGN`) and no mark. */
+/** Whether the two stars at `at` are a sign (`NO_START`) and open no mark. */
 function signAt(source: string, at: number): boolean {
   SIGN_HERE.lastIndex = at;
   return SIGN_HERE.test(source);
 }
-const SIGN_HERE = new RegExp(SIGN, "y");
+const SIGN_HERE = new RegExp(NO_START, "y");
 
 const WORD = /[A-Za-z0-9_]/;
 
