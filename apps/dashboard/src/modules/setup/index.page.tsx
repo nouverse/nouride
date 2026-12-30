@@ -298,7 +298,8 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
               resetTested();
             }}
           />
-          <ExtraHeaders value={draft.headers} onChange={draft.setHeaders} />
+          {/* The headers are part of what was tested: left as "Connected", Save skipped the test of the new ones. */}
+          <ExtraHeaders value={draft.headers} onChange={(text) => { draft.setHeaders(text); resetTested(); }} />
         </div>
 
         {(probe.isError || save.isError) && (
