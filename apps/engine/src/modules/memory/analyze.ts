@@ -42,7 +42,7 @@ interface Sought {
  * A tag as it is filed, a person by their key. Looked for as typed, "Liburan Bali" missed `liburan-bali` and a full
  * name missed its key, and the answer said it never came up.
  */
-function sought(field: AnalyzeField, value: string, names: AnalyzeNames): Sought {
+export function sought(field: AnalyzeField, value: string, names: AnalyzeNames): Sought {
   return field === "tags" ? { value: normalizeTag(value, names.aliases) ?? normal(value) } : soughtPerson(value, names.people);
 }
 

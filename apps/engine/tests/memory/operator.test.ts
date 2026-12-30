@@ -206,6 +206,15 @@ describe("routes", () => {
     expect((await hono.request("/memory/episodes/not-an-id", { method: "DELETE" })).status).toBe(404);
   });
 
+  test("conversations are found by a person's name and by a tag as it is shown, in any case", async () => {
+    const { hono } = app("operator");
+    const found = async (query: string) => ((await (await hono.request(`/memory/episodes?${query}`)).json()) as { episodes: { id: string }[] }).episodes.map((episode) => episode.id);
+    const his = ["2026-09-25-0900-nouva"];
+    for (const query of ["person=gading", "person=Gading", "person=%20GADING", "tag=hardware", "tag=Hardware", "tag=%23hardware", "person=Gading&tag=%23Hardware&q=macbook"]) expect([query, await found(query)]).toEqual([query, his]);
+    expect(await found("person=Sam")).toEqual(["2026-09-25-1000-nix"]);
+    for (const query of ["person=Nobody", "tag=kitchen", "person=Sam&tag=hardware"]) expect([query, await found(query)]).toEqual([query, []]);
+  });
+
   test("a document by subject, edited with the text it opened, stepped back with undo", async () => {
     const { hono } = app("operator");
     const opened = (await (await hono.request("/memory/documents/gading")).json()) as { content: string };

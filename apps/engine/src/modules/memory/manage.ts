@@ -13,6 +13,7 @@
 
 import { gunzipText, readFileBytes, readTextFileIfExists, relative, statFile } from "@nouride/runtime";
 import type { FactsMode, MemorySection, Person } from "@nouride/shared";
+import { sought } from "./analyze.ts";
 import type { Episode } from "./episode.ts";
 import { readEpisode } from "./episodes.ts";
 import { forgetPerson, type ForgetReport } from "./forget.ts";
@@ -144,9 +145,16 @@ export function createManagement(deps: ManageDeps) {
       return { restored: await undoProfile(deps, subject) };
     },
 
-    /** Episodes for the operator, newest first — by agent, person, tag, day, status, and words. */
+    /**
+     * Episodes for the operator, newest first — by agent, person, tag, day, status, and words. A person may be typed by
+     * their name and a tag as it is shown: held to the key and to the tag's own spelling, "Rina" and "#Travel" found
+     * nothing where every row reads "with Rina" and "#travel".
+     */
     episodes(filter: Omit<EpisodeFilter, "scope" | "ids"> & { query?: string }, limit: number): IndexedEpisode[] {
-      const { query, ...rest } = filter;
+      const { query, people, tags, ...others } = filter;
+      const names = { aliases: index.aliases(), people: config.people };
+      const kept = (field: "people" | "tags", asked: readonly string[] | undefined) => (asked ? { [field]: asked.map((value) => sought(field, value, names).value) } : {});
+      const rest = { ...others, ...kept("people", people), ...kept("tags", tags) };
       const match = ftsQuery(query ?? "");
       if (!match) return index.allEpisodes(rest, limit);
       const ids = index.matching(match).filter((item) => !item.startsWith("fact:"));

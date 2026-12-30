@@ -43,6 +43,12 @@ function byDay<T extends { day: string; startedAt: number }>(episodes: T[]): [st
   return [...days.entries()];
 }
 
+/** An empty list: a filter that nothing matches is not a memory with nothing in it. */
+function NoConversations({ filtered }: { filtered: boolean }) {
+  if (filtered) return <EmptyState pose="searching" title="Nothing matches" description="No conversation has all of what the fields above say. A person is found by their name in People, a tag by the whole of it." />;
+  return <EmptyState pose="sleeping" title="No conversations" description="Each conversation shows up here after /new, /reset, or the nightly pass." />;
+}
+
 export function TimelineTab({ editable }: { editable: boolean }) {
   const nameOf = useNames();
   const toast = useToast();
@@ -189,7 +195,7 @@ export function TimelineTab({ editable }: { editable: boolean }) {
       {episodes.isLoading ? (
         <ListLoading />
       ) : list.length === 0 ? (
-        <EmptyState pose="sleeping" title="No conversations" description="Each conversation shows up here after /new, /reset, or the nightly pass." />
+        <NoConversations filtered={filtered} />
       ) : null}
 
       {list.length > 0 ? (
