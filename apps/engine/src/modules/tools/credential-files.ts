@@ -150,6 +150,9 @@ const PLACEHOLDER = /^(|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|<[^>]*>|x{3,}|\*+|changem
 /** `KEY=value` (the key may hold a colon, as `.npmrc`'s `//host/:_authToken` does), then `key: value`. */
 const ASSIGNMENTS = [/^(\s*(?:export\s+)?["']?([^\s"'=#]+?)["']?\s*=\s*)(.*)$/, /^(\s*["']?([^\s"'=:#]+)["']?\s*:\s*)(.*)$/];
 
+/** `KEY="one` … `two"`: a value quoted over several lines, with one quote or with three, up to the one that closes it. */
+const OVER_LINES = /^([ \t]*(?:export[ \t]+)?([^\s"'=#]+)[ \t]*=[ \t]*)("""|'''|["'])((?:(?!\3)[^\\\n]|\\.)*\n(?:(?!\3)[^\\]|\\[\s\S])*)\3/gm;
+
 /**
  * The file with its secret values hidden, and a line saying how many — or the text unchanged when it is
  * not a credential file. Line count is kept, so an `offset` the agent computes still lands where it meant.
@@ -428,6 +431,20 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
     secret.startsWith("<hidden") ? whole : `${word}${space}${hide(secret)}`,
   );
 
+  // Before the lines are read one by one: of a value over several, only the first stands beside its key.
+  out = out.replace(OVER_LINES, (whole, head: string, key: string, quote: string, value: string) => {
+    if (!isSecretKey(key) || value.includes("[private key hidden]")) return whole;
+    hidden += 1;
+    seen?.(value);
+    // Each line by itself too: a command may print one of them.
+    const lines = value.split(/(\r?\n)/).map((line, at) => {
+      if (at % 2 === 1) return line;
+      if (line.trim() !== "") seen?.(line);
+      return `<hidden, ${line.length} chars>`;
+    });
+    return `${head}${quote}${lines.join("")}${quote}`;
+  });
+
   out = out
     .split("\n")
     .map((line) => {
@@ -436,7 +453,7 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
       const value = match[3] ?? "";
       const quoted = /^(["'])(.*)\1(,?)\s*$/.exec(value);
       const bare = quoted ? (quoted[2] ?? "") : value.replace(/,\s*$/, "").trim();
-      if (PLACEHOLDER.test(bare) || bare.startsWith("<hidden") || isAddress(match[2] ?? "", bare)) return line;
+      if (PLACEHOLDER.test(bare) || /^["']*<hidden/.test(bare) || isAddress(match[2] ?? "", bare)) return line;
       return quoted ? `${match[1]}${quoted[1]}${hide(bare)}${quoted[1]}${quoted[3]}` : `${match[1]}${hide(bare)}${value.trimEnd().endsWith(",") ? "," : ""}`;
     })
     .join("\n");

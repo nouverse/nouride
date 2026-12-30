@@ -14,7 +14,7 @@ import { runAgentCommandsThrough } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { buildSystemPrompt } from "@/modules/llm/prompt/index.ts";
-import { credentialFilesNamed, credentialKind, credentialValues, valuesForCommand } from "@/modules/tools/credential-files.ts";
+import { credentialFilesNamed, credentialKind, credentialValues, maskCredentials, valuesForCommand } from "@/modules/tools/credential-files.ts";
 import { credentialSent } from "@/modules/tools/credential-send.ts";
 import { gitGuard } from "@/modules/tools/git-guard.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
@@ -48,6 +48,24 @@ describe("a command that reads a credential file", () => {
       expect({ command, leaked: out.includes(DB_PASSWORD) || out.includes(API_TOKEN) }).toEqual({ command, leaked: false });
     }
     expect(await run("cat .env")).toContain("PORT=8080");
+  });
+
+  test("a value quoted over several lines is hidden to its closing quote, line by line, and what stands around it is not", async () => {
+    const [first, second] = ["Zq9xW2vB7nM4kL8p", "second Rt8Vx1Lm4 line"];
+    const file = (quote: string) => `PORT=8080\nexport API_SECRET=${quote}${first}\n${second}\n\nlast one${quote}\nNAME="demo\nof two lines"\nHOST=example.com\n`;
+    for (const quote of ['"', "'", '"""']) {
+      const shown = maskCredentials("/srv/app/.env", file(quote));
+      expect({ quote, text: shown.text }).toEqual({ quote, text: `PORT=8080\nexport API_SECRET=${quote}<hidden, 16 chars>\n<hidden, 21 chars>\n<hidden, 0 chars>\n<hidden, 8 chars>${quote}\nNAME="demo\nof two lines"\nHOST=example.com\n` });
+      expect(shown.note).toContain("[1 secret value hidden");
+    }
+    writeFileSync(join(dir, ".env"), file('"'));
+    for (const command of ["cat .env", "sed -n 3p .env", "grep -h Rt8 .env"]) {
+      const out = await run(command);
+      expect({ command, leaked: [first, second].filter((line) => out.includes(line)) }).toEqual({ command, leaked: [] });
+    }
+    expect(maskCredentials("/srv/app/.env", file("'").replaceAll("\n", "\r\n")).text).toContain("API_SECRET='<hidden, 16 chars>\r\n<hidden, 21 chars>\r\n<hidden, 0 chars>\r\n<hidden, 8 chars>'\r\n");
+    // A quote that nothing closes takes no line that is no value.
+    expect(maskCredentials("/srv/app/.env", 'API_SECRET="Zq9xW2vB7nM4kL8p\nPORT=8080\n').text).toContain("PORT=8080");
   });
 
   test("a password in an address with no user name is one too", () => {
