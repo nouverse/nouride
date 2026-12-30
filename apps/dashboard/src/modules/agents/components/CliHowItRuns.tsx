@@ -82,15 +82,23 @@ export function CliHowItRuns({
   const effort = picked.effort ?? ownEffort(data);
   const tierModel: Record<Tier, string> = { small: picked.small ?? data.smallModel ?? "", high: picked.high ?? data.highModel ?? "" };
   const effortOf = (tier: Tier) => picked[`${tier}Effort`] ?? tiers?.[tier].effort?.own ?? "";
+  // What the daemon holds, as the fields show it. A field put back to it is not among the picked ones: sent, it would
+  // be written over a change somebody else made meanwhile.
+  const kept: Fields = { permissions: data.permissions, model: data.model ?? "", effort: ownEffort(data), small: data.smallModel ?? "", high: data.highModel ?? "", smallEffort: tiers?.small.effort?.own ?? "", highEffort: tiers?.high.effort?.own ?? "" };
   // Each only when it changed: a page saved by someone who never touched a field writes nothing for it.
-  const kept = { small: data.smallModel ?? "", high: data.highModel ?? "" };
-  const changedModels = { ...(tierModel.small !== kept.small ? { small_model: tierModel.small } : {}), ...(tierModel.high !== kept.high ? { high_model: tierModel.high } : {}) };
-  const changedEfforts = Object.fromEntries(TIERS.filter((tier) => tiers?.[tier].effort && effortOf(tier) !== (tiers[tier].effort?.own ?? "")).map((tier) => [`${tier}Effort`, effortOf(tier) || null]));
+  const changes = {
+    ...(picked.permissions === undefined ? {} : { permissions }),
+    ...(picked.model === undefined ? {} : { model }),
+    ...(tierModel.small !== kept.small ? { small_model: tierModel.small } : {}),
+    ...(tierModel.high !== kept.high ? { high_model: tierModel.high } : {}),
+    ...(effort !== kept.effort ? { effort: effort || "default" } : {}),
+  };
+  const changedEfforts = Object.fromEntries(TIERS.filter((tier) => tiers?.[tier].effort && effortOf(tier) !== kept[`${tier}Effort`]).map((tier) => [`${tier}Effort`, effortOf(tier) || null]));
   const save = useShownMutation({
     mutationFn: async () => {
       // The efforts first: one its coding app does not offer is refused there, before anything else is written.
       if (Object.keys(changedEfforts).length > 0) await api.saveAgentTiers(agentId, changedEfforts);
-      await api.setAgentCli(agentId, { permissions, model, ...changedModels, ...(effort !== ownEffort(data) ? { effort: effort || "default" } : {}) });
+      await api.setAgentCli(agentId, changes);
       return picked;
     },
     onSuccess: async (sent) => {
@@ -103,7 +111,7 @@ export function CliHowItRuns({
   // "Saved." is said of what was sent: a field changed since is not saved.
   const pick = <K extends keyof Fields>(field: K) => (next: Fields[K]) => {
     if (save.isSuccess) save.reset();
-    setPicked((was) => ({ ...was, [field]: next }));
+    setPicked((was) => (next === kept[field] ? without(was, { [field]: was[field] } as Partial<Fields>) : { ...was, [field]: next }));
   };
 
   const options = models.map((entry) => entry.value);

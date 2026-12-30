@@ -605,7 +605,7 @@ describe("an external agent's Brain tab", () => {
       await eventually(() => chosen(host) === "xhigh", 2_000, "xhigh chosen");
       save();
       await eventually(() => posted.length > 1, 2_000, "the second save");
-      expect(posted.at(-1)).toEqual({ path: "/api/control/agents/coder/cli", body: { permissions: "risky", model: "", effort: "xhigh" } });
+      expect(posted.at(-1)).toEqual({ path: "/api/control/agents/coder/cli", body: { effort: "xhigh" } });
     } finally {
       unmount();
     }
@@ -694,7 +694,7 @@ describe("an external agent's Brain tab", () => {
       // The efforts first: one its coding app does not offer is refused there, before anything else is written.
       expect(posted).toEqual([
         { path: "/api/control/agents/coder/tiers", body: { smallEffort: null, highEffort: "max" } },
-        { path: "/api/control/agents/coder/cli", body: { permissions: "risky", model: "gpt-5.5-codex" } },
+        { path: "/api/control/agents/coder/cli", body: {} },
       ]);
     } finally {
       tierEfforts = null;
@@ -724,14 +724,14 @@ describe("an external agent's Brain tab", () => {
       const save = () => button(host, "Save")!.click();
       save();
       await eventually(() => posted.length > 0, 2_000, "the first save");
-      expect(posted.at(-1)!.body).toEqual({ permissions: "risky", model: "gpt-5.5-codex" });
+      expect(posted.at(-1)!.body).toEqual({});
       // One picked and one emptied: each goes by its own key, the emptied one as the key removed.
       type(small, "gpt-5.5-mini");
       type(high, "");
       await eventually(() => fields()[0]!.value === "gpt-5.5-mini" && fields()[1]!.value === "", 2_000, "both changed");
       save();
       await eventually(() => posted.length > 1, 2_000, "the second save");
-      expect(posted.at(-1)).toEqual({ path: "/api/control/agents/coder/cli", body: { permissions: "risky", model: "gpt-5.5-codex", small_model: "gpt-5.5-mini", high_model: "" } });
+      expect(posted.at(-1)).toEqual({ path: "/api/control/agents/coder/cli", body: { small_model: "gpt-5.5-mini", high_model: "" } });
     } finally {
       unmount();
     }
