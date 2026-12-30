@@ -17,6 +17,7 @@ import { readPool, shippedSkillRefusal } from "./pool.ts";
 import { announceDraft, type NotifyDeps } from "./notify.ts";
 import { redact } from "@nouride/secrets";
 import { basisOf, skillTexts } from "./basis.ts";
+import { beingDecided } from "./decisions.ts";
 import { REASON_SEPARATOR, lessonOf, type DraftsPort } from "./drafts.store.ts";
 import type { SkillDraft, SkillFile } from "./types.ts";
 
@@ -103,6 +104,7 @@ input: {
    * guessing that it did is what the old rule did.
    */
   const waiting = deps.drafts.pendingByName(input.target);
+  if (waiting && beingDecided(waiting.id)) return { ok: false, error: `A draft for "${input.target}" is being decided right now. Send yours again in a moment.` };
   if (waiting && input.replaces !== waiting.id) {
     return {
       ok: false,

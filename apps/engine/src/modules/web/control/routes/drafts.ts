@@ -286,7 +286,9 @@ export function registerDraftRoutes(control: ControlApp, deps: ControlDeps): voi
       const plain =
         result.why === "changed-since"
           ? "It was not kept: the skill was changed after this draft was made, and keeping it would take those changes out. Open the draft to see them, edit it and keep it, or delete it."
-          : "The skill was not kept. Check its name and what you changed, and try again.";
+          : result.why === "being-decided"
+            ? "This draft is being decided right now. Look again in a moment."
+            : "The skill was not kept. Check its name and what you changed, and try again.";
       return c.json({ error: result.error, plain }, 400);
     }
 
@@ -308,7 +310,9 @@ export function registerDraftRoutes(control: ControlApp, deps: ControlDeps): voi
     if (!atLeast(principal, "operator")) return c.json({ error: "operator only" }, 403);
 
     const gone = deps.reflection.deny(c.req.param("id"), principal.actor);
-    if (!gone) return c.json({ error: "no such draft, or it has already been decided" }, 404);
+    // Words of its own: it is being approved right now, and is there to look at again.
+    if (!gone.ok && gone.why) return c.json({ error: `the draft ${gone.error}`, plain: "This draft is being decided right now. Look again in a moment." }, 409);
+    if (!gone.ok) return c.json({ error: "no such draft, or it has already been decided" }, 404);
     return c.json({ ok: true } satisfies { ok: true });
   });
 }

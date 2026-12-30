@@ -192,7 +192,7 @@ describe("a press", () => {
     expect(labels(b.gateway.sent[0])).toEqual(["Approve", "Deny", "Show"]);
     expect(b.engine.pending()).toHaveLength(1);
     // Decided elsewhere after that: the notice, kept through the failed press, is still rewritten.
-    expect(b.engine.deny(draft.id, "cli")).toBe(true);
+    expect(b.engine.deny(draft.id, "cli")).toEqual({ ok: true });
     await eventually(() => b.gateway.settled.length === 1);
     expect(b.gateway.settled[0]!.messageId).toBe(notice);
   });
@@ -311,7 +311,7 @@ describe("a draft decided somewhere else", () => {
   test("denied from a terminal: the notice says it was discarded", async () => {
     const b = bench();
     const { draft, notice } = await drafted(b);
-    expect(b.engine.deny(draft.id, "cli")).toBe(true);
+    expect(b.engine.deny(draft.id, "cli")).toEqual({ ok: true });
     await eventually(() => b.gateway.settled.length === 1);
     expect(b.gateway.settled[0]).toEqual({ messageId: notice, text: "🗑️ **restart-stuck-ingress**: discarded. The draft and its transcript are gone." });
   });

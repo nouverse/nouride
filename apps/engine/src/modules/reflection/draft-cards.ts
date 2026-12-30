@@ -13,6 +13,7 @@
  * and the draft's other messages keep their buttons, each saying "already decided" to a press.
  */
 
+import { beingDecided, type DiscardOutcome } from "./decisions.ts";
 import { approvedSentence, createLogger, type ButtonPress, type MessageButton, type PressAnswer } from "@nouride/shared";
 import type { ChatTarget, Notifier } from "@/commons/notify.ts";
 import type { SkillDraft } from "./types.ts";
@@ -80,7 +81,7 @@ export interface DraftCardsDeps {
   drafts: () => {
     get(id: string): SkillDraft | null;
     approve(id: string, by: string): Promise<{ ok: true; path: string; notLoaded?: string } | { ok: false; error: string }>;
-    deny(id: string, by: string): boolean;
+    deny(id: string, by: string): DiscardOutcome;
   };
   /** Whether this person's typed `/drafts` would be taken: an admin, or somebody the door lets in to type commands. */
   mayAnswer: (press: Pick<ButtonPress, "gatewayId" | "chatId" | "senderId">) => boolean;
@@ -148,13 +149,15 @@ export class DraftCards {
     if (draft.status !== "pending") {
       return { notice: `${draft.name} was already ${draft.status}.`, settled: `⌛ **${draft.name}**: already ${draft.status}.` };
     }
+    // Asked before the cards are taken: the decision under way rewrites them, and finds them where they were.
+    if (beingDecided(draft.id)) return { notice: `${draft.name} is being decided right now.` };
     // The message pressed is rewritten by the answer to the press, and the draft's others by `decided` below, with the
     // name of who pressed: taken out first, so the decision's own call (`decisions.ts`) does not rewrite them nameless.
     const cards = this.posted.get(draft.id) ?? [];
     this.posted.delete(draft.id);
     const others = cards.filter((card) => !(card.messageId === press.messageId && card.chatId === press.chatId));
     if (verb === "no") {
-      if (!drafts.deny(draft.id, press.senderId)) {
+      if (!drafts.deny(draft.id, press.senderId).ok) {
         return { notice: `${draft.name} was already decided.`, settled: `⌛ **${draft.name}**: already decided.` };
       }
       log.info("a draft discarded from a button", { draft: draft.id, by: press.senderId });

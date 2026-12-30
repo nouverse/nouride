@@ -105,9 +105,9 @@ export const draftHooks: Hook[] = [
         const gone = drafts.deny(draft.id, ctx.senderId);
         return {
           handled: true,
-          reply: gone
+          reply: gone.ok
             ? `🗑️ Discarded **${draft.name}**. The draft and its transcript are gone.`
-            : `**${draft.name}** was already decided.`,
+            : `**${draft.name}** ${gone.error}.`,
         };
       }
 

@@ -104,7 +104,7 @@ describe("`/drafts` typed in a chat", () => {
     // The list of one draft carries that draft's buttons too.
     await typed("/drafts");
 
-    expect(engine.deny(draft.id, "cli")).toBe(true);
+    expect(engine.deny(draft.id, "cli")).toEqual({ ok: true });
     await eventually(() => gateway.settled.length === 2, 2_000, "both replies rewritten");
     expect(gateway.settled.map((one) => one.messageId).sort()).toEqual([`${gateway.id}#1`, `${gateway.id}#2`]);
     expect(gateway.settled[0]!.text).toBe("🗑️ **restart-stuck-ingress**: discarded. The draft and its transcript are gone.");

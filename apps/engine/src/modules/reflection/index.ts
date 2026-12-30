@@ -38,7 +38,7 @@ import { detectTrigger } from "./trigger.ts";
 import { authorSkill, synthesizeSkill, type SynthesisInput, type SynthesisResult } from "./synthesis.ts";
 import { buildTranscript } from "./transcript.ts";
 import { basisOf, skillTexts } from "./basis.ts";
-import { approveDraft, denyDraft, type ApprovalOutcome } from "./decisions.ts";
+import { approveDraft, denyDraft, undecided, type ApprovalOutcome, type DiscardOutcome } from "./decisions.ts";
 import { passInput } from "./pass-input.ts";
 import { tryOut, type TryOut } from "./try-out.ts";
 import { readPool, skillsRead } from "./pool.ts";
@@ -513,7 +513,7 @@ export class ReflectionEngine {
      * the newer draft is built from the older one's body, so it carries both and the queue holds one
      * decision instead of four that quietly cancel each other.
      */
-    const waiting = this.deps.drafts.pendingByName(synthesized.name);
+    const waiting = undecided(this.deps.drafts.pendingByName(synthesized.name));
     if (waiting) {
       // Hard-deleted rather than left as history: it was never decided, and a reviewer scrolling two
       // versions of the same unapproved proposal cannot tell which one the daemon means.
@@ -745,7 +745,7 @@ export class ReflectionEngine {
   }
 
   /** Discard a draft: the row goes, transcript and all. */
-  deny(id: string, by: string): boolean {
+  deny(id: string, by: string): DiscardOutcome {
     return denyDraft(this.deps, id, by);
   }
 }

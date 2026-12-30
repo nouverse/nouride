@@ -52,6 +52,7 @@ beforeEach(async () => {
       path: "/pool/restart-stuck-ingress/SKILL.md",
       ...(id === "dft_stale" ? { notLoaded: "Error: EACCES: permission denied, scandir '/srv/nouride/.nouride/agents'" } : {}),
     }),
+    deny: (id: string) => (id === "dft_busy" ? { ok: false as const, error: "is being decided right now", why: "being-decided" as const } : { ok: false as const, error: "was already decided" }),
     tryOut: async (asked: { agentId: string; transcript: string }) => (calls.push(`try ${asked.agentId}`), asked.agentId === "nobody" ? { error: 'no agent "nobody"' } : { decision: "nothing", why: "nothing done", calls: 1 }),
   } as unknown as ReflectionEngine;
   app = new Hono<{ Variables: { principal: unknown } }>();
@@ -201,6 +202,12 @@ describe("the replay of a recorded conversation", () => {
 });
 
 describe("a draft approved", () => {
+  test("discarded while it is being decided, it says so and is not called gone", async () => {
+    const busy = await post("/skills/drafts/dft_busy/deny");
+    expect([busy.status, await busy.json()]).toEqual([409, { error: "the draft is being decided right now", plain: "This draft is being decided right now. Look again in a moment." }]);
+    expect((await post("/skills/drafts/dft_1/deny")).status).toBe(404);
+  });
+
   test("refused for a skill changed since, the page is told that", async () => {
     const refused = await post("/skills/drafts/dft_changed/approve");
     expect([refused.status, await refused.json()]).toEqual([400, { error: "the daemon's reason", plain: expect.stringContaining("changed after this draft was made") }]);
