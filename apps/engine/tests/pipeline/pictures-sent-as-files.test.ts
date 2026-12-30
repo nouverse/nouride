@@ -70,6 +70,17 @@ test("a file whose bytes are a picture is a picture in front of the model, whate
   expect(parts.find((part) => part.type === "image")).toMatchObject({ type: "image", mimeType: "image/png" });
 });
 
+test("a table whose first two letters are a bitmap's stays a file, and is not said to be a picture", async () => {
+  const table = new TextEncoder().encode("BMI,weight,height\n22.1,60,165\n");
+  const got = await new AttachmentStore({ rootDir: tempDir("table"), maxBytes: 10_000 }).store(
+    { agentId: "nouva", gatewayId: "telegram:main", chatId: "chat-1" },
+    { type: "file", mimeType: "text/csv", filename: "bmi.csv", url: "table" },
+    async () => table,
+    0,
+  );
+  expect(got).toMatchObject({ type: "file", mimeType: "text/csv", size: table.byteLength });
+});
+
 test("the type its bytes name is the one sent — a JPEG labelled PNG goes as a JPEG", async () => {
   const result = await intake.store("nouva", sent({ type: "image", mimeType: "image/png", filename: "photo.png", url: "jpeg" }));
   expect(result.stored[0]?.mimeType).toBe("image/jpeg");

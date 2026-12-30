@@ -22,7 +22,7 @@ const HEADERS: Record<string, number[]> = {
   "image/jpeg": [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46],
   "image/gif": [...Buffer.from("GIF89a"), 0x01, 0x00],
   "image/webp": [...Buffer.from("RIFF"), 0x24, 0x00, 0x00, 0x00, ...Buffer.from("WEBP")],
-  "image/bmp": [0x42, 0x4d, 0x36, 0x00, 0x00, 0x00],
+  "image/bmp": [0x42, 0x4d, 0x3a, 0, 0, 0, 0, 0, 0, 0, 0x36, 0, 0, 0, 0x28, 0, 0, 0, 0x01, 0, 0, 0, 0x01, 0, 0, 0],
   "image/heic": [0x00, 0x00, 0x00, 0x18, ...Buffer.from("ftyp"), ...Buffer.from("heic")],
   "image/avif": [0x00, 0x00, 0x00, 0x1c, ...Buffer.from("ftyp"), ...Buffer.from("avif")],
 };
@@ -45,6 +45,12 @@ describe("what an image really is", () => {
     // A WAV starts `RIFF` too, and matching on that alone would report every voice note as an image.
     const wav = new Uint8Array([...Buffer.from("RIFF"), 0x24, 0, 0, 0, ...Buffer.from("WAVE")]);
     expect(sniffImageMime(wav)).toBeNull();
+  });
+
+  test("a text that begins with a bitmap's two letters is not a picture", () => {
+    for (const text of ["BMI,weight,height\n22.1,60,165\n", "BMW price list 2027", "BM"]) {
+      expect(sniffImageMime(new TextEncoder().encode(text))).toBeNull();
+    }
   });
 
   test("a truncated header does not match on a prefix", () => {
