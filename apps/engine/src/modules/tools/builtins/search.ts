@@ -65,6 +65,18 @@ function shown(line: string, at = 0): string {
   return `${from > 0 ? "…" : ""}${line.slice(from, to)}${to < line.length ? "…" : ""}`;
 }
 
+/** What a walk that a folder stopped is said as, by both tools. */
+const UNREAD_FOLDER = "[the walk stopped at a folder that may not be read, so files are missing here: pass a `path` that leaves it out]";
+
+/** What `grep` did not look at, one line each. Without them "No matches" reads as "it is not there". */
+function notSearched(walkCut: boolean, unread: boolean, large: number): string[] {
+  return [
+    ...(walkCut ? [`[looked at the first ${MAX_GREP_FILES} files only: narrow with \`path\` or \`glob\` to search the rest]`] : []),
+    ...(large > 0 ? [`[passed over ${large} file(s) larger than ${MAX_GREP_FILE_BYTES / 1024}KB: name one as \`path\` to search it]`] : []),
+    ...(unread ? [UNREAD_FOLDER] : []),
+  ];
+}
+
 function fail(message: string): ToolResult {
   return { content: message, isError: true };
 }
@@ -121,6 +133,7 @@ export const globTool: Tool = {
 
     const found: string[] = [];
     let truncated = false;
+    let unread = false;
 
     for (const root of roots.paths) {
       const remaining = MAX_GLOB_RESULTS - found.length;
@@ -131,13 +144,15 @@ export const globTool: Tool = {
       const result = await globFiles(args.pattern, root, remaining);
       found.push(...result.paths.map((match) => displayPath(root, match)));
       if (result.truncated) truncated = true;
+      if (result.unread) unread = true;
     }
+    const missed = unread ? [UNREAD_FOLDER] : [];
 
     if (found.length === 0) {
       // Naming where it looked turns a dead end into a next step: the usual cause is a pattern
       // anchored at the wrong level, and the agent can see that from the roots.
       return {
-        content: `No files matched \`${args.pattern}\`. Searched: ${roots.paths.join(", ")}.`,
+        content: [`No files matched \`${args.pattern}\`. Searched: ${roots.paths.join(", ")}.`, ...missed].join("\n"),
         isError: false,
       };
     }
@@ -148,6 +163,7 @@ export const globTool: Tool = {
         `${found.length}${truncated ? "+" : ""} file(s) matching \`${args.pattern}\`:`,
         ...found,
         ...(truncated ? [`[stopped at ${MAX_GLOB_RESULTS}: narrow the pattern to see the rest]`] : []),
+        ...missed,
       ].join("\n"),
       isError: false,
       metadata: { count: found.length, truncated },
@@ -238,6 +254,9 @@ export const grepTool: Tool = {
     const found = new Set<string>();
     let filesScanned = 0;
     let truncated = false;
+    let walkCut = false;
+    let unread = false;
+    let large = 0;
     /** Everything else's turn, between files and within a long one: a search is work without a pause otherwise. */
     const turn = turnsFor();
 
@@ -250,7 +269,10 @@ export const grepTool: Tool = {
     if (named && "error" in named) return fail(named.error);
 
     for (const root of named ? [named.dir] : roots.paths) {
-      const { paths } = named ? { paths: [named.name] } : await globFiles(filePattern, root, MAX_GREP_FILES);
+      const walk = named ? { paths: [named.name], truncated: false } : await globFiles(filePattern, root, MAX_GREP_FILES);
+      const { paths } = walk;
+      if (walk.truncated) walkCut = true;
+      if ("unread" in walk) unread = true;
 
       for (const relativePath of paths) {
         if (matches.length >= MAX_GREP_MATCHES) {
@@ -271,7 +293,11 @@ export const grepTool: Tool = {
           try {
             // Skipped rather than truncated: a match at byte 900,000 of a minified bundle is not something anyone asked
             // for, and reading it costs the whole file. Not the file `path` names: that one was asked for.
-            if (opened.isDirectory || opened.size > (named ? MAX_NAMED_FILE_BYTES : MAX_GREP_FILE_BYTES)) continue;
+            if (opened.isDirectory) continue;
+            if (opened.size > (named ? MAX_NAMED_FILE_BYTES : MAX_GREP_FILE_BYTES)) {
+              large += 1;
+              continue;
+            }
             // Searched as `read` would show them, decided on the file as opened: Nouride's own secrets not at all,
             // other credential files with their values hidden, so a pattern cannot find a secret guessed a
             // character at a time.
@@ -335,9 +361,10 @@ export const grepTool: Tool = {
 
     const quoted = wanted.map((source) => `\`${source}\``).join(", ");
 
+    const skipped = notSearched(walkCut, unread, large);
     if (matches.length === 0) {
       return {
-        content: `No matches for ${quoted} in ${filesScanned} file(s) under ${roots.paths.join(", ")}.`,
+        content: [`No matches for ${quoted} in ${filesScanned} file(s) under ${roots.paths.join(", ")}.`, ...skipped].join("\n"),
         isError: false,
       };
     }
@@ -362,6 +389,7 @@ export const grepTool: Tool = {
         ...(truncated
           ? [`[stopped at ${MAX_GREP_MATCHES} matches: narrow the pattern or pass a glob]`]
           : []),
+        ...skipped,
       ].join("\n"),
       isError: false,
       metadata: {

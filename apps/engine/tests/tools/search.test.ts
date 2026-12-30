@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, symlinkSync, writeFileSync } from "node:fs";
 import { ensureDir, removePath } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 import { globTool, grepTool } from "@/modules/tools/builtins/search.ts";
@@ -389,5 +389,33 @@ describe("grep on a file named by its path", () => {
     const result = await grepTool.execute({ pattern: "TODO", path: "src/gone.ts" }, ctx());
     expect(result.isError).toBe(true);
     expect(result.content).toBe(`\`src/gone.ts\` does not exist under ${root}: nothing was searched.`);
+  });
+});
+
+describe("what a search did not look at is said", () => {
+  const grep = async (pattern: string) => String((await grepTool.execute({ pattern }, ctx())).content);
+
+  test("files past the first 2,000 of a walk, with matches and without", async () => {
+    for (let i = 0; i < 2001; i += 1) writeFileSync(join(root, "docs", `n${i}.txt`), "x\n");
+    expect(await grep("must never be found")).toContain("the first 2000 files only");
+    expect(await grep("^x$")).toContain("the first 2000 files only");
+  });
+
+  test("files too large to be read on a walk", async () => {
+    writeFileSync(join(root, "bundle.js"), `needle\n${"x".repeat(600 * 1024)}`);
+    expect(await grep("needle")).toContain("passed over 1 file(s) larger than 512KB");
+    expect(await grep("TODO")).toContain("passed over 1 file(s)");
+  });
+
+  // Root reads any folder, so there is nothing to stop the walk there.
+  test.skipIf(process.getuid?.() === 0)("a folder that may not be read", async () => {
+    ensureDir(join(root, "closed"));
+    chmodSync(join(root, "closed"), 0o000);
+    try {
+      expect(await grep("needle")).toContain("may not be read");
+      expect((await globTool.execute({ pattern: "**/*" }, ctx())).content).toContain("may not be read");
+    } finally {
+      chmodSync(join(root, "closed"), 0o700);
+    }
   });
 });

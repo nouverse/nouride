@@ -650,7 +650,7 @@ export async function globFiles(
   pattern: string,
   cwd: string,
   limit: number,
-): Promise<{ paths: string[]; truncated: boolean }> {
+): Promise<{ paths: string[]; truncated: boolean; unread?: true }> {
   const glob = new Bun.Glob(pattern);
   const paths: string[] = [];
   let truncated = false;
@@ -663,7 +663,9 @@ export async function globFiles(
       }
       paths.push(match);
     }
-  } catch {
+  } catch (err) {
+    // A folder that may not be read ends the walk with files unseen, which the caller has to be able to say.
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") return { paths, truncated, unread: true };
     // A directory that is not there has no matches — that is the answer, not a failure.
     //
     // Found live: the per-conversation attachment root is a workspace root from the first turn, but
