@@ -132,6 +132,24 @@ describe("what is kept", () => {
     expect(briefWithInputs(twice, [])).toBe("Do it.\n");
   });
 
+  test("what a person wrote below the list stays, when a file is added and when the last one is taken away", () => {
+    const shot = { name: "a.png", path: "/x/inputs/a.png", size: 2048 };
+    const sheet = { name: "b.csv", path: "/x/inputs/b.csv", size: 3 * 1024 * 1024 };
+    const typed = `${briefWithInputs("Do it.", [shot])}\nDo not touch the footer.\n\n## Notes\n\n- \`inputs/a.png\`: crop it\n`;
+    const both = briefWithInputs(typed, [shot, sheet]);
+    expect(both).toContain("- `inputs/b.csv`: a file, 3.0MB\n\nDo not touch the footer.\n\n## Notes\n\n- `inputs/a.png`: crop it\n");
+    expect(briefWithInputs(both, [shot, sheet])).toBe(both);
+    expect(briefWithInputs(both, [])).toBe("Do it.\n\nDo not touch the footer.\n\n## Notes\n\n- `inputs/a.png`: crop it\n");
+  });
+
+  test("a list line a person added words to is kept as they left it, and its file is named once", () => {
+    const shot = { name: "a.png", path: "/x/inputs/a.png", size: 2048 };
+    const marked = briefWithInputs("Do it.", [shot]).replace("2KB", "2KB, the header one");
+    const more = briefWithInputs(marked, [shot, { name: "b.csv", path: "/x/inputs/b.csv", size: 10 }]);
+    expect(more).toEndWith("- `inputs/a.png`: a picture, 2KB, the header one\n- `inputs/b.csv`: a file, 10B\n");
+    expect(more.match(/inputs\/a\.png/g)).toHaveLength(1);
+  });
+
   test("files of one name are all kept, the later ones under a number, whatever their capitals", async () => {
     const { h, draft } = await setup();
     const { mission } = await draft(["att_shot"]);
@@ -172,7 +190,7 @@ describe("uploaded on its page", () => {
     const started = h.missions.start({ agentId: "nova", goal: "Fix the login bug", startedBy: `usr_${role}`, owner: `web:usr_${role}`, gatewayId: "web:dashboard", chatId: "missions", proposed: true });
     if ("refused" in started) throw new Error(started.refused);
     await h.settle();
-    return { h, audits, upload, remove, detail, id: started.mission.id };
+    return { h, control, audits, upload, remove, detail, id: started.mission.id };
   }
 
   test("added, listed on its detail by name and size, and taken away again", async () => {
@@ -182,6 +200,15 @@ describe("uploaded on its page", () => {
     expect(await a.remove(a.id, "shot.png")).toBe(200);
     expect(await a.detail(a.id)).toEqual([]);
     expect(a.audits.map((row) => row.details)).toEqual([{ mission: a.id, added: ["shot.png"] }, { mission: a.id, removed: "shot.png" }]);
+  });
+
+  test("saved from the draft's form with a paragraph typed at the end of the brief, which is where one adds to it", async () => {
+    const a = await app();
+    await a.upload(a.id, [["shot.png", PNG]]);
+    const res = await a.control.request(`/missions/${a.id}/edit`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: `${a.h.briefs.get(a.id)}\nDo not touch the footer.\n` }) });
+    await a.h.settle();
+    expect(res.status).toBe(200);
+    expect(a.h.briefs.get(a.id)).toEndWith("- `inputs/shot.png`: a picture, 11B\n\nDo not touch the footer.\n");
   });
 
   test("refused: over the size a chat takes (413), a viewer (403), one it has none of, and once it has started (409)", async () => {

@@ -85,14 +85,31 @@ export function givenPictures(deps: Pick<MissionsDeps, "inputsOf" | "ownBytes">,
   });
 }
 
-/** `BRIEF.md` with its given files under their heading: written whole where it was, added where it was not. None: none. */
+/** A list line as it is written here: rewritten with the list. One a person added words to is not this shape. */
+const WRITTEN_LINE = /^- `inputs\/.+`: a (picture|file), [\d.]+ ?[KMGT]?B$/;
+const SENTENCE = "Given with the brief, in this mission's own folder: open each where the work needs it.";
+
+/**
+ * `BRIEF.md` with its given files under their heading: written where it was, added where it was not. None: none. Only
+ * the heading, its sentence and its list are written anew: the box a person edits ends in this section, so what they
+ * typed after the list was cut on Save. A list line they added words to stays as they left it, and is not listed twice.
+ */
 export function briefWithInputs(brief: string, inputs: readonly KeptInput[]): string {
   const at = brief.indexOf(HEADING);
   const before = (at < 0 ? brief : brief.slice(0, at)).trimEnd();
-  if (inputs.length === 0) return `${before}\n`;
-  const lines = inputs.map((input) => `- \`${INPUTS_DIR}/${input.name}\`: ${pictureType(input.name) ? "a picture" : "a file"}, ${formatBytes(input.size)}`);
-  const said = [HEADING, "", "Given with the brief, in this mission's own folder: open each where the work needs it.", "", ...lines].join("\n");
-  return `${before ? `${before}\n\n` : ""}${said}\n`;
+  const rest = at < 0 ? "" : brief.slice(at + HEADING.length);
+  const next = rest.search(/\n#{1,6} /);
+  const edited = new Map<string, string>();
+  const theirs = (next < 0 ? rest : rest.slice(0, next)).split("\n").filter((line) => {
+    if (line === SENTENCE || WRITTEN_LINE.test(line)) return false;
+    const given = inputs.find((input) => !edited.has(input.name) && line.startsWith(`- \`${INPUTS_DIR}/${input.name}\``));
+    if (given) edited.set(given.name, line);
+    return !given;
+  });
+  const after = `${theirs.join("\n")}${next < 0 ? "" : rest.slice(next)}`.replace(/^\s*\n/, "").trimEnd();
+  const lines = inputs.map((input) => edited.get(input.name) ?? `- \`${INPUTS_DIR}/${input.name}\`: ${pictureType(input.name) ? "a picture" : "a file"}, ${formatBytes(input.size)}`);
+  const said = inputs.length > 0 ? [HEADING, "", SENTENCE, "", ...lines].join("\n") : "";
+  return `${[before, said, after].filter(Boolean).join("\n\n")}\n`;
 }
 
 /**
