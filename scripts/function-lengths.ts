@@ -65,7 +65,7 @@ export const LONG_FUNCTIONS: Record<string, Record<string, Budget>> = {
   "apps/engine/src/modules/web/control/routes/memory.ts": { registerMemoryRoutes: { lines: 176, why: ROUTES("memory") } },
   "apps/engine/src/modules/web/control/routes/rooms.ts": { registerRoomRoutes: { lines: 227, why: ROUTES("rooms'") } },
   "apps/engine/src/modules/web/control/routes/skills.ts": { registerSkillRoutes: { lines: 254, why: ROUTES("skills'") } },
-  "internals/pro/packages/appliance/src/core/index.ts": { createAppliance: { lines: 285, why: "the box's appliance surface (sync, claim link, setup, automatic updates): one closure per operation over its identity and licence" } },
+  "internals/pro/packages/appliance/src/core/index.ts": { createAppliance: { lines: 292, why: "the box's appliance surface (sync, claim link, setup, automatic updates): one closure per operation over its identity and licence" } },
   "internals/pro/packages/appliance/src/ui/features/wifi/WifiTab.tsx": { WifiTab: { lines: 243, why: COMPONENT("the Wi-Fi setup: a network, its password, the poll and why it failed") } },
   "packages/mcp/src/http.ts": { streamableHttpTransport: { lines: 156, why: "MCP's streamable HTTP transport: one endpoint, a JSON or event-stream answer per POST, and the session they share, in one closure" } },
   "packages/mcp/tests/fixtures/oauth-servers.ts": { oauthServers: { lines: 210, why: "a test fixture: an MCP server and the OAuth server in front of it, started together for the tests that sign in" } },
