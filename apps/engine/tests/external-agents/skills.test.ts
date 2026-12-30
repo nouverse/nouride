@@ -216,6 +216,24 @@ describe("an external agent's skills in its CLI", () => {
     expect(existsSync(join(folder, ".claude/skills/review"))).toBe(false);
   });
 
+  test("a folder of a skill that may not be opened is not an empty one: its files stay in the old copy, and the skill is named", async () => {
+    const { folder, skill, run, agent } = setup();
+    const review = skill("review");
+    const sync = () => syncSkills(agent([review]), ROW, folder, run);
+    await sync();
+    const closed = join(review.path, "..", "references");
+    const copy = join(folder, ".claude/skills/review/references/more.md");
+    chmodSync(closed, 0o000);
+    try {
+      expect(await sync()).toEqual(["review"]);
+      expect(readFileSync(copy, "utf8")).toBe("More on review.\n");
+    } finally {
+      chmodSync(closed, 0o755);
+    }
+    expect(await sync()).toEqual([]);
+    expect(readFileSync(copy, "utf8")).toBe("More on review.\n");
+  });
+
   test("a skill whose folder went since the agent loaded is taken out, not named as one it could not read (0.8.8, the live box)", async () => {
     // Three skill drafts approved one after another: each reloaded every pack, and a reload's copy that waited behind the
     // one before still held github-pr, archived by a merge meanwhile — "could not read some skills" for each CLI agent.

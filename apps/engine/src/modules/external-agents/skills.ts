@@ -9,7 +9,7 @@
  * of the same name is not given.
  */
 
-import { agentCommandsHaveOwnUsers, dirname, join, linkTarget, listDir, readFileBytes, readPlainTextFile, runCommand, statFile, writeFileAsAgent } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, dirname, join, linkTarget, listDir, namesIn, readFileBytes, readPlainTextFile, runCommand, statFile, writeFileAsAgent } from "@nouride/runtime";
 import type { CliRow } from "@nouride/acp";
 import { missingToolsFor } from "@nouride/persona";
 import { createLogger, type LoadedAgent, type Skill } from "@nouride/shared";
@@ -101,7 +101,10 @@ async function filesOf(root: string): Promise<SkillFiles | null> {
   const files: SkillFiles["files"] = [];
   const links: SkillFiles["links"] = [];
   const walk = async (dir: string, inside: string): Promise<boolean> => {
-    for (const entry of listDir(dir)) {
+    const entries = listDir(dir);
+    // One that may not be opened is not an empty one: the copy was made without what is in it.
+    if (entries.length === 0 && namesIn(dir) === null) return false;
+    for (const entry of entries) {
       const at = join(dir, entry.name);
       const name = inside ? `${inside}/${entry.name}` : entry.name;
       const target = linkTarget(at);
