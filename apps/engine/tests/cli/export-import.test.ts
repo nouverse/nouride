@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { extractTarGz, openDatabase, writeTarGz, type TarEntry } from "@nouride/runtime";
@@ -582,6 +582,22 @@ describe("an import that fails halfway", () => {
     const done = await applyImport({ opened, config, configPath: fresh.configPath, kept: join(fresh.home, "before-import-last"), store });
     expect(done.ok).toBe(true);
     expect(existsSync(join(fresh.home, "agents/rex/SOUL.md"))).toBe(true);
+  });
+
+  test("puts back a link that leads nowhere, to a disk not plugged in", async () => {
+    const old = await oldMachine();
+    const fresh = await newMachine();
+    const file = join(dir, "nouride.tar.gz");
+    expect((await cli(old, ["export", "--out", file, "--folders", "--stdin"], `${PASSPHRASE}\n`)).code).toBe(0);
+    const { config } = await loadGlobalConfig(fresh.root, { quiet: true });
+    rmSync(config.memory.dir, { recursive: true, force: true });
+    symlinkSync(join(dir, "a-disk/memory"), config.memory.dir);
+    const opened = (await openImport({ file, staging: join(fresh.home, "import-staging"), passphrase: PASSPHRASE, version: VERSION })) as OpenedImport;
+    const store = { env: {}, layout: commandKeyLayout({ dataDir: fresh.data, configPath: fresh.configPath }) };
+    const before = (step: string) => { if (step === "config") throw new Error("the disk gave out"); };
+    const done = await applyImport({ opened, config, configPath: fresh.configPath, kept: join(fresh.home, "before-import-link"), store, before });
+    expect(done).toEqual({ ok: false, error: "the disk gave out", restored: true });
+    expect(readlinkSync(config.memory.dir)).toBe(join(dir, "a-disk/memory"));
   });
 
   // A folder on another disk, one that is a mount of its own, one whose parent is closed: each refuses to be renamed.

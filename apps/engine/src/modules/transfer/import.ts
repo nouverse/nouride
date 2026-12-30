@@ -15,7 +15,7 @@
  * The places an install names for itself stay this machine's: where its folders are, and where its dashboard listens.
  */
 
-import { databaseVersion, dirExists, ensureDir, extractTarGz, fileExistsSync, join, dirname, openWithPassphrase, parseToml, readBytesSync, readTextFileSync, removePath, renamePath, restrictDatabaseFiles, statFile, WHOLE, writeBytesSync } from "@nouride/runtime";
+import { databaseVersion, dirExists, ensureDir, extractTarGz, fileExistsSync, join, dirname, openWithPassphrase, parseToml, readBytesSync, readTextFileSync, removePath, renamePath, restrictDatabaseFiles, standsAt, statFile, WHOLE, writeBytesSync } from "@nouride/runtime";
 import { SecretStore, secretsOf, type StoredSecret } from "@nouride/secrets";
 import { createLogger, type GlobalConfig } from "@nouride/shared";
 import type { ImportReport } from "@nouride/wire";
@@ -196,7 +196,7 @@ export async function applyImport(input: {
   /** What is at `path` moved into `kept`, and remembered: whatever is put at `path` after this is undone with it. */
   const aside = (path: string, name: string): void => {
     const kept = join(input.kept, name);
-    const had = statFile(path) !== null;
+    const had = standsAt(path);
     if (had) {
       ensureDir(dirname(kept));
       renamePath(path, kept);

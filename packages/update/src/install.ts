@@ -20,7 +20,7 @@
  * schedule first and that ordering belongs to the caller.
  */
 
-import { digestFile, ensureDir, extractTarGz, join, listDir, makeTempDir, readHeadBytes, removePath, renamePath, runCommand, runningPlatform, setFileMode, statFile, systemProgram } from "@nouride/runtime";
+import { digestFile, ensureDir, extractTarGz, join, listDir, makeTempDir, readHeadBytes, removePath, renamePath, runCommand, runningPlatform, setFileMode, standsAt, statFile, systemProgram } from "@nouride/runtime";
 import { shownAddress } from "./address.ts";
 import type { Edition } from "./edition.ts";
 import { requiresSignature, verifyChecksums } from "./signing.ts";
@@ -284,10 +284,10 @@ async function swap(
   try {
     for (const name of names) {
       const staged = join(tree, name);
-      if (!exists(staged)) continue;
+      if (!standsAt(staged)) continue;
 
       const live = join(installDir, name);
-      const hadPrevious = exists(live);
+      const hadPrevious = standsAt(live);
       if (hadPrevious) renamePath(live, join(backupDir, name));
       // Before the new one goes in: a failure there has already taken the old one away.
       moved.push({ name, hadPrevious });
@@ -312,10 +312,6 @@ async function swap(
   }
 
   return { replaced: moved.map((entry) => entry.name), backupDir };
-}
-
-function exists(path: string): boolean {
-  return statFile(path) !== null;
 }
 
 function isFile(path: string): boolean {

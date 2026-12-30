@@ -11,7 +11,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { keptBuild, swapBack } from "@/modules/update/rollback.ts";
@@ -121,16 +121,26 @@ describe("taking it again", () => {
     expect(everyPart(".nouride-previous")).toEqual(all("0.8.39"));
   });
 
-  test("a part that cannot go back leaves every part where it was: never half on each build", () => {
-    // The dashboard cannot go back: a folder does not rename over a link where the live one would be.
+  test("a link in a part's place that leads nowhere is kept as the part it is", () => {
     rmSync(join(install, "dashboard"), { recursive: true });
     symlinkSync(join(install, "nowhere"), join(install, "dashboard"));
-    expect(() => takeAgain(install, putAside(install)!, { version: "0.8.38", edition: "basic" })).toThrow("its files were left as they were");
-    expect(build("nouride")).toBe("0.8.38");
-    expect(build("nouride.failed")).toBe("0.8.39");
-    expect(build("dashboard.failed")).toBe("0.8.39");
-    expect(existsSync(join(install, ".nouride-previous", "nouride"))).toBe(false);
-    expect(existsSync(join(install, ROLLED_BACK_FILE))).toBe(true);
+    takeAgain(install, putAside(install)!, { version: "0.8.38", edition: "basic" });
+    expect(readlinkSync(join(install, ".nouride-previous", "dashboard"))).toBe(join(install, "nowhere"));
+  });
+
+  // A folder that may not be written cannot be moved to another parent, unless it is root asking.
+  test.skipIf(process.getuid?.() === 0)("a part that cannot go back leaves every part where it was: never half on each build", () => {
+    chmodSync(join(install, "dashboard"), 0o500);
+    try {
+      expect(() => takeAgain(install, putAside(install)!, { version: "0.8.38", edition: "basic" })).toThrow("its files were left as they were");
+      expect(build("nouride")).toBe("0.8.38");
+      expect(build("nouride.failed")).toBe("0.8.39");
+      expect(build("dashboard.failed")).toBe("0.8.39");
+      expect(existsSync(join(install, ".nouride-previous", "nouride"))).toBe(false);
+      expect(existsSync(join(install, ROLLED_BACK_FILE))).toBe(true);
+    } finally {
+      chmodSync(join(install, "dashboard"), 0o700);
+    }
   });
 });
 

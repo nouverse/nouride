@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -308,6 +308,20 @@ describe.skipIf(process.getuid?.() === 0)("a new file that cannot be moved in", 
     await expect(failed).rejects.toThrow("the swap failed and was rolled back");
     expect(readFileSync(join(installDir, "nouride"), "utf8")).toContain("OLD");
     expect(readFileSync(join(installDir, "dashboard", "index.html"), "utf8")).toBe("OLD");
+  });
+
+  test("a link in its place that leads nowhere, a disk not plugged in, is still there", async () => {
+    existingInstall("OLD");
+    rmSync(join(installDir, "dashboard"), { recursive: true });
+    symlinkSync(join(root, "a-disk", "dashboard"), join(installDir, "dashboard"));
+    lock(join(releaseDir, "dashboard"));
+    writeFileSync(join(releaseDir, "nouride"), "#!/bin/sh\necho NEW\n");
+    const path = join(root, "release.tar.gz");
+    expect(spawnSync("tar", ["-czf", path, "-C", releaseDir, "."]).status).toBe(0);
+    const sha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
+    const failed = installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${sha256}  ./nouride-linux-x64.tar.gz\n`) });
+    await expect(failed).rejects.toThrow("the swap failed and was rolled back");
+    expect(readlinkSync(join(installDir, "dashboard"))).toBe(join(root, "a-disk", "dashboard"));
   });
 
   test("what cannot be put back is named with where its old copy is, and nothing says rolled back", async () => {
