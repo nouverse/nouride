@@ -23,6 +23,7 @@ import { MissionGateway } from "@/modules/missions/gateway.ts";
 import { recordSaid } from "@/modules/pipeline/send-message.ts";
 import type { TurnContext } from "@/modules/pipeline/turn-context.ts";
 import { filesToSend } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { envelope, FakeGateway, sendTo } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
@@ -323,6 +324,34 @@ describe("send with a file, end to end", () => {
     expect(JSON.stringify(made.requests.at(-1))).toContain("Not sent to the whatsapp group (Mira): whatsapp refused the file: file too large for this chat");
     expect(made.sessions.load(GROUP).messages.length).toBe(before);
     expect(inGroupFiles()).toEqual([]);
+  });
+
+  /** The first of a set lands and the platform refuses what follows, as `BaseGateway.send` tells it. */
+  function takesOne(gateway: FakeGateway) {
+    const really = gateway.send.bind(gateway);
+    gateway.send = async (msg) => {
+      const ids = await really(msg);
+      if ((msg.attachments?.length ?? 0) > 1) msg.onPartial?.({ ...msg, attachments: msg.attachments!.slice(1) }, "too big");
+      return ids;
+    };
+  }
+
+  test("a set of which only the first arrived: said so, and only that one is kept and named there", async () => {
+    const { whatsapp, made, ask, inGroupFiles } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Fotonya.", paths: ["laporan/satu.png", "laporan/dua.png"] }), { text: "Sebagian." }]);
+    takesOne(whatsapp);
+    await ask("kirim dua foto ke grup wa");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("in part. Only `satu.png` arrived. The platform refused the rest (`dua.png`): too big.");
+    expect(inGroupFiles().map((file) => file.name)).toEqual(["satu.png"]);
+  });
+
+  test("the same into this chat: only the file that arrived is kept with the chat's files", async () => {
+    const { telegram, made, ask, index } = await setUpWithFiles([{ text: "Halo semua!" }, { toolCalls: [{ id: "h1", name: "send", args: { paths: ["laporan/satu.png", "laporan/dua.png"] } }] }, { text: "Sebagian." }]);
+    const port = (ctx: ToolContext, files: Parameters<typeof made.pipeline.sendAttachment>[1]) => made.pipeline.sendAttachment(ctx, files);
+    made.pipeline.setTools(new Map([["send", createSendTool({ send: port, sendTogether: port, maxBytes: 1_000_000 })]]));
+    takesOne(telegram);
+    await ask("kirim dua foto ke sini");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Only `satu.png` arrived.");
+    expect(index.recent({ gateway: "telegram", gatewayId: "telegram:main", chatId: "814", chatType: "dm" }, 10).map((file) => file.name)).toEqual(["satu.png"]);
   });
 });
 

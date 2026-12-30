@@ -84,8 +84,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "one Telegram connection: the bot it starts and waits on, its polls, sends in parts at Telegram's pace, files, edits and one put off by a limit, buttons and links an edit or refusal keeps, the menu",
   },
   "packages/gateways/src/commons/resilience.ts": {
-    lines: 520,
-    why: "what every gateway inherits: the connect loop, teardown and a replaced attempt, backoff and retry budget, health checks, the send buffer, its flush as a connection changes and its bounded retries",
+    lines: 524,
+    why: "what every gateway inherits: the connect loop, teardown and a replaced attempt, backoff and retry budget, health checks, the send buffer, its flush and bounded retries, what a partial send left",
   },
   "packages/gateways/src/channels/discord/gateway.ts": {
     lines: 439,

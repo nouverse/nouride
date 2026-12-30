@@ -11,6 +11,7 @@
 import { readFileBytes } from "@nouride/runtime";
 import { createLogger, type Attachment } from "@nouride/shared";
 import { isStored } from "@/modules/attachments/store.ts";
+import type { MissedFiles } from "@/modules/tools/builtins/attach.ts";
 import type { PipelineDeps } from "./deps.ts";
 
 const log = createLogger("pipeline.sent-files");
@@ -30,6 +31,8 @@ export interface SendAttachmentResult {
   delivered: boolean;
   /** The platform's refusal, in its words — a chat the bot cannot write to will not take the file later either. */
   refused?: string;
+  /** The files that did not go out, where others did. */
+  missed?: MissedFiles;
 }
 
 /** A chat a file goes into: the connection it goes out on, and the chat there. */
@@ -49,6 +52,7 @@ export async function wireFiles(deps: Pick<PipelineDeps, "gateways">, to: FilesT
     return { ids: [], delivered: false };
   }
   let ids: string[];
+  let missed: MissedFiles | undefined;
   try {
     ids = await gateway.send({
       gatewayId: to.gatewayId,
@@ -59,6 +63,10 @@ export async function wireFiles(deps: Pick<PipelineDeps, "gateways">, to: FilesT
       // Without where each was read from: that is for the sender's record, and a path of this machine is no platform's.
       attachments: files.map(({ readFrom: _from, ...file }) => file),
       ...(files.length > 1 ? { together: true as const } : {}),
+      // What is left of a message is its end: the text is empty here, so these are the last of the files.
+      onPartial: (rest, refused) => {
+        missed = { files: files.slice(files.length - (rest.attachments?.length ?? 0)), ...(refused ? { refused } : {}) };
+      },
     });
   } catch (err) {
     log.warn("a sent file was refused", { gateway_id: to.gatewayId, error: String(err) });
@@ -66,6 +74,7 @@ export async function wireFiles(deps: Pick<PipelineDeps, "gateways">, to: FilesT
   }
   return {
     ids,
+    ...(missed ? { missed } : {}),
     // A transport with ids proves delivery by producing one. A transport without them has nothing to
     // prove it with, and its `send` throws when it fails — so reaching here is the proof.
     delivered: gateway.addressableMessages === false || ids.length > 0,

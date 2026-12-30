@@ -74,12 +74,12 @@ export interface SendFileOptions extends FileChecks {
    * gateway can tell them apart. Judging by `ids.length` reported `could not be delivered` for two
    * images that were on screen, and the agent passed that on as a broken gateway.
    */
-  send: (ctx: ToolContext, attachment: Attachment) => Promise<{ ids: string[]; delivered: boolean; refused?: string }>;
+  send: (ctx: ToolContext, attachment: Attachment) => Promise<SentFiles>;
   /**
    * Several files as one set, in order: an album where the platform has albums. Without it they go through `send`
    * one after another, which is what a platform with no albums does with a set anyway.
    */
-  sendTogether?: (ctx: ToolContext, attachments: readonly Attachment[]) => Promise<{ ids: string[]; delivered: boolean; refused?: string }>;
+  sendTogether?: (ctx: ToolContext, attachments: readonly Attachment[]) => Promise<SentFiles>;
   /**
    * A document kept in the knowledge base, as its own file: by the id a search gave it, and only one the chat this is
    * asked from may be answered from. Absent where there is no knowledge base, and `document` is then not offered. The
@@ -145,12 +145,39 @@ function captionOf(args: Record<string, unknown>): string | undefined {
   return typeof args.text === "string" && args.text.trim() ? args.text.trim() : undefined;
 }
 
+/** The end of a set that did not go out: refused for good, in the platform's words, or else held and tried again. */
+export interface MissedFiles {
+  files: readonly Attachment[];
+  refused?: string;
+}
+
+/** What a send of files through the port comes to (`SendAttachmentResult`). */
+interface SentFiles {
+  ids: string[];
+  delivered: boolean;
+  refused?: string;
+  missed?: MissedFiles;
+}
+
+/** A send that arrived in part, as the agent is told it: what is there, what is not, and why. */
+export function partlyArrived(all: readonly Attachment[], missed: MissedFiles): string {
+  const named = (files: readonly Attachment[]) => files.map((file) => `\`${file.filename ?? "file"}\``).join(", ");
+  const landed = all.slice(0, all.length - missed.files.length);
+  const arrived = landed.length ? `Only ${named(landed)} arrived.` : "No file arrived.";
+  return missed.refused
+    ? `${arrived} The platform refused the rest (${named(missed.files)}): ${missed.refused}. Sending them again here will not help.`
+    : `${arrived} The rest (${named(missed.files)}) is still being sent and arrives when the connection allows. Do not send it again.`;
+}
+
 /** A set through the port for one file, in order, stopping at the first that does not arrive. */
-async function oneByOne(files: readonly Attachment[], ctx: ToolContext, options: SendFileOptions): Promise<{ ids: string[]; delivered: boolean; refused?: string }> {
+async function oneByOne(files: readonly Attachment[], ctx: ToolContext, options: SendFileOptions): Promise<SentFiles> {
   const ids: string[] = [];
-  for (const file of files) {
+  for (const [at, file] of files.entries()) {
     const sent = await options.send(ctx, file);
-    if (!sent.delivered) return { ids, delivered: false, ...(sent.refused ? { refused: sent.refused } : {}) };
+    if (!sent.delivered) {
+      const why = sent.refused ? { refused: sent.refused } : {};
+      return at === 0 ? { ids, delivered: false, ...why } : { ids, delivered: true, missed: { files: files.slice(at), ...why } };
+    }
     ids.push(...sent.ids);
   }
   return { ids, delivered: true };
@@ -202,6 +229,7 @@ async function sendSeveral(paths: readonly string[], args: Record<string, unknow
       isError: true,
     };
   }
+  if (sent.missed) return { content: partlyArrived(files, sent.missed), isError: true };
   const bytes = files.reduce((sum, file) => sum + (file.size ?? 0), 0);
   log.info("files sent to chat", { agent_id: ctx.agentId, chat_id: ctx.chatId, files: files.length, bytes });
   return { content: `Sent ${files.length} files (${formatBytes(bytes)}) ${wentTo(ctx)}, together and in this order: ${names}.`, isError: false };
@@ -264,6 +292,7 @@ export async function sendHere(args: Record<string, unknown>, ctx: ToolContext, 
   // would have the agent tell the operator a file arrived that did not — and reporting failure
   // when a transport simply has no message ids was the mirror of that, which is what shipped.
   if (!sent.delivered) return { content: undelivered(filename, sent.refused), isError: true };
+  if (sent.missed) return { content: partlyArrived([attachment], sent.missed), isError: true };
 
   log.info("file sent to chat", {
     agent_id: ctx.agentId,

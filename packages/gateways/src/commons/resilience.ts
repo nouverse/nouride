@@ -397,13 +397,17 @@ export abstract class BaseGateway implements Gateway {
       const refused = this.refusalOf(err);
       if (refused !== null) {
         this.log.warn("the platform refused the message, so it is not retried", { chat_id: msg.chatId, error: refused });
-        if (err instanceof PartialDeliveryError) return err.sentIds;
+        if (err instanceof PartialDeliveryError) {
+          msg.onPartial?.(err.remaining, refused);
+          return err.sentIds;
+        }
         throw err instanceof UndeliverableError ? err : new UndeliverableError(this.id, refused, err);
       }
       // Delivered in part: only the rest is buffered, and the caller learns the message did land.
       if (err instanceof PartialDeliveryError) {
         this.log.warn("send failed part-way, buffering the rest", { chat_id: msg.chatId, sent: err.sentIds.length, error: String(err.reason) });
         this.buffer(err.remaining);
+        msg.onPartial?.(err.remaining);
         void this.probeAfterSendFailure();
         return err.sentIds;
       }

@@ -79,7 +79,7 @@ export interface SendMessageOptions {
    * Put the text on the wire with the files it carries, and into that chat's conversation once it landed.
    * `textArrived`: the words are there and the files are not.
    */
-  post(ctx: ToolContext, chat: ReachableChat, text: string, files: readonly Attachment[]): Promise<{ ok: true } | { ok: false; reason: string; textArrived?: true }>;
+  post(ctx: ToolContext, chat: ReachableChat, text: string, files: readonly Attachment[]): Promise<{ ok: true } | { ok: false; reason: string; textArrived?: true; partly?: true }>;
   /** In a mission's turn, the chat that mission reports to, where its person is; null in any other turn. */
   reportsTo?(ctx: Pick<ToolContext, "gatewayId" | "chatId">): ChatAt | null;
 }
@@ -308,6 +308,7 @@ export function sendElsewhere(options: SendMessageOptions): Elsewhere {
       if ("error" in read) return { content: read.error, isError: true };
       const posted = await options.post(ctx, found.chat, text, read.files);
       const where = describeChat(found.chat);
+      if (!posted.ok && posted.partly) return { content: `Sent to ${where} in part. ${posted.reason}`, isError: true };
       if (!posted.ok) {
         return {
           content: posted.textArrived

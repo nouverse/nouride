@@ -39,6 +39,7 @@ import type { TurnContext } from "./turn-context.ts";
 import type { ChatTypes } from "./chat-types.ts";
 import { chatKind, peopleIn, personFor, SESSIONS_READ, type RoomSources } from "./known-rooms.ts";import { keepAgentWords } from "./archive-said.ts";
 import { sentSource } from "@/modules/memory/index.ts";
+import { partlyArrived } from "@/modules/tools/builtins/attach.ts";
 import { keepSentCopy, wireFiles, type SendAttachmentResult, type SentCopy } from "./sent-files.ts";
 import { TurnRecorder } from "@/modules/turns/recorder.ts";
 
@@ -155,8 +156,8 @@ export async function sayInChat(turns: TurnContext, chat: { agentId: string; gat
  */
 const CAPTION_MAX = 1000;
 
-/** How a send into another chat ended. `textArrived`: its words are there and its file is not. */
-export type Posted = { ok: true } | { ok: false; reason: string; textArrived?: true };
+/** How a send into another chat ended. `textArrived`: its words are there and its file is not; `partly`: some of its files are. */
+export type Posted = { ok: true } | { ok: false; reason: string; textArrived?: true; partly?: true };
 
 /**
  * Files into a chat in the agent's own voice there, as its words go (`Voice.voiceFor`). Its own bot may not be in that
@@ -268,6 +269,7 @@ export async function postMessage(turns: TurnContext, ctx: ToolContext, chat: Re
     return { ok: false, reason, textArrived: true };
   }
   const to = { agentId: ctx.agentId, platform: chat.platform, gatewayId: chat.gatewayId, chatId: chat.chatId };
-  record(files, await Promise.all(files.map((file) => keepSentCopy(turns.deps, to, file))));
-  return { ok: true };
+  const landed = files.slice(0, files.length - (sent.missed?.files.length ?? 0));
+  record(landed, await Promise.all(landed.map((file) => keepSentCopy(turns.deps, to, file))));
+  return sent.missed ? { ok: false, partly: true, reason: partlyArrived(files, sent.missed) } : { ok: true };
 }

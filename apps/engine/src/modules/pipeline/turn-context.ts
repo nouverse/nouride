@@ -415,7 +415,7 @@ export class TurnContext extends ActiveTurns {
      *
      * A side effect worth having: a file sent to Telegram is now readable from the dashboard too.
      */
-    await this.keepOutboundCopies(ctx, to, files);
+    await this.keepOutboundCopies(ctx, to, files.slice(0, files.length - (sent.missed?.files.length ?? 0)));
     return sent;
   }
 
