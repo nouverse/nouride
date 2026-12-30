@@ -69,6 +69,17 @@ describe("made by a person", () => {
     expect(bench.registry.get("nix")?.config.missionsPerAgent).toBeUndefined();
   });
 
+  test("put back: a list written as tables of its own goes too, an agent's and the install's", async () => {
+    const tables = (table: string) => `\n[[${table}.fallbacks]]\nprovider = "second"\nmodel = "m-8"\n\n[[${table}.fallbacks]]\nprovider = "second"\nmodel = "m-9"\n`;
+    bench = await settingsBench({ install: `${WHOLE_INSTALL}${tables("llm.defaults")}`, nix: `${NIX}${tables("llm")}` });
+    const models = (id: string) => bench.registry.get(id)?.config.llm.fallbacks?.map((one) => one.model);
+    expect([models("nix"), bench.config.llm.defaults.fallbacks?.map((one) => one.model)]).toEqual([["m-8", "m-9"], ["m-8", "m-9"]]);
+    expect(await byAPerson(reset("llm.fallbacks", "nix"))).toMatchObject({ ok: true, setting: { set: false } });
+    expect(bench.pack().trimEnd()).toBe(NIX.trimEnd());
+    expect(await byAPerson(reset("llm.defaults.fallbacks"))).toMatchObject({ ok: true, setting: { set: false } });
+    expect(bench.file().trimEnd()).toBe(WHOLE_INSTALL.trimEnd());
+  });
+
   test("refused: neither the file nor the daemon nor the audit log has anything of it", async () => {
     for (const [command, why] of [
       [set("missions.per_agent", "0", "nix"), "a whole number from 1 up"],
