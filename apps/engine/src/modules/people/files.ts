@@ -55,6 +55,8 @@ export interface PeopleRead {
   people: Person[];
   /** One line per file left out: its name and why. */
   problems: string[];
+  /** Those of `problems` that somebody may stand in: a file, never a folder. */
+  unread: string[];
 }
 
 /**
@@ -72,10 +74,14 @@ export function readPeopleDir(dir: string, override?: { key: string; text: strin
   }
   const people: Person[] = [];
   // Said as a file that does not load is: passed over in silence, the person was not in the household and nothing said why.
-  const problems = entries.flatMap((entry) => {
+  const problems: string[] = [];
+  const unread: string[] = [];
+  for (const entry of [...entries].sort((a, b) => (a.name < b.name ? -1 : 1))) {
     const why = unreadName(entry.name, entry.isDirectory, names);
-    return why ? [`people/${entry.name}: ${why}`] : [];
-  }).sort();
+    if (!why) continue;
+    problems.push(`people/${entry.name}: ${why}`);
+    if (!entry.isDirectory) unread.push(`people/${entry.name}: ${why}`);
+  }
   for (const name of [...names].sort()) {
     const key = PERSON_FILE.exec(name)?.[1];
     if (!key) continue;
@@ -86,10 +92,12 @@ export function readPeopleDir(dir: string, override?: { key: string; text: strin
       validatePeople([...people, person], (index) => (index === people.length ? where : `people/${people[index]!.key}.toml`));
       people.push(person);
     } catch (err) {
-      problems.push(`${where}: ${err instanceof Error ? err.message : String(err)}; that person is left out until it loads`);
+      const line = `${where}: ${err instanceof Error ? err.message : String(err)}; that person is left out until it loads`;
+      problems.push(line);
+      unread.push(line);
     }
   }
-  return { people, problems };
+  return { people, problems, unread };
 }
 
 /** Everyone in `dir`, its problems said once in the log; null when there is no such folder. */

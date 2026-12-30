@@ -77,6 +77,16 @@ describe("linking an identity", () => {
     expect(await settings.savePerson({ person: { key: "alex", name: "Alexandra" } })).toMatchObject({ ok: true });
   });
 
+  test("a folder named like a person's file holds nobody's account, so linking goes on; a file under a name that is not read may hold it", async () => {
+    mkdirSync(join(dir, "people", "archive.toml"), { recursive: true });
+    writeFileSync(join(dir, "people", "alex.toml"), `[person]\nname = "Alex"\n`);
+    config.people = [{ key: "alex", name: "Alex" }];
+    const link = (identity: string) => settings.linkIdentity({ identity, target: { person: "alex" } });
+    expect(await link("telegram:555")).toMatchObject({ ok: true, person: { key: "alex", ids: ["telegram:555"] } });
+    writeFileSync(join(dir, "people", "Sam.toml"), `[person]\nname = "Sam"\nids = ["web:usr_1"]\n`);
+    expect(await link("web:usr_1")).toMatchObject({ ok: false, error: expect.stringContaining("people/Sam.toml") });
+  });
+
   test("a new person by name, with a key; a second of the same name gets one of their own", async () => {
     const first = await settings.linkIdentity({ identity: "web:usr_1", target: { name: "Gading" } });
     expect(first).toMatchObject({ ok: true, person: { key: "gading", ids: ["web:usr_1"], name: "Gading" } });

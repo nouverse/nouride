@@ -106,8 +106,7 @@ async function editPersonFile(
   if (next === (before ?? null) || (next === null && before === null)) return { ok: true, changed: false };
   if (next !== null) {
     // This person as the next load would read them, beside everyone else's file as it is on disk now.
-    const read = readPeopleDir(dir, { key, text: next }) ?? { people: [], problems: [] };
-    const mine = read.problems.find((problem) => problem.startsWith(`people/${key}.toml:`));
+    const mine = readPeopleDir(dir, { key, text: next })?.problems.find((problem) => problem.startsWith(`people/${key}.toml:`));
     if (mine) return { ok: false, error: `Saved nothing: ${mine}` };
   }
   ensureDir(dir, 0o750);

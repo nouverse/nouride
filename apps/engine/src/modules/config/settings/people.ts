@@ -68,7 +68,7 @@ export function personByHandle(people: readonly Person[], handle: string): Perso
 export function peopleNow(deps: Pick<PeopleWriteDeps, "config" | "configPath">): { dir: string | null; people: readonly Person[]; unread: readonly string[] } {
   const dir = peopleDirOf(deps.configPath);
   const read = readPeopleDir(dir);
-  return read ? { dir, people: read.people, unread: read.problems } : { dir: null, people: deps.config.people, unread: [] };
+  return read ? { dir, people: read.people, unread: read.unread } : { dir: null, people: deps.config.people, unread: [] };
 }
 
 /**
