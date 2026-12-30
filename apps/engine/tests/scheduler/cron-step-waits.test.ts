@@ -396,6 +396,24 @@ describe("a mission as a step", () => {
 });
 
 describe("a restart while a run waits", () => {
+  test("a repeating job changed into one thing while the run waits still has a next time when the wait ends", async () => {
+    const made = job([mission("fix", "Fix it."), say("done", "Fixed.")], { trigger: { kind: "every", everyMs: 60_000 } });
+    const h = hands();
+    await h.scheduler.runNow(made.id, "tester");
+    store.update(made.id, { payload: { kind: "systemEvent", text: "Once a minute." } }, "tester");
+
+    // Its new time comes while the old run still waits, and is taken back.
+    h.scheduler.start();
+    clock += 60_000;
+    await eventually(() => store.get(made.id)!.nextRunAt === undefined, 4_000, "the due time to be claimed");
+    h.finish("msn_1", { said: "Fixed." });
+    await over(made.id);
+    await h.scheduler.stop();
+
+    expect(run(made.id).status).toBe("interrupted");
+    expect(store.get(made.id)!.nextRunAt).toBeGreaterThan(clock);
+  });
+
   test("the wait is in the run's row: a new scheduler leaves it waiting, and goes on when the mission ends", async () => {
     const made = job([mission("fix", "Fix it."), ask("report", "Report.")], { trigger: { kind: "every", everyMs: 60_000 } });
     const before = hands();
