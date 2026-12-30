@@ -36,8 +36,8 @@ export function similarKind(tool: string, params: Record<string, unknown>): stri
   if (!words || words.length === 0) return null;
   const program = basename(words[0]!);
   if (!program || program.includes("=") || RUNS_ANOTHER.has(program)) return null;
-  // `python3.11` is python.
-  if (!WITH_SUBCOMMAND.has(program) && !RUNS_CODE.has(program.replace(/[\d.]+$/, ""))) return `${tool} ${program}`;
+  // `python3.11` is python. The run of digits is begun where it begins, or a long name of them is looked through again from each.
+  if (!WITH_SUBCOMMAND.has(program) && !RUNS_CODE.has(program.replace(/(?<![\d.])[\d.]+$/, ""))) return `${tool} ${program}`;
   const sub = words[1];
   return sub && !sub.startsWith("-") && !RUNS_ANOTHER.has(`${program} ${sub}`) ? `${tool} ${program} ${sub}` : null;
 }
