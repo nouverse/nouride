@@ -24,12 +24,28 @@ const click = async (label: string) => {
 };
 const box = () => body().querySelector<HTMLTextAreaElement>('textarea[aria-label="Document text"]');
 
-/** The editor open on Edit with `TYPED` in it, and the file since read anew as `FILED`. */
-async function typedOverAChange(app: MountedApp): Promise<void> {
+/** The editor open on Edit, with the text as it was read. */
+async function openedToEdit(text = OPENED): Promise<void> {
   await click("Edit");
   await eventually(() => body().querySelectorAll('[role="dialog"] [role="tab"]').length === 2, 2_000, "the dialog");
   ([...body().querySelectorAll('[role="dialog"] [role="tab"]')][1] as HTMLElement).click();
-  await eventually(() => box()?.value === OPENED, 2_000, "the text");
+  await eventually(() => box()?.value === text, 2_000, "the text");
+}
+
+/** `method` requests answered by `reply` while `work` runs, every other as before. */
+async function answering(method: string, reply: () => Promise<Response>, work: () => Promise<void>): Promise<void> {
+  const before = globalThis.fetch;
+  globalThis.fetch = ((input: unknown, init?: RequestInit) => (init?.method === method ? reply() : (before as typeof fetch)(input as RequestInfo, init))) as typeof fetch;
+  try {
+    await work();
+  } finally {
+    globalThis.fetch = before;
+  }
+}
+
+/** The editor open on Edit with `TYPED` in it, and the file since read anew as `FILED`. */
+async function typedOverAChange(app: MountedApp): Promise<void> {
+  await openedToEdit();
   type(box()!, TYPED);
   answer(holds(FILED, ["2026-01-02T00-00-00-000Z", "2026-01-01T00-00-00-000Z"]));
   await app.queryClient.invalidateQueries({ queryKey: ["memory-document", "shared"] });
@@ -69,6 +85,37 @@ describe("a memory document with unsaved typing", () => {
       await click("Undo last change");
       await eventually(() => body().textContent!.includes("Discard your changes?"), 2_000, "the question");
       expect(box()!.value).toBe(TYPED);
+    });
+  });
+});
+
+describe("the text of a memory document", () => {
+  test("is what was saved, also where the read after the save fails", async () => {
+    answer(holds(OPENED));
+    await renderPage("/memories?tab=shared", async () => {
+      await openedToEdit();
+      type(box()!, TYPED);
+      const saved = () => (answer({ "/memory/documents/shared": { status: 500, body: { error: "the daemon is restarting" } } }), Promise.resolve(Response.json({ status: "written" })));
+      await answering("PUT", saved, async () => {
+        await click("Save");
+        await eventually(() => body().textContent!.includes("the daemon is restarting") && button("Discard") === undefined, 2_000, "the failed read");
+      });
+      expect(box()!.value).toBe(TYPED);
+    });
+  });
+
+  test("takes no typing while a step back is on its way, which would be dropped as it lands", async () => {
+    answer(holds(FILED));
+    let land = () => {};
+    const back = new Promise<Response>((resolve) => (land = () => (answer(holds(OPENED)), resolve(Response.json({ restored: "2026-01-01T00-00-00-000Z" })))));
+    await renderPage("/memories?tab=shared", async () => {
+      await openedToEdit(FILED);
+      await answering("POST", () => back, async () => {
+        await click("Undo last change");
+        await eventually(() => box()!.readOnly, 2_000, "held");
+        land();
+        await eventually(() => box()!.value === OPENED && !box()!.readOnly, 2_000, "the version before");
+      });
     });
   });
 });

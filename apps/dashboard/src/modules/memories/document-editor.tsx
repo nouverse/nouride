@@ -140,6 +140,8 @@ export function DocumentEditor({
     mutationFn: () => api.writeMemoryDocument(subject, text, opened),
     onSuccess: async (result) => {
       toast.success(result.status === "written" ? "Saved" : "Nothing changed");
+      // The text before the save came back beside "Saved" where the read behind it failed.
+      queryClient.setQueryData(["memory-document", subject], (before: typeof doc.data) => before && { ...before, exists: true, content: text });
       await refresh();
       drop();
     },
@@ -147,8 +149,7 @@ export function DocumentEditor({
   const undo = useMutation({
     mutationFn: () => api.undoMemoryDocument(subject),
     onSuccess: async (result) => {
-      if (result.restored) toast.success("Stepped back one version");
-      else toast.info("Nothing to undo");
+      result.restored ? toast.success("Stepped back one version") : toast.info("Nothing to undo");
       await refresh();
       drop();
     },
@@ -212,8 +213,8 @@ export function DocumentEditor({
                 className="textarea h-[50dvh] w-full rounded-xl font-mono text-sm"
                 value={text}
                 spellCheck={false}
-                // Held while a save is on its way: what was typed is dropped for the saved text when it lands.
-                readOnly={save.isPending}
+                // Held while a save or a step back is on its way: what was typed is dropped for the text it leaves.
+                readOnly={save.isPending || undo.isPending}
                 aria-label="Document text"
                 placeholder="- One fact per line."
                 onChange={(event) => type(event.target.value)}
