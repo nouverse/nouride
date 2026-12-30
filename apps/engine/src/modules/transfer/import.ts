@@ -267,8 +267,11 @@ export async function applyImport(input: {
       let paused = 0;
       for (const mission of missions.open()) {
         if (!goesOnAlone(mission)) continue;
-        // As a person's pause is kept (`person.ts`): it goes on from its checklist when someone says to.
-        Object.assign(mission, { status: "waiting", waitKind: "paused", pausedBy: "the import", pausedByAgent: null, reason: "paused by the import: this install was moved to another machine", updatedAt: now });
+        // As a person's pause is kept (`person.ts`): it goes on from its checklist when someone says to. Nothing worked on
+        // it since the export was made, so its hours stand still from then: counted, a mission gone on with the next
+        // morning was at its time limit within a minute.
+        const waitingSince = mission.waitingSince ?? manifest.madeAt;
+        Object.assign(mission, { status: "waiting", waitKind: "paused", pausedBy: "the import", pausedByAgent: null, reason: "paused by the import: this install was moved to another machine", waitingSince, updatedAt: now });
         missions.save(mission);
         paused += 1;
       }

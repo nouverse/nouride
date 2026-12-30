@@ -26,6 +26,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { loadGlobalConfig } from "@/modules/config/global/index.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
+import { workedMs } from "@/modules/missions/page.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { exportPlan, writeExport } from "@/modules/transfer/archive.ts";
 import { heldBack, importedOf } from "@/modules/transfer/held.ts";
@@ -467,6 +468,26 @@ describe("an export imported into another install", () => {
       const waits = Object.fromEntries(missions.open().map((one) => [one.id, [one.waitKind, one.pausedBy]]));
       expect(waits).toEqual({ msn_running: ["paused", "the import"], msn_model: ["paused", "the import"], msn_parked: ["paused", "the import"], msn_asked: ["input", null], msn_limit: ["limit", null] });
       expect(importedOf(new DaemonStateStore(db))!.held.missions).toBe(3);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("a mission the import paused counts no hours from when the export was made: gone on with a day later, it has those it had", async () => {
+    const old = await oldMachine();
+    const fresh = await newMachine();
+    const file = join(dir, "nouride.tar.gz");
+    expect((await cli(old, ["export", "--out", file, "--no-secrets"])).code).toBe(0);
+    expect((await cli(fresh, ["import", file, "--stdin"], "\nreplace\n")).code).toBe(0);
+
+    const db = openDatabase(fresh.db);
+    try {
+      const madeAt = importedOf(new DaemonStateStore(db))!.from.madeAt;
+      const moved = new MissionStore(db).get("msn_running")!;
+      // At work since the second its record gives, and until the export.
+      expect(workedMs(moved, madeAt + 24 * 3_600_000)).toBe(madeAt - 2000);
+      // One that waited already waits since it began to.
+      expect(new MissionStore(db).get("msn_asked")!.waitingSince).toBe(2500);
     } finally {
       db.close();
     }
