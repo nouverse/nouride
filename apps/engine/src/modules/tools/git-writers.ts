@@ -16,7 +16,7 @@ export const gitKeeps = ({ command, args }: { command: string; args: readonly st
   (GIT_KEEPS.has(command) && !valuesOf(args, GIT_OUTPUT).some((to) => basename(to) === LIST)) || (command === "rm" && args.includes("--cached")) || (command === "reset" && !args.some((arg) => /^--(?:h|m|k)/.test(arg) && arg !== "--mixed"));
 /** The option that names the file to write, of `sort` (also in a cluster, `-uo x`), of `iconv` and of git's `diff` and `log`: what stands behind it in the word, if anything, is the file. */
 const SORT_OUTPUT = /^(?:-[bcCdfghiMmnRrsuVz]*o|--o(?:u(?:t(?:p(?:ut?)?)?)?)?(?:=|$))/;
-const ICONV_OUTPUT = /^(?:-o|--output(?:=|$))/;
+const ICONV_OUTPUT = /^(?:-o|--o(?:u(?:t(?:p(?:ut?)?)?)?)?(?:=|$))/;
 const GIT_OUTPUT = /^--output(?:=|$)/;
 const valuesOf = (args: readonly string[], option: RegExp): string[] =>
   args.flatMap((arg, at) => {
@@ -27,7 +27,8 @@ const valuesOf = (args: readonly string[], option: RegExp): string[] =>
 const operands = (args: readonly string[], valued: RegExp): string[] => args.filter((arg, at) => !arg.startsWith("-") && !valued.test(args[at - 1] ?? ""));
 
 /** The files that one of `KEEPS`, or `iconv`, writes over by what it is told: a redirect by another name. `sort -o x x` keeps every line of `x`. */
-export function writtenOver([program = "", ...args]: readonly string[]): string[] {
+export function writtenOver([first = "", ...args]: readonly string[]): string[] {
+  const program = basename(first);
   if (program === "uniq") return operands(args, /^(?:-[fsw]|--(?:skip-fields|skip-chars|check-chars))$/).slice(1, 2);
   if (program === "iconv") return valuesOf(args, ICONV_OUTPUT);
   if (program !== "sort") return [];

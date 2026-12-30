@@ -374,7 +374,7 @@ class Reading {
     const run = innermost(own.map(({ text }) => text)).run;
     const behind = own.slice(own.length - run.length);
     const words = behind.every(({ text }, at) => text === run[at]) ? behind : run.map((text) => ({ text, open: true }));
-    const program = run[0] ?? "";
+    const program = basename(run[0] ?? "");
     // What any other program is handed may be a script, or do anything.
     if (fed?.lines && program !== "cat" && program !== "tee") return false;
     if (fed?.text && !KEEPS.has(program)) this.leaves(fed.text);
@@ -424,6 +424,8 @@ class Reading {
       } else if (/^(?:then|else|elif)$/.test(text)) {
         if (inside) inside.missing = text === "then" && inside.test?.there === false ? this.at(inside.test.path) : null;
       } else if (text === "!") negated = !negated;
+      // `command sort` runs `sort`; `command -v sort` only looks for it.
+      else if (/^(?:command|builtin)$/.test(text) && !/^-p?[vV]/.test(all[at + 1]?.text ?? "")) at += all[at + 1]?.text === "-p" ? 1 : 0;
       else if (!/^(?:do|time|[A-Za-z_]\w*=.*)$/s.test(text)) break;
       if (text === "for") return [];
     }
