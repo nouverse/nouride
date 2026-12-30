@@ -24,7 +24,8 @@ export interface SaidToday {
 
 export interface SpendAlertsDeps {
   alert: (key: string, text: string) => Promise<boolean>;
-  spenders: (from: number) => Spender[];
+  /** Who spent the most since a moment, by what the cap that is near counts. */
+  spenders: (from: number, by: "usd" | "tokens") => Spender[];
   /** Where the steps already said today are kept across a restart. */
   file?: { load(): SaidToday | null; save(said: SaidToday): void };
   timezone: () => string;
@@ -62,6 +63,6 @@ export class SpendAlerts {
     this.said = { day, steps: [...this.said.steps, step] };
     this.deps.file?.save(this.said);
     const then = step === "near" ? " At the cap, turns are refused until the day rolls over." : "";
-    void this.deps.alert(`cost_${step}`, `${verdict.warn}${named(this.deps.spenders(day), verdict.cap)}${then}`);
+    void this.deps.alert(`cost_${step}`, `${verdict.warn}${named(this.deps.spenders(day, verdict.cap), verdict.cap)}${then}`);
   }
 }

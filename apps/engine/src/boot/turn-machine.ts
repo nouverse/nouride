@@ -167,7 +167,7 @@ export function buildTurnParts(
   });
   const spendAlerts = new SpendAlerts({
     alert: (key, text) => notifier.alert(key, text),
-    spenders: (from) => usage.spenders(from),
+    spenders: (from, by) => usage.spenders(from, 3, by),
     file: spendAlertsState(stores.state),
     timezone: () => config.daemon.timezone,
   });

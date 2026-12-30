@@ -337,6 +337,14 @@ describe("a coding CLI's prompts", () => {
     expect(s.spenders(0)).toEqual([expect.objectContaining({ agentId: "nouva", tokens: 1_100 })]);
   });
 
+  test("the biggest by tokens are asked for as such: a model that costs nothing is no smaller for it", () => {
+    const s = store();
+    for (const agentId of ["nestor", "nox", "nexa"]) s.record(entry({ agentId, inputTokens: 2_000, outputTokens: 500 }));
+    s.record(entry({ agentId: "nova", model: "a-model-of-this-machine", inputTokens: 18_000_000, outputTokens: 0 }));
+    expect(s.spenders(0).map((one) => one.agentId)).not.toContain("nova");
+    expect(s.spenders(0, 3, "tokens")[0]).toMatchObject({ agentId: "nova", tokens: 18_000_000 });
+  });
+
   test("…nor in what a mission adds for its helpers: its turn's outcome counted the CLI's total already", () => {
     const s = store();
     s.record(cli({ purpose: "turn" }));

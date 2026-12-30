@@ -20,10 +20,12 @@ function alerts(start = NOON) {
   const make = () =>
     new SpendAlerts({
       alert: async (key, text) => (sent.push({ key, text }), true),
-      spenders: () => [
-        { agentId: "nouva", model: "sonnet", usd: 4.2, tokens: 900_000 },
-        { agentId: "nox", model: "flash", usd: 0.3, tokens: 2_000_000 },
-      ],
+      // As the store answers: the biggest first, by what it is asked for.
+      spenders: (_from, by) =>
+        [
+          { agentId: "nouva", model: "sonnet", usd: 4.2, tokens: 900_000 },
+          { agentId: "nox", model: "flash", usd: 0.3, tokens: 2_000_000 },
+        ].sort((a, b) => b[by] - a[by]),
       file,
       timezone: () => "UTC",
       now: () => now,
@@ -70,9 +72,9 @@ describe("the spend alerts", () => {
     expect(sent.map((one) => one.key)).toEqual(["cost_near"]);
   });
 
-  test("on the token cap, the spenders are named by tokens", () => {
+  test("on the token cap, the spenders are those of the most tokens, and are named by them", () => {
     const { sent, make } = alerts();
     make().check(checkBudget({ spend: { usd: 0, unpricedRequests: 9, requests: 9, inputTokens: 2_500_000, outputTokens: 0 }, capUsd: 0, capTokens: 3_000_000, alertThresholdPct: 80 }));
-    expect(sent[0]!.text).toContain("nouva on sonnet, 900,000 tokens");
+    expect(sent[0]!.text).toContain("Most of it: nox on flash, 2,000,000 tokens; nouva on sonnet, 900,000 tokens.");
   });
 });
