@@ -17,3 +17,9 @@ function unanswered(error: unknown): boolean {
 }
 
 export const showsError = (read: { data: unknown; error: unknown }): boolean => Boolean(read.error) && (read.data === undefined || !unanswered(read.error));
+
+/**
+ * Whether what this read asks for is not known because it failed: what a page says in place of "nothing waits for you".
+ * The daemon's own answer that a part is not on here, or not this person's to read, is no failure.
+ */
+export const couldNotRead = (read: { data: unknown; error: unknown }): boolean => read.data === undefined && Boolean(read.error) && unanswered(read.error);

@@ -7,6 +7,7 @@
 import { Link } from "@tanstack/react-router";
 import type { MissionView } from "@nouride/wire";
 import { Mascot } from "@/commons/components/brand/Mascot";
+import { ErrorNote } from "@/commons/components/ui/ui";
 import { MissionRoad } from "@/commons/components/work/MissionRoad";
 import { missionName } from "@/commons/lib/mission-name";
 import { isHeldUp } from "@/commons/lib/mission-road";
@@ -16,7 +17,7 @@ import { HomeCard, QuietCard } from "./HomeCard";
 /** How many rows the card holds: the rest are on the list "All missions" opens. */
 const SHOWN = 3;
 
-export function RoadCard({ missions, nameOf }: { /** The missions on the road, the ones at work first. */ missions: readonly MissionView[]; nameOf: (agentId: string) => string }) {
+export function RoadCard({ missions, unread, nameOf }: { /** The missions on the road, the ones at work first. */ missions: readonly MissionView[]; /** Why they could not be read, where they could not. */ unread: unknown; nameOf: (agentId: string) => string }) {
   const all = (
     <Link to="/missions" data-all-missions className="link link-hover shrink-0 text-sm text-secondary">
       All missions →
@@ -32,6 +33,8 @@ export function RoadCard({ missions, nameOf }: { /** The missions on the road, t
             </li>
           ))}
         </ul>
+      ) : unread ? (
+        <ErrorNote error={unread} />
       ) : (
         <QuietCard title="Nothing is on the road" line="A mission you give an agent shows here as it moves." pose={<Mascot pose="ready" decorative className="w-20 shrink-0 sm:w-24" />} />
       )}

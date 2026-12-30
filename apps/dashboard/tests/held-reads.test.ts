@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ApiError } from "../src/commons/lib/api.client.ts";
-import { showsError } from "../src/commons/lib/held-read.ts";
+import { couldNotRead, showsError } from "../src/commons/lib/held-read.ts";
 
 const SRC = join(import.meta.dir, "../src");
 const failed = (status: number) => new ApiError(status, "no");
@@ -28,6 +28,13 @@ describe("what an error does to a page that was drawn", () => {
     // A read that answered with nothing answered.
     expect(showsError({ data: null, error: failed(500) })).toBe(false);
   });
+});
+
+test("what could not be read is not known: no answer or a server that failed, with nothing held; a part that is not here or not yours is known to be none", () => {
+  const of = (status: number, data?: unknown) => couldNotRead({ data, error: failed(status) });
+  expect([0, 408, 429, 500, 503].map((status) => of(status))).toEqual([true, true, true, true, true]);
+  expect([401, 403, 404, 501].map((status) => of(status))).toEqual([false, false, false, false]);
+  expect([of(500, { missions: [] }), couldNotRead({ data: undefined, error: null })]).toEqual([false, false]);
 });
 
 describe("the source", () => {

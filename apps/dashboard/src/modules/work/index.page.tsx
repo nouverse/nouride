@@ -35,7 +35,7 @@ import { WaitingCards } from "./components/WaitingCards";
 import { busyLine } from "./lib/greeting";
 import { helpingOut } from "./lib/helping";
 import { overviewCounts, overviewMissions } from "./lib/overview-missions";
-import { showsError } from "@/commons/lib/held-read";
+import { couldNotRead, showsError } from "@/commons/lib/held-read";
 
 const RUNNING_MS = 5_000;
 const SETTLED_MS = 30_000;
@@ -72,19 +72,25 @@ export default function WorkPage() {
   const next = comingNext(scheduled, now)[0];
 
   if (showsError(approvals)) return <ErrorNote error={approvals.error} />;
-  // No part says it is empty before its answer does: the whole page waits for the five it is made of.
-  if (approvals.isPending || missions.isPending || jobs.isPending || automations.isPending || runs.isPending) return <ListLoading shape="cards" count={2} />;
+  // No part says it is empty before its answer does: the whole page waits for the six it is made of.
+  if (approvals.isPending || missions.isPending || steps.isPending || jobs.isPending || automations.isPending || runs.isPending) return <ListLoading shape="cards" count={2} />;
+  // Nor where its read failed: a mission that had asked something stood unseen behind "Nothing is waiting for you".
+  const unread = [missions, steps].find(couldNotRead);
   if (count === 0 && overviewCounts(groups).length === 0 && helping.length === 0 && beats.length === 0) {
+    if (unread) return <ErrorNote error={unread.error} />;
     return <EmptyState pose="approved" title="Nothing is waiting for you" description="When an agent needs your yes before it goes on, it shows here and in its chat." action={<AskTask ask={PAGE_ASKS.work} />} />;
   }
   return (
     <div className="space-y-5 *:animate-fade">
       <h1 className="sr-only">Work</h1>
-      <Greeting
-        waiting={count}
-        line={busyLine({ waiting: count, missions: groups.road.length, heldUp: groups.heldUp, helpers: helping.length, next: next?.nextRunAt ? whenNextRuns(next.nextRunAt, now, timezone) : null })}
-        ask={<AskTask ask={PAGE_ASKS.work} />}
-      />
+      {unread ? <ErrorNote error={unread.error} /> : null}
+      {unread && count === 0 ? null : (
+        <Greeting
+          waiting={count}
+          line={busyLine({ waiting: count, missions: groups.road.length, heldUp: groups.heldUp, helpers: helping.length, next: next?.nextRunAt ? whenNextRuns(next.nextRunAt, now, timezone) : null })}
+          ask={<AskTask ask={PAGE_ASKS.work} />}
+        />
+      )}
       <WaitingCards approvals={pending} steps={waiting} nameOf={nameOf} canAnswer={canWrite(me.data ?? null)} answering={answer.isPending} onAnswer={(request, decision) => answer.mutate({ request, decision })} />
       <MissionsCard groups={groups} nameOf={nameOf} now={now} aside={<NotifyButton />} />
       <HelpingOut helping={helping} />

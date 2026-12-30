@@ -329,6 +329,26 @@ describe("the page", () => {
     expect(said).toEqual(["all fine", null]);
   });
 
+  test("a card whose read failed says that, not that there is nothing", async () => {
+    const quiet = { ...NO_STEPS, "/approvals": ok({ pending: [] }), "/missions": ok({ missions: [] }), "/access": ok({ senders: [] }), "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }), "/memory/proposals": ok({ proposals: [] }), "/knowledge": ok({ collections: [] }), "/automations": ok({ automations: [], timezone: "UTC" }), "/cron/runs": ok({ runs: [], timezone: "UTC" }) };
+    const DOWN = { status: 500, body: { error: "the database is locked" } };
+    /** The cards that say something went wrong, with these routes down. */
+    const failing = async (...routes: string[]) => {
+      answer({ ...quiet, ...Object.fromEntries(routes.map((route) => [route, DOWN])) });
+      let failed: string[] = [];
+      await renderPage("/", async (host) => {
+        const said = (one: Element) => one.querySelector('[role="alert"]') !== null || one.querySelector("[data-quiet]") !== null;
+        await eventually(() => host.querySelectorAll("[data-home-card]").length === 3 && [...host.querySelectorAll("[data-home-card]")].every(said) && (routes.length === 0 || host.querySelector('[data-home-card] [role="alert"]') !== null), 3_000, "the cards");
+        failed = [...host.querySelectorAll("[data-home-card]")].filter((one) => one.querySelector('[role="alert"]') !== null).map((one) => one.getAttribute("data-home-card") ?? "");
+      });
+      return failed;
+    };
+    expect(await failing()).toEqual([]);
+    expect(await failing("/missions")).toEqual(["waiting", "road"]);
+    expect(await failing("/approvals")).toEqual(["waiting"]);
+    expect(await failing("/cron/runs")).toEqual(["day"]);
+  });
+
   test("with nothing to say each card keeps its place and says so: the cat rests in the first, and not as it did last visit", async () => {
     const quiet = {
       ...NO_STEPS,

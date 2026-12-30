@@ -189,6 +189,25 @@ describe("with nothing waiting and nothing moving", () => {
     expect(seen.tab).toBeNull();
   });
 
+  test("missions or waiting steps that could not be read are said to be, never taken for nothing waiting; a part that is not on here is nothing", async () => {
+    const DOWN = { status: 500, body: { error: "the database is locked" } };
+    const shown = async (answers: typeof QUIET | Record<string, { status: number; body: unknown }>) => {
+      answer(answers as typeof QUIET);
+      let seen = { alert: false, quiet: false, title: "" };
+      await renderPage("/work", async (host) => {
+        const main = () => host.querySelector("main");
+        await eventually(() => main()?.querySelector('[role="alert"]') != null || part(host, "greeting") !== null || main()?.textContent?.includes("Nothing is waiting for you") === true, 3_000, "the page");
+        seen = { alert: main()?.querySelector('[role="alert"]') != null, quiet: main()?.textContent?.includes("Nothing is waiting for you") === true, title: greeting(host).title };
+      });
+      return seen;
+    };
+    for (const route of ["/missions", "/automations/waiting"]) expect(await shown({ ...QUIET, [route]: DOWN })).toEqual({ alert: true, quiet: false, title: "" });
+    // With something moving or waiting beside it, that is drawn too, and nobody is told that nothing waits.
+    expect(await shown({ ...QUIET, "/missions": DOWN, "/automations": ok({ automations: AUTOMATIONS, timezone: ZONE }) })).toEqual({ alert: true, quiet: false, title: "" });
+    expect(await shown({ ...QUIET, "/missions": DOWN, "/approvals": ok({ pending: [APPROVAL] }) })).toEqual({ alert: true, quiet: false, title: "One thing is waiting for you" });
+    expect(await shown({ ...QUIET, "/missions": { status: 501, body: { error: "missions are not on" } } })).toEqual({ alert: false, quiet: true, title: "" });
+  });
+
   test("an automation still to come is something moving: the overview is drawn, and says when it runs", async () => {
     answer({ ...QUIET, "/automations": ok({ automations: AUTOMATIONS, timezone: ZONE }) });
     let seen = { title: "", line: "", cat: "" };

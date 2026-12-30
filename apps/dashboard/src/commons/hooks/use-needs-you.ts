@@ -14,6 +14,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import type { MissionView } from "@nouride/wire";
+import { couldNotRead } from "@/commons/lib/held-read";
 import { waitsForReader } from "@/commons/lib/mission-waits";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { useOpenConnections } from "./use-open-connections";
@@ -32,6 +33,8 @@ export interface NeedsYou {
   /** Documents an agent saved for a collection, waiting to be added; each collection's, by its id. An operator's too. */
   documents: { collection: string; name: string; count: number }[];
   total: number;
+  /** Why one of these could not be read, where one could not: a total of none is then no "nothing waits". */
+  unread: unknown;
 }
 
 /** The week's missions, as Home and the count read them: under `["missions"]`, so a change to one refreshes it. */
@@ -83,7 +86,8 @@ export function useNeedsYou(): NeedsYou {
   };
   const waitingDocuments = operator ? documents : [];
   const total = counts.approvals + counts.missions + counts.steps + counts.requests + counts.skills + counts.facts + waitingDocuments.reduce((sum, one) => sum + one.count, 0);
-  return { ...counts, documents: waitingDocuments, total };
+  const unread = [approvals, missions, waitingSteps, access, drafts, proposals, knowledge].find(couldNotRead)?.error ?? null;
+  return { ...counts, documents: waitingDocuments, total, unread };
 }
 
 /** A count as a badge and the browser's tab draw it: past 99 it is "99+", where three digits and more widened the badge over its icon. */

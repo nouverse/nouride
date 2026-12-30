@@ -17,6 +17,7 @@ import { useNow } from "@/commons/hooks/use-now";
 import { useWaitingSteps } from "@/commons/hooks/use-waiting-steps";
 import { MOVING_MISSIONS, missionsWaiting, useNeedsYou } from "@/commons/hooks/use-needs-you";
 import { dayBeats } from "@/commons/lib/automation-day";
+import { couldNotRead } from "@/commons/lib/held-read";
 import { roadsWithHeldUp } from "@/commons/lib/mission-road";
 import { EmptyState } from "@/commons/components/ui/ui";
 import { Hero } from "./components/Hero";
@@ -77,9 +78,9 @@ export default function HomePage() {
 
       {/* A grid's column is as wide as its widest word unless its cards may be narrower: a path in one card pushed the next. */}
       <div className="grid grid-cols-1 gap-4 *:min-w-0 lg:grid-cols-3">
-        <WaitingForYou askers={askers} answers={answers} facts={needs.facts} elsewhere={waitsElsewhere(needs)} resting={resting} />
-        <RoadCard missions={roads} nameOf={nameOf} />
-        <DayCard beats={beats} nameOf={nameOf} />
+        <WaitingForYou askers={askers} answers={answers} facts={needs.facts} elsewhere={waitsElsewhere(needs)} unread={needs.unread} resting={resting} />
+        <RoadCard missions={roads} unread={couldNotRead(missions) ? missions.error : null} nameOf={nameOf} />
+        <DayCard beats={beats} unread={[automations, runs].find(couldNotRead)?.error ?? null} nameOf={nameOf} />
       </div>
 
       <OfficeTeaser agents={status.data?.agents ?? []} orchestrator={status.data?.orchestrator ?? null} />
