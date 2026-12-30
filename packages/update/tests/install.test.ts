@@ -262,6 +262,15 @@ describe("applying an update", () => {
     expect(readFileSync(join(installDir, "nouride"), "utf8")).toContain("OLD");
   });
 
+  test("what an install killed while it unpacked left is removed by the next", async () => {
+    existingInstall("OLD");
+    mkdirSync(join(installDir, ".nouride-unpack-left", "dashboard"), { recursive: true });
+    writeFileSync(join(installDir, ".nouride-unpack-left", "nouride"), "half");
+    const { path, sha256 } = buildTarball("NEW");
+    await installStaged({ installDir, tarball: path, ...URLS, fetchImpl: serve(path, `${sha256}  ./nouride-linux-x64.tar.gz\n`) });
+    expect(existsSync(join(installDir, ".nouride-unpack-left"))).toBe(false);
+  });
+
   test("the unpack directory does not survive a failure", async () => {
     existingInstall("OLD");
     const { path } = buildTarball("NEW");

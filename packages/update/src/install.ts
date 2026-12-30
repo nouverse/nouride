@@ -20,7 +20,7 @@
  * schedule first and that ordering belongs to the caller.
  */
 
-import { digestFile, ensureDir, extractTarGz, join, makeTempDir, readHeadBytes, removePath, renamePath, runCommand, runningPlatform, setFileMode, statFile, systemProgram } from "@nouride/runtime";
+import { digestFile, ensureDir, extractTarGz, join, listDir, makeTempDir, readHeadBytes, removePath, renamePath, runCommand, runningPlatform, setFileMode, statFile, systemProgram } from "@nouride/runtime";
 import { shownAddress } from "./address.ts";
 import type { Edition } from "./edition.ts";
 import { requiresSignature, verifyChecksums } from "./signing.ts";
@@ -138,6 +138,8 @@ export async function installStaged(input: InstallInput): Promise<ApplyReport> {
     );
   }
 
+  // A kill during an unpack leaves a whole release behind, and nothing else looks for it.
+  for (const left of listDir(input.installDir)) if (left.name.startsWith(".nouride-unpack-")) removePath(join(input.installDir, left.name));
   const tree = makeTempDir(input.installDir, ".nouride-unpack-");
   try {
     await extract(input.tarball, tree);
