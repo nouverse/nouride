@@ -31,6 +31,9 @@ describe("describeToolCall", () => {
     expect(describeToolCall("schedule", { name: "Morning check", text: "Good morning.", steps: [] })).not.toContain("cleared");
     // A plan sent with no steps is a plan cleared, and still says so.
     expect(describeToolCall("notes", { steps: [] })).toBe("plan cleared");
+    expect(describeToolCall("notes", { action: "write", steps: [] })).toBe("plan cleared");
+    // A read that filled `steps` in writes nothing.
+    expect(describeToolCall("notes", { action: "view", steps: [] })).not.toMatch(/plan|cleared/);
     expect([["done"], ["done", "pending"]].map((states) => describeToolCall("notes", { steps: states.map((state) => ({ text: "Look", state })) }))).toEqual(["plan 1 of 1 step done", "plan 1 of 2 steps done"]);
   });
 

@@ -14,8 +14,15 @@ import { isModelTier } from "./tiers.ts";
 
 export type ModelGuard = { by: "level" } | { off: true } | { model: string };
 
+/** A setting as it is read: `off` and a tier in any case are those words, never a model named "Off". */
+export function modelGuardSaid(setting: string): string {
+  const said = setting.trim();
+  const word = said.toLowerCase();
+  return word === "off" || isModelTier(word) ? word : said;
+}
+
 export function modelGuardOf(setting: string | undefined): ModelGuard {
-  const said = setting?.trim() ?? "";
+  const said = modelGuardSaid(setting ?? "");
   if (!said) return { by: "level" };
   if (said === "off") return { off: true };
   return { model: said };
@@ -31,6 +38,6 @@ export function modelGuardRefusal(setting: unknown): string | null {
   if (["on", "true", "yes", "no", "false", "none"].includes(said.toLowerCase())) {
     return `= "${said}" is none of off, a tier (small, default, high) or a model id: leave it out for the approval level to decide`;
   }
-  if (said !== "off" && !isModelTier(said) && /\s/.test(said)) return `= "${said}" is not a model id: one has no spaces`;
+  if (/\s/.test(said)) return `= "${said}" is not a model id: one has no spaces`;
   return null;
 }

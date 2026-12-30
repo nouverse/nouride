@@ -73,6 +73,11 @@ describe("which model looks, and when", () => {
     expect(secondLookModel({ tiers, modelGuard: "default" }, install("off"), "balanced")).toBe("base-1");
   });
 
+  test("the words for off and for a tier are read in any case, not as a model's name", () => {
+    expect(secondLookModel({ tiers, modelGuard: "Off" }, install("high"), "careful")).toBeNull();
+    expect(secondLookModel({ tiers }, install("SMALL"), "trusted")).toBe("tiny-1");
+  });
+
   test("what it asks of a person is never answered by a level — trusted included", () => {
     for (const level of ["careful", "balanced", "trusted"] as const) expect(skipsApproval(level, "unwatched")).toBe(false);
   });

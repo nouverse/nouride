@@ -96,7 +96,7 @@ describe("the star on the agent's row of /status", () => {
     const app = new Hono();
     const token = "control-token-for-tests-0000000000";
     mountControlRoutes(app, {
-      ctx: { config: { daemon: { workspaceDir: "/w" }, dashboard: { publicUrl: "" }, gateways: [], llm: { defaults: {} }, security: {}, delegate: {}, missions: { perAgent: 1 } }, gateways: new Map(), startedAt: Date.now(), status: "ready", providerErrors: new Map() } as unknown as DaemonContext,
+      ctx: { config: { daemon: { workspaceDir: "/w" }, dashboard: { publicUrl: "" }, gateways: [], llm: { defaults: {} }, security: { modelGuard: "" }, delegate: {}, missions: { perAgent: 1 } }, gateways: new Map(), startedAt: Date.now(), status: "ready", providerErrors: new Map() } as unknown as DaemonContext,
       token,
       registry: { all: () => [agent], pins: () => [], status: () => "running", loadFailures: () => [], enabled: () => [] } as unknown as AgentRegistry,
       pipeline: anything,

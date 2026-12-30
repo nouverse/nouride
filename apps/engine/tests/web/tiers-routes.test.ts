@@ -107,7 +107,7 @@ describe("one agent's own pair", () => {
   test("each tier's effort: a level, or null or default to inherit, into that agent's own file", async () => {
     const operator = app("operator");
     expect((await operator.post("/agents/nox/tiers", { smallEffort: "low", highEffort: "XHigh" })).status).toBe(200);
-    expect((await operator.post("/agents/nox/tiers", { smallEffort: null, highEffort: "default" })).status).toBe(200);
+    expect((await operator.post("/agents/nox/tiers", { smallEffort: null, highEffort: "Default" })).status).toBe(200);
     expect(operator.calls.map((call) => call.args.tiers)).toEqual([{ smallEffort: "low", highEffort: "xhigh" }, { smallEffort: null, highEffort: null }]);
   });
 

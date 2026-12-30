@@ -5,7 +5,7 @@
 
 import { newToolsFor } from "@/modules/setup/tools-shown.ts";
 import { identityLine } from "@/modules/router/agent-mentions.ts";
-import { tierEffort, tierModel, type ExternalAgentConfig, type LoadedAgent, type TierEfforts } from "@nouride/shared";
+import { modelGuardSaid, tierEffort, tierModel, type ExternalAgentConfig, type LoadedAgent, type TierEfforts } from "@nouride/shared";
 import { isRetentionScope } from "@/modules/config/settings/memory.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { publicBase } from "@/modules/web/links.ts";
@@ -267,7 +267,7 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
         // Whether it installs the programs every agent runs, as the orchestrator (0.8.0). On unless off; counts only there.
         sharedTools: agent.config.sharedTools !== false,
         // The second look (0.8.0): this pack's own `model_guard`, null when it follows the daemon's — and the daemon's.
-        secondLook: { own: agent.config.modelGuard ?? null, install: deps.ctx.config.security.modelGuard },
+        secondLook: { own: agent.config.modelGuard ? modelGuardSaid(agent.config.modelGuard) : null, install: modelGuardSaid(deps.ctx.config.security.modelGuard) },
         skills: agent.skills.map((s) => s.name),
         ...(agent.config.external ? { external: externalOf(deps, agent, agent.config.external) } : {}),
         // Its cat in Nouride Office (0.8.1): the parts its pack picks; the page fills the rest from its id.

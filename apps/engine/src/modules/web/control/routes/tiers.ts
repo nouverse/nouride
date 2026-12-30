@@ -49,7 +49,7 @@ async function reloadFollowers(registry: ControlDeps["registry"], follows: (agen
 function tierEffortOf(deps: ControlDeps, agent: LoadedAgent, value: unknown): { level: string | null } | { error: string; plain: string } {
   if (value !== null && typeof value !== "string") return { error: "a level, or null to inherit", plain: INCOMPLETE };
   const level = (value ?? "").trim();
-  if (level === "" || level === "default") return { level: null };
+  if (level === "" || level.toLowerCase() === "default") return { level: null };
   const offered = agent.config.external ? (deps.externalAgents?.efforts.of(agent.config.id).map((entry) => entry.value) ?? []) : [];
   const named = offered.find((one) => one.toLowerCase() === level.toLowerCase()) ?? level.toLowerCase();
   const refusal = effortRefusal(named, offered);

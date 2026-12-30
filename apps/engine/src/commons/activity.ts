@@ -89,8 +89,8 @@ function lineOf(name: string, args: Record<string, unknown>): string {
     }
     // A plan, as where it stands: "step 3 of 8: check documents 31–52" is what a person waiting on the work wants to
     // know, and the JSON of eight steps said nothing (0.7.26).
-    // An empty list clears a plan, which is said; beside another tool's own fields it is a field left out.
-    if (Array.isArray(args.steps) && (args.steps.length > 0 || name === "notes")) return stepsSaid(args.steps);
+    // An empty list clears a plan, which is said; beside another tool's own fields, or a `notes` read, it is a field left out.
+    if (Array.isArray(args.steps) && (name === "notes" ? writes(args) : args.steps.length > 0)) return stepsSaid(args.steps);
     // `agent_copy`: which sign-in or file, and what was asked of it.
     if (name === "agent_copy") return [args.action, args.site, args.account, args.path].filter((part) => typeof part === "string" && part).join(" ");
     // `notes`: what was done to which task.
@@ -106,9 +106,12 @@ function lineOf(name: string, args: Record<string, unknown>): string {
 
   const detail = summary();
   // A plan is written with `notes`, and its line reads as what it is: "plan step 3 of 8: check documents 31–52".
-  const said = name === "notes" && Array.isArray(args.steps) ? "plan" : name;
+  const said = name === "notes" && Array.isArray(args.steps) && writes(args) ? "plan" : name;
   return detail ? `${said} ${elide(detail, DETAIL_MAX)}` : said;
 }
+
+/** Whether a `notes` call with `steps` writes them: only `write` does, or no `action` at all. */
+const writes = (args: Record<string, unknown>): boolean => !args.action || args.action === "write";
 
 /** Where a plan stands, from the steps a call sent: the active one, else how many are done. */
 function stepsSaid(steps: unknown[]): string {

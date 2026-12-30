@@ -252,7 +252,7 @@ export function modelNamed(value: unknown): { model: string | null } | { refused
   if (value !== null && typeof value !== "string") return { refused: "not-text" };
   const model = (value ?? "").trim();
   if (model.length > MODEL_NAME_MAX || /\s/.test(model)) return { refused: "not-one-word" };
-  return { model: model === "" || model === "default" || model === "reset" ? null : model };
+  return { model: ["", "default", "reset"].includes(model.toLowerCase()) ? null : model };
 }
 
 /**
