@@ -143,6 +143,42 @@ describe("nothing is kept where Undo or a person could find it again", () => {
   });
 });
 
+describe("what a deleted conversation proposed", () => {
+  const WORK = "Uses a MacBook M3 for work at the office.";
+  const MORE = "Uses a MacBook M3 Pro for work at the office.";
+  const later = async (when: string, day: number, answer: Record<string, unknown>) => {
+    h.dm(GADING_DM, "nouva", when, "ok", at(9, 0, day));
+    h.clock.now = at(10, 0, day);
+    await h.memory.pass(scripted([{ when, answer: { summary: `About ${when}.`, importance: 4, ...answer } }]).ask);
+  };
+
+  test("is dropped with it, so no approval puts its words back", async () => {
+    await later("wifi", 25, { shared: [{ op: "add", section: "Home", text: "The wifi password is rahasia123." }] });
+    const [proposal] = await h.memory.proposals();
+    await h.memory.deleteEpisode("2026-09-25-0900-nouva");
+    expect(await h.memory.proposals()).toEqual([]);
+    expect(await h.memory.approve(proposal!.id)).toMatchObject({ status: "refused" });
+  });
+
+  test("is dropped when any conversation it was written from goes, not the last one alone", async () => {
+    h.config.memory.facts = "ask";
+    await later("laptop", 24, { facts: [{ person: "gading", op: "add", section: "Work", text: WORK }] });
+    await later("upgrade", 25, { facts: [{ person: "gading", op: "add", section: "Work", text: MORE }] });
+    expect((await h.memory.proposals()).map((one) => one.episode)).toEqual(["2026-09-25-0900-nouva"]);
+    await h.memory.deleteEpisode("2026-09-24-0900-nouva");
+    expect(await h.memory.proposals()).toEqual([]);
+  });
+
+  test("is counted by a forget of the person whose conversation it was", async () => {
+    h.config.memory.facts = "ask";
+    h.dm(SAM_DM, "nix", "Aku pindah kantor", "ok", at(9));
+    h.clock.now = at(10);
+    await h.memory.pass(scripted([{ when: "kantor", answer: { summary: "A new office.", facts: [{ person: "gading", op: "add", section: "Work", text: "Has a new office." }] } }]).ask);
+    expect(await forget("anonymize")).toMatchObject({ proposals: 1 });
+    expect(await h.memory.proposals()).toEqual([]);
+  });
+});
+
 describe("what is searched by meaning", () => {
   test("their facts' vectors go, and a summary rewritten is made again from what it says now", async () => {
     h.close();

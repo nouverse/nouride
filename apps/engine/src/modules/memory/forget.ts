@@ -186,6 +186,7 @@ export async function forgetPerson(deps: ForgetDeps, person: { key: string; name
   const deleted = await deleteEpisodes(deps, theirs);
   report.episodesDeleted += deleted.episodes;
   report.factsRemoved += deleted.facts;
+  report.proposals += deleted.proposals;
 
   // Their profile, every earlier version of it, its facts' vectors, and the changes recorded about them.
   deps.vectors?.remove(deps.index.facts([person.key]).map((fact) => fact.id));
@@ -243,11 +244,12 @@ export async function forgetPerson(deps: ForgetDeps, person: { key: string; name
   const extra = await deleteEpisodes(deps, toDelete);
   report.episodesDeleted += extra.episodes;
   report.factsRemoved += extra.facts;
+  report.proposals += extra.proposals;
   await refreshDays(deps.vault, deps.index, days);
   forgetInTheArchive(deps, person.key, names, match);
 
   for (const proposal of await listProposals(deps.vault)) {
-    if (proposal.subject === person.key || theirs.includes(proposal.episode)) {
+    if (proposal.subject === person.key) {
       await denyProposal(deps.vault, proposal.id);
       report.proposals += 1;
     }

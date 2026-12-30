@@ -7,7 +7,7 @@
  *   model, not to be recalled.
  * - **Day hubs**, rewritten for the days that changed and their neighbours.
  * - **Deleting an episode** takes its archive copy, its rows of memory's archive (`memory-messages.store.ts`), its
- *   vectors, and every fact it sourced with it: a fact must never outlive the conversation that justified who may
+ *   vectors, what it proposed, and every fact it sourced with it: a fact must never outlive the conversation that justified who may
  *   read it.
  */
 
@@ -22,6 +22,7 @@ import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import { readProfile, withoutSources, writeProfile } from "./profile.ts";
+import { denyProposalsFrom } from "./proposals.ts";
 import { EPISODE_ID, type Vault } from "./vault.ts";
 import { changeEpisode, removeEpisode, rewriteProfile, scrubVersions, writeSide } from "./write.ts";
 
@@ -106,7 +107,7 @@ export async function refreshDays(vault: Vault, index: MemoryIndexPort, days: It
 }
 
 /**
- * Delete episodes and everything that depends on them. Returns how many facts went with them. A value
+ * Delete episodes and everything that depends on them. Returns how many facts and proposals went with them. A value
  * that is not an episode id names no episode, and is passed over rather than built into a path.
  *
  * Final, as the dashboard says: what they taught leaves every place it was kept. The profiles change
@@ -117,9 +118,9 @@ export async function refreshDays(vault: Vault, index: MemoryIndexPort, days: It
 export async function deleteEpisodes(
   input: { vault: Vault; index: MemoryIndexPort; messages: Pick<MemoryMessagesPort, "deleteEpisodes">; vectors?: MemoryVectorPort; state: Pick<MemoryStatePort, "forget" | "recordChanges">; now: () => number },
   requested: readonly string[],
-): Promise<{ episodes: number; facts: number }> {
+): Promise<{ episodes: number; facts: number; proposals: number }> {
   const ids = requested.filter((id) => EPISODE_ID.test(id));
-  if (ids.length === 0) return { episodes: 0, facts: 0 };
+  if (ids.length === 0) return { episodes: 0, facts: 0, proposals: 0 };
   const sources = new Set(ids);
   const days = new Set<string>();
   const found = input.index.episodesById(ids);
@@ -134,6 +135,8 @@ export async function deleteEpisodes(
   for (const id of ids) await removeEpisode(input, id);
   // And its words, from the archive: a conversation a person deleted is not read back from anywhere.
   input.messages.deleteEpisodes(ids);
+  // Before the profiles are swept: an approval under way holds its proposal, so what it writes is there to be swept.
+  const proposals = await denyProposalsFrom(input.vault, sources);
 
   let facts = 0;
   const subjects = input.index.subjects();
@@ -151,7 +154,7 @@ export async function deleteEpisodes(
   input.vectors?.remove([...ids, ...gone]);
   input.state.forget({ episodes: ids });
   await refreshDays(input.vault, input.index, days);
-  return { episodes, facts };
+  return { episodes, facts, proposals };
 }
 
 /** A profile's text without the facts sourced from these episodes — or as it was, when it had none. */

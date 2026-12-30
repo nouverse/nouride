@@ -36,6 +36,8 @@ export interface Proposal {
   createdAt: number;
   /** The episode it came from — the latest, once revised. */
   episode: string;
+  /** Every episode its words were written from, once revised: the earlier ones' words are still in it. */
+  episodes?: string[];
   /** When a later conversation last revised it. */
   revisedAt?: number;
   /** A person key, or `shared`. */
@@ -79,6 +81,7 @@ export function isProposal(value: unknown): value is Proposal {
     ID.test(value.id) &&
     isTime(value.createdAt) &&
     typeof value.episode === "string" &&
+    (value.episodes === undefined || (Array.isArray(value.episodes) && value.episodes.every((id) => typeof id === "string"))) &&
     (value.revisedAt === undefined || isTime(value.revisedAt)) &&
     typeof value.subject === "string" &&
     (value.subject === SHARED || isSegment(value.subject)) &&
@@ -99,6 +102,9 @@ function readProposal(raw: string): Proposal | null {
     return null;
   }
 }
+
+/** The conversations whose words a proposal carries. */
+const writtenFrom = (proposal: Proposal): string[] => proposal.episodes ?? [proposal.episode];
 
 /** Why a proposal that is there cannot be decided, and what to do about it. */
 const unreadable = (id: string) => `proposal ${id} is not one this build can read: fix or remove .proposals/${id}.json by hand`;
@@ -151,7 +157,7 @@ export async function propose(
       const waiting = raw === null ? null : readProposal(raw);
       if (!waiting) return undefined;
       // What an app wrote is in it from then on, whoever's conversation says the rest.
-      revised = { ...waiting, ...input, ...(waiting.why === "app" ? { why: "app" as const } : {}), provenance: { ...input.provenance, readers: narrower(waiting.provenance.readers, input.provenance.readers) }, revisedAt: now };
+      revised = { ...waiting, ...input, episodes: [...new Set([...writtenFrom(waiting), input.episode])], ...(waiting.why === "app" ? { why: "app" as const } : {}), provenance: { ...input.provenance, readers: narrower(waiting.provenance.readers, input.provenance.readers) }, revisedAt: now };
       return `${JSON.stringify(revised, null, 2)}\n`;
     });
     if (revised) return { proposal: revised, merged: true };
@@ -219,6 +225,19 @@ export async function approveProposal(deps: ProfileWrites, id: string, cause: Ch
 /** Drop a proposal. */
 export async function denyProposal(vault: Vault, id: string): Promise<Decision> {
   return await decide(vault, id, async (proposal) => ({ status: "denied", subject: proposal.subject }));
+}
+
+/**
+ * Drop every proposal written from one of these conversations, deleted: approved later, it would put their words back,
+ * into `shared.md` even. How many were dropped.
+ */
+export async function denyProposalsFrom(vault: Vault, episodes: ReadonlySet<string>): Promise<number> {
+  let dropped = 0;
+  for (const proposal of await listProposals(vault)) {
+    if (!writtenFrom(proposal).some((id) => episodes.has(id))) continue;
+    if ((await denyProposal(vault, proposal.id)).status === "denied") dropped += 1;
+  }
+  return dropped;
 }
 
 /** How long a proposed follow-up waits for a person before it is dropped. */
