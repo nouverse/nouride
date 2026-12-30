@@ -206,25 +206,36 @@ async function dropKey(deps: SettingsDeps, secret: string): Promise<KeyOutcome> 
   }
 }
 
+/** An agent as far as a profile's removal asks about it. */
+interface ProfileUser {
+  id: string;
+  llm: { provider: string; fallbacks?: readonly { provider: string }[] };
+}
+
+/** How the packs name a profile, in the words of a refusal. A pack's load refuses either once the profile is gone. */
+function namedBy(name: string, agents: readonly ProfileUser[]): string[] {
+  const main = agents.filter((agent) => agent.llm.provider === name).map((agent) => agent.id);
+  const spare = agents.filter((agent) => agent.llm.provider !== name && agent.llm.fallbacks?.some((pair) => pair.provider === name)).map((agent) => agent.id);
+  return [...(main.length > 0 ? [`still used by ${main.join(", ")}`] : []), ...(spare.length > 0 ? [`still a fallback of ${spare.join(", ")}`] : [])];
+}
+
 /**
  * Remove a provider profile.
  *
- * Refused while an agent still names it. The agent would keep loading and fail on its first message
- * with a profile-not-found error, hours later, to whoever happened to message it.
+ * Refused while an agent still names it, as its own provider or in a fallback: its pack would not load at the next
+ * start, and the agent would be gone with it.
  */
 export async function removeProvider(
   deps: SettingsDeps,
   name: string,
   actor: string,
-  usedBy: () => string[],
+  agents: () => ProfileUser[],
 ): Promise<SaveResult & KeyOutcome> {
   const profile = deps.config.providers[name];
   if (!profile) return { ok: false, error: `no profile "${name}"` };
 
-  const users = usedBy();
-  if (users.length > 0) {
-    return { ok: false, error: `still used by ${users.join(", ")}` };
-  }
+  const held = namedBy(name, agents());
+  if (held.length > 0) return { ok: false, error: held.join("; ") };
 
   const saved = await editConfigFile(deps, (source) => removeTomlTable(source, `providers.${name}`));
   if (!saved.ok) return saved;

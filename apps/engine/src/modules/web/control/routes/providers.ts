@@ -58,12 +58,7 @@ export function registerProviderRoutes(control: ControlApp, deps: ControlDeps): 
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
 
     const name = c.req.param("name");
-    const result = await deps.settings.removeProvider(name, principal.actor, () =>
-      deps.registry
-        .all()
-        .filter((agent) => agent.config.llm.provider === name)
-        .map((agent) => agent.config.id),
-    );
+    const result = await deps.settings.removeProvider(name, principal.actor, () => deps.registry.all().map((agent) => agent.config));
     return result.ok ? c.json(result satisfies { ok: true; credentialRemoved?: boolean; keyStays?: "used" | "failed"; secret?: string }) : c.json({ error: result.error, plain: NOT_CHANGED }, 400);
   });
 

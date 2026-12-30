@@ -646,7 +646,7 @@ describe("provider profiles", () => {
       actor: "test",
     });
 
-    const result = await settings.removeProvider("nougate", "test", () => ["nouva", "second"]);
+    const result = await settings.removeProvider("nougate", "test", () => ["nouva", "second"].map((id) => ({ id, llm: { provider: "nougate" } })));
     expect(result).toEqual({ ok: false, error: "still used by nouva, second" });
     // Still there — the agent would otherwise keep loading and fail on its first message, hours later.
     expect(config.providers.nougate).toBeDefined();

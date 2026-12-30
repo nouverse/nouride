@@ -147,9 +147,11 @@ export default function ModelsPage({ tab, cli, onWhere }: { tab?: "clis" | undef
             <ProfileCard
               key={profile.name}
               profile={profile}
-              usedBy={(status.data?.agents ?? [])
-                .filter((agent) => agent.provider === profile.name)
-                .map((agent) => agent.id)}
+              // Its own provider or a fallback: the daemon refuses the removal for either.
+              usedBy={(status.data?.agents ?? []).flatMap((agent) => {
+                if (agent.provider === profile.name) return [agent.id];
+                return agent.fallbacks?.some((pair) => pair.provider === profile.name) ? [`${agent.id} (fallback)`] : [];
+              })}
               onChanged={refresh}
             />
           ))}
