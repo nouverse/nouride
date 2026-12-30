@@ -438,8 +438,8 @@ menjelaskan cara menyimpannya.
 - **Nama yang juga sebuah kata:** nama yang di chat-mu juga dipakai sebagai kata biasa (Will, May,
   Bagus) dihapus dari percakapan orang lain hanya di tempat ia ditulis sebagai nama: `Bagus`, `BAGUS`
   atau `@bagus`. Kamu diberi tahu berapa percakapan yang masih memuat kata itu. Sebuah nama dianggap
-  kata biasa kalau percakapan yang menulisnya dengan huruf kecil lebih banyak yang bukan tentang orang
-  itu daripada yang tentang dia.
+  kata biasa kalau minimal tiga percakapan menulisnya dengan huruf kecil tanpa membahas orang itu, dan
+  jumlahnya lebih banyak daripada yang membahas dia.
 - **Secret gak pernah sampai ke memori:** transkrip diredaksi sebelum dilihat model, dan pass diberi
   instruksi untuk gak pernah menulis kredensial, kode atau alamat.
 

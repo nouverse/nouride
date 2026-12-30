@@ -420,7 +420,8 @@ how to keep them.
 - **A name that is also a word:** a name your chats use as an ordinary word too (Will, May, Bagus) is
   taken out of other people's conversations only where it is written as a name: `Will`, `WILL` or
   `@will`. You are told how many conversations still hold the word. A name is taken for a word when
-  more conversations write it in small letters without being about that person than about them.
+  at least three conversations write it in small letters without being about that person, and more
+  than are about them.
 - **Secrets never reach memory:** transcripts are redacted before a model sees them, and the pass is
   told never to write credentials, codes or addresses.
 
