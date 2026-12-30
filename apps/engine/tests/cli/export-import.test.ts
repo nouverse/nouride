@@ -126,22 +126,23 @@ async function oldMachine(): Promise<Install & { session: string; device: string
   new SessionStore(db).save({ agentId: "rex", gatewayId: "telegram:rex", chatId: "8142" }, [{ role: "user", content: "hello" }, { role: "assistant", content: "I am Rex." }], 12);
   const cron = new CronStore({ db, config: DEFAULT_CONFIG.cron, timezone: "UTC", now: () => NOW });
   cron.create({ agentId: "rex", name: "Morning note", trigger: { kind: "every", everyMs: 3_600_000 }, target: { gatewayId: "telegram:rex", chatId: "8142" }, createdBy: "test", payload: { kind: "agentTurn", message: "good morning" } });
-  db.prepare(
-    `INSERT INTO missions (id, agent_id, started_by, gateway_id, chat_id, goal, title, checks, review_on, status, wait_kind, reason, files, answers, told,
-       workdir, untrusted, reviewed, limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, progress_done, created_at, started_at, updated_at)
-     VALUES (?, 'rex', '8142', 'telegram:rex', '8142', ?, ?, '["true"]', 1, ?, ?, ?, '[]', '[]', '[]', '/work/x', 0, 0, 8, 50, 50000000, 3, 12000, 0, 0, ?, 0, 1000, 2000, 3000)`,
-  ).run("msn_running", "write the report", "The report", "running", null, null, null);
-  db.prepare(
-    `INSERT INTO missions (id, agent_id, started_by, gateway_id, chat_id, goal, title, checks, review_on, status, wait_kind, reason, files, answers, told,
-       workdir, untrusted, reviewed, limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, progress_done, created_at, started_at, updated_at)
-     VALUES (?, 'rex', '8142', 'telegram:rex', '8142', ?, ?, '["true"]', 1, ?, ?, ?, '[]', '[]', '[]', '/work/x', 0, 0, 8, 50, 50000000, 3, 12000, 0, 0, ?, 0, 1000, 2000, 3000)`,
-  ).run("msn_asked", "ship it", "Ship it", "waiting", "input", "which box?", 2500);
+  addMission(db, "msn_running", "The report", ["running", null, null, null]);
+  addMission(db, "msn_asked", "Ship it", ["waiting", "input", "which box?", 2500]);
   db.close();
 
   const store = await SecretStore.open(at.data, {}, { layout: commandKeyLayout({ dataDir: at.data, configPath: at.configPath }) });
   await store.set("telegram_rex", "stand-in-token-one", { fields: { set: { domain: "telegram.org" } } });
   await store.set("default_api_key", "stand-in-key-two");
   return { ...at, session, device: device.value };
+}
+
+/** An open mission of the old machine's, as its record holds one: `how` its status, what it waits for, why, and since when. */
+function addMission(db: ReturnType<typeof openDatabase>, id: string, title: string, how: [status: string, wait: string | null, reason: string | null, since: number | null]): void {
+  db.prepare(
+    `INSERT INTO missions (id, agent_id, started_by, gateway_id, chat_id, goal, title, checks, review_on, status, wait_kind, reason, files, answers, told,
+       workdir, untrusted, reviewed, limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, progress_done, created_at, started_at, updated_at)
+     VALUES (?, 'rex', '8142', 'telegram:rex', '8142', 'what it is for', ?, '["true"]', 1, ?, ?, ?, '[]', '[]', '[]', '/work/x', 0, 0, 8, 50, 50000000, 3, 12000, 0, 0, ?, 0, 1000, 2000, 3000)`,
+  ).run(id, title, ...how);
 }
 
 /** The new machine's install, with something of its own in every place an import replaces. */
@@ -446,6 +447,29 @@ describe("an export imported into another install", () => {
     expect(existsSync(join(fresh.home, "workspace/private/first/own.md"))).toBe(true);
     // The old machine is as it was: an export reads.
     expect(rows<{ n: number }>(old.db, "SELECT COUNT(*) AS n FROM user_sessions")[0]!.n).toBe(1);
+  });
+
+  test("a mission that would go on by itself is paused too: nothing works here before anyone said to go live", async () => {
+    const old = await oldMachine();
+    const theirs = openDatabase(old.db);
+    addMission(theirs, "msn_model", "Its model did not answer", ["waiting", "retry", "no answer", 2500]);
+    addMission(theirs, "msn_parked", "Its approvals run out", ["waiting", "approval", "#1 exec: git push", 2500]);
+    addMission(theirs, "msn_limit", "At its limit", ["waiting", "limit", "its 50 turns", 2500]);
+    theirs.close();
+    const fresh = await newMachine();
+    const file = join(dir, "nouride.tar.gz");
+    expect((await cli(old, ["export", "--out", file, "--no-secrets"])).code).toBe(0);
+    expect((await cli(fresh, ["import", file, "--stdin"], "\nreplace\n")).code).toBe(0);
+
+    const db = openDatabase(fresh.db);
+    try {
+      const missions = new MissionStore(db);
+      const waits = Object.fromEntries(missions.open().map((one) => [one.id, [one.waitKind, one.pausedBy]]));
+      expect(waits).toEqual({ msn_running: ["paused", "the import"], msn_model: ["paused", "the import"], msn_parked: ["paused", "the import"], msn_asked: ["input", null], msn_limit: ["limit", null] });
+      expect(importedOf(new DaemonStateStore(db))!.held.missions).toBe(3);
+    } finally {
+      db.close();
+    }
   });
 
   test("with no secrets in the file, the install holds none after it, and says so", async () => {

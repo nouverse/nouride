@@ -27,6 +27,7 @@ import { openAndMigrate } from "@/db/index.ts";
 import { FLOOR_SCHEMA, MIGRATIONS } from "@/db/migrations.ts";
 import { removeTomlKey, upsertTomlTable } from "@/modules/config/edit.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
+import type { Mission } from "@/modules/missions/types.ts";
 import { EXPORT_FORMAT, placesOf, type ExportManifest } from "./archive.ts";
 import { recordImport } from "./held.ts";
 import { automationsOn, endEverySignIn } from "./transfer.store.ts";
@@ -55,6 +56,13 @@ export interface OpenedImport {
   /** Its secrets, opened; null where it holds none. */
   secrets: Record<string, StoredSecret> | null;
 }
+
+/**
+ * Whether a mission goes on with no person's word: one at work or queued, and one that waits to try its model again or
+ * for approvals, which run out while an install is moved. Left as it waited, it was at work here within a minute of the
+ * daemon's start, before anyone said "Go live".
+ */
+const goesOnAlone = (mission: Pick<Mission, "status" | "waitKind">): boolean => mission.status !== "waiting" || mission.waitKind === "retry" || mission.waitKind === "approval";
 
 const refusal = (why: ImportRefusal["why"], error: string, plain: string, from?: string): ImportRefusal => ({ ok: false, why, error, plain, ...(from ? { from } : {}) });
 
@@ -258,7 +266,7 @@ export async function applyImport(input: {
       const missions = new MissionStore(db);
       let paused = 0;
       for (const mission of missions.open()) {
-        if (mission.status === "waiting") continue;
+        if (!goesOnAlone(mission)) continue;
         // As a person's pause is kept (`person.ts`): it goes on from its checklist when someone says to.
         Object.assign(mission, { status: "waiting", waitKind: "paused", pausedBy: "the import", pausedByAgent: null, reason: "paused by the import: this install was moved to another machine", updatedAt: now });
         missions.save(mission);
