@@ -16,7 +16,7 @@
  * Unbounded output here does not error — it silently fills the context window, which is worse.
  */
 
-import { basename, closeBeneath, dirname, globFiles, join, openBeneath, readBeneath, relative, resolveWithin, statFile, turnsFor } from "@nouride/runtime";
+import { basename, closeBeneath, dirname, globFiles, join, openBeneath, readBeneath, relative, resolveWithin, statFile, turnsFor, type GlobFound } from "@nouride/runtime";
 import { createLogger, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { expandAgentHome, rootsFor } from "@/modules/tools/builtins/files.ts";
 import { linePattern } from "@/modules/tools/builtins/line-pattern.ts";
@@ -56,6 +56,8 @@ const LINES_A_TURN = 500;
 const LINE_SHOWN = 200;
 /** Of that, what stands before the match: enough to read what it is part of. */
 const BEFORE_MATCH = 60;
+/** Folders named of those a search could not look into. */
+const CLOSED_NAMED = 3;
 
 /** A line as it is shown. Of a long one, the part around `at`: a page of data in one line has its match far from its start. */
 function shown(line: string, at = 0): string {
@@ -65,15 +67,20 @@ function shown(line: string, at = 0): string {
   return `${from > 0 ? "…" : ""}${line.slice(from, to)}${to < line.length ? "…" : ""}`;
 }
 
-/** What a walk that a folder stopped is said as, by both tools. */
-const UNREAD_FOLDER = "[the walk stopped at a folder that may not be read, so files are missing here: pass a `path` that leaves it out]";
+/** The folders a walk could not look into, by name, as both tools say it: a few, and how many more. */
+function closedTo(folders: readonly string[]): string[] {
+  if (folders.length === 0) return [];
+  const named = folders.slice(0, CLOSED_NAMED).map((folder) => `\`${folder}\``).join(", ");
+  const more = folders.length > CLOSED_NAMED ? ` and ${folders.length - CLOSED_NAMED} more` : "";
+  return [`[${named}${more} may not be read: what is in ${folders.length === 1 ? "it" : "them"} is missing here]`];
+}
 
 /** What `grep` did not look at, one line each. Without them "No matches" reads as "it is not there". */
-function notSearched(walkCut: boolean, unread: boolean, large: number): string[] {
+function notSearched(walkCut: boolean, unread: readonly string[], large: number): string[] {
   return [
     ...(walkCut ? [`[looked at the first ${MAX_GREP_FILES} files only: narrow with \`path\` or \`glob\` to search the rest]`] : []),
     ...(large > 0 ? [`[passed over ${large} file(s) larger than ${MAX_GREP_FILE_BYTES / 1024}KB: name one as \`path\` to search it]`] : []),
-    ...(unread ? [UNREAD_FOLDER] : []),
+    ...closedTo(unread),
   ];
 }
 
@@ -130,10 +137,11 @@ export const globTool: Tool = {
     // the one an agent could aim outside the workspace.
     const roots = searchRoots(args.path, ctx);
     if ("error" in roots) return fail(roots.error);
+    if (args.path !== undefined && statFile(roots.paths[0]!)?.isDirectory === false) return fail(`\`${String(args.path)}\` is a file: \`path\` is the folder to search.`);
 
     const found: string[] = [];
     let truncated = false;
-    let unread = false;
+    const unread: string[] = [];
 
     for (const root of roots.paths) {
       const remaining = MAX_GLOB_RESULTS - found.length;
@@ -144,9 +152,9 @@ export const globTool: Tool = {
       const result = await globFiles(args.pattern, root, remaining);
       found.push(...result.paths.map((match) => displayPath(root, match)));
       if (result.truncated) truncated = true;
-      if (result.unread) unread = true;
+      unread.push(...(result.unread ?? []).map((folder) => displayPath(root, folder)));
     }
-    const missed = unread ? [UNREAD_FOLDER] : [];
+    const missed = closedTo(unread);
 
     if (found.length === 0) {
       // Naming where it looked turns a dead end into a next step: the usual cause is a pattern
@@ -255,7 +263,7 @@ export const grepTool: Tool = {
     let filesScanned = 0;
     let truncated = false;
     let walkCut = false;
-    let unread = false;
+    const unread: string[] = [];
     let large = 0;
     /** Everything else's turn, between files and within a long one: a search is work without a pause otherwise. */
     const turn = turnsFor();
@@ -269,10 +277,10 @@ export const grepTool: Tool = {
     if (named && "error" in named) return fail(named.error);
 
     for (const root of named ? [named.dir] : roots.paths) {
-      const walk = named ? { paths: [named.name], truncated: false } : await globFiles(filePattern, root, MAX_GREP_FILES);
+      const walk: GlobFound = named ? { paths: [named.name], truncated: false } : await globFiles(filePattern, root, MAX_GREP_FILES);
       const { paths } = walk;
       if (walk.truncated) walkCut = true;
-      if ("unread" in walk) unread = true;
+      unread.push(...(walk.unread ?? []).map((folder) => displayPath(root, folder)));
 
       for (const relativePath of paths) {
         if (matches.length >= MAX_GREP_MATCHES) {

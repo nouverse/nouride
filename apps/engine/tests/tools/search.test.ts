@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { chmodSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, symlinkSync, writeFileSync } from "node:fs";
 import { ensureDir, removePath } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 import { globTool, grepTool } from "@/modules/tools/builtins/search.ts";
@@ -90,6 +90,11 @@ describe("glob", () => {
     // `resolveWithin` resolves first and compares afterwards, so `../` cannot be spelled around.
     const result = await globTool.execute({ pattern: "*", path: join(root, "..", "..") }, ctx());
     expect(result.isError).toBe(true);
+  });
+
+  test("a file given as the folder to search is said as one", async () => {
+    const result = await globTool.execute({ pattern: "*", path: "README.md" }, ctx());
+    expect([result.isError, result.content]).toEqual([true, "`README.md` is a file: `path` is the folder to search."]);
   });
 
   test("an empty pattern is refused", async () => {
@@ -407,15 +412,23 @@ describe("what a search did not look at is said", () => {
     expect(await grep("TODO")).toContain("passed over 1 file(s)");
   });
 
-  // Root reads any folder, so there is nothing to stop the walk there.
-  test.skipIf(process.getuid?.() === 0)("a folder that may not be read", async () => {
-    ensureDir(join(root, "closed"));
-    chmodSync(join(root, "closed"), 0o000);
+  // Root reads any folder, so there is none closed to it.
+  test.skipIf(process.getuid?.() === 0)("a folder that may not be read, by its name: what stands beside it is found all the same", async () => {
+    // A database's folder a container made: every search of the project it stood in came back empty.
+    const closed = ["pgdata", "src/closed", "docs/closed", "docs/shut"].map((folder) => join(root, folder));
+    for (const folder of closed.slice(0, 1)) ensureDir(folder);
+    chmodSync(closed[0]!, 0o000);
     try {
-      expect(await grep("needle")).toContain("may not be read");
-      expect((await globTool.execute({ pattern: "**/*" }, ctx())).content).toContain("may not be read");
+      expect(await grep("refactor")).toBe(`1 match(es) for \`refactor\` in 4 file(s):\nsrc/index.ts:2: // TODO: refactor\n[\`${closed[0]}\` may not be read: what is in it is missing here]`);
+      const found = String((await globTool.execute({ pattern: "**/*.ts" }, ctx())).content).split("\n");
+      expect([found[0], ...found.slice(1, -1).sort(), found.at(-1)]).toEqual(["2 file(s) matching `**/*.ts`:", join(root, "src", "index.ts"), join(root, "src", "lib", "util.ts"), `[\`${closed[0]}\` may not be read: what is in it is missing here]`]);
+      for (const folder of closed.slice(1)) {
+        ensureDir(folder);
+        chmodSync(folder, 0o000);
+      }
+      expect(await grep("never there")).toMatch(/\[`[^`]+`, `[^`]+`, `[^`]+` and 1 more may not be read: what is in them is missing here\]$/);
     } finally {
-      chmodSync(join(root, "closed"), 0o700);
+      for (const folder of closed) if (existsSync(folder)) chmodSync(folder, 0o700);
     }
   });
 });

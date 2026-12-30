@@ -16,6 +16,7 @@ export * from "./crypto.ts";
 export * from "./db.ts";
 export { sqliteLibrary } from "./sqlite-library.ts";
 export * from "./fs.ts";
+export * from "./glob.ts";
 export * from "./read-at-once.ts";
 export * from "./stream-path.ts";
 export * from "./remove.ts";

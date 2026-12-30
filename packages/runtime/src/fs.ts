@@ -640,48 +640,6 @@ export function nearestThere(path: string, there: (path: string) => boolean = fi
 }
 
 /**
- * Files matching a glob, relative to `cwd`.
- *
- * `Bun.Glob` rather than a hand-rolled walk: it is the runtime's own matcher, so the pattern syntax an
- * agent writes is the one it read about, and this file is where a Bun API belongs (TD-001).
- *
- * `limit` is a hard stop, not a suggestion. A pattern like `**\/*` in a home directory returns
- * hundreds of thousands of paths, and the caller is putting the result into a prompt — an unbounded
- * result would blow the context window before anyone noticed the pattern was too broad.
- */
-export async function globFiles(
-  pattern: string,
-  cwd: string,
-  limit: number,
-): Promise<{ paths: string[]; truncated: boolean; unread?: true }> {
-  const glob = new Bun.Glob(pattern);
-  const paths: string[] = [];
-  let truncated = false;
-
-  try {
-    for await (const match of glob.scan({ cwd, onlyFiles: true, followSymlinks: false, dot: false })) {
-      if (paths.length >= limit) {
-        truncated = true;
-        break;
-      }
-      paths.push(match);
-    }
-  } catch (err) {
-    // A folder that may not be read ends the walk with files unseen, which the caller has to be able to say.
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") return { paths, truncated, unread: true };
-    // A directory that is not there has no matches — that is the answer, not a failure.
-    //
-    // Found live: the per-conversation attachment root is a workspace root from the first turn, but
-    // nothing creates the directory until a file is actually stored. `Bun.Glob.scan` threw ENOENT on
-    // it, both search tools died, and the agent told the user to run `grep` themselves. Also covers a
-    // root deleted while a turn is running.
-    return { paths, truncated };
-  }
-
-  return { paths, truncated };
-}
-
-/**
  * Expand a leading `~` to the user's home directory.
  *
  * Belongs in the runtime adapter because "where is home" is a platform question. Applied wherever a
