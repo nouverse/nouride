@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { answer, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
+import { holdsUnsaved } from "@/commons/lib/unsaved";
 
 useMountHarness();
 const ok = (body: unknown) => ({ status: 200, body });
@@ -183,6 +184,44 @@ describe("words typed while a save is on its way", () => {
       }
       expect(server.disk.writes.map((w) => w.status)).toEqual([200, 200]);
       expect(server.disk[which]).toBe("first words, and more");
+    });
+  }
+});
+
+describe("typing for what was deleted", () => {
+  const press = (h: HTMLElement, label: string) => q<HTMLElement>(h.ownerDocument.body as unknown as HTMLElement, label).click();
+  const yes = async (h: HTMLElement) => {
+    const button = () => [...h.ownerDocument.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Delete") as HTMLButtonElement | undefined;
+    await eventually(() => button() !== undefined, 3000, "the question");
+    button()!.click();
+  };
+
+  for (const [name, box, remove, which] of [
+    ["a skill", BODY, '[aria-label="Delete pdf"]', "body"],
+    ["a support file", FILE, '[aria-label="Delete references/a.md"]', "file"],
+  ] as const) {
+    test(`${name}: nothing is left unsaved, and a new one of that name shows its own text`, async () => {
+      answer(pages);
+      const server = onDisk();
+      try {
+        await renderPage("/skills", async (h) => {
+          await openRow(h);
+          if (which === "file") await openFile(h);
+          type(q(h, box), "my line");
+          await eventually(() => holdsUnsaved(), 3000, "unsaved");
+          press(h, remove);
+          await yes(h);
+          await eventually(() => !holdsUnsaved(), 3000, "nothing left unsaved");
+          // The same name again, as the stand-in's listing still has it.
+          if (q(h, box) === null) {
+            if (which === "file") await openFile(h);
+            else await openRow(h);
+          }
+          await eventually(() => q<HTMLTextAreaElement>(h, box)?.value === server.disk[which], 3000, "its own text");
+        });
+      } finally {
+        server.restore();
+      }
     });
   }
 });

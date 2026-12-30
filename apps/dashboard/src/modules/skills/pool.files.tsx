@@ -42,8 +42,9 @@ export function SkillFiles({ name, editable, unsaved }: { name: string; editable
 
   const remove = useMutation({
     mutationFn: (path: string) => api.deleteSkillFile(name, path),
-    onSuccess: async (result) => {
+    onSuccess: async (result, path) => {
       setOpen(null);
+      unsaved.keep(`${name}/${path}`, null);
       await queryClient.invalidateQueries({ queryKey: ["skill-files", name] });
       if (result.wasReferenced) {
         // Said afterwards rather than blocked beforehand: a pointer to a file that is gone is worse

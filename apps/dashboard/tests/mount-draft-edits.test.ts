@@ -5,6 +5,7 @@
 import { expect, test } from "bun:test";
 import { answer, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
+import { holdsUnsaved } from "@/commons/lib/unsaved";
 
 useMountHarness();
 const ok = (body: unknown) => ({ status: 200, body });
@@ -47,3 +48,26 @@ test("a draft's rewrite is still there after a look at another tab, and after a 
     expect(h.textContent).toContain("Save & keep");
   });
 });
+
+for (const button of ["Save & keep", "Delete the draft x-skill"]) {
+  test(`"${button}": a rewrite of a draft that was decided is no longer unsaved`, async () => {
+    const pages = (pending: unknown[]) => ({
+      "/skills/catalog": ok({ skills: [], software: [], poolDir: "/srv/skills", editable: true }),
+      "/skills/drafts": ok({ enabled: true, pending, recent: [] }),
+      "/skills/drafts/dft_1": ok({ ...draft, transcript: "t" }),
+      "/skills/drafts/dft_1/approve": ok({ ok: true }),
+      "/skills/drafts/dft_1/deny": ok({ ok: true }),
+    });
+    answer(pages([draft]));
+    await renderPage("/skills", async (h) => {
+      await review(h);
+      type(q(h, BOX), "my rewritten procedure");
+      await eventually(() => holdsUnsaved(), 3000, "unsaved");
+      answer(pages([]));
+      const found = () => [...h.querySelectorAll<HTMLButtonElement>("button")].find((one) => one.textContent?.trim() === button || one.getAttribute("aria-label") === button)!;
+      found().click();
+      await eventually(() => q(h, BOX) === null, 3000, "the draft gone");
+      await eventually(() => !holdsUnsaved(), 3000, "nothing left unsaved");
+    });
+  });
+}

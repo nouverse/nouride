@@ -93,14 +93,14 @@ export default function SkillWorkshopPage() {
   };
 
   // A draft rewritten and not kept yet, held here for the same reason. A draft's id is never used again, so what is
-  // left of one that was decided is never shown.
+  // left of one that was decided is never shown, and is not counted as unsaved.
   const [draftEdits, setDraftEdits] = useState<Record<string, DraftEdit>>({});
   const edits: DraftEdits = { byId: draftEdits, keep: (id, next) => setDraftEdits((was) => ({ ...was, [id]: next })) };
-  // Said to what would reload the page: under another tab, none of it stands in a field.
-  useUnsaved(Object.keys(texts).length > 0 || Object.keys(draftEdits).length > 0);
 
   const skills = catalog.data?.skills ?? [];
   const pending = drafts.data?.pending ?? [];
+  // Said to what would reload the page: under another tab, none of it stands in a field.
+  useUnsaved(Object.keys(texts).length > 0 || pending.some((draft) => draft.id in draftEdits));
   const tab: Tab = chosen ?? (pending.length > 0 ? "pending" : "live");
   const decided = drafts.data?.recent ?? [];
   const editable = Boolean(catalog.data?.editable) && canWrite(me.data ?? null);

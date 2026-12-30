@@ -44,7 +44,14 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
     onSuccess: invalidate,
   });
 
-  const remove = useMutation({ mutationFn: (name: string) => api.deleteSkill(name), onSuccess: invalidate });
+  const remove = useMutation({
+    mutationFn: (name: string) => api.deleteSkill(name),
+    onSuccess: (_, name) => {
+      // What was typed for it, and for its files, goes with it: a new skill of this name starts from its own text.
+      for (const key of Object.keys(unsaved.texts)) if (key === name || key.startsWith(`${name}/`)) unsaved.keep(key, null);
+      return invalidate();
+    },
+  });
 
   const saved = useSaved();
   const global_ = useMutation({
