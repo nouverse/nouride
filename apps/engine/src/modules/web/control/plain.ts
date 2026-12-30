@@ -55,6 +55,9 @@ export const NOBODY_TO_HOLD_IT = "This person has no account and no chat app und
 /** Refused because what the page showed changed on the server meanwhile. */
 export const CHANGED_MEANWHILE = "This changed since the page showed it. Reload the page, and try again.";
 
+/** For an editor that keeps what was typed: a reload would lose it, so it names the button that shows the new text. */
+export const CHANGED_WHILE_OPEN = "Not saved: it changed since you opened it. Press Revert to see the new text, which drops what you typed.";
+
 /** A number field sent as something else. */
 export const NOT_A_NUMBER = "That has to be a whole number. Nothing was saved.";
 

@@ -49,8 +49,9 @@ export const skillsApi = {
     request<{ name: string; path: string; kind: string; source: string }>(
       `${control}/skills/${encodeURIComponent(name)}/files/read?path=${encodeURIComponent(path)}`,
     ),
-  saveSkillFile: (name: string, path: string, source: string) =>
-    post<{ ok: true; skill: string; path: string }>(`${control}/skills/${encodeURIComponent(name)}/files/write`, { path, source }),
+  // `expected`: the text the edit started from. A file changed since is refused with a 409 rather than overwritten.
+  saveSkillFile: (name: string, path: string, source: string, expected: string) =>
+    post<{ ok: true; skill: string; path: string }>(`${control}/skills/${encodeURIComponent(name)}/files/write`, { path, source, expected }),
   deleteSkillFile: (name: string, path: string) =>
     request<{ ok: true; skill: string; path: string; wasReferenced: boolean }>(
       `${control}/skills/${encodeURIComponent(name)}/files?path=${encodeURIComponent(path)}`,
@@ -71,10 +72,10 @@ export const skillsApi = {
    *
    * The same shape `skillSource` returns, so the editor is a text box over the real file. Built-in
    * skills are refused by the daemon with a 400 — they ship inside the executable, so an edit would
-   * look permanent and be undone by the next upgrade.
+   * look permanent and be undone by the next upgrade. `expected` as in `saveSkillFile`.
    */
-  saveSkillSource: (name: string, source: string) =>
-    post<{ ok: true; skill: string; path: string }>(`${control}/skills/${encodeURIComponent(name)}/source`, { source }),
+  saveSkillSource: (name: string, source: string, expected: string) =>
+    post<{ ok: true; skill: string; path: string; source: string }>(`${control}/skills/${encodeURIComponent(name)}/source`, { source, expected }),
   // The whole directory, and every agent reloads. Refused for built-in skills by the daemon, which
   // is also the only thing that knows which those are.
   deleteSkill: (name: string) =>

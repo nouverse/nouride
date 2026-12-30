@@ -36,7 +36,8 @@ import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { skillIsLive, skillIsShipped } from "./pool.facts";
-import { PoolList, type UnsavedTexts } from "./pool.list";
+import { PoolList } from "./pool.list";
+import type { Typed, UnsavedTexts } from "./pool.typed";
 import { DecidedStrip, DraftList } from "./drafts.panel";
 import { SeenPanel } from "./seen.panel";
 import { LearningSettingsPanel } from "./learning-settings";
@@ -77,7 +78,7 @@ export default function SkillWorkshopPage() {
   const [poolQuery, setPoolQuery] = useState("");
   // A skill's text typed and not saved, kept by the page: a switch that moves its row to the other list, or empties the
   // list it was in, takes the row and the list away, and the typing went with them.
-  const [texts, setTexts] = useState<Record<string, string>>({});
+  const [texts, setTexts] = useState<Record<string, Typed>>({});
   const unsaved: UnsavedTexts = {
     texts,
     keep: (name, next) =>

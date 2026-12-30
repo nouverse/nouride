@@ -52,6 +52,9 @@ interface Harness {
   reloads: () => number;
   audited: () => { action: string; details?: Record<string, unknown> }[];
   poolFile: (name: string) => string;
+  putFile: (name: string, body: unknown) => Promise<Response>;
+  writeReference: (name: string, text: string) => void;
+  reference: (name: string) => string;
 }
 
 function harness(role = "operator"): Harness {
@@ -79,7 +82,14 @@ function harness(role = "operator"): Harness {
   });
   registerSkillRoutes(app as never, deps as never);
 
+  const referencePath = (name: string) => join(agentsDir, "skills", name, "references", "a.md");
   return {
+    putFile: async (name, body) => await app.request(`/skills/${name}/files/write`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+    writeReference: (name, text) => {
+      mkdirSync(join(agentsDir, "skills", name, "references"), { recursive: true });
+      writeFileSync(referencePath(name), text);
+    },
+    reference: (name) => readFileSync(referencePath(name), "utf8"),
     put: async (name, body) =>
       await app.request(`/skills/${name}/source`, {
         method: "POST",
@@ -180,5 +190,35 @@ describe("POST /skills/:name/source", () => {
     const res = await h.put("deployment", { source: POOL_SKILL.replace("1. build it", "1. nope") });
     expect(res.status).toBe(403);
     expect(h.poolFile("deployment")).toContain("1. build it");
+  });
+});
+
+describe("a save that names the text it was opened with", () => {
+  test("is refused when the file holds another by now, and taken when it does not", async () => {
+    const h = harness();
+    const written = POOL_SKILL.replace("1. build it", "1. build it\n2. a pitfall added meanwhile");
+    expect((await h.put("deployment", { source: written })).status).toBe(200);
+    const now = h.poolFile("deployment");
+
+    const stale = await h.put("deployment", { source: POOL_SKILL.replace("1. build it", "1. mine"), expected: POOL_SKILL });
+    expect(stale.status).toBe(409);
+    expect(h.poolFile("deployment")).toBe(now);
+    expect(h.reloads()).toBe(1);
+
+    const fresh = await h.put("deployment", { source: now.replace("1. build it", "1. mine"), expected: now });
+    expect(fresh.status).toBe(200);
+    // The text as written, so the editor's next save is checked against what the file holds.
+    expect((await fresh.json() as { source: string }).source).toBe(h.poolFile("deployment"));
+  });
+
+  test("a support file is checked the same way", async () => {
+    const h = harness();
+    h.writeReference("deployment", "the agent's words\n");
+
+    expect((await h.putFile("deployment", { path: "references/a.md", source: "mine\n", expected: "old words\n" })).status).toBe(409);
+    expect(h.reference("deployment")).toBe("the agent's words\n");
+
+    expect((await h.putFile("deployment", { path: "references/a.md", source: "mine\n", expected: "the agent's words\n" })).status).toBe(200);
+    expect(h.reference("deployment")).toBe("mine\n");
   });
 });

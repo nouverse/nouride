@@ -13,6 +13,7 @@
  */
 
 import type { CatalogSkill, SoftwareCheck } from "@nouride/wire";
+import type { Context } from "hono";
 import { readTextFileIfExists } from "@nouride/runtime";
 import { agentSkillPool, parseFrontmatter, skillEnabled, skillsDirFor, type PoolSkill } from "@nouride/persona";
 import type { LoadedAgent, Skill } from "@nouride/shared";
@@ -28,7 +29,7 @@ import {
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
-import { NOT_CHANGED, NOT_SAVED, NO_SETTINGS } from "../plain.ts";
+import { CHANGED_WHILE_OPEN, NOT_CHANGED, NOT_SAVED, NO_SETTINGS } from "../plain.ts";
 
 /** One skill, plus every agent's answer about it. */
 interface CatalogEntry {
@@ -59,6 +60,26 @@ interface CatalogEntry {
   lastUsedAt: number | null;
   reads: number;
   readsSinceChange: number;
+}
+
+/**
+ * The text an editor saves. One that says which text it was opened with (`expected`) is refused when the file holds
+ * another by now, so what was written meanwhile stays. A caller that sends none is not checked.
+ */
+async function textEdit(c: Context, current: (path: string) => Promise<string | null>): Promise<Response | { path: string; source: string }> {
+  const payload = await jsonBody(c);
+  const path = payload && typeof payload.path === "string" ? payload.path : "";
+  if (!payload || typeof payload.source !== "string") return c.json({ error: "`source` must be a string" }, 400);
+  if (typeof payload.expected === "string" && payload.expected !== (await current(path))) {
+    return c.json({ error: "the file changed since it was opened", conflict: true, plain: CHANGED_WHILE_OPEN }, 409);
+  }
+  return { path, source: payload.source };
+}
+
+/** What a support file holds now, or null where there is none to read. */
+async function supportText(agentsDir: string, name: string, path: string): Promise<string | null> {
+  const now = await readSupportFile(agentsDir, name, path);
+  return now.ok ? now.text : null;
 }
 
 export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -208,9 +229,9 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
       );
     }
 
-    const payload = await jsonBody(c);
-    const source = payload && typeof payload.source === "string" ? payload.source : null;
-    if (source === null) return c.json({ error: "`source` must be a string" }, 400);
+    const edit = await textEdit(c, () => readTextFileIfExists(found.path));
+    if (edit instanceof Response) return edit;
+    const { source } = edit;
 
     const { fields, body } = parseFrontmatter(source);
     if (!body.trim()) return c.json({ error: "the body is empty, and a skill with no procedure is not a skill" }, 400);
@@ -238,7 +259,8 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
       actor: principal.actor,
       details: { skill: name, path: written.path, bytes: source.length },
     });
-    return c.json({ ok: true, skill: name, path: written.path } satisfies { ok: true; skill: string; path: string });
+    // What the file holds now, stamped and renamed: an editor's next save is checked against this text.
+    return c.json({ ok: true, skill: name, path: written.path, source: (await readTextFileIfExists(written.path)) ?? source } satisfies { ok: true; skill: string; path: string; source: string });
   });
 
   /**
@@ -327,10 +349,9 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
       return c.json({ error: "built-in skills ship with Nouride and cannot be edited", name }, 400);
     }
 
-    const payload = await jsonBody(c);
-    const path = payload && typeof payload.path === "string" ? payload.path : "";
-    const source = payload && typeof payload.source === "string" ? payload.source : null;
-    if (source === null) return c.json({ error: "`source` must be a string" }, 400);
+    const edit = await textEdit(c, (file) => supportText(deps.ctx.config.daemon.agentsDir, name, file));
+    if (edit instanceof Response) return edit;
+    const { path, source } = edit;
 
     const written = await writeSupportFile(deps.ctx.config.daemon.agentsDir, name, path, source);
     if (!written.ok) return c.json({ error: written.error, plain: NOT_SAVED, name, path }, 400);

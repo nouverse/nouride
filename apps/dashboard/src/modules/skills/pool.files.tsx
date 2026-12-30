@@ -13,6 +13,7 @@ import { api } from "@/commons/lib/api";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
+import type { Typed } from "./pool.typed";
 
 /**
  * What a skill ships beside its body.
@@ -115,11 +116,14 @@ export function SkillFiles({ name, editable }: { name: string; editable: boolean
 function SkillFileBody({ name, path, editable }: { name: string; path: string; editable: boolean }) {
   const queryClient = useQueryClient();
   const file = useQuery({ queryKey: ["skill-file", name, path], queryFn: () => api.skillFile(name, path), retry: false });
-  const [text, setText] = useState<string | null>(null);
+  const [typed, setTyped] = useState<Typed | null>(null);
   const save = useMutation({
-    mutationFn: (next: string) => api.saveSkillFile(name, path, next),
-    onSuccess: async () => {
-      setText(null);
+    mutationFn: (next: Typed) => api.saveSkillFile(name, path, next.text, next.base),
+    // A save refused because the file changed: read it again, so Revert shows what it holds now.
+    onError: () => queryClient.invalidateQueries({ queryKey: ["skill-file", name, path] }),
+    onSuccess: async (_, sent) => {
+      queryClient.setQueryData(["skill-file", name, path], (was: object | undefined) => was && { ...was, source: sent.text });
+      setTyped(null);
       await queryClient.invalidateQueries({ queryKey: ["skill-file", name, path] });
       await queryClient.invalidateQueries({ queryKey: ["skill-files", name] });
     },
@@ -128,7 +132,9 @@ function SkillFileBody({ name, path, editable }: { name: string; path: string; e
   if (file.isPending) return <TextLoading lines={5} className="mt-2" />;
   if (file.error) return <div className="mt-1"><ErrorNote error={file.error} /></div>;
 
-  const value = text ?? file.data?.source ?? "";
+  const saved = file.data?.source ?? "";
+  const text = typed?.text ?? null;
+  const value = text ?? saved;
   if (!editable) {
     return (
       <>
@@ -149,7 +155,7 @@ function SkillFileBody({ name, path, editable }: { name: string; path: string; e
         className="textarea bg-base-200/60 h-64 w-full font-mono text-xs"
         value={value}
         spellCheck={false}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => setTyped({ text: event.target.value, base: typed?.base ?? saved })}
         aria-label={path}
       />
       <div className="flex items-center gap-2">
@@ -157,11 +163,14 @@ function SkillFileBody({ name, path, editable }: { name: string; path: string; e
           type="button"
           className="btn btn-primary btn-xs"
           disabled={text === null || save.isPending || !value.trim()}
-          onClick={() => save.mutate(value)}
+          onClick={() => typed && save.mutate(typed)}
         >
           {save.isPending ? "Saving…" : "Save"}
         </button>
-        <button type="button" className="btn btn-ghost btn-xs" disabled={text === null} onClick={() => setText(null)}>
+        <button type="button" className="btn btn-ghost btn-xs" disabled={text === null} onClick={() => {
+            setTyped(null);
+            save.reset();
+          }}>
           Revert
         </button>
       </div>
