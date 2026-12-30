@@ -370,7 +370,8 @@ describe("two at once, and one left over", () => {
     const opened = await openImport({ file, staging: stagingOf(fresh.data), version: VERSION, passphrase: PASSPHRASE });
     if (!opened.ok) throw new Error(opened.error);
     stageImport(fresh.data, opened, "admin", NOW);
-    expect((await cli(fresh, ["import", file, "--stdin"], `${PASSPHRASE}\nreplace\n`)).code).toBe(0);
+    const run = await cli(fresh, ["import", file, "--stdin"], `${PASSPHRASE}\nreplace\n`);
+    expect({ code: run.code, said: run.out.split("\n").filter((line) => line.includes("left ready from the dashboard")) }).toEqual({ code: 0, said: [expect.stringContaining("is removed for this one")] });
     expect(importStaged(fresh.data)).toBe(false);
   });
 });

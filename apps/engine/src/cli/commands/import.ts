@@ -52,7 +52,7 @@ export async function importInstall(args: string[]): Promise<void> {
   // One the dashboard left ready is unpacked where this one goes: its note would outlive it, and the next start would
   // report a failed import.
   if (importStaged(data)) {
-    say(`${YELLOW}!${RESET} The import left ready from the dashboard is set aside for this one.`);
+    say(`${YELLOW}!${RESET} The import left ready from the dashboard is removed for this one. To use that one after all, choose its file there again.`);
     unstageImport(data);
   }
   const prompt = piped ? null : openLinePrompt();
