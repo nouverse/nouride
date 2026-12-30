@@ -38,7 +38,7 @@ import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { skillIsLive, skillIsShipped } from "./pool.facts";
 import { PoolList } from "./pool.list";
 import type { Typed, UnsavedTexts } from "./pool.typed";
-import { DecidedStrip, DraftList } from "./drafts.panel";
+import { DecidedStrip, DraftList, type DraftEdit, type DraftEdits } from "./drafts.panel";
 import { SeenPanel } from "./seen.panel";
 import { LearningSettingsPanel } from "./learning-settings";
 import { ExplorePanel } from "./explore.panel";
@@ -90,6 +90,11 @@ export default function SkillWorkshopPage() {
         return kept;
       }),
   };
+
+  // A draft rewritten and not kept yet, held here for the same reason. A draft's id is never used again, so what is
+  // left of one that was decided is never shown.
+  const [draftEdits, setDraftEdits] = useState<Record<string, DraftEdit>>({});
+  const edits: DraftEdits = { byId: draftEdits, keep: (id, next) => setDraftEdits((was) => ({ ...was, [id]: next })) };
 
   const skills = catalog.data?.skills ?? [];
   const pending = drafts.data?.pending ?? [];
@@ -174,7 +179,7 @@ export default function SkillWorkshopPage() {
           ) : visiblePending.length === 0 ? (
             <p className="py-6 text-center text-sm text-base-content/65">No draft matches “{pendingQuery}”.</p>
           ) : (
-            <DraftList drafts={visiblePending} editable={editable} />
+            <DraftList drafts={visiblePending} editable={editable} edits={edits} />
           )}
           <DecidedStrip drafts={decided.slice(0, 5)} />
         </ListCard>

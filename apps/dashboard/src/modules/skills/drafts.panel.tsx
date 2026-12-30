@@ -37,7 +37,20 @@ const TRIGGER_LABEL: Record<SkillDraft["triggerKind"], string> = {
   mission: "a mission that ended done",
 };
 
-export function DraftList({ drafts, editable }: { drafts: SkillDraft[]; editable: boolean }) {
+/** A draft as rewritten and not yet kept. */
+export interface DraftEdit {
+  description: string;
+  requires: string;
+  body: string;
+}
+
+/** The rewrites by draft id, kept by the page, and a write to one. */
+export interface DraftEdits {
+  byId: Record<string, DraftEdit>;
+  keep: (id: string, next: DraftEdit) => void;
+}
+
+export function DraftList({ drafts, editable, edits }: { drafts: SkillDraft[]; editable: boolean; edits: DraftEdits }) {
   const [open, setOpen] = useState<string | null>(null);
 
   return (
@@ -49,6 +62,8 @@ export function DraftList({ drafts, editable }: { drafts: SkillDraft[]; editable
           editable={editable}
           expanded={open === draft.id}
           onExpand={() => setOpen(open === draft.id ? null : draft.id)}
+          edit={edits.byId[draft.id] ?? null}
+          onEdit={(next) => edits.keep(draft.id, next)}
         />
       ))}
     </ul>
@@ -87,25 +102,22 @@ function DraftRow({
   editable,
   expanded,
   onExpand,
+  edit,
+  onEdit,
 }: {
   draft: SkillDraft;
   editable: boolean;
   expanded: boolean;
   onExpand: () => void;
+  /** Kept by the page: a look at another tab, or a filter, takes the row away. A reload drops it, unsaved as it is. */
+  edit: DraftEdit | null;
+  onEdit: (next: DraftEdit) => void;
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
 
-  /**
-   * The edited copy lives here, not in the query cache.
-   *
-   * Keyed by the row and thrown away when it collapses, which is the honest behaviour: an edit that
-   * was never approved was never saved, and a draft that quietly kept a half-typed procedure across
-   * a page reload would be worse than losing it.
-   */
-  const [edits, setEdits] = useState<{ description: string; requires: string; body: string } | null>(null);
-  const working = edits ?? { description: draft.description, requires: draft.requires, body: draft.body };
-  const changed = edits !== null;
+  const working = edit ?? { description: draft.description, requires: draft.requires, body: draft.body };
+  const changed = edit !== null;
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["skill-drafts"] });
@@ -229,7 +241,7 @@ function DraftRow({
           draft={draft}
           editable={editable}
           working={working}
-          onChange={(next) => setEdits({ ...working, ...next })}
+          onChange={(next) => onEdit({ ...working, ...next })}
         />
       ) : null}
     </li>
