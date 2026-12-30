@@ -334,9 +334,14 @@ and `xargs` mutate through `-delete` and `-exec`, `sed` and `awk` rewrite in pla
 `git push --force` share a basename.
 
 `blocked`, under `[security.exec]`, is your own veto list, refused before anything else. It beats a
-standing grant and every approval level. A pattern matches a
-program and its flags however they are spelled (`rm -rf` also catches `rm -fr`), or any command line
-that contains it as text, so keep patterns specific: `rm` alone would also refuse `npm run format`.
+standing grant and every approval level.
+
+A pattern of one word matches that word anywhere in the command, alone or as a part of a name: `rm` refuses `rm x`,
+`/bin/rm x`, `git rm x` and `bash -c "rm x"`, and `prod` refuses `docker compose -f compose.prod.yml up`. From 0.8.74 a
+longer word is another word: `rm` no longer refuses `npm run format` or `terraform plan`, nor `docker run --rm`, which
+runs no `rm`. If you mean the longer one too, list both: `blocked = ["prod", "production"]`. Any other pattern matches a
+program and its flags however they are spelled (`rm -rf` also catches `rm -fr`), or any command line that contains it as
+text.
 
 ## Per-tool gating
 

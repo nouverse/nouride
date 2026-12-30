@@ -7,6 +7,7 @@
  * a second Nouverse tool could reuse without dragging the daemon along.
  */
 
+export { findBlocked } from "./blocked.ts";
 export { decideExec, everydayCommand, resolveDecision, type DecideInput } from "./decide.ts";
 export { commandSegments, looseSegments, secretBindingWarnings, secretsFor, type SecretBinding } from "./exec-secrets.ts";
 export { sendDestinations, sendsOverNetwork } from "./network-send.ts";

@@ -9,11 +9,10 @@
 import { AGENT_COMMAND, type ExecPolicySection, type GateAsk, type GateDecision, type LeftRunning, type SandboxOptions, type Tool, type ToolContext } from "@nouride/shared";
 import { agentCommandsHaveOwnUsers, dirExists, join, resolveWithin, runCommand, type TextFilter } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
-import { autoApprovable, decideExec, ownCliIn, sendDestinations, sendsOverNetwork, shellCommands, shellFile, shellScript, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
+import { autoApprovable, decideExec, findBlocked, ownCliIn, sendDestinations, sendsOverNetwork, shellCommands, shellFile, shellScript, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
 import { tooLong } from "./command-length.ts";
 import { foregroundTimeoutFor, isService, shouldAutoBackground } from "./exec-background.ts";
 import { OutputCapture } from "./exec-output.ts";
-import { findBlocked } from "./exec-blocked.ts";
 import { jobStarted } from "./exec-started.ts";
 import { execHint, oomKillNote } from "./exec-hints.ts";
 import { foregroundWait, givesInput, jobWithoutInput, lentLeft, lentWait, timeoutAdvice } from "./exec-timeout.ts";
@@ -581,9 +580,6 @@ function withSecrets<R extends { metadata?: Record<string, unknown> }>(secrets: 
  * address every caller knows. See `exec-background.ts`.
  */
 export { shouldAutoBackground } from "./exec-background.ts";
-
-/** Moved to its own file with the shape matcher it needs; this is still the address callers know. */
-export { findBlocked };
 
 /**
  * Does this command reach *this* daemon's own CLI, the long way round?

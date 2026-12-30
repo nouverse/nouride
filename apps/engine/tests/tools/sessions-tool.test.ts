@@ -12,6 +12,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { findBlocked } from "@nouride/policy";
 import { isProcessAlive } from "@nouride/runtime";
 import type { ApprovalLevel, GateAsk, Tool, ToolCall, ToolContext } from "@nouride/shared";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
@@ -22,7 +23,7 @@ import {
   closeAllSessions,
   createSessionTool,
 } from "@/modules/tools/builtins/sessions.ts";
-import { commandEnv, findBlocked, normalizeCommand, resolveCwd } from "@/modules/tools/builtins/exec.ts";
+import { commandEnv, normalizeCommand, resolveCwd } from "@/modules/tools/builtins/exec.ts";
 import { eventually, sleep } from "../wait.ts";
 
 // Per run, not a fixed name: two suites at once shared it and deleted each other's files.

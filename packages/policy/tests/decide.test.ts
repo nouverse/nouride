@@ -44,7 +44,7 @@ describe("blocked beats everything", () => {
     expect(outcome.action === "refuse" && outcome.reason).toContain("curl");
   });
 
-  test("matches on a substring of the whole command, not just the program", () => {
+  test("matches on what stands in the whole command, not just the program", () => {
     expect(decide(["git", "push", "--force"], { blocked: ["--force"] }).action).toBe("refuse");
   });
 });

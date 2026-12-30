@@ -20,7 +20,7 @@ import {
   type ToolDefinition,
 } from "@nouride/shared";
 import { resolveWithin } from "@nouride/runtime";
-import { toolGrantKey } from "@nouride/policy";
+import { findBlocked, toolGrantKey } from "@nouride/policy";
 import { BUILTIN_TOOLS, DEFAULT_APPROVAL_REQUIRED } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import type { TransientSecrets } from "@nouride/secrets";
@@ -29,7 +29,6 @@ import { createSecretSaveTool } from "@/modules/tools/builtins/secret-save.ts";
 import {
   commandEnv,
   createExecTool,
-  findBlocked,
   normalizeCommand,
   resolveCwd,
   type ExecToolOptions,

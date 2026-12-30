@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import type { ExecPolicySection, ToolContext } from "@nouride/shared";
 import { ensureDir, removePath } from "@nouride/runtime";
-import { createExecTool, findBlocked, reachesOwnCli, shouldAutoBackground } from "@/modules/tools/builtins/exec.ts";
+import { createExecTool, reachesOwnCli, shouldAutoBackground } from "@/modules/tools/builtins/exec.ts";
 import { foregroundTimeoutFor, isService } from "@/modules/tools/builtins/exec-background.ts";
 import { waitSeconds } from "@/modules/tools/builtins/exec-background.ts";
 import { createBuiltinTools, resolveToolset } from "@/modules/tools/registry.ts";
@@ -1004,63 +1004,5 @@ describe("approval_required, for the tools without a gate of their own", () => {
     });
 
     expect(toolset.gate("write", { path: "x.md", content: "hi" }, ctx()).action).toBe("ask");
-  });
-});
-
-/**
- * The blocklist used to be `program === pattern || argv.join(" ").includes(pattern)`, which meant a
- * multi-word pattern only matched the exact spelling the operator happened to type. Every rewrite
- * below produced a different joined string and ran.
- */
-describe("findBlocked", () => {
-  test("an absolute path does not get past a bare program name", () => {
-    expect(findBlocked(["/usr/bin/rm", "-rf", "/tmp/x"], ["rm"])).toBe("rm");
-  });
-
-  test("a split flag cluster still matches the pattern that names both flags", () => {
-    // The reported bypass: `rm -rf` blocked, `["rm", "-r", "-f"]` allowed.
-    expect(findBlocked(["/usr/bin/rm", "-r", "-f", "/"], ["rm -rf"])).toBe("rm -rf");
-  });
-
-  test("reordered and merged flags match too", () => {
-    expect(findBlocked(["rm", "-fr", "/tmp"], ["rm -rf"])).toBe("rm -rf");
-    expect(findBlocked(["rm", "-f", "-v", "-r"], ["rm -rf"])).toBe("rm -rf");
-  });
-
-  test("an argument between the program and the flags does not hide them", () => {
-    expect(findBlocked(["git", "push", "--force"], ["git --force"])).toBe("git --force");
-  });
-
-  test("a long flag matches however it carries its value", () => {
-    expect(findBlocked(["curl", "--proxy=http://x"], ["curl --proxy"])).toBe("curl --proxy");
-    expect(findBlocked(["curl", "--proxy", "http://x"], ["curl --proxy"])).toBe("curl --proxy");
-  });
-
-  test("a pattern that names a value means that exact pairing", () => {
-    expect(findBlocked(["curl", "--proxy=http://x"], ["curl --proxy=http://x"])).toBe(
-      "curl --proxy=http://x",
-    );
-    expect(findBlocked(["curl", "--proxy=http://y"], ["curl --proxy=http://x"])).toBeNull();
-  });
-
-  test("a subcommand is matched as an operand", () => {
-    expect(findBlocked(["git", "push", "origin"], ["git push"])).toBe("git push");
-    expect(findBlocked(["git", "status"], ["git push"])).toBeNull();
-  });
-
-  test("a different program with the same flags is not blocked", () => {
-    // Structure, not substring: `-rf` on something that is not `rm` is not what the pattern said.
-    expect(findBlocked(["ls", "-r", "-f"], ["rm -rf"])).toBeNull();
-  });
-
-  test("a blocked command smuggled into an argument is still caught", () => {
-    // The substring pass earns its keep here — structurally this is `bash`, and the danger is in a
-    // string bash will re-parse.
-    expect(findBlocked(["bash", "-c", "rm -rf /"], ["rm -rf"])).toBe("rm -rf");
-  });
-
-  test("an empty list blocks nothing, and a miss returns null", () => {
-    expect(findBlocked(["rm", "-rf", "/"], [])).toBeNull();
-    expect(findBlocked(["echo", "hi"], ["rm", "curl"])).toBeNull();
   });
 });

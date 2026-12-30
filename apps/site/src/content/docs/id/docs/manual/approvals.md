@@ -351,10 +351,15 @@ dan `xargs` bisa mengubah lewat `-delete` dan `-exec`, `sed` dan `awk` menulis u
 serta `git push --force` punya basename yang sama.
 
 `blocked`, di bawah `[security.exec]`, adalah daftar veto kamu sendiri, ditolak sebelum apa pun. Ia mengalahkan
-izin permanen dan semua tingkat approval. Sebuah pola cocok
-dengan program dan flag-nya bagaimanapun ditulis (`rm -rf` juga menangkap `rm -fr`), atau dengan baris
-perintah mana pun yang memuatnya sebagai teks, jadi buat polanya spesifik: `rm` saja juga akan menolak
-`npm run format`.
+izin permanen dan semua tingkat approval.
+
+Pola satu kata cocok dengan kata itu di mana pun dalam perintah, sendirian atau sebagai bagian dari sebuah nama: `rm`
+menolak `rm x`, `/bin/rm x`, `git rm x`, dan `bash -c "rm x"`, dan `prod` menolak
+`docker compose -f compose.prod.yml up`. Sejak 0.8.74 kata yang lebih panjang adalah kata lain: `rm` gak lagi menolak
+`npm run format` atau `terraform plan`, juga `docker run --rm`, yang gak menjalankan `rm` apa pun. Kalau yang lebih
+panjang juga kamu maksud, tulis dua-duanya: `blocked = ["prod", "production"]`. Pola lain cocok dengan program dan
+flag-nya bagaimanapun ditulis (`rm -rf` juga menangkap `rm -fr`), atau dengan baris perintah mana pun yang memuatnya
+sebagai teks.
 
 ## Penahanan per tool
 

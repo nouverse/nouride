@@ -26,6 +26,7 @@
  * same things once; where each agent runs as its own user, the operating system says the rest.
  */
 
+import { findBlocked } from "./blocked.ts";
 import { classifyOnHost, credentialPath } from "./hardline.ts";
 import { launchedScript, programName, scriptSegments } from "./shell-segments.ts";
 import type { ExecGrant, ExecPolicy, ExecRequest, PolicyAsk, PolicyOutcome } from "./types.ts";
@@ -139,13 +140,6 @@ function hasGrant(grants: DecideInput["grants"], key: string): boolean {
   return "has" in grants ? grants.has(key) : grants.some((grant) => grant.key === key);
 }
 
-function matchesBlocked(argv: readonly string[], blocked: readonly string[]): string | null {
-  if (blocked.length === 0) return null;
-  const program = programName(argv[0] ?? "");
-  const joined = argv.join(" ");
-  return blocked.find((pattern) => program === pattern || joined.includes(pattern)) ?? null;
-}
-
 /**
  * An everyday program, by name, with none of its flags that write or run something.
  *
@@ -170,7 +164,7 @@ export function decideExec(input: DecideInput): PolicyOutcome {
     return { action: "refuse", reason: "no command given" };
   }
 
-  const blocked = matchesBlocked(argv, policy.blocked);
+  const blocked = findBlocked(argv, policy.blocked);
   if (blocked) {
     return {
       action: "refuse",
