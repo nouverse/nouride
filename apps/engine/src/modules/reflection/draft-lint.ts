@@ -19,6 +19,12 @@ const NOT_A_MACHINE = /^(?:127\.|0\.0\.0\.0$|192\.0\.2\.|198\.51\.100\.|203\.0\.
 const IPV4 = /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g;
 const MAC = /\b[0-9A-F]{2}(?::[0-9A-F]{2}){5}\b/gi;
 const EMAIL = /\b[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}\b/g;
+/**
+ * What has an address's shape and is nobody's: a version pin (`typescript@5.6.2`), whose last part is not letters alone,
+ * the `git@` of a clone URL, and a systemd unit (`user@1000.service`). Each was refused as an account.
+ */
+const NOT_AN_ACCOUNT = /^git@|\.(?:service|timer|socket|mount|path|target|slice)$/i;
+const DOMAIN_END = /\.[a-z]{2,}$/i;
 /** `example.com` and its kind are placeholders (RFC 2606), not anybody's account. */
 const PLACEHOLDER_DOMAIN = /@(?:[\w-]+\.)*example\.(?:com|org|net)$/i;
 /**
@@ -42,7 +48,7 @@ export function notAProcedure(body: string, kept = ""): string | null {
   const address = added(IPV4).find((ip) => !NOT_A_MACHINE.test(ip));
   if (address) return `it names a machine's address (${address}). Facts about this environment belong in memory`;
   if (added(MAC).length > 0) return "it names a hardware address. Facts about this environment belong in memory";
-  const email = added(EMAIL).find((found) => !PLACEHOLDER_DOMAIN.test(found));
+  const email = added(EMAIL).find((found) => DOMAIN_END.test(found) && !NOT_AN_ACCOUNT.test(found) && !PLACEHOLDER_DOMAIN.test(found));
   if (email) return `it names an account (${email}). Facts about this environment belong in memory`;
   const story = added(STORY)[0];
   if (story) return `it tells a session ("${story}") rather than writing the procedure`;
