@@ -271,6 +271,25 @@ describe("a change that waits while its job's results are sent elsewhere", () =>
     expect(deliveryTarget(store.get(live.id)!)).toEqual(live.target);
   });
 
+  test("tells in the quiet hours too, or no longer, as the owner has set it since: also where the change names a chat", async () => {
+    const always = { atOnce: true as const };
+    for (const to of [undefined, "Keluarga Besar"]) {
+      for (const [was, set] of [[{}, always], [always, {}]]) {
+        const live = digest({ mode: "announce", ...was });
+        await propose({ replaces: live.id, to });
+        store.update(live.id, { delivery: { mode: "announce", ...set } }, "Gading");
+        expect(accepted()).toEqual({ mode: "announce", ...set, ...(to ? { gatewayId: "whatsapp:nouva", chatId: "1203@g.us" } : {}) });
+        store.delete(live.id, "t");
+      }
+    }
+    // Set on the change itself, on its own page, it stands.
+    const live = digest({ mode: "announce" });
+    await propose({ replaces: live.id });
+    store.update(waiting().id, { delivery: { ...waiting().delivery, ...always } }, "Gading");
+    store.update(live.id, { name: "Berita pagi ini" }, "Gading");
+    expect(accepted()).toMatchObject({ mode: "announce", ...always });
+  });
+
   test("goes to the other app at the address it has by then, or to the chat they were taken back to", async () => {
     const first = digest({ mode: "webhook", webhookUrl: "https://hooks.example/in/old" });
     await propose({ replaces: first.id });

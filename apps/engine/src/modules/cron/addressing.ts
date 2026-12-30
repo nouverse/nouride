@@ -41,8 +41,12 @@ export const startsMission = (payload: JobPayload): boolean =>
 export function carriedDelivery(change: Job, was: Job, now: Job): JobDelivery {
   const its = deliveryTarget(change);
   const before = deliveryTarget(was);
-  if (its.gatewayId !== before.gatewayId || its.chatId !== before.chatId) return change.delivery;
-  const { mode, webhookUrl, once, ...marks } = change.delivery;
+  // `schedule` has no word for telling in the quiet hours too: only a person sets that on the change itself.
+  const { atOnce, ...said } = change.delivery;
+  const always = atOnce === was.delivery.atOnce ? now.delivery.atOnce : atOnce;
+  const delivery: JobDelivery = { ...said, ...(always ? { atOnce: always } : {}) };
+  if (its.gatewayId !== before.gatewayId || its.chatId !== before.chatId) return delivery;
+  const { mode, webhookUrl, once, ...marks } = delivery;
   const left = mode === was.delivery.mode && webhookUrl === was.delivery.webhookUrl && !startsMission(change.payload);
   const how = left ? now.delivery : change.delivery;
   return {
