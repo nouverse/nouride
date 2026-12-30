@@ -454,3 +454,22 @@ describe("sound and video from earlier", () => {
     expect(result.content).toContain("still frame");
   });
 });
+
+describe("what is not shown is said", () => {
+  const long = `${"a line of a log\n".repeat(2_000)}the last line`;
+  const read = (over: Partial<AttachmentReadOptions> = {}) =>
+    run({ find: () => file({ kind: "file", mimeType: "text/plain", name: "app.log" }), open: async () => ({ bytes: new TextEncoder().encode(long), path: "/data/app.log" }), ...over }, { ref: "fabc123" });
+
+  test("a long text says how to read the rest, from the line it was cut in", async () => {
+    expect((await read()).content).toContain("`read` `/data/app.log` with offset 1251");
+    expect((await read({ hidesPaths: () => true })).content).not.toContain("/data/app.log");
+  });
+
+  test("a list that was cut says there are older files", async () => {
+    const all = Array.from({ length: 25 }, (_, i) => file({ ref: `f${i}` }));
+    const result = await run({ list: (_ctx, limit) => all.slice(0, limit) });
+    expect(result.content).toContain("20 file(s)");
+    expect(result.content).toContain("there are older files");
+    expect((await run({ list: (_ctx, limit) => all.slice(0, Math.min(20, limit)) })).content).not.toContain("older files");
+  });
+});

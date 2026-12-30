@@ -119,6 +119,12 @@ function onDisk(path: string | undefined, hidden: boolean): string {
   return path ? ` It is on disk at \`${path}\`. Try \`exec\` if a program on this host can handle it.` : ` No local copy is available.`;
 }
 
+/** How to read past the cut: the file itself, from the line it was cut in. */
+function restOf(text: string, path: string | undefined, hidden: boolean): string {
+  if (hidden || !path) return "";
+  return `\nFor the rest, \`read\` \`${path}\` with offset ${text.slice(0, TEXT_LIMIT).split("\n").length}, or search it with \`grep\`.`;
+}
+
 export function createAttachmentReadTool(options: AttachmentReadOptions): Tool {
   return {
     requiresApproval: false,
@@ -164,7 +170,8 @@ export function createAttachmentReadTool(options: AttachmentReadOptions): Tool {
       const ref = typeof args.ref === "string" ? args.ref.trim() : "";
       const question = typeof args.question === "string" ? args.question.trim() : "";
 
-      if (!ref) return listing(options.list(ctx, LIST_LIMIT), options.conversationStartedAt?.(ctx) ?? 0);
+      // One past what is shown, so a list that was cut can say so.
+      if (!ref) return listing(options.list(ctx, LIST_LIMIT + 1), options.conversationStartedAt?.(ctx) ?? 0);
 
       const file = options.find(ctx, ref);
       if (!file) {
@@ -319,10 +326,7 @@ export function createAttachmentReadTool(options: AttachmentReadOptions): Tool {
 
       if (isTextual(file.mimeType)) {
         const text = new TextDecoder().decode(opened.bytes);
-        const cut = text.length > TEXT_LIMIT;
-        const body = cut
-          ? `${text.slice(0, TEXT_LIMIT)}\n…(truncated: ${text.length - TEXT_LIMIT} more characters)`
-          : text;
+        const body = text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT)}\n…(truncated: ${text.length - TEXT_LIMIT} more characters)${restOf(text, opened.path, options.hidesPaths?.(ctx) === true)}` : text;
         return { content: untrusted(file, body, "a file somebody sent"), isError: false, untrusted: true };
       }
 
@@ -340,7 +344,8 @@ export function createAttachmentReadTool(options: AttachmentReadOptions): Tool {
 }
 
 /** The listing, which is also the answer to "what files are in here?". */
-function listing(files: ChatAttachment[], startedAt: number): ToolResult {
+function listing(found: ChatAttachment[], startedAt: number): ToolResult {
+  const files = found.slice(0, LIST_LIMIT);
   if (files.length === 0) {
     return {
       content: "No files have been sent in this conversation.",
@@ -365,6 +370,7 @@ function listing(files: ChatAttachment[], startedAt: number): ToolResult {
             ...earlier.map(line),
           ]
         : []),
+      ...(found.length > files.length ? [`Only the ${LIST_LIMIT} newest are listed: there are older files, which a ref seen earlier still opens.`] : []),
       "",
       // Both halves matter. "Not read" stops a model narrating a file from its name; "only when" stops
       // the same sentence reading as an invitation, which is how it used to read — "none of them has
