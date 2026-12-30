@@ -159,3 +159,22 @@ describe("a code fence that is never closed", () => {
     expect(read()).toContain("## Notes\n\nNew.");
   });
 });
+
+// A `\r` left on each line and no heading was one: a section was appended again, and a replace found none.
+describe("a MEMORY.md with Windows line ends", () => {
+  const CRLF = START.replace(/\n/g, "\r\n");
+  const bare = () => read().replace(/\r\n/g, "").includes("\n");
+
+  test("its sections are found, and the lines end as they did after an edit", async () => {
+    writeFileSync(file(), CRLF);
+    expect((await write({ mode: "append", content: "## Projects\r\n\r\n- again" })).isError).toBe(true);
+    const result = await write({ mode: "replace_section", section: "Projects", content: "## Projects\n\n- LedgerLab: commit bbb222." });
+    expect(result.isError).toBe(false);
+    expect(headings(read(), "Projects")).toBe(1);
+    expect(read()).toContain("## Projects\r\n\r\n- LedgerLab: commit bbb222.");
+    expect(bare()).toBe(false);
+    await write({ mode: "append", content: "## Network\n\n- LAN." });
+    expect(read()).toContain("## Network\r\n\r\n- LAN.\r\n");
+    expect(bare()).toBe(false);
+  });
+});

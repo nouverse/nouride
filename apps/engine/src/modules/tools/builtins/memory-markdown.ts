@@ -8,9 +8,15 @@
  * Pure.
  */
 
+/** A file's lines, whichever way they end: a `\r` left on one and its heading was no heading, so a section was written twice. */
+const linesOf = (text: string) => text.split(/\r?\n/);
+
+/** `text` with the line ends `source` has, so an edit of a Windows file does not leave it half one way and half the other. */
+const endedAs = (source: string, text: string) => (source.includes("\r\n") ? text.replace(/\r?\n/g, "\r\n") : text);
+
 /** `content` as a new block at the end. */
 export function appendBlock(existing: string, content: string): string {
-  return existing.trimEnd() ? `${existing.trimEnd()}\n\n${content.trim()}\n` : `${content.trim()}\n`;
+  return endedAs(existing, existing.trimEnd() ? `${existing.trimEnd()}\n\n${content.trim()}\n` : `${content.trim()}\n`);
 }
 
 /** A heading line's depth and text, or null when the line is not one. */
@@ -54,13 +60,13 @@ const wantedOf = (section: string) => section.replace(/^#+\s*/, "").trim().toLow
 
 /** The heading `content` opens with — `Hardware` for a section sent whole as `## Hardware\n…` — or null. */
 export function leadingHeading(content: string): string | null {
-  return headingOf(content.trim().split("\n")[0] ?? "")?.text || null;
+  return headingOf(linesOf(content.trim())[0] ?? "")?.text || null;
 }
 
 /** Whether `source` has a heading reading `section`, matched the way `replaceSection` matches it. */
 export function hasSection(source: string, section: string): boolean {
   const wanted = wantedOf(section);
-  return headingsOf(source.split("\n")).some((heading) => heading?.text.toLowerCase() === wanted);
+  return headingsOf(linesOf(source)).some((heading) => heading?.text.toLowerCase() === wanted);
 }
 
 /**
@@ -78,7 +84,7 @@ export function hasSection(source: string, section: string): boolean {
  * different answers to one question, all of it in every prompt.
  */
 export function replaceSection(source: string, section: string, content: string): string | null {
-  const lines = source.split("\n");
+  const lines = linesOf(source);
   const wanted = wantedOf(section);
 
   let startIndex = -1;
@@ -105,7 +111,7 @@ export function replaceSection(source: string, section: string, content: string)
   }
 
   // A deeper heading first is a subsection of this one, and stays content.
-  const [first = "", ...rest] = content.trim().split("\n");
+  const [first = "", ...rest] = linesOf(content.trim());
   const lead = headingOf(first);
   const own = lead !== null && lead.depth <= depth;
   const heading = own ? `${"#".repeat(depth)} ${lead.text}` : (lines[startIndex] ?? `${"#".repeat(depth)} ${section}`);
@@ -113,5 +119,6 @@ export function replaceSection(source: string, section: string, content: string)
   const before = lines.slice(0, startIndex);
   const after = lines.slice(endIndex);
 
-  return [...before, heading, "", body, "", ...after].join("\n").replace(/\n{3,}/g, "\n\n");
+  // Joined as one kind first, or the body's own `\r\n` would hide its blank lines from the collapse.
+  return endedAs(source, [...before, heading, "", linesOf(body).join("\n"), "", ...after].join("\n").replace(/\n{3,}/g, "\n\n"));
 }
