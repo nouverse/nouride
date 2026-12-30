@@ -65,7 +65,7 @@ export function personByHandle(people: readonly Person[], handle: string): Perso
  * (a name and a notes line edited by hand were put back by the next People save). Before the move, and in a
  * config with no such folder, the `[[people]]` block as the daemon read it.
  */
-function peopleNow(deps: Pick<PeopleWriteDeps, "config" | "configPath">): { dir: string | null; people: readonly Person[] } {
+export function peopleNow(deps: Pick<PeopleWriteDeps, "config" | "configPath">): { dir: string | null; people: readonly Person[] } {
   const dir = peopleDirOf(deps.configPath);
   const read = readPeopleDir(dir);
   return read ? { dir, people: read.people } : { dir: null, people: deps.config.people };

@@ -47,6 +47,21 @@ beforeEach(async () => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("linking an identity", () => {
+  test("an id written into the person's file by hand stays through a link and an unlink", async () => {
+    mkdirSync(join(dir, "people"));
+    const file = join(dir, "people", "sam.toml");
+    writeFileSync(file, `[person]\nname = "Sam"\nids = ["telegram:555"]\n`);
+    config.people = [{ key: "sam", name: "Sam", ids: ["telegram:555"] }];
+    writeFileSync(file, `[person]\nname = "Sam"\nids = ["telegram:555", "discord:999"]\n`);
+
+    expect((await settings.linkIdentity({ identity: "web:usr_1", target: { person: "sam" } })).ok).toBe(true);
+    expect(readFileSync(file, "utf8")).toContain('ids = ["telegram:555", "discord:999", "web:usr_1"]');
+
+    writeFileSync(file, readFileSync(file, "utf8").replace('"web:usr_1"', '"web:usr_1", "discord:7"'));
+    expect((await settings.unlinkIdentity({ identity: "web:usr_1" })).ok).toBe(true);
+    expect(readFileSync(file, "utf8")).toContain('ids = ["telegram:555", "discord:999", "discord:7"]');
+  });
+
   test("a new person by name, with a key; a second of the same name gets one of their own", async () => {
     const first = await settings.linkIdentity({ identity: "web:usr_1", target: { name: "Gading" } });
     expect(first).toMatchObject({ ok: true, person: { key: "gading", ids: ["web:usr_1"], name: "Gading" } });
