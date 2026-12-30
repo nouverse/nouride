@@ -126,3 +126,36 @@ describe("what the tool tells the model", () => {
     expect(tool.definition.description).toContain("sent whole");
   });
 });
+
+describe("a heading-like line inside a code block", () => {
+  const block = ["````bash", "```", "# stop the old one first", "systemctl stop app", "````"].join("\n");
+  const file_ = `# MEMORY\n\n## Deploy\n\n${block}\n\n## Notes\n\n~~~\n## Secrets\n~~~\n`;
+
+  test("does not end a section: the whole block is replaced with it", async () => {
+    writeFileSync(file(), file_);
+    expect((await write({ mode: "replace_section", section: "Deploy", content: "Use `make deploy`." })).isError).toBe(false);
+    expect(read()).toBe("# MEMORY\n\n## Deploy\n\nUse `make deploy`.\n\n## Notes\n\n~~~\n## Secrets\n~~~\n");
+  });
+
+  test("is no section of the file, to replace or to refuse a second copy of", async () => {
+    writeFileSync(file(), file_);
+    expect((await write({ mode: "replace_section", section: "Secrets", content: "x" })).isError).toBe(true);
+    expect((await write({ mode: "append", content: "## Secrets\n\n- none" })).isError).toBe(false);
+  });
+});
+
+describe("a code fence that is never closed", () => {
+  const file_ = "# MEMORY\n\n## Deploy\n\n```bash\nmake deploy\n\n## Notes\n\nKept.\n";
+
+  test("takes no section behind it when its own is replaced", async () => {
+    writeFileSync(file(), file_);
+    expect((await write({ mode: "replace_section", section: "Deploy", content: "Use CI." })).isError).toBe(false);
+    expect(read()).toBe("# MEMORY\n\n## Deploy\n\nUse CI.\n\n## Notes\n\nKept.\n");
+  });
+
+  test("hides no section behind it", async () => {
+    writeFileSync(file(), file_);
+    expect((await write({ mode: "replace_section", section: "Notes", content: "New." })).isError).toBe(false);
+    expect(read()).toContain("## Notes\n\nNew.");
+  });
+});

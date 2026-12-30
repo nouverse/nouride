@@ -19,6 +19,36 @@ function headingOf(line: string): { depth: number; text: string } | null {
   return match ? { depth: match[1]?.length ?? 0, text: match[2]?.trim() ?? "" } : null;
 }
 
+/** A code fence's line: its run of marks, and what follows it. */
+const FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
+
+/**
+ * Each line's heading, or null. A line in a fenced code block is none: `# stop the old one` in a shell block ended its
+ * section there, and a replace left the old commands behind. A block is closed by a run as long or longer of its own
+ * mark. One never closed is no block: read as running to the end, replacing its section took every section behind it.
+ */
+function headingsOf(lines: readonly string[]): ReturnType<typeof headingOf>[] {
+  const fences = lines.map((line) => FENCE.exec(line));
+  const headings = lines.map(headingOf);
+  /** The shortest run of each mark found to have no closing line: none as long or longer has one either. */
+  const unclosed: Record<string, number> = {};
+  for (let at = 0; at < lines.length; at++) {
+    const [, marks, rest = ""] = fences[at] ?? [];
+    // Backticks after a run of backticks are code within a line, not a block's start.
+    if (!marks || (marks.startsWith("`") && rest.includes("`")) || marks.length >= (unclosed[marks[0]!] ?? Infinity)) continue;
+    let end = at + 1;
+    // From the line after, not from the top: a file of many blocks is otherwise read once for each.
+    while (end < lines.length && !(fences[end]?.[1]!.startsWith(marks) && !fences[end]![2]!.trim())) end++;
+    if (end === lines.length) {
+      unclosed[marks[0]!] = marks.length;
+      continue;
+    }
+    headings.fill(null, at, end + 1);
+    at = end;
+  }
+  return headings;
+}
+
 /** A section name as it is matched: without its `#`s, case ignored. */
 const wantedOf = (section: string) => section.replace(/^#+\s*/, "").trim().toLowerCase();
 
@@ -30,7 +60,7 @@ export function leadingHeading(content: string): string | null {
 /** Whether `source` has a heading reading `section`, matched the way `replaceSection` matches it. */
 export function hasSection(source: string, section: string): boolean {
   const wanted = wantedOf(section);
-  return source.split("\n").some((line) => headingOf(line)?.text.toLowerCase() === wanted);
+  return headingsOf(source.split("\n")).some((heading) => heading?.text.toLowerCase() === wanted);
 }
 
 /**
@@ -54,8 +84,8 @@ export function replaceSection(source: string, section: string, content: string)
   let startIndex = -1;
   let depth = 0;
 
-  for (const [index, line] of lines.entries()) {
-    const heading = headingOf(line);
+  const headings = headingsOf(lines);
+  for (const [index, heading] of headings.entries()) {
     if (heading?.text.toLowerCase() === wanted) {
       startIndex = index;
       depth = heading.depth;
@@ -67,7 +97,7 @@ export function replaceSection(source: string, section: string, content: string)
 
   let endIndex = lines.length;
   for (let index = startIndex + 1; index < lines.length; index++) {
-    const heading = headingOf(lines[index] ?? "");
+    const heading = headings[index];
     if (heading && heading.depth <= depth) {
       endIndex = index;
       break;
