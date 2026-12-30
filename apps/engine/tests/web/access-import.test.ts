@@ -56,7 +56,7 @@ beforeEach(async () => {
     c.set("principal", { kind: "user", actor: "gading", role });
     await next();
   });
-  registerAccessRoutes(app as never, { access, audit, ctx: { gateways, config: { security: { access: { mode: "pair", allowlist: [] } } } } } as never);
+  registerAccessRoutes(app as never, { access, audit, ctx: { gateways, config: { gateways: [], security: { access: { mode: "pair", allowlist: [] } } } } } as never);
 });
 
 afterEach(() => {

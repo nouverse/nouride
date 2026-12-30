@@ -73,5 +73,15 @@ export interface AccessImported {
   invalid: { count: number; examples: string[] };
 }
 
+/**
+ * What an answer about one sender says back (`POST /access/allow`, `/access/block`, …): who it was about, in the form a
+ * person knows (`+62812…`), and on `allow` the row, whose `senderId` is what a message of theirs is matched by.
+ */
+export interface SenderAnswered {
+  ok: true;
+  who: string;
+  sender?: SenderRecord;
+}
+
 /** The answers about one sender beside approving. None lets anybody in: reset and unblock let them ask. */
 export type SenderAnswer = "deny" | "block" | "revoke" | "reset" | "unblock";

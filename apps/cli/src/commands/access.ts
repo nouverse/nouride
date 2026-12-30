@@ -1,4 +1,5 @@
 import type { AckResponse, SenderRow, Client } from "@nouride/cli-kit";
+import type { SenderAnswered } from "@nouride/wire";
 import { BOLD, DIM, GREEN, RED, RESET, say, usageError, usageLines, YELLOW, flagValue, hasFlag, knownAction } from "@nouride/cli-kit";
 import { saidSaved } from "../saved.ts";
 import { seen } from "../seen.ts";
@@ -56,13 +57,17 @@ export async function access(client: Client, args: string[]): Promise<void> {
     const from = flagValue(args, "--from");
     if (from !== undefined || hasFlag(args, "--from")) return allowFrom(client, { from, gateway: flagValue(args, "--gateway"), dryRun: hasFlag(args, "--dry-run") });
     if (!target || !target.includes(":")) {
-      usageLines(`nouride access allow <gateway:sender> [--name "<name>"]\ne.g. telegram:nouva:123456789`);
+      usageLines(`nouride access allow <gateway:sender> [--name "<name>"]\ne.g. whatsapp:main:+6281234567890, telegram:nouva:123456789 or telegram:nouva:@sam_lee`);
     }
     const at = target.lastIndexOf(":");
     const name = flagValue(args, "--name");
     const query = new URLSearchParams({ gateway: target.slice(0, at), sender: target.slice(at + 1), ...(name ? { name } : {}) });
-    await client.post(`/access/allow?${query}`);
-    return say(`${GREEN}✓${RESET} allowed ${target} ${DIM}(approved without a code; revoke or block it like any other)${RESET}`);
+    const { who, sender } = seen(await client.post<SenderAnswered>(`/access/allow?${query}`));
+    const called = sender?.senderName ? `${sender.senderName} (${who})` : who;
+    say(`${GREEN}✓${RESET} allowed ${BOLD}${called}${RESET} on ${sender?.gatewayId}`);
+    // What their messages are matched by, where that is not what was just said: a number is WhatsApp's address of it.
+    const by = sender && sender.senderId !== who ? `Their messages are matched by ${sender.senderId}. ` : "";
+    return say(`${DIM}  ${by}Approved without a code; revoke or block them like anybody else.${RESET}`);
   }
 
   const done = action ? ANSWERED[action] : undefined;
@@ -74,8 +79,8 @@ export async function access(client: Client, args: string[]): Promise<void> {
     }
     const at = target.lastIndexOf(":");
     const query = `gateway=${encodeURIComponent(target.slice(0, at))}&sender=${encodeURIComponent(target.slice(at + 1))}`;
-    await client.post(`/access/${action}?${query}`);
-    return say(`${GREEN}✓${RESET} ${done} ${target}`);
+    const { who } = seen(await client.post<SenderAnswered>(`/access/${action}?${query}`));
+    return say(`${GREEN}✓${RESET} ${done} ${BOLD}${who}${RESET} on ${target.slice(0, at)}`);
   }
 
   const status = action && ["pending", "approved", "denied", "blocked"].includes(action) ? action : "";

@@ -26,7 +26,7 @@ import {
 import { parseMarkdown } from "../../commons/markdown.ts";
 import { chunkRendered, sendsText, withLinkLines } from "../../commons/text.ts";
 import { BaseGateway, type GatewayIdentity, deliverInParts, UndeliverableError, UnderWayError } from "../../commons/resilience.ts";
-import { groupPeople, whatsappEnvelope, whatsappSenderId } from "./envelope.ts";
+import { groupPeople, whatsappEnvelope } from "./envelope.ts";
 import { fetchWhatsAppFile } from "./media.ts";
 import { NumberItself } from "./number.ts";
 import { clearLogin } from "./login-folder.ts";
@@ -159,9 +159,6 @@ export class WhatsAppGateway extends BaseGateway {
    * line at the end still shows the work.
    */
   readonly progressStyle = "summary" as const;
-
-  /** A number as a person writes it, as WhatsApp addresses it (`whatsappSenderId`). */
-  senderIdOf = whatsappSenderId;
 
   private channel: BridgeChannel | null = null;
   private readonly pending = new Map<string, Pending>();

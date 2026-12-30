@@ -1152,6 +1152,7 @@ nouride access approve DFY-HXR --me         # …and it is you, on another platf
 nouride access approve DFY-HXR --as sam     # …it is somebody already in [[people]] (by key)
 nouride access approve DFY-HXR --new "Sam"  # …it is somebody new
 nouride access allow telegram:nouva:555000111 --name "Sam"  # in before they ask: Approved, revocable
+nouride access allow whatsapp:main:+628111000001            # a phone number, with its country code
 nouride access deny telegram:nouva:555000111     # no, this time: ignored for a day, then may ask again
 nouride access reset telegram:nouva:555000111    # …end that wait now
 nouride access block telegram:nouva:555000111    # no, until unblocked
@@ -1893,7 +1894,7 @@ To give a family member or new person access to your agents and ensure the agent
      ```
    - *Before they ever write*: allow them on the connection they will use — it shows under Approved, where it can be revoked or blocked:
      ```bash
-     nouride access allow whatsapp:main:628111000001@s.whatsapp.net --name "Kak Sam"
+     nouride access allow whatsapp:main:+628111000001 --name "Kak Sam"
      ```
      (`[security.access] allowlist` in `config.toml` does the same for an install set up from files — `[security] sender_allowlist`, its old name, is refused since 0.8.0 — and the dashboard shows it but cannot revoke it.)
 

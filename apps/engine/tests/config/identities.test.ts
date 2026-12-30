@@ -221,7 +221,7 @@ describe("the routes", () => {
       await next();
     });
     registerAccessRoutes(hono as never, {
-      access: { revoke: () => true, resolve: () => ({}) },
+      access: { get: () => null, revoke: () => true, resolve: () => ({}) },
       autoApprove: { forget: (gatewayId: string, senderId: string) => forgotten.push(`${gatewayId} ${senderId}`) },
     } as never);
 

@@ -305,7 +305,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride access mode [allowlist|pair]   What happens to somebody new; no word says which is in force
   nouride access approve <code> [--me | --as <person key> | --new "<name>"]
                                    Approve a pairing request, and say who they are
-  nouride access allow <gateway:sender> [--name <name>]   Let somebody in before they ask
+  nouride access allow <gateway:sender> [--name <name>]   Let somebody in before they ask: +62812…, an id or @username
   nouride access allow --from <file|-> --gateway <connection> [--dry-run]
                                    A whole list of them, one a line (a phone number for WhatsApp)
   nouride access deny|block <gateway:sender>

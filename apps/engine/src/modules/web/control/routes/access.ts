@@ -2,12 +2,13 @@
  * Whose messages are answered, and how much of a group an agent reads.
  */
 
-import type { AccessEvent, AccessImported, AccessListing, AccessMode } from "@nouride/wire";
+import type { AccessEvent, AccessImported, AccessListing, AccessMode, SenderAnswer, SenderAnswered } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
-import { ACCESS_ACTIONS } from "@/modules/access/access.store.ts";
+import { ACCESS_ACTIONS, type AccessPort } from "@/modules/access/access.store.ts";
 import { tellLetIn } from "@/modules/access/pair-asks.ts";
 import { accountIdentity, personOf, type LinkTarget } from "@/modules/config/settings/identities.ts";
 import { idFormsFor } from "@/modules/people/match.ts";
+import { senderIdWritten, senderRefused, senderShown } from "@nouride/gateways";
 import { sendersIn, type Person } from "@nouride/shared";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -31,6 +32,33 @@ function identityTarget(
   if (as.startsWith("person:") && as.length > "person:".length) return { person: as.slice("person:".length) };
   if (as === "new" && name?.trim()) return { name: name.trim() };
   return "invalid";
+}
+
+/** A connection people write on, on or off: the daemon's own (the dashboard, a mission's) lets nobody in or out. */
+function isConnection(deps: ControlDeps, id: string): boolean {
+  const running = deps.ctx.gateways.get(id);
+  return running ? !running.internal : deps.ctx.config.gateways.some((one) => one.id === id);
+}
+
+/** A name no connection has: somebody let in under it would be said to be in, and be let in nowhere. */
+function noConnection(deps: ControlDeps, id: string): { error: string; plain: string } {
+  const names = deps.ctx.config.gateways.map((one) => one.id);
+  return { error: `no connection ${JSON.stringify(id)}${names.length > 0 ? `: this install has ${names.join(", ")}` : ""}`, plain: "There is no connection of that name. Check its name under Connections." };
+}
+
+/**
+ * Who a request means by what is written on a connection: read as a message of theirs carries them (`senderIdWritten`),
+ * else somebody the list holds under exactly that. Kept as it was typed, a phone number was said to be let in and its
+ * person was ignored. One that cannot be read is let in only where it came with a message of theirs (`chatId`), and
+ * nobody new is let in or kept out on a connection that is not there.
+ */
+function senderMeant(deps: ControlDeps, access: Pick<AccessPort, "get">, action: "allow" | SenderAnswer, gatewayId: string, written: string): { senderId: string; who: string } | { status: 400 | 404; error: string; plain: string } {
+  const read = senderIdWritten(gatewayId, written);
+  const kept = access.get(gatewayId, read ?? written);
+  const senderId = read ?? (kept && (action !== "allow" || kept.chatId) ? kept.senderId : null);
+  if (!senderId) return { status: 400, error: senderRefused(gatewayId, written), plain: "That is nobody on this connection. Check how they are written, and try again." };
+  if (!kept && (action === "allow" || action === "block") && !isConnection(deps, gatewayId)) return { status: 404, ...noConnection(deps, gatewayId) };
+  return { senderId, who: senderShown(senderId) };
 }
 
 export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -133,8 +161,8 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
 
   /**
    * A list of senders let in ahead, at once (`nouride access allow --from`). Registered before `/access/:action`, as
-   * `mode` is. Each line is read as the connection reads a written id (`Gateway.senderIdOf`: a phone number as
-   * WhatsApp's address of it), so what is kept is what a message from them will carry. `dryRun` writes nothing.
+   * `mode` is. Each line is read as every id written by hand is (`senderIdWritten`: a phone number as WhatsApp's
+   * address of it), so what is kept is what a message from them will carry. `dryRun` writes nothing.
    * `senders` are lines read already; `text` is the list as it was written or pasted, read here.
    */
   control.post("/access/import", async (c) => {
@@ -143,10 +171,7 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const gatewayId = typeof body.gateway === "string" ? body.gateway.trim() : "";
-    const gateway = deps.ctx.gateways.get(gatewayId);
-    if (!gateway || gateway.internal) {
-      return c.json({ error: `no connection ${JSON.stringify(gatewayId)}`, plain: "There is no connection of that name. Check its name under Connections." }, 404);
-    }
+    if (!isConnection(deps, gatewayId)) return c.json(noConnection(deps, gatewayId), 404);
     // The list as written (`text`, the Access page's), read as the command reads a file, or its lines read already.
     const listed: unknown[] = typeof body.text === "string" ? sendersIn(body.text) : Array.isArray(body.senders) ? body.senders : [];
     if (listed.length === 0) return c.json({ error: "senders is a list of at least one id", plain: "The list names nobody. Check it, and send it again." }, 400);
@@ -158,8 +183,7 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
     for (const line of listed) {
       const written = typeof line === "string" ? line : typeof (line as { id?: unknown })?.id === "string" ? (line as { id: string }).id : "";
       const name = typeof (line as { name?: unknown })?.name === "string" ? (line as { name: string }).name.trim() : "";
-      // As this connection writes a sender: its own reading where it has one, else the id as written, whole.
-      const senderId = gateway.senderIdOf ? gateway.senderIdOf(written) : /^\S+$/.test(written.trim()) ? written.trim() : null;
+      const senderId = senderIdWritten(gatewayId, written);
       if (!senderId) invalid.push(written.slice(0, 60));
       else if (senders.has(senderId)) duplicates += 1;
       else senders.set(senderId, { senderId, ...(name ? { name } : {}) });
@@ -174,7 +198,7 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
     const action = c.req.param("action");
     const code = c.req.query("code");
     const gatewayId = c.req.query("gateway");
-    const senderId = c.req.query("sender");
+    const written = c.req.query("sender")?.trim();
 
     if (action === "approve" && code) {
       const principal = c.get("principal");
@@ -204,22 +228,25 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
       return c.json(approved satisfies { ok: boolean; warning?: string; plain?: string });
     }
 
-    if (action === "allow" && gatewayId && senderId) {
+    if ((action === "allow" || isAnswer(action)) && gatewayId && written) {
       const principal = c.get("principal");
       // An admin's, as approving a code is: it lets somebody in, where every other answer keeps them out.
-      if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
-      // The name they last wrote under, when none is given: an id from config.toml has none, and the
-      // room log has usually seen theirs — "Unnamed sender" for somebody the daemon knows is a gap.
-      const name = c.req.query("name")?.trim() || deps.roomMessages?.lastNameOf(gatewayId, senderId) || undefined;
-      const record = deps.access.allow(gatewayId, senderId, principal.actor, name);
-      if (!record) return c.json({ error: `${gatewayId}:${senderId} is blocked. Unblock them first` }, 409);
-      const allowed = { ok: true, sender: record };
-      return c.json(allowed satisfies { ok: boolean });
-    }
-
-    if (isAnswer(action) && gatewayId && senderId) {
+      if (action === "allow" && !atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
       const access = deps.access;
-      const actor = c.get("principal").actor;
+      const meant = senderMeant(deps, access, action, gatewayId, written);
+      if ("error" in meant) return c.json({ error: meant.error, plain: meant.plain }, meant.status);
+      const { senderId, who } = meant;
+
+      if (action === "allow") {
+        // The name they last wrote under, when none is given: an id from config.toml has none, and the
+        // room log has usually seen theirs — "Unnamed sender" for somebody the daemon knows is a gap.
+        const name = c.req.query("name")?.trim() || deps.roomMessages?.lastNameOf(gatewayId, senderId) || undefined;
+        const record = access.allow(gatewayId, senderId, principal.actor, name);
+        if (!record) return c.json({ error: `${who} is blocked on ${gatewayId}. Unblock them first` }, 409);
+        return c.json({ ok: true, who, sender: record } satisfies SenderAnswered);
+      }
+
+      const actor = principal.actor;
       const done = {
         deny: () => access.resolve(gatewayId, senderId, "denied", actor) !== null,
         block: () => Boolean(access.block(gatewayId, senderId, actor)),
@@ -230,12 +257,12 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
       if (!done) {
         // Said, because `revoke` on a block or `unblock` on an approval is a person who meant the other one.
         const now = access.get(gatewayId, senderId)?.status;
-        return c.json({ error: now ? `${gatewayId}:${senderId} is ${now}, so there is nothing to ${action}` : "not found" }, 404);
+        return c.json({ error: now ? `${who} is ${now} on ${gatewayId}, so there is nothing to ${action}` : `${who} is not listed on ${gatewayId}, so there is nothing to ${action}` }, 404);
       }
       // Their "stop asking me" goes with the access a deny, a block or a revoke ends, or pairing them again
       // would bring it back — a decision nobody made twice. A reset or an unblock ends no access.
       if (action === "deny" || action === "block" || action === "revoke") deps.autoApprove?.forget(gatewayId, senderId);
-      return c.json({ ok: true } satisfies { ok: boolean });
+      return c.json({ ok: true, who } satisfies SenderAnswered);
     }
 
     return c.json(
@@ -249,11 +276,11 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
  * The answers about one sender beside approving. An operator's, where approving is an admin's: none of
  * them lets anybody in — a reset or an unblock only lets them *ask* again.
  */
-const ANSWERS = ["deny", "block", "revoke", "reset", "unblock"] as const;
+const ANSWERS: readonly SenderAnswer[] = ["deny", "block", "revoke", "reset", "unblock"];
 
 /**
  * Senders in one list let in at once: enough for a business's whole contact list, and a body the route still reads
  * whole. The refusal's words say this number.
  */
 const IMPORT_MAX = 50_000;
-const isAnswer = (action: string | undefined): action is (typeof ANSWERS)[number] => ANSWERS.includes(action as never);
+const isAnswer = (action: string | undefined): action is SenderAnswer => ANSWERS.includes(action as never);

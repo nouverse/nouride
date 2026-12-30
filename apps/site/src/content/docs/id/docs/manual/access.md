@@ -318,8 +318,15 @@ Untuk memasukkan seseorang sebelum dia pernah chat, izinkan dari terminal (hanya
 approve):
 
 ```bash
+nouride access allow whatsapp:main:+6281234567890 --name "Bu Rina"
 nouride access allow telegram:nouva:123456789 --name "Sam"
 ```
+
+Yang di belakang nama koneksi ditulis seperti kamu biasa mencatatnya: di WhatsApp nomor telepon dengan
+kode negaranya (pakai tanda kutip kalau ada spasinya), di Telegram dan Discord id atau username.
+Jawabannya menyebut siapa yang dimasukkan dan pesannya dicocokkan dengan apa. Yang gak mungkin jadi
+siapa pun di sana, misalnya nomor tanpa kode negara, ditolak dengan contoh cara menulisnya, begitu juga
+koneksi yang gak ada. `block`, `revoke` dan yang lain menerima orang dengan cara yang sama.
 
 Dia masuk ke **Approved** seolah-olah sudah pairing: Revoke dan Block berlaku untuknya, dan History
 mencatat siapa yang memasukkannya. Pairing berlaku per koneksi, jadi orang di tiga bot berarti tiga

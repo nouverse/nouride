@@ -293,8 +293,15 @@ To let somebody in before they have ever written, allow them from a terminal (an
 is):
 
 ```bash
+nouride access allow whatsapp:main:+6281234567890 --name "Bu Rina"
 nouride access allow telegram:nouva:123456789 --name "Sam"
 ```
+
+What follows the connection is written as you would write it down: on WhatsApp a phone number with its
+country code (in quotes if it has spaces in it), on Telegram and Discord an id or a username. The answer
+says who was let in and what their messages are matched by. What can be nobody there, such as a number
+without its country code, is refused with what to write instead, and so is a connection that does not
+exist. `block`, `revoke` and the others take somebody the same way.
 
 They land under **Approved** as if they had paired: Revoke and Block reach them, and History says who
 let them in. Pairing is per connection, so somebody on three bots is three lines.

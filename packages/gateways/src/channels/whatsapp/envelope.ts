@@ -141,16 +141,3 @@ function whoseWords(type: "image" | "video" | "audio" | "file", event: Extract<B
   if (!event.media?.recorded || (type !== "audio" && type !== "video")) return { type };
   return { ...(type === "audio" ? { type: "voice" } : { type, recordedBySender: true }), ...(event.forwarded ? { forwarded: true } : {}) };
 }
-
-/**
- * A number as a person writes it, as WhatsApp addresses it. With its country code, 8 to 15 digits (E.164), whatever
- * `+`, spaces, dashes, dots and brackets it is written with; an address WhatsApp's own (`…@s.whatsapp.net`,
- * `…@lid`) as it is. A number written the local way, from 0, is nobody's: which country's is not ours to guess.
- */
-export function whatsappSenderId(written: string): string | null {
-  const said = written.trim();
-  if (/^\d+@(s\.whatsapp\.net|lid)$/.test(said)) return said;
-  if (!/^\+?[\d\s().-]+$/.test(said)) return null;
-  const digits = said.replace(/\D/g, "");
-  return digits.length >= 8 && digits.length <= 15 && !digits.startsWith("0") ? `${digits}@s.whatsapp.net` : null;
-}
