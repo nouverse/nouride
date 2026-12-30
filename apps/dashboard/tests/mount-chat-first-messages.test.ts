@@ -5,7 +5,7 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { answer, dom, renderPage, type, useMountHarness } from "./mount-harness.ts";
-import { eventually } from "./wait.ts";
+import { eventually, sleep } from "./wait.ts";
 
 useMountHarness();
 
@@ -70,6 +70,27 @@ test("messages sent before the first is answered go to its conversation in order
   expect(seen.before).toEqual([["plan my trip", null]]);
   expect(seen.after).toEqual([1, 1, 1]);
   expect(sent()).toEqual([["plan my trip", null], ["to Kyoto, I mean", "ses_1"], ["in April", "ses_1"]]);
+});
+
+test("what a person types on with as their new chat gets its address is in its box, and the keyboard with it", async () => {
+  hold();
+  const seen = { box: "", keyboard: false };
+  await renderPage("/chat?agent=nouva", async (host, app) => {
+    await send(host, "plan my trip");
+    await eventually(() => posted.length === 1, 3_000, "the first on its way");
+    const before = host.querySelector("textarea")!;
+    before.focus();
+    type(before, "to Ky");
+    posted[0]!.take();
+    // The words have gone over and the page is not drawn anew yet: the next letters are typed in the box before.
+    for (let turn = 1; before.value !== ""; turn++) await (turn % 50 === 0 ? sleep(0) : null);
+    expect(before.isConnected).toBe(true);
+    type(before, "oto");
+    await eventually(() => app.location().endsWith("/chat/ses_1") && !before.isConnected && host.querySelector("textarea") !== null, 3_000, "the new address");
+    seen.box = host.querySelector("textarea")!.value;
+    seen.keyboard = (dom.document.activeElement as unknown) === host.querySelector("textarea");
+  });
+  expect(seen).toEqual({ box: "to Kyoto", keyboard: true });
 });
 
 test("with the first refused, the next goes as a first message, and the one after it waits for that", async () => {

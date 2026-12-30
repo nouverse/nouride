@@ -151,6 +151,13 @@ export function moveBox(from: string, to: string): void {
   fill(to, inBox(to), typed);
 }
 
+/** What was typed in one box after its words had moved on (`moveBox`): the rest of them, put right after. */
+export function bringTyped(from: string, to: string): void {
+  const { words } = inBox(from);
+  setWords(from, "");
+  setWords(to, (was) => was + words);
+}
+
 /** A chat deleted takes what was waiting in its box with it, elements picked for it included. */
 export function forgetBox(who: string, chat: BoxChat): void {
   letGo(take(boxOf(who, chat)).files);

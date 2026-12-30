@@ -11,6 +11,7 @@ import type { LiveTurn, Room, SlashCommand } from "@nouride/wire";
 import type { Attachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import type { Conversation as ConversationState } from "@/commons/hooks/use-conversation";
+import { goesOnTyping } from "@/commons/hooks/use-chat-box";
 import { useDraft } from "@/commons/hooks/use-draft";
 import { api } from "@/commons/lib/api";
 import { takeMessage, useAnswers, useWords, type Outgoing } from "@/commons/lib/chat-box";
@@ -85,6 +86,13 @@ export function ConversationComposer({
   useLayoutEffect(() => {
     if (textareaRef.current) fitTextarea(textareaRef.current);
   }, [input]);
+
+  useLayoutEffect(() => {
+    const written = textareaRef.current;
+    if (!written || !writable || !goesOnTyping(box)) return;
+    written.focus();
+    written.setSelectionRange(written.value.length, written.value.length);
+  }, [box, writable]);
 
   useImperativeHandle(
     handleRef,
