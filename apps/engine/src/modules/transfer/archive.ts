@@ -131,7 +131,8 @@ async function gather(place: Place, leftOut: HoldsCredential, never: string): Pr
   const take = (abs: string, name: string): void => {
     const stat = statFile(abs);
     if (!stat || stat.isDirectory) return;
-    found.entries.push({ name, from: abs, size: stat.size, mode: stat.mode, mtimeMs: stat.mtimeMs });
+    // Agents go on working: listed minutes before its turn on a large install, one file they removed failed it all.
+    found.entries.push({ name, from: abs, size: stat.size, mode: stat.mode, mtimeMs: stat.mtimeMs, live: true });
     found.files += 1;
     found.bytes += stat.size;
   };

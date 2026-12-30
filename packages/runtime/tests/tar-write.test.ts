@@ -89,6 +89,29 @@ describe("an archive written here", () => {
   });
 });
 
+// An agent's folder while an export of it is made: listed first, read minutes later.
+test("a file others go on writing is archived as it is at its turn, and left out once it is gone", async () => {
+  const { entries, files } = fixture();
+  const file = (name: string) => entries.find((entry) => entry.name === name) as Extract<TarEntry, { from: string }>;
+  for (const entry of entries) if ("from" in entry) entry.live = true;
+  rmSync(file("data/one.bin").from);
+  rmSync(file("data/block.bin").from);
+  mkdirSync(file("data/block.bin").from);
+  truncateSync(file("data/many.bin").from, 100);
+  writeFileSync(file("data/empty.bin").from, bytes(5_000, 9));
+  const out = join(dir, "out.tar.gz");
+  const said: string[] = [];
+  const wrote = await writeTarGz(out, entries, (entry) => said.push(entry.name));
+  expect([wrote.files, said.includes("data/one.bin"), said.includes("data/block.bin")]).toEqual([6, false, false]);
+  const into = join(dir, "back");
+  mkdirSync(into);
+  expect(await extractTarGz(out, into)).toEqual({ files: 6, directories: 2 });
+  expect(existsSync(join(into, "data/one.bin"))).toBe(false);
+  const back = (name: string) => Buffer.from(readFileSync(join(into, name)));
+  expect([back("data/many.bin").equals(Buffer.from(files["data/many.bin"]!.subarray(0, 100))), back("data/empty.bin").equals(Buffer.from(bytes(5_000, 9))), back(LONG).equals(Buffer.from(files[LONG]!))]).toEqual([true, true, true]);
+  expect(spawnSync("tar", ["tzf", out]).status).toBe(0);
+});
+
 describe("what it refuses", () => {
   test("a file that is shorter than it was measured: the archive would hold a body its header does not describe", async () => {
     const { entries } = fixture();

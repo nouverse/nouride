@@ -7,7 +7,8 @@
  * buffer, and each write waits for the one before it to drain.
  */
 
-import { createReadStream, createWriteStream } from "node:fs";
+import { constants, createReadStream, createWriteStream } from "node:fs";
+import { open } from "node:fs/promises";
 import { once } from "node:events";
 import { createGzip } from "node:zlib";
 import { contained, createLogger } from "@nouride/shared";
@@ -18,15 +19,30 @@ const BLOCK = 512;
 /** The largest size a ustar header's eleven octal digits hold. */
 const USTAR_MAX = 0o77777777777;
 
-/** One thing to put in the archive: a folder, a file read from disk, or bytes made here. */
+/**
+ * One thing to put in the archive: a folder, a file read from disk, or bytes made here. `live`: a file others go on
+ * writing after it was listed, taken as it is when its turn comes, and left out where it is gone by then.
+ */
 export type TarEntry =
   | { name: string; directory: true; mode?: number; mtimeMs?: number }
-  | { name: string; from: string; size: number; mode?: number; mtimeMs?: number }
+  | { name: string; from: string; size: number; mode?: number; mtimeMs?: number; live?: true }
   | { name: string; bytes: Uint8Array; mode?: number; mtimeMs?: number };
 
+/** A `live` file as it is now, held open, so that one removed or replaced from here on is still read whole. Null: gone, or a plain file no more. */
+async function asItIs(from: string) {
+  const file = await open(from, constants.O_RDONLY | constants.O_NONBLOCK).catch((err: unknown) => {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
+  });
+  const stat = await file?.stat();
+  if (file && stat?.isFile()) return { file, size: stat.size };
+  await file?.close();
+  return null;
+}
+
 /**
- * `entries` written to `out` in order. A file whose size on disk is no longer what its entry said is an error: the
- * archive would hold a body that does not match its header, and every entry after it would be read wrong.
+ * `entries` written to `out` in order. A file whose size on disk is no longer what its entry said is an error, unless
+ * it is `live`: the archive would hold a body that does not match its header, and every entry after it would be read wrong.
  */
 export async function writeTarGz(out: string, entries: Iterable<TarEntry> | AsyncIterable<TarEntry>, onEntry?: (entry: TarEntry) => void): Promise<{ files: number; directories: number; bytes: number }> {
   const gzip = createGzip({ level: 6 });
@@ -67,19 +83,26 @@ export async function writeTarGz(out: string, entries: Iterable<TarEntry> | Asyn
         files += 1;
         bytes += entry.bytes.length;
       } else {
-        await header(write, { name: entry.name, size: entry.size, mode: entry.mode ?? 0o644, mtime, type: "0" });
-        let read = 0;
-        // `end` bounds a file that grew since it was measured; one that shrank is caught below.
-        if (entry.size > 0) {
-          for await (const chunk of createReadStream(entry.from, { end: entry.size - 1 })) {
-            read += (chunk as Buffer).length;
-            await write(chunk as Buffer);
+        const now = entry.live ? await asItIs(entry.from) : null;
+        if (entry.live && !now) continue;
+        const size = now?.size ?? entry.size;
+        try {
+          await header(write, { name: entry.name, size, mode: entry.mode ?? 0o644, mtime, type: "0" });
+          let read = 0;
+          // `end` bounds a file that grew since it was measured; one that shrank is caught below.
+          if (size > 0) {
+            for await (const chunk of createReadStream(entry.from, { end: size - 1, start: 0, ...(now ? { fd: now.file.fd, autoClose: false } : {}) })) {
+              read += (chunk as Buffer).length;
+              await write(chunk as Buffer);
+            }
           }
+          if (read !== size) throw new Error(`${entry.from} changed while it was being archived: ${read} of ${size} bytes were there`);
+        } finally {
+          await now?.file.close();
         }
-        if (read !== entry.size) throw new Error(`${entry.from} changed while it was being archived: ${read} of ${entry.size} bytes were there`);
-        await write(padding(entry.size));
+        await write(padding(size));
         files += 1;
-        bytes += entry.size;
+        bytes += size;
       }
       onEntry?.(entry);
     }
