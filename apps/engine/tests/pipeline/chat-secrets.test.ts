@@ -280,8 +280,15 @@ describe("ChatSecrets", () => {
     const two = from("/secret set wifi_kantor=rumah 123");
     secrets.take(two);
     expect(two.text).toMatch(/^\/secret set wifi_kantor=\$TMP_SECRET_[0-9A-F]{12} \$TMP_SECRET_[0-9A-F]{12}$/);
+    const colon = from("/secret set wifi_kantor:rumah 123");
+    secrets.take(colon);
+    expect(colon.text).not.toContain("rumah");
     // The command's other words name a secret and hold none.
-    for (const text of ["/secret undo", "/secret list", "/secret forget wifi_kantor", "/secret set wifi_kantor"]) {
+    for (const [typed, kept] of [["/secret wifi_kantor rumah123", "/secret wifi_kantor "], ["/secret wifi_kantor:rumah123", "/secret wifi_kantor:"], ["/secret keep wifi_kantor rumah 123", "/secret keep wifi_kantor "], ["/secret create wifi_kantor rumah123", "/secret create wifi_kantor "], ["/secret set wifi_kantor:rumah123", "/secret set wifi_kantor:"], ["/secrets set wifi_kantor rumah123", "/secrets set wifi_kantor "], ["/secret simpan wifi_kantor rumah123", "/secret simpan "]]) {
+      const message = from(typed!);
+      expect([typed, secrets.take(message), message.text.replace(/\$TMP_SECRET_[0-9A-F]{12}$/, "")]).toEqual([typed, [], kept]);
+    }
+    for (const text of ["/secret undo", "/secret list", "/secret forget wifi_kantor", "/secret set wifi_kantor", "/secret remove wifi_kantor please", "/secret how do I keep one?"]) {
       const message = from(text);
       secrets.take(message);
       expect(message.text).toBe(text);

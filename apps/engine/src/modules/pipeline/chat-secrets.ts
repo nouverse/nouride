@@ -25,13 +25,17 @@ import { EDIT_WINDOW_MS, quotedId } from "./edit-rules.ts";
 
 const log = createLogger("pipeline.secrets");
 
+/** What a person says for "keep this", and what asks for something else or begins a question. */
+const PUTS = "set|replace|add|save|store|put|new|update|change|keep|create";
+const ASKS = "undo|help|list|ls|show|get|forget|delete|del|remove|rm|names?|what|how|why|where|can|is";
 /**
  * `/secret set <name> <value>`: the value is taken whatever it looks like — the person said it is a secret. So is that of
- * a word the command does not know, `/secret add wifi …`, and of `wifi=…`: refused, both stayed in the record as typed.
+ * a word the command does not know, `/secret add wifi …` or `/secret wifi …`, and of `wifi=…` and `wifi:…`: refused, each
+ * stayed in the record as typed. Not what follows one of `ASKS`.
  */
-const KEEP = /^(\/secret(?:@\S+)?\s+(?:set|replace|add|save|store|put|new|update|change)\s+(?:\S+\s+|[^\s=]+=(?=\S+\s*$)))(\S(?:[\s\S]*\S)?)\s*$/i;
-/** A name written on to a value, before another word: what follows the first `=` of the last word there. */
-const JOINED = /(?<=\s[^\s=]+=)\S+(?=\s+$)/;
+const KEEP = new RegExp(String.raw`^(/secrets?(?:@\S+)?\s+(?:(?:${PUTS})\s+(?:\S+\s+|[^\s=:]+[=:](?=\S+\s*$))|(?!(?:${PUTS}|${ASKS})\b)[^\s=:]+(?:[=:](?=\S)|\s+)))(\S(?:[\s\S]*\S)?)\s*$`, "i");
+/** A name written on to a value, before another word: what follows the first `=` or `:` of the last word there. */
+const JOINED = /(?<=\s[^\s=:]+[=:])\S+(?=\s+$)/;
 /** So many tags and names a message opens with are taken off. */
 const MOST_ADDRESSED = 8;
 const HANDLE = /^\$TMP_SECRET_[0-9A-F]{12}$/;
