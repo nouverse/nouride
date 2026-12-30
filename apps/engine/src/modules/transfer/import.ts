@@ -197,10 +197,12 @@ export async function applyImport(input: {
   const aside = (path: string, name: string): void => {
     const kept = join(input.kept, name);
     const had = statFile(path) !== null;
+    if (had) {
+      ensureDir(dirname(kept));
+      renamePath(path, kept);
+    }
+    // Once it is moved: putting back removes what is at `path`, and of a rename refused that is the only copy.
     moved.push({ path, kept, had });
-    if (!had) return;
-    ensureDir(dirname(kept));
-    renamePath(path, kept);
   };
   const putBack = (): boolean => {
     let whole = true;

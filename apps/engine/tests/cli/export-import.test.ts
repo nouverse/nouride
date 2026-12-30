@@ -580,6 +580,25 @@ describe("an import that fails halfway", () => {
     expect(done.ok).toBe(true);
     expect(existsSync(join(fresh.home, "agents/rex/SOUL.md"))).toBe(true);
   });
+
+  // A folder on another disk, one that is a mount of its own, one whose parent is closed: each refuses to be renamed.
+  test("leaves a folder that cannot be moved aside as it is", async () => {
+    const old = await oldMachine();
+    const fresh = await newMachine();
+    const file = join(dir, "nouride.tar.gz");
+    expect((await cli(old, ["export", "--out", file, "--folders", "--stdin"], `${PASSPHRASE}\n`)).code).toBe(0);
+    const { config } = await loadGlobalConfig(fresh.root, { quiet: true });
+    put(join(config.memory.dir, "a-person-wrote-this.md"), "kept\n");
+    const leave = (path: string) => path.startsWith("import-staging") || path.startsWith("data/backups") || path.startsWith("before-import") || path.endsWith(".db-shm");
+    const before = tree(fresh.home, leave);
+    const opened = (await openImport({ file, staging: join(fresh.home, "import-staging"), passphrase: PASSPHRASE, version: VERSION })) as OpenedImport;
+    const kept = join(fresh.home, "before-import-refused");
+    put(join(kept, "memory/in-the-way.md"), "a rename onto a folder with something in it is refused\n");
+    const store = { env: {}, layout: commandKeyLayout({ dataDir: fresh.data, configPath: fresh.configPath }) };
+    const done = await applyImport({ opened, config, configPath: fresh.configPath, kept, store });
+    expect([done.ok, "restored" in done && done.restored]).toEqual([false, true]);
+    expect(tree(fresh.home, leave)).toEqual(before);
+  });
 });
 
 describe("the config an import writes", () => {
