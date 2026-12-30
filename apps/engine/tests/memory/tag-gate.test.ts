@@ -110,6 +110,11 @@ describe("English", () => {
     expect(memoryTextIsEnglish("Kerja di bank.")).toBe(false);
     expect(memoryTextIsEnglish("El usuario quiere que el asistente le recuerde la reunión.")).toBe(false);
     expect(memoryTextIsEnglish("Der Benutzer ist nicht zu Hause.")).toBe(false);
+    // "van" is an English word too, and Dutch is told by its other words.
+    expect(memoryTextIsEnglish("He sold his old van.")).toBe(true);
+    expect(memoryTextIsEnglish("Drives a blue van daily.")).toBe(true);
+    expect(memoryTextIsEnglish("Book van service")).toBe(true);
+    expect(memoryTextIsEnglish("De man van de winkel is niet thuis en komt ook niet.")).toBe(false);
     expect(memoryTextIsEnglish("ユーザーは明日会議があります")).toBe(false);
     // Nothing to judge is not another language: a date, a number or an empty line is let through. With
     // that line inverted every case above still passed, and a fact that is only a date was refused.

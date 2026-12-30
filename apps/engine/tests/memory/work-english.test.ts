@@ -29,7 +29,6 @@ const CODE_ON_MEMORYS_LIST = [
   "Add es and pt locales",
   "Fix non root build",
   "Remove del statements",
-  "Book van service",
   "Smith et al. measured it",
 ];
 

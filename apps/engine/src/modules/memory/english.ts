@@ -35,7 +35,7 @@ const ENGLISH = new Set(
  * Only words English text never has: a false alarm costs a re-ask and can leave a conversation unfiled,
  * while a miss costs one summary in another language. So `die`, `in`, `con`, `um`, `per` (English too),
  * `com`, `ng`, `lo`, `su` (`.com`, Angular's CLI, `lo-fi`, `sudo su`), `kung` (`kung pao`), `jest`,
- * `ale`, `care`, `sing`, `nous` and single letters are left out on purpose.
+ * `ale`, `care`, `sing`, `nous`, `van` and single letters are left out on purpose.
  */
 const OTHER = new Set(
   (
@@ -52,7 +52,7 @@ const OTHER = new Set(
     "le les des du et est une avec pour dans sur pas qui vous mais très sont " +
     "il che della degli sono non anche questo perché molto " +
     "der das und ist nicht mit ein eine auf für ich sie auch noch wir aber oder wenn dass sich " +
-    "het een niet van zijn voor maar ook " +
+    "het een niet zijn voor maar ook " +
     // Swedish, Norwegian and Danish; Polish, Czech and Slovak; Romanian; Turkish; Vietnamese; Swahili
     "och är på för inte ikke jeg " +
     "się że oraz przez który jsou není " +
@@ -95,10 +95,10 @@ const WORD = /^\p{L}[\p{L}'’]*$/u;
 
 /**
  * Words on memory's list of other languages' that English working text uses as they are: `du` the command, Python's
- * `del`, the `es` locale, "et al.", "non root", a van. Each one's language keeps many more on that list. `ini` stays
+ * `del`, the `es` locale, "et al.", "non root". Each one's language keeps many more on that list. `ini` stays
  * counted: it is "this" in Indonesian, and a short step that names an `ini` file bare is still refused.
  */
-const CODE_WORDS = new Set(["du", "del", "es", "et", "non", "van"]);
+const CODE_WORDS = new Set(["du", "del", "es", "et", "non"]);
 
 /** A fenced code block's opening line: three backticks or more with none after them, or three tildes or more. */
 const FENCE = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/;
