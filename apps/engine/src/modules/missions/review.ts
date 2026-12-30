@@ -6,7 +6,7 @@
  * wrote is where the next pass goes on from.
  */
 
-import { clip } from "@nouride/shared";
+import { clip, startOf } from "@nouride/shared";
 import type { HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import type { Review } from "./checking.ts";
@@ -93,6 +93,9 @@ export function reviewNotes(summary: string): string {
   return clip(text, NOTES_CHARS) || "it wrote nothing before its time ran out";
 }
 
+/** As much of a finding as is kept: it is the next turn's work and a line on the mission's page. */
+const FINDINGS_CHARS = 1500;
+
 /** The reviewer's answer: PASS on its first line passes; anything else fails, its words the finding. */
 export function verdictOf(summary: string): { pass: boolean; findings: string } {
   const text = summary.trim();
@@ -100,5 +103,7 @@ export function verdictOf(summary: string): { pass: boolean; findings: string } 
   const head = headOf(text);
   if (head === "PASS") return { pass: true, findings: "" };
   const findings = (head === "FAIL" ? rest.join("\n") : text).trim();
-  return { pass: false, findings: findings.slice(0, 1500) || "it did not say what is missing" };
+  // Said, or a list cut at its fourth item read as the whole of what is wrong, and the fifth failed the next review.
+  const kept = findings.length > FINDINGS_CHARS ? `${startOf(findings, FINDINGS_CHARS)}…\n(Cut here: the reviewer wrote more than is shown.)` : findings;
+  return { pass: false, findings: kept || "it did not say what is missing" };
 }

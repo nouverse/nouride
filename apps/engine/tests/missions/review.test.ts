@@ -24,6 +24,10 @@ describe("the reviewer's answer", () => {
     expect(verdictOf("FAIL\n- rows 41–52 are empty\n- no note on row 7")).toEqual({ pass: false, findings: "- rows 41–52 are empty\n- no note on row 7" });
     expect(verdictOf("Looks good to me overall.").pass).toBe(false);
     expect(verdictOf("Passed most of it").pass).toBe(false);
+    // A long one is cut, and says so: cut in silence, what is past the cut read as nothing wrong.
+    const long = verdictOf(`FAIL\n${"- row 7 is empty\n".repeat(200)}`).findings;
+    expect(long).toEndWith("…\n(Cut here: the reviewer wrote more than is shown.)");
+    expect(long.length).toBeLessThan(1600);
   });
 
   test("a hand-off cut off by its clock or rounds has judged nothing: its words are notes, not a fail (0.8.10)", () => {
