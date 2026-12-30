@@ -136,7 +136,9 @@ export function drainCoveredPending(ctx: HookContext): { drained: number; notice
   // `BALANCED_ASKS`, a `terraform destroy` is ungrantable and perfectly coverable — reading `grantable`
   // here would leave it sitting in the queue after the operator said "stop asking".
   // Only what this sender may answer: `/approvals balanced` in a room is a person's, not the room's.
-  const mine = pending.filter((request) => mayAnswer(ctx, request));
+  // Nor what an agent asked whose own level is careful for everyone: a person's level changes nothing there, so it waits.
+  const careful = new Set(ctx.deps.registry.enabled().filter((agent) => agent.config.approvals === "careful").map((agent) => agent.config.id));
+  const mine = pending.filter((request) => mayAnswer(ctx, request) && !careful.has(request.agentId));
   const neverCovered = mine.filter((request) => request.autoCoverable === false);
   const coverable = mine.filter((request) => request.autoCoverable !== false);
 
