@@ -7,7 +7,7 @@
  * takes away (`git-ignoring.ts`), without which git is asked again about what it ignores.
  */
 
-import { runCommand } from "@nouride/runtime";
+import { basename, dirname, runCommand } from "@nouride/runtime";
 import { completesTo } from "@nouride/policy";
 import type { ToolContext } from "@nouride/shared";
 import { credentialKind, homeOf } from "@/modules/tools/credential-files.ts";
@@ -139,6 +139,9 @@ function statusPaths(output: string): Listed[] {
   return paths;
 }
 
+/** So many folders up from one that a line makes, the repository it is in is looked for: each is a program started. */
+const MOST_ABOVE = 8;
+
 /** So many patterns of a line's own are held against each file. One past them covers none, and the add is refused. */
 const MOST_PATTERNS = 50;
 
@@ -208,8 +211,8 @@ export class Answers {
   private readonly ignoredSince: Covers | null;
   private readonly covers = new Map<Rewritten, Covers>();
 
-  /** `made`: where the line makes a repository itself. */
-  constructor(private readonly run: GitRunner, private readonly made: ReadonlySet<string>, ignored: readonly Ignoring[]) {
+  /** `made`: where the line makes a repository itself. `grown`: the folders it makes in one that is there. */
+  constructor(private readonly run: GitRunner, private readonly made: ReadonlySet<string>, ignored: readonly Ignoring[], private readonly grown: readonly string[]) {
     this.ignoredSince = ignored.length > 0 ? coverage(ignored) : null;
   }
 
@@ -219,7 +222,7 @@ export class Answers {
 
   /** What is new or changed, of what these words name as git reads them, or all of it for none; `ignored`: and what is ignored. */
   async news(call: Asked, words: readonly string[], ignored = false): Promise<readonly Named[]> {
-    return (await this.to(call, ["status", "--porcelain=v1", "-z", "--untracked-files=all", ...(ignored ? ["--ignored"] : []), "--", ...words], statusPaths)) ?? [];
+    return (await this.to(call, ["status", "--porcelain=v1", "-z", "--untracked-files=all", ...(ignored ? ["--ignored"] : []), "--"], statusPaths, words)) ?? [];
   }
 
   /** The same by the time a line has written these lists anew: what is ignored by one of them alone is new too, but for what the line's own words in it cover. */
@@ -274,10 +277,26 @@ export class Answers {
     return still;
   }
 
-  /** In each folder the call may run in, or where git knows none of them, in the one it is left in then. */
-  private async to({ dirs, or, repository }: Asked, args: readonly string[], read: typeof listed): Promise<readonly Named[] | null> {
+  /** In each folder the call may run in, or where git knows none of them, in the one it is left in then, or in what its folder is made in. `words`: the paths it is given. */
+  private async to({ dirs, or, repository }: Asked, args: readonly string[], read: typeof listed, words: readonly string[] = []): Promise<readonly Named[] | null> {
     const asked = [...repository, ...args];
-    return (await this.inAnyOf(dirs, asked, read)) ?? (await this.inAnyOf(or, asked, read));
+    return (await this.inAnyOf(dirs, [...asked, ...words], read)) ?? (await this.inAnyOf(or, [...asked, ...words], read)) ?? (await this.around(dirs, asked, read, words));
+  }
+
+  /**
+   * In the nearest folder above one that the line makes first. `mkdir -p a/b && cd a/b && git add -A` stages all of the
+   * repository, and git has nothing to say of a folder that is not there yet.
+   */
+  private async around(dirs: readonly string[], asked: readonly string[], read: typeof listed, words: readonly string[]): Promise<readonly Named[] | null> {
+    for (const dir of dirs.filter((one) => this.grown.some((made) => `${made}/`.startsWith(`${one}/`) || one.startsWith(`${made}/`)))) {
+      let [at, below] = [dir, ""];
+      for (let up = 0; up < MOST_ABOVE && at !== dirname(at); up += 1) {
+        [at, below] = [dirname(at), `${basename(at)}/${below}`];
+        const files = await this.inAnyOf([at], [...asked, ...words.map((word) => (/^[:/]/.test(word) ? word : `${below}${word}`))], read);
+        if (files) return files;
+      }
+    }
+    return null;
   }
 
   private async inAnyOf(dirs: readonly string[], asked: readonly string[], read: typeof listed): Promise<readonly Named[] | null> {

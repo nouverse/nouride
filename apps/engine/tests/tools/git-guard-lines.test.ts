@@ -100,6 +100,35 @@ describe("a folder that a shell completes", () => {
   }, 60_000);
 });
 
+describe("a folder that the line makes", () => {
+  beforeEach(() => {
+    writes({ "docs/x.md": "x\n", "app/.env.local": "K=1\n" });
+    git("add", "docs/x.md");
+    git("commit", "-qm", "first");
+  });
+
+  test("is in the repository that it is made in, all of which an add of everything takes", async () => {
+    const lines = [
+      ...["mkdir -p docs/new && cd docs/new && echo hi > a.md && git add -A", "mkdir new && cd new && echo hi > a.md && git add --all", "cp -r docs docs2 && cd docs2 && git add -A", "mv docs docs2 && cd docs2 && git add -A", "git mv docs docs2 && cd docs2 && git add -A", "mkdir -p {one,two} && cd two && git add -A", "mkdir -p new/deep/er && cd new/deep && git add -A"],
+      ...["mkdir new && git -C new add -A", "mkdir new && cd new && git add ..", "mkdir new && cd new && git add :/", "mkdir new && cd new && git add ../app", "bash -c 'mkdir new && cd new && git add -A'", "install -d new && cd new && git add -A", "mkdir -p docs/new; cd docs/new; git add -A"],
+      // Of what is in it alone, and of what git knows already.
+      ...["mkdir new && cd new && echo hi > a.md && git add .", "mkdir new && cd new && echo hi > a.md && git add a.md", "mkdir new && cd new && git add ../docs", "mkdir -p docs/new && cd docs/new && git add -u", "mkdir -p docs && cd docs && echo hi > a.md && git add ."],
+    ];
+    expect(await wrongOf(lines)).toEqual([]);
+  }, 60_000);
+
+  test("is looked past where the line makes a repository of it or brings one, and where only a variable says which it is", async () => {
+    for (const line of ["mkdir new && cd new && git init -q && echo hi > a.md && git add -A", "git clone -q . copy && cd copy && git add -A", "mkdir copy && git clone -q . copy && cd copy && git add -A", "mkdir -p $ELSEWHERE/new && cd $ELSEWHERE/new && git add -A"]) expect([line, await guard(line)]).toEqual([line, null]);
+  });
+
+  test("a commit or a push from it sends what was staged elsewhere", async () => {
+    git("add", "-f", "app/.env.local");
+    expect(await guard("mkdir new && cd new && echo hi > a.md && git add a.md && git commit -m x")).toContain("`git commit` would commit it");
+    git("commit", "-qm", "second");
+    expect(await guard("mkdir new && cd new && git push origin HEAD")).toContain("once pushed");
+  });
+});
+
 describe("a `.gitignore` that the line writes anew or takes away", () => {
   beforeEach(() => {
     writes({ ".gitignore": ".env\n.env.local\nignored/\n", ".env": "K=1\n", "docs/.env.local": "K=1\n", "ignored/.env.local": "K=1\n", "docs/x.md": "x\n", "packages/a/.gitignore": ".env\n", "packages/a/.env": "K=1\n", "packages/b/.gitignore": "creds.json\n", "packages/b/creds.json": "{}\n" });

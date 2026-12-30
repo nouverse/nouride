@@ -68,14 +68,16 @@ function callOf({ run, dirs, or }: Placed, home: string | undefined, go: Go, nam
 /** A repository a line names to git by a variable: `GIT_DIR=x/.git git add .`. */
 const NAMED_REPOSITORY = /(?<![\w$])GIT_(DIR|WORK_TREE)=(?:"([^"]*)"|'([^']*)'|([^\s;&|()<>"']*))/g;
 
-/** Every git invocation of a command, by the words a shell would hand it. Lines that a shell is fed (`cat <<EOF | sh`) stand in its parts alone. */
-function gitCalls(argv: readonly string[], cwd: string, home: string | undefined, go: Go): GitCall[] {
+/** Every git invocation of a command, by the words a shell would hand it, and the folders that it makes. Lines that a shell is fed (`cat <<EOF | sh`) stand in its parts alone. */
+function gitCalls(argv: readonly string[], cwd: string, home: string | undefined, go: Go): Pick<Line, "calls" | "grown"> {
   const { run } = innermost(argv);
   const line = shellScript(run);
-  const calls = (line === null ? [{ run, dirs: [cwd], or: [] }] : placedIn(line, cwd, go)).flatMap((one) => callsBehind(one, go));
+  const placed = line === null ? [{ run, dirs: [cwd], or: [] }] : placedIn(line, cwd, go);
+  const grown = placed.some(({ run: words }) => makesRepository(words)) ? [] : placed.flatMap((one) => foldersMade(one, home));
+  const calls = placed.flatMap((one) => callsBehind(one, go));
   const named = [...(line ?? "").matchAll(NAMED_REPOSITORY)].map(([, what, ...values]) => `--${what === "DIR" ? "git-dir" : "work-tree"}=${withHome(values.find((value) => value !== undefined) ?? "", home)}`);
   const found = calls.flatMap((one) => [callOf(one, home, go), ...(named.length > 0 ? [callOf(one, home, go, named)] : [])]).filter((call) => call !== null);
-  if (!argv.some((word) => word.includes("<<"))) return found;
+  if (!argv.some((word) => word.includes("<<"))) return { calls: found, grown };
   const said = ({ dirs, command, args }: GitCall) => [dirs[0], command, ...args].join("\u0000");
   const known = new Set(found.map(said));
   let here: readonly string[] = [cwd];
@@ -83,7 +85,19 @@ function gitCalls(argv: readonly string[], cwd: string, home: string | undefined
     if ((words[0] === "cd" || words[0] === "pushd") && words[1] && words[1] !== "-") here = go(here[0] ?? cwd, words[1]);
     return callOf({ run: words, dirs: here, or: [] }, home, go) ?? [];
   });
-  return [...found, ...fed.filter((call) => !known.has(said(call)))];
+  return { calls: [...found, ...fed.filter((call) => !known.has(said(call)))], grown };
+}
+
+/** Whether a command makes a repository, or brings one: a folder that is new by then may be the top of it. */
+const makesRepository = (run: readonly string[]): boolean => (isGit(run) ? /^(?:init|clone|worktree|submodule)$/.test(commandOf(run)?.command ?? "") : run.includes("clone"));
+
+/** The folders a command makes, as far as the line says which: each word of a `mkdir`, and the last of what copies or moves one there. */
+function foldersMade({ run, dirs }: Placed, home: string | undefined): readonly string[] {
+  const [program = "", ...given] = isGit(run) && run[1] === "mv" ? run.slice(1) : run;
+  const words = given.filter((word) => !word.startsWith("-"));
+  const made = /^(?:.*\/)?mkdir$/.test(program) ? words : /^(?:.*\/)?(?:cp|mv|ln|install|rsync)$/.test(program) ? words.slice(-1) : [];
+  const known = made.flatMap((word) => ofBraces(withHome(word, home))).filter((word) => !/[$`*?[]/.test(word));
+  return known.flatMap((word) => dirs.map((dir) => folderFrom(dir, word, home)));
 }
 
 /** A command, or each git that a program which runs another is told to: `flock x -c 'git add .'`, `find . -name .env -exec git add {} +`. */
@@ -157,6 +171,8 @@ interface Line {
   calls: readonly GitCall[];
   ignored: ReturnType<typeof ignoredBy>;
   made: ReadonlySet<string>;
+  /** The folders it makes in a repository that is there. */
+  grown: readonly string[];
 }
 
 /** Whether a shell completes a word by what is there, or makes several of it: `ap*`, `[a]pp`, `@(a|b)`, `{a,b}`. */
@@ -185,8 +201,8 @@ async function read(argv: readonly string[], cwd: string, home: string | undefin
       if (!known.has(asked)) doubted.set(asked, [folder, "."]);
       return known.get(asked)?.length !== 0;
     };
-    const calls = gitCalls(argv, cwd, home, go);
-    const line = { calls, ignored: ignoredBy(argv, calls.filter(isAdd), cwd, go, isThere), made: new Set(calls.filter(({ command }) => command === "init").flatMap((call) => madeIn(call, go))) };
+    const { calls, grown } = gitCalls(argv, cwd, home, go);
+    const line = { calls, grown, ignored: ignoredBy(argv, calls.filter(isAdd), cwd, go, isThere), made: new Set(calls.filter(({ command }) => command === "init").flatMap((call) => madeIn(call, go))) };
     // Where a `cd` that comes to nothing leaves the line is asked only for one that takes such a file from where it is.
     if (line.ignored.takes) for (const [asked, folder] of doubted) open.set(asked, folder);
     if (open.size === 0 || !argv.some((word) => word.includes("git"))) return line;
@@ -217,8 +233,8 @@ const TOO_MANY = `what its git commands would stage or send is looked at first, 
 async function refusedOf(argv: readonly string[], cwd: string, home: string | undefined, run: GitRunner, completed: FolderRunner): Promise<string | null> {
   const line = await read(argv, cwd, home, completed);
   if (line === null) return TOO_MANY;
-  const { calls, ignored, made } = line;
-  const answers = new Answers(run, made, ignored.lines);
+  const { calls, ignored, made, grown } = line;
+  const answers = new Answers(run, made, ignored.lines, grown);
   const taken: string[] = [];
   for (const call of calls) {
     if (answers.asked > MOST_ASKED || call.dirs.length > MOST_PLACES || ignored.rewritten.length > MOST_REWRITTEN) return TOO_MANY;
