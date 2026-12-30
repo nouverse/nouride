@@ -18,17 +18,23 @@ import {
   dirname,
   ensureDir,
   fileExists,
+  fileMode,
   join,
   listDir,
+  readFileBytes,
   readTextFileIfExists,
+  removeEmptyDir,
   removePath,
   renamePath,
   setFileMode,
+  writeFileAtomic,
   writeTextFileAtomic,
 } from "@nouride/runtime";
-import { snapshotStamp } from "@nouride/shared";
+import { createLogger, snapshotStamp } from "@nouride/shared";
 import { skillsDirFor } from "./loader.ts";
 import { parseFrontmatter } from "./skills.ts";
+
+const log = createLogger("skills.writer");
 
 /** Skill names double as directory names. */
 export const VALID_SKILL_NAME = /^[a-z][a-z0-9-]{1,47}$/;
@@ -128,8 +134,7 @@ export async function writeNewSkill(
   const fileError = validateSupportFiles(doc.files ?? [], { installed: doc.installed });
   if (fileError) return { ok: false, error: fileError };
 
-  await writeTextFileAtomic(path, renderSkillMarkdown(doc));
-  await writeSupportFiles(agentsDir, doc.name, doc.files ?? []);
+  await writeSkill(path, renderSkillMarkdown(doc), doc.files ?? []);
   return { ok: true, path };
 }
 
@@ -231,7 +236,11 @@ export function validateSupportFiles(files: readonly SkillFileInput[], options: 
 }
 
 /**
- * Write the files a skill ships alongside its body.
+ * Write the files a skill ships and then its `SKILL.md`, and remove the files it no longer has. All of it or none: a
+ * full disk left a new skill without its files, listed all the same and refused as already there on the next try.
+ *
+ * `SKILL.md` comes after the files, so a daemon stopped part way leaves no skill that points at what is not there.
+ * Removals are last, so a file both replaced and listed for removal ends up gone rather than half-there.
  *
  * Anything under `scripts/` is made executable. The pool holds real Python and shell helpers — 44 of
  * them on the live box — and a skill whose procedure says `./scripts/wake_pc.py` against a file
@@ -239,17 +248,48 @@ export function validateSupportFiles(files: readonly SkillFileInput[], options: 
  * bit. `setFileMode` is a no-op where the filesystem has no modes, so this costs nothing on hosts
  * that do not care.
  */
-async function writeSupportFiles(
-  agentsDir: string,
-  name: string,
-  files: readonly SkillFileInput[],
-): Promise<void> {
-  const root = dirname(skillPath(agentsDir, name));
-  for (const file of files) {
-    const path = join(root, file.path);
-    await writeTextFileAtomic(path, file.content);
-    if (file.path.startsWith("scripts/")) setFileMode(path, 0o755);
+async function writeSkill(path: string, source: string, files: readonly SkillFileInput[], removed: readonly string[] = []): Promise<void> {
+  const root = dirname(path);
+  const undo = await asItWas([path, ...[...files.map((file) => file.path), ...removed].map((relative) => join(root, relative))]);
+  try {
+    for (const file of files) {
+      const to = join(root, file.path);
+      await writeTextFileAtomic(to, file.content);
+      if (file.path.startsWith("scripts/")) setFileMode(to, 0o755);
+    }
+    await writeTextFileAtomic(path, source);
+    for (const relative of removed) removePath(join(root, relative));
+  } catch (err) {
+    await undo();
+    throw err;
   }
+}
+
+/**
+ * What puts `paths` back as they are now: each file's old bytes, and no file or folder that was not there. A folder
+ * standing where a file would go is left as it is.
+ */
+async function asItWas(paths: readonly string[]): Promise<() => Promise<void>> {
+  const files = new Map<string, { bytes: Uint8Array; mode: number | null } | null>();
+  const folders = new Set<string>();
+  for (const path of paths) {
+    if (dirExists(path)) continue;
+    files.set(path, (await fileExists(path)) ? { bytes: await readFileBytes(path), mode: fileMode(path) } : null);
+    for (let folder = dirname(path); !dirExists(folder); folder = dirname(folder)) folders.add(folder);
+  }
+  const attempt = async (path: string, step: () => unknown): Promise<void> => {
+    try {
+      await step();
+    } catch (err) {
+      log.warn("a skill that could not be written could not be put back whole", { path, error: String(err) });
+    }
+  };
+  return async () => {
+    // The new ones first: on a full disk their room is what the old ones are written back into.
+    for (const [path, old] of files) if (!old) await attempt(path, () => removePath(path));
+    for (const folder of [...folders].sort((a, b) => b.length - a.length)) await attempt(folder, () => removeEmptyDir(folder));
+    for (const [path, old] of files) if (old) await attempt(path, () => writeFileAtomic(path, old.bytes, old.mode === null ? {} : { mode: old.mode }));
+  };
 }
 
 /**
@@ -291,7 +331,7 @@ export async function updateExistingSkill(
   const { fields } = parseFrontmatter(existing);
   // The version an approval replaces is kept (0.8.18): an improvement overwrote it and kept nothing.
   await keepPreviousSkill(agentsDir, doc.name, existing);
-  await writeTextFileAtomic(
+  await writeSkill(
     path,
     renderSkillMarkdown({
       ...doc,
@@ -304,11 +344,9 @@ export async function updateExistingSkill(
       ...(doc.verifiedBy ? { verifiedBy: doc.verifiedBy } : {}),
       ...(doc.updated ? { updated: doc.updated } : {}),
     }),
+    doc.files ?? [],
+    doc.removeFiles,
   );
-  await writeSupportFiles(agentsDir, doc.name, doc.files ?? []);
-  // Removals last, so a file both replaced and listed for removal ends up gone rather than half-there.
-  const root = dirname(path);
-  for (const relative of doc.removeFiles ?? []) removePath(join(root, relative));
   return { ok: true, path };
 }
 
