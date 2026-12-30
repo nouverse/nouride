@@ -263,6 +263,7 @@ async function searchImages(
   query: string,
   doFetch: typeof fetch,
   apiKey: string | undefined,
+  turn: AbortSignal,
 ): Promise<{ hits: ImageResult[] } | { error: string }> {
   const { backend, endpoint } = resolved;
   if (!backend.images) {
@@ -275,9 +276,8 @@ async function searchImages(
   }
 
   const target = backend.images.endpointFor(endpoint);
-  const res = await doFetch(backend.images.buildUrl(target, query, MAX_SEARCH_RESULTS), {
-    headers: backend.headers(apiKey),
-  });
+  const signal = AbortSignal.any([turn, AbortSignal.timeout(SEARCH_TIMEOUT_MS)]);
+  const res = await untilAborted(doFetch(backend.images.buildUrl(target, query, MAX_SEARCH_RESULTS), { headers: backend.headers(apiKey), signal }), signal);
   if (!res.ok) {
     const isTransient = res.status === 429 || res.status >= 500;
     return {
@@ -383,7 +383,7 @@ export function createWebSearchTool(options: WebToolOptions = {}): Tool | null {
       },
     },
 
-    async execute(args) {
+    async execute(args, ctx) {
       const targets = parseQueries(args.query, args.queries);
       if (typeof targets === "string") return { content: targets, isError: true };
       const intent = parseIntent(args.sources, args.lang, args.recent);
@@ -413,7 +413,8 @@ export function createWebSearchTool(options: WebToolOptions = {}): Tool | null {
           query,
           doFetch,
           options.searchApiKey,
-        );
+          ctx.signal,
+        ).catch((err: unknown) => ({ error: `Image search failed: ${String(err)}` }));
         if ("error" in images) return { content: images.error, isError: true };
         if (images.hits.length === 0) return { content: "No images found.", isError: false };
 
