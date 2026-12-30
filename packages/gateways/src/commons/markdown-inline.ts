@@ -22,13 +22,21 @@ export function escapeMarkdown(text: string): string {
   return text.replace(new RegExp(ESCAPABLE, "g"), "\\$&");
 }
 
-/** What a mark is closed by. Two underscores that a letter follows close nothing: `mcp__nouride__notes` is a name. */
+/** Two stars that are a sign of what is written and no mark: a power, `2**10` or `2 ** 10`, and a path's `src/**\/*.ts`. */
+const SIGN = String.raw`(?<=\d)\*\*\d|(?<=\s)\*\*\s|(?<=/)\*\*/`;
+
+/**
+ * What a mark is closed by. One star or one underscore closes the word it stands right after, and only where that word
+ * ends: closed by the next one of its kind wherever it stood, `rm *.log and *.tmp` was sent without its stars, and
+ * `5*3 = 15, 4*2 = 8` as 53 and 42. Two underscores that a letter follows close nothing: `mcp__nouride__notes` is a
+ * name. Two stars may close after a blank, since `**Note: **` is what models write.
+ */
 const CLOSED_BY = {
   "`": /`/,
-  "*": /\*/,
-  "**": /\*\*/,
+  "*": /(?<![\s*])\*(?![*A-Za-z0-9]|\.[A-Za-z0-9])/,
+  "**": new RegExp(`(?!${SIGN})\\*\\*`),
   "***": /\*\*\*/,
-  _: /_/,
+  _: /(?<![\s_])_(?![A-Za-z0-9_])/,
   __: /__(?![A-Za-z0-9])/,
   ___: /___(?![A-Za-z0-9])/,
   "~~": /~~/,
@@ -87,6 +95,11 @@ function nodesIn(marks: Marks, from: number, to: number): Node[] {
   let said = from;
   let at = from;
   while (at < to) {
+    const address = addressAt(marks.source, at);
+    if (address > 0) {
+      at += address;
+      continue;
+    }
     const row = rowAt(marks.source, at, to);
     const found = row > 3 ? null : markAt(marks, at, to, row, at === said);
     if (!found) {
@@ -101,6 +114,18 @@ function nodesIn(marks: Marks, from: number, to: number): Node[] {
   if (to > said) nodes.push({ type: "text", value: marks.source.slice(said, to) });
   return nodes;
 }
+
+/**
+ * How long the web address that begins at `at` is, or 0 where none does. Nothing in one opens a mark: read for them,
+ * `…/pkg/__init__.py` lost its underscores, and the link went to a page that is not there. What closes a mark opened
+ * before it is found from there: `**https://nouride.com**` is one in bold.
+ */
+function addressAt(source: string, at: number): number {
+  if (source[at] !== "h" && source[at] !== "H") return 0;
+  ADDRESS.lastIndex = at;
+  return ADDRESS.exec(source)?.[0].length ?? 0;
+}
+const ADDRESS = /https?:\/\/[\w.~:/?#@!$&'()*+,;=%-]+/iy;
 
 /** How many stars, underscores or tildes stand in a row here. More than three are a line somebody drew (`Name: ______`). */
 function rowAt(source: string, at: number, to: number): number {
@@ -162,25 +187,32 @@ function tripled(marks: Marks, at: number, to: number, row: number, mark: "***" 
 }
 
 function doubled(marks: Marks, at: number, to: number, row: number, mark: "**" | "__" | "~~", type: "bold" | "strike"): Found | null {
-  if (row < 2) return null;
+  if (row < 2 || (mark === "**" && signAt(marks.source, at))) return null;
   const end = marks.next(mark, at + 3);
   if (!closed(marks, at, end + 2, to)) return null;
   return { node: { type, children: nodesIn(marks, at + 2, end) }, end: end + 2 };
 }
 
+/** Whether the two stars at `at` are a sign (`SIGN`) and no mark. */
+function signAt(source: string, at: number): boolean {
+  SIGN_HERE.lastIndex = at;
+  return SIGN_HERE.test(source);
+}
+const SIGN_HERE = new RegExp(SIGN, "y");
+
 const WORD = /[A-Za-z0-9_]/;
 
 /**
  * One star or one underscore. Something other than a blank has to follow it, so `a * b * c` and a stray star in prose
- * stay as they are.
+ * stay as they are; and a star inside a word or a sum (`5*3`), or before a file's ending (`*.log`), is one of its letters.
  */
 function emphasis(marks: Marks, at: number, to: number, mark: "*" | "_"): Found | null {
   const { source } = marks;
   const first = at + 1 < to ? (source[at + 1] as string) : mark;
   if (first === mark || /\s/.test(first)) return null;
+  if (mark === "*" && ((WORD.test(first) && WORD.test(source[at - 1] ?? "")) || (first === "." && WORD.test(source[at + 2] ?? "")))) return null;
   const end = marks.next(mark, at + 2);
   if (!closed(marks, at, end + 1, to)) return null;
-  if (mark === "_" && end + 1 < to && WORD.test(source[end + 1] as string)) return null;
   return { node: { type: "italic", children: nodesIn(marks, at + 1, end) }, end: end + 1 };
 }
 

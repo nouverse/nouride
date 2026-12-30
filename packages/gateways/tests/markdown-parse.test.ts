@@ -146,7 +146,32 @@ describe("inline", () => {
 
   test("a mark is closed on its own line, and inside what it stands in", () => {
     for (const source of ["**a\nb**", "*a\nb*", "`a\nb`", "[a\nb](c)", "~~a\nb~~"]) expect(parse(source)).toEqual([text(source)]);
-    expect(parse("*a **b* c**")).toEqual([{ type: "italic", children: [text("a ")] }, { type: "italic", children: [text("b")] }, text(" c**")]);
+    expect(parse("*a **b* c**")).toEqual([{ type: "italic", children: [text("a **b")] }, text(" c**")]);
+    expect(parse("*a **b** c*")).toEqual([{ type: "italic", children: [text("a "), { type: "bold", children: [text("b")] }, text(" c")] }]);
+  });
+
+  test("stars and underscores of a sum, a command, a path or a call are what was written", () => {
+    const written = ["5*3 = 15, 4*2 = 8", "2 ** 10 = 1024 and 2 ** 20 = 1048576", "2**10 and 2**20", "x*y + y*z", "rm *.log and *.tmp", "rm *.log src/* now", "mv foo*.txt bar*.txt", "src/**/*.ts and tests/**/*.ts", "f(*args, **kwargs) and g(*args)", "_a and b_c _"];
+    for (const source of written) expect(parse(source)).toEqual([text(source)]);
+  });
+
+  test("beside them, and around them, a mark is still one", () => {
+    const italic = (value: string) => ({ type: "italic", children: [text(value)] });
+    expect(parse("5*3 is *fifteen*, *.log is _any_.")).toEqual([text("5*3 is "), italic("fifteen"), text(", *.log is "), italic("any"), text(".")]);
+    expect(parse("2 ** 10 is **big**, src/**/*.ts **too**")).toEqual([text("2 ** 10 is "), { type: "bold", children: [text("big")] }, text(", src/**/*.ts "), { type: "bold", children: [text("too")] }]);
+    expect(parse("**Total: 2**10** *(about)*")).toEqual([{ type: "bold", children: [text("Total: 2**10")] }, text(" "), italic("(about)")]);
+    expect(parse("_snake_case name_")).toEqual([italic("snake_case name")]);
+    expect(parse("**Note: **this, *重点*内容")).toEqual([{ type: "bold", children: [text("Note: ")] }, text("this, "), italic("重点"), text("内容")]);
+  });
+
+  test("a web address keeps what looks like a mark in it, and may stand in a mark or be a link's words", () => {
+    const address = "https://example.invalid/pkg/__init__.py?glob=*a*b";
+    expect(parse(`see ${address} and *this*`)).toEqual([text(`see ${address} and `), { type: "italic", children: [text("this")] }]);
+    expect(parse(`**${address}**`)).toEqual([{ type: "bold", children: [text(address)] }]);
+    expect(parse(`[${address}](${address})`)).toEqual([{ type: "link", href: address, children: [text(address)] }]);
+    expect(parse("_https://example.invalid/a_b_ **https://example.invalid**, HTTPS://EXAMPLE.INVALID/__a__")).toEqual([
+      { type: "italic", children: [text("https://example.invalid/a_b")] }, text(" "), { type: "bold", children: [text("https://example.invalid")] }, text(", HTTPS://EXAMPLE.INVALID/__a__"),
+    ]);
   });
 
   test("an underscore inside a word is a letter of it, but not one after a mark that was closed", () => {

@@ -27,7 +27,7 @@ const plain = (source: string) => toPlainText(parseMarkdown(source));
 
 describe("marks nobody closed", () => {
   test("a message full of them is read once", () => {
-    for (const mark of ["[", "*", "**", "_", "__", "~~", "`", "\\", "[a](", "[a](b", "[[a](b(", "**a ", "~~a", " _a", " __a", "*a\n"]) {
+    for (const mark of ["[", "*", "**", "_", "__", "~~", "`", "\\", "[a](", "[a](b", "[[a](b(", "**a ", "~~a", " _a", " __a", "*a\n", "h", "https://", "https://a_b*c ", "2 ** ", "5*", "*.a ", "a/**/"]) {
       const source = full(mark);
       expect(inTime(() => toTelegramHtml(parseMarkdown(source))).length).toBeGreaterThan(0);
     }
