@@ -17,6 +17,8 @@ useMountHarness();
 let sent: { url: string; name: string; replace: boolean; sub: string }[] = [];
 /** By a file's name, or by its path from the folder open where it is in a folder. */
 let answers: Record<string, number[]> = {};
+/** Files whose answer waits for the test: by name, what lets it arrive. */
+let slow: Record<string, (() => void) | null> = {};
 class FakeRequest {
   upload: { onprogress: ((event: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
   onload: (() => void) | null = null;
@@ -36,10 +38,12 @@ class FakeRequest {
     this.status = answers[sub ? `${sub}/${name}` : name]?.shift() ?? 201;
     const said: Record<number, unknown> = { 422: { plain: "This looks like a credential. Keep it in the secret store.", reason: "credential" }, 409: { plain: "already there", reason: "exists" }, 424: { plain: "Nouride's helper on this server is older than Nouride itself.", reason: "write" } };
     this.responseText = JSON.stringify(said[this.status] ?? { ok: true });
-    setTimeout(() => {
+    const arrive = () => {
       this.upload.onprogress?.({ lengthComputable: true, loaded: 5, total: 5 });
       this.onload?.();
-    }, 0);
+    };
+    if (name in slow) slow[name] = arrive;
+    else setTimeout(arrive, 0);
   }
 }
 const globals = borrowedGlobals();
@@ -50,6 +54,7 @@ afterEach(() => {
   dom.happyDOM.setViewport({ width: 1024, height: 768 });
   sent = [];
   answers = {};
+  slow = {};
 });
 const fake = () => {
   globals.borrow({ XMLHttpRequest: FakeRequest });
@@ -402,4 +407,75 @@ test("a drag held over the listing says where a drop goes until it leaves the li
     seen.left = String(said());
   });
   expect(seen).toEqual({ over: "true", crossed: "true", left: "false" });
+});
+
+test("a second pick while one is going leaves its rows, so its failure is still said; rows of an ended pick go at the next", async () => {
+  fake();
+  answers = { "big.bin": [500] };
+  slow = { "big.bin": null };
+  answer({ "/system/files?path=workspace/shared": { status: 200, body: SHARED } });
+  const seen = { both: [] as unknown[], next: [] as unknown[] };
+  await renderPage("/files?path=workspace/shared", async (host) => {
+    await ready(host);
+    pick(host, ["big.bin"]);
+    await eventually(() => slow["big.bin"] !== null, 3_000, "the first on its way");
+    pick(host, ["small.txt"]);
+    await eventually(() => rows(host).some(([name, state]) => name === "small.txt" && state === "done"), 3_000, "the second sent");
+    slow["big.bin"]!();
+    await eventually(() => rows(host).some(([name, state]) => name === "big.bin" && state === "failed"), 3_000, "the first's failure");
+    seen.both = rows(host);
+    pick(host, ["after.txt"]);
+    await eventually(() => rows(host).some(([name, state]) => name === "after.txt" && state === "done"), 3_000, "the third sent");
+    seen.next = rows(host);
+  });
+  expect(seen.both).toEqual([["big.bin", "failed"], ["small.txt", "done"]]);
+  expect(seen.next).toEqual([["after.txt", "done"]]);
+});
+
+test("two picks that both meet a name there are each asked about, one after the other", async () => {
+  fake();
+  answers = { "a.txt": [409], "b.txt": [409] };
+  answer({ "/system/files?path=workspace/shared": { status: 200, body: SHARED } });
+  // As a browser closes a dialog: shut at once, and said a moment later.
+  const proto = (dom.window as unknown as { HTMLDialogElement: { prototype: HTMLDialogElement } }).HTMLDialogElement.prototype;
+  const close = proto.close;
+  let closed = 0;
+  proto.close = function (this: HTMLDialogElement) {
+    if (!this.open) return;
+    this.removeAttribute("open");
+    setTimeout(() => {
+      this.dispatchEvent(new (dom as unknown as { Event: typeof Event }).Event("close"));
+      closed += 1;
+    }, 0);
+  };
+  const asked = () => [...dom.document.querySelectorAll("dialog[open] [data-choice]")].map((one) => one.getAttribute("data-choice"));
+  const press = (label: string) => ([...dom.document.querySelectorAll("dialog[open] button")].find((one) => one.textContent?.trim() === label) as unknown as HTMLButtonElement).click();
+  const seen = { first: [] as unknown[], second: [] as unknown[] };
+  try {
+    await renderPage("/files?path=workspace/shared", async (host) => {
+      await ready(host);
+      pick(host, ["a.txt"]);
+      await eventually(() => asked().length === 1, 3_000, "the first question");
+      slow = { "b.txt": null };
+      pick(host, ["b.txt"]);
+      await eventually(() => slow["b.txt"] !== null, 3_000, "the second on its way");
+      slow["b.txt"]!();
+      slow = {};
+      // A file sent after it: the second's answer has been read by the time this one has arrived.
+      pick(host, ["c.txt"]);
+      await eventually(() => rows(host).some(([name, state]) => name === "c.txt" && state === "done"), 3_000, "a third sent meanwhile");
+      seen.first = asked();
+      press("Skip them");
+      await eventually(() => asked().includes("b.txt"), 3_000, "the second question");
+      // The first's close is said while the second is open, and answers nothing.
+      await eventually(() => closed > 0, 3_000, "the first's close said");
+      seen.second = asked();
+      press("Go on");
+      await eventually(() => sent.length === 4, 3_000, "the second sent as chosen");
+    });
+  } finally {
+    proto.close = close;
+  }
+  expect(seen).toEqual({ first: ["a.txt"], second: ["b.txt"] });
+  expect(sent.map((one) => one.name)).toEqual(["a.txt", "b.txt", "c.txt", "b (2).txt"]);
 });
