@@ -136,4 +136,14 @@ describe("a script a change brings", () => {
     // A line of a shell is read on its card: only a script's text is behind a button.
     expect(scriptsBrought(now, draft([run("a", "rm -rf build"), script("b", "print(1)")]))).toEqual([]);
   });
+
+  test("one that runs at the same time as others is named too, by the step it is part of", () => {
+    const together = (...steps: Step[]): Step => ({ id: "p", kind: "parallel", steps }) as Step;
+    const now = draft([run("a", "ls"), together(script("b", "print(1)"), run("c", "date"))]);
+    expect(scriptsBrought(now, now)).toEqual([]);
+    expect(scriptsBrought(now, draft([run("a", "ls"), together(script("b", "print(2)"), script("c", "print(3)"))]))).toEqual([2]);
+    expect(scriptsBrought(draft([run("a", "ls")]), now)).toEqual([2]);
+    // Taken out of the group as it is, it is the one the person has read.
+    expect(scriptsBrought(now, draft([run("a", "ls"), script("b", "print(1)")]))).toEqual([]);
+  });
 });

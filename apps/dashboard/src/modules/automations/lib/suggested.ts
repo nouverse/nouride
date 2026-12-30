@@ -105,12 +105,15 @@ export function changeWords(current: AutomationSummary, suggested: AutomationSum
   return draftChangeWords(draftOf(current, home), draftOf(suggested, home), home);
 }
 
+/** The scripts of a step: its own, or those of each of several that run at the same time. */
+const scriptsOf = (step: Step): string[] => (step.kind === "parallel" ? step.steps : [step]).flatMap((one) => (one.kind === "command" && one.script ? [one.script.text] : []));
+
 /**
  * The steps of a change that hold a script the draft did not hold as it is: a new one, or one whose text differs, by
  * its place in the changed list. What a person reads before they apply: a script is a program, and it is the one part
  * of a change whose words say less than its text.
  */
 export function scriptsBrought(now: Draft, then: Draft): number[] {
-  const texts = new Set(now.steps.flatMap((step) => (step.kind === "command" && step.script ? [step.script.text] : [])));
-  return then.steps.flatMap((step, index) => (step.kind === "command" && step.script && !texts.has(step.script.text) ? [index + 1] : []));
+  const texts = new Set(now.steps.flatMap(scriptsOf));
+  return then.steps.flatMap((step, index) => (scriptsOf(step).some((text) => !texts.has(text)) ? [index + 1] : []));
 }
