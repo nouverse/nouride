@@ -6,13 +6,14 @@
  * be written, and both answers come from the same classification the daemon sends down.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
+import { useToast } from "@/commons/components/ui/toast";
 import { afterSave, type Typed, type TypedWrite, type UnsavedTexts } from "./pool.typed";
 
 /**
@@ -120,10 +121,22 @@ function SkillFileBody({ name, path, editable, unsaved }: { name: string; path: 
   const key = `${name}/${path}`;
   const typed = unsaved.texts[key] ?? null;
   const setTyped = (next: TypedWrite) => unsaved.keep(key, next);
+  const toast = useToast();
+  // As a `SKILL.md`'s: a file closed while its save is on the way has nowhere left to show a refusal.
+  const drawn = useRef(true);
+  useEffect(() => {
+    drawn.current = true;
+    return () => {
+      drawn.current = false;
+    };
+  }, []);
   const save = useMutation({
     mutationFn: (next: Typed) => api.saveSkillFile(name, path, next.text, next.base),
     // A save refused because the file changed: read it again, so Revert shows what it holds now.
-    onError: () => queryClient.invalidateQueries({ queryKey: ["skill-file", name, path] }),
+    onError: (error) => {
+      if (!drawn.current) toast.error(`${key} was not saved`, error);
+      return queryClient.invalidateQueries({ queryKey: ["skill-file", name, path] });
+    },
     onSuccess: async (_, sent) => {
       queryClient.setQueryData(["skill-file", name, path], (was: object | undefined) => was && { ...was, source: sent.text });
       setTyped(afterSave(sent.text, sent.text));

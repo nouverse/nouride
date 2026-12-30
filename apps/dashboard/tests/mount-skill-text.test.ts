@@ -123,6 +123,37 @@ describe("what was typed into a support file", () => {
   });
 });
 
+describe("a save refused after what it was pressed on was closed", () => {
+  for (const [name, box, which, said] of [
+    ["the skill's text", BODY, "body", "pdf was not saved"],
+    ["a support file", FILE, "file", "pdf/references/a.md was not saved"],
+  ] as const) {
+    test(`${name}: is said, by its name`, async () => {
+      answer(pages);
+      const server = onDisk();
+      try {
+        await renderPage("/skills", async (h) => {
+          await openRow(h);
+          if (which === "file") await openFile(h);
+          type(q(h, box), "my line");
+          await eventually(() => !under(h, box, "Save").disabled, 3000, "Save on");
+          const release = server.hold();
+          server.disk[which] = "written meanwhile";
+          under(h, box, "Save").click();
+          await eventually(() => under(h, box, "Saving…") !== undefined, 3000, "the save on its way");
+          q<HTMLElement>(h, '[aria-label="Collapse pdf"]').click();
+          await eventually(() => q(h, BODY) === null, 3000, "the row closed");
+          await openRow(h);
+          release();
+          await eventually(() => h.ownerDocument.body.textContent?.includes(said) === true, 3000, "what is said");
+        });
+      } finally {
+        server.restore();
+      }
+    });
+  }
+});
+
 describe("words typed while a save is on its way", () => {
   for (const [name, box, which] of [
     ["the skill's text", BODY, "body"],

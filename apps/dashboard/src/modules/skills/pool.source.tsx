@@ -2,11 +2,13 @@
  * The open row's `SKILL.md`, in a text box when it may be written and a `<pre>` when it may not.
  */
 
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
+import { useToast } from "@/commons/components/ui/toast";
 import { afterSave, type Typed, type TypedWrite } from "./pool.typed";
 
 /**
@@ -29,10 +31,22 @@ export function SkillSource({ name, editable, typed, setTyped }: { name: string;
     stamping `updated:` and forcing `name:` back to the directory, so what comes back is not byte
     for byte what was sent and the editor should not pretend otherwise.
   */
+  const toast = useToast();
+  // A row closed while its save is on the way has nowhere left to show a refusal, opened again or not.
+  const drawn = useRef(true);
+  useEffect(() => {
+    drawn.current = true;
+    return () => {
+      drawn.current = false;
+    };
+  }, []);
   const save = useMutation({
     mutationFn: (next: Typed) => api.saveSkillSource(name, next.text, next.base),
     // A save refused because the file changed: read it again, so Revert shows what it holds now.
-    onError: () => queryClient.invalidateQueries({ queryKey: ["skill-source", name] }),
+    onError: (error) => {
+      if (!drawn.current) toast.error(`${name} was not saved`, error);
+      return queryClient.invalidateQueries({ queryKey: ["skill-source", name] });
+    },
     onSuccess: async (written, sent) => {
       // Before the box is let go: typing begun on the old text here would be refused as written over another.
       queryClient.setQueryData(["skill-source", name], (was: object | undefined) => was && { ...was, source: written.source });
