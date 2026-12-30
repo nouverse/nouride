@@ -3,6 +3,7 @@ import { openLinePrompt, readStdin, type LinePrompt } from "@nouride/runtime";
 import { formatBytes, MCP_SCHEMA_WARN_BYTES, plural } from "@nouride/shared";
 import { BOLD, DIM, GREEN, RED, RESET, YELLOW, say, usageError, usageLines, fail, flagValue, hasFlag, knownAction } from "@nouride/cli-kit";
 import { saidSaved } from "../saved.ts";
+import { seen } from "../seen.ts";
 
 /**
  * `nouride mcp` — the install's MCP servers (0.7.19): one library (`agents/mcp.toml`), each server switched on per
@@ -349,7 +350,7 @@ function plainEnv(pairs: string[]): Record<string, string> | undefined {
  * Without words, the catalog's own list: what Nouverse pinned first.
  */
 async function search(client: Client, query: string): Promise<void> {
-  const answer = await client.get<McpCatalogResponse>(`/mcp/catalog?q=${encodeURIComponent(query.trim())}`);
+  const answer = seen(await client.get<McpCatalogResponse>(`/mcp/catalog?q=${encodeURIComponent(query.trim())}`));
   for (const entry of answer.entries) {
     const how = entry.unsupported ? `${YELLOW}${entry.blocked?.label ?? "cannot run here"}${RESET}` : entry.runsVia === "remote" ? "remote" : `runs via ${entry.runsVia}`;
     const needs = entry.needs?.length ? ` · needs ${entry.needs.join(", ")}` : "";

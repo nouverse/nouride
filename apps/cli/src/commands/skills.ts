@@ -3,6 +3,7 @@ import type { DraftListResponse, SkillCatalogResponse, SkillsByAgentResponse, Cl
 import type { SkillDraft } from "@nouride/wire";
 import { BOLD, CYAN, DIM, GREEN, RED, RESET, fail, say, usageError, usageLines, YELLOW, flagValue, hasFlag } from "@nouride/cli-kit";
 import { saidSaved } from "../saved.ts";
+import { seen } from "../seen.ts";
 
 /**
  * `nouride skills` — what an agent is offered, what exists, and who has it.
@@ -121,7 +122,7 @@ async function hubSearch(client: Client, query: string, args: string[]): Promise
   // spelling found nothing, and the hub list went into the query as a word.
   const source = flagValue(args, "--source");
   const params = new URLSearchParams({ q: query, ...(source ? { source } : {}) });
-  const { hits, errors, from, total } = await client.get<HubSearchResponse>(`/skills/hub/search?${params}`);
+  const { hits, errors, from, total } = seen(await client.get<HubSearchResponse>(`/skills/hub/search?${params}`));
   if (hits.length === 0) say(`${DIM}nothing found for "${query}"${RESET}`);
   for (const hit of hits) {
     const count = hit.installs !== undefined ? ` ${DIM}${hit.installs.toLocaleString("en-US")} installs${RESET}` : "";
@@ -143,12 +144,8 @@ async function hubInstall(client: Client, ref: string | undefined): Promise<void
   // From an agent's turn (the `nouride` tool sets these), the install is the agent's: it is credited
   // to it, held to the agents' pending cap, and announced in the conversation that asked for it.
   const agentId = process.env.NOURIDE_AGENT_ID;
-  const result = await client.post<HubInstallResponse>("/skills/hub/install", {
-    ref,
-    ...(agentId
-      ? { agentId, gatewayId: process.env.NOURIDE_GATEWAY_ID ?? "", chatId: process.env.NOURIDE_CHAT_ID ?? "" }
-      : {}),
-  });
+  const from = agentId ? { agentId, gatewayId: process.env.NOURIDE_GATEWAY_ID ?? "", chatId: process.env.NOURIDE_CHAT_ID ?? "" } : {};
+  const result = seen(await client.post<HubInstallResponse>("/skills/hub/install", { ref, ...from }));
   if (result.error) fail(result.error);
   for (const draft of result.drafts ?? []) {
     say(`${GREEN}✓${RESET} ${BOLD}${draft.name}${RESET}${DIM}, waiting for approval (${draft.id})${RESET}`);
@@ -239,7 +236,7 @@ async function review(client: Client): Promise<void> {
  * question an operator has when they see a queue, and the answer here is no.
  */
 async function draftList(client: Client): Promise<void> {
-  const { enabled, pending, recent } = await client.get<DraftListResponse>("/skills/drafts");
+  const { enabled, pending, recent } = seen(await client.get<DraftListResponse>("/skills/drafts"));
 
   if (enabled === false) {
     return say(`${DIM}skill learning is off: set [skills.learning] mode = "ask" to turn it on${RESET}`);
@@ -291,7 +288,7 @@ async function draftShow(client: Client, id: string | undefined): Promise<void> 
   if (!id) usageError(`usage: nouride skills draft <id>`);
 
   // One draft is sent whole: with the conversation it was drawn from, which a list leaves out.
-  const draft = await client.get<SkillDraft & { transcript?: string | null }>(`/skills/drafts/${encodeURIComponent(id)}`);
+  const draft = seen(await client.get<SkillDraft & { transcript?: string | null }>(`/skills/drafts/${encodeURIComponent(id)}`));
   say(`${BOLD}${draft.name}${RESET}  ${DIM}${draft.status}${RESET}${draft.target ? `  ${YELLOW}improves ${draft.target}${RESET}` : ""}`);
   say(`${DIM}${draft.description}${RESET}`);
   if (draft.requires) say(`${DIM}needs: ${draft.requires}${RESET}`);

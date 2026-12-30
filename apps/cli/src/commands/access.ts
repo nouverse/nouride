@@ -1,6 +1,7 @@
 import type { AckResponse, SenderRow, Client } from "@nouride/cli-kit";
 import { BOLD, DIM, GREEN, RED, RESET, say, usageError, usageLines, YELLOW, flagValue, hasFlag, knownAction } from "@nouride/cli-kit";
 import { saidSaved } from "../saved.ts";
+import { seen } from "../seen.ts";
 import { allowFrom } from "./access-list.ts";
 
 /**
@@ -80,7 +81,7 @@ export async function access(client: Client, args: string[]): Promise<void> {
   const status = action && ["pending", "approved", "denied", "blocked"].includes(action) ? action : "";
   const find = flagValue(args, "--find");
   const query = new URLSearchParams({ ...(status ? { status } : {}), ...(find ? { q: find } : {}) }).toString();
-  const { senders, approvedTotal } = await client.get<{ senders: SenderRow[]; approvedTotal?: number }>(`/access${query ? `?${query}` : ""}`);
+  const { senders, approvedTotal } = seen(await client.get<{ senders: SenderRow[]; approvedTotal?: number }>(`/access${query ? `?${query}` : ""}`));
   if (!senders || senders.length === 0) return say(`${DIM}${find ? `nobody approved matches "${find}"` : "nobody has asked, and nobody is paired"}${RESET}`);
 
   for (const sender of senders) {
