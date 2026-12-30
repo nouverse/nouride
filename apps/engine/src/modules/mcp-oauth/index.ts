@@ -78,6 +78,8 @@ export class McpLogins {
   private readonly pending: PendingLogins;
   /** Logins waiting for a person, by holder and server, with the challenge of the 401 that said so. */
   private readonly waitingFor = new Map<string, { holder: string; server: string; challenge: string | null }>();
+  /** The credential of each login in use, by holder and server: one for all who are reached with it (`stored`). */
+  private readonly inUse = new Map<string, McpAuth>();
   private readonly now: () => number;
 
   constructor(private readonly options: McpLoginsOptions) {
@@ -232,6 +234,7 @@ export class McpLogins {
       loggedInBy: actor,
       loggedInAt: this.now(),
     });
+    this.inUse.delete(keyOf(holder, server));
     log.info("an MCP server is logged in", { holder, server, by: actor });
   }
 
@@ -240,22 +243,30 @@ export class McpLogins {
     if (names) await this.options.secrets.deleteMany([names.access, names.refresh, names.client]);
     this.options.store.remove(holder, server);
     this.waitingFor.delete(keyOf(holder, server));
+    this.inUse.delete(keyOf(holder, server));
   }
 
   /**
    * The credential of a stored login: its tokens, renewed by themselves and each new pair written back in one write
    * before it is used. A renewal the server refuses makes the server wait for a person, and says so.
+   *
+   * One for every connection made with the login, whichever agent's: a renewal spends the refresh token, so a
+   * connection that renewed a copy of its own left the others with a login the server takes for lost. Another is made
+   * after a new login, and once the server refused to renew this one.
    */
   private stored(holder: string, server: string): McpAuth | undefined {
     const login = this.options.store.get(holder, server);
     const names = loginSecrets(holder, server);
     const accessToken = names ? this.options.secrets.resolve(names.access) : undefined;
     if (!login || !names || !accessToken) return undefined;
+    const key = keyOf(holder, server);
+    const held = this.inUse.get(key);
+    if (held) return held;
     const refreshToken = this.options.secrets.resolve(names.refresh);
     const clientSecret = this.options.secrets.resolve(names.client);
     const client: OAuthClient = { clientId: login.clientId, ...(clientSecret ? { clientSecret } : {}), ...(login.tokenMethod ? { tokenEndpointAuthMethod: login.tokenMethod } : {}) };
     const http = this.http();
-    return oauthAuth({
+    const auth = oauthAuth({
       tokens: {
         accessToken,
         tokenType: "Bearer",
@@ -268,7 +279,10 @@ export class McpLogins {
         try {
           return await refreshTokens(login.discovery, client, current, { now: this.now, ...http });
         } catch (err) {
-          if (err instanceof OAuthLoginRequiredError) this.refused(holder, server, null);
+          if (err instanceof OAuthLoginRequiredError) {
+            this.inUse.delete(key);
+            this.refused(holder, server, null);
+          }
           throw err;
         }
       },
@@ -277,6 +291,8 @@ export class McpLogins {
         this.options.store.renewed(holder, server, next.expiresAt ?? null, next.scope ?? null);
       },
     });
+    this.inUse.set(key, auth);
+    return auth;
   }
 
   /** The agents reached with this holder's login of a server. */
