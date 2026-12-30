@@ -1907,10 +1907,10 @@ To give a family member or new person access to your agents and ensure the agent
    [[people]]
    key   = "sam"
    name  = "Kak Sam"
-   ids   = ["whatsapp:+62 811 1000 001", "whatsapp:100000000000002@lid"]
+   ids   = ["whatsapp:+62 811 1000 001", "telegram:5550001111"]
    notes = "Sam, Alex's partner."
    ```
-   A WhatsApp account is their phone number with its country code, or the address their messages come from.
+   A WhatsApp account is their phone number with its country code. The hidden id WhatsApp delivers most people under is added the first time they write, and a username (`telegram:@sam_lee`) makes way for the account's id then.
 
 3. **Durable Context & Memory**:
    - Their notes in People: markdown, read by every agent whenever they are the one speaking — what to call them, who they are to whom. (`USER.md` did this until 0.7.0, for everyone at once; it is no longer read.)

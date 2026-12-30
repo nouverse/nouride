@@ -480,9 +480,9 @@ orang yang belum dideskripsikan siapa pun, dan yang berubah seiring waktu (kerja
 masuk ke profil memory orang itu.
 
 Di disk setiap orang punya berkas sendiri (sejak 0.8.18), `people/<key>.toml` di samping `config.toml`, nama
-berkasnya jadi key-nya. Satu orang bisa mengirim dari beberapa akun, dan di WhatsApp khususnya manusia yang sama
-muncul dengan dua id (`…@s.whatsapp.net` dan `…@lid`); semuanya masuk ke `ids`, dan kosong pun boleh.
-`people/sam.toml`:
+berkasnya jadi key-nya. Satu orang bisa mengirim dari beberapa akun: semuanya masuk ke `ids`, dan kosong pun
+boleh. Di WhatsApp manusia yang sama muncul dengan dua id, nomornya dan id tersembunyi (`…@lid`). Nomornya saja
+cukup: id tersembunyinya ditambahkan saat dia pertama kali menulis (sejak 0.8.74). `people/sam.toml`:
 
 ```toml
 [person]
@@ -500,7 +500,9 @@ Setiap id terdiri dari platform dan akunnya (`telegram:…`, `discord:…`, `wha
 mereka di semua bot kamu yang mereka ajak bicara. Untuk WhatsApp, tulis nomor teleponnya lengkap dengan
 kode negara, misalnya `whatsapp:+62 812 3456 7890`: sejak 0.8.74 nomor itu dibaca sebagai alamat asal
 pesannya, dan yang gak mungkin milik siapa pun, seperti `whatsapp:0812…`, ditolak sambil menyebut apa yang
-harus ditulis. Id yang ditulis dengan nama koneksi di tengah
+harus ditulis. Username Telegram atau Discord juga bisa, misalnya `telegram:@sam_lee`: saat orang yang sudah
+diizinkan pertama kali menulis dengan username itu, id-nya menggantikan username tadi, jadi siapa pun yang nanti
+memakai nama itu gak dianggap dia. Id yang ditulis dengan nama koneksi di tengah
 (`whatsapp:nouva:…`), seperti sebelum 0.7.0, ditolak sejak 0.8.0 sambil menyebut id tanpa nama koneksi
 itu. Access satu-satunya tempat koneksi itu berarti: di sanalah bot mana yang mengizinkan siapa.
 Id polos ditolak, dengan alasan yang sama seperti di atas.

@@ -219,6 +219,8 @@ export interface PipelineDeps {
    * `[security.access]` — "empty is everyone" — in a branch only tests ever reached.
    */
   access: AccessPort;
+  /** Told each message let in: somebody in People writing from an id of theirs nobody wrote down has it added (`config/settings/learn-account.ts`). */
+  learnAccount?: (from: MessageEnvelope) => void;
   /** Background jobs. Absent means `exec` does not offer `background: true`. */
   jobs?: JobsPort;
   /**

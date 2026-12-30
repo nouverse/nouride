@@ -766,9 +766,11 @@ track = "latest"
 #
 # ## One person, several addresses
 #
-# Use `ids` when the same human reaches you more than one way: WhatsApp reports both a `@lid` and a
-# phone number for one account, and a household member has a Telegram id as well. One person means one
-# name and one set of notes, instead of three copies that drift apart on the next edit.
+# Use `ids` when the same human reaches you more than one way: WhatsApp for one, Telegram for another. One
+# person means one name and one set of notes, instead of copies that drift apart on the next edit. WhatsApp
+# delivers most people under a hidden `@lid` with their number beside it: the number is enough here, and the
+# hidden id is added the first time they write. A username, "telegram:@sam_lee", makes way for the account's
+# id in the same way.
 #
 # ## Where they are written
 #

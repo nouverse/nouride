@@ -35,6 +35,7 @@ import { SpendAlerts } from "@/modules/llm/spend-alerts.ts";
 import { McpLogins } from "@/modules/mcp-oauth/index.ts";
 import { McpLoginStore } from "@/modules/mcp-oauth/logins.store.ts";
 import { catalogFromEnvironment } from "@/modules/mcp-registry/index.ts";
+import { learnAccounts } from "@/modules/config/settings/learn-account.ts";
 import { skillsCatalogFromEnvironment } from "@/modules/skills-hub/index.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { senderHasAccount, senderIsAdmin } from "@/modules/people/match.ts";
@@ -415,6 +416,7 @@ export async function buildTurnMachine(
     attachments: stores.attachments,
     attachmentIndex: stores.attachmentIndex,
     access: stores.access,
+    learnAccount: learnAccounts({ config, configPath: input.configPath, audit }),
     openDoor: stores.openDoor,
     jobs,
     spill: stores.spill,

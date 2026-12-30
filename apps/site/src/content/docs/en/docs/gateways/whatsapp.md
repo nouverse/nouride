@@ -214,17 +214,19 @@ group what you want it to say.
 
 ## One person, two ids
 
-The same human shows up under two addresses, `…@s.whatsapp.net` and `…@lid`. List both on one
-person (People, or their file `people/sam.toml`), or the agent knows them under one and not the other:
+The same human shows up under two addresses: their number, `…@s.whatsapp.net`, and a hidden id, `…@lid`, which
+most messages come under with the number beside it. In People their phone number is enough (since 0.8.74):
 
 ```toml
 [person]
 name = "Sam"
-ids  = ["whatsapp:15550001111@s.whatsapp.net", "whatsapp:100000000000002@lid"]
+ids  = ["whatsapp:+1 555 000 1111"]
 ```
 
-The phone number can be written as people write it, `whatsapp:+1 555 000 1111` (since 0.8.74). An id here
-counts on every WhatsApp connection of yours, so it is written without one: `whatsapp:main:<id>` is refused.
+The first time they write, the id their message came under is added to their file, and from then on the agent
+knows them by either. For a message WhatsApp gives no number with, only the hidden id can say who it is: approve
+that account as Sam on the Access page. An id here counts on every WhatsApp connection of yours, so it is written
+without one: `whatsapp:main:<id>` is refused.
 
 ## Read receipts
 

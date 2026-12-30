@@ -449,8 +449,9 @@ writes only a first line, for somebody nobody has described yet, and what change
 plans, tastes) goes to their memory profile instead.
 
 On disk each person is a file of their own (since 0.8.18), `people/<key>.toml` beside `config.toml`, the file's
-name their key. A person can send from several accounts, and on WhatsApp in particular the same human shows up under
-two (`…@s.whatsapp.net` and `…@lid`); all of them go in `ids`, and none at all is fine. `people/sam.toml`:
+name their key. A person can send from several accounts: all of them go in `ids`, and none at all is fine. On
+WhatsApp the same human shows up under two, their number and a hidden id (`…@lid`). The number is enough: the
+hidden id is added the first time they write (since 0.8.74). `people/sam.toml`:
 
 ```toml
 [person]
@@ -466,7 +467,9 @@ Before 0.8.18 they were `[[people]]` entries in `config.toml`; the first start o
 Every id is the platform and the account (`telegram:…`, `discord:…`, `whatsapp:…`) and names them on
 every bot of yours they talk to. For WhatsApp, write their phone number with its country code, as in
 `whatsapp:+62 812 3456 7890`: since 0.8.74 it is read as the address their messages come from, and one that
-cannot be anybody's, such as `whatsapp:0812…`, is refused with what to write instead. An id written with a connection in the middle (`whatsapp:nouva:…`), as
+cannot be anybody's, such as `whatsapp:0812…`, is refused with what to write instead. A Telegram or Discord
+username works too, as in `telegram:@sam_lee`: the first time somebody let in writes under it, their id takes
+its place, so whoever is given that name later is not taken for them. An id written with a connection in the middle (`whatsapp:nouva:…`), as
 before 0.7.0, is refused since 0.8.0, naming the id without it. Access is the one place the connection
 counts: it is which bot lets somebody in. A bare id is refused, for the same reason as above.
 
