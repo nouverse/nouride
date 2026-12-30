@@ -7,7 +7,7 @@
  */
 
 import { holdsDashboardLink } from "@/modules/web/links.ts";
-import { createLogger, newId, type Gateway, type GatewayName, type MessageButton, type MessageEnvelope, type MessageLink } from "@nouride/shared";
+import { contained, createLogger, newId, type Gateway, type GatewayName, type MessageButton, type MessageEnvelope, type MessageLink } from "@nouride/shared";
 import { OutboundRegistry } from "@nouride/persona";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { quotedId } from "./edit-rules.ts";
@@ -285,6 +285,22 @@ export class Voice {
     } finally {
       sent?.();
     }
+  }
+
+  /**
+   * `reply`, with words a connection that is down only holds told apart from words that did not go out: held, they are
+   * sent when it is back, and said or sent again they are there twice. `late` runs once they are there, for what is
+   * kept of them.
+   */
+  async replyOrHold(envelope: MessageEnvelope, text: string, fromAgent: string, late: () => void, delivery: Delivery = {}): Promise<"there" | "held" | "not"> {
+    let held = false;
+    const there = await this.reply(envelope, text, fromAgent, {
+      ...delivery,
+      onSent: (_via, ids) => void (held = ids.length === 0),
+      // Contained: thrown at the connection, it would read as a send that failed, and the words would be sent again.
+      onDelivered: contained(log, "could not keep words that landed later", () => (held ? late() : undefined)),
+    });
+    return there ? "there" : held ? "held" : "not";
   }
 
   private async sendReply(envelope: MessageEnvelope, text: string, fromAgent: string | undefined, delivery: Delivery | undefined): Promise<boolean> {

@@ -14,6 +14,7 @@ import type { Attachment, OutboundMessage, ToolContext } from "@nouride/shared";
 import { BaseGateway, deliverInParts, UndeliverableError } from "../../../../packages/gateways/src/commons/resilience.ts";
 import { wireFiles } from "@/modules/pipeline/sent-files.ts";
 import { createSendTool } from "@/modules/tools/builtins/send.ts";
+import { eventually } from "../wait.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "nouride-sendseveral-"));
 /** The smallest file that is a PNG to anything that looks at its first bytes. */
@@ -91,7 +92,7 @@ describe("several files in one call", () => {
 
   test("a set the platform refused, or that did not get out, is said as that", async () => {
     delivered = false;
-    expect((await tool().execute({ paths }, ctx)).content).toBe("The 3 files could not be delivered: the gateway did not accept them. They may arrive when the connection recovers.");
+    expect((await tool().execute({ paths }, ctx)).content).toBe("The 3 files could not be delivered: this chat has no connection to go out on.");
     refused = "Bad Request: chat not found";
     const result = await tool().execute({ paths }, ctx);
     expect(result).toEqual({ content: "The 3 files could not be delivered, because the platform refused them: Bad Request: chat not found. Sending them again here will not help.", isError: true });
@@ -151,6 +152,44 @@ class TakesOne extends BaseGateway {
     });
   }
 }
+
+/** A platform out of reach at the first try, through the real `send`, buffer and probe of a gateway. */
+class AwayOnce extends BaseGateway {
+  readonly landed: string[] = [];
+  private tries = 0;
+  constructor() {
+    super({ id: "discord:main", platform: "discord" });
+  }
+  protected async connect() {}
+  protected async disconnect() {}
+  protected async ping() {
+    return true;
+  }
+  protected async deliver(msg: OutboundMessage) {
+    this.tries += 1;
+    if (this.tries === 1) throw new Error("socket hang up");
+    this.landed.push(...(msg.attachments ?? []).map((file) => file.filename ?? ""));
+    return ["m1"];
+  }
+}
+
+test("held whole by a connection that is down: said to be waiting, not as something to send again, and told once they land", async () => {
+  for (const [args, said] of [
+    [{ paths }, "The 3 files are not there yet: the connection is down just now, and they go out when it is back. Do not send them again before asking whether they arrived."],
+    [{ path: paths[0] }, "`slide-01.png` is not there yet: the connection is down just now, and it goes out when it is back. Do not send it again before asking whether it arrived."],
+  ] as const) {
+    const gateway = new AwayOnce();
+    await gateway.start();
+    const late: string[] = [];
+    const port = (_ctx: ToolContext, files: Attachment | readonly Attachment[]) =>
+      wireFiles({ gateways: new Map([["discord:main", gateway]]) } as never, { gatewayId: "discord:main", chatId: "1" }, "type" in files ? [files] : files, (landed) => void late.push(...landed.map((file) => file.filename ?? "")));
+    expect(await createSendTool({ send: port, sendTogether: port, maxBytes: 1024 }).execute(args, ctx)).toEqual({ content: said, isError: true });
+    const names = "paths" in args ? slides : [slides[0]!];
+    await eventually(() => late.length === names.length, 4_000, "the files that landed later");
+    expect([gateway.landed, late]).toEqual([names, names]);
+    await gateway.stop();
+  }
+});
 
 describe("a set of which only the first file went out", () => {
   const sendThrough = async (failure: Error) => {

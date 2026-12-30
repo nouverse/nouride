@@ -159,6 +159,7 @@ interface SentFiles {
   delivered: boolean;
   refused?: string;
   underWay?: true;
+  held?: true;
   missed?: MissedFiles;
 }
 
@@ -187,7 +188,7 @@ async function oneByOne(files: readonly Attachment[], ctx: ToolContext, options:
     const sent = await options.send(ctx, file);
     if (!sent.delivered) {
       const why = { ...(sent.refused ? { refused: sent.refused } : {}), ...(sent.underWay ? { underWay: true as const } : {}) };
-      return at === 0 ? { ids, delivered: false, ...why } : { ids, delivered: true, missed: { files: files.slice(at), ...why } };
+      return at === 0 ? { ids, delivered: false, ...why, ...(sent.held ? { held: true } : {}) } : { ids, delivered: true, missed: { files: files.slice(at), ...why } };
     }
     ids.push(...sent.ids);
   }
@@ -237,7 +238,9 @@ async function sendSeveral(paths: readonly string[], args: Record<string, unknow
     return {
       content: sent.refused
         ? `The ${files.length} files could not be delivered, because the platform refused them: ${sent.refused}. Sending them again here will not help.`
-        : `The ${files.length} files could not be delivered: the gateway did not accept them. They may arrive when the connection recovers.`,
+        : sent.held
+          ? `The ${files.length} files are not there yet: the connection is down just now, and they go out when it is back. Do not send them again before asking whether they arrived.`
+          : `The ${files.length} files could not be delivered: this chat has no connection to go out on.`,
       isError: true,
     };
   }
@@ -339,9 +342,10 @@ export async function sendTextFile(options: Pick<SendFileOptions, "send"> & File
  * Why a file did not arrive, as the agent is told it. A refusal is final and says so, in the platform's words — "it
  * may arrive later" would have the agent tell someone to wait for a file the chat will never take.
  */
-function undelivered(filename: string, { refused, underWay }: Pick<SentFiles, "refused" | "underWay">): string {
+function undelivered(filename: string, { refused, underWay, held }: Pick<SentFiles, "refused" | "underWay" | "held">): string {
   if (underWay) return stillOnItsWay([{ filename }], refused ?? "");
+  if (held) return `\`${filename}\` is not there yet: the connection is down just now, and it goes out when it is back. Do not send it again before asking whether it arrived.`;
   return refused
     ? `\`${filename}\` could not be delivered, because the platform refused it: ${refused}. Sending it again here will not help.`
-    : `\`${filename}\` could not be delivered: the gateway did not accept it. It may arrive when the connection recovers.`;
+    : `\`${filename}\` could not be delivered: this chat has no connection to go out on.`;
 }

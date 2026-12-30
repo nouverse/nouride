@@ -103,7 +103,7 @@ export async function shownReport(ctx: TurnContext, request: PeerTurnRequest, pe
   return (await sayInRoom(ctx, request, peerId, room, text, end.model)) ? { ...handoff, shown: true } : handoff;
 }
 
-/** Say it there, and keep it as that agent's turn in the chat. True once it was said. */
+/** Say it there, and keep it as that agent's turn in the chat. True once it was said, or is held to be. */
 async function sayInRoom(ctx: TurnContext, request: PeerTurnRequest, peerId: string, where: ShownIn, text: string, model: string): Promise<boolean> {
   const envelope: MessageEnvelope = {
     id: newId("msg"),
@@ -118,20 +118,25 @@ async function sayInRoom(ctx: TurnContext, request: PeerTurnRequest, peerId: str
     text: "",
     raw: { via: SHOWN_ANSWER },
   };
-  if (!(await ctx.voice.reply(envelope, text, peerId, { said: true }))) return false;
-  ctx.roomAnswers.said(request.ctx.turnId);
   // Its own turn there: what it was asked is the brief, drawn nowhere in a room, and its answer is the reply.
-  const record = TurnRecorder.begin(ctx.deps.turns, {
-    sessionId: sessionId(peerId, where.gatewayId, request.ctx.chatId),
-    agentId: peerId,
-    gatewayId: where.gatewayId,
-    chatId: request.ctx.chatId,
-    senderId: SYSTEM_SENDER,
-    prompt: request.task,
-    cause: { via: SHOWN_ANSWER, asked: request.from, ...(request.ctx.turnId ? { parent: request.ctx.turnId } : {}) },
-  });
-  // No model named where a coding CLI answered on its own default: none is recorded, as for its own turns.
-  record?.finish({ status: "done", reply: text, ...(model ? { model } : {}) });
-  log.info("an asked agent's answer was said in the room", { from: request.from, agent_id: peerId, chat_id: request.ctx.chatId, gateway: where.gatewayId });
+  const keep = () => {
+    const record = TurnRecorder.begin(ctx.deps.turns, {
+      sessionId: sessionId(peerId, where.gatewayId, request.ctx.chatId),
+      agentId: peerId,
+      gatewayId: where.gatewayId,
+      chatId: request.ctx.chatId,
+      senderId: SYSTEM_SENDER,
+      prompt: request.task,
+      cause: { via: SHOWN_ANSWER, asked: request.from, ...(request.ctx.turnId ? { parent: request.ctx.turnId } : {}) },
+    });
+    // No model named where a coding CLI answered on its own default: none is recorded, as for its own turns.
+    record?.finish({ status: "done", reply: text, ...(model ? { model } : {}) });
+    log.info("an asked agent's answer was said in the room", { from: request.from, agent_id: peerId, chat_id: request.ctx.chatId, gateway: where.gatewayId });
+  };
+  const went = await ctx.voice.replyOrHold(envelope, text, peerId, keep, { said: true });
+  if (went === "not") return false;
+  // Held by a connection that is down too: it is said there when that is back, and passed on by the asker it was there twice.
+  ctx.roomAnswers.said(request.ctx.turnId);
+  if (went === "there") keep();
   return true;
 }

@@ -417,6 +417,17 @@ describe("in a group on a chat app, where each agent has a bot of its own", () =
     expect(h.bench.turns.forChat("telegram:nox", GROUP).map((turn) => ({ by: turn.agentId, reply: turn.reply, via: turn.cause?.via }))).toEqual([{ by: "nox", reply: ANSWER, via: "shown answer" }]);
   });
 
+  test("held by its own bot's connection, which is down, it is said there once, when that is back: not passed on by the asking agent too", async () => {
+    const h = await twoBots(asksThenSays(ask("nox")));
+    const back = h.noxBot.away();
+    await h.person("kenapa build-nya gagal?");
+    expect(toolResults(h.requestsOf("nouva")[1]!.body)[0]).toContain(SHOWN_TO_THE_ROOM("nox"));
+    const kept = () => h.bench.turns.forChat("telegram:nox", GROUP).map((turn) => turn.reply);
+    expect([h.answers(h.noxBot), kept()]).toEqual([[], []]);
+    await back();
+    expect([h.answers(h.noxBot), kept()]).toEqual([[ANSWER], [ANSWER]]);
+  });
+
   /** The step lines one bot sent for one agent: "[nox] ✓ 0 steps · 1s". */
   const stepLines = (bot: FakeGateway, agent: string) => bot.sent.map((message) => message.text).filter((text) => text.startsWith(`[${agent}] `));
   const OWN_REPLY = "Itu dari Nox. Saya perbaiki importnya sekarang.";

@@ -88,6 +88,24 @@ describe("send, end to end", () => {
     expect(whatsapp.sent.at(-1)?.text).toBe("Jam 7 malam, Mira.");
   });
 
+  // The agent was told it had not been sent, told the person so or sent it again, and the first arrived as well: twice in
+  // the group, and in its conversation there not once.
+  test("words held by a connection that is down are said to be waiting, and are that chat's once they land", async () => {
+    const { telegram, whatsapp, bench } = await setUp([{ text: "Halo semua!" }, { toolCalls: [{ id: "s1", name: "send", args: { to: "whatsapp:main:1203@g.us", text: "Rapat jam 7 malam." } }] }, { text: "Masih menunggu koneksi." }]);
+    whatsapp.receive(inGroup("halo nouva"));
+    await bench.pipeline.idle();
+    const back = whatsapp.away();
+    telegram.receive(envelope({ timestamp: Date.now(), senderId: "814", senderName: "Gading", chatId: "814", text: "kirim ke grup wa: rapat jam 7" }));
+    await bench.pipeline.idle();
+    expect(JSON.stringify(bench.requests.at(-1))).toContain("Not confirmed in the whatsapp group (Mira). The connection to whatsapp is down just now: the message goes out when it is back. Do not send it again before asking whether it arrived.");
+    const history = () => bench.sessions.load(GROUP).messages.map((message) => `${message.role}: ${messageText(message.content)}`);
+    expect(history()).toHaveLength(2);
+
+    await back();
+    expect(whatsapp.sent.at(-1)?.text).toBe("Rapat jam 7 malam.");
+    expect(history().slice(2)).toEqual([expect.stringContaining("You sent the message below into this chat with send"), "assistant: Rapat jam 7 malam."]);
+  });
+
   test("every chat an agent can send into, and what it is — a group by its people, a one-to-one by who is there (0.8.0)", async () => {
     const { telegram, whatsapp, bench } = await setUp([{ text: "Halo semua!" }, { text: "Halo Gading." }]);
     whatsapp.receive(inGroup("halo nouva"));
@@ -370,6 +388,44 @@ describe("send with a file, end to end", () => {
     expect(JSON.stringify(made.requests.at(-1))).toContain("Only `satu.png` arrived. `dua.png`: the file was still being uploaded.");
   });
 
+  test("held by a connection that is down: the words and the file are waiting, and are the group's once they land", async () => {
+    const { whatsapp, made, ask, inGroupFiles } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Ini laporannya.", path: "laporan/laporan.pdf" }), { text: "Menunggu." }]);
+    const back = whatsapp.away();
+    await ask("kirim laporan ke grup wa");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Not confirmed in the whatsapp group (Mira). The connection to whatsapp is down just now: the message, with what it carries, goes out when it is back.");
+    expect([made.sessions.load(GROUP).messages.length, inGroupFiles()]).toEqual([2, []]);
+
+    await back();
+    await eventually(() => made.sessions.load(GROUP).messages.length === 4, 4_000, "the words in the group's conversation");
+    expect(inGroupFiles().map((file) => file.name)).toEqual(["laporan.pdf"]);
+    expect(messageText(made.sessions.load(GROUP).messages[2]!.content)).toContain("with the file `laporan.pdf` (ref `");
+  });
+
+  test("words too long for a caption, held: its file is not sent; the words there and the file held: the words are said once", async () => {
+    const long = "Ringkasan bulan ini. ".repeat(80).trim();
+    const first = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: long, path: "laporan/laporan.pdf" }), { text: "Menunggu." }]);
+    const landed = first.whatsapp.away();
+    await first.ask("kirim laporan ke grup wa");
+    expect(JSON.stringify(first.made.requests.at(-1))).toContain("the message goes out when it is back. Do not send it again before asking whether it arrived. Not sent at all: `laporan.pdf`.");
+    await landed();
+    expect(first.made.sessions.load(GROUP).messages.slice(2).map((message) => message.role)).toEqual(["user", "assistant"]);
+    first.made.dispose();
+
+    const second = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: long, path: "laporan/laporan.pdf" }), { text: "Menunggu." }]);
+    const really = second.whatsapp.send.bind(second.whatsapp);
+    let back: (() => Promise<void>) | undefined;
+    second.whatsapp.send = async (msg) => {
+      const ids = await really(msg);
+      back ??= second.whatsapp.away();
+      return ids;
+    };
+    await second.ask("kirim laporan ke grup wa");
+    expect(JSON.stringify(second.made.requests.at(-1))).toContain("The message arrived in the whatsapp group (Mira) and is in your conversation there. Not confirmed in the whatsapp group (Mira). The connection to whatsapp is down just now: what it carries goes out");
+    await back!();
+    await eventually(() => second.inGroupFiles().length === 1, 4_000, "the copy kept in the group");
+    expect(second.made.sessions.load(GROUP).messages.slice(2).map((message) => message.role)).toEqual(["user", "assistant"]);
+  });
+
   test("the same into this chat: only the file that arrived is kept with the chat's files", async () => {
     const { telegram, made, ask, index } = await setUpWithFiles([{ text: "Halo semua!" }, { toolCalls: [{ id: "h1", name: "send", args: { paths: ["laporan/satu.png", "laporan/dua.png"] } }] }, { text: "Sebagian." }]);
     const port = (ctx: ToolContext, files: Parameters<typeof made.pipeline.sendAttachment>[1]) => made.pipeline.sendAttachment(ctx, files);
@@ -392,6 +448,16 @@ describe("a line said for an agent outside any turn (0.8.23)", () => {
     const history = bench.sessions.load({ agentId: "nouva", gatewayId: "telegram:main", chatId: "814" }).messages.map((message) => `${message.role}: ${messageText(message.content)}`);
     expect(history).toEqual(["user: [system] An admin answered about the document.", 'assistant: An admin added "Wifi" to House, so your agents can find it now.']);
     expect(await bench.pipeline.sayInChat({ ...chat, gatewayId: "discord:gone" }, "nowhere", "note")).toBe(false);
+  });
+
+  test("held by a connection that is down, it is in the conversation once it lands, and once", async () => {
+    const { telegram, bench } = await setUp([]);
+    const back = telegram.away();
+    expect(await bench.pipeline.sayInChat({ agentId: "nouva", gatewayId: "telegram:main", chatId: "814", chatType: "dm" }, "An admin added it.", "An admin answered.")).toBe(true);
+    const history = () => bench.sessions.load({ agentId: "nouva", gatewayId: "telegram:main", chatId: "814" }).messages.map((message) => messageText(message.content));
+    expect(history()).toEqual([]);
+    await back();
+    expect(history()).toEqual(["[system] An admin answered.", "An admin added it."]);
   });
 });
 

@@ -184,7 +184,25 @@ export class FakeGateway implements Gateway {
   /** Each message's text as it was sent, before any edit rewrote it in `sent` — what the chat said at that moment. */
   readonly posted: string[] = [];
 
+  private unsent: OutboundMessage[] | undefined;
+
+  /** The connection goes down: what is sent is held, as `BaseGateway` holds it, and lands with what this returns. */
+  away(): () => Promise<void> {
+    const held: OutboundMessage[] = (this.unsent = []);
+    return async () => {
+      this.unsent = undefined;
+      for (const msg of held.splice(0)) {
+        await this.send(msg);
+        msg.onDelivered?.();
+      }
+    };
+  }
+
   async send(msg: OutboundMessage): Promise<string[]> {
+    if (this.unsent) {
+      if (!msg.fleeting) this.unsent.push(msg);
+      return [];
+    }
     if (this.failSend) throw this.failSend;
     this.sent.push(msg);
     this.posted.push(msg.text);

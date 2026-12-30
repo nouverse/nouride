@@ -144,10 +144,13 @@ export async function sayInChat(turns: TurnContext, chat: { agentId: string; gat
   const gateway = turns.deps.gateways.get(chat.gatewayId);
   if (!gateway) return false;
   const envelope = { id: `said:${Date.now()}`, timestamp: Date.now(), gateway: gateway.platform as GatewayName, gatewayId: chat.gatewayId, chatId: chat.chatId, chatType: chat.chatType, senderId: SYSTEM_SENDER, senderName: "", text: "", raw: {} };
-  if (!(await turns.voice.reply(envelope, text, chat.agentId))) return false;
-  keepAgentWords(turns.deps, chat, chat.agentId, text, sentSource(envelope.id));
-  recordSaid(turns, { agentId: chat.agentId, gatewayId: chat.gatewayId, chatId: chat.chatId, text, note });
-  return true;
+  const keep = () => {
+    keepAgentWords(turns.deps, chat, chat.agentId, text, sentSource(envelope.id));
+    recordSaid(turns, { agentId: chat.agentId, gatewayId: chat.gatewayId, chatId: chat.chatId, text, note });
+  };
+  const went = await turns.voice.replyOrHold(envelope, text, chat.agentId, keep);
+  if (went === "there") keep();
+  return went !== "not";
 }
 
 /**
@@ -155,6 +158,11 @@ export async function sayInChat(turns: TurnContext, chat: { agentId: string; gat
  * longer one arrives cut: it goes as a message of its own, ahead of the file.
  */
 const CAPTION_MAX = 1000;
+
+/** What a connection that is down holds, as the agent is told it: not a failure to make up for by sending it once more. */
+function waiting(platform: string, what: string): string {
+  return `The connection to ${platform} is down just now: ${what} goes out when it is back. Do not send it again before asking whether it arrived.`;
+}
 
 /** How a send into another chat ended. `textArrived`: its words are there and its file is not; `partly`: some of its files are. */
 export type Posted = { ok: true } | { ok: false; reason: string; textArrived?: true; partly?: true; underWay?: true };
@@ -164,11 +172,11 @@ export type Posted = { ok: true } | { ok: false; reason: string; textArrived?: t
  * room, and nothing in config says which rooms a bot was invited to: refused there, they go through the chat's own
  * connection, which is the agent's to use too.
  */
-async function wireInVoice(turns: TurnContext, agentId: string, chat: ReachableChat, files: readonly Attachment[]): Promise<SendAttachmentResult> {
+async function wireInVoice(turns: TurnContext, agentId: string, chat: ReachableChat, files: readonly Attachment[], late: (landed: readonly Attachment[]) => void): Promise<SendAttachmentResult> {
   const own = turns.voice.voiceGatewayId(agentId, chat.gatewayId, chat.chatId);
-  const sent = await wireFiles(turns.deps, { gatewayId: own, chatId: chat.chatId }, files);
+  const sent = await wireFiles(turns.deps, { gatewayId: own, chatId: chat.chatId }, files, late);
   if (sent.refused === undefined || sent.underWay || own === chat.gatewayId) return sent;
-  return await wireFiles(turns.deps, chat, files);
+  return await wireFiles(turns.deps, chat, files, late);
 }
 
 /**
@@ -216,7 +224,7 @@ function keepSentTurn(turns: TurnContext, ctx: ToolContext, chat: ReachableChat,
  *
  * A file goes with the words as its caption (the first file's, for several), in one message, so the two arrive as one
  * thing or not at all. A copy of each file is kept with that chat's files and listed there (`keepSentCopy`), and the
- * line in front of the words names it.
+ * line in front of the words names it. What a connection that is down holds is kept there the same once it lands.
  */
 export async function postMessage(turns: TurnContext, ctx: ToolContext, chat: ReachableChat, text: string, files: readonly Attachment[]): Promise<Posted> {
   const gateway = turns.deps.gateways.get(chat.gatewayId);
@@ -227,8 +235,20 @@ export async function postMessage(turns: TurnContext, ctx: ToolContext, chat: Re
   const id = `sent:${ctx.callId ?? Date.now()}`;
   const down = `${chat.platform} did not take it: the connection is down, or it cannot reach that chat`;
   const captioned = files.length > 0 && text.length <= CAPTION_MAX;
+  /** Into that chat's conversation and memory's archive: what arrived there, with the files that did. */
+  const record = (arrived: readonly Attachment[], kept: readonly (SentCopy | null)[]) => {
+    // Said in that chat, so memory's archive keeps it there: it was in the agent's conversation alone, which `/new` clears.
+    keepAgentWords(turns.deps, { gatewayId: chat.gatewayId, chatId: chat.chatId, chatType: chat.kind }, ctx.agentId, text, sentSource(id));
+    const note = sentNote(origin(turns.deps, ctx), arrived, kept);
+    recordSaid(turns, { agentId: ctx.agentId, gatewayId: chat.gatewayId, chatId: chat.chatId, text, note });
+    if (chat.platform === "web") keepSentTurn(turns, ctx, chat, { text, note }, arrived, kept);
+    log.info("sent a message into another chat", { agent_id: ctx.agentId, from: `${ctx.gatewayId}:${ctx.chatId}`, to: `${chat.gatewayId}:${chat.chatId}`, chars: text.length, files: arrived.length });
+  };
+  const to = { agentId: ctx.agentId, platform: chat.platform, gatewayId: chat.gatewayId, chatId: chat.chatId };
+  const copies = (landed: readonly Attachment[]) => Promise.all(landed.map((file) => keepSentCopy(turns.deps, to, file)));
+  const keep = async (landed: readonly Attachment[]) => record(landed, await copies(landed));
   if (!captioned) {
-    const delivered = await turns.voice.reply(
+    const went = await turns.voice.replyOrHold(
       {
         id,
         timestamp: Date.now(),
@@ -244,34 +264,29 @@ export async function postMessage(turns: TurnContext, ctx: ToolContext, chat: Re
       },
       text,
       ctx.agentId,
+      () => record([], []),
     );
-    if (!delivered) return { ok: false, reason: down };
+    if (went === "not") return { ok: false, reason: down };
+    if (went === "held") return { ok: false, underWay: true, reason: `${waiting(chat.platform, "the message")}${files.length ? ` Not sent at all: ${files.map((file) => `\`${file.filename ?? "file"}\``).join(", ")}.` : ""}` };
   }
-  /** Into that chat's conversation and memory's archive: what arrived there, with the files that did. */
-  const record = (arrived: readonly Attachment[], kept: readonly (SentCopy | null)[]) => {
-    // Said in that chat, so memory's archive keeps it there: it was in the agent's conversation alone, which `/new` clears.
-    keepAgentWords(turns.deps, { gatewayId: chat.gatewayId, chatId: chat.chatId, chatType: chat.kind }, ctx.agentId, text, sentSource(id));
-    const note = sentNote(origin(turns.deps, ctx), arrived, kept);
-    recordSaid(turns, { agentId: ctx.agentId, gatewayId: chat.gatewayId, chatId: chat.chatId, text, note });
-    if (chat.platform === "web") keepSentTurn(turns, ctx, chat, { text, note }, arrived, kept);
-    log.info("sent a message into another chat", { agent_id: ctx.agentId, from: `${ctx.gatewayId}:${ctx.chatId}`, to: `${chat.gatewayId}:${chat.chatId}`, chars: text.length, files: arrived.length });
-  };
   if (files.length === 0) {
     record([], []);
     return { ok: true };
   }
-  const sent = await wireInVoice(turns, ctx.agentId, chat, captioned ? files.map((file, at) => (at === 0 ? { ...file, caption: text } : file)) : files);
+  // Held whole, the words land with them; where the words or the first of them are there already, only their copies are owed.
+  const late = (landed: readonly Attachment[]) =>
+    void (captioned && landed.length === files.length ? keep(landed) : copies(landed)).catch((err: unknown) => log.warn("could not keep files that landed later", { chat_id: chat.chatId, error: String(err) }));
+  const sent = await wireInVoice(turns, ctx.agentId, chat, captioned ? files.map((file, at) => (at === 0 ? { ...file, caption: text } : file)) : files, late);
   if (!sent.delivered) {
     const refusal = sent.refused ? `${chat.platform} refused ${files.length === 1 ? "the file" : "the files"}: ${sent.refused}` : down;
-    const reason = sent.underWay ? stillOnItsWay(files, sent.refused ?? "") : refusal;
-    const mayArrive = sent.underWay ? { underWay: true as const } : {};
+    const held = waiting(chat.platform, captioned ? "the message, with what it carries," : "what it carries");
+    const reason = sent.underWay ? stillOnItsWay(files, sent.refused ?? "") : sent.held ? held : refusal;
+    const mayArrive = sent.underWay || sent.held ? { underWay: true as const } : {};
     if (captioned) return { ok: false, reason, ...mayArrive };
     // The words went ahead of the file and are there: recorded as said, and the call says which half arrived.
     record([], []);
     return { ok: false, reason, textArrived: true, ...mayArrive };
   }
-  const to = { agentId: ctx.agentId, platform: chat.platform, gatewayId: chat.gatewayId, chatId: chat.chatId };
-  const landed = files.slice(0, files.length - (sent.missed?.files.length ?? 0));
-  record(landed, await Promise.all(landed.map((file) => keepSentCopy(turns.deps, to, file))));
+  await keep(files.slice(0, files.length - (sent.missed?.files.length ?? 0)));
   return sent.missed ? { ok: false, partly: true, reason: partlyArrived(files, sent.missed) } : { ok: true };
 }
