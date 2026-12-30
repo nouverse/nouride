@@ -472,3 +472,19 @@ test("an agent's name is never the part cut short, and what it does is kept for 
   expect(name.split(" ")).not.toContain("truncate");
   expect(source).toContain("title={agent.headline ? `${name}: ${agent.headline}` : name}");
 });
+
+describe("Home's usage", () => {
+  test("counts the last 24 hours and says so, never \"today\"", async () => {
+    answer({ "/usage": ok({ total: { requests: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, cacheCreationInputTokens: 0, usd: 0, unpricedRequests: 0 }, routes: [] }) });
+    let said = "";
+    await renderPage("/", async (host) => {
+      const card = () => [...host.querySelectorAll("button")].find((one) => one.textContent?.includes("AI usage and spend"));
+      await eventually(() => card() !== undefined, 2_000, "the card");
+      card()!.click();
+      await eventually(() => host.textContent?.includes("No model calls") === true, 2_000, "its inside");
+      said = host.textContent ?? "";
+    });
+    expect(said).toContain("cost in the last 24 hours");
+    expect(said).toContain("No model calls in the last 24 hours");
+  });
+});

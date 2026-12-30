@@ -4,7 +4,7 @@
  * waits for the person (who asked, and how many answers and memory facts), the missions on the road, and the day's
  * automations as the last one, now and the next. Each keeps its place whatever it holds, and what it names opens where
  * that is answered or listed whole: Home answers nothing itself. Then the Office's picture with each agent as a
- * chip, and today's use at the foot.
+ * chip, and the last day's use at the foot.
  */
 
 import { useQuery } from "@tanstack/react-query";
