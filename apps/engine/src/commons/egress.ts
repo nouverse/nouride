@@ -48,10 +48,10 @@ function maskIn<T>(value: T, mask: Mask): T {
 /** The same for a text that goes out in pieces: an end that may be the beginning of a value waits for the piece that says so. */
 export const pieceMasker = (known: Values): Pick<SecretMasker, "push"> => new SecretMasker(egressValues(known), { whole: true });
 
-/** A model's request with every value masked: its system prompt, its messages, and the arguments of the calls in them. */
+/** A model's request with every value masked: its system prompt, its messages, the arguments of the calls in them, and what is said last. */
 export function maskRequest(params: ChatParams, values: Values): ChatParams {
   if (Object.keys(values).length === 0) return params;
-  const { system } = params;
+  const { system, tail } = params;
   const mask = maskOf(values);
   return {
     ...params,
@@ -61,6 +61,8 @@ export function maskRequest(params: ChatParams, values: Values): ChatParams {
       content: maskContent(message.content, mask),
       ...(message.toolCalls ? { toolCalls: message.toolCalls.map((call) => ({ ...call, arguments: maskIn(call.arguments, mask) })) } : {}),
     })),
+    // The work notes and who is speaking (`request-tail.ts`): text an agent or a person wrote, as a message is.
+    ...(tail === undefined ? {} : { tail: mask(tail) }),
   };
 }
 

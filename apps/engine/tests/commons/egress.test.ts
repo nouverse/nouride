@@ -26,7 +26,7 @@ describe("what is worth masking in a conversation", () => {
 });
 
 describe("a model's request", () => {
-  test("is masked everywhere text is: the system prompt, every message, and the arguments of the calls in them", () => {
+  test("is masked everywhere text is: the system prompt, every message, the arguments of the calls in them, and the work notes at its end", () => {
     const params: ChatParams = {
       model: "m",
       system: [{ text: `memory says the key is ${KEY}` }, { text: "nothing here" }],
@@ -36,10 +36,11 @@ describe("a model's request", () => {
         { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "exec", arguments: { command: `curl -H "x-key: ${KEY}"`, env: [KEY] } }] },
         { role: "tool", content: `echoed ${KEY}`, toolCallId: "c1" },
       ],
+      tail: `[Work notes]\n\nthe key to use: ${KEY}`,
     };
     const masked = JSON.stringify(maskRequest(params, egressValues(known)));
     expect(masked).not.toContain(KEY);
-    expect(masked.match(/\[REDACTED:nougate\]/g)?.length).toBe(6);
+    expect(masked.match(/\[REDACTED:nougate\]/g)?.length).toBe(7);
     expect(masked).toContain('"data":"AAAA"');
     expect(maskRequest({ model: "m", system: `the key ${KEY}`, messages: [] }, egressValues(known)).system).toBe("the key [REDACTED:nougate]");
   });
