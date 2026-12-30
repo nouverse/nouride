@@ -17,7 +17,12 @@ interface Apart {
 
 const TO_PACK: Apart = { long: ["upload-pack", "exec"] };
 const WRITES_A_FILE: Apart = { long: ["output"] };
-const SCRIPT_SHELL: Apart = { long: ["script-shell"] };
+/** Another shell, another folder's scripts, and what `node` is told to load. */
+const SCRIPT_SHELL: Apart = { long: ["script-shell", "node-options", "prefix", "dir"], short: "C" };
+const COMPILER: Apart = { word: /^-(?:wrapper|B|specs|fplugin)/ };
+const RUNS_ON_FOUND: Apart = { long: ["exec", "exec-batch"], short: "xX" };
+/** Everything here, or a path: what is in it now is thrown away. */
+const TAKES_BACK: Apart = { word: /^[.:]/ };
 /** What `scp` and `sftp` hand to `ssh`: a program, a config file that names one, or a setting that does. */
 const FOR_SSH: Apart = { short: "SFDb", word: /command|provider/i };
 
@@ -38,24 +43,38 @@ const APART = new Map<string, Apart>([
   ["rsync", { long: ["rsh", "rsync-path"], short: "e" }],
   ["scp", FOR_SSH],
   ["sftp", FOR_SSH],
-  ["go", { word: /^--?(?:exec|toolexec|vettool)(?:=|$)/ }],
+  ["go", { word: /^--?(?:exec|toolexec|vettool|C|modfile|overlay)(?:=|$)/ }],
   ["sort", { long: ["compress-program", "output"], short: "o" }],
   ["split", { long: ["filter"] }],
   ["zip", { long: ["unzip-command"], word: /^-\w*TT/ }],
   ["man", { long: ["pager", "html"], short: "PH" }],
-  ["wget", { long: ["use-askpass"] }],
+  ["wget", { long: ["use-askpass", "execute", "config"], short: "e" }],
+  // Which method it asks with is what it does.
+  ["curl", { long: ["request", "config"], short: "XK" }],
+  ["rg", { long: ["pre", "hostname-bin"] }],
+  ["fd", RUNS_ON_FOUND],
+  ["fdfind", RUNS_ON_FOUND],
+  ["bat", { long: ["pager"] }],
+  ["less", { word: /^\+/ }],
+  ["diff3", { long: ["diff-program"] }],
+  ...["gcc", "g++", "cc", "c++", "clang", "clang++"].map((name): [string, Apart] => [name, COMPILER]),
+  ["helm", { long: ["post-renderer", "kubeconfig"] }],
+  ["nix", { long: ["post-build-hook", "option"] }],
+  ["yarn", { long: ["cwd"] }],
   ["make", { long: ["eval", "file", "makefile", "directory"], short: "EfC" }],
   ["npm", SCRIPT_SHELL],
   ["pnpm", SCRIPT_SHELL],
   // Another toolchain is named before the subcommand, which is then the word after it.
-  ["cargo", { long: ["config"], word: /^\+/ }],
-  ["kubectl", { word: /^--$/ }],
+  ["cargo", { long: ["config", "manifest-path"], word: /^\+/ }],
+  ["kubectl", { long: ["kubeconfig"], word: /^--$/ }],
   ["gh repo", { word: /^--$/ }],
   // A look, and a change with one of these.
   ["git branch", { long: ["delete", "move", "force"], short: "dDmMfC" }],
   ["git tag", { long: ["delete", "force"], short: "df" }],
   ["git clean", { long: ["force"], short: "f" }],
   ["git reset", { long: ["hard"] }],
+  ["git checkout", TAKES_BACK],
+  ["git restore", TAKES_BACK],
   ["git diff", WRITES_A_FILE],
   ["git log", WRITES_A_FILE],
   ["git show", WRITES_A_FILE],

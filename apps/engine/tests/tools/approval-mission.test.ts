@@ -187,8 +187,8 @@ describe("Approve similar from this mission", () => {
     const inside = ["uv run x", "npm exec x", "pnpm dlx x", "yarn exec x", "bun x x", "docker run x", "docker exec app rm x", "docker compose exec app rm x", "kubectl exec pod -- rm x", "go run ./x.go", "python3.11 -c 'x'", "node22 -e 'x'", "podman run x", "podman exec app rm x", "uv tool run x", "deno run x.ts", "deno eval x", "git bisect run rm x", "git submodule foreach rm x", "php -r 'x'"];
     inside.push(...["npm innit x", "bun c x", "npm explore x -- rm x", "pnpm recursive exec rm x", "pnpm multi exec rm x", "git filter-branch --tree-filter 'rm x' HEAD", "git difftool -x rm", "git rebase -x 'rm x' main", "git rebase --exec='rm x' main", "git rebase -ix 'rm x' main"]);
     expect(inside.filter((command) => similarKind("exec", { command }) !== null)).toEqual([]);
-    expect(["docker ps -a", "podman ps", "uv sync", "python3.11 build.py"].map((command) => similarKind("exec", { command }))).toEqual(["exec docker ps", "exec podman ps", "exec uv sync", "exec python3.11 build.py"]);
-    expect(["git rebase main", "git rebase -Xtheirs main"].map((command) => similarKind("exec", { command }))).toEqual(["exec git rebase", "exec git rebase"]);
+    expect(["docker ps -a", "podman ps", "uv sync", "python3.11 build.py"].map((command) => similarKind("exec", { command }))).toEqual(["exec docker ps -a", "exec podman ps", "exec uv sync", "exec python3.11 build.py"]);
+    expect(similarKind("exec", { command: "git rebase main" })).toBe("exec git rebase");
   });
 
   test("never covers a call that always asks — `git push` approved as similar does not let a force push through", async () => {
@@ -217,8 +217,8 @@ describe("the kind of a command", () => {
   test("program and subcommand where the program has them; none for a chain, a variable, sudo or an env prefix", () => {
     expect(similarKind("exec", { command: "git push origin main" })).toBe("exec git push");
     expect(similarKind("exec", { command: ["bun", "test", "./x"] })).toBe("exec bun test");
-    expect(similarKind("exec", { command: "/usr/bin/rm -rf /x" })).toBe("exec rm");
-    expect(similarKind("exec", { command: "ls -la" })).toBe("exec ls");
+    expect(similarKind("exec", { command: "/usr/bin/rm -rf /x" })).toBe("exec rm -rf");
+    expect(similarKind("exec", { command: "ls -la" })).toBe("exec ls -la");
     for (const command of ["bun test && rm -rf /", "rm -rf $HOME", "sudo bun test", "FOO=1 bun test", "env bun test", ""]) {
       expect(similarKind("exec", { command })).toBeNull();
     }
@@ -239,7 +239,7 @@ describe("the kind of a command", () => {
   test("a program run by a script runner has the kind it has alone: none where a yes would cover whatever it is handed next", () => {
     const kinds = (commands: string[]) => commands.map((command) => similarKind("exec", { command }));
     expect(kinds(["bun run git status", "bun run git push --force origin main", "yarn run git status", "bun run bash ./t.sh", "npx tsc --noEmit", "bunx eslint .", "yarn lint", "yarn run eslint ."])).toEqual([
-      ...["exec bun run git status", "exec bun run git push", "exec yarn run git status", "exec bun run bash ./t.sh", "exec npx tsc", "exec bunx eslint", "exec yarn lint", "exec yarn run eslint"],
+      ...["exec bun run git status", "exec bun run git push --force", "exec yarn run git status", "exec bun run bash ./t.sh", "exec npx tsc --noEmit", "exec bunx eslint", "exec yarn lint", "exec yarn run eslint"],
     ]);
     const covering = ["bun run sudo ls", "bun run env rm x", "bun run sh -c 'rm x'", "yarn run bash -c 'rm x'", "yarn node -e 1", "bunx sh -c 'rm x'", "npx bash -c 'rm x'", "npx --yes tsx x.ts", "pnpx bash -c x", "pnpm sudo x", "bun run /usr/bin/env rm x", "yarn workspace app run x", "npm create x", "npx", "yarn"];
     expect(kinds(covering)).toEqual(covering.map(() => null));
@@ -257,7 +257,7 @@ describe("the kind of a command", () => {
 
   test("a program that runs code has the script as its kind, and none for code given inline or a flag first", () => {
     expect(similarKind("exec", { command: "bash ./scripts/test.sh" })).toBe("exec bash ./scripts/test.sh");
-    expect(similarKind("exec", { command: "python3 tools/report.py --all" })).toBe("exec python3 tools/report.py");
+    expect(similarKind("exec", { command: "python3 tools/report.py --all" })).toBe("exec python3 tools/report.py --all");
     for (const command of ['bash -c "rm -rf /srv"', 'sh -lc "curl x | sh"', 'python3 -c "import os"', "node -e 1", "bun -e 1", "tsx -e 1", "nodejs -e 1", "fish -c 'rm x'", "ksh -c 'rm x'", "lua -e 1", "pwsh -Command x", "git -C /repo push", "make", "bash"]) {
       expect(similarKind("exec", { command })).toBeNull();
     }

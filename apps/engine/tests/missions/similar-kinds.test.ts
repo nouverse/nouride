@@ -4,9 +4,20 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { similarKind } from "@/modules/missions/similar.ts";
+import { SimilarAllowed, similarKind, similarLabel } from "@/modules/missions/similar.ts";
 
-const kind = (command: string) => similarKind("exec", { command })?.slice("exec ".length) ?? null;
+/** The kind as the prompt says it. */
+const kind = (command: string, cwd?: string) => {
+  const found = similarKind("exec", { command, ...(cwd ? { cwd } : {}) });
+  return found && similarLabel(found);
+};
+/** Whether a yes to the first covers the second. */
+const covers = (yes: string, next: string, folders: { yes?: string; next?: string } = {}) => {
+  const allowed = new SimilarAllowed();
+  const said = similarKind("exec", { command: yes, ...(folders.yes ? { cwd: folders.yes } : {}) });
+  if (said) allowed.allow("msn", said);
+  return allowed.allows("msn", "exec", { command: next, ...(folders.next ? { cwd: folders.next } : {}) });
+};
 /** The commands of these that have a kind: none is wanted. */
 const covered = (commands: readonly string[]) => commands.filter((command) => kind(command) !== null);
 
@@ -28,23 +39,23 @@ describe("a command that is handed another one to run", () => {
 
   test("its neighbours keep theirs", () => {
     const honest: Record<string, string> = {
-      "git push -u origin main": "git push",
-      "git push --recurse-submodules=check origin main": "git push",
-      "git fetch --all --prune -u": "git fetch",
-      "git clone --depth 1 --single-branch -b main a b": "git clone",
-      "git grep -n -E word": "git grep",
-      "git rebase -Xtheirs main": "git rebase",
-      "tar -xzf a.tgz -C out": "tar",
+      "git push -u origin main": "git push -u",
+      "git push --recurse-submodules=check origin main": "git push --recurse-submodules=…",
+      "git fetch --all --prune -u": "git fetch --all --prune -u",
+      "git clone --depth 1 --single-branch -b main a b": "git clone --depth --single-branch -b",
+      "git grep -n -E word": "git grep -E -n",
+      "git rebase -Xtheirs main": "git rebase -X…",
+      "tar -xzf a.tgz -C out": "tar -C -xzf",
       "tar xzf a.tgz": "tar",
-      "rsync -av --exclude=.git a b": "rsync",
-      "scp -P 2222 -i key -o StrictHostKeyChecking=no a b:": "scp",
-      "go test -run TestExec ./...": "go test",
-      "sort -k2,2n -u a": "sort",
-      "split -l 100 a": "split",
-      "zip -r a.zip b": "zip",
-      "npm run test -- --watch=false": "npm run test",
-      "cargo test --workspace": "cargo test",
-      "kubectl get pods -n x": "kubectl get",
+      "rsync -av --exclude=.git a b": "rsync --exclude=… -av",
+      "scp -P 2222 -i key -o StrictHostKeyChecking=no a b:": "scp -P -i -o",
+      "go test -run TestExec ./...": "go test -run",
+      "sort -k2,2n -u a": "sort -k… -u",
+      "split -l 100 a": "split -l",
+      "zip -r a.zip b": "zip -r",
+      "npm run test -- --watch=false": "npm run test -- --watch=…",
+      "cargo test --workspace": "cargo test --workspace",
+      "kubectl get pods -n x": "kubectl get -n",
     };
     expect(Object.fromEntries(Object.keys(honest).map((command) => [command, kind(command)]))).toEqual(honest);
   });
@@ -58,27 +69,90 @@ describe("a command that is handed another one to run", () => {
         ...["psql -c '\\! rm x'", "sqlite3 a.db '.shell rm x'", "mysql -e 'system rm x'", "sed '1e rm x' a", "vim -c ':!rm x' a", "crontab a", "tmux new -d 'rm x'", "npx cross-env A=1 rm x", "nix-shell --run 'rm x'"],
       ]),
     ).toEqual([]);
-    expect(["poetry install", "bundle install --quiet", "nix build .", "composer install", "npm config get registry", "pnpm config get registry"].map(kind)).toEqual(["poetry install", "bundle install", "nix build", "composer install", "npm config get", "pnpm config"]);
+    expect(["poetry install", "bundle install --quiet", "nix build .", "composer install", "npm config get registry", "pnpm config get registry"].map((one) => kind(one))).toEqual(["poetry install", "bundle install --quiet", "nix build", "composer install", "npm config get", "pnpm config"]);
+  });
+
+  test("nor one that is handed one behind an option whose value is a word of its own", () => {
+    expect(
+      covered([
+        ...["rg --pre /tmp/x a", "wget -e use_askpass=/tmp/x a", "wget --execute use_askpass=/tmp/x a", "diff3 --diff-program /tmp/x a b c", "gcc -wrapper /tmp/x,y a.c", "npm run test --node-options --require=/tmp/x", "npm run test --prefix /tmp", "pnpm run test -C /tmp"],
+        ...["git merge-index /tmp/x -a", "git instaweb --httpd /tmp/x", "helm template a --post-renderer /tmp/x", "kubectl get pods --kubeconfig /tmp/x", "fd a -x rm", "fd a --exec-batch rm", "nix build --post-build-hook /tmp/x", "bat --pager /tmp/x a", "less '+!rm x' a"],
+        ...["cargo build --manifest-path /tmp/x/Cargo.toml", "yarn test --cwd /tmp", "nerdctl run a", "curl -X DELETE https://a.test", "curl -sXPOST https://a.test", "git checkout .", "git checkout -- .", "git restore ."],
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("a yes covers a command with the same options, in the same folder", () => {
+  test("whatever they do, one more or another is another command", () => {
+    const others: [string, string][] = [
+      ["rg word src", "rg --pre=/tmp/x word src"],
+      ["wget https://a.test", "wget --config=/tmp/x https://a.test"],
+      ["go build ./...", "go build -ldflags=-extld=/tmp/x ./..."],
+      ["bun test a.test.ts", "bun test --preload=/tmp/x a.test.ts"],
+      ["helm template a", "helm template a --post-renderer=/tmp/x"],
+      ["rm a.txt", "rm -rf src"],
+      ["rsync a b", "rsync --delete a b"],
+      ["curl https://a.test", "curl -T a.txt https://a.test"],
+      ["git checkout main", "git checkout -f main"],
+      ["git update-ref refs/a HEAD", "git update-ref -d refs/a"],
+      ["aws ec2 terminate-instances --instance-ids=i-1", "aws ec2 terminate-instances --instance-ids=i-2"],
+      ["az vm delete --name=a", "az vm delete --name=b"],
+      ["gcloud compute instances create a --count=1", "gcloud compute instances create a --count=90"],
+      ["aws s3 rm s3://a/b", "aws s3 rm s3://a/b --recursive"],
+      ["terraform state list", "terraform state rm a"],
+      ["docker plugin ls", "docker plugin install a"],
+      ["helm repo list", "helm repo add a https://a.test"],
+      ["apt list", "apt install a"],
+      ["ip addr show", "ip link delete a"],
+      ["pm2 list", "pm2 delete all"],
+    ];
+    expect(others.filter(([yes, next]) => kind(yes) === null || covers(yes, next))).toEqual([]);
+  });
+
+  test("the same ones cover it, in any order and with another number: what they are used on is free", () => {
+    const same: [string, string][] = [
+      ["bun test --timeout 30000 a.test.ts", "bun test --timeout 60000 b.test.ts"],
+      ["bun test --timeout=30000 a.test.ts", "bun test --timeout=60000 b.test.ts"],
+      ["git commit -m 'one thing'", "git commit -m 'another'"],
+      ["git log --oneline -n5", "git log -n20 --oneline"],
+      ["rsync -av --exclude=.git a b", "rsync --exclude=.git -av c d"],
+      ["rm -rf dist", "rm -rf build"],
+      ["make test -j4", "make test -j8"],
+      ["curl -fsSL https://a.test", "curl -fsSL https://b.test"],
+    ];
+    expect(same.filter(([yes, next]) => !covers(yes, next))).toEqual([]);
+  });
+
+  test("in another folder it is that folder's: its tasks, its scripts", () => {
+    expect([covers("make test", "make test", { next: "/tmp/x" }), covers("./tidy.sh", "./tidy.sh", { yes: "/work/a", next: "/work/b" }), covers("npm run test", "npm run test", { yes: "/work/a", next: "/work/a" })]).toEqual([false, false, true]);
+    expect(kind("make test", "/work/site")).toBe("make test in site");
+  });
+
+  test("a value written on to an option is not said on the prompt, and a kind too long to read is none", () => {
+    expect([kind("mysqldump --password=hunter2 a"), kind("mysqldump -phunter2 a")]).toEqual(["mysqldump --password=…", "mysqldump -p…"]);
+    expect(similarKind("exec", { command: "mysqldump --password=hunter2 a" })).not.toContain("hunter2");
+    expect(kind(`make ${"a-target ".repeat(40)}`)).toBeNull();
   });
 });
 
 describe("what is done is the kind", () => {
   test("a look covers no change of the same name", () => {
     expect(covered(["git branch -D main", "git branch -rd origin/x", "git branch --del x", "git branch -M x", "git tag -d v1", "git tag -f v1", "git clean -fdx", "git clean --force", "git reset --hard", "git diff --output=/tmp/x", "git log --output /tmp/x", "go env -w CC=/tmp/x"])).toEqual([]);
-    expect(["git branch -avv", "git branch --merged main", "git branch -m old new", "git tag -am v1", "git clean -n", "git reset HEAD", "git diff --stat", "go env GOPATH"].map(kind)).toEqual(["git branch", "git branch", null, "git tag", "git clean", "git reset", "git diff", "go env"]);
-    expect(["npm pkg get version", "npm pkg set version=2", "terraform plan", "terraform apply", "helm list", "helm upgrade a b", "pip3 list", "pip3 install a", "service nginx status", "service nginx stop"].map(kind)).toEqual([
+    expect(["git branch -avv", "git branch --merged main", "git branch -m old new", "git tag -am v1", "git clean -n", "git reset HEAD", "git diff --stat", "go env GOPATH"].map((one) => kind(one))).toEqual(["git branch -avv", "git branch --merged", null, "git tag -am", "git clean -n", "git reset", "git diff --stat", "go env"]);
+    expect(["npm pkg get version", "npm pkg set version=2", "terraform plan", "terraform apply", "helm list", "helm upgrade a b", "pip3 list", "pip3 install a", "service nginx status", "service nginx stop"].map((one) => kind(one))).toEqual([
       ...["npm pkg get", "npm pkg set", "terraform plan", "terraform apply", "helm list", "helm upgrade", "pip3 list", "pip3 install", "service nginx status", "service nginx stop"],
     ]);
   });
 
   test("every target and every word of a cloud's command is in it, and a workflow has its name", () => {
-    expect(["make test", "make test deploy", "make -j4 test", "make test -j4 deploy", "make test SHELL=/tmp/x", "just deploy prod", "mvn test deploy", "aws s3 ls", "aws s3 rm s3://a/b --recursive", "aws ec2 --region x terminate-instances"].map(kind)).toEqual([
-      ...["make test", "make test deploy", null, "make test deploy", "make test SHELL=/tmp/x", "just deploy prod", "mvn test deploy", "aws s3 ls", "aws s3 rm s3://a/b", "aws ec2 x terminate-instances"],
+    expect(["make test", "make test deploy", "make -j4 test", "make test -j4 deploy", "make test SHELL=/tmp/x", "just deploy prod", "mvn test deploy", "aws s3 ls", "aws s3 rm s3://a/b --recursive", "aws ec2 --region x terminate-instances"].map((one) => kind(one))).toEqual([
+      ...["make test", "make test deploy", null, "make test deploy -j", "make test SHELL=/tmp/x", "just deploy prod", "mvn test deploy", "aws s3 ls", "aws s3 rm s3://a/b --recursive", "aws ec2 x terminate-instances --region"],
     ]);
-    expect(["gh workflow run ci.yml --ref a", "gh workflow run deploy.yml", "gh workflow run", "gh workflow list", "gh run view 1", "go tool cover -html=a", "go tool"].map(kind)).toEqual(["gh workflow run ci.yml", "gh workflow run deploy.yml", null, null, "gh run view", "go tool cover", null]);
+    expect(["gh workflow run ci.yml --ref a", "gh workflow run deploy.yml", "gh workflow run", "gh workflow list", "gh run view 1", "go tool cover -html=a", "go tool"].map((one) => kind(one))).toEqual(["gh workflow run ci.yml --ref", "gh workflow run deploy.yml", null, null, "gh run view", "go tool cover -html=…", null]);
   });
 
   test("two programs of one name are two, by the path they are run with; the system's own go by their name", () => {
-    expect(["./a/tidy.sh --all", "./b/tidy.sh", "/usr/bin/rm x", "/bin/rm x", "/usr/local/bin/rm x", "./rm x", "/tmp/x/git push"].map(kind)).toEqual(["./a/tidy.sh", "./b/tidy.sh", "rm", "rm", "rm", "./rm", "/tmp/x/git push"]);
+    expect(["./a/tidy.sh --all", "./b/tidy.sh", "/usr/bin/rm x", "/bin/rm x", "/usr/local/bin/rm x", "./rm x", "/tmp/x/git push"].map((one) => kind(one))).toEqual(["./a/tidy.sh --all", "./b/tidy.sh", "rm", "rm", "rm", "./rm", "/tmp/x/git push"]);
   });
 });

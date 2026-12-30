@@ -3,26 +3,34 @@
  * that mission only, until it ends. A mission running `bun test` twenty times asked twenty times; the person answered
  * twenty buttons for one decision.
  *
- * "Like it" is the tool and the command's first words — `git push`, `bun test`, `rm` — read as literal words
- * (`inside-delete.ts` `literalWords`): a command with a chain, a variable or a subshell has no kind, is never offered the
- * button, and is never covered by one. Nor is one that is handed a command of its own to run (`set-apart.ts`). Kept in memory: a restart forgets it, and the next such command is asked again —
- * the safe way to lose it. No table, no migration.
+ * "Like it" is the tool, the command's first words — `git push`, `bun test`, `rm` — its options, and the folder it is told
+ * to run in: a yes to `rm x` is none to `rm -r x`, nor one to `make test` here to another folder's. The words are read as
+ * literal ones (`inside-delete.ts` `literalWords`): a command with a chain, a variable or a subshell has no kind, is never
+ * offered the button, and is never covered by one. Nor is one that is handed a command of its own to run (`set-apart.ts`).
+ * Kept in memory: a restart forgets it, and the next such command is asked again — the safe way to lose it. No table, no
+ * migration.
  */
 
-import { basename } from "@nouride/runtime";
+import { basename, sha256Text } from "@nouride/runtime";
 import { literalWords } from "@/modules/external-agents/inside-delete.ts";
 import { setApart } from "./set-apart.ts";
 
 /** Programs whose second word names what they do — `git push` is not `git status`. */
 const WITH_SUBCOMMAND = new Set([
+  ...["nerdctl", "apt", "apt-get", "dnf", "yum", "apk", "snap", "flatpak", "dotnet", "flutter", "openssl"],
   ...["git", "bun", "npm", "pnpm", "yarn", "npx", "bunx", "cargo", "go", "docker", "podman", "kubectl", "uv", "pip", "gh", "systemctl"],
   ...["terraform", "tofu", "terragrunt", "pulumi", "helm", "poetry", "pdm", "pipenv", "hatch", "rye", "pixi", "conda", "mamba", "bundle", "gem", "mise", "asdf", "nix", "composer", "brew"],
 ]);
 /** Programs whose every word names what is done, however many there are: `make test deploy` is not `make test`, nor `aws s3 rm` `aws s3 ls`. */
-const EVERY_WORD = new Set(["make", "gmake", "just", "task", "rake", "ant", "gradle", "gradlew", "mvn", "mvnw", "aws", "gcloud", "az", "service"]);
+const EVERY_WORD = new Set([
+  ...["make", "gmake", "just", "task", "rake", "ant", "gradle", "gradlew", "mvn", "mvnw", "aws", "gcloud", "az", "service"],
+  ...["ip", "zfs", "zpool", "pm2", "fly", "flyctl", "vercel", "netlify", "heroku", "wrangler", "firebase", "supabase", "doctl", "rclone", "gsutil", "virsh", "nmcli", "ufw", "launchctl"],
+]);
 /** Of those, the ones whose second word is a thing and the third what is done to it: `gh pr view` is not `gh pr merge`. */
 const OF_A_THING = new Set([
-  ...["container", "image", "volume", "network", "system", "context", "builder", "buildx", "secret", "service", "stack"].flatMap((thing) => [`docker ${thing}`, `podman ${thing}`]),
+  ...["container", "image", "volume", "network", "system", "context", "builder", "buildx", "secret", "service", "stack", "plugin", "node", "config", "swarm", "manifest", "pod"].flatMap((thing) => [`docker ${thing}`, `podman ${thing}`, `nerdctl ${thing}`]),
+  ...["state", "workspace", "providers"].flatMap((thing) => [`terraform ${thing}`, `tofu ${thing}`, `terragrunt ${thing}`]),
+  ...["pulumi stack", "pulumi config", "pulumi state", "pulumi plugin", "helm repo", "helm plugin", "helm dependency"],
   ...["git stash", "git remote", "git worktree", "git reflog", "uv pip", "kubectl rollout", "kubectl config", "npm config", "npm cache", "npm pkg", "npm token", "npm owner", "npm dist-tag", "bun pm"],
 ]);
 /** Runners of a project's tasks: the task is of the kind too, `npm run test` is not `npm run deploy`. */
@@ -44,7 +52,7 @@ const RUNS_ANOTHER = new Set([
   ...["systemd-run", "runuser", "pkexec", "script", "awk", "gawk", "docker-compose", "uvx", "pipx", "deno run", "deno eval", "git bisect", "git submodule"],
   ...["podman run", "podman exec", "podman compose", "uv tool", "uv run", "npm exec", "npm x", "pnpm exec", "pnpm dlx", "yarn exec", "yarn dlx", "bun x", "bun exec", "go run", "docker run", "docker exec", "docker compose", "kubectl run", "kubectl exec"],
   ...["docker container run", "docker container exec", "podman container run", "podman container exec", "npm create", "npm init", "npm innit", "bun create", "bun c", "yarn create", "pnpm create", "yarn workspace", "yarn workspaces", "gh api", "gh extension"],
-  ...["npm explore", "pnpm recursive", "pnpm multi", "git filter-branch", "git difftool"],
+  ...["npm explore", "pnpm recursive", "pnpm multi", "git filter-branch", "git difftool", "git mergetool", "git merge-index", "git instaweb", "nerdctl run", "nerdctl exec", "nerdctl compose", "nerdctl create"],
   ...["poetry run", "pdm run", "pipenv run", "hatch run", "rye run", "pixi run", "conda run", "mamba run", "bundle exec", "mise exec", "mise x", "mise run", "asdf exec", "nix run", "nix shell", "nix develop", "composer exec"],
   ...["docker create", "docker container create", "docker service create", "docker service update", "podman create", "podman container create", "podman unshare", "podman machine", "kubectl debug", "gh codespace", "gh cs"],
   // What is set there names a command that a later one runs: a pager, an editor, a hook, an alias.
@@ -69,8 +77,28 @@ export function similarKind(tool: string, params: Record<string, unknown>): stri
   const words = typeof command === "string" ? literalWords(command.trim()) : Array.isArray(command) && command.every((part) => typeof part === "string") ? (command as string[]) : null;
   if (!words || words.length === 0) return null;
   const kind = kindOf(words, OF_THE_SYSTEM.test(words[0]!) ? basename(words[0]!) : words[0]!);
-  return kind && `${tool} ${kind}`;
+  const folder = typeof params.cwd === "string" ? params.cwd.trim() : "";
+  return kind && kind.length <= LONGEST_KIND ? `${tool} ${kind}${folder && `\n${folder}`}` : null;
 }
+
+/** A longer one says nothing to who reads it on the prompt. */
+const LONGEST_KIND = 200;
+/** An option's name, and what is written on to it. A cluster of short ones is a name. */
+const OPTION = /^(--?[A-Za-z][\w-]*=|--[\w-]*$|-[A-Za-z]{1,5}$|-[A-Za-z])([\s\S]*)$/;
+const DIGEST = /~[0-9a-f]{12}(?= |$)/g;
+
+/**
+ * An option as a kind holds it: by its name, and by what is written on to it, `--pre=x`. That is held by its digest,
+ * since the kind is read on the prompt and it can be a password, and a number not at all: `--timeout=60000` is no other
+ * command than `--timeout=30000`. `counts`: it says how many are made, `--count=5`.
+ */
+function optionSaid(word: string, counts: boolean): string {
+  const [, name = word, value = ""] = OPTION.exec(word) ?? [];
+  return !value || (/^\d+$/.test(value) && !(counts && name.endsWith("="))) ? name : `${name}~${sha256Text(value).slice(0, 12)}`;
+}
+
+/** The options among these words, each once and in one order. */
+const optionsOf = (words: readonly string[], counts = false): string[] => [...new Set(words.filter((word) => /^-./.test(word)).map((word) => optionSaid(word, counts)))].sort();
 
 /** The kind of these words alone, the first of them said as `named`: a program by its name, and by its path where a runner was given one. */
 function kindOf(words: readonly string[], named: string): string | null {
@@ -86,19 +114,21 @@ function kindOf(words: readonly string[], named: string): string | null {
     const run = kindOf(rest, rest[0] ?? "");
     return run && `${runner} ${run}`;
   }
-  if (EVERY_WORD.has(program)) return sub && !sub.startsWith("-") ? [named, ...words.slice(1).filter((word) => !word.startsWith("-"))].join(" ") : null;
+  const given = words.slice(1);
+  if (EVERY_WORD.has(program)) return sub && !sub.startsWith("-") ? [named, ...given.filter((word) => !word.startsWith("-")), ...optionsOf(given, true)].join(" ") : null;
   // `python3.11` is python. The run of digits is begun where it begins, or a long name of them is looked through again from each.
   const plain = program.replace(/(?<![\d.])[\d.]+$/, "");
-  if (!WITH_SUBCOMMAND.has(plain) && !RUNS_CODE.has(plain)) return named;
+  if (!WITH_SUBCOMMAND.has(plain) && !RUNS_CODE.has(plain)) return [named, ...optionsOf(given)].join(" ");
   // A workflow is a task of the repository, with its name behind `run`.
   const deep = both === "gh workflow" ? 3 : program === "gh" || RUNS_TASK.has(both) || OF_A_THING.has(both) ? 2 : 1;
   const said = words.slice(1, 1 + deep);
-  return said.length === deep && said.every((word) => !word.startsWith("-")) ? [named, ...said].join(" ") : null;
+  return said.length === deep && said.every((word) => !word.startsWith("-")) ? [named, ...said, ...optionsOf(words.slice(1 + deep))].join(" ") : null;
 }
 
-/** The kind as a person reads it on the prompt: the command's part, without the tool. */
+/** The kind as a person reads it on the prompt: the command's part, without the tool, and the folder by its name. */
 export function similarLabel(kind: string): string {
-  return kind.slice(kind.indexOf(" ") + 1);
+  const [said = "", folder] = kind.slice(kind.indexOf(" ") + 1).split("\n");
+  return `${said.replace(DIGEST, "…")}${folder ? ` in ${basename(folder)}` : ""}`;
 }
 
 export class SimilarAllowed {
