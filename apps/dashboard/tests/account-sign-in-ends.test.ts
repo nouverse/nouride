@@ -39,3 +39,21 @@ describe("a sign-in that fails on the Models page", () => {
     }
   });
 });
+
+describe("a sign-in the daemon no longer holds, restarted in the middle", () => {
+  test("says it was cut off and how to start again", async () => {
+    open(null);
+    const rec = recordPosts({ [PATH]: ok({ login: RUNNING }) });
+    try {
+      await renderPage("/models?tab=clis&cli=claude-code", async (host) => {
+        await eventually(() => buttons(host).includes("Sign in"), 3_000, "the account");
+        press(host, "Sign in");
+        await eventually(() => text(host).includes("was cut off before it finished"), 3_000, "that it was cut");
+        press(host, "Close");
+        await eventually(() => buttons(host).includes("Sign in"), 3_000, "to start again");
+      });
+    } finally {
+      rec.restore();
+    }
+  });
+});

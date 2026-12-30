@@ -14,7 +14,7 @@ import { CliSignIn } from "@/commons/components/agents/CliSignIn";
 export function AccountSignIn({ cli, account, admin, onEnded }: { cli: { id: string; name: string }; account: string; admin: boolean; onEnded: () => void }) {
   const queryClient = useQueryClient();
   const key = ["cli-account-login", cli.id, account];
-  const login = useQuery({ queryKey: key, queryFn: () => api.accountLogin(cli.id, account), refetchInterval: (query) => (query.state.data?.login?.running === false ? false : 1_500), gcTime: 0 });
+  const login = useQuery({ queryKey: key, queryFn: () => api.accountLogin(cli.id, account), refetchInterval: (query) => (query.state.data && !query.state.data.login?.running ? false : 1_500), gcTime: 0 });
   // `gcTime` 0: a second try must not open on what the first one ended with.
   const now = login.data?.login;
   const running = now?.running ?? true;
@@ -24,7 +24,16 @@ export function AccountSignIn({ cli, account, admin, onEnded }: { cli: { id: str
     if (was.current && !running && signedIn) onEnded();
     was.current = running;
   }, [running, signedIn, onEnded]);
-  if (!now) return null;
+  if (!login.data) return null;
+  // Asked only after a start, so none here is one the daemon no longer holds: it was restarted in the middle.
+  if (!now) {
+    return (
+      <div className="space-y-2">
+        <p className="text-warning text-xs">The sign-in for the account {account} was cut off before it finished. Close this and sign in again.</p>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onEnded}>Close</button>
+      </div>
+    );
+  }
   return (
     <div className="space-y-2">
       <CliSignIn
