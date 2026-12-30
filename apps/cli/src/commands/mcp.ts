@@ -375,7 +375,9 @@ async function addFromRegistry(
 ): Promise<void> {
   const agents = read.every("agent");
   const from = read.flag("from")!;
-  if (read.flag("command") || read.flag("url")) usageError("--from fills in the command or the URL itself; leave out --command and --url");
+  // What the entry itself says: a value given for it here would be dropped.
+  const theirs = ["--command", "--url", "--header", "--cwd", "--arg", "--sse"].filter((name) => hasFlag(args, name));
+  if (theirs.length > 0) usageError(`--from fills in how the server is run and reached; leave out ${theirs.join(", ")}`);
   const entry = await client.get<McpCatalogEntryResponse>(`/mcp/catalog/entry?name=${encodeURIComponent(from)}`);
   const result = entry.result;
   if (!result || "unsupported" in result) fail(`${from} cannot be added here: ${result?.unsupported ?? "it is not in the catalog"}`);
@@ -390,11 +392,12 @@ async function addFromRegistry(
   const unset = (draft.envInputs ?? []).filter((input) => input.required && !env[input.name]);
   if (unset.length > 0) usageError(`${from} needs ${unset.map((input) => input.name).join(", ")}`, unset.map((input) => `--env ${input.name}=<value>`).join(" "));
 
-  let token: string | undefined;
-  if (draft.token) {
-    if (hasFlag(args, "--stdin")) token = (await readStdin()).trim();
-    if (!token && draft.token.required) usageError(`${from} needs ${draft.token.name}: pipe it in`, `printf %s "$TOKEN" | nouride mcp add --from ${from} --stdin`);
+  let token = read.flag("token");
+  if (hasFlag(args, "--stdin")) {
+    token = (await readStdin()).trim();
+    if (!token) fail("--stdin was given but nothing arrived on stdin");
   }
+  if (!token && draft.token?.required) usageError(`${from} needs ${draft.token.name}: pipe it in`, `printf %s "$TOKEN" | nouride mcp add --from ${from} --stdin`);
   const name = read.flag("name") ?? draft.name;
   const added = await client.post<AckResponse>("/mcp/library", {
     name,
@@ -407,6 +410,7 @@ async function addFromRegistry(
     ...(Object.keys(env).length > 0 ? { env } : {}),
     ...(draft.headers ? { headers: draft.headers } : {}),
     ...(draft.token?.header ? { authHeader: draft.token.header } : {}),
+    ...(hasFlag(args, "--per-agent") ? { perAgent: true } : {}),
     ...(token ? { token } : {}),
     ...(pairs.length > 0 ? { envSecrets: Object.fromEntries(Object.entries(named).map(([variable, secret]) => [variable, { secret }])) } : {}),
     ...(agents.length > 0 ? { enable: agents } : {}),

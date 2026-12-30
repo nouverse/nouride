@@ -69,6 +69,34 @@ describe("nouride mcp add", () => {
   });
 });
 
+describe("nouride mcp add --from", () => {
+  const draft = { name: "gh", source: "registry", runsVia: "remote", transport: "streamable-http", url: "https://mcp.example.com/mcp", notes: [] };
+  const catalog = (sent: Sent[]) => ({ ...recording().client, get: async () => ({ result: { draft } }), post: async (path: string, body: unknown) => (sent.push({ method: "POST", path, body }), { ok: true, restartRequired: false }) }) as unknown as Client;
+
+  test("takes --token and --per-agent with it", async () => {
+    const sent: Sent[] = [];
+    await mcp(catalog(sent), ["add", "--from", "gh", "--token", "t0k", "--per-agent"]);
+    expect(sent[0]!.body).toMatchObject({ name: "gh", token: "t0k", perAgent: true });
+  });
+
+  test("refuses what the entry already says, by name, and adds nothing", async () => {
+    const exit = spyOn(process, "exit").mockImplementation((() => {
+      throw new Error("exit");
+    }) as never);
+    const errors: string[] = [];
+    const err = spyOn(console, "error").mockImplementation((line: unknown) => void errors.push(String(line)));
+    const sent: Sent[] = [];
+    try {
+      await expect(mcp(catalog(sent), ["add", "--from", "gh", "--header", "X-Key", "--cwd", "/tmp", "--arg", "-v", "--sse"])).rejects.toThrow();
+    } finally {
+      exit.mockRestore();
+      err.mockRestore();
+    }
+    expect([...errors, ...printed].join("\n")).toContain("leave out --header, --cwd, --arg, --sse");
+    expect(sent).toEqual([]);
+  });
+});
+
 describe("nouride mcp enable / disable", () => {
   test("one agent's switch — with the library's credential unless it is given its own", async () => {
     const { client, sent } = recording();
