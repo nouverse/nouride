@@ -73,8 +73,11 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
    * revoke, a reset or an unblock deletes the row, and an expired request is gone by design.
    */
   control.get("/access/history", (c) => {
-    const limit = Number.parseInt(c.req.query("limit") ?? "200", 10);
-    return c.json({ entries: deps.audit.ofActions(ACCESS_ACTIONS, Number.isNaN(limit) ? 200 : Math.min(limit, 500)) } satisfies { entries: AccessEvent[] });
+    const asked = Number.parseInt(c.req.query("limit") ?? "200", 10);
+    const limit = Number.isNaN(asked) ? 200 : Math.min(asked, 500);
+    // One more than is sent says whether the list was cut. `on`, repeated, as the listing takes it.
+    const found = deps.audit.ofActions(ACCESS_ACTIONS, limit + 1, c.req.queries("on"));
+    return c.json({ entries: found.slice(0, limit), cut: found.length > limit } satisfies { entries: AccessEvent[]; cut: boolean });
   });
 
   /**

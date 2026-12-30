@@ -73,3 +73,23 @@ test("a list let in at once is one line of the history, with its counts", async 
   expect(line).toContain("A list of senders");
   expect(line).toContain("Let in from a list by gading: 9,950 new, 30 in already, 2 blocked and left out");
 });
+
+test("a history cut short says how many it shows, and an agent's is asked of its own connections", async () => {
+  answer({
+    "/access": page(newest, 2),
+    "/gateways": ok({ gateways: [{ id: "telegram:nova", agent: "nova" }] }),
+    "/access/history": ok({ cut: true, entries: [{ action: "access_blocked", actor: "gading", gatewayId: "whatsapp:main", details: { sender: "1" }, timestamp: at }] }),
+    "/access/history?on=telegram%3Anova": ok({ cut: false, entries: [{ action: "access_blocked", actor: "gading", gatewayId: "telegram:nova", details: { sender: "7", sender_name: "Older Sam" }, timestamp: at }] }),
+  });
+  let cut = "";
+  await renderPage("/access?tab=history", async (host) => {
+    await eventually(() => host.textContent?.includes("The newest 1 requests and answers") === true, 3_000, "that it is cut");
+    cut = host.textContent ?? "";
+  });
+  expect(cut).not.toContain("Every request and every answer");
+  await renderPage("/access?tab=history&agent=nova", async (host) => {
+    await eventually(() => host.textContent?.includes("Older Sam") === true, 3_000, "the agent's own lines");
+    expect(host.textContent).toContain("Every request and every answer");
+  });
+});
+

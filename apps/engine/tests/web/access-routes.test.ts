@@ -178,4 +178,17 @@ describe("reading", () => {
     expect(entries.map((entry) => entry.action)).toEqual(["access_unblocked", "access_blocked", "access_requested"]);
     expect(entries[0]).toMatchObject({ actor: "gading", details: { sender: "814", sender_name: "Sam" } });
   });
+
+  test("the history cut short says so, and one connection's older lines are still found", async () => {
+    ask();
+    for (let at = 0; at < 3; at += 1) {
+      clock += 1;
+      access.allow("discord:nero", `${at}`, "cli");
+    }
+    const read = async (query: string) => (await (await app.request(`/access/history${query}`)).json()) as { entries: { gatewayId: string }[]; cut: boolean };
+    const all = await read("?limit=3");
+    expect([all.cut, all.entries.map((entry) => entry.gatewayId)]).toEqual([true, ["discord:nero", "discord:nero", "discord:nero"]]);
+    const one = await read(`?limit=3&on=${SENDER.gatewayId}`);
+    expect([one.cut, one.entries.map((entry) => entry.gatewayId)]).toEqual([false, [SENDER.gatewayId]]);
+  });
 });

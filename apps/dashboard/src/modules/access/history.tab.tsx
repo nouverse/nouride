@@ -43,13 +43,16 @@ export function HistoryTab({
   senders,
   agentOf,
   inScope,
+  on = [],
 }: {
   /** Where everybody stands now: the names for history lines older than names in the history. */
   senders: SenderRecord[];
   agentOf: (gatewayId: string) => string | undefined;
   inScope: (gatewayId: string) => boolean;
+  /** The picked agent's connections: asked for alone, so its older lines are not lost behind everyone's newer ones. */
+  on?: readonly string[] | undefined;
 }) {
-  const history = useQuery({ queryKey: ["access-history"], queryFn: api.accessHistory, refetchInterval: 30_000 });
+  const history = useQuery({ queryKey: ["access-history", ...on], queryFn: () => api.accessHistory(on), refetchInterval: 30_000 });
   const entries = (history.data?.entries ?? []).filter((event) => event.gatewayId && inScope(event.gatewayId));
 
   // A request's sender is its actor; every answer names the sender in its details.
@@ -70,7 +73,7 @@ export function HistoryTab({
   const { visible, query, search } = useSenderFilter(lines, agentOf);
 
   return (
-    <ListCard title="History" description="Every request and every answer, newest first, kept as long as the audit log is." {...search}>
+    <ListCard title="History" description={history.data?.cut ? `The newest ${history.data.entries.length.toLocaleString("en-US")} requests and answers, newest first. Older ones are not listed here.` : "Every request and every answer, newest first, kept as long as the audit log is."} {...search}>
       <ErrorNote error={history.error} />
       {history.isPending ? (
         <ListLoading />

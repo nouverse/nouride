@@ -172,7 +172,7 @@ export default function AccessPage({ search, onSearch }: { search: AccessSearch;
           ) : tab === "blocked" ? (
             <BlockedTab senders={blocked} agentOf={agentOf} />
           ) : (
-            <HistoryTab senders={access.data?.senders ?? []} agentOf={agentOf} inScope={inScope} />
+            <HistoryTab senders={access.data?.senders ?? []} agentOf={agentOf} inScope={inScope} on={search.agent ? own : undefined} />
           )}
           </SenderQuery.Provider>
         </>

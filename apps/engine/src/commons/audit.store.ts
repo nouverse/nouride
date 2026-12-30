@@ -255,15 +255,16 @@ export class AuditLog {
    * The newest entries of a few actions — the Access page's history is the eight `access_*` ones.
    *
    * Walks `idx_audit_ts` newest first and stops at `limit`: rare actions in a table of tool calls cost a
-   * longer walk, never a sort.
+   * longer walk, never a sort. `on`: these connections' entries only, so one's own older entries are still reached.
    */
-  ofActions<A extends string>(actions: readonly A[], limit = 200): (StoredAudit & { action: A })[] {
+  ofActions<A extends string>(actions: readonly A[], limit = 200, on: readonly string[] = []): (StoredAudit & { action: A })[] {
     if (actions.length === 0) return [];
     this.flush();
+    const within = on.length > 0 ? ` AND gateway IN (${marks(on)})` : "";
     // Each row's action is one of those asked for: the query selects by them and nothing else.
     return this.db
-      .prepare<Row>(`SELECT * FROM audit_log WHERE action IN (${marks(actions)}) ORDER BY timestamp DESC LIMIT ?`)
-      .all(...actions, limit)
+      .prepare<Row>(`SELECT * FROM audit_log WHERE action IN (${marks(actions)})${within} ORDER BY timestamp DESC LIMIT ?`)
+      .all(...actions, ...on, limit)
       .map(toEntry) as (StoredAudit & { action: A })[];
   }
 
