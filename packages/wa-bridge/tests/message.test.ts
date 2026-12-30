@@ -14,6 +14,7 @@ import {
   incoming,
   incomingEdit,
   mediaKind,
+  mediaSize,
   messageEvent,
   selfIdsOf,
   textOf,
@@ -84,6 +85,19 @@ describe("mediaKind", () => {
     expect(mediaKind(message({ audioMessage: {} }))).toEqual({ kind: "audio", mimeType: "audio/ogg" });
     expect(mediaKind(message({ documentMessage: { mimetype: "application/pdf" } }))).toEqual({ kind: "file", mimeType: "application/pdf" });
     expect(mediaKind(message({ documentMessage: {} }))).toEqual({ kind: "file", mimeType: "application/octet-stream" });
+  });
+
+  test("a voice note is told from an audio file, and a round video note from a video: recorded as it was sent", () => {
+    expect(mediaKind(message({ audioMessage: { mimetype: "audio/ogg; codecs=opus", ptt: true } }))).toEqual({ kind: "audio", mimeType: "audio/ogg; codecs=opus", recorded: true });
+    expect(mediaKind(message({ audioMessage: { mimetype: "audio/mpeg", ptt: false } }))).toEqual({ kind: "audio", mimeType: "audio/mpeg" });
+    expect(mediaKind(message({ ptvMessage: { mimetype: "video/mp4" } }))).toEqual({ kind: "video", mimeType: "video/mp4", recorded: true });
+    expect(mediaKind(message({ ptvMessage: {} }))).toEqual({ kind: "video", mimeType: "video/mp4", recorded: true });
+  });
+
+  test("a round video note is a message somebody sent, though it holds no words, and says what it weighs", () => {
+    const round = message({ ptvMessage: { mimetype: "video/mp4", fileLength: 2048 } });
+    expect(incoming(round)).toEqual({ chatId: DM, text: "", media: { kind: "video", mimeType: "video/mp4", recorded: true } });
+    expect(mediaSize(round)).toBe(2048);
   });
 
   test("text is not media", () => {

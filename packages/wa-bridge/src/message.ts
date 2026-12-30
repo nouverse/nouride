@@ -83,7 +83,15 @@ function documentName(name: string | null | undefined): string | undefined {
   return base ? base : undefined;
 }
 
-export function mediaKind(message: WAMessage): { kind: string; mimeType: string; fileName?: string } | null {
+/** What a message carries besides words. `recorded`: a voice note or a round video one, made in the app as it was sent. */
+export interface Media {
+  kind: string;
+  mimeType: string;
+  fileName?: string;
+  recorded?: true;
+}
+
+export function mediaKind(message: WAMessage): Media | null {
   const content = contentOf(message);
   if (!content) return null;
   if (content.imageMessage) {
@@ -92,8 +100,13 @@ export function mediaKind(message: WAMessage): { kind: string; mimeType: string;
   if (content.videoMessage) {
     return { kind: "video", mimeType: content.videoMessage.mimetype ?? "video/mp4" };
   }
+  // A round video note has a field of its own and no words: unread, somebody talked to the camera and nobody was told.
+  if (content.ptvMessage) {
+    return { kind: "video", mimeType: content.ptvMessage.mimetype ?? "video/mp4", recorded: true };
+  }
   if (content.audioMessage) {
-    return { kind: "audio", mimeType: content.audioMessage.mimetype ?? "audio/ogg" };
+    // `ptt`, push to talk, is what WhatsApp marks a voice note with. An audio file is the same message without it.
+    return { kind: "audio", mimeType: content.audioMessage.mimetype ?? "audio/ogg", ...(content.audioMessage.ptt ? { recorded: true as const } : {}) };
   }
   if (content.documentMessage) {
     // Its name, too: the agent was told `01-file.bin` for a spreadsheet it had been asked to check.
@@ -110,7 +123,7 @@ export function mediaKind(message: WAMessage): { kind: string; mimeType: string;
 /** What a message's file says it weighs, in bytes, where it says. */
 export function mediaSize(message: WAMessage): number | undefined {
   const content = contentOf(message);
-  const media = content?.imageMessage ?? content?.videoMessage ?? content?.audioMessage ?? content?.documentMessage;
+  const media = content?.imageMessage ?? content?.videoMessage ?? content?.ptvMessage ?? content?.audioMessage ?? content?.documentMessage;
   const length = Number(media?.fileLength ?? NaN);
   return Number.isFinite(length) && length >= 0 ? length : undefined;
 }
@@ -138,7 +151,7 @@ export function extensionFor(mimeType: string, fileName?: string): string {
 export interface Incoming {
   chatId: string;
   text: string;
-  media: { kind: string; mimeType: string; fileName?: string } | null;
+  media: Media | null;
 }
 
 /**

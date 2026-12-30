@@ -59,6 +59,8 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
     // From one of the install's own addresses: the daemon's words by their id, a person's on that phone without it.
     ownWords: ["from the other number:true", "typed on its phone:false"],
     ownSendKept: true,
+    // A voice note and a round video note are their sender speaking; a song they picked is a file.
+    recorded: ["audio:true", "audio:false", "video:true"],
     bothSaved: [true, true],
     // One reconnects on a socket of its own; the other's socket is not ended and still hands its messages up.
     aReconnect: { reconnected: true, shop: ["status:connecting"], home: ["message:for the home, after the shop reconnected"], shopsOldSocketEnded: true, homesSocketEnded: false, homeLinked: true },

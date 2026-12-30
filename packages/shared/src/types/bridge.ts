@@ -63,9 +63,10 @@ export type BridgeEvent =
       /**
        * `path` is where it was saved, or empty where it is `held`: not downloaded until the daemon asks for it by that
        * ref (`fetch_media`). `size` is what the message says it weighs, so a file too large is refused unfetched.
-       * `fileName`: a document's name as it was sent.
+       * `fileName`: a document's name as it was sent. `recorded`: made in WhatsApp as it was sent, a voice note or a
+       * round video one, and not a file picked: what is said in it is its sender speaking.
        */
-      media?: { path: string; mimeType: string; kind: string; caption?: string; fileName?: string; held?: string; size?: number };
+      media?: { path: string; mimeType: string; kind: string; caption?: string; fileName?: string; held?: string; size?: number; recorded?: true };
       /**
        * (4) A person's edit: the id of the message it changes, and `text` what that message says now. `id` is the
        * edit's own, and an edit carries no media — it is words.

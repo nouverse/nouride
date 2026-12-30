@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { ChannelType, MessageType } from "discord.js";
+import { ChannelType, MessageFlags, MessageFlagsBitField, MessageType } from "discord.js";
 import type { MessageEnvelope } from "@nouride/shared";
 import { discordEnvelope, stripLeadingSelfMention } from "../src/channels/discord/envelope.ts";
 
@@ -111,7 +111,7 @@ describe("a Discord message, as an envelope", () => {
 describe("a forwarded message", () => {
   const file = { url: "https://cdn/x.png", name: "x.png", contentType: "image/png", size: 3 };
   /** As discord.js hands one over: nothing of its own, what was forwarded in a snapshot, a reference to where from. */
-  const forward = (snapshot: { content: string; attachments: Map<string, unknown> }) => ({
+  const forward = (snapshot: { content: string; attachments: Map<string, unknown>; flags?: MessageFlagsBitField }) => ({
     content: "",
     channel: { type: ChannelType.DM },
     reference: { type: 1, messageId: "1", channelId: "2" },
@@ -132,6 +132,16 @@ describe("a forwarded message", () => {
     const tagged = await envelopeOf(forward({ content: `ask <@${SELF}> about it`, attachments: new Map() }));
     expect(tagged).toMatchObject({ mentions: [] });
     expect(tagged).not.toHaveProperty("mentionsSelf");
+  });
+
+  test("a voice message is its sender speaking; one passed on is somebody else, and a sound file they picked is a file", async () => {
+    const attachments = new Map([["a", { url: "https://cdn/voice-message.ogg", contentType: "audio/ogg", size: 3, duration: 4 }]]);
+    const flags = new MessageFlagsBitField(MessageFlags.IsVoiceMessage);
+    const sound = { url: "https://cdn/voice-message.ogg", mimeType: "audio/ogg", size: 3, duration: 4 };
+
+    expect((await envelopeOf({ content: "", attachments, flags }))?.attachments).toEqual([{ type: "voice", ...sound }]);
+    expect((await envelopeOf(forward({ content: "", attachments, flags })))?.attachments).toEqual([{ type: "voice", forwarded: true, ...sound }]);
+    expect((await envelopeOf({ content: "", attachments, flags: new MessageFlagsBitField() }))?.attachments).toEqual([{ type: "audio", ...sound }]);
   });
 });
 

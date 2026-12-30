@@ -9,6 +9,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { Attachment, BridgeCommand, BridgeEvent, GatewayEvent, MessageEnvelope, OutboundMessage } from "@nouride/shared";
 import { BRIDGE_PROTOCOL_VERSION } from "@nouride/shared";
+import { whatsappEnvelope } from "../src/channels/whatsapp/envelope.ts";
 import { maskedNumber, WhatsAppGateway, type BridgeChannel } from "../src/channels/whatsapp/gateway.ts";
 import { eventually } from "./wait.ts";
 
@@ -481,5 +482,21 @@ describe("what kind an inbound file is", () => {
     }
     await eventually(() => envelopes.length === cases.length, 2_000, "every message");
     expect(envelopes.map((e) => e.attachments![0]!.type)).toEqual(["image", "video", "audio", "image", "video", "audio", "file"]);
+  });
+
+  test("a voice note and a round video note are their sender speaking; a file they picked is not, nor is one passed on", () => {
+    const heard = (media: { kind: string; mimeType: string; recorded?: true }, forwarded?: true) => {
+      const event = { type: "message" as const, id: "m1", chatId: CHAT, chatType: "dm" as const, senderId: CHAT, senderName: "A", text: "", timestamp: 1, media: { path: "", held: "ref-1", ...media }, ...(forwarded ? { forwarded } : {}) };
+      const { url: _url, mimeType: _mimeType, ...said } = whatsappEnvelope(event, { gatewayId: "whatsapp:main" })!.attachments![0]!;
+      return said;
+    };
+    const voice = { kind: "audio", mimeType: "audio/ogg; codecs=opus", recorded: true as const };
+    const round = { kind: "video", mimeType: "video/mp4", recorded: true as const };
+    expect(heard(voice)).toEqual({ type: "voice" });
+    expect(heard(voice, true)).toEqual({ type: "voice", forwarded: true });
+    expect(heard({ kind: "audio", mimeType: "audio/mpeg" })).toEqual({ type: "audio" });
+    expect(heard(round)).toEqual({ type: "video", recordedBySender: true });
+    expect(heard(round, true)).toEqual({ type: "video", recordedBySender: true, forwarded: true });
+    expect(heard({ kind: "video", mimeType: "video/mp4" })).toEqual({ type: "video" });
   });
 });

@@ -22,7 +22,7 @@ import { heldRef, HeldFiles, type Held } from "./held.ts";
 import { idToSend, sentBefore, sentHere } from "./sent-here.ts";
 import { Quotes } from "./quotes.ts";
 import { editEvent, extensionFor, incoming, incomingEdit, mediaSize, messageEvent, selfIdsOf } from "./message.ts";
-import { BRIDGE_PROTOCOL_VERSION } from "./protocol.ts";
+import { BRIDGE_PROTOCOL_VERSION, type BridgeEvent } from "./protocol.ts";
 import { ClientVersions } from "./client-version.ts";
 import type { Speaker } from "./say.ts";
 import { Membership, takePeopleChange } from "./groups.ts";
@@ -642,7 +642,7 @@ export class Connection {
     this.quotes.keep(message.key, found.text.trim() ? found.text : `[${found.media?.kind}]`);
 
     // Its file is named and held, not downloaded: the daemon asks for it once it has let the sender in.
-    let media: { path: string; mimeType: string; kind: string; caption?: string; fileName?: string; held: string; size?: number } | undefined;
+    let media: Extract<BridgeEvent, { type: "message" }>["media"];
     if (found.media) {
       const ref = heldRef(message.key.id);
       this.hold(ref, { message, at: Date.now(), mimeType: found.media.mimeType, ...(found.media.fileName ? { fileName: found.media.fileName } : {}) });
@@ -655,6 +655,7 @@ export class Connection {
         ...(size === undefined ? {} : { size }),
         ...(found.text.trim() ? { caption: found.text } : {}),
         ...(found.media.fileName ? { fileName: found.media.fileName } : {}),
+        ...(found.media.recorded ? { recorded: true as const } : {}),
       };
     }
 

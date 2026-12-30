@@ -5,7 +5,7 @@
  * refers to are each a decision about one message, testable on a message shaped the way discord.js hands it over.
  */
 
-import { ChannelType, MessageReferenceType, type Message } from "discord.js";
+import { ChannelType, MessageFlags, MessageReferenceType, type Message } from "discord.js";
 import type { MessageEnvelope } from "@nouride/shared";
 import { discordAttachments } from "./attachments.ts";
 import { referencedContext } from "./references.ts";
@@ -45,7 +45,7 @@ export async function discordEnvelope(message: Message, gatewayId: string): Prom
   const forwarded = message.reference?.type === MessageReferenceType.Forward;
   const said = forwarded ? [...(message.messageSnapshots?.values() ?? [])][0] : message;
   const text = stripLeadingSelfMention(said?.content ?? "", selfId).trim();
-  const attachments = discordAttachments([...(said?.attachments?.values() ?? [])]);
+  const attachments = discordAttachments([...(said?.attachments?.values() ?? [])], { voice: said?.flags?.has(MessageFlags.IsVoiceMessage) ?? false, forwarded });
 
   // Read off the text, not off `message.mentions` — see `writtenMentions`. The raw content, because
   // our own tag has just been stripped from `text`, and being addressed is exactly what that means.
