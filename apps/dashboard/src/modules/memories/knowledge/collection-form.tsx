@@ -4,7 +4,8 @@
  *
  * Who may be answered is closed until opened: "Only me" unless an admin says wider. Everyone, one group or chosen people
  * are an admin's choices and shown to an admin alone, as the daemon refuses them from anyone else; an operator changes
- * the rest and reads who may be answered as it stands.
+ * the rest and reads who may be answered as it stands. Whether it goes with its reader into a group is an operator's to
+ * choose for their own alone.
  */
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -228,7 +229,7 @@ export function CollectionForm({ collection, names, admin, onClose, onSaved }: {
             </>
           )}
         </fieldset>
-        {choice === "me" || choice === "admins" || choice === "people" ? <InGroupsChoice value={inGroups} onChange={setInGroups} /> : null}
+        {choice === "me" || ((admin || making) && (choice === "admins" || choice === "people")) ? <InGroupsChoice value={inGroups} onChange={setInGroups} /> : null}
 
         <fieldset className="space-y-2">
           <legend className="text-base-content/85 mb-1.5 text-xs font-semibold uppercase tracking-wider font-mono">Which agents look in it</legend>

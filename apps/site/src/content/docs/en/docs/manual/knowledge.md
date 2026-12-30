@@ -42,7 +42,7 @@ What the agent found for you is not kept in the group's conversation, so the nex
 
 - Each such collection has **In a group** in its settings: follow the memory setting, yes, or no. The memory setting
   is **In a group, an agent uses what a person told it in private** under Knowledge & Memory → Settings, on unless you
-  turn it off.
+  turn it off. It is changed by the one person the collection is kept for, or by an admin (from 0.8.74).
 - An agent that runs on a coding CLI is not given a person's own collection in a group: its session keeps everything
   it is told.
 

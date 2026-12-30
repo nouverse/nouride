@@ -200,6 +200,27 @@ describe("the Knowledge tab", () => {
 });
 
 describe("a collection's settings", () => {
+  test("whether it goes into groups is asked of whoever it is kept for, and of an admin; another operator finds no such choice", async () => {
+    const listing = WIRE["/knowledge"] as { collections: Record<string, unknown>[] };
+    const kept = (people: string[]) => ({ "/knowledge": ok({ collections: listing.collections.map((one) => (one.id === "house" ? { ...one, readers: { kind: "people", people } } : one)) }) });
+    const chooses = async (answers: Parameters<typeof answer>[0]) => {
+      answer({ "/people/me": ok({ person: { key: "gading", name: "Gading" } }), ...answers });
+      let there = false;
+      await renderPage("/memories", async () => {
+        await open("House");
+        const settings = () => [...body().querySelectorAll("button")].filter((one) => one.textContent?.trim() === "Settings" && one.getAttribute("role") !== "tab");
+        await eventually(() => settings().length > 0, 3_000, "its Settings button");
+        settings().at(-1)!.click();
+        await shows("Which agents look in it", "the settings");
+        there = body().querySelector('select[aria-label="In a group"]') !== null;
+      });
+      return there;
+    };
+    expect(await chooses({ ...asOperator, ...kept(["gading"]) })).toBe(true);
+    expect(await chooses({ ...asOperator, ...kept(["sam"]) })).toBe(false);
+    expect(await chooses(kept(["sam"]))).toBe(true);
+  });
+
   test("saved after another admin narrowed its readers: only what was changed here is sent", async () => {
     const listing = WIRE["/knowledge"] as { collections: Record<string, unknown>[] };
     const house = listing.collections.find((collection) => collection.id === "house")!;

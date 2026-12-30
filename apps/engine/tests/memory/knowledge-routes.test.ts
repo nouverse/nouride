@@ -198,16 +198,46 @@ describe("documents", () => {
   });
 
   test("whether it goes with its reader into a group: its own yes or no, null to follow the memory setting, in its file", async () => {
-    const file = () => readFileSync(join(h.knowledgeRoot, "ops", "knowledge.toml"), "utf8");
-    const no = await read(await app("operator").hono.request("/knowledge/ops", json("PATCH", { inGroups: false })));
+    // An operator's own: they made it, so it is kept for them.
+    const { hono } = app("operator");
+    await hono.request("/knowledge", json("POST", { name: "Diary" }));
+    const file = () => readFileSync(join(h.knowledgeRoot, "diary", "knowledge.toml"), "utf8");
+    const no = await read(await hono.request("/knowledge/diary", json("PATCH", { inGroups: false })));
     expect(no.collection).toMatchObject({ inGroups: false });
     expect(file()).toContain("in_groups = false");
-    const yes = await read(await app("operator").hono.request("/knowledge/ops", json("PATCH", { inGroups: true })));
+    const yes = await read(await hono.request("/knowledge/diary", json("PATCH", { inGroups: true })));
     expect(yes.collection).toMatchObject({ inGroups: true });
-    const follows = await read(await app("operator").hono.request("/knowledge/ops", json("PATCH", { inGroups: null })));
+    const follows = await read(await hono.request("/knowledge/diary", json("PATCH", { inGroups: null })));
     expect(follows.collection).not.toHaveProperty("inGroups");
     expect(file()).not.toContain("in_groups");
-    expect((await app("operator").hono.request("/knowledge/ops", json("PATCH", { inGroups: "sometimes" }))).status).toBe(400);
+    expect((await hono.request("/knowledge/diary", json("PATCH", { inGroups: "sometimes" }))).status).toBe(400);
+  });
+
+  test("and nobody else says it for them but an admin: not of another's, one they share, or the admins'", async () => {
+    const admin = app("admin").hono;
+    const operator = app("operator").hono;
+    for (const [name, readers] of [
+      ["Theirs", { kind: "people", people: ["sam"] }],
+      ["Shared", { kind: "people", people: ["gading", "sam"] }],
+      ["Office", { kind: "admins" }],
+    ] as const) {
+      const path = `/knowledge/${name.toLowerCase()}`;
+      const file = () => readFileSync(join(h.knowledgeRoot, name.toLowerCase(), "knowledge.toml"), "utf8");
+      await admin.request("/knowledge", json("POST", { name, readers, inGroups: false }));
+      for (const inGroups of [true, null]) {
+        const refused = await operator.request(path, json("PATCH", { inGroups }));
+        expect([name, inGroups, refused.status]).toEqual([name, inGroups, 403]);
+      }
+      expect(file()).toContain("in_groups = false");
+      // The rest of it is theirs to save as before, with this sent back as it stands.
+      expect((await operator.request(path, json("PATCH", { description: "Read by few", inGroups: false }))).status).toBe(200);
+      expect((await read(await admin.request(path, json("PATCH", { inGroups: true })))).collection).toMatchObject({ inGroups: true, description: "Read by few" });
+    }
+  });
+
+  test("an operator with nobody in People says it of no collection, one kept for a person with no account neither", async () => {
+    await app("admin").hono.request("/knowledge", json("POST", { name: "Theirs", readers: { kind: "people", people: ["sam"] } }));
+    expect((await app("operator", "acc-stranger").hono.request("/knowledge/theirs", json("PATCH", { inGroups: true }))).status).toBe(403);
   });
 });
 

@@ -211,6 +211,11 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
     if (!atLeast(principal, "admin") && JSON.stringify(settings.readers) !== JSON.stringify(current.settings.readers)) {
       return c.json({ error: "only an admin changes who may be answered from a collection" }, 403);
     }
+    // Whether it goes with its reader where others read along is for that one to say: an operator could turn it on for
+    // what another person had kept to themselves.
+    if (!atLeast(principal, "admin") && settings.inGroups !== current.settings.inGroups && !onlyThem(current.settings.readers, personOf(principal))) {
+      return c.json({ error: "only an admin, or the one person a collection is kept for, says whether it goes into groups" }, 403);
+    }
     const written = await memory().knowledge.configure(current.id, settings);
     if ("refused" in written) return c.json({ error: written.refused, plain: refusedWords(written.why) }, 409);
     deps.audit.record({ action: "knowledge_collection_changed", actor: principal.actor, details: { collection: current.id, fields: Object.keys(body) } });
