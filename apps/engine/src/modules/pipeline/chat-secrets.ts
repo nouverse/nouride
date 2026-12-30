@@ -27,13 +27,17 @@ const log = createLogger("pipeline.secrets");
 
 /** What a person says for "keep this", and what asks for something else or begins a question. */
 const PUTS = "set|replace|add|save|store|put|new|update|change|keep|create";
-const ASKS = "undo|help|list|ls|show|get|forget|delete|del|remove|rm|names?|what|how|why|where|can|is";
+const ASKS = [
+  "undo|help|list|ls|show|get|forget|delete|del|remove|rm|names?|info|tell|explain|about",
+  "what|how|why|where|who|whose|which|when|can|could|will|would|should|may|is|are|am|was|were|do|does|did|has|have",
+  "apa|apakah|siapa|gimana|bagaimana|kenapa|mengapa|mana|kapan|bisa|lihat|hapus|daftar",
+].join("|");
 /**
  * `/secret set <name> <value>`: the value is taken whatever it looks like — the person said it is a secret. So is that of
- * a word the command does not know, `/secret add wifi …` or `/secret wifi …`, and of `wifi=…` and `wifi:…`: refused, each
- * stayed in the record as typed. Not what follows one of `ASKS`.
+ * a word the command does not know, `/secret add wifi …` or `/secret wifi …`, and of `wifi=…` and `wifi: …`: refused, each
+ * stayed in the record as typed. Not what follows one of `ASKS`, as a word of its own: `new-wifi` is a name.
  */
-const KEEP = new RegExp(String.raw`^(/secrets?(?:@\S+)?\s+(?:(?:${PUTS})\s+(?:\S+\s+|[^\s=:]+[=:](?=\S+\s*$))|(?!(?:${PUTS}|${ASKS})\b)[^\s=:]+(?:[=:](?=\S)|\s+)))(\S(?:[\s\S]*\S)?)\s*$`, "i");
+const KEEP = new RegExp(String.raw`^(/secrets?(?:@\S+)?\s+(?:(?:${PUTS})(?:\s+|:\s*)(?:\S+\s+|[^\s=:]+[=:](?=\S+\s*$))|(?!(?:${PUTS}|${ASKS})(?![\w.-]))[^\s=:]+(?:[=:]\s*|\s+)))(\S(?:[\s\S]*\S)?)\s*$`, "i");
 /** A name written on to a value, before another word: what follows the first `=` or `:` of the last word there. */
 const JOINED = /(?<=\s[^\s=:]+[=:])\S+(?=\s+$)/;
 /** So many tags and names a message opens with are taken off. */
