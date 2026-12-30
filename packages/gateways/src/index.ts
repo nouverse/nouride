@@ -24,7 +24,7 @@ export type { DiscordCacheLimits, DiscordGatewayOptions } from "./channels/disco
 export type { TelegramGatewayOptions } from "./channels/telegram/gateway.ts";
 export type { Node as MarkdownNode, TableNode, TableRow } from "./commons/markdown.ts";
 export { escapeMarkdown } from "./commons/markdown-inline.ts";
-export { parseMarkdown, safeHref } from "./commons/markdown.ts";
+export { parseMarkdown, plainWords, safeHref } from "./commons/markdown.ts";
 export {
   WhatsAppGateway,
   type BridgeChannel,

@@ -28,7 +28,9 @@ describe("the opening of a long answer", () => {
     expect(openingOf("**Done.** The [new page](https://x) works, and `lint` is clean.")).toBe("Done. The new page works, and lint is clean.");
     expect(openingOf("As [the page on foxes](https://x/Fox_(animal)) says, they are [small](https://x/(a)(b)).")).toBe("As the page on foxes says, they are small.");
     expect(openingOf("- first thing\n- second thing")).toBe("first thing second thing");
+    expect(openingOf("See ![the chart](c.png) here!")).toBe("See the chart here!");
     expect(openingOf("not_a_word_with_underscores is one word")).toBe("not_a_word_with_underscores is one word");
+    expect(openingOf("**Done:** I took `src/**/*.test.ts` and build/** out, and kept `__init__.py`.")).toBe("Done: I took src/**/*.test.ts and build/** out, and kept __init__.py.");
   });
 
   test("a line that only leads up to the next is joined into it", () => {

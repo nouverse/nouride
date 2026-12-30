@@ -6,6 +6,7 @@
  */
 
 import type { ChatListRoom, RoomTopic } from "@nouride/wire";
+import { plainLine } from "@/commons/lib/markdown/plain";
 
 export type TopicRoom = ChatListRoom & { topic: RoomTopic };
 
@@ -43,8 +44,7 @@ export function foldTopics(rooms: readonly ChatListRoom[]): { rooms: ChatListRoo
 /** A name for a topic started from a message: its first line of its own words, cut at a word. */
 export function suggestName(text: string): string {
   const line = text.split("\n").map((one) => one.trim()).find((one) => one && !one.startsWith(">")) ?? "";
-  // A `_` is a mark at a word's edge, and part of the name inside one: `Q3_report.pdf`.
-  const words = line.replace(/(^|\s)@[\w-]+/g, " ").replace(/[*`#]+/g, "").replace(/(^|[\s(])_+|_+(?=[\s).,;:!?]|$)/g, "$1").replace(/\s+/g, " ").trim();
+  const words = plainLine(line.replace(/(^|\s)@[\w-]+/g, " "));
   if (words.length <= SUGGESTED_MAX) return words;
   const cut = words.slice(0, SUGGESTED_MAX + 1);
   return cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).trim().slice(0, SUGGESTED_MAX);

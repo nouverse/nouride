@@ -4,6 +4,7 @@
  * of what it found.
  */
 
+import { plainWords } from "@nouride/gateways";
 import { clip } from "@nouride/shared";
 
 /** A line that is no sentence: a heading, bold words alone on theirs, a table's row, a rule, a picture. */
@@ -11,13 +12,7 @@ const NOT_PROSE = /^(#{1,6}\s|\*\*[^*]+\*\*:?$|__[^_]+__:?$|\||[-*_=]{3,}$|!\[)/
 
 /** A line without the marks Markdown draws with, and a list's bullet or number off its front. */
 function unmarked(line: string): string {
-  return line
-    .replace(/^(>\s*)+/, "")
-    .replace(/^([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "")
-    .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
-    .replace(/(\*\*|__|~~|`)/g, "")
-    .replace(/(^|[\s(])[*_](\S[^*_]*)[*_](?=[\s).,:;!?]|$)/g, "$1$2")
-    .trim();
+  return plainWords(line.replace(/^(>\s*)+/, "").replace(/^([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "")).trim();
 }
 
 /** Each paragraph of prose in it, in order, as plain words: code left out, and what only draws. */

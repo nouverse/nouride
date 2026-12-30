@@ -4,6 +4,7 @@
  */
 
 import type { BackgroundJob } from "@nouride/wire";
+import { plainLine } from "./markdown/plain";
 
 export type JobKind = "helper" | "command" | "ask";
 
@@ -14,7 +15,7 @@ const OPENING = 90;
 
 /** The first of what it was given, as a name: its first line without Markdown's marks, cut at a word. */
 function opening(text: string): string {
-  const line = (text.split("\n").find((entry) => entry.trim()) ?? "").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
+  const line = plainLine(text.split("\n").find((entry) => entry.trim()) ?? "");
   if (line.length <= OPENING) return line;
   const cut = line.slice(0, OPENING - 1);
   return `${cut.slice(0, cut.lastIndexOf(" ") > OPENING / 2 ? cut.lastIndexOf(" ") : undefined)}…`;

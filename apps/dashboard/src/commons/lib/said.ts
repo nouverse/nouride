@@ -7,6 +7,7 @@
 
 import type { ChatTurn, QuotedMessage, RoomMessage, TurnStep } from "@nouride/wire";
 import type { Entry } from "./interleave";
+import { plainLine } from "./markdown/plain";
 import { splitThinking } from "./steps";
 import { saidAsDrawn, wordsOf } from "./turn-display";
 
@@ -32,14 +33,7 @@ export const callOf = ({ text, files }: SaidMessage): string => text || files.jo
 
 /** A message on one line, without the marks of its Markdown. */
 export const preview = (text: string): string =>
-  text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|?)+\s*$/gm, " ")
-    .replace(/^\s*(?:#{1,6}|>)\s+/gm, "")
-    .replace(/[*`]+/g, "")
-    .replaceAll("|", " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  plainLine(text.replace(/^(?=[^-\n]*-{3})[ \t|:-]+$/gm, " ").replaceAll("|", " "));
 
 /** A message that another one answers, with the id the daemon finds it by. */
 export type Answered = QuotedMessage & { id: string };

@@ -82,6 +82,8 @@ describe("what it is called", () => {
   test("by its title, and before there is one by the opening of what it was given", () => {
     expect(jobTitle(asked({ title: "Review of the pull request" }))).toBe("Review of the pull request");
     expect(jobTitle(helper({ brief: { goal: "**Render** the `async` video\n\nAll of it." } }))).toBe("Render the async video");
+    // The marks around its words go, never a path's stars, a name's underscores or an issue's number.
+    expect(jobTitle(helper({ brief: { goal: "## Move **every** `src/**/*.test.ts` and my_file.txt for #12" } }))).toBe("Move every src/**/*.test.ts and my_file.txt for #12");
     expect(jobTitle(asked({ ask: { agent: "nouva", task: "Review it" } }))).toBe("Review it");
     expect(jobTitle(job({ command: "npx remotion render" }))).toBe("npx remotion render");
     // A row from before a helper's brief was kept: the command's prefix is no part of the name.

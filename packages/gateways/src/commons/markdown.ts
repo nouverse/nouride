@@ -258,6 +258,14 @@ export function toPlainText(nodes: Node[]): string {
 }
 
 /**
+ * A line's words, without the marks around them: for a list that draws none. Read as every chat app's messages are, so a
+ * path's stars and a name's underscores stay: marks taken out wherever they stood made `src/**\/*.ts` "src//*.ts".
+ */
+export function plainWords(line: string): string {
+  return toPlainText(parseInline(line.replace(/!(?=\[[^[\]]*\]\()/g, "")));
+}
+
+/**
  * A table, as records a phone can read.
  *
  * No chat platform this daemon speaks to draws a table, and the fallback everyone reaches for — send

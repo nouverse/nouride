@@ -9,6 +9,7 @@
 
 import type { AutomationSummary, CronRunEntry } from "@nouride/wire";
 import { inTime } from "@/commons/lib/format";
+import { plainLine } from "@/commons/lib/markdown/plain";
 
 export type BeatKind = "fine" | "failed" | "skipped" | "cut" | "running" | "waiting" | "now" | "next";
 
@@ -85,7 +86,7 @@ const RAN: Record<CronRunEntry["status"], { kind: BeatKind; said: string }> = {
 /** A failure's first line, without the Markdown that would show as stars: the few words a beat has room for. */
 function reasonOf(result: string | undefined): string | undefined {
   const line = (result ?? "").split("\n").find((entry) => entry.trim()) ?? "";
-  return line.replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim() || undefined;
+  return plainLine(line) || undefined;
 }
 
 /** The automations still to come, soonest first: switched on, with a next time after `now`. */

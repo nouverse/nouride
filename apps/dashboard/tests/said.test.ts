@@ -54,6 +54,10 @@ test("a message is called by its words, or its files' names, and by who said it"
 });
 
 test("on one line, its words are read without the marks of their Markdown", () => {
+  const started = performance.now();
+  expect(preview(`${"-".repeat(20_000)} x`).startsWith("---")).toBe(true);
+  expect(performance.now() - started).toBeLessThan(500);
+  expect(preview("Shall I delete `src/**/*.test.ts` and *all* of 5*3?")).toBe("Shall I delete src/**/*.test.ts and all of 5*3?");
   expect(preview("## Result\n\n1. **Permit** [form](https://example.com)\n\n| A | B |\n| --- | --- |\n| 3 | `x_y` |\n\n> done - yes")).toBe("Result 1. Permit form A B 3 x_y done - yes");
 });
 
