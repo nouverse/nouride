@@ -350,3 +350,34 @@ describe("the sitemap lookup", () => {
     expect(seen).toHaveLength(1);
   });
 });
+
+describe("a page that is not UTF-8", () => {
+  const serving = (bytes: Uint8Array, contentType: string) =>
+    createWebFetchTool({
+      checkUrlImpl: async () => ({ allowed: true }),
+      fetchImpl: (async () => new Response(bytes, { headers: { "content-type": contentType } })) as unknown as typeof fetch,
+    }).execute({ url: "https://example.com/", format: "html" }, ctx);
+  const latin = (text: string) => new Uint8Array(Buffer.from(text, "latin1"));
+
+  test("is read in the set the server names", async () => {
+    expect((await serving(latin("Caf\xe9 co\xfbte"), "text/plain; charset=iso-8859-1")).content).toContain("Café coûte");
+  });
+
+  test("is read in the set the page names, where the server names none", async () => {
+    const result = await serving(latin('<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>Caf\xe9</p>'), "text/html");
+    expect(result.content).toContain("Café");
+  });
+
+  test("its mark is believed over what is said, and a set nobody knows is read as UTF-8", async () => {
+    expect((await serving(new Uint8Array([0xff, 0xfe, 0x68, 0, 0x69, 0]), "text/plain; charset=iso-8859-1")).content).toContain("\nhi");
+    expect((await serving(new TextEncoder().encode("Café"), "text/plain; charset=klingon")).content).toContain("Café");
+  });
+
+  test("a PDF or a picture is refused with what to do", async () => {
+    for (const [bytes, type] of [[latin("%PDF-1.7\n\xe2"), "application/octet-stream"], [latin("GIF89a\0\0"), "image/gif"], [latin("PK\x03\x04\0\0"), ""]] as const) {
+      const result = await serving(bytes, type);
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain("not a page of text");
+    }
+  });
+});

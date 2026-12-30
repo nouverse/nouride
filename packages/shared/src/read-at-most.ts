@@ -42,9 +42,14 @@ export async function wholeJson(response: Response, maxBytes = LONGEST_ANSWER): 
  * however long it is, a page or a log. What is past `maxBytes` is let go of unread, and a letter cut there is left out.
  */
 export async function readStart(response: Response, maxBytes: number): Promise<{ text: string; more: boolean }> {
+  const { bytes, more } = await readStartBytes(response, maxBytes);
+  return { text: new TextDecoder().decode(bytes, { stream: more }), more };
+}
+
+/** `readStart` before it is decoded, for a reader that has to find out what the bytes are written in. */
+export async function readStartBytes(response: Response, maxBytes: number): Promise<{ bytes: Uint8Array; more: boolean }> {
   const { chunks, total } = await chunksOf(response, maxBytes);
-  const more = total > maxBytes;
-  return { text: new TextDecoder().decode(joined(chunks, Math.min(total, maxBytes)), { stream: more }), more };
+  return { bytes: joined(chunks, Math.min(total, maxBytes)), more: total > maxBytes };
 }
 
 /** What came up to the chunk that passes `maxBytes`, that one included. Leaving the loop there lets go of the rest. */

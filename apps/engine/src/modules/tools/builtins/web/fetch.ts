@@ -8,9 +8,10 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
-import { readStart, type Tool } from "@nouride/shared";
+import { readStart, readStartBytes, type Tool } from "@nouride/shared";
 import { checkUrl, judgedFetch, type JudgedFetch, type UrlPolicy } from "@/modules/tools/url-safety.ts";
 import { htmlToMarkdown } from "@/modules/tools/builtins/html/index.ts";
+import { pageText } from "@/modules/tools/builtins/web/page-text.ts";
 import { log, UNTRUSTED_PREFIX, type WebToolOptions } from "@/modules/tools/builtins/web/shared.ts";
 import { combineFetches, MAX_BATCH_URLS, parseTargets, type FetchedPage } from "@/modules/tools/builtins/web/fetch-batch.ts";
 
@@ -204,7 +205,10 @@ export function createWebFetchTool(options: WebToolOptions = {}): Tool {
       }
 
       const contentType = res.headers.get("content-type") ?? "";
-      const { text: body, more } = await readStart(res, MAX_FETCH_BYTES * BYTES_A_CHARACTER);
+      const { bytes, more } = await readStartBytes(res, MAX_FETCH_BYTES * BYTES_A_CHARACTER);
+      const read = pageText(bytes, contentType, target, more);
+      if ("refused" in read) return { ok: false, error: read.refused };
+      const body = read.text;
       const truncated = more || body.length > MAX_FETCH_BYTES;
       const raw = truncated ? body.slice(0, MAX_FETCH_BYTES) : body;
 
