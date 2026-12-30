@@ -46,7 +46,7 @@ function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: 
       add: (cli: string, name: string) => (seen.push(`add ${cli} ${name}`), name === "Bad" ? { ok: false, error: "bad name" } : { ok: true }),
       remove: async (cli: string, name: string) =>
         (seen.push(`remove ${cli} ${name}`),
-        name === "spare" ? { ok: true, tokenRemoved: true } : name === "stuck" ? { ok: true, tokenRemoved: false, tokenError: "read-only file system" } : { ok: false, error: "Coder uses it", users: ["Coder"] }),
+        name === "spare" ? { ok: true, tokenRemoved: true } : name === "stuck" ? { ok: true, tokenRemoved: false, tokenError: "read-only file system" } : { ok: false, error: "Coder uses it", users: ["Coder"], todo: "Move it to another one first." }),
     },
     useOf: async (row: { id: string }, name: string, agents: LoadedAgent[]) => (
       seen.push(`use ${row.id} ${name} ${agents.length}`),

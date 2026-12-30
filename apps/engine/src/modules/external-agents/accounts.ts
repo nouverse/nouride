@@ -19,6 +19,7 @@
 import type { CliPart, CliPreset, CliRow, CliVersionView } from "@nouride/acp";
 import { PROFILE_NAME } from "@nouride/persona";
 import type { LoadedAgent } from "@nouride/shared";
+import { accountsOf } from "./rotation.ts";
 import type { SignInGlance } from "./sign-in-checks.ts";
 import type { ScannedCli } from "./scan.ts";
 
@@ -28,6 +29,8 @@ export interface CliAccountView {
   signedIn: boolean;
   /** `on`: the account the agent's CLI runs on now, where it moved off this one at a limit (`rotation.ts`). */
   agents: { id: string; name: string; signedIn: boolean | null; checkedAt?: number; checking?: true; on?: string; refused?: string }[];
+  /** Agents that start on another account and move on to this one at a limit; absent where none does. */
+  next?: { id: string; name: string }[];
   /** The limits this account is at now, a sentence a model; absent where it is at none. */
   limits?: string[];
 }
@@ -122,9 +125,15 @@ export class CliAccounts {
    * audit row (an account once vanished with its secret still kept). Refused, `users` names the agents that
    * use it, for the dashboard's words at its route (0.8.20).
    */
-  async remove(cli: string, name: string, agents: readonly LoadedAgent[]): Promise<{ ok: true; tokenRemoved: boolean; tokenError?: string } | { ok: false; error: string; users: string[] }> {
-    const users = agents.filter((agent) => agent.config.external?.cli === cli && profileOf(agent) === name).map((agent) => agent.config.displayName);
-    if (users.length > 0) return { ok: false, error: `${users.join(", ")} ${users.length === 1 ? "uses" : "use"} it. Move ${users.length === 1 ? "it" : "them"} to another account first.`, users };
+  async remove(cli: string, name: string, agents: readonly LoadedAgent[]): Promise<{ ok: true; tokenRemoved: boolean; tokenError?: string } | { ok: false; error: string; users: string[]; todo: string }> {
+    // One that only moves on to it at a limit uses it too: removed, that agent would later move to a signed-out account.
+    const using = agents.filter((agent) => agent.config.external?.cli === cli && accountsOf(agent.config.external).includes(name));
+    const users = using.map((agent) => agent.config.displayName);
+    if (users.length > 0) {
+      const one = users.length === 1;
+      const todo = using.every((agent) => profileOf(agent) === name) ? `Move ${one ? "it" : "them"} to another account first.` : `Take it off ${one ? "that agent's" : "those agents'"} accounts on the Brain tab first.`;
+      return { ok: false, error: `${users.join(", ")} ${one ? "uses" : "use"} it. ${todo}`, users, todo };
+    }
     const kept = this.deps.file?.load() ?? {};
     this.deps.file?.save({ ...kept, [cli]: (kept[cli] ?? []).filter((entry) => entry !== name) });
     this.deps.forget?.(cli, name);
@@ -175,7 +184,8 @@ export class CliAccounts {
           });
         }
         const limits = turn?.says(row.id, name) ?? [];
-        accounts.push({ name, signedIn: row.sharedLogin ? this.token(row, name) !== undefined : (this.deps.signedIn?.(row, name) ?? false), agents: on, ...(limits.length > 0 ? { limits } : {}) });
+        const next = users.filter((agent) => profileOf(agent) !== name && accountsOf(agent.config.external!).includes(name)).map((agent) => ({ id: agent.config.id, name: agent.config.displayName }));
+        accounts.push({ name, signedIn: row.sharedLogin ? this.token(row, name) !== undefined : (this.deps.signedIn?.(row, name) ?? false), agents: on, ...(next.length > 0 ? { next } : {}), ...(limits.length > 0 ? { limits } : {}) });
       }
       views.push({
         id: row.id,

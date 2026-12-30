@@ -164,6 +164,8 @@ export interface CliAccountView {
    * why its CLI refused the agent's last message, in its own words, until one is answered.
    */
   agents: { id: string; name: string; signedIn: boolean | null; checkedAt?: number; checking?: true; on?: string; refused?: string }[];
+  /** Agents that start on another account and move on to this one at a limit; absent where none does. */
+  next?: { id: string; name: string }[];
   /** The limits this account is at now, a sentence a model; absent where it is at none. */
   limits?: string[];
 }

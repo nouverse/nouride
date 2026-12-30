@@ -354,7 +354,7 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
               <LogIn size={13} aria-hidden="true" /> {account.signedIn ? "Sign in again" : "Sign in"}
             </button>
           ) : null}
-          {account.agents.length === 0 ? (
+          {account.agents.length === 0 && !account.next ? (
             <button type="button" className="btn btn-ghost btn-xs gap-1" disabled={!admin || remove.isPending} onClick={() => remove.mutate()} aria-label={`Remove the account ${account.name}`}>
               <Trash2 size={13} aria-hidden="true" />
             </button>
@@ -384,9 +384,14 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
             </li>
           ))}
         </ul>
-      ) : (
+      ) : account.next ? null : (
         <p className="text-base-content/65 text-xs">No agent uses it yet. Pick it on an agent's Brain tab, or when you make one.</p>
       )}
+      {account.next ? (
+        <p className="text-base-content/65 text-xs" data-account-next>
+          {new Intl.ListFormat("en").format(account.next.map((agent) => agent.name))} {account.next.length === 1 ? "moves" : "move"} on to it at a limit.
+        </p>
+      ) : null}
       {/* Signed in, and refused all the same: an account in a mode its maker does not serve said so only in the chat. */}
       {agents
         .filter((agent) => agent.refused)

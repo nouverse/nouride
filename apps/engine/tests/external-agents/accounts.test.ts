@@ -251,11 +251,24 @@ describe("coding-CLI accounts", () => {
     expect((await service.accountList([])).find((cli) => cli.id === "fake")!.accounts.map((account) => account.name)).toEqual(["spare"]);
     secrets.set("cli-fake-spare", "fk-tok-x");
     const nix = agent("nix", "fake", "spare");
-    expect(await service.accounts.remove("fake", "spare", [nix])).toEqual({ ok: false, error: "Nix uses it. Move it to another account first.", users: ["Nix"] });
+    expect(await service.accounts.remove("fake", "spare", [nix])).toEqual({ ok: false, error: "Nix uses it. Move it to another account first.", users: ["Nix"], todo: "Move it to another account first." });
     expect(await service.accounts.remove("fake", "spare", [])).toEqual({ ok: true, tokenRemoved: true });
     expect(secrets.has("cli-fake-spare")).toBe(false);
     // Removed again, nothing was kept to remove — what the audit row says (0.8.9).
     expect(await service.accounts.remove("fake", "spare", [])).toEqual({ ok: true, tokenRemoved: false });
+  });
+
+  test("an account an agent only moves on to at its limit is listed as its next, and is not removed", async () => {
+    const { service, secrets, agent } = setup();
+    service.accounts.add("fake", "work");
+    secrets.set("cli-fake-work", "fk-tok-x");
+    const nix = agent("nix", "fake", "default");
+    nix.config.external!.accounts = ["default", "work"];
+    const listed = (await service.accountList([nix])).find((cli) => cli.id === "fake")!.accounts;
+    expect(listed.map((account) => [account.name, account.agents.map((one) => one.id), account.next])).toEqual([["default", ["nix"], undefined], ["work", [], [{ id: "nix", name: "Nix" }]]]);
+    const todo = "Take it off that agent's accounts on the Brain tab first.";
+    expect(await service.accounts.remove("fake", "work", [nix])).toEqual({ ok: false, error: `Nix uses it. ${todo}`, users: ["Nix"], todo });
+    expect(secrets.has("cli-fake-work")).toBe(true);
   });
 
   test("a token the store would not delete is said, not thrown: the account is off the list already (Nox's review, N5)", async () => {
@@ -290,7 +303,7 @@ describe("coding-CLI accounts", () => {
       // Added by hand, used by none.
       { name: "spare", signedIn: true, agents: [] },
       // Named only in an agent's list: an account of the CLI all the same, here not signed in.
-      { name: "work", signedIn: false, agents: [] },
+      { name: "work", signedIn: false, agents: [], next: [{ id: "nix", name: "Nix" }] },
     ]);
     // Its maker's terms are said where its row names the page, and not where it names none.
     expect(view!.terms).toBeUndefined();

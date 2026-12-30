@@ -383,3 +383,12 @@ describe("a sign-in that is still being checked", () => {
     expect(glance(host, "claude-code")).toContain("1 account signed in");
   });
 });
+
+describe("removing an account", () => {
+  test("one an agent only moves on to has no trash, and says who does", async () => {
+    const { host } = await mount([{ ...CLAUDE, accounts: [{ name: "work", signedIn: true, agents: [], next: [{ id: "nix", name: "Nix" }] }] }], { open: "claude-code" });
+    await eventually(() => said(inside(host, "claude-code")).includes("Nix moves on to it at a limit."), 2_000, "who moves on to it");
+    expect(said(inside(host, "claude-code"))).not.toContain("No agent uses it yet");
+    expect(inside(host, "claude-code").querySelector('[aria-label="Remove the account work"]')).toBeNull();
+  });
+});
