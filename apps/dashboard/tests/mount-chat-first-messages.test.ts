@@ -1,0 +1,109 @@
+/**
+ * What is sent in a new chat before its first message is answered (`lib/chat-beginning.ts`): it waits, goes to the
+ * conversation the first one opens, and stays on the page over the change of address.
+ */
+
+import { afterEach, expect, test } from "bun:test";
+import { answer, dom, renderPage, type, useMountHarness } from "./mount-harness.ts";
+import { eventually } from "./wait.ts";
+
+useMountHarness();
+
+/** Every message posted, held until the test answers it. */
+let posted: { text: string; sessionId: string | null; take: () => void; refuse: () => void }[] = [];
+let real: typeof fetch | undefined;
+afterEach(() => {
+  if (real) globalThis.fetch = real;
+  real = undefined;
+  posted = [];
+});
+
+const json = (body: unknown, status: number) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+function hold() {
+  answer({ "/sessions/ses_1/live": { status: 200, body: { jobs: [], turn: null } } });
+  const through = (real = globalThis.fetch);
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const url = String(typeof input === "string" ? input : (input as Request).url);
+    if (init?.method !== "POST" || !url.includes("/chat/send")) return through(input as RequestInfo, init);
+    const body = JSON.parse(String(init.body)) as { text: string; sessionId?: string };
+    const n = posted.length + 1;
+    return new Promise<Response>((done) => {
+      posted.push({
+        text: body.text,
+        sessionId: body.sessionId ?? null,
+        take: () => done(json({ sessionId: "ses_1", chatId: "web-1", messageId: `msg_${n}`, agentId: "nouva" }, 200)),
+        refuse: () => done(json({ error: `refused ${body.text}` }, 400)),
+      });
+    });
+  }) as typeof fetch;
+}
+
+async function send(host: HTMLElement, words: string): Promise<void> {
+  await eventually(() => host.querySelector("textarea:not(:disabled)") !== null, 3_000, "the box");
+  type(host.querySelector("textarea")!, words);
+  const button = () => host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
+  await eventually(() => button() !== null && !button()!.disabled, 3_000, "the button");
+  button()!.click();
+}
+/** How often the words are on the page, the box left out. */
+const drawn = (words: string) => {
+  const count = (text: string | null) => (text ?? "").split(words).length - 1;
+  return count(dom.document.body.textContent) - [...dom.document.querySelectorAll("textarea")].reduce((sum, box) => sum + count(box.textContent), 0);
+};
+const sent = () => posted.map((one) => [one.text, one.sessionId]);
+
+test("messages sent before the first is answered go to its conversation in order, and stay on the page", async () => {
+  hold();
+  const seen = { before: [] as unknown[], after: [] as number[] };
+  await renderPage("/chat?agent=nouva", async (host, app) => {
+    for (const words of ["plan my trip", "to Kyoto, I mean", "in April"]) await send(host, words);
+    await eventually(() => posted.length === 1, 3_000, "the first on its way");
+    seen.before = sent();
+    posted[0]!.take();
+    await eventually(() => posted.length === 2, 3_000, "the second sent");
+    await eventually(() => app.location().endsWith("/chat/ses_1") && drawn("to Kyoto, I mean") === 1, 3_000, "the new address");
+    seen.after = ["plan my trip", "to Kyoto, I mean", "in April"].map(drawn);
+    posted[1]!.take();
+    await eventually(() => posted.length === 3, 3_000, "the third sent");
+    posted[2]!.take();
+  });
+  expect(seen.before).toEqual([["plan my trip", null]]);
+  expect(seen.after).toEqual([1, 1, 1]);
+  expect(sent()).toEqual([["plan my trip", null], ["to Kyoto, I mean", "ses_1"], ["in April", "ses_1"]]);
+});
+
+test("with the first refused, the next goes as a first message, and the one after it waits for that", async () => {
+  hold();
+  let refused = -1;
+  await renderPage("/chat?agent=nouva", async (host, app) => {
+    for (const words of ["first words", "second words", "third words"]) await send(host, words);
+    await eventually(() => posted.length === 1, 3_000, "the first on its way");
+    posted[0]!.refuse();
+    await eventually(() => posted.length === 2, 3_000, "the second sent");
+    posted[1]!.take();
+    await eventually(() => posted.length === 3, 3_000, "the third sent");
+    posted[2]!.take();
+    await eventually(() => app.location().endsWith("/chat/ses_1") && drawn("third words") === 1, 3_000, "the new address");
+    refused = drawn("first words");
+  });
+  expect(refused).toBe(0);
+  expect(sent()).toEqual([["first words", null], ["second words", null], ["third words", "ses_1"]]);
+});
+
+test("a waiting one refused after the change of address is said there, its words back in that box", async () => {
+  hold();
+  const seen = { said: 0, box: "", bubble: -1 };
+  await renderPage("/chat?agent=nouva", async (host, app) => {
+    for (const words of ["open it", "and this"]) await send(host, words);
+    await eventually(() => posted.length === 1, 3_000, "the first on its way");
+    posted[0]!.take();
+    await eventually(() => posted.length === 2 && app.location().endsWith("/chat/ses_1"), 3_000, "the new address");
+    await eventually(() => drawn("and this") === 1, 3_000, "drawn there");
+    posted[1]!.refuse();
+    await eventually(() => drawn("refused and this") === 1 && host.querySelector("textarea")?.value === "and this", 3_000, "said there");
+    seen.box = host.querySelector("textarea")!.value;
+    seen.said = drawn("refused and this");
+    seen.bubble = drawn("and this") - seen.said;
+  });
+  expect(seen).toEqual({ said: 1, box: "and this", bubble: 0 });
+});
