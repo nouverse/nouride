@@ -578,11 +578,13 @@ export class ChatProgress {
               // A URL inside a command is incidental to the status line. Left alone, Telegram renders a
               // preview card for a page nobody asked about, on the message that exists to say one thing.
               suppressPreview: true,
+              // A step is news while the turn is on it. The line that closes a bubble is its record, and may come late.
+              ...(closing ? {} : { fleeting: true as const }),
               ...(this.options.replyTo ? { replyTo: this.options.replyTo } : {}),
             });
           const ids = await (this.options.post ? this.options.post(send) : send());
-          // No id means the gateway buffered it while disconnected. Leaving `messageId` unset makes
-          // the next flush try to send again, which is the right behaviour: there is nothing to edit.
+          // No id means the platform does not have it: the connection is down, and a step is not held for it. Leaving
+          // `messageId` unset makes the next flush try to send again, which is right: there is nothing to edit.
           this.messageId = ids[0];
         }
         this.shown = text;

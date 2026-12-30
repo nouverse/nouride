@@ -747,6 +747,7 @@ export abstract class BaseGateway implements Gateway {
   }
 
   private buffer(msg: OutboundMessage): void {
+    if (msg.fleeting) return;
     this.outboundBuffer.push(msg);
     this.trimBuffer();
   }

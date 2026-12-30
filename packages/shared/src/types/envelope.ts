@@ -383,6 +383,11 @@ export interface OutboundMessage {
    */
   suppressPreview?: boolean;
   /**
+   * Worth sending now or not at all, as a step of a turn's work is: never held for a connection that is down. Held, each
+   * step of a long turn was a message of its own once the platform was back, and together they pushed replies out.
+   */
+  fleeting?: true;
+  /**
    * Called once the platform has the message, when that happens later than `send` returns: a message
    * buffered because the connection was down, or the rest of one that failed part-way, flushed afterwards.
    * How a turn's reply is marked delivered when it did not land at once (`turn_records.delivered_at`).
