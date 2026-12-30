@@ -175,3 +175,16 @@ describe("documents", () => {
     expect((await app("operator").hono.request("/knowledge/ops", json("PATCH", { inGroups: "sometimes" }))).status).toBe(400);
   });
 });
+
+describe("a removal that waits behind another file's reading", () => {
+  test("asks for its connection to be kept: with no body it is otherwise cut at the server's idle time", async () => {
+    const { hono } = app("admin");
+    await hono.request("/knowledge", json("POST", { name: "House" }));
+    await hono.request("/knowledge/house/documents", json("POST", { name: "router", text: "The router." }));
+    const kept: number[] = [];
+    const env = { keepOpen: (seconds: number) => void kept.push(seconds) };
+    expect((await hono.request("/knowledge/house/documents?path=router.md", { method: "DELETE" }, env)).status).toBe(200);
+    expect((await hono.request("/knowledge/house", { method: "DELETE" }, env)).status).toBe(200);
+    expect(kept).toEqual([0, 0]);
+  });
+});

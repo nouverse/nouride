@@ -7,8 +7,12 @@
 import { control, post, request } from "./api.client";
 import type { CollectionInput, KnowledgeCollection, KnowledgeDocument, KnowledgeHit, KnowledgeSection, PendingDocument, RelatedDocument, SavedDocument } from "@nouride/wire";
 
-/** An upload waits for every file to be read, which for a long PDF is a while: far past the client's usual 15 s. */
-const UPLOAD_MS = 5 * 60_000;
+/**
+ * An upload waits for every file to be read, which for a long PDF is a while: far past the client's usual 15 s. So does
+ * every write that has the index read again, since it waits for a reading already under way, its own change made: given
+ * up on, it was reported as failed, and pressing again kept a second copy.
+ */
+const READ_WAIT_MS = 5 * 60_000;
 
 export const knowledgeApi = {
   knowledge: () => request<{ collections: KnowledgeCollection[] }>(`${control}/knowledge`),
@@ -17,7 +21,7 @@ export const knowledgeApi = {
   updateCollection: (id: string, patch: CollectionInput) =>
     request<{ collection: KnowledgeCollection | null }>(`${control}/knowledge/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) }),
   /** An admin's: its documents go with it. */
-  deleteCollection: (id: string) => request<{ ok: true }>(`${control}/knowledge/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  deleteCollection: (id: string) => request<{ ok: true }>(`${control}/knowledge/${encodeURIComponent(id)}`, { method: "DELETE", timeoutMs: READ_WAIT_MS }),
 
   knowledgeDocuments: (id: string) => request<{ documents: KnowledgeDocument[] }>(`${control}/knowledge/${encodeURIComponent(id)}/documents`),
   knowledgeDocument: (id: string, path: string) =>
@@ -28,25 +32,25 @@ export const knowledgeApi = {
   uploadDocuments: (id: string, files: File[]) => {
     const form = new FormData();
     for (const file of files) form.append("files", file);
-    return request<{ saved: SavedDocument[] }>(`${control}/knowledge/${encodeURIComponent(id)}/documents`, { method: "POST", body: form, timeoutMs: UPLOAD_MS });
+    return request<{ saved: SavedDocument[] }>(`${control}/knowledge/${encodeURIComponent(id)}/documents`, { method: "POST", body: form, timeoutMs: READ_WAIT_MS });
   },
   /** A document written on the page, saved under its title. */
-  writeDocument: (id: string, title: string, text: string) => post<{ saved: SavedDocument[] }>(`${control}/knowledge/${encodeURIComponent(id)}/documents`, { name: title, text }),
-  removeDocument: (id: string, path: string) => request<{ ok: true }>(`${control}/knowledge/${encodeURIComponent(id)}/documents?path=${encodeURIComponent(path)}`, { method: "DELETE" }),
+  writeDocument: (id: string, title: string, text: string) => post<{ saved: SavedDocument[] }>(`${control}/knowledge/${encodeURIComponent(id)}/documents`, { name: title, text }, { timeoutMs: READ_WAIT_MS }),
+  removeDocument: (id: string, path: string) => request<{ ok: true }>(`${control}/knowledge/${encodeURIComponent(id)}/documents?path=${encodeURIComponent(path)}`, { method: "DELETE", timeoutMs: READ_WAIT_MS }),
   /** A document's title, what search finds it by in any language; null takes it off and its own comes back (0.8.23). */
   setDocumentTitle: (id: string, path: string, title: string | null) =>
-    request<{ document: KnowledgeDocument | null }>(`${control}/knowledge/${encodeURIComponent(id)}/documents?path=${encodeURIComponent(path)}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+    request<{ document: KnowledgeDocument | null }>(`${control}/knowledge/${encodeURIComponent(id)}/documents?path=${encodeURIComponent(path)}`, { method: "PATCH", body: JSON.stringify({ title }), timeoutMs: READ_WAIT_MS }),
 
   /** What a file whose own words are not read is, written beside it: search finds it by this line. Null takes it off. */
   setDocumentNote: (id: string, path: string, note: string | null) =>
-    request<{ document: KnowledgeDocument | null }>(`${control}/knowledge/${encodeURIComponent(id)}/documents?path=${encodeURIComponent(path)}`, { method: "PATCH", body: JSON.stringify({ note }) }),
+    request<{ document: KnowledgeDocument | null }>(`${control}/knowledge/${encodeURIComponent(id)}/documents?path=${encodeURIComponent(path)}`, { method: "PATCH", body: JSON.stringify({ note }), timeoutMs: READ_WAIT_MS }),
 
   /** What search finds in every collection: the sections, best first. */
   searchKnowledge: (words: string) => request<{ hits: KnowledgeHit[] }>(`${control}/knowledge/search?q=${encodeURIComponent(words)}`),
 
   pendingDocuments: (id: string) => request<{ pending: PendingDocument[] }>(`${control}/knowledge/${encodeURIComponent(id)}/pending`),
   /** An admin's: the document joins the collection and is read; a line that waited is written beside its file. */
-  approvePending: (id: string, path: string) => post<{ saved: SavedDocument }>(`${control}/knowledge/${encodeURIComponent(id)}/pending/approve`, { path }),
+  approvePending: (id: string, path: string) => post<{ saved: SavedDocument }>(`${control}/knowledge/${encodeURIComponent(id)}/pending/approve`, { path }, { timeoutMs: READ_WAIT_MS }),
   /** An admin's: what waited is deleted. */
   declinePending: (id: string, path: string) => post<{ ok: true }>(`${control}/knowledge/${encodeURIComponent(id)}/pending/decline`, { path }),
 };

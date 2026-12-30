@@ -7,8 +7,9 @@
  * call to a route that works for minutes gives itself minutes.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { ApiError, request, whenUnreachable, type Unreachable } from "@/commons/lib/api.client";
+import { knowledgeApi } from "@/commons/lib/api.knowledge";
 import { settingsApi } from "@/commons/lib/api.settings";
 import { skillsApi } from "@/commons/lib/api.skills";
 
@@ -91,5 +92,23 @@ describe("a call whose work takes longer than the client's own seconds", () => {
 
   test("a bot's profile is waited for as long as its chat app may take: thirty seconds to take it, ten more to read it back", async () => {
     expect(await waitedFor(() => settingsApi.updateGatewayProfile("telegram:nix", { name: "Nix" }))).toBeGreaterThan(40_000);
+  });
+});
+
+describe("a knowledge write", () => {
+  test("is given as long as an upload: it may wait for another file to be read, its own change already made", async () => {
+    globalThis.fetch = (async () => Response.json({ ok: true })) as unknown as typeof fetch;
+    const clock = spyOn(AbortSignal, "timeout");
+    try {
+      await knowledgeApi.writeDocument("house", "router", "text");
+      await knowledgeApi.removeDocument("house", "router.md");
+      await knowledgeApi.setDocumentTitle("house", "router.md", "Router");
+      await knowledgeApi.setDocumentNote("house", "router.md", "The router");
+      await knowledgeApi.approvePending("house", "router.md");
+      await knowledgeApi.deleteCollection("house");
+      expect(clock.mock.calls.map(([ms]) => ms)).toEqual(Array(6).fill(300_000));
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
