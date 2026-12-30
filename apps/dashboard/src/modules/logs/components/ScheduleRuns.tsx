@@ -3,8 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, Clock, RotateCcw } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { Card, EmptyState } from "@/commons/components/ui/ui";
-import { Panel } from "./Panel";
+import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
+import { notKept, Panel } from "./Panel";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 
 export function ScheduleRuns() {
@@ -18,6 +18,7 @@ export function ScheduleRuns() {
   });
 
   if (runs.error && !runs.data) {
+    if (!notKept(runs.error)) return <ErrorNote error={runs.error} />;
     return (
       <Card className="shrink-0">
         <EmptyState icon={Clock} title="The scheduler is not enabled on this daemon" />

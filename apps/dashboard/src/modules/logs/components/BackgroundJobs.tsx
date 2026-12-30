@@ -4,8 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Bot, MessagesSquare, Terminal, TriangleAlert } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { Card, EmptyState } from "@/commons/components/ui/ui";
-import { Panel } from "./Panel";
+import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
+import { notKept, Panel } from "./Panel";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 
 export function BackgroundJobs() {
@@ -17,6 +17,7 @@ export function BackgroundJobs() {
   });
 
   if (jobs.error && !jobs.data) {
+    if (!notKept(jobs.error)) return <ErrorNote error={jobs.error} />;
     return (
       <Card className="shrink-0">
         <EmptyState icon={Terminal} title="Helpers are not turned on here" />

@@ -6,6 +6,10 @@
 import type { ReactNode } from "react";
 import { RetentionControl, type RetentionShown } from "@/commons/components/ui/RetentionControl";
 import { HELD_END } from "@/commons/components/ui/ScrollCard";
+import { ApiError } from "@/commons/lib/api.client";
+
+/** The daemon's answer for a record it does not keep. Any other failed load says nothing about that. */
+export const notKept = (error: unknown) => error instanceof ApiError && error.status === 501;
 
 /**
  * A card whose body scrolls and whose head does not.
