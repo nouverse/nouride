@@ -53,8 +53,8 @@ function lockedOut(path: string, needed: string, found: StoreKey[]): SecretError
 }
 
 /**
- * `secrets.json` as names and values. Refused, never read as empty, when it is not JSON: silently losing every stored
- * credential would look like an auth outage with no cause. Zero bytes are refused by name, for every read (`open`, and
+ * `secrets.json` as names and values. Refused, never read as empty, when it is not JSON or holds something else than
+ * names: silently losing every stored credential would look like an auth outage with no cause. Zero bytes are refused by name, for every read (`open`, and
  * `onDisk` under a write and `catchUp`): it is what a write cut off by a power cut leaves.
  */
 export function parseStored(raw: string, path: string): Record<string, string> {
@@ -70,7 +70,6 @@ export function parseStored(raw: string, path: string): Record<string, string> {
   } catch (err) {
     throw new SecretError(`${path} is not valid JSON: ${String(err)}`);
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
   return Object.fromEntries(Object.entries(secretsOf(parsed, path)).map(([name, entry]) => [name, entry.value]));
 }
 
