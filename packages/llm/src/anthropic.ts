@@ -562,6 +562,13 @@ function withSystemMessages(system: string | SystemBlock[] | undefined, messages
 }
 
 /**
+ * A call's id in the letters this API takes, on the call and on its result alike. A conversation begun on another
+ * provider keeps that one's ids (`functions.read:0`), and one of them has every request with it in refused. What stands
+ * for a letter names it, so two ids that differ still do.
+ */
+const wireId = (id: string): string => id.replace(/[^a-zA-Z0-9_-]/gu, (letter) => `_${letter.codePointAt(0)!.toString(16)}_`);
+
+/**
  * Convert our flat message list into Anthropic's block form.
  *
  * The subtle part: a tool result is a block in a **user** message, and several results
@@ -578,7 +585,7 @@ export function toWireMessages(messages: ChatMessage[]): WireMessage[] {
     if (message.role === "tool") {
       const block: ContentBlock = {
         type: "tool_result",
-        tool_use_id: message.toolCallId ?? "",
+        tool_use_id: wireId(message.toolCallId ?? ""),
         // Tool results are text by construction; a tool has no way to return a picture.
         content: messageText(message.content),
       };
@@ -594,7 +601,7 @@ export function toWireMessages(messages: ChatMessage[]): WireMessage[] {
     const content: ContentBlock[] = [];
     content.push(...toContentBlocks(message.content));
     for (const call of message.toolCalls ?? []) {
-      content.push({ type: "tool_use", id: call.id, name: call.name, input: call.arguments });
+      content.push({ type: "tool_use", id: wireId(call.id), name: call.name, input: call.arguments });
     }
     // A message with no content at all is rejected; drop it rather than send a stub.
     if (content.length === 0) continue;
