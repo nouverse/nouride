@@ -33,6 +33,11 @@ interface Context {
   baseUrl?: string;
   /** How many quotes and lists this stands in. */
   within: number;
+  /**
+   * The words alone: none of the marks below are written. They cannot be taken off afterwards, since a page's own words
+   * hold the same characters: `ANTHROPIC_API_KEY` came back without its underscores, and `size > 5` without its sign.
+   */
+  plain: boolean;
 }
 
 /**
@@ -47,9 +52,9 @@ const LONGEST_REPEATED = 100;
 const WIDEST_SPAN = 100;
 const MOST_SPANNED = 10_000;
 
-/** The chosen content container as Markdown, with the blank lines normalised. */
-export function renderMarkdown(content: ElementNode, baseUrl?: string): string {
-  return tidy(render(content, { pre: false, baseUrl, within: 0 }));
+/** The chosen content container as Markdown, or as its words alone (`plain`), with the blank lines normalised. */
+export function renderMarkdown(content: ElementNode, baseUrl?: string, plain = false): string {
+  return tidy(render(content, { pre: false, baseUrl, within: 0, plain }));
 }
 
 /**
@@ -59,10 +64,11 @@ export function renderMarkdown(content: ElementNode, baseUrl?: string): string {
  * Docs"), and the heading is the part that says what this page is. The `<title>` is not lost by
  * preferring the `<h1>` — it is in the frontmatter, under its own name.
  */
-export function pageHeading(root: ElementNode): string {
+export function pageHeading(root: ElementNode, plain = false): string {
   const heading = findFirst(root, "h1");
   if (heading) {
-    const text = tidy(render(heading, { pre: false, within: 0 })).replace(/^#+\s*/, "").trim();
+    const written = tidy(render(heading, { pre: false, within: 0, plain }));
+    const text = plain ? written : written.replace(/^#+\s*/, "").trim();
     if (text) return text;
   }
   return documentTitle(root);
@@ -77,11 +83,16 @@ function render(node: Node, ctx: Context): string {
 
   const inner = (next: Partial<Context> = {}): string =>
     contentChildren(node).map((child) => render(child, { ...ctx, ...next })).join("");
+  /** Words between two marks, or alone. */
+  const marked = (mark: string): string => {
+    const text = inner().trim();
+    return text && !ctx.plain ? `${mark}${text}${mark}` : text;
+  };
 
   switch (node.name) {
     case "h1": case "h2": case "h3": case "h4": case "h5": case "h6": {
       const text = inner().trim();
-      return text ? `\n\n${"#".repeat(Number(node.name[1]))} ${text}\n\n` : "";
+      return text ? `\n\n${ctx.plain ? "" : `${"#".repeat(Number(node.name[1]))} `}${text}\n\n` : "";
     }
 
     case "p": case "div": case "section": case "article": case "main":
@@ -99,7 +110,7 @@ function render(node: Node, ctx: Context): string {
     case "blockquote": {
       const text = inner({ within: ctx.within + 1 }).trim();
       if (!text) return "";
-      const mark = ctx.within < DEEPEST_MARK ? "> " : "";
+      const mark = ctx.within < DEEPEST_MARK && !ctx.plain ? "> " : "";
       return `\n\n${text.split("\n").map((line) => `${mark}${line}`).join("\n")}\n\n`;
     }
 
@@ -108,23 +119,17 @@ function render(node: Node, ctx: Context): string {
     case "hr":
       return "\n\n---\n\n";
 
-    case "strong": case "b": {
-      const text = inner().trim();
-      return text ? `**${text}**` : "";
-    }
-    case "em": case "i": {
-      const text = inner().trim();
-      return text ? `*${text}*` : "";
-    }
-    case "del": case "s": {
-      const text = inner().trim();
-      return text ? `~~${text}~~` : "";
-    }
+    case "strong": case "b":
+      return marked("**");
+    case "em": case "i":
+      return marked("*");
+    case "del": case "s":
+      return marked("~~");
 
     case "code": {
       if (ctx.pre) return inner();
       const text = inner().trim();
-      if (!text) return "";
+      if (!text || ctx.plain) return text;
       // A backtick inside the span needs a longer fence than the content's longest run.
       const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
       const fence = "`".repeat(longest + 1);
@@ -134,7 +139,7 @@ function render(node: Node, ctx: Context): string {
     case "pre": {
       const text = inner({ pre: true }).replace(/^\n+/, "").trimEnd();
       if (!text) return "";
-      return `\n\n\`\`\`${languageOf(node)}\n${text}\n\`\`\`\n\n`;
+      return ctx.plain ? `\n\n${text}\n\n` : `\n\n\`\`\`${languageOf(node)}\n${text}\n\`\`\`\n\n`;
     }
 
     case "ul": case "ol":
@@ -142,9 +147,9 @@ function render(node: Node, ctx: Context): string {
 
     case "a": {
       if (isPermalink(node)) return "";
-      const text = linkText(inner());
+      const text = ctx.plain ? joinLines(inner()) : linkText(inner());
       const href = node.attrs.href?.trim() ?? "";
-      if (!text) return "";
+      if (!text || ctx.plain) return text;
       // In-page and script hrefs carry nothing the model can act on, so the link text is kept and
       // the target dropped rather than emitting `[text](#)`.
       if (!href || href.startsWith("#") || href.toLowerCase().startsWith("javascript:")) return text;
@@ -156,6 +161,7 @@ function render(node: Node, ctx: Context): string {
       // it put a bare `![](…/pixel.gif)` in the middle of the prose.
       if (isTrackingPixel(node.attrs)) return "";
       const alt = (node.attrs.alt ?? "").trim();
+      if (ctx.plain) return alt;
       // Not `attrs.src`: a lazy-loading page keeps the real URL somewhere else, and reading only
       // `src` there reports a page full of diagrams as a page with no images at all.
       const source = imageSource(node.attrs);
@@ -292,7 +298,7 @@ function renderTable(table: ElementNode, ctx: Context): string {
 
   const filled = rows.filter((row) => row.length > 0);
   const laysOut = filled.some((row) => row.some((cell) => findFirst(cell, "table")));
-  const own = laysOut ? filled.flat().map((cell) => render(cell, ctx).trim()).filter(Boolean).join("\n\n") : pipeTable(gridOf(rows, ctx));
+  const own = laysOut ? filled.flat().map((cell) => render(cell, ctx).trim()).filter(Boolean).join("\n\n") : (ctx.plain ? wordTable : pipeTable)(gridOf(rows, ctx));
   return [above.join("").trim(), own].filter(Boolean).join("\n\n");
 }
 
@@ -306,7 +312,7 @@ function isCell(node: Node): node is ElementNode {
  * A row with nothing in it is left out.
  */
 function gridOf(rows: ElementNode[][], ctx: Context): string[][] {
-  const words = rows.map((row) => row.map((cell) => joinLines(render(cell, ctx)).replace(/\|/g, "\\|")));
+  const words = rows.map((row) => row.map((cell) => joinLines(render(cell, ctx)).replace(/\|/g, ctx.plain ? "|" : "\\|")));
   const grid: string[][] = rows.map(() => []);
   let spare = MOST_SPANNED;
   for (const [y, row] of rows.entries()) {
@@ -336,6 +342,11 @@ function gridOf(rows: ElementNode[][], ctx: Context): string[][] {
 function spanOf(written: string | undefined): number {
   const span = Number.parseInt(written ?? "1", 10);
   return span >= 0 ? span : 1;
+}
+
+/** The rows as words alone, a cell from the next by two spaces. */
+function wordTable(rows: string[][]): string {
+  return rows.map((row) => row.filter(Boolean).join("  ")).join("\n");
 }
 
 /** The rows as they are, the first one alone filled up to the widest: a reader of Markdown fills the others itself. */

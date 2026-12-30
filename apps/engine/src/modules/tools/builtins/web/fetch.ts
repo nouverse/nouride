@@ -291,7 +291,7 @@ function renderBody(
   // The URL is the *final* one, after the redirect walk, which is the only base a relative
   // `canonical` or `og:image` in this document can correctly resolve against.
   return format === "text"
-    ? htmlToText(raw)
+    ? htmlToMarkdown(raw, { plain: true })
     : htmlToMarkdown(raw, { frontmatter: true, baseUrl: url, sitemap });
 }
 
@@ -384,31 +384,4 @@ async function sitemapFromRobots(
   } catch {
     return undefined;
   }
-}
-
-/**
- * A link or a picture as `htmlToMarkdown` writes one: its words, then its address, which may hold parentheses of its own.
- * The words hold no bracket: with one allowed, each of a page's brackets had the rest of it read for where it ends.
- */
-const LINKED = /!?\[([^[\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g;
-
-/**
- * A page as flat prose: no tags, and none of the Markdown that replaced them.
- *
- * Derived from the Markdown rather than from the HTML, so it inherits the extraction — the
- * navigation and script bodies are already gone before the syntax is stripped. It is what `web_fetch`
- * did before it returned Markdown, and what it does again under `format: "text"`, for the case where the punctuation is
- * itself the noise: feeding the page to something that counts words, or reading prose that has no
- * structure worth keeping.
- */
-function htmlToText(html: string): string {
-  return htmlToMarkdown(html)
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/```[a-z0-9+#]*\n?/g, "")
-    // Twice, since a link may hold a picture.
-    .replace(LINKED, "$1")
-    .replace(LINKED, "$1")
-    .replace(/[*_~`>|]/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
 }

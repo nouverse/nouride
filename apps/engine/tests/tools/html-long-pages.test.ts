@@ -95,6 +95,28 @@ describe("the page as flat text", () => {
     );
     expect(text).toContain("See trees, the map and a leaf.");
   });
+
+  test("holds no mark of Markdown's, and every character that is the page's own", async () => {
+    const text = await asText(`<body><article>
+      <h1>Set <code>ANTHROPIC_API_KEY</code></h1>
+      <h2># of retries</h2>
+      <p>Use <b>it</b>, <em>always</em>, <del>never</del>: size &gt; 5 | grep *.log in ~/cfg.</p>
+      <blockquote><p>Quoted words</p></blockquote>
+      <pre><code class="language-sh"># not run: a comment
+echo \`date\` &gt; out_file</code></pre>
+      <table><tr><th>Name</th><th>a|b</th></tr><tr><td>python_dateutil</td><td>2 * 3</td></tr></table>
+    </article></body>`);
+    expect(text.split("Source: https://example.com/\n\n")[1]).toBe(
+      [
+        "Set ANTHROPIC_API_KEY",
+        "# of retries",
+        "Use it, always, never: size > 5 | grep *.log in ~/cfg.",
+        "Quoted words",
+        "# not run: a comment\necho `date` > out_file",
+        "Name  a|b\npython_dateutil  2 * 3",
+      ].join("\n\n"),
+    );
+  });
 });
 
 describe("a page with letters that are longer in lower case", () => {

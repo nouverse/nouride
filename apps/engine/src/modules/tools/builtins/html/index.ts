@@ -30,6 +30,8 @@ export interface MarkdownOptions {
    * exists precisely to hand back prose with no syntax in it, and a `---` block is syntax.
    */
   frontmatter?: boolean;
+  /** The same content as its words alone, with no Markdown in it: `web_fetch`'s `text` format. */
+  plain?: boolean;
   /**
    * The URL the page was fetched from.
    *
@@ -53,9 +55,10 @@ export function htmlToMarkdown(html: string, options: MarkdownOptions = {}): str
   nameTabPanels(root);
   const content = findContent(root);
 
-  const body = renderMarkdown(content, options.baseUrl);
-  const heading = pageHeading(root);
-  const document = heading && !body.startsWith(`# ${heading}`) ? `# ${heading}\n\n${body}` : body;
+  const body = renderMarkdown(content, options.baseUrl, options.plain);
+  const heading = pageHeading(root, options.plain);
+  const title = options.plain ? heading : `# ${heading}`;
+  const document = heading && !body.startsWith(title) ? `${title}\n\n${body}` : body;
 
   if (!options.frontmatter) return document;
 
