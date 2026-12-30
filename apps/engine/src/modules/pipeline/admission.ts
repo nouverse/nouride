@@ -212,8 +212,9 @@ export class Admission {
       // A stranger is paired only by the connection they spoke to. The rest of a room's connections are
       // handed the same message and answer it as the allowlist would: no code, no request, no alert.
       ...(mode === "pair" && !this.addressedHere(envelope) ? { quiet: true } : {}),
-      // And only there is it kept that they wrote, where nobody but who is let in is answered.
-      ...(mode === "allowlist" && this.addressedHere(envelope) ? { keep: true } : {}),
+      // And only there is it kept that they wrote, where nobody but who is let in is answered. An open agent that is off
+      // is not such a place: whoever finds a public bot meanwhile would wait on that page for a yes it does not need.
+      ...(mode === "allowlist" && this.addressedHere(envelope) && !isOpenAgent(this.ownerOf(envelope.gatewayId)) ? { keep: true } : {}),
       staticAllowlist,
       ...(envelope.senderAlso ? { alsoKnownAs: envelope.senderAlso } : {}),
     });
