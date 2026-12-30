@@ -117,3 +117,11 @@ describe("a file that is not UTF-8", () => {
     expect(readFileSync(join(root, "old.csv"))).toEqual(bytes);
   });
 });
+
+test("an edit keeps the file's byte order mark, and matches the line behind it", async () => {
+  writeFileSync(join(root, "sheet.csv"), "\ufeffa,b\n1,2\n");
+  const agent = ctx();
+  expect((await editTool.execute({ path: "sheet.csv", old_string: "a,b", new_string: "c,d" }, agent)).isError).toBe(false);
+  expect((await writeTool.execute({ path: "sheet.csv", content: "3,4\n", append: true }, agent)).isError).toBe(false);
+  expect(readFileSync(join(root, "sheet.csv"))).toEqual(Buffer.from("\ufeffc,d\n1,2\n3,4\n"));
+});
