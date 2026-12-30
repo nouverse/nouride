@@ -54,7 +54,9 @@ function ForgetDialog({ person, onClose }: { person: PersonSummary; onClose: () 
     onSuccess: async (report, mode) => {
       toast.success(
         mode === "forget" ? `${person.name} forgotten` : `${person.name}'s name hidden`,
-        `${report.episodesDeleted} conversation(s) deleted, ${report.factsRemoved} fact(s) removed, ${report.factsChanged} of other people's changed, ${report.summariesRewritten + report.summariesAnonymized} summary(ies) changed.` +
+        `${report.episodesDeleted} conversation(s) deleted, ${report.factsRemoved} fact(s) removed, ` +
+          // A daemon older than this page does not count other people's facts.
+          `${report.factsChanged === undefined ? "" : `${report.factsChanged} of other people's changed, `}${report.summariesRewritten + report.summariesAnonymized} summary(ies) changed.` +
           (report.flagged.length ? ` ${report.flagged.length} still named them and were anonymized; read them on the Timeline.` : "") +
           (report.factsLeft ? ` ${report.factsLeft} fact(s) hold the name in small letters, which may be an ordinary word: they were left as they are.` : "") +
           (report.unreadable?.length ? ` ${report.unreadable.length} archived transcript(s) could not be read and still name them: ${report.unreadable.join(", ")}.` : ""),

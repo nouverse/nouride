@@ -137,3 +137,22 @@ test("Skills, Pending: a draft kept while the agents could not be loaded again s
   expect(toast).not.toContain("EACCES");
   expect(toast).not.toContain("/srv/");
 });
+
+test("Memory, Forget: a daemon that does not count other people's facts has nothing said about them", async () => {
+  answer({ "/memory/people": ok({ people: [{ key: "sam", name: "Sam", facts: 0 }] }) });
+  let toast = "";
+  await renderPage("/memories?tab=people", async (host) => {
+    const forget = () => [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Forget");
+    await eventually(() => forget() !== undefined, 2_000, "Sam's row");
+    (forget() as HTMLElement).click();
+    const all = () => [...document.body.querySelectorAll("button")].find((button) => button.textContent?.includes("Delete everything known about Sam"));
+    await eventually(() => all() !== undefined, 2_000, "the question");
+    const record = recordPosts({ "/memory/forget": ok({ episodesDeleted: 1, factsRemoved: 2, summariesRewritten: 0, summariesAnonymized: 0, flagged: [], proposals: 0 }) });
+    (all() as HTMLElement).click();
+    await eventually(() => document.body.textContent?.includes("Sam forgotten") === true, 2_000, "the toast");
+    toast = document.body.textContent ?? "";
+    record.restore();
+  });
+  expect(toast).toContain("1 conversation(s) deleted, 2 fact(s) removed, 0 summary(ies) changed.");
+  expect(toast).not.toContain("undefined");
+});
