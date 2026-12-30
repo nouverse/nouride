@@ -111,6 +111,7 @@ describe("the same call answered the same", () => {
       ["sleep 1", "sleep 2s && echo still waiting", "sleep 3; date", "sleep 4\ntrue"],
       ["/bin/sleep 1", "sleep 2 >/dev/null 2>&1; date +%s", "sleep 3 2> /dev/null && date -u '+%H:%M:%S'", "/usr/bin/sleep 4 # for the build"],
       ['echo "still #1" # it is not done', "sleep 2 # that's the second", "echo 'a # b'", "true # x"],
+      ['echo "it runs; not done"', "sleep 2 # it's not done\ndate", "echo 'one\ntwo'", 'echo "a \\" b"'],
     ]) {
       const waits = (round: number): Call => (round % 2 === 0 ? { name: "exec", arguments: { command: waited[round / 2] ?? `sleep ${round}` } } : POLL);
       const { result, results } = await turn((n, call) => (call.name === "poll" ? "1 waiting" : `waited ${n}`), waits);
@@ -120,9 +121,12 @@ describe("the same call answered the same", () => {
     }
   });
 
+  /** Each writes a file, and holds in its quotes what ends a command or begins a note. */
+  const QUOTED = ['echo "intro\n# Part N" > src/N.md', 'echo "a; # N" > src/N.md', 'echo "a && # N" > src/N.md', 'echo "a \\" # N" > src/N.md', "echo a\\ #N > src/N.md", "sleep 1 # it's\nrm src/N.ts # don't", 'echo "$(touch src/N.ts)"'];
+
   test("a command that says nothing and does something is new work each time it is another", async () => {
     // What a wait stands beside is work too, and so are `echo` and `date` into a file or around a command.
-    for (const line of ["sed -i s/a/b/ src/N.ts", "sleep 1; sed -i s/a/b/ src/N.ts", "echo b > src/N.ts", "echo $(touch src/N.ts)", "date > src/N.ts", "date +%s > src/N.ts", "sleep 1 2>/dev/null; touch src/N.ts", "sleep 1 > /dev/null/../src/N.ts", 'echo "a # b" > src/N.md', "echo 'issue #N done' >> log-N.txt"]) {
+    for (const line of ["sed -i s/a/b/ src/N.ts", "sleep 1; sed -i s/a/b/ src/N.ts", "echo b > src/N.ts", "echo $(touch src/N.ts)", "date > src/N.ts", "date +%s > src/N.ts", "sleep 1 2>/dev/null; touch src/N.ts", "sleep 1 > /dev/null/../src/N.ts", 'echo "a # b" > src/N.md', "echo 'issue #N done' >> log-N.txt", ...QUOTED]) {
       const work = (round: number): Call | null => (round >= 12 ? null : { name: "exec", arguments: { command: round % 2 === 0 ? line.replace("N", String(round)) : "tsc --noEmit" } });
       const { result, results } = await turn(() => "", work);
       expect([line, results.some((text) => text.includes("[harness] The same call"))]).toEqual([line, false]);

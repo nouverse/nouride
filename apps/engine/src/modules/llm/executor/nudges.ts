@@ -208,18 +208,23 @@ export const SAME_ANSWER_END_AT = 5;
 /** A command that only lets time pass, or says a line to itself. */
 const PASSES_TIME = /^(?:|sleep [\d.]+[smhd]?|wait|true|:|date(?: -u)?(?: ['"]?\+[^&|<>`$()]*)?|echo\b[^&|<>`$()]*)$/;
 
-/** One command of a line without the folder of its program, what it sends nowhere, and a note behind it. */
+/** What stands in quotes or behind a backslash, also where it holds what ends a command or begins a note, and a note to the end of its line. */
+const QUOTED_OR_NOTE = /"(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S]#*|(?<=^|[\s;&|()])#.*/g;
+
+/** A line with each quoted part as one plain letter, `$` where the shell may run something in it, and with no notes. */
+const plainly = (command: string): string =>
+  command.replace(QUOTED_OR_NOTE, (part) => (part.startsWith("#") ? "" : !part.startsWith("'") && /[$`]/.test(part) ? "$" : "+"));
+
+/** One command of a line without the folder of its program, and what it sends nowhere. */
 function bare(part: string): string {
-  const words = part.trim().split(/\s+/);
-  // Inside quotes it is one of the words: `echo "a # b" > a.md` writes a file.
-  const note = words.findIndex((word, at) => word.startsWith("#") && ['"', "'"].every((mark) => words.slice(0, at).join(" ").split(mark).length % 2 === 1));
-  const said = (note === -1 ? words : words.slice(0, note)).join(" ");
+  const said = part.trim().split(/\s+/).join(" ");
   return said.replace(/^(?:\/usr)?\/bin\//, "").replace(/ [12&]?>>? ?\/dev\/null(?= |$)/g, "").replace(/ 2>&1(?= |$)/g, "");
 }
 
 /** Whether a call does nothing but wait: each part of its command does, and it has one. */
 function onlyWaits(call: { arguments: Record<string, unknown> }): boolean {
-  return commandOf(call.arguments)?.split(/&&|[;\n]/).every((part) => PASSES_TIME.test(bare(part))) ?? false;
+  const command = commandOf(call.arguments);
+  return command !== null && command !== undefined && plainly(command).split(/&&|[;\n]/).every((part) => PASSES_TIME.test(bare(part)));
 }
 
 /**
