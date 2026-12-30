@@ -214,7 +214,7 @@ export function planTidy(episodes: readonly Tagged[], qualifiedAt: number): Tidy
 
 /** The episode text with its one-line `tags:` saying these tags, nothing else touched — null when it has none. */
 export function retag(text: string, tags: readonly string[]): string | null {
-  const end = text.startsWith("---\n") ? text.indexOf("\n---", 4) : -1;
+  const end = /^---\r?\n/.test(text) ? text.indexOf("\n---", 4) : -1;
   if (end === -1) return null;
   const front = text.slice(0, end);
   const line = /^tags:[ \t]*\[.*\][ \t]*$/m;
