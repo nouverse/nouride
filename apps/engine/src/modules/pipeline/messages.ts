@@ -255,6 +255,14 @@ export function describeApprovalParams(request: Pick<ApprovalRequest, "params" |
   return path ? `\`${path}\`` : "";
 }
 
+/** The messages each folded one was made of (`madeOf`). In memory, as the folding is: a restart folds again what waits. */
+const parts = new WeakMap<MessageEnvelope, readonly MessageEnvelope[]>();
+
+/** The messages this one was folded from, in the order they were said, each with its own words: itself, where none was. */
+export function madeOf(envelope: MessageEnvelope): readonly MessageEnvelope[] {
+  return parts.get(envelope) ?? [envelope];
+}
+
 export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): MessageEnvelope {
   const texts = [base.text, next.text].filter((t) => t && t.trim().length > 0);
   const uniqueTexts = Array.from(new Set(texts));
@@ -270,7 +278,7 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
   // now, which is the newest message's: an earlier one's would name a page they have left. So is what the panel beside
   // the chat has open, closed since and not said, and the folder their editor has.
   const { edit: _edit, page: _page, open: _open, openFolder: _openFolder, typed: _typed, ...rest } = base;
-  return {
+  const merged: MessageEnvelope = {
     ...rest,
     ...(next.page ? { page: next.page } : {}),
     ...(next.open ? { open: next.open } : {}),
@@ -290,6 +298,8 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
     ...(base.secrets || next.secrets ? { secrets: [...(base.secrets ?? []), ...(next.secrets ?? []).filter((secret) => !base.secrets?.some((had) => had.handle === secret.handle))] } : {}),
     ...outsideOf({ outsideContent: [...(base.outsideContent ?? []), ...(next.outsideContent ?? [])] }),
   };
+  parts.set(merged, [...madeOf(base), ...madeOf(next)]);
+  return merged;
 }
 
 /** Whether the words a message begins with are its sender's own, and not somebody else's that they passed on. */

@@ -2,7 +2,7 @@
  * A person's edit of a message they sent, as it arrives: where the message edited is decides what the edit does.
  *
  * - **Still waiting** for its turn — in the queue, the media batcher, or a running turn's messages not yet read: its text
- *   is replaced, and the agent answers the corrected message once.
+ *   is replaced, and the agent answers the corrected message once. In a burst folded into one, its own words alone are.
  * - **A turn is at work on it** — the turn's own question, or a message it read as it worked: the edit reaches that turn
  *   the way a message sent mid-turn does (`steering.ts`), framed as the person's correction.
  * - **Its turn has ended**: the edit goes on as a message of its own, framed as an edit so the agent can say what
@@ -18,7 +18,7 @@ import { createLogger, type Gateway, type MessageEnvelope, type TakenSecret } fr
 import { parseCommand } from "@/modules/hooks/registry.ts";
 import type { ArrivalParts } from "./arrival.ts";
 import { strangerTold, tellTaken } from "./chat-secrets.ts";
-import { recentEdit, reviseWaiting, sameWords } from "./edit-rules.ts";
+import { editedPart, recentEdit, reviseWaiting, sameWords } from "./edit-rules.ts";
 import { redrawSteer, steerOnArrival } from "./steer-accept.ts";import { messageSource } from "@/modules/memory/index.ts";
 
 
@@ -71,12 +71,14 @@ export function arriveEdit(parts: ArrivalParts, gateway: Gateway, envelope: Mess
   // Words, never a command: `/approve` written into an old message must not answer what is waiting now.
   if (isCommand(envelope.text)) return void log.info("an edit that now reads as a command, not run", about);
 
-  const edited = (message: MessageEnvelope) => message.gatewayId === envelope.gatewayId && message.chatId === envelope.chatId && message.id === edit.of;
+  const edited = (message: MessageEnvelope) => message.gatewayId === envelope.gatewayId && message.chatId === envelope.chatId && editedPart(message, envelope) !== undefined;
   const waiting = parts.waiting(edited) ?? parts.turnContext.unread(edited);
-  if (waiting) {
-    if (sameWords(waiting.text, envelope.text)) return void log.debug("an edit that changes nothing visible: the message waits as it was", about);
-    reviseWaiting(waiting, envelope);
-    parts.inbox.revise(waiting);
+  const part = waiting && editedPart(waiting, envelope);
+  if (waiting && part) {
+    if (sameWords(part.text, envelope.text)) return void log.debug("an edit that changes nothing visible: the message waits as it was", about);
+    reviseWaiting(waiting, part, envelope);
+    // Its own row, with its own words: a restart folds the rows of a burst together again.
+    parts.inbox.revise(part);
     parts.edits.remember(envelope);
     redrawSteer(parts.turnContext, waiting);
     return void log.info("an edit of a message still waiting: it is answered as corrected", about);
