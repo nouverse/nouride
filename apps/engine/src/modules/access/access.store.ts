@@ -50,6 +50,7 @@ export const ACCESS_ACTIONS = [
   "access_unblocked",
   "access_expired",
   "access_imported",
+  "access_matched",
 ] as const;
 type AccessAction = (typeof ACCESS_ACTIONS)[number];
 
@@ -81,6 +82,8 @@ export interface Row {
   resolved_at: number | null;
   resolved_by: string | null;
   last_notified_at: number | null;
+  /** Approved: ids told no after this yes, which matched nobody until then, as a JSON list (`readAsSent`). */
+  not_for: string | null;
 }
 
 /** What the pipeline should do with a message. */
@@ -174,8 +177,9 @@ export class AccessStore {
 
     if (params.mode === "open") return { action: "allow" };
 
-    const approved = known.find((one) => one?.status === "approved");
-    if (approved || [params.senderId, ...others].some((id) => params.staticAllowlist.includes(id))) {
+    const ids = [params.senderId, ...others];
+    const approved = known.find((one) => one?.status === "approved" && !this.takenBack(one, ids));
+    if (approved || ids.some((id) => params.staticAllowlist.includes(id))) {
       if (approved) this.refreshName(approved, params.senderName);
       // Let in under their other id, or by the file's list, after writing under this one: that request waits for nobody.
       if (existing?.status === "pending") {
@@ -350,6 +354,8 @@ export class AccessStore {
     if (before?.status === "blocked") return null;
     if (before?.status === "approved") {
       this.refreshName(before, senderName);
+      // Said again, so it is newer than any no.
+      this.options.db.prepare("UPDATE sender_access SET not_for = NULL WHERE gateway_id = ? AND sender_id = ?").run(gatewayId, senderId);
       return this.get(gatewayId, senderId);
     }
     this.options.db
@@ -411,6 +417,18 @@ export class AccessStore {
     this.record(action, by, before);
     log.info("access released", { gateway_id: gatewayId, sender: senderId, was: status, by });
     return true;
+  }
+
+  /**
+   * Whether a yes is from before a no under another id of theirs, and let nobody in until after it (`readAsSent`). The
+   * no stands: the yes goes, and they may ask again, as after any yes taken back.
+   */
+  private takenBack(yes: SenderRecord, ids: readonly string[]): boolean {
+    if (ids.length === 1) return false;
+    const told = this.options.db
+      .prepare("SELECT 1 FROM sender_access, json_each(not_for) WHERE gateway_id = ? AND sender_id = ? AND value IN (SELECT value FROM json_each(?))")
+      .get(yes.gatewayId, yes.senderId, JSON.stringify(ids));
+    return Boolean(told) && this.release(yes.gatewayId, yes.senderId, "nouride", "approved", "access_revoked");
   }
 
   /**

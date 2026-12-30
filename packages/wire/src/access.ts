@@ -34,11 +34,13 @@ export interface AccessEvent {
     | "access_unblocked"
     | "access_expired"
     /** A list of senders let in ahead at once: one line for the list, its counts in `details`. */
-    | "access_imported";
+    | "access_imported"
+    /** An answer kept under an id as it was typed, which no message matched: it lets them in, or keeps them out, from now on. */
+    | "access_matched";
   /** A dashboard user, `cli`, `system` for an expiry — or the sender themselves, for a request. */
   actor?: string;
   gatewayId?: string;
-  details?: { sender?: string; sender_name?: string | null; was?: string | null; until?: number; added?: number; already?: number; blocked?: number };
+  details?: { sender?: string; sender_name?: string | null; was?: string | null; now?: string; until?: number; added?: number; already?: number; blocked?: number };
   timestamp: number;
 }
 

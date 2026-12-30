@@ -332,6 +332,10 @@ Jawabannya menyebut siapa yang dimasukkan dan pesannya dicocokkan dengan apa. Ya
 siapa pun di sana, misalnya nomor tanpa kode negara, ditolak dengan contoh cara menulisnya, begitu juga
 koneksi yang gak ada. `block`, `revoke` dan yang lain menerima orang dengan cara yang sama.
 
+Sebelum 0.8.74, nomor yang diberikan dengan cara ini disimpan persis seperti diketik, dan gak ada pesan
+yang cocok dengannya. Start pertama 0.8.74 mencocokkan semuanya, kecuali kalau orangnya sudah kamu tolak
+setelah itu, dan **History** menyebut siapa saja yang jadi masuk atau ditahan karenanya.
+
 Dia masuk ke **Approved** seolah-olah sudah pairing: Revoke dan Block berlaku untuknya, dan History
 mencatat siapa yang memasukkannya. Pairing berlaku per koneksi, jadi orang di tiga bot berarti tiga
 baris.

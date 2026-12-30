@@ -306,6 +306,10 @@ says who was let in and what their messages are matched by. What can be nobody t
 without its country code, is refused with what to write instead, and so is a connection that does not
 exist. `block`, `revoke` and the others take somebody the same way.
 
+Before 0.8.74 a number given this way was kept as it was typed, and no message matched it. The first start
+of 0.8.74 matches each one, except where you turned the person away since, and **History** names everyone
+it lets in or keeps out.
+
 They land under **Approved** as if they had paired: Revoke and Block reach them, and History says who
 let them in. Pairing is per connection, so somebody on three bots is three lines.
 

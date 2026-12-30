@@ -108,6 +108,7 @@ import appAccount from "./migrations/125_app_account.sql" with { type: "text" };
 import missionCardAsks from "./migrations/126_mission_card_asks.sql" with { type: "text" };
 import documentsReadAgain from "./migrations/127_documents_read_again.sql" with { type: "text" };
 import draftBasedOn from "./migrations/128_draft_based_on.sql" with { type: "text" };
+import accessNotFor from "./migrations/129_access_not_for.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -188,6 +189,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 126, name: "126_mission_card_asks.sql", sql: missionCardAsks },
   { version: 127, name: "127_documents_read_again.sql", sql: documentsReadAgain },
   { version: 128, name: "128_draft_based_on.sql", sql: draftBasedOn },
+  { version: 129, name: "129_access_not_for.sql", sql: accessNotFor },
 ];
 
 /**

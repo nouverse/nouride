@@ -6,7 +6,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { Ban, Check, Clock, ListPlus, RotateCcw, Unlock, UserPlus, UserX, X } from "lucide-react";
+import { Ban, Check, Clock, Link2, ListPlus, RotateCcw, Unlock, UserPlus, UserX, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { AccessEvent, SenderRecord } from "@nouride/wire";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
@@ -29,6 +29,11 @@ const SAID: Record<AccessEvent["action"], { icon: LucideIcon; tone: string; text
   access_reset: { icon: RotateCcw, tone: "text-info", text: (event) => `Denial reset${byWhom(event.actor)}, may ask again` },
   access_unblocked: { icon: Unlock, tone: "text-info", text: (event) => `Unblocked${byWhom(event.actor)}, may ask again` },
   access_expired: { icon: Clock, tone: "text-base-content/65", text: () => "The code expired, unanswered" },
+  access_matched: {
+    icon: Link2,
+    tone: "text-info",
+    text: (event) => `${event.details?.now === "blocked" ? "Kept out" : "Let in"} from now on: as it was typed before, no message matched it`,
+  },
   access_imported: {
     icon: ListPlus,
     tone: "text-success",

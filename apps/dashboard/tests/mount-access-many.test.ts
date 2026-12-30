@@ -74,6 +74,19 @@ test("a list let in at once is one line of the history, with its counts", async 
   expect(line).toContain("Let in from a list by gading: 9,950 new, 30 in already, 2 blocked and left out");
 });
 
+test("somebody kept under a number as it was typed, whom the last start let in or kept out, is a line by name", async () => {
+  const line = (now: string, sender: string, sender_name: string) => ({ action: "access_matched", actor: "system", gatewayId: "whatsapp:main", details: { sender, sender_name, now }, timestamp: at });
+  answer({ "/access": page(newest, 2), "/access/history": ok({ entries: [line("approved", "6281200000003@s.whatsapp.net", "Mira"), line("blocked", "6281200000004@s.whatsapp.net", "Rio")] }) });
+  let lines: string[] = [];
+  await renderPage("/access?tab=history", async (host) => {
+    await eventually(() => host.textContent?.includes("Rio") === true, 3_000, "the lines");
+    lines = [...host.querySelectorAll("li")].map((one) => one.textContent?.replace(/\s+/g, " ").trim() ?? "").filter((one) => one.includes("from now on"));
+  });
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatch(/Mira.*Let in from now on: as it was typed before, no message matched it/);
+  expect(lines[1]).toMatch(/Rio.*Kept out from now on: as it was typed before, no message matched it/);
+});
+
 test("a history cut short says how many it shows, and an agent's is asked of its own connections", async () => {
   answer({
     "/access": page(newest, 2),
