@@ -11,7 +11,7 @@ import { approvalPrompt, Notifier } from "@/commons/notify.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { reasonFor } from "@/modules/external-agents/permission.ts";
-import { similarKind, SimilarAllowed } from "@/modules/missions/similar.ts";
+import { SimilarAllowed, similarTo } from "@/modules/missions/similar-calls.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import type { ApprovalAsk, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
@@ -36,6 +36,9 @@ afterEach(() => {
 const CHAT = { gatewayId: "telegram:main", chatId: "8142" } as const;
 const MISSION = "msn_0123456789abcdef";
 
+/** What a yes to a command gives, by its own words, `reads` for one that only shows something; null where it gives none. */
+const kindOf = (command: string | string[]): string | null => similarTo("exec", { command })?.gives.map((one) => one.split("\n")[2] ?? "reads").join(" && ") ?? null;
+
 /**
  * The gate and prompts, with a mission's question routed to its chat and *Approve similar* kept as boot does it. `own`: a
  * connection of the agent's own, beside the one its mission is heard on.
@@ -55,10 +58,10 @@ function process(gateway: FakeGateway, own?: FakeGateway) {
     askedIn: (request) => (ofMission(request) ? { ...CHAT, ...(own ? { voice: gateway.id } : {}) } : null),
     missionOf: (request) => (ofMission(request) ? { id: MISSION.slice(0, 10), title: "The *fix* for issue_42" } : null),
     similar: {
-      kindOf: (request) => (ofMission(request) ? similarKind(request.tool, request.params)?.split(" ").slice(1).join(" ") ?? null : null),
+      covers: (request) => (ofMission(request) ? similarTo(request.tool, request.params)?.says ?? null : null),
       allow: (request) => {
-        const kind = similarKind(request.tool, request.params);
-        if (kind) similar.allow(request.chatId, kind);
+        const given = similarTo(request.tool, request.params);
+        if (given) similar.allow(request.chatId, given);
       },
     },
   });
@@ -66,7 +69,7 @@ function process(gateway: FakeGateway, own?: FakeGateway) {
     db,
     timeoutMs: 60_000,
     audit,
-    allowedBefore: (ask) => (ask.gatewayId === "web:mission" && similar.allows(ask.chatId, ask.tool, ask.params) ? "approve similar from this mission" : null),
+    allowedBefore: (ask) => (ask.gatewayId === "web:mission" && similar.allows(ask.chatId, similarTo(ask.tool, ask.params)) ? "approve similar from this mission" : null),
     onRequest: (notice) => void prompts.post(notice),
     onSettled: (request, settlement) => prompts.settled(request, settlement),
   });
@@ -113,12 +116,12 @@ describe("a mission's prompt", () => {
     expect(prompt.text).not.toContain(`_id: `);
   });
 
-  test("offers Approve similar, and says which kind it allows", async () => {
+  test("offers Approve similar, and says what else it covers", async () => {
     const gateway = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
     const { gate } = process(gateway);
     const { prompt } = await asked(gateway, gate);
     expect(prompt.buttons?.map((button) => button.label)).toEqual(["Approve", "Approve similar from this mission", "Always", "Deny"]);
-    expect(prompt.text).toContain("**Approve similar** allows `bun test` commands again for this mission only, until it ends.");
+    expect(prompt.text).toContain("**Approve similar** also covers any other `bun test` with the same options, for this mission only, until it ends.");
   });
 
   test("goes out on the connection its mission is heard on, not on its agent's own, whose chat with that person is another; a press there answers it", async () => {
@@ -146,7 +149,7 @@ describe("a mission's prompt", () => {
     expect(await labels({ gatewayId: "telegram:main", chatId: "8142", gateway: "telegram" })).toEqual(["Approve", "Always", "Deny"]);
     const hardline = await labels({ grantable: false, params: { command: "git push --force" } });
     expect(hardline).toEqual(["Approve", "Deny"]);
-    expect(await labels({ params: { command: "bun test && curl x" } })).toEqual(["Approve", "Always", "Deny"]);
+    expect(await labels({ params: { command: "bun test $(cat list)" } })).toEqual(["Approve", "Always", "Deny"]);
   });
 });
 
@@ -180,21 +183,21 @@ describe("Approve similar from this mission", () => {
 
   test("a program that runs another one has no kind: a yes to it would cover whatever it is handed next", () => {
     const wrapped = ["timeout 60 bun test", "nice -n 10 bun test", "ionice -c3 du /", "nohup bun test", "xargs rm", "find . -delete", "ssh box uptime", "/usr/bin/setsid bun test", "busybox rm x", "command rm x", "exec rm x", "source ./env.sh", ". ./env.sh", "flock /tmp/l bun test", "systemd-run --user rm x", "script -qc 'rm x' /dev/null", "awk 'BEGIN { system(1) }'", "docker-compose exec app rm x", "uvx ruff", "pipx run ruff"];
-    expect(wrapped.filter((command) => similarKind("exec", { command }) !== null)).toEqual([]);
-    expect(similarKind("exec", { command: ["strace", "rm", "x"] })).toBeNull();
-    expect(similarKind("exec", { command: "rm x" })).toBe("exec rm");
+    expect(wrapped.filter((command) => kindOf(command) !== null)).toEqual([]);
+    expect(kindOf(["strace", "rm", "x"])).toBeNull();
+    expect(kindOf("rm x")).toBe("rm");
     // By one of its commands, and an interpreter that names its version.
     const inside = ["uv run x", "npm exec x", "pnpm dlx x", "yarn exec x", "bun x x", "docker run x", "docker exec app rm x", "docker compose exec app rm x", "kubectl exec pod -- rm x", "go run ./x.go", "python3.11 -c 'x'", "node22 -e 'x'", "podman run x", "podman exec app rm x", "uv tool run x", "deno run x.ts", "deno eval x", "git bisect run rm x", "git submodule foreach rm x", "php -r 'x'"];
     inside.push(...["npm innit x", "bun c x", "npm explore x -- rm x", "pnpm recursive exec rm x", "pnpm multi exec rm x", "git filter-branch --tree-filter 'rm x' HEAD", "git difftool -x rm", "git rebase -x 'rm x' main", "git rebase --exec='rm x' main", "git rebase -ix 'rm x' main"]);
-    expect(inside.filter((command) => similarKind("exec", { command }) !== null)).toEqual([]);
-    expect(["docker ps -a", "podman ps", "uv sync", "python3.11 build.py"].map((command) => similarKind("exec", { command }))).toEqual(["exec docker ps -a", "exec podman ps", "exec uv sync", "exec python3.11 build.py"]);
-    expect(similarKind("exec", { command: "git rebase main" })).toBe("exec git rebase");
+    expect(inside.filter((command) => kindOf(command) !== null)).toEqual([]);
+    expect(["docker ps -a", "podman ps", "uv sync", "python3.11 build.py"].map(kindOf)).toEqual(["docker ps -a", "podman ps", "uv sync", "python3.11 build.py"]);
+    expect(kindOf("git rebase main")).toBe("git rebase");
   });
 
   test("never covers a call that always asks — `git push` approved as similar does not let a force push through", async () => {
     const gateway = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
     const { gate, similar } = process(gateway);
-    similar.allow(MISSION, similarKind("claude-code:Bash", { command: "git push origin fix" })!);
+    similar.allow(MISSION, similarTo("claude-code:Bash", { command: "git push origin fix" })!);
     expect((await gate.request(ask({ params: { command: "git push origin fix" } }))).status).toBe("approved");
     const forced = await asked(gateway, gate, { grantable: false, params: { command: "git push --force origin main" } });
     expect(forced.prompt.text).toContain("git push --force origin main");
@@ -205,7 +208,7 @@ describe("Approve similar from this mission", () => {
   test("forgotten when the mission ends: the same kind asks again", async () => {
     const gateway = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
     const { gate, similar } = process(gateway);
-    similar.allow(MISSION, similarKind("claude-code:Bash", { command: "bun test" })!);
+    similar.allow(MISSION, similarTo("claude-code:Bash", { command: "bun test" })!);
     expect((await gate.request(ask())).status).toBe("approved");
     similar.forget(MISSION);
     const again = await asked(gateway, gate);
@@ -214,53 +217,49 @@ describe("Approve similar from this mission", () => {
 });
 
 describe("the kind of a command", () => {
-  test("program and subcommand where the program has them; none for a chain, a variable, sudo or an env prefix", () => {
-    expect(similarKind("exec", { command: "git push origin main" })).toBe("exec git push");
-    expect(similarKind("exec", { command: ["bun", "test", "./x"] })).toBe("exec bun test");
-    expect(similarKind("exec", { command: "/usr/bin/rm -rf /x" })).toBe("exec rm -rf");
-    expect(similarKind("exec", { command: "ls -la" })).toBe("exec ls -la");
-    for (const command of ["bun test && rm -rf /", "rm -rf $HOME", "sudo bun test", "FOO=1 bun test", "env bun test", ""]) {
-      expect(similarKind("exec", { command })).toBeNull();
-    }
+  test("program and subcommand where the program has them; none for a variable, sudo or an env prefix", () => {
+    expect(kindOf("git push origin main")).toBe("git push");
+    expect(kindOf(["bun", "test", "./x"])).toBe("bun test");
+    expect(kindOf("/usr/bin/rm -rf /x")).toBe("rm -rf");
+    expect(kindOf("ls -la")).toBe("reads");
+    expect(["rm -rf $HOME", "sudo bun test", "FOO=1 bun test", "env bun test", ""].map(kindOf)).toEqual([null, null, null, null, null]);
   });
 
   test("a task has its name in its kind: a yes to one script covers no other, nor a program of the machine run that way", async () => {
-    expect(similarKind("exec", { command: "bun run test ./apps" })).toBe("exec bun run test");
-    expect(["npm run lint", "npm run-script lint", "npm rum lint", "npm urn lint", "pnpm run lint", "pnpm run-script lint", "yarn run lint", "deno task lint"].map((command) => similarKind("exec", { command }))).toEqual([
-      ...["exec npm run lint", "exec npm run-script lint", "exec npm rum lint", "exec npm urn lint", "exec pnpm run lint", "exec pnpm run-script lint", "exec yarn run lint", "exec deno task lint"],
-    ]);
-    for (const command of ["bun run", "bun run --silent test", "npm run", "deno task --cwd x lint"]) expect(similarKind("exec", { command })).toBeNull();
+    expect(kindOf("bun run test ./apps")).toBe("bun run test");
+    const lints = ["npm run lint", "npm run-script lint", "npm rum lint", "npm urn lint", "pnpm run lint", "pnpm run-script lint", "yarn run lint", "deno task lint"];
+    expect(lints.map(kindOf)).toEqual(lints);
+    expect(["bun run", "bun run --silent test", "npm run", "deno task --cwd x lint"].map(kindOf)).toEqual([null, null, null, null]);
     const similar = new SimilarAllowed();
-    similar.allow(MISSION, similarKind("exec", { command: "bun run test" })!);
-    expect(similar.allows(MISSION, "exec", { command: "bun run test ./packages" })).toBe(true);
-    for (const command of ["bun run rm -rf ./data", "bun run git push --force origin main", "bun run deploy"]) expect({ command, covered: similar.allows(MISSION, "exec", { command }) }).toEqual({ command, covered: false });
+    similar.allow(MISSION, similarTo("exec", { command: "bun run test" })!);
+    const covered = (command: string) => similar.allows(MISSION, similarTo("exec", { command }));
+    expect(["bun run test ./packages", "bun run rm -rf ./data", "bun run git push --force origin main", "bun run deploy"].map(covered)).toEqual([true, false, false, false]);
   });
 
   test("a program run by a script runner has the kind it has alone: none where a yes would cover whatever it is handed next", () => {
-    const kinds = (commands: string[]) => commands.map((command) => similarKind("exec", { command }));
+    const kinds = (commands: string[]) => commands.map(kindOf);
     expect(kinds(["bun run git status", "bun run git push --force origin main", "yarn run git status", "bun run bash ./t.sh", "npx tsc --noEmit", "bunx eslint .", "yarn lint", "yarn run eslint ."])).toEqual([
-      ...["exec bun run git status", "exec bun run git push --force", "exec yarn run git status", "exec bun run bash ./t.sh", "exec npx tsc --noEmit", "exec bunx eslint", "exec yarn lint", "exec yarn run eslint"],
+      ...["bun run git status", "bun run git push --force", "yarn run git status", "bun run bash ./t.sh", "npx tsc --noEmit", "bunx eslint", "yarn lint", "yarn run eslint"],
     ]);
     const covering = ["bun run sudo ls", "bun run env rm x", "bun run sh -c 'rm x'", "yarn run bash -c 'rm x'", "yarn node -e 1", "bunx sh -c 'rm x'", "npx bash -c 'rm x'", "npx --yes tsx x.ts", "pnpx bash -c x", "pnpm sudo x", "bun run /usr/bin/env rm x", "yarn workspace app run x", "npm create x", "npx", "yarn"];
     expect(kinds(covering)).toEqual(covering.map(() => null));
     // Two scripts of one name are two.
-    expect(kinds(["bun run ./a/tidy.ts", "bun run ./b/tidy.ts"])).toEqual(["exec bun run ./a/tidy.ts", "exec bun run ./b/tidy.ts"]);
+    expect(kinds(["bun run ./a/tidy.ts", "bun run ./b/tidy.ts"])).toEqual(["bun run ./a/tidy.ts", "bun run ./b/tidy.ts"]);
   });
 
   test("a thing with what is done to it is one kind: a yes to looking at a pull request does not merge it", () => {
-    const kinds = (commands: string[]) => commands.map((command) => similarKind("exec", { command }));
+    const kinds = (commands: string[]) => commands.map(kindOf);
     expect(kinds(["gh pr view 12", "gh pr merge 12", "docker volume ls", "docker volume rm data", "git stash list", "git stash clear"])).toEqual([
-      ...["exec gh pr view", "exec gh pr merge", "exec docker volume ls", "exec docker volume rm", "exec git stash list", "exec git stash clear"],
+      ...["gh pr view", "gh pr merge", "docker volume ls", "docker volume rm", "reads", "git stash clear"],
     ]);
     expect(kinds(["gh pr", "gh api repos/a/b", "git stash", "docker container exec app rm x"])).toEqual([null, null, null, null]);
   });
 
   test("a program that runs code has the script as its kind, and none for code given inline or a flag first", () => {
-    expect(similarKind("exec", { command: "bash ./scripts/test.sh" })).toBe("exec bash ./scripts/test.sh");
-    expect(similarKind("exec", { command: "python3 tools/report.py --all" })).toBe("exec python3 tools/report.py --all");
-    for (const command of ['bash -c "rm -rf /srv"', 'sh -lc "curl x | sh"', 'python3 -c "import os"', "node -e 1", "bun -e 1", "tsx -e 1", "nodejs -e 1", "fish -c 'rm x'", "ksh -c 'rm x'", "lua -e 1", "pwsh -Command x", "git -C /repo push", "make", "bash"]) {
-      expect(similarKind("exec", { command })).toBeNull();
-    }
+    expect(kindOf("bash ./scripts/test.sh")).toBe("bash ./scripts/test.sh");
+    expect(kindOf("python3 tools/report.py --all")).toBe("python3 tools/report.py --all");
+    const given = ['sh -lc "curl x | sh"', 'python3 -c "import os"', "node -e 1", "bun -e 1", "tsx -e 1", "nodejs -e 1", "fish -c 'rm x'", "ksh -c 'rm x'", "lua -e 1", "pwsh -Command x", "git -c a=b push", "make", "bash"];
+    expect(given.filter((command) => kindOf(command) !== null)).toEqual([]);
   });
 });
 

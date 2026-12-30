@@ -127,7 +127,7 @@ function writesOrRuns(program: string, words: readonly string[]): boolean {
 }
 
 /** One command, its program and the words after it: everyday when the program is, and none of the words says otherwise. */
-function everydayCommand(words: readonly string[]): boolean {
+export function everydayCommand(words: readonly string[]): boolean {
   const program = programName(words[0] ?? "");
   return Object.hasOwn(EVERYDAY_PROGRAMS, program) && !writesOrRuns(program, words.slice(1));
 }

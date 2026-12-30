@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { gateSide } from "@/modules/missions/gate-side.ts";
-import { SimilarAllowed } from "@/modules/missions/similar.ts";
+import { SimilarAllowed } from "@/modules/missions/similar-calls.ts";
 import { missionsHarness } from "./harness.ts";
 
 describe("the chat a mission's turn reports to", () => {
@@ -21,5 +21,22 @@ describe("the chat a mission's turn reports to", () => {
     expect(side.reportsTo({ gatewayId: "telegram:nova", chatId: mission.id })).toBeNull();
     expect(side.reportsTo({ gatewayId: "web:mission", chatId: "msn_not_there" })).toBeNull();
     expect(side.askedIn({ gateway: "telegram:nova", chatId: mission.id })).toBeNull();
+  });
+});
+
+describe("a yes to the commands like one, for a mission", () => {
+  test("covers them in its own folder, named or not, on its turns alone, and nothing once it has ended", async () => {
+    const h = await missionsHarness();
+    const mission = await h.start();
+    const side = gateSide(h.store, new SimilarAllowed(), (one) => one.gatewayId);
+    const asks = (command: string, chatId = mission.id, gateway = "web:mission") => ({ gateway, gatewayId: gateway, chatId, tool: "claude-code:Bash", params: { command } });
+    const first = asks(`cd ${mission.workdir} && bun test a.test.ts 2>&1 | tail -20`);
+    expect(side.similar.covers(first)).toBe("any other `bun test` with the same options");
+    expect([side.similar.covers(asks("bun test", mission.id, "telegram:nova")), side.similar.covers(asks("bun test", "msn_not_there"))]).toEqual([null, null]);
+    side.similar.allow(first);
+    const covered = () => [asks("bun test b.test.ts"), asks("cd /tmp/x && bun test"), asks("bun test", mission.id, "telegram:nova")].map((ask) => side.allowedBefore(ask));
+    expect(covered()).toEqual(["approve similar from this mission", null, null]);
+    h.store.save({ ...h.store.get(mission.id)!, status: "stopped", endedAt: 1 });
+    expect(covered()).toEqual([null, null, null]);
   });
 });

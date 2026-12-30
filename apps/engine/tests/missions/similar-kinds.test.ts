@@ -4,19 +4,22 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { SimilarAllowed, similarKind, similarLabel } from "@/modules/missions/similar.ts";
+import { DIGEST } from "@/modules/missions/similar.ts";
+import { SimilarAllowed, similarTo } from "@/modules/missions/similar-calls.ts";
 
-/** The kind as the prompt says it. */
-const kind = (command: string, cwd?: string) => {
-  const found = similarKind("exec", { command, ...(cwd ? { cwd } : {}) });
-  return found && similarLabel(found);
-};
+const similar = (command: string, cwd?: string) => similarTo("exec", { command, ...(cwd ? { cwd } : {}) });
+/** What a yes to it gives, `reads` for one that only shows something. */
+const kind = (command: string, cwd?: string) =>
+  similar(command, cwd)?.gives.map((one) => {
+    const [, , said = "reads", folder] = one.split("\n");
+    return `${said.replace(DIGEST, "…")}${folder ? ` in ${folder}` : ""}`;
+  }).join(" && ") ?? null;
 /** Whether a yes to the first covers the second. */
 const covers = (yes: string, next: string, folders: { yes?: string; next?: string } = {}) => {
   const allowed = new SimilarAllowed();
-  const said = similarKind("exec", { command: yes, ...(folders.yes ? { cwd: folders.yes } : {}) });
+  const said = similar(yes, folders.yes);
   if (said) allowed.allow("msn", said);
-  return allowed.allows("msn", "exec", { command: next, ...(folders.next ? { cwd: folders.next } : {}) });
+  return allowed.allows("msn", similar(next, folders.next));
 };
 /** The commands of these that have a kind: none is wanted. */
 const covered = (commands: readonly string[]) => commands.filter((command) => kind(command) !== null);
@@ -43,14 +46,14 @@ describe("a command that is handed another one to run", () => {
       "git push --recurse-submodules=check origin main": "git push --recurse-submodules=…",
       "git fetch --all --prune -u": "git fetch --all --prune -u",
       "git clone --depth 1 --single-branch -b main a b": "git clone --depth --single-branch -b",
-      "git grep -n -E word": "git grep -E -n",
+      "git grep -n -E word": "reads",
       "git rebase -Xtheirs main": "git rebase -X…",
       "tar -xzf a.tgz -C out": "tar -xzf a.tgz -C out",
       "tar xzf a.tgz": "tar xzf a.tgz",
       "rsync -av --exclude=.git a b": "rsync --exclude=… -av",
       "scp -P 2222 -i key -o StrictHostKeyChecking=no a b:": "scp -P -i -o",
       "go test -run TestExec ./...": "go test -run",
-      "sort -k2,2n -u a": "sort -k… -u",
+      "sort -k2,2n -u a": "reads",
       "split -l 100 a": "split -l",
       "zip -r a.zip b": "zip -r",
       "npm run test -- --watch=false": "npm run test -- --watch=…",
@@ -214,13 +217,13 @@ describe("a yes covers a command with the same options, in the same folder", () 
 
   test("in another folder it is that folder's: its tasks, its scripts", () => {
     expect([covers("make test", "make test", { next: "/tmp/x" }), covers("./tidy.sh", "./tidy.sh", { yes: "/work/a", next: "/work/b" }), covers("npm run test", "npm run test", { yes: "/work/a", next: "/work/a" })]).toEqual([false, false, true]);
-    expect(kind("make test", "/work/site")).toBe("make test in site");
+    expect(kind("make test", "/work/site")).toBe("make test in /work/site");
   });
 
   test("a value written on to an option is not said on the prompt, and a kind too long to read is none", () => {
     expect([kind("mysqldump --password=hunter2 a"), kind("mysqldump -phunter2 a")]).toEqual(["mysqldump --password=… a", "mysqldump -p… a"]);
     expect(kind("tool --set.password=hunter2")).toBe("tool --set.password=…");
-    expect(similarKind("exec", { command: "mysqldump --password=hunter2 --set.password=hunter2 a" })).not.toContain("hunter2");
+    expect(JSON.stringify(similar("mysqldump --password=hunter2 --set.password=hunter2 a"))).not.toContain("hunter2");
     expect(kind(`make ${"a-target ".repeat(40)}`)).toBeNull();
   });
 });
@@ -228,7 +231,7 @@ describe("a yes covers a command with the same options, in the same folder", () 
 describe("what is done is the kind", () => {
   test("a look covers no change of the same name", () => {
     expect(covered(["git branch -D main", "git branch -rd origin/x", "git branch --del x", "git branch -M x", "git tag -d v1", "git tag -f v1", "git clean -fdx", "git clean --force", "git reset --hard", "git diff --output=/tmp/x", "git log --output /tmp/x", "go env -w CC=/tmp/x"])).toEqual([]);
-    expect(["git branch -avv", "git branch --merged main", "git branch -m old new", "git tag -am v1", "git clean -n", "git reset HEAD", "git diff --stat", "go env GOPATH"].map((one) => kind(one))).toEqual(["git branch -avv", "git branch --merged", null, "git tag -am", "git clean -n", "git reset", "git diff --stat", "go env"]);
+    expect(["git branch -avv", "git branch --merged main", "git branch -m old new", "git tag -am v1", "git clean -n", "git reset HEAD", "git diff --stat", "go env GOPATH"].map((one) => kind(one))).toEqual(["reads", "git branch --merged", null, "git tag -am", "git clean -n", "git reset", "reads", "go env"]);
     expect(["npm pkg get version", "npm pkg set version=2", "terraform plan", "terraform apply", "helm list", "helm upgrade a b", "pip3 list", "pip3 install a", "service nginx status", "service nginx stop"].map((one) => kind(one))).toEqual([
       ...["npm pkg get", "npm pkg set", "terraform plan", "terraform apply", "helm list", "helm upgrade", "pip3 list", "pip3 install", "service nginx status", "service nginx stop"],
     ]);

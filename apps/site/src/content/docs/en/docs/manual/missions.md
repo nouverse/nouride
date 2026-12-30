@@ -455,6 +455,12 @@ the mission goes on with whatever does not depend on it, and your answer (any ti
 It waits for you once a turn finishes no step (checking on the approval is not progress), and a mission that ends
 withdraws what it parked. It runs at your approval level, as you.
 
+The question about a command has one more button, **Approve similar from this mission**: a yes to this command and to
+the ones like it, for this mission only, until it ends. The question says what that covers: `bun test` on any other file,
+say, or every command that only reads. From 0.8.74 it holds for a whole line, so `cd site && bun test a.test.ts | tail` is
+the same yes as `bun test b.test.ts` there. In a line with other commands, one that deletes, sends or installs something is
+covered only as it was written, and a line with a variable, a loop or a file it writes to is asked about every time.
+
 ## Limits
 
 | | Default | What it bounds |

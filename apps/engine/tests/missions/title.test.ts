@@ -17,7 +17,7 @@ import type { HookContext } from "@/modules/hooks/types.ts";
 import { gateSide } from "@/modules/missions/gate-side.ts";
 import { startJobRun } from "@/modules/missions/job-runs.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
-import { SimilarAllowed } from "@/modules/missions/similar.ts";
+import { SimilarAllowed } from "@/modules/missions/similar-calls.ts";
 import { titleRefusal } from "@/modules/missions/start.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";

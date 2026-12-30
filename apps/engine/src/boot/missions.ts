@@ -24,7 +24,7 @@ import { jobMissionEnd, startJobRun } from "@/modules/missions/job-runs.ts";
 import { offHours } from "@/modules/missions/off-hours.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { DraftCardStore } from "@/modules/missions/draft-cards.store.ts";
-import { SimilarAllowed } from "@/modules/missions/similar.ts";
+import { SimilarAllowed } from "@/modules/missions/similar-calls.ts";
 import { gateSide } from "@/modules/missions/gate-side.ts";
 import { OptionPresses } from "@/modules/missions/options.ts";
 import { ActionPresses } from "@/modules/missions/actions.ts";
@@ -219,7 +219,7 @@ export function buildMissions(params: {
   learn?: (mission: Mission, sessionId: string) => void;
 }) {
   const store = new MissionStore(params.db);
-  /** What *Approve similar from this mission* allowed, per open mission (0.8.7, `missions/similar.ts`). */
+  /** What *Approve similar from this mission* allowed, per open mission (0.8.7, `missions/similar-calls.ts`). */
   const similar = new SimilarAllowed();
   /** The chat a mission reports to, on the connection it is heard on there. */
   const reportsTo = (mission: Pick<Mission, "agentId" | "gatewayId" | "chatId">) => ({ gatewayId: late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? mission.gatewayId, chatId: mission.chatId });

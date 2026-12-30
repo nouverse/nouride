@@ -1,19 +1,12 @@
 /**
- * *Approve similar from this mission* (0.8.7): a person's yes to one command that also covers the commands like it, for
- * that mission only, until it ends. A mission running `bun test` twenty times asked twenty times; the person answered
- * twenty buttons for one decision.
+ * The kind of one command, for *Approve similar from this mission* (`similar-calls.ts`): which others a yes to it covers.
  *
- * "Like it" is the tool, the command's first words — `git push`, `bun test`, `rm` — its options, and the folder it is told
- * to run in: a yes to `rm x` is none to `rm -r x`, nor one to `make test` here to another folder's. Of a program whose
- * words are not known here, and of a script or a task, every word counts: the yes is to that line again. The words are read as
- * literal ones (`inside-delete.ts` `literalWords`): a command with a chain, a variable or a subshell has no kind, is never
- * offered the button, and is never covered by one. Nor is one that is handed a command of its own to run (`set-apart.ts`).
- * Kept in memory: a restart forgets it, and the next such command is asked again — the safe way to lose it. No table, no
- * migration.
+ * It is the command's first words — `git push`, `bun test`, `rm` — and its options: a yes to `rm x` is none to `rm -r x`.
+ * Of a program whose words are not known here, and of a script or a task, every word counts: the yes is to that line
+ * again. One that is handed a command of its own to run has none (`set-apart.ts`).
  */
 
 import { basename, sha256Text } from "@nouride/runtime";
-import { literalWords } from "@/modules/external-agents/inside-delete.ts";
 import { setApart } from "./set-apart.ts";
 
 /** Programs whose second word names what they do — `git push` is not `git status`. */
@@ -40,9 +33,26 @@ const USED_ON = new Set([
   ...["sort", "uniq", "cut", "paste", "comm", "diff", "diff3", "cmp", "column", "fold", "fmt", "split", "grep", "egrep", "fgrep", "rg", "ag", "ack", "fd", "fdfind", "jq", "strings", "xxd", "hexdump", "od", "base64"],
   ...["echo", "printf", "basename", "dirname", "realpath", "readlink", "sleep", "seq", "id", "which", "man", "mkdir", "rmdir", "touch", "rm", "cp", "mv", "ln", "zip", "rsync", "scp", "sftp", "curl", "wget"],
   ...["ping", "dig", "host", "nslookup", "whois", "traceroute", "ps", "pgrep", "free", "lsof", "ss", "journalctl", "ffprobe", "identify", "pdftotext", "pdfinfo"],
-  ...["pytest", "mypy", "pyright", "black", "isort", "flake8", "pylint", "eslint", "prettier", "tsc", "jest", "mocha", "vitest", "stylelint", "oxlint", "shellcheck", "shfmt", "gofmt", "rustfmt", "clang-format", "clang-tidy"],
-  ...["hadolint", "yamllint", "markdownlint", "actionlint"],
 ]);
+/** Tests, linters and formatters, by their own name: another file or filter behind one is the same look at another part. */
+const CHECKERS = new Set([
+  ...["pytest", "unittest", "mypy", "pyright", "black", "isort", "flake8", "pylint", "eslint", "prettier", "tsc", "jest", "mocha", "vitest", "ava", "stylelint", "oxlint", "shellcheck", "shfmt", "gofmt", "rustfmt", "clang-format", "clang-tidy"],
+  ...["hadolint", "yamllint", "markdownlint", "actionlint", "rspec", "rubocop", "phpunit", "pest", "phpstan", "ctest"],
+]);
+/** Commands that keep to the project, or only show something, whatever stands behind them. */
+const KEEPS_TO_PROJECT: readonly (readonly [programs: string, words: string])[] = [
+  ["git", "add commit fetch"],
+  ["cargo", "test t check c clippy build b fmt bench doc nextest"],
+  ["go", "test vet build fmt list"],
+  ["ruff biome", "check format lint ci"],
+  ["playwright flutter", "test analyze"],
+  ["docker podman nerdctl", "ps logs images top port version info stats"],
+  ["kubectl", "get logs describe top explain"],
+  ["systemctl", "status is-active is-enabled list-units list-timers"],
+  ["bun npm pnpm yarn", "test t tst list ls outdated why view info"],
+  ["bun", "build"],
+  ["pip", "list show freeze check"],
+];
 /** The programs of `WITH_SUBCOMMAND` whose second word can be a thing, by those things: the third is what is done to it, `git stash list` is not `git stash drop`. */
 const THINGS: readonly (readonly [programs: string, things: string])[] = [
   ["docker podman nerdctl", "container image volume network system context builder buildx secret service stack plugin node config swarm manifest pod trust"],
@@ -53,7 +63,7 @@ const THINGS: readonly (readonly [programs: string, things: string])[] = [
   ["npm", "config cache pkg token owner dist-tag access team org hook profile"],
   ["bun", "pm"],
   ["go", "mod work"],
-  ["cargo", "owner"],
+  ["cargo", "owner nextest"],
   ["uv", "pip cache python self tool"],
   ["pip", "cache config"],
   ["poetry", "env source self cache config"],
@@ -72,8 +82,13 @@ const THINGS: readonly (readonly [programs: string, things: string])[] = [
   ["dnf yum", "history module group groups copr"],
   ["flutter", "pub config channel emulators"],
 ];
-const pairsOf = (list: typeof THINGS): Set<string> => new Set(list.flatMap(([programs, words]) => programs.split(" ").flatMap((program) => words.split(" ").map((word) => `${program} ${word}`))));
+const pairsOf = (list: readonly (readonly [programs: string, words: string])[]): Set<string> => new Set(list.flatMap(([programs, words]) => programs.split(" ").flatMap((program) => words.split(" ").map((word) => `${program} ${word}`))));
 const OF_A_THING = pairsOf(THINGS);
+const KEEPS = pairsOf(KEEPS_TO_PROJECT);
+/** What `gh` shows of a repository's things. */
+const SHOWN_BY_GH = /^(?:run|pr|issue|repo|release|label) (?:view|list|diff|checks|status|watch)$/;
+/** The tests and checks of programs whose every word counts otherwise. */
+const RUNS_TESTS = pairsOf([["deno dart mix swift dotnet bazel", "test lint check fmt format bench analyze"]]);
 /** Of the programs of `WITH_SUBCOMMAND`, what has commands or tasks of its own behind it, or takes a branch and a file alike: `git checkout a.ts` puts a file back. */
 const EVERY_WORD_OF = pairsOf([
   ["cargo", "sqlx xtask make rustc rustdoc run r watch"],
@@ -90,8 +105,17 @@ const RUNS_TASK = new Set(["npm run", "npm run-script", "npm rum", "npm urn", "p
  * kind is the one those words have alone, so none where they have none.
  */
 const RUNS_PROGRAM = new Set(["bun run", "yarn run", "yarn", "pnpm", "npx", "bunx", "pnpx"]);
-/** Tasks that look over what stands behind them: `bun run test a` and `bun run test b` are one. */
+/** Tasks that look over what stands behind them, or build it: `bun run test a` and `bun run test b` are one. */
 const CHECKS = /^(?:tests?|lint|type-?check|check|format|fmt)(?::[\w.:-]+)?$/;
+const BUILDS_OR_CHECKS = /^(?:(?:unit|integration|e2e|smoke)(?:[-_:.]tests?)?|tests?|spec|coverage|lint|types|type-?check|tsc|check|format|fmt|verify|build|bundle|compile|bench)(?:[-_:.][\w.:-]+)?$/;
+/** Said in such a task's name, it does more than that: `build-and-deploy`. */
+const DOES_MORE = /deploy|publish|release|push|upload|ship|prod|migrat|seed|reset|drop|clean|prune|sync|install|delete|remove/;
+const isCheck = (task: string): boolean => CHECKS.test(task) || (BUILDS_OR_CHECKS.test(task) && !DOES_MORE.test(task));
+/** Runners of a program they are handed that have a kind where it is a test or a linter, `uv run pytest`, and none otherwise. */
+const RUNS_A_CHECK = new Set(["uv run", "uvx", "pipx run", "poetry run", "pdm run", "pipenv run", "rye run", "hatch run", "pixi run", "bundle exec", "composer exec", "npm exec", "pnpm exec", "yarn exec", "bun x"]);
+/** What only says which tests run, for Gradle and Maven: the name behind it, or written on to it. */
+const WHICH_TESTS = /^(?:--tests(?:=.*)?|-D(?:it\.)?test=.*)$/;
+const NAMES_TESTS = /^(?:gradlew?|mvnw?)$/;
 /** What `pnpm` and `yarn` do themselves, to the packages or the tests that stand behind it. */
 const THEIR_OWN = new Set(["install", "i", "add", "remove", "rm", "uninstall", "update", "up", "upgrade", "test", "t", "outdated", "list", "ls", "why", "audit", "info", "view", "link", "unlink", "dedupe", "prune"]);
 /** What `bun` does itself beside those. Any other word is a script or a task: `bun db.ts status` is not `bun db.ts drop`. */
@@ -119,31 +143,12 @@ const RUNS_ANOTHER = new Set([
   ...["fakeroot", "xvfb-run", "unbuffer", "rlwrap", "prlimit", "cpulimit", "numactl", "torsocks", "proxychains", "proxychains4", "ltrace", "valgrind", "perf", "hyperfine", "watchexec", "entr", "direnv", "op", "doppler"],
   ...["nodemon", "concurrently", "cross-env", "cross-env-shell", "dotenv", "dotenvx", "npm-run-all", "run-s", "run-p", "start-server-and-test"],
 ]);
-/** Where the system keeps its programs: one from there goes by its name, any other by the path it was run with. */
-const OF_THE_SYSTEM = /^(?:\/usr(?:\/local)?)?\/s?bin\/[^/]+$/;
-
-/**
- * The kind of a call — `<tool> <program> [<subcommand or script> [<what that runs>]]`, with its options — or null where it
- * has none. A program that takes a subcommand or runs a script has a kind only when one follows its name: a flag first (`git -C …
- * push`, `bash -c …`, `node -e …`) decides what it does by more than its name, and `bash ./test.sh` approved as similar
- * must not cover `bash -c "<anything>"`.
- */
-export function similarKind(tool: string, params: Record<string, unknown>): string | null {
-  const command = params.command;
-  const words = typeof command === "string" ? literalWords(command.trim()) : Array.isArray(command) && command.every((part) => typeof part === "string") ? (command as string[]) : null;
-  if (!words || words.length === 0) return null;
-  const kind = kindOf(words, OF_THE_SYSTEM.test(words[0]!) ? basename(words[0]!) : words[0]!);
-  const folder = typeof params.cwd === "string" ? params.cwd.trim() : "";
-  return kind && kind.length <= LONGEST_KIND ? `${tool} ${kind}${folder && `\n${folder}`}` : null;
-}
-
-/** A longer one says nothing to who reads it on the prompt. */
-const LONGEST_KIND = 200;
 /** An option's name, and what is written on to it. A cluster of short ones is a name. */
 const OPTION = /^(--?[A-Za-z][^=\s]*=|--[\w-]*$|-[A-Za-z]{1,5}$|-[A-Za-z])([\s\S]*)$/;
 /** Options that say how long, how much is shown or how many at once: with another number behind it, it is no other command. */
 const HOW_MUCH = /^(?:--(?:(?:[\w-]*-)?timeout|tail|lines|limit|max-count|depth|context|unified|jobs|(?:max-)?workers|maxWorkers|parallel|retries|width|bail|max-warnings)=|-[nCABUjw])$/;
-const DIGEST = /~[0-9a-f]{12}(?= |$)/g;
+/** What stands for the value written on to an option. */
+export const DIGEST = /~[0-9a-f]{12}(?= |$)/g;
 
 /**
  * An option as a kind holds it: by its name, and by what is written on to it, `--pre=x`. That is held by its digest,
@@ -161,69 +166,77 @@ const asOne = (word: string): string => (/[\s"]|^$/.test(word) ? JSON.stringify(
 /** The options among these words, each once and in one order. */
 const optionsOf = (words: readonly string[]): string[] => [...new Set(words.filter((word) => /^-./.test(word)).map((word) => optionSaid(word, true)))].sort();
 
-/** The kind of these words alone, the first of them said as `named`: a program by its name, and by its path where a runner was given one. */
-function kindOf(words: readonly string[], named: string): string | null {
+/**
+ * A command's kind: `said` as the question names it, and `how` far a yes to it goes. `same` is to that line again and no
+ * other. `any` is to whatever it is used on, with the same options. `check` is so too, of what keeps to the project or
+ * only shows something: it is free in a line with other commands as well.
+ */
+export interface Kind {
+  said: string;
+  how: "same" | "any" | "check";
+}
+
+/** All of it in its order: with two options changed about, each has the other's value behind it. */
+const everyWord = (words: readonly string[], named: string, known: boolean): string => [named, ...words.slice(1).map((word) => asOne(/^-./.test(word) ? optionSaid(word, known) : word))].join(" ");
+
+/** A yes to this command and to no other. */
+export const wordForWord = (words: readonly string[], named: string): Kind => ({ said: everyWord(words, named, false), how: "same" });
+
+/**
+ * The kind of these words alone, or null where they have none. The first of them is said as `named`: a program by its
+ * name, and by its path where a runner was given one. A program that takes a subcommand or runs a script has a kind only
+ * when one follows its name: a flag first (`git -c … push`, `bash -c …`, `node -e …`) decides what it does by more than
+ * its name, and a yes to `bash ./test.sh` must not cover `bash -c "<anything>"`.
+ */
+export function kindOf(words: readonly string[], named: string): Kind | null {
   const program = basename(words[0] ?? "");
   const [, sub, third] = words;
   const both = `${program} ${sub}`;
-  if (!program || program.startsWith("-") || program.includes("=")) return null;
-  if ([program, both, `${both} ${third}`].some((said) => RUNS_ANOTHER.has(said))) return null;
-  if (setApart(program, words)) return null;
-  const runner = RUNS_TASK.has(both) ? undefined : [both, program].find((said) => RUNS_PROGRAM.has(said));
-  if (runner) {
-    const rest = words.slice(runner === both ? 2 : 1);
-    const theirs = /^(?:pnpm|yarn)$/.test(runner) && THEIR_OWN.has(rest[0] ?? "");
-    if (theirs || (/^(?:bun|yarn|pnpm)\b/.test(runner) && CHECKS.test(rest[0] ?? ""))) return [runner, rest[0], ...optionsOf(rest.slice(1))].join(" ");
-    const run = kindOf(rest, rest[0] ?? "");
-    return run && `${runner} ${run}`;
-  }
+  if (!program || program.startsWith("-") || program.includes("=") || setApart(program, words)) return null;
   const given = words.slice(1);
-  const begins = sub !== undefined && !sub.startsWith("-");
-  // All of it in its order: with two options changed about, each has the other's value behind it.
-  const whole = (known: boolean) => [named, ...given.map((word) => asOne(/^-./.test(word) ? optionSaid(word, known) : word))].join(" ");
-  const looks = LOOKS.has(both) && !given.some((word) => SECRET_KEPT.test(word));
-  if ((EVERY_WORD.has(program) && !looks) || EVERY_WORD_OF.has(both) || EVERY_WORD_OF.has(`${both} ${third}`)) return begins ? whole(true) : null;
-  if (program === "bun" && begins && !THEIR_OWN.has(sub) && !OF_BUN.has(sub) && !CHECKS.test(sub)) return whole(false);
   // `python3.11` is python. The run of digits is begun where it begins, or a long name of them is looked through again from each.
   const plain = program.replace(/(?<![\d.])[\d.]+$/, "");
-  if (RUNS_CODE.has(plain) && !RUNS_TASK.has(both)) return begins ? whole(false) : null;
+  const module = plain === "python" && sub === "-m" && third !== undefined;
+  const handed = RUNS_A_CHECK.has(both) || module ? words.slice(2) : RUNS_A_CHECK.has(program) ? given : null;
+  const check = handed && kindOf(handed, handed[0] ?? "");
+  if (check?.how === "check") return { said: [named, ...(handed === given ? [] : [sub]), check.said].join(" "), how: "check" };
+  if (module) return wordForWord(words, named);
+  if ([program, both, `${both} ${third}`].some((said) => RUNS_ANOTHER.has(said))) return null;
+  const runner = RUNS_TASK.has(both) ? undefined : [both, program].find((said) => RUNS_PROGRAM.has(said));
+  if (runner) return behindRunner(runner, words.slice(runner === both ? 2 : 1));
+  const begins = sub !== undefined && !sub.startsWith("-");
+  if (RUNS_TESTS.has(both) || (both === "node --test" && given.every((word) => /^(?:[^-]|--test)/.test(word)))) return { said: [named, ...(begins ? [sub] : []), ...optionsOf(given)].join(" "), how: "check" };
+  const looks = LOOKS.has(both) && !given.some((word) => SECRET_KEPT.test(word));
+  if ((EVERY_WORD.has(program) && !looks) || EVERY_WORD_OF.has(both) || EVERY_WORD_OF.has(`${both} ${third}`)) return begins ? everyTarget(words, named) : null;
+  if (program === "bun" && begins && !THEIR_OWN.has(sub) && !OF_BUN.has(sub) && !isCheck(sub)) return wordForWord(words, named);
+  if (RUNS_CODE.has(plain) && !RUNS_TASK.has(both)) return begins ? wordForWord(words, named) : null;
+  const checker = CHECKERS.has(program);
   // `gcc @opts` reads more of its options from that file.
-  if (USED_ON.has(program)) return [named, ...given.filter((word) => word.startsWith("@")), ...optionsOf(given)].join(" ");
-  if (!WITH_SUBCOMMAND.has(plain) && !RUNS_TASK.has(both)) return whole(false);
+  if (checker || USED_ON.has(program)) return { said: [named, ...given.filter((word) => word.startsWith("@")), ...optionsOf(given)].join(" "), how: checker || program === "mkdir" || program === "touch" ? "check" : "any" };
+  if (!WITH_SUBCOMMAND.has(plain) && !RUNS_TASK.has(both)) return wordForWord(words, named);
   // A workflow is a task of the repository, with its name behind `run`.
   const deep = both === "gh workflow" ? 3 : program === "gh" || RUNS_TASK.has(both) || OF_A_THING.has(both) ? 2 : 1;
   const said = words.slice(1, 1 + deep);
   if (said.length < deep || said.some((word) => word.startsWith("-"))) return null;
-  const task = both === "gh workflow" || (RUNS_TASK.has(both) && !CHECKS.test(third ?? ""));
-  return task ? whole(false) : [named, ...said, ...optionsOf(words.slice(1 + deep))].join(" ");
+  const task = RUNS_TASK.has(both) ? third! : /^(?:bun|npm|pnpm|yarn)$/.test(program) ? sub! : "";
+  if (both === "gh workflow" || (RUNS_TASK.has(both) && !isCheck(task))) return wordForWord(words, named);
+  const keeps = isCheck(task) || KEEPS.has(`${plain} ${sub}`) || (program === "gh" && SHOWN_BY_GH.test(`${sub} ${third}`));
+  return { said: [named, ...said, ...optionsOf(words.slice(1 + deep))].join(" "), how: keeps ? "check" : "any" };
 }
 
-/** The kind as a person reads it on the prompt: the command's part, without the tool, and the folder by its name. */
-export function similarLabel(kind: string): string {
-  const [said = "", folder] = kind.slice(kind.indexOf(" ") + 1).split("\n");
-  return `${said.replace(DIGEST, "…")}${folder ? ` in ${basename(folder)}` : ""}`;
+/** What a runner of the project's tasks and of the machine's programs is handed: a task that checks, or what those words are alone. */
+function behindRunner(runner: string, rest: readonly string[]): Kind | null {
+  const [task = ""] = rest;
+  const theirs = /^(?:pnpm|yarn)$/.test(runner) && THEIR_OWN.has(task);
+  const checks = /^(?:bun|yarn|pnpm)\b/.test(runner) && isCheck(task);
+  if (theirs || checks) return { said: [runner, task, ...optionsOf(rest.slice(1))].join(" "), how: checks || KEEPS.has(`${runner} ${task}`) ? "check" : "any" };
+  const run = kindOf(rest, task);
+  return run && { ...run, said: `${runner} ${run.said}` };
 }
 
-export class SimilarAllowed {
-  private readonly kinds = new Map<string, Set<string>>();
-
-  allow(missionId: string, kind: string): void {
-    const kinds = this.kinds.get(missionId) ?? new Set<string>();
-    kinds.add(kind);
-    this.kinds.set(missionId, kinds);
-  }
-
-  allows(missionId: string, tool: string, params: Record<string, unknown>): boolean {
-    const kind = similarKind(tool, params);
-    return kind !== null && this.kinds.get(missionId)?.has(kind) === true;
-  }
-
-  /** The mission ended: what was allowed for it goes with it. */
-  forget(missionId: string): void {
-    this.kinds.delete(missionId);
-  }
-
-  get size(): number {
-    return this.kinds.size;
-  }
+/** Of a program whose every word is a target, all of them; which of its tests run is free. */
+function everyTarget(words: readonly string[], named: string): Kind {
+  const kept = NAMES_TESTS.test(basename(words[0]!)) ? words.filter((word, at) => at === 0 || (words[at - 1] !== "--tests" && !WHICH_TESTS.test(word))) : words;
+  const some = kept.length < words.length;
+  return { said: `${everyWord(kept, named, true)}${some ? " --tests" : ""}`, how: some ? "check" : "same" };
 }

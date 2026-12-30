@@ -314,7 +314,7 @@ export interface ApprovalNoticeLike {
   mission?: { id: string; title: string };
   /** The app it is asked for (`AskedForApp`): its question lands in the person's own chat, where nothing was asked of the agent. */
   app?: AskedForApp;
-  /** The kind of command *Approve similar* would allow for that mission — offered only with one (`missions/similar.ts`). */
+  /** What else *Approve similar* would cover for that mission, in words — offered only with some (`missions/similar-calls.ts`). */
   similar?: string;
   /**
    * Only an admin answers it (`approval-answerers.ts`) — said in the question (0.8.10): a person who could not answer it
@@ -435,7 +435,7 @@ export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: bo
     `\`/approve all\` answers everything waiting`,
   );
   if (shown.buttons && notice.mission && notice.similar) {
-    lines.push(`**Approve similar** allows \`${notice.similar}\` commands again for this mission only, until it ends.`);
+    lines.push(`**Approve similar** also covers ${notice.similar}, for this mission only, until it ends.`);
   }
   if (notice.hint) lines.push(notice.hint);
 

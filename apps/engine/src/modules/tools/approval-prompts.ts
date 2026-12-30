@@ -32,7 +32,7 @@ export function approvalButtons(notice: Pick<ApprovalNotice, "grantable" | "forJ
   const data = (word: string) => `approval:${word}:${notice.request.id}`;
   return [
     { label: "Approve", data: data("once"), style: "positive" },
-    // A mission's question with a kind of command (0.8.7, `missions/similar.ts`): yes to this and the ones like it, there.
+    // A mission's question with a kind of command (0.8.7, `missions/similar-calls.ts`): yes to this and the ones like it, there.
     ...(notice.similar ? [{ label: "Approve similar from this mission", data: data("similar") }] : []),
     ...(notice.grantable ? [{ label: notice.forJob ? "Always for this job" : "Always", data: data("always") }] : []),
     { label: "Deny", data: data("deny"), style: "negative" },
@@ -70,10 +70,10 @@ export interface ApprovalPromptsDeps {
   /** The app it is asked for, named on its prompt. Null for any other request. */
   appOf?: (request: ApprovalRequest) => AskedForApp | null;
   /**
-   * *Approve similar from this mission* (0.8.7, `missions/similar.ts`): the kind of command a request is — null where
-   * the button is not offered — and the yes that allows that kind for its mission.
+   * *Approve similar from this mission* (0.8.7, `missions/similar-calls.ts`): what else a yes to a request covers, in
+   * words — null where the button is not offered — and the yes that allows it for its mission.
    */
-  similar?: { kindOf(request: ApprovalRequest): string | null; allow(request: ApprovalRequest): void };
+  similar?: { covers(request: ApprovalRequest): string | null; allow(request: ApprovalRequest): void };
   /**
    * Each admin's own chat (0.8.10): where a question only an admin answers is put in front of them too, when it was asked
    * somewhere else — a family member's chat, a room, a mission's. Absent: only where it was asked, and the dashboard.
@@ -142,7 +142,7 @@ export class ApprovalPrompts {
     const where = this.where(notice.request);
     const mission = this.deps.missionOf?.(notice.request) ?? null;
     // Only where *Always* could be offered: a command that always asks — a hardline one — is not covered by a kind either.
-    const similar = mission && notice.grantable ? (this.deps.similar?.kindOf(notice.request) ?? null) : null;
+    const similar = mission && notice.grantable ? (this.deps.similar?.covers(notice.request) ?? null) : null;
     const app = this.deps.appOf?.(notice.request) ?? null;
     const shown = { ...notice, ...(mission ? { mission } : {}), ...(app ? { app } : {}), ...(similar ? { similar } : {}), ...(adminOnly(notice.request) ? { adminOnly: true } : {}) };
     const buttons = approvalButtons(shown);
