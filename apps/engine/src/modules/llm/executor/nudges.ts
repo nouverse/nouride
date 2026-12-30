@@ -206,11 +206,19 @@ const SAME_ANSWER_NOTE_AT = 3;
 export const SAME_ANSWER_END_AT = 5;
 
 /** A command that only lets time pass, or says a line to itself. */
-const PASSES_TIME = /^(?:|sleep\s+[\d.]+[smhd]?|wait|true|:|date|echo\b[^&|<>`$()]*)$/;
+const PASSES_TIME = /^(?:|sleep [\d.]+[smhd]?|wait|true|:|date(?: -u)?(?: ['"]?\+[^&|<>`$()]*)?|echo\b[^&|<>`$()]*)$/;
+
+/** One command of a line without the folder of its program, what it sends nowhere, and a note behind it. */
+function bare(part: string): string {
+  const words = part.trim().split(/\s+/);
+  const note = words.findIndex((word) => word.startsWith("#"));
+  const said = (note === -1 ? words : words.slice(0, note)).join(" ");
+  return said.replace(/^(?:\/usr)?\/bin\//, "").replace(/ [12&]?>>? ?\/dev\/null(?= |$)/g, "").replace(/ 2>&1(?= |$)/g, "");
+}
 
 /** Whether a call does nothing but wait: each part of its command does, and it has one. */
 function onlyWaits(call: { arguments: Record<string, unknown> }): boolean {
-  return commandOf(call.arguments)?.split(/&&|[;\n]/).every((part) => PASSES_TIME.test(part.trim())) ?? false;
+  return commandOf(call.arguments)?.split(/&&|[;\n]/).every((part) => PASSES_TIME.test(bare(part))) ?? false;
 }
 
 /**

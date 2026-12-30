@@ -107,17 +107,21 @@ describe("the same call answered the same", () => {
   });
 
   test("a wait of another length each time is no new work: the look between them is told, then ended", async () => {
-    const waited = ["sleep 1", "sleep 2s && echo still waiting", "sleep 3; date", "sleep 4\ntrue"];
-    const waits = (round: number): Call => (round % 2 === 0 ? { name: "exec", arguments: { command: waited[round / 2] ?? `sleep ${round}` } } : POLL);
-    const { result, results } = await turn((n, call) => (call.name === "poll" ? "1 waiting" : `waited ${n}`), waits);
-    expect(results.filter((text) => text.includes("It will not change by asking again"))).toHaveLength(1);
-    expect(result.wrappedUp).toBe("same_answer");
-    expect(results).toHaveLength(10);
+    for (const waited of [
+      ["sleep 1", "sleep 2s && echo still waiting", "sleep 3; date", "sleep 4\ntrue"],
+      ["/bin/sleep 1", "sleep 2 >/dev/null 2>&1; date +%s", "sleep 3 2> /dev/null && date -u '+%H:%M:%S'", "/usr/bin/sleep 4 # for the build"],
+    ]) {
+      const waits = (round: number): Call => (round % 2 === 0 ? { name: "exec", arguments: { command: waited[round / 2] ?? `sleep ${round}` } } : POLL);
+      const { result, results } = await turn((n, call) => (call.name === "poll" ? "1 waiting" : `waited ${n}`), waits);
+      expect(results.filter((text) => text.includes("It will not change by asking again"))).toHaveLength(1);
+      expect(result.wrappedUp).toBe("same_answer");
+      expect(results).toHaveLength(10);
+    }
   });
 
   test("a command that says nothing and does something is new work each time it is another", async () => {
     // What a wait stands beside is work too, and so are `echo` and `date` into a file or around a command.
-    for (const line of ["sed -i s/a/b/ src/N.ts", "sleep 1; sed -i s/a/b/ src/N.ts", "echo b > src/N.ts", "echo $(touch src/N.ts)", "date > src/N.ts"]) {
+    for (const line of ["sed -i s/a/b/ src/N.ts", "sleep 1; sed -i s/a/b/ src/N.ts", "echo b > src/N.ts", "echo $(touch src/N.ts)", "date > src/N.ts", "date +%s > src/N.ts", "sleep 1 2>/dev/null; touch src/N.ts", "sleep 1 > /dev/null/../src/N.ts"]) {
       const work = (round: number): Call | null => (round >= 12 ? null : { name: "exec", arguments: { command: round % 2 === 0 ? line.replace("N", String(round)) : "tsc --noEmit" } });
       const { result, results } = await turn(() => "", work);
       expect([line, results.some((text) => text.includes("[harness] The same call"))]).toEqual([line, false]);
