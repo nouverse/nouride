@@ -159,6 +159,14 @@ describe("a text made to be slow to look through", () => {
     expect(slow?.slice(0, 40)).toBeUndefined();
   });
 
+  test("is not with a quote opened and never closed, over and over", () => {
+    const units = ['password="', "password='aaaaaaaa", 'PASSWORD="a ', 'PASSWORD="', `TOKEN="${"a ".repeat(200)}`, "A_TOKEN", 'SECRET="aaaaaa,'];
+    for (const unit of units) {
+      const text = unit.repeat(Math.ceil(200_000 / unit.length));
+      expect({ unit: unit.slice(0, 20), slow: took(() => findSecrets(text, "eager")) > 200 }).toEqual({ unit: unit.slice(0, 20), slow: false });
+    }
+  });
+
   test("is not with a credential in every word", () => {
     const text = Array.from({ length: 40_000 }, (_, n) => `password=Hunter${n}!x`).join(" ");
     let found = 0;
@@ -188,6 +196,18 @@ describe("redact", () => {
       'DB_PASSWORD="[redacted:assigned-secret]"\ngit clone https://gading:[redacted:url-credentials]@git.example.com/repo.git\nAuthorization: Bearer [redacted:bearer-token]',
     );
     expect(out.hits).toEqual(["assigned-secret", "url-credentials", "bearer-token"]);
+  });
+
+  test("a quoted value goes whole, up to its closing quote", () => {
+    const text = `DB_PASSWORD="Tr0ub4dor,Horse9!"\npassword: 'Kp9;vQ2m#Lx7'\nDB_PASSWORD="my Secret pass 99!"\n{"token":"abc,123;DEF)","user":"budi"}`;
+    const masked = `DB_PASSWORD="[redacted:assigned-secret]"\npassword: '[redacted:assigned-secret]'\nDB_PASSWORD="[redacted:assigned-secret]"\n{"token":"[redacted:assigned-secret]","user":"budi"}`;
+    for (const mode of ["ingress", "eager"] as const) expect(redact(text, mode).text).toBe(masked);
+  });
+
+  test("a value that is not quoted ends where it did, and a quote that is never closed opens nothing", () => {
+    expect(redact("password=Abcd1234,EfGh5678").text).toBe("password=[redacted:assigned-secret],EfGh5678");
+    expect(redact("getToken(token=Zq9xW2vB7nM4)", "ingress").text).toBe("getToken(token=[redacted:assigned-secret])");
+    expect(redact('password="abcDEF123,xyz', "ingress").text).toBe('password="abcDEF123,xyz');
   });
 
   test("takes what a message keeps: a weak password assigned, a loose sk- name, long hex", () => {

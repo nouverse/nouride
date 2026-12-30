@@ -112,8 +112,8 @@ export function plausibleSecret(value: string): boolean {
   // `e2e_saved_token`, `AWS_S3_BUCKET`: words joined by `_` or `-` in one case, which a key or a password rarely is.
   // ("Simpan token tadi sebagai e2e_saved_token" lost the name it asked for, on the box.) A UUID has no word in it.
   if (/^[A-Za-z]+(?:[_-][A-Za-z]+)*$/.test(value) || nameLike(value)) return false;
-  // Code: `process.env.TOKEN`, `getenv("TOKEN")`, `z.string().min(8)`.
-  if (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/.test(value) || /[()[\]{}]/.test(value)) return false;
+  // Code: `process.env.TOKEN`, `getenv("TOKEN")`, `z.string().min(8)`. Code opens what it closes, so a `)` alone is none.
+  if (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/.test(value) || /[([\]{}]/.test(value)) return false;
   return kindsOf(value) >= 2;
 }
 
@@ -139,6 +139,28 @@ const HEADER_CHAR = "(?:[A-Za-z0-9._~+/=-]|%[0-9A-Fa-f]{2})";
 
 /** What a key assigned a secret is called: `DB_PASSWORD`, `api_key`, `authToken`, `kata sandi`. */
 const SECRET_KEY = "(?:passwo?rd|passwd|passphrase|sandi|secret|token|api[_-]?key|apikey|access[_-]?key|credentials?|private[_-]?key|auth[_-]?key)";
+
+/**
+ * A key that names a secret, `=` or `:`, then the value. One that begins with a quote runs to that quote, so a comma, a
+ * semicolon or a bracket inside it is part of it; bare, any of those ends it.
+ */
+const assigned = (atMost: number | "") =>
+  new RegExp(
+    `(?<![A-Za-z0-9_-])(?:[A-Za-z_][A-Za-z0-9_-]{0,40}?)?${SECRET_KEY}[A-Za-z0-9_-]{0,40}["']?\\s*[:=]\\s*(?<q>["']?)` +
+      `(?<value>(?<=")[^"\\s]{6,${atMost}}|(?<=')[^'\\s]{6,${atMost}}|[^\\s"'\`,;)]{6,${atMost}})\\k<q>`,
+    "gi",
+  );
+
+/**
+ * A quoted value with blanks in it, only where the name is an environment variable's, `=` against it: elsewhere a quoted
+ * text with blanks is a sentence. Case is the point, so no `i`; and no blank at either end, or the text between the
+ * quote that closes one value and the next one's would be taken for one.
+ */
+const ASSIGNED_IN_ENV = new RegExp(
+  `(?<![A-Za-z0-9_-])[A-Z0-9_]{0,40}?${SECRET_KEY.toUpperCase()}[A-Z0-9_]{0,40}=(?<q>["'])` +
+    `(?<value>(?<=")[^"\\s][^"\\r\\n]{4,510}[^"\\s]|(?<=')[^'\\s][^'\\r\\n]{4,510}[^'\\s])\\k<q>`,
+  "g",
+);
 
 export const SECRET_PATTERNS: readonly SecretPattern[] = [
   // ── keys ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -387,7 +409,7 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     tier: "context",
     redactAs: "assigned-secret",
     // `DB_PASSWORD=…`, `api_key: "…"`, `"token": "…"`. The key is kept and only the value goes.
-    pattern: new RegExp(`(?<![A-Za-z0-9_-])(?:[A-Za-z_][A-Za-z0-9_-]{0,40}?)?${SECRET_KEY}[A-Za-z0-9_-]{0,40}["']?\\s*[:=]\\s*(?<q>["']?)(?<value>[^\\s"'\`,;)]{6,512})\\k<q>`, "gi"),
+    pattern: assigned(512),
     accept: plausibleSecret,
     examples: [
       within('DB_PASSWORD="', sample("", 14), '"'),
@@ -395,6 +417,9 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
       within('"auth_token": "', sample("", 24), '"'),
       within("password=", "Hunter2024!"),
       within("kata sandi: ", "Rumah2024#9"),
+      within('DB_PASSWORD="', "Tr0ub4dor,Horse9!", '"'),
+      within("password: '", "Kp9;vQ2m#Lx7", "'"),
+      within('"password": "', "Xy7)kLm92pQ!", '"'),
     ],
     nearMisses: [
       "token: expired",
@@ -414,6 +439,24 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
       "this turn's tokens: 128k/200k",
       "token_expires_at: 2026-12-30T10:00:00Z",
       '"token_expires_at":"2026-12-30T10:00:00.123+07:00"',
+      'password: "at least 8 characters, one digit"',
+      'token: "getenv(TOKEN, fallback)"',
+    ],
+  },
+  {
+    id: "assigned-secret-env",
+    label: "a password or key",
+    tier: "context",
+    redactAs: "assigned-secret",
+    pattern: ASSIGNED_IN_ENV,
+    accept: plausibleSecret,
+    examples: [within('DB_PASSWORD="', "my Secret pass 99!", '"'), within("export API_TOKEN='", "Kp9 vQ2m, Lx7;", "'")],
+    nearMisses: [
+      'PASSWORD_HINT: "at least 8 characters, one digit"',
+      'password="at least 8 characters, one digit"',
+      'DB_PASSWORD = "at least 8 characters, one digit"',
+      'echo "DB_PASSWORD=" >> .env; echo "Done, 2 lines"',
+      'TOKEN="$(gh auth token)"',
     ],
   },
   // ── what only a draft or a transcript loses ────────────────────────────────────────────────────────────────────
@@ -440,8 +483,16 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     tier: "eager",
     redactAs: "assigned-secret",
     // Anything assigned to a secret-sounding key, a word or not: `password=hunter` goes from a draft.
-    pattern: new RegExp(`(?<![A-Za-z0-9_-])(?:[A-Za-z_][A-Za-z0-9_-]{0,40}?)?${SECRET_KEY}[A-Za-z0-9_-]{0,40}["']?\\s*[:=]\\s*(?<q>["']?)(?<value>[^\\s"'\`,;)]{6,})\\k<q>`, "gi"),
+    pattern: assigned(""),
     examples: [within("password=", "hunter")],
+  },
+  {
+    id: "assigned-secret-env-eager",
+    label: "a password or key",
+    tier: "eager",
+    redactAs: "assigned-secret",
+    pattern: ASSIGNED_IN_ENV,
+    examples: [within('DB_PASSWORD="', "two [made up] words", '"')],
   },
   {
     id: "long-hex",
