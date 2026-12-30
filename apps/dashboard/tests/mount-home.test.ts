@@ -347,6 +347,9 @@ describe("the page", () => {
     expect(await failing("/missions")).toEqual(["waiting", "road"]);
     expect(await failing("/approvals")).toEqual(["waiting"]);
     expect(await failing("/cron/runs")).toEqual(["day"]);
+    // What waits to be added to a collection is one of the things that wait: unread, it is not "nothing".
+    quiet["/knowledge"] = ok({ collections: [{ id: "house", name: "House", archived: false }] });
+    expect(await failing("/knowledge/house/pending")).toEqual(["waiting"]);
   });
 
   test("with nothing to say each card keeps its place and says so: the cat rests in the first, and not as it did last visit", async () => {

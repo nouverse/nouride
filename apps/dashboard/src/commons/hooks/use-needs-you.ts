@@ -86,7 +86,7 @@ export function useNeedsYou(): NeedsYou {
   };
   const waitingDocuments = operator ? documents : [];
   const total = counts.approvals + counts.missions + counts.steps + counts.requests + counts.skills + counts.facts + waitingDocuments.reduce((sum, one) => sum + one.count, 0);
-  const unread = [approvals, missions, waitingSteps, access, drafts, proposals, knowledge].find(couldNotRead)?.error ?? null;
+  const unread = [approvals, missions, waitingSteps, access, drafts, proposals, knowledge, ...pending].find(couldNotRead)?.error ?? null;
   return { ...counts, documents: waitingDocuments, total, unread };
 }
 
