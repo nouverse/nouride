@@ -309,6 +309,8 @@ export function unreadFlag(command: string, args: readonly string[]): string | n
 
 /** The flags an empty value says something for: an argument of another program's, a note cleared, no prefix. */
 const MAY_BE_EMPTY: ReadonlySet<string> = new Set(["--arg", "--note", "--prefix"]);
+/** The flags whose command reads the words beside them, written behind a `=` or not. */
+const WORDS_BESIDE: ReadonlySet<string> = new Set(["--outside"]);
 
 /**
  * What is wrong with a flag's value, or null: one given to a flag that takes none (`--apply=false` applied), or none
@@ -322,7 +324,7 @@ function misgivenValue(command: string, args: readonly string[], valued: readonl
   const specs = grammar.forms[form.key]!;
   if (specs.includes(VERBATIM)) return null;
   const takes = new Map(specs.map((spec) => [flagName(spec), spec.includes(" ")]));
-  const extra = valued.find((flag) => takes.get(flag) === false);
+  const extra = valued.find((flag) => takes.get(flag) === false && !WORDS_BESIDE.has(flag));
   if (extra) return `\`${extra}\` takes no value.`;
   for (let at = form.words; at < args.length; at += 1) {
     const token = args[at]!;
