@@ -5,22 +5,28 @@
  *
  * "Like it" is the tool and the command's first words — `git push`, `bun test`, `rm` — read as literal words
  * (`inside-delete.ts` `literalWords`): a command with a chain, a variable or a subshell has no kind, is never offered the
- * button, and is never covered by one. Kept in memory: a restart forgets it, and the next such command is asked again —
+ * button, and is never covered by one. Nor is one that is handed a command of its own to run (`set-apart.ts`). Kept in memory: a restart forgets it, and the next such command is asked again —
  * the safe way to lose it. No table, no migration.
  */
 
 import { basename } from "@nouride/runtime";
 import { literalWords } from "@/modules/external-agents/inside-delete.ts";
+import { setApart } from "./set-apart.ts";
 
 /** Programs whose second word names what they do — `git push` is not `git status`. */
-const WITH_SUBCOMMAND = new Set(["git", "bun", "npm", "pnpm", "yarn", "npx", "bunx", "cargo", "go", "docker", "podman", "kubectl", "make", "uv", "pip", "gh", "systemctl"]);
+const WITH_SUBCOMMAND = new Set([
+  ...["git", "bun", "npm", "pnpm", "yarn", "npx", "bunx", "cargo", "go", "docker", "podman", "kubectl", "uv", "pip", "gh", "systemctl"],
+  ...["terraform", "tofu", "terragrunt", "pulumi", "helm", "poetry", "pdm", "pipenv", "hatch", "rye", "pixi", "conda", "mamba", "bundle", "gem", "mise", "asdf", "nix", "composer", "brew"],
+]);
+/** Programs whose every word names what is done, however many there are: `make test deploy` is not `make test`, nor `aws s3 rm` `aws s3 ls`. */
+const EVERY_WORD = new Set(["make", "gmake", "just", "task", "rake", "ant", "gradle", "gradlew", "mvn", "mvnw", "aws", "gcloud", "az", "service"]);
 /** Of those, the ones whose second word is a thing and the third what is done to it: `gh pr view` is not `gh pr merge`. */
 const OF_A_THING = new Set([
   ...["container", "image", "volume", "network", "system", "context", "builder", "buildx", "secret", "service", "stack"].flatMap((thing) => [`docker ${thing}`, `podman ${thing}`]),
-  ...["git stash", "git remote", "git worktree", "git reflog", "uv pip", "kubectl rollout", "kubectl config", "npm config", "npm cache"],
+  ...["git stash", "git remote", "git worktree", "git reflog", "uv pip", "kubectl rollout", "kubectl config", "npm config", "npm cache", "npm pkg", "npm token", "npm owner", "npm dist-tag", "bun pm"],
 ]);
 /** Runners of a project's tasks: the task is of the kind too, `npm run test` is not `npm run deploy`. */
-const RUNS_TASK = new Set(["npm run", "npm run-script", "npm rum", "npm urn", "pnpm run", "pnpm run-script", "deno task"]);
+const RUNS_TASK = new Set(["npm run", "npm run-script", "npm rum", "npm urn", "pnpm run", "pnpm run-script", "deno task", "composer run", "composer run-script", "go tool"]);
 /**
  * Runners of a task or, where none has the name, of a program of the machine: `bun run git push`, `yarn sudo x`. The
  * kind is the one those words have alone, so none where they have none.
@@ -39,9 +45,18 @@ const RUNS_ANOTHER = new Set([
   ...["podman run", "podman exec", "podman compose", "uv tool", "uv run", "npm exec", "npm x", "pnpm exec", "pnpm dlx", "yarn exec", "yarn dlx", "bun x", "bun exec", "go run", "docker run", "docker exec", "docker compose", "kubectl run", "kubectl exec"],
   ...["docker container run", "docker container exec", "podman container run", "podman container exec", "npm create", "npm init", "npm innit", "bun create", "bun c", "yarn create", "pnpm create", "yarn workspace", "yarn workspaces", "gh api", "gh extension"],
   ...["npm explore", "pnpm recursive", "pnpm multi", "git filter-branch", "git difftool"],
+  ...["poetry run", "pdm run", "pipenv run", "hatch run", "rye run", "pixi run", "conda run", "mamba run", "bundle exec", "mise exec", "mise x", "mise run", "asdf exec", "nix run", "nix shell", "nix develop", "composer exec"],
+  ...["docker create", "docker container create", "docker service create", "docker service update", "podman create", "podman container create", "podman unshare", "podman machine", "kubectl debug", "gh codespace", "gh cs"],
+  // What is set there names a command that a later one runs: a pager, an editor, a hook, an alias.
+  ...["git config", "npm config set", "npm config edit", "npm set", "pnpm config set", "pnpm set", "yarn config set", "gh alias", "gh config"],
+  // What they are given to do can be a command of the shell: `.shell rm x`, `1e rm x`, `:!rm x`.
+  ...["psql", "mysql", "mariadb", "sqlite3", "sed", "vim", "vi", "nvim", "ex", "ed", "emacs", "gdb", "crontab", "at", "batch"],
+  ...["tmux", "screen", "nc", "ncat", "netcat", "socat", "sshpass", "autossh", "mosh", "ansible", "adb", "vagrant", "multipass", "lxc", "incus", "pct", "qm", "machinectl", "nix-shell"],
+  ...["fakeroot", "xvfb-run", "unbuffer", "rlwrap", "prlimit", "cpulimit", "numactl", "torsocks", "proxychains", "proxychains4", "ltrace", "valgrind", "perf", "hyperfine", "watchexec", "entr", "direnv", "op", "doppler"],
+  ...["nodemon", "concurrently", "cross-env", "cross-env-shell", "dotenv", "dotenvx", "npm-run-all", "run-s", "run-p", "start-server-and-test"],
 ]);
-/** `git rebase -x "<command>"`, which runs it after each commit: a rebase with one is no rebase like another. */
-const REBASE_RUNS = /^(?:-[a-zA-Z]*x|--ex)/;
+/** Where the system keeps its programs: one from there goes by its name, any other by the path it was run with. */
+const OF_THE_SYSTEM = /^(?:\/usr(?:\/local)?)?\/s?bin\/[^/]+$/;
 
 /**
  * The kind of a call — `<tool> <program> [<subcommand or script> [<what that runs>]]` — or null where it has none. A
@@ -53,7 +68,7 @@ export function similarKind(tool: string, params: Record<string, unknown>): stri
   const command = params.command;
   const words = typeof command === "string" ? literalWords(command.trim()) : Array.isArray(command) && command.every((part) => typeof part === "string") ? (command as string[]) : null;
   if (!words || words.length === 0) return null;
-  const kind = kindOf(words, basename(words[0]!));
+  const kind = kindOf(words, OF_THE_SYSTEM.test(words[0]!) ? basename(words[0]!) : words[0]!);
   return kind && `${tool} ${kind}`;
 }
 
@@ -64,18 +79,21 @@ function kindOf(words: readonly string[], named: string): string | null {
   const both = `${program} ${sub}`;
   if (!program || program.startsWith("-") || program.includes("=")) return null;
   if ([program, both, `${both} ${third}`].some((said) => RUNS_ANOTHER.has(said))) return null;
-  if (both === "git rebase" && words.some((word) => REBASE_RUNS.test(word))) return null;
+  if (setApart(program, words)) return null;
   const runner = RUNS_TASK.has(both) ? undefined : [both, program].find((said) => RUNS_PROGRAM.has(said));
   if (runner) {
     const rest = words.slice(runner === both ? 2 : 1);
     const run = kindOf(rest, rest[0] ?? "");
     return run && `${runner} ${run}`;
   }
+  if (EVERY_WORD.has(program)) return sub && !sub.startsWith("-") ? [named, ...words.slice(1).filter((word) => !word.startsWith("-"))].join(" ") : null;
   // `python3.11` is python. The run of digits is begun where it begins, or a long name of them is looked through again from each.
-  if (!WITH_SUBCOMMAND.has(program) && !RUNS_CODE.has(program.replace(/(?<![\d.])[\d.]+$/, ""))) return named;
-  if (!sub || sub.startsWith("-")) return null;
-  if (program !== "gh" && !RUNS_TASK.has(both) && !OF_A_THING.has(both)) return `${named} ${sub}`;
-  return third && !third.startsWith("-") ? `${named} ${sub} ${third}` : null;
+  const plain = program.replace(/(?<![\d.])[\d.]+$/, "");
+  if (!WITH_SUBCOMMAND.has(plain) && !RUNS_CODE.has(plain)) return named;
+  // A workflow is a task of the repository, with its name behind `run`.
+  const deep = both === "gh workflow" ? 3 : program === "gh" || RUNS_TASK.has(both) || OF_A_THING.has(both) ? 2 : 1;
+  const said = words.slice(1, 1 + deep);
+  return said.length === deep && said.every((word) => !word.startsWith("-")) ? [named, ...said].join(" ") : null;
 }
 
 /** The kind as a person reads it on the prompt: the command's part, without the tool. */
