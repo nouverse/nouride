@@ -94,6 +94,13 @@ export interface RouterOptions {
   roomAnswerer?: string;
 }
 
+/**
+ * An `@name` typed in words. Not at the end of a word of Latin letters and digits (`me@`, `me+x@`, `left-pad-@`): that is
+ * part of an e-mail address or a package name, and read as a tag it handed the message to another agent. Other letters
+ * may stand before it, since scripts written without spaces tag that way, and so may a full stop or a list's dash.
+ */
+export const TYPED_TAG = /(?<![\p{Script=Latin}\p{N}_][%+-]?)@([\p{L}\p{N}_-]+)/gu;
+
 export function routeMessage(
   envelope: MessageEnvelope,
   registry: AgentRegistry,
@@ -244,8 +251,7 @@ function findMentioned(envelope: MessageEnvelope, active: LoadedAgent[]): Loaded
     if (agent) return agent;
   }
 
-  const atMention = /@([\p{L}\p{N}_-]+)/gu;
-  for (const match of text.matchAll(atMention)) {
+  for (const match of text.matchAll(TYPED_TAG)) {
     const name = match[1];
     if (!name) continue;
     const agent = active.find((candidate) => matchesName(name, candidate));
@@ -292,7 +298,7 @@ export function mentionedAgents(envelope: MessageEnvelope, active: LoadedAgent[]
     if (agent) found.set(agent.config.id, agent);
   }
 
-  for (const match of text.matchAll(/@([\p{L}\p{N}_-]+)/gu)) {
+  for (const match of text.matchAll(TYPED_TAG)) {
     const name = match[1];
     if (!name) continue;
     const agent = active.find((candidate) => matchesName(name, candidate));

@@ -13,11 +13,9 @@ import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { quotedId } from "./edit-rules.ts";
 import { repliesIn } from "./quoted.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
+import { TYPED_TAG } from "@/modules/router/index.ts";
 
 const log = createLogger("pipeline.voice");
-
-/** The pattern the router uses (`router/index.ts`) — duplicated here to keep the module self-contained. */
-const AT_MENTION = /@([\p{L}\p{N}_-]+)/gu;
 
 /** What a reply carries beside its words, and what is told of where it went (`Voice.reply`). */
 interface Delivery {
@@ -473,7 +471,7 @@ export class Voice {
         agentId,
       ]),
     );
-    for (const match of text.matchAll(AT_MENTION)) {
+    for (const match of text.matchAll(TYPED_TAG)) {
       const name = match[1];
       if (!name) continue;
       const normalized = name.toLowerCase();
