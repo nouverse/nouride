@@ -189,6 +189,20 @@ describe("a number logged out from its phone", () => {
     });
   });
 
+  test("for someone who is not an admin: a number waiting for its scan says an admin has the code, and nothing is awaited", async () => {
+    answers("pair");
+    const me = WIRE["/auth/me"] as { role: string; user: { role: string } };
+    answer({
+      ...current(),
+      "/gateways/whatsapp%3Apromo/pairing": { status: 200, body: { status: "connecting", linked: false, loggedOut: false, tryingAgain: false, qr: null } },
+      "/auth/me": { status: 200, body: { ...me, role: "operator", user: { ...me.user, role: "operator" } } },
+    });
+    await renderPage("/agents/nora/gateways", async (host) => {
+      await eventually(() => cardOf(host, "whatsapp:promo")?.textContent?.includes("shown to an admin") === true, 3_000, "the admin's code said");
+      expect(cardOf(host, "whatsapp:promo")?.textContent).not.toContain("Getting the QR code");
+    });
+  });
+
   test("for someone who is not an admin: said, and left to an admin to link again", async () => {
     answers("pair");
     const me = WIRE["/auth/me"] as { role: string; user: { role: string } };

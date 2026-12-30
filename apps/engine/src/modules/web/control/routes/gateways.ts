@@ -102,7 +102,8 @@ export function registerGatewayRoutes(control: ControlApp, deps: ControlDeps): v
       return c.json({ error: "this gateway does not pair with a code", plain: "This chat connection does not pair with a code." }, 400);
     }
 
-    const code = pairable.pairingCode();
+    // Whoever scans it links the number, so it is an admin's, as linking again is.
+    const code = atLeast(c.get("principal"), "admin") ? pairable.pairingCode() : null;
     return c.json({
       status: gateway.status,
       linked: pairable.isLinked?.() ?? false,

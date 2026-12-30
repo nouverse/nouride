@@ -64,6 +64,8 @@ export function registerSetupRoutes(control: ControlApp, deps: ControlDeps): voi
    */
   control.post("/setup/probe", async (c) => {
     if (!deps.setup) return c.json({ error: "setup is not available on this daemon", plain: NOT_RUNNING }, 501);
+    // As `/providers/probe`: it has the daemon call an address of the caller's choosing, with headers of the caller's.
+    if (!atLeast(c.get("principal"), "admin")) return c.json({ error: "admin only" }, 403);
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const headers = providerHeaders(body.headers);
     return c.json(

@@ -29,6 +29,7 @@ export function WhatsAppPairing({ gatewayId, agentId }: { gatewayId: string; age
 }
 
 function PairingState({ gatewayId }: { gatewayId: string }) {
+  const admin = isAdmin(useMe().data ?? null);
   const pairing = useQuery({
     queryKey: ["pairing", gatewayId],
     queryFn: () => api.pairing(gatewayId),
@@ -94,6 +95,11 @@ function PairingState({ gatewayId }: { gatewayId: string }) {
         <Loader2 size={15} className="animate-spin text-primary" /> WhatsApp ended this number's link. Trying it once more…
       </div>
     );
+  }
+
+  // The server gives the code to an admin alone: anyone else would wait for it for ever.
+  if (!admin) {
+    return <p className="py-4 text-xs font-medium text-base-content/65">This number is not linked yet. The QR code to link it is shown to an admin.</p>;
   }
 
   if (!image) {
