@@ -59,7 +59,7 @@ export async function access(client: Client, args: string[]): Promise<void> {
     if (!target || !target.includes(":")) {
       usageLines(`nouride access allow <gateway:sender> [--name "<name>"]\ne.g. whatsapp:main:+6281234567890, telegram:nouva:123456789 or telegram:nouva:@sam_lee`);
     }
-    const at = target.lastIndexOf(":");
+    const at = partsAt(target);
     const name = flagValue(args, "--name");
     const query = new URLSearchParams({ gateway: target.slice(0, at), sender: target.slice(at + 1), ...(name ? { name } : {}) });
     const { who, sender } = seen(await client.post<SenderAnswered>(`/access/allow?${query}`));
@@ -77,7 +77,7 @@ export async function access(client: Client, args: string[]): Promise<void> {
     if (!target || !target.includes(":")) {
       usageError(`usage: nouride access ${action} <gateway:sender>`, "e.g. telegram:nouva:123456789");
     }
-    const at = target.lastIndexOf(":");
+    const at = partsAt(target);
     const query = `gateway=${encodeURIComponent(target.slice(0, at))}&sender=${encodeURIComponent(target.slice(at + 1))}`;
     const { who } = seen(await client.post<SenderAnswered>(`/access/${action}?${query}`));
     return say(`${GREEN}✓${RESET} ${done} ${BOLD}${who}${RESET} on ${target.slice(0, at)}`);
@@ -114,6 +114,16 @@ export async function access(client: Client, args: string[]): Promise<void> {
   say(`${DIM}nouride access allow --from <file> --gateway <connection> [--dry-run]${RESET}`);
   say(`${DIM}nouride access deny|block|revoke|reset|unblock <gateway:sender>${RESET}`);
   say(`${DIM}nouride access mode [allowlist|pair]${RESET}`);
+}
+
+/**
+ * Where `gateway:sender` parts: behind the connection's `platform:name`. The rest is the sender's, colons and all, as in
+ * a pasted `https://t.me/…`.
+ */
+function partsAt(target: string): number {
+  const first = target.indexOf(":");
+  const second = target.indexOf(":", first + 1);
+  return second < 0 ? first : second;
 }
 
 const MARK: Record<SenderRow["status"], string> = {

@@ -37,6 +37,15 @@ test("allow with a name says both; an id that is matched as it was said is not s
   expect(telegram.printed).toEqual(["✓ allowed @sam_lee on telegram:main", "  Approved without a code; revoke or block them like anybody else."]);
 });
 
+test("a pasted link to an account is sent whole, its own colon with it", async () => {
+  const allowed = await run(["allow", "telegram:main:https://t.me/Sam_Lee"], { ok: true, who: "@sam_lee", sender: { gatewayId: "telegram:main", senderId: "@sam_lee", senderName: null } });
+  expect(allowed.posts).toEqual(["/access/allow?gateway=telegram%3Amain&sender=https%3A%2F%2Ft.me%2FSam_Lee"]);
+  const blocked = await run(["block", "telegram:main:https://t.me/Sam_Lee"], { ok: true, who: "@sam_lee" });
+  expect(blocked).toEqual({ posts: ["/access/block?gateway=telegram%3Amain&sender=https%3A%2F%2Ft.me%2FSam_Lee"], printed: ["✓ blocked @sam_lee on telegram:main"] });
+  // A platform with no connection named is still said as it was typed: the daemon names the ones there are.
+  expect((await run(["block", "whatsapp:+62 812 3456 7890"], { ok: true, who: "" })).posts).toEqual(["/access/block?gateway=whatsapp&sender=%2B62%20812%203456%207890"]);
+});
+
 test("block, revoke and the rest name who the daemon took it for", async () => {
   const { posts, printed } = await run(["block", "whatsapp:main:6281234567890"], { ok: true, who: "+6281234567890" });
   expect(posts).toEqual(["/access/block?gateway=whatsapp%3Amain&sender=6281234567890"]);
