@@ -193,6 +193,7 @@ describe("where each agent is its own user, the helper lets it in, then its pack
       [join(dir, "home", "me", ".config"), `${join(dir, "home", "me", ".config")} holds what runs as me: no agent is given it. Name a project folder.`],
       [join(dir, "home", "me", "bin"), `${join(dir, "home", "me", "bin")} holds what runs as me: no agent is given it. Name a project folder.`],
       [join(dir, "install", ".nouride", "data"), `${join(dir, "install", ".nouride", "data")} is Nouride's own: no agent is given it.`],
+      [join(dir, "install", ".nouride", "..kept"), `${join(dir, "install", ".nouride", "..kept")} is Nouride's own: no agent is given it.`],
       [join(dir, "install", ".nouride", "workspace", "private", "nouva", "notes"), `${join(dir, "install", ".nouride", "workspace", "private", "nouva", "notes")} is in nouva's private folder, which no other agent is let into. What agents work on together goes in the shared folder, which each of them reads and writes.`],
       [join(dir, "install"), `${join(dir, "install")} holds Nouride's own folder: name a folder inside it that does not.`],
       ["relative/path", "Name the folder by its full path, starting with /."],

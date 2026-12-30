@@ -5,7 +5,7 @@
  * The sentences are the helper's, so a person reads the same refusal whichever said it.
  */
 
-import { basename, dirname, isAbsolute, join, relative, resolve } from "@nouride/runtime";
+import { basename, dirname, escapes, join, relative, resolve } from "@nouride/runtime";
 
 /** The system's own folders, and everything in them. */
 const SYSTEM = ["/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/lost+found", "/proc", "/root", "/run", "/sbin", "/snap", "/sys", "/tmp", "/usr", "/var/lib/nouride-run", "/var/tmp", "/System", "/Library", "/private", "/Applications", "/cores"];
@@ -16,8 +16,7 @@ const KEYS = [[".ssh"], [".gnupg"], [".aws"], [".kube"], [".docker"], [".passwor
 
 /** `path` is `dir` or inside it. */
 export function within(path: string, dir: string): boolean {
-  const rel = relative(dir, path);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return !escapes(relative(dir, path));
 }
 
 /** The credential folder `path` is or is in, as its names: `.ssh`, `.config/gh`. */

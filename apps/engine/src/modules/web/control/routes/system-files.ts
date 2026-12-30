@@ -8,7 +8,7 @@
  */
 
 import type { SystemFileOpened, SystemFileRefusal, SystemFileWeight, SystemFolderListing, SystemWorkspace } from "@nouride/wire";
-import { isAbsolute, readFileRange, relative, sha256Text } from "@nouride/runtime";
+import { escapes, readFileRange, relative, sha256Text } from "@nouride/runtime";
 import { findSecrets, maskSecrets } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
 import { atLeast } from "@/modules/users/auth.ts";
@@ -179,7 +179,7 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
   control.get("/system/files/workspace", (c) => {
     if (!atLeast(c.get("principal"), "admin")) return c.json(ADMINS_ONLY, 403);
     const path = relative(rootOf(), deps.ctx.config.daemon.workspaceDir);
-    const inside = path !== "" && !path.startsWith("..") && !isAbsolute(path);
+    const inside = path !== "" && !escapes(path);
     return c.json({ path: inside ? path.split(/[\\/]/).filter(Boolean).join("/") : null } satisfies SystemWorkspace);
   });
 

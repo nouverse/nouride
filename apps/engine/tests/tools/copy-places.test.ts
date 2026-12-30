@@ -49,6 +49,8 @@ describe("a place in a private folder", () => {
     for (const given of ["browser/profiles/x", "./browser/profiles/x/", "~/browser/profiles/x", `${root}/browser/profiles/x`, "browser/../browser/profiles/x"]) {
       expect({ given, place: placeIn("/w", "nouva", given) }).toEqual({ given, place: "browser/profiles/x" });
     }
+    // Two dots at the start of a name lead nowhere else.
+    for (const given of ["..notes/a.md", "...", "..a"]) expect({ given, place: placeIn("/w", "nouva", given) }).toEqual({ given, place: given });
   });
 
   test("never out of it, never the folder itself, never on two lines", () => {

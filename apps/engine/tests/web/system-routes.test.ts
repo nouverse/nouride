@@ -225,6 +225,9 @@ describe("a view held to one folder: an agent's Workspace tab, the Workspace tab
       expect((await ask("/system/files/workspace")).body).toEqual({ path: null });
       config.daemon.workspaceDir = join(root, "home", "work");
       expect((await ask("/system/files/workspace")).body).toEqual({ path: "home/work" });
+      // One whose name only begins with two dots is inside.
+      config.daemon.workspaceDir = join(root, "..work");
+      expect((await ask("/system/files/workspace")).body).toEqual({ path: "..work" });
     } finally {
       config.daemon.workspaceDir = inside;
     }
