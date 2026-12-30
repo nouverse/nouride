@@ -19,7 +19,7 @@ export async function access(client: Client, args: string[]): Promise<void> {
     // Who they are, so an agent knows them by name everywhere — yourself, somebody known, or new.
     const as = hasFlag(args, "--me") ? "me" : flagValue(args, "--as") ? `person:${flagValue(args, "--as")}` : flagValue(args, "--new") ? "new" : "";
     const query = new URLSearchParams({ code: target, ...(as ? { as } : {}), ...(as === "new" ? { name: flagValue(args, "--new")! } : {}) });
-    const result = await client.post<AckResponse & { person?: { name: string } | null; warning?: string }>(`/access/approve?${query}`);
+    const result = seen(await client.post<AckResponse & { person?: { name: string } | null; warning?: string }>(`/access/approve?${query}`));
     const sender = result.sender;
     say(
       `${GREEN}✓${RESET} approved ${BOLD}${sender?.senderName ?? sender?.senderId}${RESET} ` +

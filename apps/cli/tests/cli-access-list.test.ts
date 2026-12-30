@@ -62,6 +62,14 @@ describe("a list's lines", () => {
   });
 });
 
+test("nouride access approve: a name with a terminal's codes in it is written out, in every line", async () => {
+  const sender = { senderName: "Mira\r\u001b[2K", senderId: "u1", gatewayId: "telegram:main" };
+  const { printed } = await run(["approve", "ABC123", "--me"], { sender, person: { name: "Rina\u001b[1A" }, warning: "Already known as Sam\u202e." });
+  expect(printed).toHaveLength(2);
+  expect(printed[0]).toBe("✓ approved Mira\\u{d}\\u{1b}[2K on telegram:main, linked to Rina\\u{1b}[1A");
+  expect(/[\r\u001b\u202e]/.test(printed.join(""))).toBe(false);
+});
+
 describe("nouride access allow --from", () => {
   test("posts the list for that connection and says how it went, with what could not be read and how to write it", async () => {
     const file = listFile("+62 812-3456-7890\n62 813 0000 0001, Bu Rina\n6281400000002\n0812 3456\n");
