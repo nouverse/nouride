@@ -101,10 +101,11 @@ export async function runPeerTurn(ctx: TurnContext, request: PeerTurnRequest): P
  * Start one peer turn, as the peer. `detachable`: it may move to the background (`background-ask.ts`) — so, like any
  * job's turn, a shutdown stops it at a step, and `[security] job_max_ms` is its longest time where one is set.
  */
-export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, options: { detachable?: boolean } = {}): MovableTurn {
+export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, options: { detachable?: boolean; waited?: boolean } = {}): MovableTurn {
   const startedAt = Date.now();
-  // Counted however it ends: an answer the room does not read still owes the room the asking agent's words.
-  ctx.roomAnswers.asked(request.ctx.turnId);
+  // Counted however it ends: an answer the room does not read still owes the room the asking agent's words. Once: an
+  // ask that waited its turn comes through here again, and counted twice it was never wholly answered in the room.
+  if (!options.waited) ctx.roomAnswers.asked(request.ctx.turnId);
   /** A refusal that never reached a model: no metrics to report, and a reason that is the whole answer. */
   const refuse = (reason: string): MovableTurn => endedAlready(startedAt, buildHandoff({ agentId: request.to, startedAt, error: reason }));
 
@@ -528,7 +529,7 @@ function afterItsTurn(ctx: TurnContext, request: PeerTurnRequest, options: { det
       await Promise.race([ctx.waitUntilFree(peer, request.ctx.chatId, request.ctx.gatewayId), stopping]);
     }
     // Free, and taken in this same step. As a job already, it starts under the job's stop: the turn that asked is over.
-    turn = startPeerTurn(ctx, job ? { ...request, ctx: { ...request.ctx, signal: job.signal } } : request, options);
+    turn = startPeerTurn(ctx, job ? { ...request, ctx: { ...request.ctx, signal: job.signal } } : request, { ...options, waited: true });
     if (job) turn.detach(job);
     else if (waitedOn) turn.stay();
     return turn.ended;

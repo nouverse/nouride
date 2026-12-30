@@ -287,6 +287,17 @@ describe("an agent asked in a room it is a member of", () => {
       expect(d.bench.turns.forChat(WEB, "web-1").map((turn) => turn.reply)).toEqual([expect.stringMatching(FAULTS)]);
     });
 
+    test("an ask that waited behind another to the same agent is one ask: both answers read, its silence is nothing", async () => {
+      const twice: Said = { toolCalls: [{ id: "a-twice", name: "ask_agent", args: { asks: [{ agent: "nox", task: TASK }, { agent: "nox", task: TASK }] } }] };
+      for (const words of [{}, { text: "." }]) {
+        const d = await daemon({ answer: (who, body) => (who !== "nouva" ? { text: ANSWER } : toolResults(body).length === 0 ? twice : words) });
+        await d.say("@nouva kenapa build-nya gagal?");
+        expect(d.said().filter((turn) => turn.via === "shown answer")).toHaveLength(2);
+        expect(d.said().find((turn) => turn.by === "nouva")!.reply).toBe("");
+        expect(d.requestsOf("nouva")).toHaveLength(2);
+      }
+    });
+
     test("with one more agent asked whose answer the room did not read, its words are still owed", async () => {
       // Nera is not in the room: its answer went back to Nouva alone, and only Nouva can say it there.
       const both: Said = { toolCalls: [{ id: "a-both", name: "ask_agent", args: { asks: [{ agent: "nox", task: TASK }, { agent: "nera", task: TASK }] } }] };
