@@ -76,10 +76,10 @@ const pairsOf = (list: typeof THINGS): Set<string> => new Set(list.flatMap(([pro
 const OF_A_THING = pairsOf(THINGS);
 /** Of the programs of `WITH_SUBCOMMAND`, what has commands or tasks of its own behind it, or takes a branch and a file alike: `git checkout a.ts` puts a file back. */
 const EVERY_WORD_OF = pairsOf([
-  ["cargo", "sqlx xtask make rustc rustdoc"],
+  ["cargo", "sqlx xtask make rustc rustdoc run r watch"],
   ["docker podman nerdctl", "model checkpoint sandbox desktop namespace kube artifact"],
   ["git", "checkout subtree svn flow"],
-  ["npm", "audit"],
+  ["npm", "audit start stop restart"],
   ["pulumi", "env"],
   ["pixi", "task"],
 ]).add("gh repo deploy-key").add("gh repo autolink");
@@ -94,6 +94,8 @@ const RUNS_PROGRAM = new Set(["bun run", "yarn run", "yarn", "pnpm", "npx", "bun
 const CHECKS = /^(?:tests?|lint|type-?check|check|format|fmt)(?::[\w.:-]+)?$/;
 /** What `pnpm` and `yarn` do themselves, to the packages or the tests that stand behind it. */
 const THEIR_OWN = new Set(["install", "i", "add", "remove", "rm", "uninstall", "update", "up", "upgrade", "test", "t", "outdated", "list", "ls", "why", "audit", "info", "view", "link", "unlink", "dedupe", "prune"]);
+/** What `bun` does itself beside those. Any other word is a script or a task: `bun db.ts status` is not `bun db.ts drop`. */
+const OF_BUN = new Set(["a", "build", "init", "patch", "pm", "publish", "repl"]);
 /** Programs that run the code they are given: their second word is the script, what stands behind it says what that does, and `-c`/`-e` code has no kind. */
 const RUNS_CODE = new Set([
   ...["sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "fish", "csh", "tcsh", "pwsh", "python", "pypy", "node", "nodejs", "tsx", "ts-node", "deno"],
@@ -181,6 +183,7 @@ function kindOf(words: readonly string[], named: string): string | null {
   const whole = (known: boolean) => [named, ...given.map((word) => asOne(/^-./.test(word) ? optionSaid(word, known) : word))].join(" ");
   const looks = LOOKS.has(both) && !given.some((word) => SECRET_KEPT.test(word));
   if ((EVERY_WORD.has(program) && !looks) || EVERY_WORD_OF.has(both) || EVERY_WORD_OF.has(`${both} ${third}`)) return begins ? whole(true) : null;
+  if (program === "bun" && begins && !THEIR_OWN.has(sub) && !OF_BUN.has(sub) && !CHECKS.test(sub)) return whole(false);
   // `python3.11` is python. The run of digits is begun where it begins, or a long name of them is looked through again from each.
   const plain = program.replace(/(?<![\d.])[\d.]+$/, "");
   if (RUNS_CODE.has(plain) && !RUNS_TASK.has(both)) return begins ? whole(false) : null;
