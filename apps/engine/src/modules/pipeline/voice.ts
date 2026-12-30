@@ -380,9 +380,10 @@ export class Voice {
     const delivered = ids.length > 0 || envelope.gateway === "web";
     if (!fromAgent) return delivered;
 
-    // The gateway the reply actually went out on — may differ from the inbound one when the agent
-    // has its own connection.
-    const outboundGatewayId = this.voiceGatewayId(fromAgent, envelope.gatewayId, envelope.chatId);
+    // The connection the reply went out on: the agent's own, or, where its bot cannot write here, the one it fell back to.
+    // Taken for the agent's own then, a tag of the agent whose bot carried it was left to a platform that hands no bot
+    // its own message, and reached nobody.
+    const outboundGatewayId = via.id;
 
     for (const id of line ? [] : ids) {
       // Keyed by the connection it actually went out on, not the one that triggered it: a human
