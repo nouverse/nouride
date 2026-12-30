@@ -417,6 +417,10 @@ how to keep them.
   of every profile lose what their conversations taught, and so does Recent changes. Every chat is cut
   first, so what they said since the last cut goes too. The weekly snapshots above keep it until they
   rotate out, a chat still open with them until `/new`, and the turn log for `session_days`.
+- **A name that is also a word:** a name your chats use as an ordinary word too (Will, May, Bagus) is
+  taken out of other people's conversations only where it is written as a name: `Will`, `WILL` or
+  `@will`. You are told how many conversations still hold the word. A name is taken for a word when
+  more conversations write it in small letters without being about that person than about them.
 - **Secrets never reach memory:** transcripts are redacted before a model sees them, and the pass is
   told never to write credentials, codes or addresses.
 

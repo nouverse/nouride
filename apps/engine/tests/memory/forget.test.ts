@@ -6,8 +6,9 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { gunzipText, join, readFileBytes, readTextFileIfExists, writeTextFile } from "@nouride/runtime";
-import { anonymize, namesOf } from "@/modules/memory/forget-names.ts";
+import { anonymize, namesOf, ordinaryWords, type Weighed } from "@/modules/memory/forget-names.ts";
 import type { ForgetReport } from "@/modules/memory/forget.ts";
+import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import { FAMILY, GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -271,6 +272,90 @@ describe("what other people's memory says about them", () => {
       expect((await h.memory.proposals()).map((one) => one.operation.op === "add" && one.operation.text)).toEqual(mode === "forget" ? [] : ["Buys a gift for [forgotten]."]);
     });
   }
+});
+
+describe("a name in the words of conversations they took no part in", () => {
+  const kept = (id: string) => new MemoryMessagesStore(h.db).ofEpisode(id).map((row) => row.text);
+  const overheard = () => new MemoryMessagesStore(h.db).outsideEpisodes().map((row) => row.text);
+  const file = async (id: string) => (await h.memory.episode(id))?.episode;
+
+  /** Two that only use the word, two about him that use it as well, one of them older than a transcript is kept, and talk no agent answered. */
+  async function will(): Promise<void> {
+    h.config.people = [...h.config.people, { key: "will", name: "Will" }];
+    h.dm(GADING_DM, "nouva", "Will lent me his car, I will bring it back", "Noted.", at(9, 0, 12));
+    h.dm(GADING_DM, "nouva", "I will fly to Bali in May", "It will rain.", at(9, 0, 20));
+    h.dm(GADING_DM, "nouva", "The plumber will come at nine, will you remind me?", "Sure.", at(9, 0, 21));
+    h.dm(GADING_DM, "nouva", "WILL is late again, I will wait", "Fine, tell @will.", at(9, 0, 22));
+    h.dm(GADING_DM, "nouva", "The oven will do", "It will.", at(9, 0, 23));
+    h.group(FAMILY, "we will see, ask Will", at(9, 0, 24));
+    h.group(FAMILY, "that will do", at(9, 1, 24));
+    await h.memory.pass(
+      scripted([
+        { when: "lent me", answer: { summary: "Will lent Gading his car, which he will bring back.", mentions: ["will"] } },
+        { when: "Bali", answer: { summary: "Gading flies to Bali in May." } },
+        { when: "plumber", answer: { summary: "A plumber comes at nine." } },
+        { when: "late again", answer: { summary: "Gading waits for somebody who is late.", mentions: ["will"] } },
+        { when: "oven", answer: { summary: "The oven is good enough." } },
+      ]).ask,
+    );
+  }
+
+  for (const mode of ["anonymize", "forget"] as const) {
+    test(`one that is an ordinary word there goes where it is written as a name, and the word stays, under ${mode}`, async () => {
+      await will();
+      expect(await h.memory.forget("will", mode, async () => null)).toMatchObject({ episodesDeleted: 0, summariesAnonymized: 1, episodesLeft: 5 });
+      expect((await file("2026-09-20-0900-nouva"))?.transcript).toContain("I will fly to Bali in May");
+      expect(kept("2026-09-20-0900-nouva")).toEqual(["I will fly to Bali in May", "It will rain."]);
+      expect((await file("2026-09-22-0900-nouva"))?.transcript).toContain("[forgotten] is late again, I will wait");
+      expect(kept("2026-09-22-0900-nouva")).toEqual(["[forgotten] is late again, I will wait", "Fine, tell [forgotten]."]);
+      expect((await file("2026-09-12-0900-nouva"))?.summary).toBe("[forgotten] lent Gading his car, which he will bring back.");
+      expect(kept("2026-09-12-0900-nouva")).toEqual(["[forgotten] lent me his car, I will bring it back", "Noted."]);
+      expect(gunzipText(await readFileBytes(h.vault.archive("2026-09-12-0900-nouva")))).toContain("[forgotten] lent me his car, I will bring it back");
+      expect(overheard()).toEqual(["we will see, ask [forgotten]", "that will do"]);
+    });
+  }
+
+  test("a conversation about nobody else goes, and is not counted among those the word stays in", async () => {
+    await will();
+    const answer = async (prompt: { user: string }) => JSON.stringify(prompt.user.includes("lent") ? { delete: true } : {});
+    expect(await h.memory.forget("will", "forget", answer)).toMatchObject({ episodesDeleted: 1, episodesLeft: 4 });
+  });
+
+  test("one typed in small letters, as people do in a chat, is taken out of all of them", async () => {
+    h.dm(GADING_DM, "nouva", "sam udah makan belum", "Belum tahu.", at(9, 0, 20));
+    h.dm(GADING_DM, "nouva", "kangen sam", "Telepon aja.", at(9, 0, 21));
+    h.dm(GADING_DM, "nouva", "kata sam besok hujan", "Bawa payung.", at(9, 0, 22));
+    h.dm(GADING_DM, "nouva", "titip salam buat sam", "Oke.", at(9, 0, 23));
+    h.group(FAMILY, "sam mana?", at(9, 0, 24));
+    await h.memory.pass(
+      scripted([
+        // From before she was in People: named in the summary, with no tag. Then a tag whose summary does not name her.
+        { when: "makan belum", answer: { summary: "Gading asks whether Sam has eaten." } },
+        { when: "kangen", answer: { summary: "Gading misses his sister.", mentions: ["sam"] } },
+        { when: "hujan", answer: { summary: "Rain is expected tomorrow." } },
+        { when: "salam", answer: { summary: "Gading sends his regards." } },
+      ]).ask,
+    );
+    // Cut by the forget itself, so no model has said who it is about.
+    h.dm(GADING_DM, "nouva", "sam telepon tadi", "Oke.", at(9));
+    h.clock.now = at(23);
+    expect(await forget("anonymize")).toMatchObject({ episodesLeft: 0 });
+    for (const day of ["20", "21", "22", "23", "25"]) {
+      expect((await file(`2026-09-${day}-0900-nouva`))?.transcript).toContain("[forgotten]");
+      expect(kept(`2026-09-${day}-0900-nouva`).join("\n")).not.toMatch(/\bsam\b/i);
+    }
+    expect(overheard()).toEqual(["[forgotten] mana?"]);
+  });
+
+  test("each of their names is weighed by itself, and one of several words is none", async () => {
+    async function* weighed(): AsyncGenerator<Weighed> {
+      yield { about: false, said: ["bagus banget", "kata rahmat"] };
+      yield { about: false, said: ["oke, bagus"] };
+      yield { about: true, said: ["rahmat datang", "Bagus juga"] };
+    }
+    expect(await ordinaryWords(namesOf("bagus", "Rahmat"), weighed())).toEqual(["bagus"]);
+    expect(await ordinaryWords(namesOf("bagus-rahmat", "Bagus Rahmat"), weighed())).toEqual([]);
+  });
 });
 
 describe("what a deleted conversation proposed", () => {

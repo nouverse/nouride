@@ -435,6 +435,11 @@ menjelaskan cara menyimpannya.
   dipotong dulu, jadi yang dia katakan sejak potongan terakhir ikut hilang. Snapshot mingguan di atas tetap
   menyimpannya sampai dirotasi keluar, chat yang masih terbuka dengannya sampai `/new`, dan log turn
   selama `session_days`.
+- **Nama yang juga sebuah kata:** nama yang di chat-mu juga dipakai sebagai kata biasa (Will, May,
+  Bagus) dihapus dari percakapan orang lain hanya di tempat ia ditulis sebagai nama: `Bagus`, `BAGUS`
+  atau `@bagus`. Kamu diberi tahu berapa percakapan yang masih memuat kata itu. Sebuah nama dianggap
+  kata biasa kalau percakapan yang menulisnya dengan huruf kecil lebih banyak yang bukan tentang orang
+  itu daripada yang tentang dia.
 - **Secret gak pernah sampai ke memori:** transkrip diredaksi sebelum dilihat model, dan pass diberi
   instruksi untuk gak pernah menulis kredensial, kode atau alamat.
 

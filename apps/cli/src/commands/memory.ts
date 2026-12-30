@@ -352,7 +352,7 @@ export async function memoryCommand(client: Client, args: string[]): Promise<voi
   if (action === "forget") {
     if (!target) usageError(`usage: nouride memory forget <person> [--anonymize]`);
     const mode = hasFlag(args, "--anonymize") ? "anonymize" : "forget";
-    const result = await client.post<{ episodesDeleted: number; factsRemoved: number; factsChanged?: number; factsLeft: number; summariesRewritten: number; summariesAnonymized: number; flagged: string[]; unreadable?: string[]; proposals: number }>(
+    const result = await client.post<{ episodesDeleted: number; factsRemoved: number; factsChanged?: number; factsLeft: number; episodesLeft?: number; summariesRewritten: number; summariesAnonymized: number; flagged: string[]; unreadable?: string[]; proposals: number }>(
       "/memory/forget",
       { person: target, mode },
       { wait: true },
@@ -365,7 +365,9 @@ export async function memoryCommand(client: Client, args: string[]): Promise<voi
     );
     for (const id of result.flagged) say(`  ${YELLOW}!${RESET} ${id} ${DIM}still named them after a rewrite: anonymized; read it${RESET}`);
     for (const id of result.unreadable ?? []) say(`  ${YELLOW}!${RESET} ${id} ${DIM}its archived transcript could not be read, and still names them${RESET}`);
-    if (result.factsLeft) say(`  ${YELLOW}!${RESET} ${result.factsLeft} fact(s) hold the name in small letters ${DIM}which may be an ordinary word: they were left as they are${RESET}`);
+    for (const [count, what] of [[result.factsLeft, "fact(s)"], [result.episodesLeft, "conversation(s)"]] as const) {
+      if (count) say(`  ${YELLOW}!${RESET} ${count} ${what} hold the name in small letters ${DIM}which may be an ordinary word: they were left as they are${RESET}`);
+    }
     say(`${DIM}the vault's weekly snapshots taken before now keep them until [daemon] backup_keep rotates them out${RESET}`);
     say(`${DIM}a chat still open with them keeps what was said until /new or a rollover, and the turn log for [retention] session_days${RESET}`);
     return;

@@ -36,15 +36,39 @@ export function namesOf(key: string, name: string, aliases: readonly string[] = 
   return { whole, words };
 }
 
+/** Their names of one plain word, each of which may be an ordinary word too: Will, May, Bagus. */
+const plainWords = (names: Names): string[] => names.whole.filter((name) => /^\p{L}+$/u.test(name));
+
 /**
- * The same names for a fact, which is English and gives a name its capital: a name of one plain word is looked for so,
- * or as an address. In any case, forgetting Will took the "will" out of everybody's facts, with no version kept to
- * bring it back.
+ * The same names with `ordinary` looked for only as a name is written: with a capital, in capitals, or as an address. In
+ * any case, forgetting Will took the "will" out of everybody's memory, with no version kept to bring it back. A fact is
+ * English and gives a name its capital, so there it is every name of one plain word; in a conversation, `ordinaryWords`.
  */
-export function asWritten(names: Names): Names {
-  const plain = names.whole.filter((name) => /^\p{L}+$/u.test(name));
-  const forms = plain.flatMap((name) => [`${name[0]!.toUpperCase()}${name.slice(1)}`, name.toUpperCase(), `@${name.toLowerCase()}`]);
-  return { whole: names.whole.filter((name) => !plain.includes(name)), written: [...new Set(forms)], words: names.words };
+export function asWritten(names: Names, ordinary: readonly string[] = plainWords(names)): Names {
+  const forms = ordinary.flatMap((name) => [`${name[0]!.toUpperCase()}${name.slice(1)}`, name.toUpperCase(), `@${name.toLowerCase()}`]);
+  return { whole: names.whole.filter((name) => !ordinary.includes(name)), written: [...new Set(forms)], words: names.words };
+}
+
+/** One of other people's conversations, as `ordinaryWords` weighs it: whether it is about them, and the words said in it. */
+export interface Weighed {
+  about: boolean;
+  said: readonly string[];
+}
+
+/**
+ * Those of their names that are an ordinary word where this memory is kept: more conversations write one in small letters
+ * without being about them than being so. A name typed in small letters, as people do in a chat, is no such word: the
+ * conversations it stands in are about them.
+ */
+export async function ordinaryWords(names: Names, conversations: AsyncIterable<Weighed>): Promise<string[]> {
+  const plain = plainWords(names);
+  if (!plain.length) return [];
+  // By the word as it stands in small letters: how many more conversations write it that are not about them than are.
+  const beyond = new Map(plain.map((name) => [name.toLowerCase(), 0]));
+  for await (const { about, said } of conversations) {
+    for (const [word, count] of beyond) if (said.some((text) => pattern([word], "u").test(text))) beyond.set(word, count + (about ? -1 : 1));
+  }
+  return plain.filter((name) => (beyond.get(name.toLowerCase()) ?? 0) > 0);
 }
 
 function pattern(names: readonly string[], flags: string): RegExp {

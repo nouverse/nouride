@@ -21,7 +21,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ChevronDown, NotebookText, Pencil, UserX } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import type { FactsMode, PersonSummary } from "@nouride/wire";
+import type { FactsMode, ForgetReport, PersonSummary } from "@nouride/wire";
 import { PersonNotes } from "@/commons/components/people/PersonNotes";
 import { useToast } from "@/commons/components/ui/toast";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
@@ -44,7 +44,11 @@ const FACTS: { value: FactsMode; label: string }[] = [
 ];
 const factsLabel = (mode: FactsMode) => FACTS.find((option) => option.value === mode)?.label ?? mode;
 
-/** A key the engine accepts — lower case, letters, digits, `-` and `_` — that nobody holds yet. */
+/** What still holds the name in small letters, which a forget leaves where it may be an ordinary word. */
+function leftInSmallLetters(report: ForgetReport): string {
+  const left = [report.factsLeft ? `${report.factsLeft} fact(s)` : "", report.episodesLeft ? `${report.episodesLeft} conversation(s)` : ""].filter(Boolean).join(" and ");
+  return left && ` ${left} hold the name in small letters, which may be an ordinary word: they were left as they are.`;
+}
 
 function ForgetDialog({ person, onClose }: { person: PersonSummary; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -58,7 +62,7 @@ function ForgetDialog({ person, onClose }: { person: PersonSummary; onClose: () 
           // A daemon older than this page does not count other people's facts.
           `${report.factsChanged === undefined ? "" : `${report.factsChanged} of other people's changed, `}${report.summariesRewritten + report.summariesAnonymized} summary(ies) changed.` +
           (report.flagged.length ? ` ${report.flagged.length} still named them and were anonymized; read them on the Timeline.` : "") +
-          (report.factsLeft ? ` ${report.factsLeft} fact(s) hold the name in small letters, which may be an ordinary word: they were left as they are.` : "") +
+          leftInSmallLetters(report) +
           (report.unreadable?.length ? ` ${report.unreadable.length} archived transcript(s) could not be read and still name them: ${report.unreadable.join(", ")}.` : ""),
       );
       for (const key of ["memory-people", "memory-episodes", "memory-document", "memory-proposals"]) await queryClient.invalidateQueries({ queryKey: [key] });

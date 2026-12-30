@@ -349,6 +349,8 @@ export interface ForgetReport {
   /** Other people's facts that named them and now do not; and those left, which hold the name in small letters alone, as a word is written. */
   factsChanged: number;
   factsLeft: number;
+  /** Other people's conversations left with the name in small letters, where it is an ordinary word as well. */
+  episodesLeft: number;
   summariesRewritten: number;
   summariesAnonymized: number;
   flagged: string[];
