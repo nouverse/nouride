@@ -44,6 +44,8 @@ export interface KeptExtras {
   runs?: string;
   /** Answered with nobody waiting, and by whom: until a call takes the answer (`unclaimed-answers.store.ts`). */
   unclaimed?: string;
+  /** Which call that answers, as a digest: its arguments are on the row without the credentials in them by then. */
+  call?: string;
 }
 
 /** A request's extras, from its ask: a grant only where `always` is offered, as the gate keeps them in memory. */

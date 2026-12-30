@@ -26,7 +26,7 @@ import type { SqliteDb } from "@nouride/runtime";
 import { auditableArgs } from "@/modules/tools/audited.ts";
 import type { Answerer, ApprovalAsk, ApprovalGate, ApprovalOutcome, JobGrantPayload, Settlement } from "@/modules/tools/approval.ts";
 import { ApprovalFloor, chatKey, type HeldPrompt } from "@/modules/tools/approval-floor.ts";
-import { rowExtras, toRequest, type ApprovalRow } from "@/modules/tools/approval-rows.ts";
+import { answeredForm, rowExtras, toRequest, type ApprovalRow } from "@/modules/tools/approval-rows.ts";
 import { askedExtras, callKey, filesDiffer, KEEP_AT_LEAST_MS, type KeptExtras, type KeptFile } from "@/modules/tools/approvals-kept.ts";
 import type { GrantStore } from "@/modules/tools/grants.store.ts";
 import { type LateAnswer, UnclaimedAnswers } from "@/modules/tools/unclaimed-answers.store.ts";
@@ -643,7 +643,8 @@ export class SqliteApprovalGate implements ApprovalGate {
       if (answered && call) this.unclaimed.keep(call, id, outcome, name ?? by);
       if (answered && this.options.onLateAnswer) {
         try {
-          this.options.onLateAnswer(toRequest(answered), decision, name ?? by);
+          // As it was asked: the agent is told to run it word for word, and the row has no credential in it any more.
+          this.options.onLateAnswer(toRequest({ ...answered, params: row.params, preview_json: row.preview_json }), decision, name ?? by);
         } catch (err) {
           // Never fails the answer: the row is already correct, and a wake-up that throws must not
           // make `/approve` report a failure for something that worked.
@@ -854,12 +855,13 @@ export class SqliteApprovalGate implements ApprovalGate {
 
   private finish(id: string, status: Settlement["status"], by: string, decision?: ApprovalDecision, name?: string): void {
     if (this.closed) return;
-    this.options.db
-      .prepare(
-        `UPDATE approvals SET status = ?, resolved_at = ?, resolved_by = ?, decision = ?
-         WHERE id = ?`,
-      )
-      .run(status, this.now(), by, decision ?? null, id);
+    const asked = this.row(id);
+    if (asked) {
+      const { params, preview_json, extras_json } = answeredForm(asked);
+      this.options.db
+        .prepare("UPDATE approvals SET status = ?, resolved_at = ?, resolved_by = ?, decision = ?, params = ?, preview_json = ?, extras_json = ? WHERE id = ?")
+        .run(status, this.now(), by, decision ?? null, params, preview_json, extras_json, id);
+    }
 
     clearTimeout(this.timers.get(id));
     this.timers.delete(id);
@@ -884,12 +886,7 @@ export class SqliteApprovalGate implements ApprovalGate {
       action: "approval_resolved",
       ...(row ? { agentId: row.agent_id } : {}),
       actor: by,
-      details: {
-        approval: id,
-        status,
-        ...(decision ? { decision } : {}),
-        ...(row ? { tool: row.tool } : {}),
-      },
+      details: { approval: id, status, ...(decision ? { decision } : {}), ...(row ? { tool: row.tool } : {}) },
     });
     log.info("approval resolved", { approval: id, status, by });
     try {

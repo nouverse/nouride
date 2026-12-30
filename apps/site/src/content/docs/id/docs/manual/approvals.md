@@ -74,6 +74,11 @@ kedaluwarsa, dan chat-nya diberi tahu. Crash atau listrik mati juga begitu: siap
 yang akan diingat `/approve always` disimpan bersama pertanyaannya sejak ia ditanyakan, jadi di grup orang
 yang bertanya tetap bisa menjawabnya, dan `always` tetap mengingatnya.
 
+Pertanyaan yang sudah dijawab tetap tercatat selama audit log disimpan (`[retention] audit_days`), bersama
+panggilan yang ditanyakannya. Kredensial di panggilan itu terlihat selama pertanyaannya menunggu, supaya
+kamu tahu apa yang kamu jawab, dan sejak 0.8.74 gak disimpan setelahnya: begitu dijawab atau kedaluwarsa,
+yang tertulis di sana jadi `[redacted:…]`.
+
 ## Seberapa banyak yang ditanyakan sama sekali
 
 Satu pengaturan menentukan apa yang sampai ke orang, dan sejak 0.8.0 cuma itu: tiga preset di atas satu

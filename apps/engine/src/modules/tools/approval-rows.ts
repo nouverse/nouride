@@ -1,12 +1,15 @@
 /**
- * An `approvals` row, read as the request a person is shown — the one mapping the gate's every reader goes through.
+ * An `approvals` row, read as the request a person is shown — the one mapping the gate's every reader goes through —
+ * and what of it stays once the request is answered.
  *
  * Out of `approvals.store.ts` because it is a pure function of a row and nothing else: the store decides when a request
  * is asked and answered, and this only says how its stored form reads back.
  */
 
-import type { ApprovalDecision, ApprovalPreview, ApprovalRequest, ApprovalStatus, GatewayName, HardlineClass } from "@nouride/shared";
+import { redact } from "@nouride/secrets";
+import { commandOf, type ApprovalDecision, type ApprovalPreview, type ApprovalRequest, type ApprovalStatus, type DiffLine, type GatewayName, type HardlineClass } from "@nouride/shared";
 import type { KeptExtras } from "./approvals-kept.ts";
+import { auditableArgs } from "./audited.ts";
 
 export interface ApprovalRow {
   id: string;
@@ -68,6 +71,54 @@ export function rowExtras(row: Pick<ApprovalRow, "extras_json">): KeptExtras | n
   } catch {
     return null;
   }
+}
+
+/**
+ * What stays of a call on its row once its question is answered, however it was. A person judges a call by its arguments,
+ * so they stand there as they came while it waits, a credential among them. After that nobody needs the credential, and
+ * the row is kept for months: the arguments become what the audit log has of them, in what the question showed too, and
+ * the grant `always` writes goes, with the command in it.
+ */
+export function answeredForm(row: ApprovalRow): Pick<ApprovalRow, "params" | "preview_json" | "extras_json"> {
+  const params = auditableArgs(safeParams(row.params));
+  const preview = safePreview(row.preview_json);
+  const { grant: _grant, toolGrant: _toolGrant, jobGrant: _jobGrant, ...extras } = rowExtras(row) ?? {};
+  return { params: JSON.stringify(params), preview_json: preview ? JSON.stringify(shownAfter(preview, params)) : null, extras_json: JSON.stringify(extras) };
+}
+
+/**
+ * What the question showed, without a credential. A long command and a call's JSON are cut short there, and half a
+ * credential has no shape to know it by: they are cut again from the arguments that have none. The digest a persona
+ * change is checked by, after the yes, stays as it is.
+ */
+function shownAfter(preview: ApprovalPreview, params: Record<string, unknown>): ApprovalPreview {
+  switch (preview.kind) {
+    case "command": {
+      const command = commandOf(params) ?? redact(preview.command).text;
+      return { ...preview, command: preview.clipped ? command.slice(0, preview.command.length) : command };
+    }
+    case "params": {
+      const json = JSON.stringify(params);
+      return { ...preview, json: preview.clipped ? json.slice(0, preview.json.length) : json };
+    }
+    case "edit":
+      return { ...preview, hunk: linesAfter(preview.hunk) };
+    case "files":
+      return { ...preview, paths: preview.paths.map((path) => redact(path).text) };
+    default:
+      return { ...preview, path: redact(preview.path).text };
+  }
+}
+
+/** An edit's lines, those of one sign read together: a private key stands on many, and none of them alone says it is one. */
+function linesAfter(hunk: readonly DiffLine[]): DiffLine[] {
+  const together: DiffLine[] = [];
+  for (const { sign, text } of hunk) {
+    const last = together.at(-1);
+    if (last?.sign === sign) last.text += `\n${text}`;
+    else together.push({ sign, text });
+  }
+  return together.flatMap(({ sign, text }) => redact(text).text.split("\n").map((line) => ({ sign, text: line })));
 }
 
 /**

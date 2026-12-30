@@ -72,6 +72,11 @@ A crash or a power cut keeps it the same way: who asked and what `/approve alway
 kept with the question from the moment it is asked, so in a group the person who asked can still answer
 it, and `always` still remembers.
 
+An answered question stays on record as long as the audit log does (`[retention] audit_days`), with the
+call it was about. A credential in that call is there while the question waits, so you see what you
+answer, and from 0.8.74 it is not kept after that: once the question is answered or expires, it reads
+`[redacted:…]` instead.
+
 ## How much gets asked at all
 
 One setting decides what reaches a person, and since 0.8.0 it is the only one: three presets over one
