@@ -287,7 +287,7 @@ function fromItsProgram(words: readonly string[], depth: number, marked: boolean
     else {
       at += 1;
       // `command -v rm` looks a program up and runs nothing.
-      if (word === "command" && /^-p?[vV]/.test(words[at] ?? "")) return [];
+      if (word === "command" && /^-p*[vV]/.test(words[at] ?? "")) return [];
       while (/^-[a-z]+$/.test(words[at] ?? "")) at += word === "exec" && words[at]!.endsWith("a") ? 2 : 1;
       if (words[at] === "--") at += 1;
     }

@@ -126,6 +126,7 @@ describe("what only names one is not one", () => {
     ["echo '$(one a)'"],
     ["true # one a; one b"],
     ["command -v one"],
+    ["command -ppv one"],
     ["cat <<'EOF'\n$(one a) `one b`\nEOF"],
     ["bash -c true; cat <<'EOF'\none a\nEOF"],
     ["cat $(bash -c true) > bash <<'EOF'\none a\nEOF"],
