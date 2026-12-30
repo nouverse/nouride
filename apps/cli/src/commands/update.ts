@@ -230,7 +230,7 @@ export async function update(client: Client, args: string[]): Promise<void> {
   // Looked at before the swap, so the wait knows the process that comes back from the one being replaced.
   const before = hasFlag(args, "--wait") ? await lookAtHealth(client.baseUrl) : null;
   if (!then) {
-    const watched = await client.post<{ note: string; to: string }>("/update/apply", now ? { now: true } : {});
+    const watched = await client.post<{ note: string; to: string }>("/update/apply", now ? { now: true } : {}, { wait: true });
     say();
     say(`${GREEN}✓${RESET} ${watched.note}`);
     if (before) return await waitBack(before, client.baseUrl, { version: watched.to });
@@ -259,7 +259,7 @@ export async function update(client: Client, args: string[]): Promise<void> {
     then,
     in_seconds: Math.floor(seconds),
     ...(now ? { now: true } : {}),
-  });
+  }, { wait: true });
   say();
   say(`${GREEN}✓${RESET} ${result.note}`);
   say(`${DIM}a turn is scheduled in ${result.wake_in_seconds}s to pick this up${RESET}`);

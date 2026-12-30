@@ -2,7 +2,7 @@
  * The client a command is handed: which token it takes, and how it sends files.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { serveHttp } from "@nouride/runtime";
 import { connectTo } from "@nouride/cli-kit";
 
@@ -55,5 +55,25 @@ describe("a request", () => {
       { type: "application/json", said: '{"text":"hello"}' },
       { type: "", said: "" },
     ]);
+  });
+});
+
+describe("a request answered when the work is done", () => {
+  test("is waited for however long it takes, and no other request is", async () => {
+    const server = serveHttp({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => Response.json({ replies: ["the answer"] }),
+    });
+    cleanup.push(() => server.stop(true));
+    process.env.NOURIDE_URL = `http://127.0.0.1:${server.port}`;
+    process.env.NOURIDE_TOKEN = "a-control-token";
+    const client = await connectTo(async () => ({ port: 0, dataDir: "/nowhere", install: "test", controlEnabled: true, startHint: () => "" }), { soft: true });
+    // `fetch`'s own limit is minutes long: what it is told is what can be seen of it here.
+    const asked = spyOn(globalThis, "fetch");
+    cleanup.push(() => asked.mockRestore());
+    expect(await client.softPost<{ replies: string[] }>("/message", { text: "hello" }, { wait: true })).toEqual({ replies: ["the answer"] });
+    await client.softPost("/stop");
+    expect(asked.mock.calls.map(([, init]) => (init as { timeout?: boolean }).timeout)).toEqual([false, undefined]);
   });
 });

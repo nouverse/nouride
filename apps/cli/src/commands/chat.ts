@@ -268,8 +268,8 @@ async function answerApproval(client: Client, id: string, decision: string): Pro
 
 /** A script's failed send ends it with exit 1; a person is given the failure and the prompt, so a restart does not end the chat. */
 async function send(client: Client, message: object, interactive: boolean): Promise<MessageResponse | Error> {
-  if (!interactive) return client.post<MessageResponse>("/message", message);
-  return client.softPost<MessageResponse>("/message", message).catch((err: Error) => err);
+  if (!interactive) return client.post<MessageResponse>("/message", message, { wait: true });
+  return client.softPost<MessageResponse>("/message", message, { wait: true }).catch((err: Error) => err);
 }
 
 function sayUnsent(err: Error & { hint?: string }): void {

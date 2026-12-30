@@ -31,6 +31,11 @@ function chatAt(routes: string) {
       return (await answer(path.replace("/api/control", ""))) ?? Response.json({ error: "none" }, { status: 501 });
     } });
     const client = await connectTo(async () => ({ port: server.port, dataDir: ${JSON.stringify(dir)}, install: "me", controlEnabled: true, startHint: () => "" }));
+    const plain = globalThis.fetch;
+    globalThis.fetch = (url, init) => {
+      if (String(url).endsWith("/message")) console.log("MESSAGE TIMEOUT " + init.timeout);
+      return plain(url, init);
+    };
     await chat(client, ["a"]);
     server.stop(true);
     process.exit(0);
@@ -84,5 +89,6 @@ test("a message the daemon fails is said, and the next one is sent", async () =>
   await chat.shows("you ›", 2);
   chat.type("two");
   await chat.shows("SECOND REPLY");
+  await chat.shows("MESSAGE TIMEOUT false", 2);
   expect(await chat.end()).toBe(0);
 }, 40_000);

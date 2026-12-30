@@ -284,7 +284,7 @@ export async function memoryCommand(client: Client, args: string[]): Promise<voi
 
 
   if (action === "pass") {
-    const report = await client.post<{ cut: number; filed: number; failed: { episode: string; reason: string }[]; problems?: { what: string; problem: string }[]; applied: number; proposed: number; tidied: number; compacted: number; restored: number; waiting: number; stopped?: string; tags?: { folded: number; created: number; dropped: number }; spent?: { tokens: number; estimated: boolean } }>("/memory/pass");
+    const report = await client.post<{ cut: number; filed: number; failed: { episode: string; reason: string }[]; problems?: { what: string; problem: string }[]; applied: number; proposed: number; tidied: number; compacted: number; restored: number; waiting: number; stopped?: string; tags?: { folded: number; created: number; dropped: number }; spent?: { tokens: number; estimated: boolean } }>("/memory/pass", undefined, { wait: true });
     say(
       `${GREEN}✓${RESET} cut ${report.cut}, filed ${report.filed}${report.failed.length ? `, ${RED}${report.failed.length} failed${RESET}` : ""}` +
         `; ${report.applied} fact(s) kept, ${report.proposed} proposed, ${report.tidied} profile(s) tidied, ${report.compacted} compacted${report.restored ? `, ${report.restored} transcript(s) restored` : ""}${report.waiting ? `, ${report.waiting} waiting for the next night` : ""}`,
@@ -353,6 +353,7 @@ export async function memoryCommand(client: Client, args: string[]): Promise<voi
     const result = await client.post<{ episodesDeleted: number; factsRemoved: number; factsChanged: number; factsLeft: number; summariesRewritten: number; summariesAnonymized: number; flagged: string[]; unreadable?: string[]; proposals: number }>(
       "/memory/forget",
       { person: target, mode },
+      { wait: true },
     );
     say(
       `${GREEN}✓${RESET} ${mode === "forget" ? "forgot" : "hid"} ${target}: ${result.episodesDeleted} conversation(s) deleted, ${result.factsRemoved} fact(s) removed, ${result.factsChanged} of other people's changed, ` +
@@ -367,7 +368,7 @@ export async function memoryCommand(client: Client, args: string[]): Promise<voi
   }
 
   if (action === "reindex") {
-    const report = await client.post<{ episodes: number; profiles: number; dropped: number; problems: { file: string; problem: string }[] }>("/memory/reindex");
+    const report = await client.post<{ episodes: number; profiles: number; dropped: number; problems: { file: string; problem: string }[] }>("/memory/reindex", undefined, { wait: true });
     say(`${GREEN}✓${RESET} reindexed ${report.episodes} conversation(s) and ${report.profiles} profile(s)`);
     for (const problem of report.problems) say(`  ${RED}✗${RESET} ${problem.file} ${DIM}${problem.problem}${RESET}`);
     return;

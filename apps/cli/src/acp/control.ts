@@ -193,7 +193,7 @@ export function controlDoor({ daemon, agent }: { daemon: Daemon; agent?: string 
       const stream = following(() => daemon.open(`/events/stream?${events(session, { since: String(here.seen ?? 0) })}`), take);
       let answer: MessageResponse;
       try {
-        answer = await daemon.softPost<MessageResponse>("/message", { text, chatId: session, openFolder: folder, ...named, ...(attachments.length > 0 ? { attachments } : {}) });
+        answer = await daemon.softPost<MessageResponse>("/message", { text, chatId: session, openFolder: folder, ...named, ...(attachments.length > 0 ? { attachments } : {}) }, { wait: true });
       } finally {
         signal.removeEventListener("abort", stop);
         for (const end of over) end();

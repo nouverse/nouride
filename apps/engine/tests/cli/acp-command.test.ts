@@ -6,7 +6,7 @@
  * is told whole.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Hono } from "hono";
@@ -176,6 +176,16 @@ describe("a session", () => {
     expect(asked[0]).toContain("(Written in an editor on this machine, with this folder open: /work/projects/app)");
     expect(asked[1]).toContain("(Written in an editor on this machine, with this folder open: /box/shared/site)");
     expect(turnsOf(h, session).map(({ prompt: words }) => words)).toEqual(["What is this project?", "And this one?"]);
+  });
+
+  test("has its turn's answer waited for however long the turn takes", async () => {
+    const h = await house({ turns: [{ text: "Here." }] });
+    const { session, prompt } = await begun(h);
+    const asked = spyOn(globalThis, "fetch");
+    cleanup.push(() => asked.mockRestore());
+    await prompt(session, "Hello");
+    const message = asked.mock.calls.filter(([url]) => String(url).endsWith("/api/control/message"));
+    expect(message.map(([, init]) => (init as { timeout?: boolean }).timeout)).toEqual([false]);
   });
 
   test("begins in any folder, the agent's or not, and goes on in any other; an agent that is not there is refused", async () => {

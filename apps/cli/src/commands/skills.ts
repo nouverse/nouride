@@ -222,7 +222,7 @@ async function toggle(client: Client, enabled: boolean, rest: string[]): Promise
 
 /** The weekly review of the library, run now — `reflection/curator.ts` on the daemon. */
 async function review(client: Client): Promise<void> {
-  const report = await client.post<{ tighten: string[]; merge: { into: string; retire: string[] }[]; archive: string[]; declined: { skill: string; reason: string }[] }>("/skills/review", {});
+  const report = await client.post<{ tighten: string[]; merge: { into: string; retire: string[] }[]; archive: string[]; declined: { skill: string; reason: string }[] }>("/skills/review", {}, { wait: true });
   const proposals = report.tighten.length + report.merge.length + report.archive.length;
   if (proposals === 0 && report.declined.length === 0) return say(`${GREEN}✓${RESET} the library needs nothing this week`);
   for (const name of report.tighten) say(`  tighten  ${name}`);

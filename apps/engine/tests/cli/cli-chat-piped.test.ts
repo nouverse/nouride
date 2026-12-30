@@ -31,8 +31,9 @@ function chatWith(script: string): { sent: string[] | null; opened: string[]; en
         const encoder = new TextEncoder();
         return new ReadableStream({ start(controller) { push = (text) => controller.enqueue(encoder.encode(text)); } });
       },
-      post: async (path, body) => {
+      post: async (path, body, options) => {
         sent.push(body.text);
+        if (options?.wait) console.log("WAITED " + body.text);
         const turn = "turn_" + sent.length;
         row(turn, "turn", { phase: "start", prompt: body.text });
         row(turn, "reasoning", { step: 1, text: "thinking about " + body.text });
@@ -60,6 +61,10 @@ describe("nouride chat with a script on stdin", () => {
     const run = chatWith("one\ntwo\nthree\n");
     expect(run.ended).toBe(true);
     expect(run.sent).toEqual(["one", "two", "three"]);
+  }, 30_000);
+
+  test("a message's answer is waited for however long its turn takes", () => {
+    expect(chatWith("one\n").stdout).toContain("WAITED one");
   }, 30_000);
 
   test("a last line with no newline is sent, and the chat still ends", () => {

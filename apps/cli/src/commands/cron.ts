@@ -81,6 +81,8 @@ export async function cron(client: Client, args: string[]): Promise<void> {
     say(`${DIM}running…${RESET}`);
     const { outcome } = await client.post<{ outcome: CronRunOutcome }>(
       `/cron/${encodeURIComponent(id)}/run`,
+      undefined,
+      { wait: true },
     );
     say(`${runMark(outcome.status as Parameters<typeof runMark>[0])} ${outcome.status}`);
     return outcome.result ? say(`${DIM}${outcome.result}${RESET}`) : undefined;

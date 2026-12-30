@@ -14,6 +14,11 @@ import { awaitControlToken } from "./token-wait.ts";
 import { aside, fail, heard } from "./ui.ts";
 import { lookAtHealth } from "./wait-back.ts";
 
+/** `wait`: answered when the work is done, however long that takes. Without it `fetch` gives up after about five minutes. */
+interface PostOptions {
+  wait?: true;
+}
+
 /**
  * The wire, typed at the point of use.
  *
@@ -32,7 +37,7 @@ import { lookAtHealth } from "./wait-back.ts";
 export interface Client {
   baseUrl: string;
   get<T = unknown>(path: string): Promise<T>;
-  post<T = unknown>(path: string, body?: unknown): Promise<T>;
+  post<T = unknown>(path: string, body?: unknown, options?: PostOptions): Promise<T>;
   /**
    * Like `get`, but a failure **throws** instead of exiting the process.
    *
@@ -45,7 +50,7 @@ export interface Client {
    */
   softGet<T = unknown>(path: string): Promise<T>;
   /** Like `post`, throwing instead of exiting — for a process that outlives one request (`nouride acp`). */
-  softPost<T = unknown>(path: string, body?: unknown): Promise<T>;
+  softPost<T = unknown>(path: string, body?: unknown, options?: PostOptions): Promise<T>;
   /** For the routes that replace a value rather than create one — retention, a stored secret. */
   put<T = unknown>(path: string, body?: unknown): Promise<T>;
   patch<T = unknown>(path: string, body?: unknown): Promise<T>;
@@ -187,7 +192,7 @@ export async function connectTo(locate: Locate, options: { soft?: boolean; url?:
       };
     })());
 
-  const request = async (method: string, path: string, body?: unknown, soft = false) => {
+  const request = async (method: string, path: string, body?: unknown, soft = false, { wait }: PostOptions = {}) => {
     /**
      * Exit for a command the user typed; throw for something polled behind their back.
      *
@@ -225,6 +230,7 @@ export async function connectTo(locate: Locate, options: { soft?: boolean; url?:
           ...(body === undefined || form ? {} : { "content-type": "application/json" }),
         },
         ...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }),
+        ...(wait ? { timeout: false } : {}),
       });
     } catch (err) {
       // A request the daemon took up and is still working on — a memory pass filing with a slow model — ends here too
@@ -288,9 +294,9 @@ export async function connectTo(locate: Locate, options: { soft?: boolean; url?:
   return {
     baseUrl,
     get: <T>(path: string) => request("GET", path) as Promise<T>,
-    post: <T>(path: string, body?: unknown) => request("POST", path, body) as Promise<T>,
+    post: <T>(path: string, body?: unknown, options?: PostOptions) => request("POST", path, body, false, options) as Promise<T>,
     softGet: <T>(path: string) => request("GET", path, undefined, true) as Promise<T>,
-    softPost: <T>(path: string, body?: unknown) => request("POST", path, body, true) as Promise<T>,
+    softPost: <T>(path: string, body?: unknown, options?: PostOptions) => request("POST", path, body, true, options) as Promise<T>,
     put: <T>(path: string, body?: unknown) => request("PUT", path, body) as Promise<T>,
     patch: <T>(path: string, body?: unknown) => request("PATCH", path, body) as Promise<T>,
     del: <T>(path: string) => request("DELETE", path) as Promise<T>,
