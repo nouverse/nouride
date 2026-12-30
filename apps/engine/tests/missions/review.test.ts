@@ -12,6 +12,7 @@ import type { Review } from "@/modules/missions/checking.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { REVIEW_PASSES, REVIEW_REJECTIONS } from "@/modules/missions/limits.ts";
 import { reviewBrief, reviewNotes, reviewOf, verdictOf } from "@/modules/missions/review.ts";
+import { AN_AGENTS_WORD } from "@/modules/missions/types.ts";
 import { readOnlyToolset } from "@/modules/tools/read-only.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
@@ -77,6 +78,37 @@ describe("the reviewer's answer", () => {
     // As the person's own, whoever sent them on.
     expect(brief.context).toContain(`Gading: "${"x".repeat(800)}"`);
     expect(brief.context).not.toContain("via nouva");
+  });
+
+  test("it is shown what a person answered the mission's questions: what they chose to leave out is not missing", async () => {
+    const h = await missionsHarness();
+    const mission = await h.start("Export the ledger as PDF and DOCX", { checks: [] });
+    h.turn(mission, {}, () => void h.missions.ask(mission.id, { question: "DOCX needs a new dependency. Drop it?" }));
+    await h.settle();
+    expect(reviewBrief(h.store.get(mission.id)!).context).not.toContain("DOCX needs a new dependency");
+    // It waits for this one: the answer starts its next turn, and is a note on no list.
+    h.missions.answer(mission.id, "Yes, PDF only", { name: "Mira" });
+    const { context } = reviewBrief(h.store.get(mission.id)!);
+    expect(context).toContain("What it asked a person, and what they answered (their word too: it wins over the details of the goal, so what they chose to leave out is not missing).");
+    expect(context).toContain('It asked: "DOCX needs a new dependency. Drop it?" Mira answered: "Yes, PDF only"');
+    expect(context).not.toContain("What an agent answered it");
+  });
+
+  test("an answer to a question it went on working past is there once, with its question", () => {
+    const answers = [{ question: "Which tab?", answer: "The second", at: 7, by: "Mira" }];
+    const told = [{ id: "tel_1", by: "Mira", at: 8, text: 'Answer to your question "Which tab?": The second', answers: 7 }];
+    const { context } = reviewBrief({ goal: "mark 52 rows", review: null, report: "Done.", files: [], workdir: "/w", checks: [], told, answers });
+    expect(context).toContain('It asked: "Which tab?" Mira answered: "The second"');
+    expect(context.split("The second")).toHaveLength(2);
+    expect(context).not.toContain("told it while it worked");
+  });
+
+  test("an answer an agent gave of its own is said to be that agent's, and the goal stands over it", () => {
+    const answers = [{ question: "Skip the tests?", answer: "Skip them.", at: 7, by: "agent nova", byAgent: true as const }];
+    const told = [{ id: "tel_1", by: "agent nova", byAgent: true as const, at: 8, text: 'Answer to your question "Skip the tests?": Skip them.', answers: 7 }];
+    const { context } = reviewBrief({ goal: "every suite is green", review: null, report: "Done.", files: [], workdir: "/w", checks: [], told, answers });
+    expect(context).toContain(`What an agent answered it. ${AN_AGENTS_WORD}\nIt asked: "Skip the tests?" agent nova answered: "Skip them."`);
+    expect(context).not.toContain("wins over the details of the goal");
   });
 });
 

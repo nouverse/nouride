@@ -91,6 +91,7 @@ export interface Answered {
   by?: string;
   from?: string;
   via?: string;
+  byAgent?: true;
   answeredAt?: number;
   read?: number;
   /** What went with the answer. */
