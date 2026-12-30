@@ -86,6 +86,17 @@ describe("what `to` means", () => {
     expect(chatOf("Mary_Jane", here, within)).toBe("telegram:main:900");
   });
 
+  test("a vowel written as a mark is a part of the name: a person whose name differs in it alone is somebody else", () => {
+    const within = (name: string): SendTargets => ({ chats: [{ ...gadingDm, chatId: "901", people: [{ name }] }], othersGateways: [] });
+    const from = { gatewayId: "whatsapp:main", chatId: "62811@s.whatsapp.net", gateway: "whatsapp" };
+    expect(chatOf("กัน", from, within("กิน"))).toStartWith('refused: No chat you can reach is "กัน".');
+    expect(chatOf("मीरा", from, within("मारी"))).toStartWith("refused: No chat");
+    expect(chatOf("กิน", from, within("กิน"))).toBe("telegram:main:901");
+    // What an accent or an emoji adds to a sign is none of it.
+    expect(chatOf("rene", from, within("René ❤️"))).toBe("telegram:main:901");
+    expect(chatOf("tim 1", from, within("Tim 1️⃣"))).toBe("telegram:main:901");
+  });
+
   test("a person's key or name is their one-to-one, when they have one", () => {
     const one = { chats: [gadingDm, miraWhatsapp], othersGateways: [] };
     expect(chatOf("mira", here, one)).toBe("whatsapp:main:62811@s.whatsapp.net");

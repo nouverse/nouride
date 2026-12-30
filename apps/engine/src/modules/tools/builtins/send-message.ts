@@ -95,13 +95,16 @@ function chatAddress(chat: { gatewayId: string; chatId: string }): string {
   return `${chat.gatewayId}:${chat.chatId}`;
 }
 
-/** Lower case, accents off, everything else a dash: "Keluarga Besar" and "keluarga-besar" are one name. */
+/**
+ * Lower case, accents off, everything else a dash: "Keluarga Besar" and "keluarga-besar" are one name. A vowel written as
+ * a mark, as in Thai and Hindi, is a part of the name: without it another person's is the same.
+ */
 function fold(name: string): string {
   return name
     .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u0300-\u036f\u20d0-\u20ff\ufe00-\ufe0f]/g, "")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
     .replace(/^-+|(?<!-)-+$/g, "");
 }
 
