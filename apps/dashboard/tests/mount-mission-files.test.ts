@@ -150,3 +150,38 @@ test("a draft changed elsewhere while its form is open keeps what was typed and 
   expect(seen).toEqual(["The agent's goal", "Do it, and a long paragraph just written."]);
   expect(sent).toEqual({ brief: "Do it, and a long paragraph just written." });
 });
+
+/** A new mission with one file, sent by the button named, over a server that answers as `routes` say. */
+async function refused(label: "Save to backlog" | "Start now", routes: Record<string, { status: number; body: unknown }>) {
+  const made = { status: 201, body: { mission: { ...draft, id: "msn_1" } } };
+  const record = recordPosts({ "/missions": made, ...routes });
+  let at = "";
+  let said = "";
+  await renderPage("/missions", async (host, app) => {
+    press(host, "New mission");
+    await eventually(() => buttons(host).includes("Save to backlog"), 2_000, "the form");
+    type(host.querySelector('textarea[placeholder^="Upgrade the API"]') as HTMLTextAreaElement, "Sum the file up");
+    pick(host, ["big.bin"]);
+    await enabled(host, label);
+    press(host, label);
+    await eventually(() => host.ownerDocument.body.textContent!.includes("Saved as a draft, not started"), 2_000, "said");
+    await eventually(() => app.location() === "/missions/msn_1", 2_000, "the draft's page");
+    said = host.ownerDocument.body.textContent ?? "";
+    at = app.location();
+  });
+  record.restore();
+  return { at, said, posted: record.posts.map((post) => post.path) };
+}
+
+test("a new mission whose file is refused closes onto its draft and says which file and why", async () => {
+  const seen = await refused("Save to backlog", { "/missions/msn_1/inputs": { status: 413, body: { error: "too large", plain: "big.bin is too large: 20 MB at most." } } });
+  expect(seen.said).toContain("Not added: big.bin. big.bin is too large: 20 MB at most.");
+  expect(seen.posted).toEqual(["/missions", "/missions/msn_1/inputs"]);
+});
+
+test("and so does one that could not be started once its files were in, with nothing said of the files", async () => {
+  const seen = await refused("Start now", { "/missions/msn_1/inputs": ok({ inputs: [] }), "/missions/msn_1/accept": { status: 409, body: { error: "no room", plain: "There is no room for it to start." } } });
+  expect(seen.said).toContain("There is no room for it to start.");
+  expect(seen.said).not.toContain("Not added");
+  expect(seen.posted).toEqual(["/missions", "/missions/msn_1/inputs", "/missions/msn_1/accept"]);
+});
