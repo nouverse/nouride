@@ -16,7 +16,7 @@
  * Unbounded output here does not error — it silently fills the context window, which is worse.
  */
 
-import { basename, closeBeneath, dirname, globFiles, join, openBeneath, readBeneath, relative, resolveWithin, statFile, turnsFor, type GlobFound } from "@nouride/runtime";
+import { basename, closeBeneath, dirname, globFiles, join, leavesFolder, openBeneath, readBeneath, relative, resolveWithin, statFile, turnsFor, type GlobFound } from "@nouride/runtime";
 import { createLogger, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { expandAgentHome, rootsFor } from "@/modules/tools/builtins/files.ts";
 import { linePattern } from "@/modules/tools/builtins/line-pattern.ts";
@@ -133,15 +133,22 @@ export const globTool: Tool = {
       return fail("`pattern` must be a non-empty glob, e.g. '**/*.ts'.");
     }
 
-    // A pattern is not a path, so it never goes through `resolveWithin` — but `path` does, and that is
-    // the one an agent could aim outside the workspace.
-    const roots = searchRoots(args.path, ctx);
+    // A pattern is not a path, so it never goes through `resolveWithin` — but `path` does, and so does the folder a
+    // pattern from the disk's root begins with.
+    const place = placeOf("pattern", args.pattern, args.path, ctx);
+    if ("error" in place) return fail(place.error);
+    const { pattern } = place;
+    const roots = searchRoots(place.path, ctx);
     if ("error" in roots) return fail(roots.error);
-    if (args.path !== undefined && statFile(roots.paths[0]!)?.isDirectory === false) return fail(`\`${String(args.path)}\` is a file: \`path\` is the folder to search.`);
+    if (place.path !== undefined && statFile(roots.paths[0]!)?.isDirectory === false) return fail(`\`${String(place.path)}\` is a file: \`path\` is the folder to search.`);
 
     const found: string[] = [];
     let truncated = false;
     const unread: string[] = [];
+    // A link named in the pattern is followed by the matcher, to anywhere: what stands behind one is listed only where
+    // it is a folder the agent may use too.
+    const may = rootsOf(ctx);
+    const usable = (root: string, matches: readonly string[]) => matches.map((match) => displayPath(root, match)).filter((at) => may.some((folder) => within(folder, at)));
 
     for (const root of roots.paths) {
       const remaining = MAX_GLOB_RESULTS - found.length;
@@ -149,10 +156,10 @@ export const globTool: Tool = {
         truncated = true;
         break;
       }
-      const result = await globFiles(args.pattern, root, remaining);
-      found.push(...result.paths.map((match) => displayPath(root, match)));
+      const result = await globFiles(pattern, root, remaining);
+      found.push(...usable(root, result.paths));
       if (result.truncated) truncated = true;
-      unread.push(...(result.unread ?? []).map((folder) => displayPath(root, folder)));
+      unread.push(...usable(root, result.unread ?? []));
     }
     const missed = closedTo(unread);
 
@@ -247,10 +254,11 @@ export const grepTool: Tool = {
       }
     }
 
-    const roots = searchRoots(args.path, ctx);
+    const place = placeOf("glob", typeof args.glob === "string" && args.glob.trim() ? args.glob : "**/*", args.path, ctx);
+    if ("error" in place) return fail(place.error);
+    const { pattern: filePattern, path } = place;
+    const roots = searchRoots(path, ctx);
     if ("error" in roots) return fail(roots.error);
-
-    const filePattern = typeof args.glob === "string" && args.glob.trim() ? args.glob : "**/*";
     // Capped rather than refused: a model that asks for 500 lines of context wants the file, and
     // handing it back through a match list is the expensive way to read one.
     const context =
@@ -273,7 +281,7 @@ export const grepTool: Tool = {
      * file, the listing under it was empty and the answer was "No matches in 0 file(s)", a search that reads as
      * having found nothing. And one that is not there is said as that, for the same reason.
      */
-    const named = args.path === undefined ? undefined : namedFile(roots.paths[0]!, String(args.path), ctx);
+    const named = path === undefined ? undefined : namedFile(roots.paths[0]!, String(path), ctx);
     if (named && "error" in named) return fail(named.error);
 
     for (const root of named ? [named.dir] : roots.paths) {
@@ -423,6 +431,20 @@ function namedFile(resolved: string, requested: string, ctx: ToolContext): { dir
     return { error: `\`${requested}\` is ${Math.round(stat.size / (1024 * 1024))}MB, more than \`grep\` reads for a search. Search it with a command: \`grep -n '<pattern>' ${resolved}\`.` };
   }
   return { dir: dirname(resolved), name: basename(resolved) };
+}
+
+/**
+ * Where a pattern is searched, and what is left of it to match there. One from the disk's root, or the agent's home,
+ * begins with the folder to search, which is held to the folders `path` is. One that climbs out with `..` is refused:
+ * the matcher followed it, and an agent was given the names in folders it may not open, another agent's among them.
+ */
+function placeOf(param: string, given: string, path: unknown, ctx: ToolContext): { pattern: string; path: unknown } | { error: string } {
+  const pattern = expandAgentHome(ctx, given);
+  if (!leavesFolder(pattern)) return { pattern, path };
+  const parts = pattern.split("/");
+  if (parts.some((part) => leavesFolder(part))) return { error: `\`${param}\` is matched below the folder it is searched in, and \`${given}\` climbs out of it: pass the folder as \`path\`.` };
+  const from = parts.findIndex((part, at) => at === parts.length - 1 || /[*?[\]{}!\\]/.test(part));
+  return { pattern: parts.slice(from).join("/"), path: parts.slice(0, from).join("/") || "/" };
 }
 
 /**

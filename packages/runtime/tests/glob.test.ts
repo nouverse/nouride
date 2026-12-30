@@ -63,7 +63,13 @@ describe("a folder that may not be listed", () => {
   });
 });
 
-test("a folder that is not there, or a file in its place, has nothing in it", async () => {
-  expect(await globFiles("**/*", join(root, "gone"), 100)).toEqual({ paths: [], truncated: false });
-  expect(await globFiles("**/*", join(root, "top.ts"), 100)).toEqual({ paths: [], truncated: false });
+describe("what stands outside the folder", () => {
+  test("is never found: neither by `..` nor from the disk's root", async () => {
+    for (const pattern of ["../*", "../../**/*.ts", "docs/../*.ts", "\\.\\./*", `${root}/*`, `${root}/a/b/2.ts`]) expect([pattern, await globFiles(pattern, join(root, "a", "b"), 100)]).toEqual([pattern, { paths: [], truncated: false }]);
+  });
+
+  test("a folder that is not there, or a file in its place, has nothing in it", async () => {
+    expect(await globFiles("**/*", join(root, "gone"), 100)).toEqual({ paths: [], truncated: false });
+    expect(await globFiles("**/*", join(root, "top.ts"), 100)).toEqual({ paths: [], truncated: false });
+  });
 });

@@ -25,6 +25,8 @@ export interface GlobFound {
  */
 export async function globFiles(pattern: string, cwd: string, limit: number): Promise<GlobFound> {
   const paths: string[] = [];
+  // Beneath the folder and nowhere else: the matcher itself follows a `..`, and a pattern from the disk's root, anywhere.
+  if (leavesFolder(pattern)) return { paths, truncated: false };
   try {
     for await (const match of new Bun.Glob(pattern).scan({ cwd, onlyFiles: true, followSymlinks: false, dot: false })) {
       if (paths.length >= limit) return { paths, truncated: true };
@@ -41,6 +43,11 @@ export async function globFiles(pattern: string, cwd: string, limit: number): Pr
     if (!statFile(cwd)?.isDirectory) return { paths: [], truncated: false };
     return await folderByFolder(pattern, cwd, limit);
   }
+}
+
+/** Whether a pattern is not one of names beneath the folder it is matched in: from the disk's root, or climbing out. */
+export function leavesFolder(pattern: string): boolean {
+  return pattern.startsWith("/") || pattern.split("/").some((part) => part.replaceAll("\\", "") === "..");
 }
 
 const HAS_GLOB = /[*?[\]{}!\\]/;

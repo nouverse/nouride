@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { chmodSync, existsSync, symlinkSync, writeFileSync } from "node:fs";
 import { ensureDir, removePath } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
@@ -90,6 +90,33 @@ describe("glob", () => {
     // `resolveWithin` resolves first and compares afterwards, so `../` cannot be spelled around.
     const result = await globTool.execute({ pattern: "*", path: join(root, "..", "..") }, ctx());
     expect(result.isError).toBe(true);
+  });
+
+  test("a pattern that climbs out of the folder is refused, and says to name the folder", async () => {
+    // The matcher follows a `..`: the names in every folder beside the agent's were listed, another agent's among them.
+    const beside = basename(outside);
+    for (const pattern of [`../${beside}/**/*`, "../**/*.md", `src/../../${beside}/*`, `\\.\\./${beside}/*`]) {
+      const result = await globTool.execute({ pattern }, ctx());
+      expect([pattern, result.isError, result.content.includes("climbs out of it: pass the folder as `path`"), result.content.includes("secret.md")]).toEqual([pattern, true, true, false]);
+    }
+    expect((await grepTool.execute({ pattern: "TODO", glob: `../${beside}/*` }, ctx())).content).toContain("climbs out of it: pass the folder as `path`");
+  });
+
+  test("a pattern from the disk's root is searched from the folder it begins with, where the agent may use that one", async () => {
+    const found = await globTool.execute({ pattern: `${root}/src/**/*.ts` }, ctx());
+    expect(String(found.content).split("\n").slice(1).sort()).toEqual([join(root, "src", "index.ts"), join(root, "src", "lib", "util.ts")]);
+    expect((await globTool.execute({ pattern: `${root}/README.md` }, ctx())).content).toContain("1 file(s)");
+    expect((await grepTool.execute({ pattern: "refactor", glob: `${root}/src/*.ts` }, ctx())).content).toContain("index.ts:2: // TODO: refactor");
+    for (const pattern of [`${outside}/**/*`, `${outside}/secret.md`, "/*"]) {
+      const result = await globTool.execute({ pattern }, ctx());
+      expect([pattern, result.isError, result.content.includes("outside the directories you may use"), result.content.includes("secret.md: ")]).toEqual([pattern, true, true, false]);
+    }
+  });
+
+  test("a link named in the pattern leads only to a folder the agent may use", async () => {
+    symlinkSync(outside, join(root, "door"));
+    expect((await globTool.execute({ pattern: "door/**/*" }, ctx())).content).toContain("No files matched");
+    expect((await globTool.execute({ pattern: "door/**/*" }, { ...ctx(), workspaceRoots: [root, outside] })).content).toContain(join(root, "door", "secret.md"));
   });
 
   test("a file given as the folder to search is said as one", async () => {
