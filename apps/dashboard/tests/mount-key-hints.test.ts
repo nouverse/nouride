@@ -209,6 +209,21 @@ describe("Extra headers, on the Models page", () => {
   });
 });
 
+test("a provider's name typed in the first-run setup may hold a dash", async () => {
+  answer({ "/setup/state": { status: 200, body: { complete: false, hasAdmin: true, hasUser: true, hasProvider: false, hasAgent: false } } });
+  await renderPage("/setup", async (host) => {
+    await eventually(() => field(host, "Name") !== null, 3_000, "the setup's key form");
+    // One key at a time, each on what the field holds by then: the dash was taken off as soon as it was the last.
+    type(field(host, "Name")!, "");
+    for (const key of "-My openai") {
+      const before = field(host, "Name")!.value;
+      type(field(host, "Name")!, `${before}${key}`);
+      if (before || key !== "-") await eventually(() => field(host, "Name")!.value.length === before.length + 1, 2_000, `"${key}" typed`);
+    }
+    expect(field(host, "Name")!.value).toBe("my-openai");
+  });
+});
+
 describe("Extra headers, in the first-run setup", () => {
   test("follow the picked service and the kind switch, and go with the provider the setup saves", async () => {
     answer({ "/setup/state": { status: 200, body: { complete: false, hasAdmin: true, hasUser: true, hasProvider: false, hasAgent: false } } });

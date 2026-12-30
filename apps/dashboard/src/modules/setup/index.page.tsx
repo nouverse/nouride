@@ -257,7 +257,8 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
                   e.target.value
                     .toLowerCase()
                     .replace(/[^a-z0-9_-]+/g, "-")
-                    .replace(/^-+|-+$/g, "")
+                    // One at its end stays, or "my-openai" could not be typed.
+                    .replace(/^-+/, "")
                     .slice(0, 32),
                 )
               }
