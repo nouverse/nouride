@@ -13,14 +13,15 @@ import { basename } from "@nouride/runtime";
 import { literalWords } from "@/modules/external-agents/inside-delete.ts";
 
 /** Programs whose second word names what they do — `git push` is not `git status`. */
-const WITH_SUBCOMMAND = new Set(["git", "bun", "npm", "pnpm", "yarn", "npx", "bunx", "cargo", "go", "docker", "kubectl", "make", "uv", "pip", "gh", "systemctl"]);
+const WITH_SUBCOMMAND = new Set(["git", "bun", "npm", "pnpm", "yarn", "npx", "bunx", "cargo", "go", "docker", "podman", "kubectl", "make", "uv", "pip", "gh", "systemctl"]);
 /** Programs that run the code they are given: their second word is the script, and `-c`/`-e` code has no kind. */
-const RUNS_CODE = new Set(["sh", "bash", "zsh", "dash", "python", "node", "deno", "perl", "ruby"]);
+const RUNS_CODE = new Set(["sh", "bash", "zsh", "dash", "python", "node", "deno", "perl", "ruby", "php"]);
 /** Programs that run another one they are handed, all by themselves or by one of their commands: named as a kind, a yes to one would cover whatever it is handed next. */
 const RUNS_ANOTHER = new Set([
   ...["sudo", "doas", "su", "env", "timeout", "nice", "ionice", "nohup", "xargs", "time", "stdbuf", "setsid", "chrt", "taskset", "watch", "flock"],
   ...["find", "ssh", "parallel", "strace", "chroot", "unshare", "nsenter", "busybox", "command", "builtin", "exec", "eval", "source", "."],
-  ...["uv run", "npm exec", "npm x", "pnpm exec", "pnpm dlx", "yarn exec", "yarn dlx", "bun x", "bun exec", "go run", "docker run", "docker exec", "docker compose", "kubectl run", "kubectl exec"],
+  ...["systemd-run", "runuser", "pkexec", "script", "awk", "gawk", "docker-compose", "uvx", "pipx", "deno run", "deno eval", "git bisect", "git submodule"],
+  ...["podman run", "podman exec", "podman compose", "uv tool", "uv run", "npm exec", "npm x", "pnpm exec", "pnpm dlx", "yarn exec", "yarn dlx", "bun x", "bun exec", "go run", "docker run", "docker exec", "docker compose", "kubectl run", "kubectl exec"],
 ]);
 
 /**
