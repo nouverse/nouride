@@ -233,7 +233,8 @@ export function dailyCostRefusal(usd: number): string | null {
    * Rounding silently would accept `0.005` and save `0.01` — twice what was typed, in the one
    * setting where the number *is* the point. Refusing says which part was not understood.
    */
-  if (Math.round(usd * 100) !== usd * 100) return "max_daily_cost_usd takes at most two decimal places";
+  // Asked of the number as two decimals write it: `1.1 * 100` is 110.00000000000001, which refused the amount.
+  if (Number(usd.toFixed(2)) !== usd) return "max_daily_cost_usd takes at most two decimal places";
   /**
    * An upper bound, because the failure this guards is a typo and not an intention.
    *

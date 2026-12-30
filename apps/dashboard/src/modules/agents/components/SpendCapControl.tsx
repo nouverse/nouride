@@ -73,7 +73,8 @@ export function SpendCapControl() {
     Number.isFinite(parsed) &&
     parsed >= 0 &&
     parsed <= MAX_CAP &&
-    Math.round(parsed * 100) === parsed * 100;
+    // Not `parsed * 100`: that is 110.00000000000001 for 1.1.
+    Number(parsed.toFixed(2)) === parsed;
   const editable = policy.data.editable !== false;
   const writable = isAdmin(me.data ?? null);
   const dirty = valid && parsed !== saved;
