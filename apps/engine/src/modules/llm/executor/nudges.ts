@@ -211,7 +211,8 @@ const PASSES_TIME = /^(?:|sleep [\d.]+[smhd]?|wait|true|:|date(?: -u)?(?: ['"]?\
 /** One command of a line without the folder of its program, what it sends nowhere, and a note behind it. */
 function bare(part: string): string {
   const words = part.trim().split(/\s+/);
-  const note = words.findIndex((word) => word.startsWith("#"));
+  // Inside quotes it is one of the words: `echo "a # b" > a.md` writes a file.
+  const note = words.findIndex((word, at) => word.startsWith("#") && ['"', "'"].every((mark) => words.slice(0, at).join(" ").split(mark).length % 2 === 1));
   const said = (note === -1 ? words : words.slice(0, note)).join(" ");
   return said.replace(/^(?:\/usr)?\/bin\//, "").replace(/ [12&]?>>? ?\/dev\/null(?= |$)/g, "").replace(/ 2>&1(?= |$)/g, "");
 }
