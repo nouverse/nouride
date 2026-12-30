@@ -56,6 +56,23 @@ export function keptName(name: string): string | null {
 }
 
 /**
+ * Each name as it is kept in a folder that holds `held` already: two alike ("image.png", pasted twice) are told apart by
+ * a number, so that the second is never written over the first.
+ */
+export function namesApart(names: readonly string[], held: readonly string[] = []): string[] {
+  // Compared as a Mac's disk does, which holds `A.png` and `a.png` as one file.
+  const taken = new Set(held.map((name) => name.toLowerCase()));
+  return names.map((name) => {
+    const ending = extname(name);
+    const stem = name.slice(0, name.length - ending.length);
+    let free = name;
+    for (let n = 2; taken.has(free.toLowerCase()); n += 1) free = `${stem}-${n}${ending}`;
+    taken.add(free.toLowerCase());
+    return free;
+  });
+}
+
+/**
  * The pictures it was given, with their bytes, for its first turn: the turn's message carries them as a person's message
  * does, so a model that sees pictures is shown them, one that does not has them read, and a coding CLI has their paths
  * (the intake's, `pipeline/attachments.ts`). Its later turns have them by path in `BRIEF.md`.
@@ -94,13 +111,14 @@ export async function changeInputs(missions: Missions, deps: MissionsDeps, id: s
   const held = (names as string[]).find((name) => deps.heldBack?.(mission, `${mission.workdir}/${name}`));
   if (held) return { refused: `${held} may hold credentials, so it is not given to a mission: keep it in the secret store (Secrets, Import), and name the secret in the brief.` };
   const had = deps.inputsOf(mission);
-  const after = new Set([...had.map((input) => input.name), ...(names as string[])]);
-  if (after.size > INPUTS_MAX) return { refused: `A mission is given ${INPUTS_MAX} files at most, and this would make ${after.size}. Put the rest in one archive.` };
-  for (const [at, file] of add.entries()) await deps.keepInput(mission, names[at]!, file.bytes);
+  const after = had.length + add.length;
+  if (after > INPUTS_MAX) return { refused: `A mission is given ${INPUTS_MAX} files at most, and this would make ${after}. Put the rest in one archive.` };
+  const keptAs = namesApart(names as string[], had.map((input) => input.name));
+  for (const [at, file] of add.entries()) await deps.keepInput(mission, keptAs[at]!, file.bytes);
   if (change.drop !== undefined && !(await deps.dropInput(mission, change.drop))) return { refused: `It was given no file named ${change.drop}.` };
   const inputs = deps.inputsOf(mission);
   const brief = missions.brief(mission);
-  const said = [...(add.length > 0 ? [`given ${names.join(", ")}`] : []), ...(change.drop !== undefined ? [`${change.drop} taken away`] : [])];
+  const said = [...(add.length > 0 ? [`given ${keptAs.join(", ")}`] : []), ...(change.drop !== undefined ? [`${change.drop} taken away`] : [])];
   await announceDraft(deps, mission, { brief: briefWithInputs(brief?.text ?? "", inputs), changed: said, rewritten: change.quiet !== true });
   return { inputs };
 }

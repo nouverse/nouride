@@ -132,6 +132,16 @@ describe("what is kept", () => {
     expect(briefWithInputs(twice, [])).toBe("Do it.\n");
   });
 
+  test("files of one name are all kept, the later ones under a number, whatever their capitals", async () => {
+    const { h, draft } = await setup();
+    const { mission } = await draft(["att_shot"]);
+    const image = (name: string, size: number) => ({ name, bytes: new Uint8Array(size) });
+    await h.missions.changeInputs(mission!.id, { add: [image("image.jpg", 1), image("image.jpg", 2)] });
+    await h.missions.changeInputs(mission!.id, { add: [image("Image.jpg", 3)] });
+    expect([...h.given.get(mission!.id)!].map(([name, bytes]) => [name, bytes.byteLength])).toEqual([["login bug.png", PNG.byteLength], ["image.jpg", 1], ["image-2.jpg", 2], ["Image-3.jpg", 3]]);
+    expect(h.briefs.get(mission!.id)).toContain("`inputs/image-2.jpg`");
+  });
+
   test(`${INPUTS_MAX} at most`, async () => {
     const { h, draft } = await setup();
     const { mission } = await draft(["att_shot"]);
