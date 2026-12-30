@@ -3,7 +3,7 @@
  * spinning and the page looked as before, which reads as a press that did not take.
  */
 
-import { beforeEach, describe, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import type { BoxState, CatalogSkill, TransferState } from "@nouride/wire";
 import { answer, dom, press, renderPage, RESPONSES, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
@@ -117,6 +117,23 @@ describe("a change that was refused", () => {
   test("Stop on a turn that is running", async () => {
     answer({ "/sessions/ses_1/live": { status: 200, body: { turn: (WIRE["/sessions/ses_1/live"] as { turn: object }).turn, jobs: [] } } });
     await refused("/chat/ses_1", /control\/stop$/, "Stop what is running");
+  });
+
+  test("…and is said of no turn after it, which nobody tried to stop", async () => {
+    const running = (WIRE["/sessions/ses_1/live"] as { turn: object }).turn;
+    const live = (turn: object | null) => answer({ "/sessions/ses_1/live": { status: 200, body: { turn, jobs: [] } } });
+    live(running);
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => button("Stop what is running") !== undefined, 3_000, "the Stop button");
+      await refusing(/control\/stop$/, async () => {
+        button("Stop what is running")!.click();
+        await eventually(() => body().textContent!.includes(SAID), 2_000, "the refusal said");
+      });
+      live({ ...running, id: "turn_next", reply: "The next one.", cursor: 0 });
+      await eventually(() => body().textContent!.includes("The next one."), 6_000, "the next turn");
+      expect(button("Stop what is running")).toBeDefined();
+      expect(body().textContent).not.toContain(SAID);
+    });
   });
 
   test("Stop on a job the conversation waits on", async () => {

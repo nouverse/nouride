@@ -656,8 +656,8 @@ export function useConversation(input: {
    * A room is addressed by its own id and may have no session at all yet, so the room id comes
    * first — without it the stop button on the first turn of a new room had nothing to send.
    */
-  const atWork = roomChatId ? liveTurns.some((turn) => turn.status === "running") : live?.status === "running";
-  const stops = useStops({ chatId: roomChatId ?? transcript.data?.session?.chatId ?? live?.chatId, atWork, jobs: running.jobs, looked: () => wake.current() });
+  const working = (roomChatId ? liveTurns : live ? [live] : []).filter((turn) => turn.status === "running").map((turn) => turn.id);
+  const stops = useStops({ chatId: roomChatId ?? transcript.data?.session?.chatId ?? live?.chatId, working, jobs: running.jobs, looked: () => wake.current() });
 
   return {
     session: transcript.data?.session ?? null,
@@ -680,7 +680,7 @@ export function useConversation(input: {
      * stayed enabled while two agents worked.
      */
     busy:
-      atWork ||
+      working.length > 0 ||
       sent?.isPending === true ||
       pending.length > 0,
     loading: transcript.isLoading,
