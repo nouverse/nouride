@@ -7,7 +7,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ensureDir, listDir, readTextFileIfExists, removePath, statFile, writeTextFile } from "@nouride/runtime";
@@ -33,6 +34,22 @@ const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`).jo
 
 const keep = (content: string, maxTokens = 100) =>
   spill.keep({ agentId: "nouva", sessionId: "s1", callId: "call_1", toolName: "exec", content, maxTokens });
+
+describe("a cleared result and a full disk", () => {
+  test("a write that fails leaves no file, so the next one keeps the whole result", async () => {
+    const content = lines(20_000);
+    const script = join(dir, "keep.ts");
+    const source = join(import.meta.dir, "../../src/modules/llm/spill.ts");
+    writeFileSync(script, `import { ToolOutputSpill } from ${JSON.stringify(source)};\nconst lines = ${lines.toString()};\nconst kept = new ToolOutputSpill(${JSON.stringify(root)}).keepCleared({ agentId: "nouva", sessionId: "s1", callId: "call_1" }, lines(20_000));\nprocess.stdout.write(kept === null ? "nothing kept" : "kept");\n`);
+    // A file of more than a few kilobytes cannot be written, as on a full disk.
+    const ran = spawnSync("bash", ["-c", 'trap "" XFSZ; ulimit -f 16; exec "$0" "$1"', process.execPath, script], { encoding: "utf8" });
+    expect(ran.stdout).toContain("nothing kept");
+    expect(listDir(join(root, "nouva", "s1"))).toEqual([]);
+
+    const kept = spill.keepCleared({ agentId: "nouva", sessionId: "s1", callId: "call_1" }, content);
+    expect(await readTextFileIfExists(kept!.path)).toBe(content);
+  });
+});
 
 describe("what fits is left alone", () => {
   test("a small result comes back byte-identical and writes nothing", async () => {

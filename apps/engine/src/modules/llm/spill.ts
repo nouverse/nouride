@@ -31,7 +31,7 @@
  * this one caps what enters, that one moves out what is still there later.
  */
 
-import { agentReadableMode, createHash, ensureDir, fileExistsSync, join, listDir, randomHex, realPath, removePath, setFileMode, sha256InPieces, sha256Text, statFile, writeBytesSync, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
+import { agentReadableMode, createHash, ensureDir, fileExistsSync, join, listDir, randomHex, realPath, removePath, renamePath, setFileMode, sha256InPieces, sha256Text, statFile, writeBytesSync, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
 import { createLogger, plural, rootSessionOf, type ChatMessage, type SpooledOutput } from "@nouride/shared";
 import type { KeepCleared, KeptToolOutput } from "./context.ts";
 
@@ -79,6 +79,21 @@ export interface SpillOutcome {
   content: string;
   /** Absolute path written, or null when the content fit and nothing was written. */
   path: string | null;
+}
+
+/**
+ * Under its name whole or not at all, as `keep` writes: a disk that filled left half a file there, which the next trim
+ * took for the whole result and named to the model.
+ */
+function writeWhole(path: string, bytes: Uint8Array): void {
+  const tmp = `${path}.${randomHex(6)}.tmp`;
+  try {
+    writeBytesSync(tmp, bytes, agentReadableMode());
+    renamePath(tmp, path);
+  } catch (error) {
+    removePath(tmp);
+    throw error;
+  }
 }
 
 /** Who a spill directory belongs to. */
@@ -213,7 +228,7 @@ export class ToolOutputSpill {
     try {
       const path = join(this.rootFor(scope), `cleared-${safeSegment(scope.callId)}-${sha256Text(content).slice(0, 12)}.txt`);
       // Same mode as a spilled result: it holds whatever the tool read.
-      if (!fileExistsSync(path)) writeBytesSync(path, new TextEncoder().encode(content), agentReadableMode());
+      if (!fileExistsSync(path)) writeWhole(path, new TextEncoder().encode(content));
       return { path, lines, kb };
     } catch (error) {
       log.warn("could not keep a cleared tool result, so it is dropped from the context with nothing kept", {
