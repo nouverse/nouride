@@ -142,11 +142,11 @@ function statusPaths(output: string): Listed[] {
 /** So many patterns of a line's own are held against each file. One past them covers none, and the add is refused. */
 const MOST_PATTERNS = 50;
 
-/** What one `.gitignore` is given: names and patterns for one anywhere below it, and paths from it on. Each with the first line that has it. */
+/** What one `.gitignore` is given: names and patterns for one anywhere below it, and paths from it on. Each with the first line that has it, and with its `/` where that ends in one: a rule for folders alone. */
 interface Rules {
   names: Map<string, number>;
   paths: Map<string, number>;
-  patterns: { rule: string; at: number; anywhere: boolean }[];
+  patterns: { rule: string; at: number; anywhere: boolean; folders: boolean }[];
 }
 
 /** From which of the lines that the command adds to a `.gitignore` on a file is covered. */
@@ -161,11 +161,13 @@ function coverage(lines: readonly Ignoring[]): Covers {
     const rules: Rules = (takenBack ? undefined : byFolder.get(folder)) ?? { names: new Map(), paths: new Map(), patterns: [] };
     byFolder.set(folder, rules);
     const said = rule.replace(/(?<!\/)\/+$/, "");
+    const folders = said !== rule;
     const anywhere = !said.includes("/");
     const name = said.replace(/^\/+/, "");
     const kept = anywhere ? rules.names : rules.paths;
-    if (!kept.has(name)) kept.set(name, at);
-    if (/^[^/!]*[*?[][^/]*$/.test(name) && rules.patterns.length < MOST_PATTERNS) rules.patterns.push({ rule: name, at, anywhere });
+    const key = folders ? `${name}/` : name;
+    if (!kept.has(key)) kept.set(key, at);
+    if (/^[^/!]*[*?[][^/]*$/.test(name) && rules.patterns.length < MOST_PATTERNS) rules.patterns.push({ rule: name, at, anywhere, folders });
   }
   return ({ top, path: from }) => {
     const file = `${top.replace(/\/$/, "")}/${from}`;
@@ -175,9 +177,14 @@ function coverage(lines: readonly Ignoring[]): Covers {
       if (!rules) continue;
       const path = file.slice(cut + 1);
       const names = path.split("/");
+      const above = names.slice(0, -1);
       let end = -1;
-      for (const name of names) first = Math.min(first, rules.names.get(name) ?? Infinity, rules.paths.get(path.slice(0, (end += name.length + 1))) ?? Infinity);
-      const pattern = rules.patterns.find(({ rule, anywhere }) => (anywhere ? names : names.slice(0, 1)).some((name) => completesTo(rule, name)));
+      for (const [nth, name] of names.entries()) {
+        const upTo = path.slice(0, (end += name.length + 1));
+        // The last of them is the file itself, which a rule for folders is not about.
+        for (const own of nth < above.length ? ["", "/"] : [""]) first = Math.min(first, rules.names.get(`${name}${own}`) ?? Infinity, rules.paths.get(`${upTo}${own}`) ?? Infinity);
+      }
+      const pattern = rules.patterns.find(({ rule, anywhere, folders }) => (folders ? above : names).slice(0, anywhere ? undefined : 1).some((name) => completesTo(rule, name)));
       first = Math.min(first, pattern?.at ?? Infinity);
     }
     return first;

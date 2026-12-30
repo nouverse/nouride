@@ -113,6 +113,8 @@ describe("a `.gitignore` that the line writes anew or takes away", () => {
       ...["echo x > .gitignore", "rm .gitignore", "rm -f ./.gitignore", "> .gitignore", ": > .gitignore", "echo x >| .gitignore", "echo x &> .gitignore", "echo x | tee .gitignore", "ls nowhere 2> .gitignore", "echo '.env*' 2> .gitignore"],
       ...["mv .gitignore list", "mv docs/x.md .gitignore", "cp docs/x.md .gitignore", "ln -sf docs/x.md .gitignore", "truncate -s 0 .gitignore", "unlink .gitignore", "dd if=/dev/null of=.gitignore", "git rm -qf .gitignore", "git mv .gitignore list", "rm .git[i]gnore", "sudo -n true; env A=b rm .gitignore"],
       ...["rm packages/b/.gitignore", "rm packages/*/.gitignore", "cd packages/b && rm .gitignore; cd ../..", "for d in packages/*; do rm $d/.gitignore; done", "cp docs/x.md packages/b/.gitignore", "mkdir new && mv .gitignore new", "cp packages/a/.gitignore .", "find . -name .gitignore -delete", "find . -mindepth 2 -name .gitignore -exec rm {} +", "nowhere && cd docs; rm .gitignore", "if false; then cd docs; fi; rm .gitignore", "pushd docs; popd; rm .gitignore", "cd pack* && cd ..; rm .gitignore"],
+      // A rule for folders alone is none for a file of that name.
+      ...["echo '.env*/' > .gitignore", "printf '.env/\\nignored/\\n' > .gitignore", "printf '/.env/\\n/docs/.env.local/\\n' > .gitignore"],
       ...["bash -c 'rm .gitignore'", "bash <<E\nrm .gitignore\nE", "x() { rm .gitignore; }; x", 'echo "$(date)" > .gitignore', "cat > .gitignore <<E\nx\nE", "cat > .gitignore <<E\n$(echo .env)\nE", "X='!.env'; cat > .gitignore <<E\n.env*\n$X\nE", "echo '!.env' >> .gitignore", "echo '!.env*' >> .gitignore", "eval 'rm .gitignore'", "function x { rm .gitignore; }; x", "true <> .gitignore; rm .gitignore"],
       ...["tee -a .gitignore <<< '!.env*'", "tee .gitignore <<< x", "cat > .gitignore <<< x", "bash <<< 'rm .gitignore'", `eval "echo '!.env' >> .gitignore"`, "x() { find . -name .gitignore -delete; }; x", "x() { find . -name .gitignore -exec rm {} +; }; x", "x() { echo x >| .gitignore; }; x"],
       // Taken back further down, which the list above it does not undo.
@@ -133,6 +135,7 @@ describe("a `.gitignore` that the line writes anew or takes away", () => {
     const lines = [
       ...[`printf '.env*\\nignored/\\n' > .gitignore`, `echo '.env*' > .gitignore`, `echo -e 'x\\n.env*' > .gitignore`, `echo 'x\n.env*' > .gitignore`, `echo '.env*' | tee .gitignore`, `printf '%s\\n' x '.env*' > ./.gitignore`],
       ...[`cat > .gitignore <<'E'\n${all}E`, `cat > .gitignore <<E\n${all}E`, `cat <<'E' > .gitignore\n${all}E`, `cat<<-'E' | tee .gitignore > /dev/null\n\t.env*\n\tE`, `tee .gitignore > /dev/null << "E"\n${all}E`, `cat - <<\\E > .gitignore\n${all}E`],
+      ...["printf '/.env\\ndocs/\\nignored/\\n' > .gitignore", "printf '.env\\n/docs/\\nign*/\\n' > .gitignore"],
       ...["{ echo x; echo '.env*'; } > .gitignore", "(echo x; echo '.env*') > .gitignore", "{ echo x; echo '.env*'; } | tee .gitignore", "bash -c \"echo '.env*' > .gitignore\""],
       ...["cat <<< '.env*' > .gitignore", "tee .gitignore <<< '.env*'", "grep -q x <<< y; echo '.env*' > .gitignore"],
       ...["rm .gitignore; echo '.env*' > .gitignore", "rm .gitignore; echo '.env*' >> .gitignore", "echo x > .gitignore; echo '.env*' >> .gitignore", "mkdir -p new && echo '.env*' > .gitignore"],
