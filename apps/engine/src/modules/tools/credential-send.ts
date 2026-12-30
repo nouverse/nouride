@@ -30,6 +30,10 @@ const SENDERS: Readonly<Record<string, readonly string[] | null>> = {
   kubectl: ["cp"],
 };
 
+/** Those that take a folder with all it holds, and the folders that hold little but credentials. */
+const COPIES = new Set(["scp", "sftp", "rsync", "rclone", "gsutil", "aws", "kubectl"]);
+const OF_CREDENTIALS = /(?:^|\/)\.(?:ssh|aws|gnupg)\/?$/;
+
 /** The credential file a command sends off this machine, or null. */
 export function credentialSent(argv: readonly string[], cwd: string): string | null {
   for (const segment of commandsSeen(argv)) {
@@ -39,7 +43,7 @@ export function credentialSent(argv: readonly string[], cwd: string): string | n
     if (subcommands && !subcommands.includes(segment[1] ?? "")) continue;
     for (const word of sentWords(program, segment.slice(1))) {
       const kind = credentialKind(word.startsWith("/") ? word : join(cwd, word));
-      if (kind === "env" || kind === "credential") return word;
+      if (kind === "env" || kind === "credential" || (COPIES.has(program) && OF_CREDENTIALS.test(word))) return word;
     }
   }
   return null;
@@ -53,12 +57,12 @@ export function credentialSent(argv: readonly string[], cwd: string): string | n
 function sentWords(program: string, args: readonly string[]): string[] {
   if (program === "curl" || program === "wget") {
     return args.flatMap((arg, i) => {
-      const uploaded = arg.match(/(?:@|=<)([^;,\s]+)/)?.[1];
-      if (uploaded) return [uploaded];
+      const uploaded = arg.match(/(?:@|=<)([^;\s]+)/)?.[1];
+      if (uploaded) return eachOf(uploaded);
       const before = args[i - 1] ?? "";
-      if (program === "curl" ? before === "--upload-file" || UPLOADS.exec(before)?.[1] === "" : before === "--post-file" || before === "--body-file") return [arg];
-      const attached = program === "curl" ? UPLOADS.exec(arg)?.[1] : arg.match(/^--(?:post|body)-file=(.+)$/)?.[1];
-      return attached ? [attached] : [];
+      if (program === "curl" ? before === "--upload-file" || UPLOADS.exec(before)?.[1] === "" : BODY_FILE.exec(before)?.[1] === "") return eachOf(arg);
+      const attached = program === "curl" ? UPLOADS.exec(arg)?.[1] : BODY_FILE.exec(arg)?.[1]?.slice(1);
+      return attached ? eachOf(attached) : [];
     });
   }
   let words = args;
@@ -75,6 +79,10 @@ function sentWords(program: string, args: readonly string[]): string[] {
 
 /** curl's `-T`, alone or behind flags that take no value (`-XPUT` is none), and the file where it is written on to it. */
 const UPLOADS = /^-[#012346aBfgGiIjJklLMnNOpqRsSvVZ]*T(.*)$/;
+/** wget's `--post-file` and `--body-file`, shortened too, and the file behind its equals sign. */
+const BODY_FILE = /^--(?:post|body)-f(?:i(?:le?)?)?($|=.+)/;
+/** The files of one such word as curl reads it: `a.txt,.env` and `{a.txt,.env}` are two, and quotes are none of a name. */
+const eachOf = (word: string): string[] => [...word.split(/[,{}"]+/), word].filter(Boolean);
 
 const isRemote = (word: string): boolean => /^[\w.@-]+:/.test(word);
 
