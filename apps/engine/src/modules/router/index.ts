@@ -323,7 +323,8 @@ function matchesName(candidate: string, agent: LoadedAgent): boolean {
  * message and eventually starts echoing the pattern back.
  */
 export function stripAddressPrefix(text: string, agent: LoadedAgent): string {
-  const names = [agent.config.id, agent.config.displayName].map(escapeRegex);
+  // The longer first: "Nero | Infra Agent: /new" lost its "Nero" to the id, and "| Infra Agent: /new" is no command.
+  const names = [agent.config.id, agent.config.displayName].sort((a, b) => b.length - a.length).map(escapeRegex);
   // The name ends where a letter, digit or `_` does not follow: "@NexaNourideBot" is a bot's handle, not "@Nexa" with
   // "NourideBot …" after it. Without it Nexa was handed "NourideBot Sam udah approve…" by Nouva's tag (2026-11-01).
   const pattern = new RegExp(`^\\s*@?(${names.join("|")})(?![\\p{L}\\p{N}_])\\s*[:,]?\\s*`, "iu");

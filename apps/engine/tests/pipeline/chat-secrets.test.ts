@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { TransientSecrets } from "@nouride/secrets";
-import { addLogSink, type MessageEnvelope } from "@nouride/shared";
+import { addLogSink, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { ChatSecrets } from "@/modules/pipeline/chat-secrets.ts";
@@ -239,6 +239,23 @@ describe("ChatSecrets", () => {
     expect(message.text).toBe(`/secret set wifi_kantor ${handle}`);
     expect(secrets.held.get(handle!, secretScope(message))?.value).toBe("rumah123");
     expect(secrets.putBack(message)).toEqual([]);
+  });
+
+  test("so does one that opens with whom it is for, as a room has it, and one that is quoted", () => {
+    const agents = [["nouva", "Nouva"], ["nero", "Nero | Infra Agent"]].map(([id, displayName]) => ({ config: { id, displayName } }) as LoadedAgent);
+    const secrets = new ChatSecrets(new TransientSecrets(), Date.now, () => false, () => agents);
+    for (const opening of ["@Nouva ", "@nouva, ", "nouva: ", "Nouva, ", "nouva ", "<@123456> ", "@NouvaHomeBot @Nero ", "Nero | Infra Agent: ", " \n"]) {
+      const message = from(`${opening}/secret set wifi_kantor rumah123`, { chatType: "group" });
+      expect([opening, secrets.take(message)]).toEqual([opening, []]);
+      expect(message.text).toMatch(/\/secret set wifi_kantor \$TMP_SECRET_[0-9A-F]{12}$/);
+      expect(message.text.startsWith(`${opening}/secret`)).toBe(true);
+    }
+    const reply = from("yes, that one", { quotedText: "@Nouva /secret set wifi_kantor rumah123" });
+    expect(secrets.take(reply).map((secret) => secret.label)).toEqual(["a secret to keep"]);
+    expect(reply.quotedText).toMatch(/^@Nouva \/secret set wifi_kantor \$TMP_SECRET_[0-9A-F]{12}$/);
+    // Words about the command are words: no value is known in them.
+    const about = from("nouvaan tahu cara pakai /secret set wifi_kantor rumah123?");
+    expect([secrets.take(about), about.text]).toEqual([[], "nouvaan tahu cara pakai /secret set wifi_kantor rumah123?"]);
   });
 
   test("/secret undo: the message as written, as an edit of itself — its handle let go — and only while an edit is answered", () => {

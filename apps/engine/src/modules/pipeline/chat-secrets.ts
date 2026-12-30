@@ -14,8 +14,10 @@
 
 import type { AgentRegistry } from "@nouride/persona";
 import { envNamesFor, findSecrets, holdsKey, type SecretMatch, type TransientSecrets } from "@nouride/secrets";
-import { createLogger, type Gateway, type MessageEnvelope, type TakenSecret } from "@nouride/shared";
+import { createLogger, type Gateway, type LoadedAgent, type MessageEnvelope, type TakenSecret } from "@nouride/shared";
+import { afterAddress } from "@/modules/hooks/parse.ts";
 import type { SecretsHookPort } from "@/modules/hooks/types.ts";
+import { stripAddressPrefix } from "@/modules/router/index.ts";
 import { secretScope, type SecretKeeping } from "@/modules/tools/held-secrets.ts";
 import type { Admission } from "./admission.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
@@ -47,6 +49,8 @@ export class ChatSecrets {
     private readonly now: () => number = Date.now,
     /** Whether a provider here is called so. */
     private readonly isProvider: (name: string) => boolean = () => false,
+    /** The agents a message may open with the name of. */
+    private readonly agents: () => readonly LoadedAgent[] = () => [],
   ) {}
 
   /**
@@ -76,10 +80,21 @@ export class ChatSecrets {
       return out + text.slice(at);
     };
 
+    // The value of a `/secret set` the text is, taken whatever it looks like. Null for any other text.
+    const keeping = (text: string): string | null => {
+      const keep = this.toKeep(text);
+      if (!keep) return null;
+      return HANDLE.test(keep.value) ? text : keep.before + hold(keep.value, "a secret to keep");
+    };
+
     envelope.text = swap(envelope.text);
-    const keep = KEEP.exec(envelope.text);
-    if (keep && !HANDLE.test(keep[2]!)) envelope.text = keep[1]! + hold(keep[2]!, "a secret to keep");
-    if (envelope.quotedText) envelope.quotedText = swap(envelope.quotedText);
+    const kept = keeping(envelope.text);
+    if (kept !== null) envelope.text = kept;
+    // Answered with a "yes, do", or by another person: the command stands in the quote with its value.
+    if (envelope.quotedText) {
+      const quoted = swap(envelope.quotedText);
+      envelope.quotedText = keeping(quoted) ?? quoted;
+    }
     const taken = [...byHandle.values()];
     if (taken.length === 0) return [];
 
@@ -91,7 +106,7 @@ export class ChatSecrets {
     envelope.raw = null;
     // `/secret set` says what it did itself, and is not put back: written out again it would be the value in the inbox
     // and the room's record. Telling the person it was taken, with an undo that does nothing, only confuses it.
-    if (keep) {
+    if (kept !== null) {
       log.info("credentials taken out of a message", { gateway: envelope.gatewayId, chat_id: envelope.chatId, taken: taken.map((secret) => secret.label) });
       return [];
     }
@@ -100,6 +115,19 @@ export class ChatSecrets {
     if (!this.remember(scope, envelope.senderId, original, taken)) return [];
     log.info("credentials taken out of a message", { gateway: envelope.gatewayId, chat_id: envelope.chatId, taken: taken.map((secret) => secret.label) });
     return taken.filter((secret) => !before.has(secret.handle.slice(1)));
+  }
+
+  /**
+   * The value of a `/secret set` this text is, and what stands before it. In a room it may open with whom it is for:
+   * a tag, or an agent's name as that agent is called, which routing takes off after this has been read.
+   */
+  private toKeep(text: string): { before: string; value: string } | null {
+    if (!/\/secret/i.test(text)) return null;
+    for (const said of [text, afterAddress(text), ...this.agents().map((agent) => stripAddressPrefix(text, agent))]) {
+      const keep = KEEP.exec(said);
+      if (keep) return { before: text.slice(0, text.length - said.length) + keep[1]!, value: keep[2]! };
+    }
+    return null;
   }
 
   /**

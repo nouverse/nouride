@@ -117,9 +117,13 @@ describe("/secret", () => {
     // A value no pattern would take is taken all the same: the command says it is a secret.
     expect(await b.send("operator", "/secret set wifi_kantor rumah123")).toContain("Kept as `wifi_kantor`");
     expect(b.store().resolve("wifi_kantor")).toBe("rumah123");
+    // Nor where the command opens with whom it is for: it runs all the same, and the value stood in the inbox and the room.
+    expect(await b.send("operator", "Nouva, /secret set wifi_rumah melati77")).toContain("Kept as `wifi_rumah`");
+    expect(await b.send("operator", "@nouva /secret set wifi_gudang gudang88")).toContain("Kept as `wifi_gudang`");
+    expect(b.store().resolve("wifi_rumah")).toBe("melati77");
 
     const disk = b.disk();
-    for (const value of [TOKEN, OTHER, "rumah123"]) expect(disk).not.toContain(value);
+    for (const value of [TOKEN, OTHER, "rumah123", "melati77", "gudang88"]) expect(disk).not.toContain(value);
   });
 
   test("the guard has no switch here since 0.8.0: it asks at every level but trusted", async () => {

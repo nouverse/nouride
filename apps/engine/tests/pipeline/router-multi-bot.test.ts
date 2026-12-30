@@ -434,6 +434,14 @@ describe("an agent's own tag, taken off what it is handed", () => {
     expect(stripAddressPrefix("Nexa: /new", nexa)).toBe("/new");
     expect(stripAddressPrefix("@Nexa, render ulang", nexa)).toBe("render ulang");
   });
+
+  test("a name that begins with the agent's id is taken off whole", () => {
+    const nero = registry.get("nero")!;
+    const named = { ...nero, config: { ...nero.config, displayName: "Nero | Infra Agent" } };
+    expect(stripAddressPrefix("Nero | Infra Agent: /new", named)).toBe("/new");
+    expect(stripAddressPrefix("@Nero | Infra Agent cek server", named)).toBe("cek server");
+    expect(stripAddressPrefix("nero, cek server", named)).toBe("cek server");
+  });
 });
 
 describe("in a one-to-one chat, somebody else's tag is something said, not somebody addressed", () => {

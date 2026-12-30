@@ -129,7 +129,8 @@ export class Pipeline {
 
   constructor(private readonly deps: PipelineDeps) {
     this.modelOverrides = new ModelOverrides(deps.sessions);
-    this.secrets = deps.heldSecrets ? new ChatSecrets(deps.heldSecrets, Date.now, (name) => entryOf(deps.config.providers, name) !== undefined) : undefined;
+    const isProvider = (name: string) => entryOf(deps.config.providers, name) !== undefined;
+    this.secrets = deps.heldSecrets ? new ChatSecrets(deps.heldSecrets, Date.now, isProvider, () => deps.registry.all()) : undefined;
     this.voice = new Voice(deps);
     deps.notifier?.postBy?.((gateway, chatId, send) => this.voice.postLine(gateway, chatId, send));
     this.admission = new Admission(deps, (envelope) =>
