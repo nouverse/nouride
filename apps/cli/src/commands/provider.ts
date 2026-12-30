@@ -71,9 +71,13 @@ export async function provider(client: Client, args: string[]): Promise<void> {
       say(`${DIM}  no key given: expecting one already stored as ${name}_api_key${RESET}`);
     }
 
-    const kind = flag("kind") ?? "openai";
-    const baseUrl = flag("url");
-    if (action === "add" && !baseUrl) {
+    // For `set`, what is not given is what the profile has: a new key alone turned an Anthropic profile into an OpenAI one.
+    const saved = action === "set" && !(flag("kind") && flag("url"))
+      ? (await client.get<ProvidersResponse>("/providers")).providers.find((p) => p.name === name.toLowerCase())
+      : undefined;
+    const kind = flag("kind") ?? saved?.kind ?? "openai";
+    const baseUrl = flag("url") ?? saved?.baseUrl;
+    if (!baseUrl) {
       return usageError("--url is required.", "e.g. --url https://api.openai.com/v1");
     }
 
@@ -84,7 +88,7 @@ export async function provider(client: Client, args: string[]): Promise<void> {
      * on the agent's next message — long after this command said it succeeded. `--no-probe` exists
      * for an endpoint that is not reachable from the daemon yet.
      */
-    if (apiKey && baseUrl && !has("no-probe")) {
+    if (apiKey && !has("no-probe")) {
       const probe = await client.post<ProbeResponse>("/providers/probe", { kind, baseUrl, apiKey });
       if (!probe.ok) {
         say(`${YELLOW}!${RESET} ${probe.error ?? "the endpoint did not answer"}`);
@@ -96,7 +100,7 @@ export async function provider(client: Client, args: string[]): Promise<void> {
     const answer = await client.post<{ restartRequired?: boolean }>("/providers", {
       name,
       kind,
-      ...(baseUrl ? { baseUrl } : {}),
+      baseUrl,
       ...(apiKey ? { apiKey } : {}),
     });
     saidSaved(`profile ${BOLD}${name}${RESET}`, answer);

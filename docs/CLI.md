@@ -730,6 +730,7 @@ printf %s "$KEY" | nouride provider add groq --kind openai \
   --url https://api.groq.com/openai/v1 --stdin
 printf %s "$KEY" | nouride secret set local_api_key --stdin
 nouride provider add local --kind openai --url http://localhost:11434/v1   # picks up local_api_key
+printf %s "$KEY" | nouride provider set groq --stdin   # `set` keeps the kind and address you do not give
 nouride provider rm groq
 
 nouride secret                                     # names, their fields, where each resolves from — never values
