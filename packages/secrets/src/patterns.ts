@@ -105,6 +105,9 @@ export function plausibleSecret(value: string): boolean {
   if (/^(?:[a-z][a-z0-9+.-]*:\/\/|~?\.{0,2}\/)/i.test(value) || /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(value)) return false;
   // A number, a date, a time, an address, a version.
   if (/^[\d.,:/_-]+$/.test(value) || /^v?\d+(?:\.\d+)+(?:[-+][\w.]+)?$/i.test(value)) return false;
+  // A moment as a log writes it, a count out of another (`128k/200k`), a price (`Rp50.000`, what a power token costs).
+  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,9})?)?(?:Z|[+-]\d\d:?\d\d)?$/i.test(value)) return false;
+  if (/^\d{1,9}(?:[.,]\d{1,3})?[km]?\/\d{1,9}(?:[.,]\d{1,3})?[km]?$/i.test(value) || /^Rp\.?\d{1,3}(?:[.,]\d{3})+$/i.test(value)) return false;
   // A word or a name: `expired`, `openai_main`, `your-secret-key`, `TokenType` — and a name with a digit in it,
   // `e2e_saved_token`, `AWS_S3_BUCKET`: words joined by `_` or `-` in one case, which a key or a password rarely is.
   // ("Simpan token tadi sebagai e2e_saved_token" lost the name it asked for, on the box.) A UUID has no word in it.
@@ -112,6 +115,20 @@ export function plausibleSecret(value: string): boolean {
   // Code: `process.env.TOKEN`, `getenv("TOKEN")`, `z.string().min(8)`.
   if (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/.test(value) || /[()[\]{}]/.test(value)) return false;
   return kindsOf(value) >= 2;
+}
+
+/** A word as people write one, or some with a slash between them: `troubleshooting`, `HTML/CSS/JavaScript`. */
+const WORDS = /^(?:[A-Z]{2,}|[A-Z]?[a-z]{2,}(?:[A-Z][a-z]{2,})*)(?:\/(?:[A-Z]{2,}|[A-Z]?[a-z]{2,}(?:[A-Z][a-z]{2,})*))*$/;
+
+/**
+ * What follows "bearer" or "basic", which are words of a sentence as well: "basic troubleshooting." and "basic
+ * HTML/CSS/JavaScript" each lost a word, for a full stop or a slash read as the second kind of character.
+ */
+function plausibleHeaderToken(value: string): boolean {
+  let end = value.length;
+  while (value[end - 1] === ".") end -= 1;
+  const said = value.slice(0, end);
+  return plausibleSecret(value) && !WORDS.test(said) && !nameLike(said);
 }
 
 /**
@@ -315,10 +332,24 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     label: "a password in a URL",
     tier: "certain",
     redactAs: "url-credentials",
-    // The host and the user stay — they are usually the point. Only the password goes.
-    pattern: /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s/@:]+:(?<value>[^\s/@]+)@/gi,
-    examples: [within("postgres://app:", sample("", 16), "@db.internal:5432/app"), within("https://deploy:", sample("", 12), "@git.example.com/repo.git")],
-    nearMisses: ["https://example.com/path?q=1", "mailto:someone@example.com", "ssh://git@github.com/org/repo.git", "http://localhost:8080/@admin"],
+    // The host and the user stay — they are usually the point. Only the password goes. A port is none, though an e-mail
+    // address further on made it one: it ends with the quote the URL stands in, or, after a host, at its query.
+    pattern:
+      /\b[a-z][a-z0-9+.-]{0,30}:\/\/(?!(?<=(["'`])[a-z][a-z0-9+.-]{0,30}:\/\/)[^\s/@:]{1,253}:\d{1,5}\\?\1|(?:localhost|[^\s/@:.]{1,63}\.[^\s/@:]{1,253}):\d{1,5}\?[\w.~%-]{1,64}=)[^\s/@:]+:(?<value>[^\s/@]+)@/gi,
+    examples: [
+      within("postgres://app:", sample("", 16), "@db.internal:5432/app"),
+      within("https://deploy:", sample("", 12), "@git.example.com/repo.git"),
+      within('"smtp://budi.santoso:', "12#ab?c", '@mail.example.com"'),
+    ],
+    nearMisses: [
+      "https://example.com/path?q=1",
+      "mailto:someone@example.com",
+      "ssh://git@github.com/org/repo.git",
+      "http://localhost:8080/@admin",
+      '{"url":"http://localhost:3000","email":"budi@example.com"}',
+      '{\\"url\\":\\"http://nas:5000\\",\\"email\\":\\"budi@example.com\\"}',
+      "open https://app.example.com:8443?invite=budi@example.com",
+    ],
   },
 
   // ── a key that names a secret, then the value ──────────────────────────────────────────────────────────────────
@@ -329,9 +360,16 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     redactAs: "bearer-token",
     // The header, not the word: `Authorization: Bearer …`.
     pattern: new RegExp(`\\b(?:Bearer|Basic)\\s+(?<value>${HEADER_CHAR}{16,})`, "gi"),
-    accept: plausibleSecret,
+    accept: plausibleHeaderToken,
     examples: [within("Authorization: Bearer ", sample("", 32)), within("-H 'Authorization: Basic ", `${sample("", 30)}==`, "'"), within("Authorization: Bearer ", `${sample("", 14)}%2B${sample("", 12)}%3D`)],
-    nearMisses: ["the bearer of bad news", "basic internationalization support", "Basic plan-is-now-at-50%-off-for-teams"],
+    nearMisses: [
+      "the bearer of bad news",
+      "basic internationalization support",
+      "Basic plan-is-now-at-50%-off-for-teams",
+      "Can you help me with basic troubleshooting.",
+      "I only know basic HTML/CSS/JavaScript, keep it simple",
+      "the job needs basic reading/writing/arithmetic...",
+    ],
   },
   {
     id: "auth-header",
@@ -372,6 +410,10 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
       "Simpan token tadi sebagai e2e_saved_token.",
       "password nya lupa, minta reset dong",
       "the token expired yesterday",
+      "harga token: Rp50.000",
+      "this turn's tokens: 128k/200k",
+      "token_expires_at: 2026-12-30T10:00:00Z",
+      '"token_expires_at":"2026-12-30T10:00:00.123+07:00"',
     ],
   },
   // ── what only a draft or a transcript loses ────────────────────────────────────────────────────────────────────
