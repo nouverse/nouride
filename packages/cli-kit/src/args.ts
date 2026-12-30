@@ -17,10 +17,14 @@ function options(args: readonly string[]): readonly string[] {
   return end === -1 ? args : args.slice(0, end);
 }
 
-/** `--flag=value` as `--flag value`, up to `--`; everything from `--` on exactly as given. */
+/** The word after a bare `--arg` is an argument for another program (`mcp add`), whatever it looks like. */
+const isArgument = (args: readonly string[], at: number): boolean => args[at - 1] === "--arg";
+
+/** `--flag=value` as `--flag value`, up to `--`; everything from `--` on, and what follows `--arg`, exactly as given. */
 export function normalizeArgv(argv: readonly string[]): string[] {
   const head = options(argv);
-  const split = head.flatMap((arg) => {
+  const split = head.flatMap((arg, at) => {
+    if (isArgument(head, at)) return [arg];
     const pair = /^(--[a-z][a-z0-9-]*)=([\s\S]*)$/.exec(arg);
     return pair ? [pair[1]!, pair[2]!] : [arg];
   });
@@ -64,7 +68,8 @@ export function hasFlag(args: readonly string[], flag: string, ...aliases: strin
 /** Takes `flag` out of `args` wherever it stands before `--`, and says whether it was there — for a flag every command shares. */
 export function takeFlag(args: string[], flag: string): boolean {
   let found = false;
-  for (let at = options(args).lastIndexOf(flag); at >= 0; at = options(args).lastIndexOf(flag)) {
+  for (let at = options(args).length - 1; at >= 0; at -= 1) {
+    if (args[at] !== flag || isArgument(args, at)) continue;
     args.splice(at, 1);
     found = true;
   }

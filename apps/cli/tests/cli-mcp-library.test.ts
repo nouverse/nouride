@@ -5,8 +5,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import type { Client } from "@nouride/cli-kit";
+import { dispatchedArgv, type Client } from "@nouride/cli-kit";
 import { mcp } from "../src/commands/mcp.ts";
+import { refuseUnread } from "../src/grammar.ts";
 
 interface Sent {
   method: string;
@@ -36,6 +37,17 @@ beforeEach(() => {
 afterEach(() => log.mockRestore());
 
 describe("nouride mcp add", () => {
+  test("keeps each --arg as it was written, one that looks like a flag of this command among them", async () => {
+    const given = ["--port=3000", "--port", "3000", "--json", "--sse", "--env", "A=b", "--per-agent"];
+    const typed = ["mcp", "add", "--name", "db", "--command", "server", ...given.flatMap((one) => ["--arg", one])];
+    const [command, ...args] = dispatchedArgv(typed).argv;
+    refuseUnread(command!, args, null);
+    const { client, sent } = recording();
+    await mcp(client, args);
+    expect(sent[0]!.body).toEqual({ name: "db", transport: "stdio", command: "server", args: given });
+    expect(dispatchedArgv(typed).json).toBe(false);
+  });
+
   test("into the library, switched on for each --agent", async () => {
     const { client, sent } = recording();
     await mcp(client, ["add", "--name", "files", "--command", "mcp-files", "--agent", "nouva", "--agent", "nox", "--per-agent"]);

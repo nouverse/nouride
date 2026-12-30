@@ -233,6 +233,12 @@ describe("the CLI's own verbs, run by an agent", () => {
     // Nothing but those is no command, and after one it is what it was: where its options end.
     for (const raw of [["--"], ["--", "--"]]) expect({ raw, argv: dispatchedArgv(raw).argv, listed: gated(raw) }).toEqual({ raw, argv: [], listed: false });
     expect(dispatchedArgv(["--", "tools", "run", "--", "--", "x", "--json"]).argv).toEqual(["tools", "run", "--", "--", "x", "--json"]);
+    // What follows `--arg` is another program's: neither split nor taken off. A `--command=` there is no command of the job's.
+    const argument = ["cron", "add", "--arg", "--command=nouride access allow telegram:main:9"];
+    expect(dispatchedArgv(argument).argv).toEqual(argument);
+    expect(classifyHardline(["nouride", ...argument])?.class).toBe("unattended");
+    const json = ["approvals", "--arg", "--json", "allow-always"];
+    expect({ argv: dispatchedArgv(json).argv, listed: gated(json) }).toEqual({ argv: json, listed: false });
   });
 
   test("a question for a command's help is on no list, whichever command it is, since the CLI answers it from its help and runs nothing", () => {

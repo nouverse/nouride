@@ -23,11 +23,13 @@ export async function mcp(
 ): Promise<void> {
   const [action] = args;
   knownAction("mcp", action, ["add", "rm", "remove", "enable", "disable", "list", "ls", "search", "login", "logout", "tools", "header"]);
-  const flag = (name: string): string | undefined => flagValue(args, `--${name}`);
-  const has = (name: string): boolean => hasFlag(args, `--${name}`);
+  // Without what follows each `--arg`: a server's own `--sse` or `--stdin` is not one of this command's flags.
+  const own = args.filter((_, i) => args[i - 1] !== "--arg");
+  const flag = (name: string): string | undefined => flagValue(own, `--${name}`);
+  const has = (name: string): boolean => hasFlag(own, `--${name}`);
   /** Repeatable, because argv is a list and joining it on spaces loses arguments with spaces in. */
   const every = (name: string): string[] =>
-    args.flatMap((arg, i) => (arg === `--${name}` && args[i + 1] ? [args[i + 1] as string] : []));
+    args.flatMap((arg, i) => (arg === `--${name}` && args[i - 1] !== "--arg" && args[i + 1] ? [args[i + 1] as string] : []));
   /** The server named after the action — `nouride mcp rm notion` — or with `--name`. */
   const named = (): string | undefined => flag("name") ?? (args[1] && !args[1].startsWith("--") ? args[1] : undefined);
 

@@ -276,8 +276,9 @@ function runByBun(argv: readonly string[], bunx: boolean): number[] {
 /**
  * `given` as the CLI dispatches them — `dispatchedArgv` in `cli/args.ts`, held to it by `own-cli-verbs.test.ts`: a `--`
  * before the command left out, `--flag=value` split into two words, then every `--json` before `--` taken off, since it
- * is every command's. Read as given, `["--json", "approvals", "allow-always"]` had `--json` for its verb and was on no
- * list, so `balanced` answered it itself — and the CLI answered the approval.
+ * is every command's; what follows a bare `--arg` is left as it is. Read as given, `["--json", "approvals",
+ * "allow-always"]` had `--json` for its verb and was on no list, so `balanced` answered it itself — and the CLI
+ * answered the approval.
  */
 function asDispatched(given: readonly string[]): string[] {
   const command = given.findIndex((word) => word !== "--");
@@ -285,7 +286,8 @@ function asDispatched(given: readonly string[]): string[] {
   const end = args.indexOf("--");
   const head = end === -1 ? args : args.slice(0, end);
   const words = [
-    ...head.flatMap((arg) => {
+    ...head.flatMap((arg, at) => {
+      if (head[at - 1] === "--arg") return [arg];
       const pair = /^(--[a-z][a-z0-9-]*)=([\s\S]*)$/.exec(arg);
       return pair ? [pair[1]!, pair[2]!] : [arg];
     }),
@@ -293,7 +295,7 @@ function asDispatched(given: readonly string[]): string[] {
   ];
   // Split first, then up to the first `--` of what was split: the order the CLI does it in.
   const options = words.indexOf("--");
-  return words.filter((word, at) => word !== "--json" || (options !== -1 && at > options));
+  return words.filter((word, at) => word !== "--json" || words[at - 1] === "--arg" || (options !== -1 && at > options));
 }
 
 /**
