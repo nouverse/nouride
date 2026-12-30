@@ -14,7 +14,7 @@
 
 import { cleanHeadline, HEADLINE_MAX } from "./identity-headline.ts";
 import { LOCAL_GATEWAY_ID, TERMINAL_SENDER } from "@/modules/gateways/local.ts";
-import { join, listDir, parseToml, removePath, writeTextFileAtomic } from "@nouride/runtime";
+import { join, listDir, parseToml } from "@nouride/runtime";
 import { editDaemonConfig } from "@/modules/config/config-file.ts";
 import { keyBundledProfiles, NOUGATE_PROFILES, writeNougateProfiles } from "@/modules/config/nougate-profiles.ts";
 import { saveProvider as saveProfile, testedEndpoint, type TestRefusal } from "@/modules/config/settings/providers.ts";
@@ -26,7 +26,7 @@ import type { AuditPort } from "@/commons/audit.store.ts";
 import type { AutoApprovePort } from "@/modules/tools/auto-approve.store.ts";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
 import { probeProvider, type ProbeResult, type ProviderKind } from "@/modules/setup/probe.ts";
-import { STARTER_AGENTS, STARTER_MEMORY, STARTER_README } from "@/modules/setup/starter-pack.ts";
+import { newPack, STARTER_AGENTS, STARTER_MEMORY, STARTER_README } from "@/modules/setup/starter-pack.ts";
 import { namingOrchestrator, setAgentAccess, setAgentTools, setOrchestrator } from "./agent-access.ts";
 import { rememberShown } from "./tools-shown.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
@@ -539,74 +539,76 @@ export class SetupService {
       };
     }
 
-    await writeTextFileAtomic(
-      join(dir, "IDENTITY.md"),
-      ["# IDENTITY", "", `- **Name:** ${displayName}`, `- **Headline:** ${headline ?? preset.headline}`, ""].join("\n"),
-    );
-
-    await writeTextFileAtomic(
-      join(dir, "SOUL.md"),
-      `${underHeading("SOUL", input.systemPrompt.trim() || preset.soul)}\n`,
-    );
-
-    /**
-     * The two persona slots that were never scaffolded.
-     *
-     * A pack that ships with only `IDENTITY.md` and `SOUL.md` looks like a runtime that supports only
-     * those two — the loader reads five, but a slot with no file is indistinguishable from a slot that
-     * does not exist. The operator who noticed had been running an agent for weeks without knowing
-     * `AGENTS.md` was read at all.
-     *
-     * So both are written with real starting content rather than left empty. `AGENTS.md` in particular
-     * earns it: the prompt marks it essential and never trims it, so an empty one costs nothing and a
-     * filled one is the difference between an agent that asks before it acts and one that does not.
-     */
-    await writeTextFileAtomic(join(dir, "AGENTS.md"), preset.guidance ? `${STARTER_AGENTS.trimEnd()}\n\n## How you work\n\n${preset.guidance}\n` : STARTER_AGENTS);
-    await writeTextFileAtomic(join(dir, "MEMORY.md"), STARTER_MEMORY);
-    // Not loaded by anything: orientation for whoever edits this pack, at no cost in the prompt.
-    await writeTextFileAtomic(join(dir, "README.md"), STARTER_README);
-
-    // With no model of Nouride's, the pack names none and there is no default to write for it to follow.
-    const installs = profile ? await this.followInstall(profile, model) : { follows: true, undo: async () => {} };
-    const followsInstall = installs.follows;
-
-    // Not through `editPackFile`: a new pack, written whole — and removed whole when it does not load.
-    await writeTextFileAtomic(
-      join(dir, "config.toml"),
-      [
-        "# Created by the setup wizard. Hand-edit freely: this is config-as-code.",
-        "",
-        "[agent]",
-        `display_name = ${JSON.stringify(displayName)}`,
-        "enabled = true",
-        "# Runs on its own and asks only before a config.toml changes, someone is given access, Nouride stops,",
-        "# a stored secret is replaced, a credential leaves this machine or its packages change, and, where the",
-        "# agents share this machine's user, before a recursive delete outside the workspace. For everyone who",
-        "# talks to it, rather than following each person's own setting.",
-        'approvals = "balanced"',
-        "",
-        ...(followsInstall ? [] : ["[llm]", `provider = ${JSON.stringify(profile)}`, `model = ${JSON.stringify(model)}`]),
-        "",
-        "[tools]",
-        ...(written[0] === "*"
-          ? ["# Every tool, including ones a later release adds. List names instead to hold some back."]
-          : ["# Written out in full rather than left to the default, so what this agent may do is visible", "# here rather than in the loader. Removing a name takes the capability away."]),
-        `enabled = ${JSON.stringify(written)}`,
-        "",
-        ...lookLines(preset.look),
-        ...(input.external
-          ? [
-              "# Its turns are answered by this coding CLI, run as this agent, signed in on this profile (the Brain tab).",
-              "[external]",
-              `cli = ${JSON.stringify(input.external.cli)}`,
-              ...(input.external.profile?.trim() ? [`profile = ${JSON.stringify(input.external.profile.trim())}`] : []),
-              "",
-            ]
-          : []),
-      ].join("\n"),
-    );
-
+    const pack = newPack(dir, id);
+    let installs = { follows: true, undo: async () => {} };
     try {
+      await pack.write(
+        "IDENTITY.md",
+        ["# IDENTITY", "", `- **Name:** ${displayName}`, `- **Headline:** ${headline ?? preset.headline}`, ""].join("\n"),
+      );
+
+      await pack.write(
+        "SOUL.md",
+        `${underHeading("SOUL", input.systemPrompt.trim() || preset.soul)}\n`,
+      );
+
+      /**
+       * The two persona slots that were never scaffolded.
+       *
+       * A pack that ships with only `IDENTITY.md` and `SOUL.md` looks like a runtime that supports only
+       * those two — the loader reads five, but a slot with no file is indistinguishable from a slot that
+       * does not exist. The operator who noticed had been running an agent for weeks without knowing
+       * `AGENTS.md` was read at all.
+       *
+       * So both are written with real starting content rather than left empty. `AGENTS.md` in particular
+       * earns it: the prompt marks it essential and never trims it, so an empty one costs nothing and a
+       * filled one is the difference between an agent that asks before it acts and one that does not.
+       */
+      await pack.write("AGENTS.md", preset.guidance ? `${STARTER_AGENTS.trimEnd()}\n\n## How you work\n\n${preset.guidance}\n` : STARTER_AGENTS);
+      await pack.write("MEMORY.md", STARTER_MEMORY);
+      // Not loaded by anything: orientation for whoever edits this pack, at no cost in the prompt.
+      await pack.write("README.md", STARTER_README);
+
+      // With no model of Nouride's, the pack names none and there is no default to write for it to follow.
+      installs = profile ? await this.followInstall(profile, model) : installs;
+      const followsInstall = installs.follows;
+
+      // Not through `editPackFile`: a new pack, written whole — and removed whole when it does not load.
+      await pack.write(
+        "config.toml",
+        [
+          "# Created by the setup wizard. Hand-edit freely: this is config-as-code.",
+          "",
+          "[agent]",
+          `display_name = ${JSON.stringify(displayName)}`,
+          "enabled = true",
+          "# Runs on its own and asks only before a config.toml changes, someone is given access, Nouride stops,",
+          "# a stored secret is replaced, a credential leaves this machine or its packages change, and, where the",
+          "# agents share this machine's user, before a recursive delete outside the workspace. For everyone who",
+          "# talks to it, rather than following each person's own setting.",
+          'approvals = "balanced"',
+          "",
+          ...(followsInstall ? [] : ["[llm]", `provider = ${JSON.stringify(profile)}`, `model = ${JSON.stringify(model)}`]),
+          "",
+          "[tools]",
+          ...(written[0] === "*"
+            ? ["# Every tool, including ones a later release adds. List names instead to hold some back."]
+            : ["# Written out in full rather than left to the default, so what this agent may do is visible", "# here rather than in the loader. Removing a name takes the capability away."]),
+          `enabled = ${JSON.stringify(written)}`,
+          "",
+          ...lookLines(preset.look),
+          ...(input.external
+            ? [
+                "# Its turns are answered by this coding CLI, run as this agent, signed in on this profile (the Brain tab).",
+                "[external]",
+                `cli = ${JSON.stringify(input.external.cli)}`,
+                ...(input.external.profile?.trim() ? [`profile = ${JSON.stringify(input.external.profile.trim())}`] : []),
+                "",
+              ]
+            : []),
+        ].join("\n"),
+      );
+
       await this.deps.registry.reload(id);
       if (input.autoOn || input.autoOn === undefined) {
         this.deps.autoApprove?.enable(LOCAL_GATEWAY_ID, TERMINAL_SENDER, input.actor);
@@ -617,15 +619,10 @@ export class SetupService {
       // created three lines ago has none, and leaving it behind makes the *next* attempt fail with
       // "already exists on disk" — so one bug in here would lock the operator out of the id they
       // wanted, on a screen with no other way forward.
-      removePath(dir);
+      const error = pack.discard(err);
       // And what it wrote for the install: defaults recorded for an agent that was not made are nobody's choice.
       await installs.undo();
-      return {
-        ok: false,
-        error: `agents/${id}/ did not load, so nothing was kept: ${String(
-          err instanceof Error ? err.message : err,
-        )}`,
-      };
+      return { ok: false, error };
     }
 
     // The first agent becomes the orchestrator, so a message with no mention reaches somebody — and, this being a new

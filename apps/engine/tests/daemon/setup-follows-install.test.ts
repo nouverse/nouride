@@ -20,6 +20,7 @@ import { upsertTomlTable } from "@/modules/config/edit.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { ProviderRegistry } from "@/modules/llm/providers.ts";
 import { SetupService } from "@/modules/setup/service.ts";
+import { diskFullAt } from "../disk-full.ts";
 
 const KEY = "sk-live-do-not-commit-me";
 
@@ -90,6 +91,21 @@ describe("an agent made on an install with nothing in its defaults", () => {
     expect((await h.fileDefaults())).toEqual({ provider: "default", model: "gpt-4o-mini" });
     expect(await readTextFile(configPath)).toBe(file);
   });
+});
+
+describe("an agent whose files could not all be written", () => {
+  for (const file of ["SOUL.md", "config.toml"]) {
+    test(`at ${file}: nothing is kept, and the same id is made on the next try`, async () => {
+      const h = await install();
+      const full = diskFullAt(join("nouva", file));
+      const first = await h.make("nouva", "gpt-4o-mini");
+      full.mockRestore();
+      expect(first).toMatchObject({ ok: false, error: expect.stringContaining("agents/nouva/ could not be written, so nothing was kept: ENOSPC") });
+      expect(existsSync(join(agentsDir, "nouva"))).toBe(false);
+      expect((await h.fileDefaults()).provider || "").toBe("");
+      expect(await h.make("nouva", "gpt-4o-mini")).toMatchObject({ ok: true });
+    });
+  }
 });
 
 describe("an agent that is not what the install's defaults say", () => {

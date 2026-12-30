@@ -15,13 +15,13 @@
 import { given } from "@/modules/tools/arguments.ts";
 import { pagePath, type LinkFor } from "@/modules/web/links.ts";
 import { cleanHeadline, HEADLINE_MAX } from "@/modules/setup/identity-headline.ts";
-import { join, listDir, removePath, writeTextFileAtomic } from "@nouride/runtime";
+import { join, listDir } from "@nouride/runtime";
 import { editPackFile } from "@/modules/config/config-file.ts";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
 import { createLogger, LOOK_PARTS, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { leftoverPrivateFolder, underHeading, type AgentRegistry } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
-import { STARTER_AGENTS, STARTER_MEMORY, STARTER_README } from "@/modules/setup/starter-pack.ts";
+import { newPack, STARTER_AGENTS, STARTER_MEMORY, STARTER_README } from "@/modules/setup/starter-pack.ts";
 import { externalAgentLlm } from "@/modules/setup/external-agent.ts";
 import { EFFORT_CHOICES, isEffortChoice, withEffort } from "@/modules/setup/agent-effort.ts";
 import { cliModelChange, cliModelNotice, type CliModels } from "./cli-model.ts";
@@ -108,6 +108,27 @@ function signInWords(agent: { id: string; displayName: string }, external: { cli
     // Built in, not yet run on a real account: the person is told, as the dashboard tells them.
     (cli?.experimental ? ` ${cli.name} is marked Experimental: it was not yet run on a real account, so it may not answer, or answer only in part. Tell the person so.` : "")
   );
+}
+
+/** The `config.toml` `agent_create` writes. */
+function packToml(pack: { displayName: string; emoji: string; enabled: boolean; llm: { provider?: string | undefined; model?: string | undefined }; tools: string[] | undefined; external: { cli: string; profile?: string; model?: string } | undefined; look: Record<string, string> | undefined }): string {
+  const { displayName, emoji, enabled, tools, external, look } = pack;
+  const { provider, model } = pack.llm;
+  return [
+    "# Written by agent_create. Hand-edit freely: this is config-as-code.",
+    "",
+    "[agent]",
+    `display_name = ${JSON.stringify(displayName)}`,
+    ...(emoji ? [`emoji = ${JSON.stringify(emoji)}`] : []),
+    `enabled = ${enabled}`,
+    "",
+    ...(provider || model ? ["[llm]", ...(provider ? [`provider = ${JSON.stringify(provider)}`] : []), ...(model ? [`model = ${JSON.stringify(model)}`] : []), ""] : []),
+    ...(tools ? ["[tools]", `enabled = ${JSON.stringify(tools)}`, ""] : []),
+    ...(external
+      ? ["[external]", `cli = ${JSON.stringify(external.cli)}`, ...(external.profile ? [`profile = ${JSON.stringify(external.profile)}`] : []), ...(external.model ? [`model = ${JSON.stringify(external.model)}`] : []), ""]
+      : []),
+    ...(look && Object.keys(look).length > 0 ? ["[look]", ...Object.entries(look).map(([key, value]) => `${key} = ${JSON.stringify(value)}`), ""] : []),
+  ].join("\n");
 }
 
 /**
@@ -240,54 +261,34 @@ export function createAgentCreateTool(options: HarnessToolOptions): Tool {
         cli = row;
       }
 
-      await writeTextFileAtomic(
-        join(dir, "IDENTITY.md"),
-        [
-          "# IDENTITY",
-          "",
-          `- **Name:** ${displayName}`,
-          `- **Headline:** ${headline}`,
-          ...(emoji ? [`- **Emoji:** ${emoji}`] : []),
-          `- **Created by:** ${ctx.agentId}`,
-          "",
-        ].join("\n"),
-      );
-
-      await writeTextFileAtomic(join(dir, "SOUL.md"), `${underHeading("SOUL", args.soul)}\n`);
-      await writeTextFileAtomic(join(dir, "AGENTS.md"), STARTER_AGENTS);
-      await writeTextFileAtomic(join(dir, "MEMORY.md"), STARTER_MEMORY);
-      // Not loaded by anything: orientation for whoever edits this pack, at no cost in the prompt.
-      await writeTextFileAtomic(join(dir, "README.md"), STARTER_README);
-
-      // Not through `editPackFile`: a new pack, written whole — and removed whole when it does not load.
-      await writeTextFileAtomic(
-        join(dir, "config.toml"),
-        [
-          "# Written by agent_create. Hand-edit freely: this is config-as-code.",
-          "",
-          "[agent]",
-          `display_name = ${JSON.stringify(displayName)}`,
-          ...(emoji ? [`emoji = ${JSON.stringify(emoji)}`] : []),
-          `enabled = ${args.enable === true}`,
-          "",
-          ...(!cliAlone && (llmProvider || llmModel)
-            ? ["[llm]", ...(llmProvider ? [`provider = ${JSON.stringify(llmProvider)}`] : []), ...(llmModel ? [`model = ${JSON.stringify(llmModel)}`] : []), ""]
-            : []),
-          ...(tools ? ["[tools]", `enabled = ${JSON.stringify(tools)}`, ""] : []),
-          ...(external
-            ? ["[external]", `cli = ${JSON.stringify(external.cli)}`, ...(external.profile ? [`profile = ${JSON.stringify(external.profile)}`] : []), ...(external.model ? [`model = ${JSON.stringify(external.model)}`] : []), ""]
-            : []),
-          ...(look && Object.keys(look).length > 0 ? ["[look]", ...Object.entries(look).map(([key, value]) => `${key} = ${JSON.stringify(value)}`), ""] : []),
-        ].join("\n"),
-      );
-
+      const pack = newPack(dir, id);
       try {
+        await pack.write(
+          "IDENTITY.md",
+          [
+            "# IDENTITY",
+            "",
+            `- **Name:** ${displayName}`,
+            `- **Headline:** ${headline}`,
+            ...(emoji ? [`- **Emoji:** ${emoji}`] : []),
+            `- **Created by:** ${ctx.agentId}`,
+            "",
+          ].join("\n"),
+        );
+
+        await pack.write("SOUL.md", `${underHeading("SOUL", args.soul)}\n`);
+        await pack.write("AGENTS.md", STARTER_AGENTS);
+        await pack.write("MEMORY.md", STARTER_MEMORY);
+        // Not loaded by anything: orientation for whoever edits this pack, at no cost in the prompt.
+        await pack.write("README.md", STARTER_README);
+
+        // Not through `editPackFile`: a new pack, written whole — and removed whole when it does not load.
+        await pack.write("config.toml", packToml({ displayName, emoji, enabled: args.enable === true, llm: cliAlone ? {} : { provider: llmProvider, model: llmModel }, tools, external, look }));
         await options.registry.reload(id);
       } catch (err) {
-        // Removed whole, as `nouride setup` does: left behind, the next attempt at this id fails on "already exists"
+        // Removed, as `nouride setup` does: left behind, the next attempt at this id fails on "already exists"
         // and the next boot carries a pack that does not load.
-        removePath(dir);
-        return fail(`agents/${id}/ did not load, so nothing was kept: ${String(err)}`);
+        return fail(pack.discard(err));
       }
 
       options.audit?.record({
