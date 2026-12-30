@@ -180,3 +180,11 @@ describe("a job's results", () => {
     expect(fields.to?.description).toBe("A run's result and the files it sends go there: as `send`'s `to`.");
   });
 });
+
+describe("a chat named for a quiet job's results", () => {
+  test("is told", async () => {
+    const quiet = store.create({ agentId: "nouva", name: "Berita", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "x" }, target: { gatewayId: "web:dashboard", chatId: "web-1" }, delivery: { mode: "none" }, createdBy: "cli" });
+    expect((await propose({ replaces: quiet.id, to: "keluarga besar" })).isError).toBe(false);
+    expect(jobs().find((job) => job.proposal)!.delivery).toEqual({ mode: "announce", gatewayId: "whatsapp:nouva", chatId: "1203@g.us" });
+  });
+});

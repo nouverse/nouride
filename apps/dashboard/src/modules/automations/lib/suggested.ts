@@ -14,7 +14,7 @@
 
 import type { AutomationSummary } from "@nouride/wire";
 import { changesBetween, type Mark } from "@/commons/lib/live-edit";
-import { draftOf, type Draft } from "./draft";
+import { draftOf, sessionOf, type Draft } from "./draft";
 import { EXITS, type Step } from "./steps";
 import { describeDraft } from "@/commons/lib/automation-trigger";
 
@@ -62,6 +62,15 @@ const numbers = (places: number[]): string => (places.length === 1 ? `step ${pla
 /** How a draft starts, in words: a time, a call to its address, or a person. */
 const startOf = (draft: Draft, home: string): string => (draft.start === "manual" ? "when you press Run now" : draft.start === "webhook" ? "when its address is called" : describeDraft(draft.trigger, home));
 
+const REMEMBERS: Record<Draft["session"], string> = { fresh: "nothing", isolated: "its own notes from earlier runs", chat: "what was said in its chat" };
+
+/** Where each run's result is sent, for a change between telling the chat, saying nothing and another app. */
+const SENDS: Record<Draft["delivery"]["mode"], string> = {
+  announce: "It would tell the chat how each run went.",
+  none: "It would no longer send anything: each run is kept under Recent runs.",
+  webhook: "It would send each run's result to another app.",
+};
+
 /**
  * What a change does to a draft, in a sentence or two, for the bar over the steps. `home`: the server's own time zone.
  * `now` is the automation as the page holds it, and `then` as the change would leave it.
@@ -81,6 +90,9 @@ export function draftChangeWords(now: Draft, then: Draft, home: string): string 
   if (then.gatewayId !== now.gatewayId || then.chatId !== now.chatId || then.delivery.gatewayId !== now.delivery.gatewayId || then.delivery.chatId !== now.delivery.chatId) {
     said.push(now.chatId.trim() ? "It would report to another chat." : "It would report to the chat shown under its steps.");
   }
+  if (then.delivery.mode !== now.delivery.mode) said.push(SENDS[then.delivery.mode]);
+  else if (then.delivery.webhookUrl !== now.delivery.webhookUrl) said.push("It would send its results to another address.");
+  if (sessionOf(then) !== sessionOf(now)) said.push(`Between runs it would remember ${REMEMBERS[sessionOf(then)]}.`);
   // The two marks where it reports: a change that sets or drops one is not one that runs as it does now.
   if (Boolean(then.delivery.once) !== Boolean(now.delivery.once)) said.push(then.delivery.once ? "It would tell once, then turn itself off." : "It would go on telling, and no longer turn itself off.");
   if (Boolean(then.delivery.atOnce) !== Boolean(now.delivery.atOnce)) said.push(then.delivery.atOnce ? "It would tell at once, even in quiet hours." : "What it says in quiet hours would be kept until they end.");

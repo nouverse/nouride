@@ -16,7 +16,7 @@ import { migrate } from "@/db/index.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
-import { CronStore } from "@/modules/cron/cron.store.ts";
+import { CronStore, type JobInput } from "@/modules/cron/cron.store.ts";
 import { ProposalCards } from "@/modules/cron/proposal-cards.ts";
 import { proposalCard } from "@/modules/cron/proposals.ts";
 import { createScheduleTool } from "@/modules/tools/builtins/schedule.ts";
@@ -515,5 +515,47 @@ describe("a change to a job that is off", () => {
     expect(after).toMatchObject({ enabled: true, failStreak: 0, payload: { kind: "agentTurn", message: "fixed" } });
     expect(after.disabledReason).toBeUndefined();
     expect(after.nextRunAt).toBeGreaterThan(Date.now());
+  });
+});
+
+describe("a change keeps what it does not name", () => {
+  /** An automation as its page saves one, told to say nothing to its chat and to keep its own notes. */
+  const live = (more: Partial<JobInput> = {}) =>
+    store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, delivery: { mode: "none", atOnce: true }, session: "isolated", createdBy: "cli", owner: "telegram:8142", ...more });
+  const change = (id: string, args: Record<string, unknown> = {}) => propose({ name: "report", text: undefined, prompt: "old", when: "cron 0 10 * * *", replaces: id, ...args });
+  const waiting = () => store.list({ includeDisabled: true }).find((one) => one.proposal)!;
+  const accepted = async (id: string, args: Record<string, unknown> = {}) => {
+    expect((await change(id, args)).isError).toBe(false);
+    expect((await cards.press(press(`job:on:${waiting().id}`))).notice).toBe("Turned on.");
+    return store.get(id)!;
+  };
+
+  test("accepted, a quiet one stays quiet, tells at once as it did and keeps its memory", async () => {
+    expect(await accepted(live().id)).toMatchObject({ trigger: { expr: "0 10 * * *" }, delivery: { mode: "none", atOnce: true }, session: "isolated" });
+  });
+
+  test("an address its results go to is kept, and so is telling once, unless the call says not to", async () => {
+    const delivery = { mode: "webhook" as const, webhookUrl: "https://example.com/hook", once: true as const };
+    expect((await accepted(live({ delivery }).id)).delivery).toEqual(delivery);
+    expect((await accepted(live({ delivery: { mode: "announce", once: true } }).id, { once: false })).delivery).toEqual({ mode: "announce" });
+  });
+
+  test("a waiting change rewritten keeps them too", async () => {
+    const job = live();
+    await change(job.id);
+    await change(waiting().id, { when: "cron 0 11 * * *" });
+    expect(waiting()).toMatchObject({ trigger: { expr: "0 11 * * *" }, delivery: { mode: "none", atOnce: true }, session: "isolated" });
+  });
+
+  test("one that read its chat and becomes a list starts clean, and one that becomes a mission tells its chat", async () => {
+    const listed = live({ delivery: { mode: "announce" }, session: "chat" });
+    expect(await accepted(listed.id, { prompt: undefined, steps: [{ prompt: "look" }, { prompt: "say" }] })).toMatchObject({ session: "fresh", payload: { kind: "steps" } });
+    // Rewritten as a list while it waits: the chat's history would have had the rewrite refused.
+    await change(live({ delivery: { mode: "announce" }, session: "chat" }).id);
+    expect((await change(waiting().id, { prompt: undefined, steps: [{ prompt: "look" }, { prompt: "say" }] })).isError).toBe(false);
+    expect(waiting().session).toBe("fresh");
+    await cards.press(press(`job:no:${waiting().id}`));
+    const quiet = live();
+    expect((await accepted(quiet.id, { prompt: undefined, mission: "The report is written.", checks: ["true"] })).delivery.mode).toBe("announce");
   });
 });

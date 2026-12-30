@@ -28,7 +28,7 @@ import { briefFilesOf } from "@/modules/missions/start.ts";
 import { pagePath, type LinkFor } from "@/modules/web/links.ts";
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
 import { copiesOutLater } from "./copies-out.ts";
-import { NO_CHAT, notAChat, resultsGoTo, standsIn, toldWhere } from "./schedule-place.ts";
+import { deliveryAndMemory, NO_CHAT, notAChat, resultsGoTo, standsIn, toldWhere } from "./schedule-place.ts";
 import { describeAddress, resolveSendTarget, type SendTargets } from "./send-message.ts";
 import { changesSettingLater } from "./setting-asked.ts";
 
@@ -477,14 +477,12 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
           trigger,
           payload,
           target: { gatewayId: there.gatewayId, chatId: there.chatId },
-          ...(args.once === true || elsewhere || lasts !== undefined
-            ? { delivery: { mode: "announce" as const, ...(args.once === true ? { once: true as const } : {}), ...(lasts !== undefined ? { lasts } : {}), ...elsewhere } }
-            : {}),
+          ...deliveryAndMemory(args, changes, { payload, elsewhere, lasts }),
           createdBy: `agent:${ctx.agentId}`,
           proposal: proposalFor(ctx.agentId, there, now(), { ...(replaces ? { replaces } : {}), ...(app ? { app: app.app } : {}) }),
         };
         const job = waiting
-          ? options.store.update(waiting.id, { agentId, name, trigger, payload, delivery: input.delivery ?? { mode: "announce" } }, input.createdBy)!
+          ? options.store.update(waiting.id, { agentId, name, trigger, payload, delivery: input.delivery!, ...(input.session ? { session: input.session } : {}) }, input.createdBy)!
           : options.store.create(input);
         const posted = await options.post(job);
         const page = options.linkFor?.(ctx, { kind: "schedule", job: job.id });

@@ -4,7 +4,8 @@
  * reads the one it was asked in; and a change to a proposal still waiting stays where that one's card is.
  */
 
-import type { Job, ToolContext } from "@nouride/shared";
+import type { Job, JobDelivery, JobPayload, ToolContext } from "@nouride/shared";
+import type { JobInput } from "@/modules/cron/cron.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { AppPlace } from "@/modules/tools/app-place.ts";
 import { resolveSendTarget, type SendTargets } from "./send-message.ts";
@@ -70,4 +71,34 @@ export function toldWhere(ctx: ToolContext, at: { there: ToolContext; app: AppPl
   if (at.app) return toldOfApp(at.app, at.posted, at.goesTo);
   const here = at.there.gatewayId === ctx.gatewayId && at.there.chatId === ctx.chatId;
   return `${at.goesTo ? ` Each run's result goes to ${at.goesTo}, not here.` : ""} It stays off until a person turns it on ${cardAt(at.posted, here)}.`;
+}
+
+/**
+ * A proposal's delivery and what it remembers between runs. Accept writes both over the job a change replaces, so a
+ * change starts from that job's and alters only what the call names: made new, a quiet automation began to post to its
+ * chat and lost its notes.
+ */
+export function deliveryAndMemory(
+  args: Record<string, unknown>,
+  replaced: Pick<Job, "delivery" | "session"> | null,
+  says: { payload: JobPayload; elsewhere: { gatewayId: string; chatId: string } | null; lasts: number | undefined },
+): { delivery: JobDelivery; session?: JobInput["session"] } {
+  const was = replaced?.delivery;
+  // A chat named to report to is told, and a mission always tells its chat.
+  const { payload } = says;
+  const mission = payload.kind === "mission" || (payload.kind === "steps" && payload.steps.some((step) => step.kind === "mission"));
+  const tells = mission || (typeof args.to === "string" && args.to.trim() !== "");
+  const mode = tells ? "announce" : (was?.mode ?? "announce");
+  return {
+    delivery: {
+      mode,
+      ...(mode === "webhook" && was?.webhookUrl ? { webhookUrl: was.webhookUrl } : {}),
+      ...(was?.atOnce ? { atOnce: true as const } : {}),
+      ...((args.once ?? was?.once) === true ? { once: true as const } : {}),
+      ...(says.lasts !== undefined ? { lasts: says.lasts } : {}),
+      ...says.elsewhere,
+    },
+    // A job of steps cannot read its chat's history.
+    ...(replaced ? { session: replaced.session === "chat" && payload.kind === "steps" ? "fresh" : replaced.session } : {}),
+  };
 }
