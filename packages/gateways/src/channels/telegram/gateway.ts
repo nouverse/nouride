@@ -61,7 +61,7 @@ export function retryAfterSeconds(err: unknown): number | null {
 export function telegramRefusal(err: unknown): string | null {
   if (!(err instanceof GrammyError)) return null;
   if (err.error_code === 403) return err.description;
-  const gone = /chat not found|user not found|PEER_ID_INVALID|bot was kicked|not enough rights|have no rights|CHAT_WRITE_FORBIDDEN|need administrator rights|TOPIC_CLOSED|upgraded to a supergroup/i;
+  const gone = /chat not found|user not found|PEER_ID_INVALID|bot was kicked|not enough rights|have no rights|CHAT_WRITE_FORBIDDEN|need administrator rights|TOPIC_CLOSED|message thread not found|upgraded to a supergroup/i;
   return err.error_code === 400 && gone.test(err.description) ? err.description : null;
 }
 

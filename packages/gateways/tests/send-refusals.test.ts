@@ -17,6 +17,8 @@ describe("Telegram", () => {
     expect(telegramRefusal(telegram(403, "Forbidden: bot was blocked by the user"))).toBe("Forbidden: bot was blocked by the user");
     expect(telegramRefusal(telegram(400, "Bad Request: chat not found"))).toBe("Bad Request: chat not found");
     expect(telegramRefusal(telegram(400, "Bad Request: not enough rights to send text messages to the chat"))).not.toBeNull();
+    // A forum topic that was deleted: nothing sent into it will ever arrive.
+    expect(telegramRefusal(telegram(400, "Bad Request: message thread not found"))).toBe("Bad Request: message thread not found");
   });
 
   test("a rate limit, a formatting refusal and a network failure are not", () => {
