@@ -7,7 +7,7 @@
  * they can be checked against each other without a timer or a store in the way.
  */
 
-import type { Job, JobTarget } from "@nouride/shared";
+import type { Job, JobDelivery, JobTarget } from "@nouride/shared";
 import { cronSessionChat } from "./session.ts";
 
 /** A conversation, as a session key's two halves: the gateway instance and the chat in it. */
@@ -27,6 +27,20 @@ export function deliveryTarget(job: Job): JobTarget {
   return job.delivery.gatewayId && job.delivery.chatId
     ? { gatewayId: job.delivery.gatewayId, chatId: job.delivery.chatId }
     : job.target;
+}
+
+/**
+ * The delivery of a change that waits for a yes, once the job it would rewrite sends its results elsewhere. One whose
+ * card says they stay ("the chat they go to now", another app "as they are now") goes along with the job: turned on
+ * as it was, it moved them back. One that names a chat keeps it, and so does one whose card says "here".
+ */
+export function carriedDelivery(change: Job, was: Job, now: Job): JobDelivery {
+  const { mode, webhookUrl, gatewayId, chatId, ...marks } = change.delivery;
+  const [before, after] = [deliveryTarget(was), deliveryTarget(now)];
+  if (mode === "webhook" ? webhookUrl !== was.delivery.webhookUrl : gatewayId !== before.gatewayId || chatId !== before.chatId) return change.delivery;
+  // An app's address goes with its mode. The chat beside it is where a run that fails says so.
+  const app = mode === "webhook" ? { mode: now.delivery.mode, ...(now.delivery.webhookUrl ? { webhookUrl: now.delivery.webhookUrl } : {}) } : { mode };
+  return { ...marks, ...app, ...after };
 }
 
 /**

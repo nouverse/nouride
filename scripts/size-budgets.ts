@@ -43,8 +43,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt (when it runs, a stop keeps it, what it leaves), what it is told first, steering, usage, a call's words and home",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
-    lines: 532,
-    why: "the job table, whose a job is, why one is off or not turned on, `next_run_at` over a run's end and a save, a lasting or spent job's end, a job checked unwritten; rules: `validate.ts`",
+    lines: 537,
+    why: "the job table, whose a job is, why one is off or not turned on, `next_run_at` over a run's end and a save, a lasting or spent job's end, a job checked unwritten, a waiting change's results",
   },
   "apps/engine/src/modules/cron/scheduler.ts": {
     lines: 424,

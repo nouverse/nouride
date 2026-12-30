@@ -13,9 +13,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
-import type { Tool, ToolContext } from "@nouride/shared";
+import type { JobDelivery, Tool, ToolContext } from "@nouride/shared";
 import { migrate } from "@/db/index.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
+import { deliveryTarget } from "@/modules/cron/addressing.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { ProposalCards } from "@/modules/cron/proposal-cards.ts";
 import { turnOnProposal } from "@/modules/cron/proposals.ts";
@@ -216,6 +217,64 @@ describe("a job's results", () => {
     expect(tool.definition.description).toContain("Each run's result comes to this chat; `to` sends it to another one instead, so no run needs `send` for its result or a file.");
     const fields = tool.definition.parameters.properties as Record<string, { description?: string }>;
     expect(fields.to?.description).toBe("A run's result and the files it sends go there: as `send`'s `to`.");
+  });
+});
+
+describe("a change that waits while its job's results are sent elsewhere", () => {
+  const digest = (delivery: JobDelivery) =>
+    store.create({ agentId: "nouva", name: "Berita", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "x" }, target: { gatewayId: "whatsapp:nouva", chatId: "62811000222@s.whatsapp.net" }, delivery, createdBy: "cli" });
+  const waiting = () => jobs().find((job) => job.proposal)!;
+  const accepted = () => {
+    const turned = turnOnProposal(store, waiting().id, { actor: "Gading", as: "usr_1" });
+    return "job" in turned ? turned.job.delivery : turned;
+  };
+
+  test("leaves them where the owner put them, and says so when it is changed again, in both ways an owner moves them", async () => {
+    for (const moved of [{ target: { gatewayId: "whatsapp:nouva", chatId: "1203@g.us" } }, { delivery: { mode: "announce" as const, gatewayId: "whatsapp:nouva", chatId: "1203@g.us" } }]) {
+      const live = digest({ mode: "announce" });
+      await propose({ replaces: live.id });
+      expect(cardsSaid.at(-1)).toContain("Results: sent to the chat they go to now, not here");
+      store.update(live.id, moved, "Gading");
+      const { content } = await propose({ replaces: waiting().id, when: "cron 0 5 * * *" });
+      expect(content).toContain("Each run's result goes to the chat it goes to now, not here.");
+      expect(cardsSaid.at(-1)).toContain("Results: sent to the chat they go to now, not here");
+      expect([content, cardsSaid.at(-1)!].filter((said) => said.includes("62811000222"))).toEqual([]);
+      accepted();
+      const now = store.get(live.id)!;
+      expect({ trigger: now.trigger, to: deliveryTarget(now) }).toEqual({ trigger: { kind: "cron", expr: "0 5 * * *" }, to: { gatewayId: "whatsapp:nouva", chatId: "1203@g.us" } });
+      store.delete(live.id, "t");
+    }
+  });
+
+  test("goes where its card says where that names a chat, or is the chat of the card", async () => {
+    const live = digest({ mode: "announce" });
+    await propose({ replaces: live.id, to: "Keluarga Besar" });
+    store.update(live.id, { delivery: { mode: "announce", gatewayId: "whatsapp:nouva", chatId: "2671@lid" } }, "Gading");
+    expect(accepted()).toEqual({ mode: "announce", gatewayId: "whatsapp:nouva", chatId: "1203@g.us" });
+
+    const here = digest({ mode: "announce", gatewayId: "web:dashboard", chatId: "web-1" });
+    await propose({ replaces: here.id });
+    expect(cardsSaid.at(-1)).toContain("Results: here");
+    store.update(here.id, { delivery: { mode: "announce" } }, "Gading");
+    expect(accepted()).toEqual({ mode: "announce", gatewayId: "web:dashboard", chatId: "web-1" });
+  });
+
+  test("goes to the other app at the address it has by then, or to the chat they were taken back to", async () => {
+    const first = digest({ mode: "webhook", webhookUrl: "https://hooks.example/in/old" });
+    await propose({ replaces: first.id });
+    store.update(first.id, { delivery: { mode: "webhook", webhookUrl: "https://hooks.example/in/new" } }, "Gading");
+    expect(accepted()).toEqual({ mode: "webhook", webhookUrl: "https://hooks.example/in/new" });
+    await propose({ replaces: first.id });
+    store.update(first.id, { delivery: { mode: "announce" } }, "Gading");
+    expect(accepted()).toEqual({ mode: "announce" });
+  });
+
+  test("is as it was where the job is changed in anything else", async () => {
+    const live = digest({ mode: "announce" });
+    await propose({ replaces: live.id, once: true, for: "30d" });
+    const before = waiting().delivery;
+    store.update(live.id, { name: "Berita pagi" }, "Gading");
+    expect(waiting().delivery).toEqual(before);
   });
 });
 

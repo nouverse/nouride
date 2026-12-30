@@ -19,6 +19,7 @@ import type { AuditLog } from "@/commons/audit.store.ts";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
 import { nextCronOccurrence, parseCronExpr } from "@/modules/cron/expr.ts";
 import { CronValidationError, validateDoes, validateJob, validateLasts, type ValidationRules } from "@/modules/cron/validate.ts";
+import { carriedDelivery } from "./addressing.ts";
 import { payloadAudit } from "./job-audit.ts";
 import { signScripts } from "./scripts.ts";
 
@@ -441,6 +442,10 @@ export class CronStore {
         nextRunAt,
         id,
       );
+    const now = this.get(id)!;
+    for (const change of this.list({ includeDisabled: true }).filter((job) => job.proposal?.replaces === id)) {
+      this.db.prepare("UPDATE cron_jobs SET delivery = ? WHERE id = ?").run(JSON.stringify(carriedDelivery(change, existing, now)), change.id);
+    }
 
     this.options.audit?.record({
       action: "cron_update",
@@ -450,7 +455,7 @@ export class CronStore {
       details: { job: id, name: merged.name, next_run_at: nextRunAt, ...(patch.payload ? payloadAudit(merged.payload) : {}) },
     });
     this.scheduleChanged();
-    return this.get(id);
+    return now;
   }
 
   /** Why this cannot be turned on: a one-time job whose time has passed would be on and never run. Null otherwise. */
