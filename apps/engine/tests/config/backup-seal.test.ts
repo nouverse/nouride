@@ -176,6 +176,29 @@ describe("setting the passphrase", () => {
   });
 });
 
+describe("a backup that cannot be written as the passphrase is set", () => {
+  test("is set, and says the backup failed rather than naming none", async () => {
+    const d = deps();
+    // A file where the backups' folder goes: nothing can be made under it.
+    writeFileSync(join(d.config.daemon.dataDir, "backups"), "");
+    const saved = await setBackupSeal(d, { passphrase: PASSPHRASE });
+    expect(saved).toMatchObject({ ok: true, failed: true });
+    expect(saved).not.toHaveProperty("snapshot");
+    expect(d.config.daemon.backupSeal).toStartWith("nrseal1:");
+  });
+
+  test("the route hands that on", async () => {
+    const control = new Hono<{ Variables: { principal: unknown } }>();
+    control.use("*", async (c, next) => {
+      c.set("principal", { kind: "user", actor: "admin", role: "admin", user: { username: "admin" } });
+      await next();
+    });
+    registerSecretRoutes(control as never, { ctx: { config: structuredClone(DEFAULT_CONFIG) }, settings: { setBackupSeal: async () => ({ ok: true, restartRequired: false, failed: true }) } } as never);
+    const res = await control.request("/secrets/seal", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passphrase: PASSPHRASE }) });
+    expect(await res.json()).toEqual({ ok: true, sealedInSnapshots: true, failed: true });
+  });
+});
+
 describe("the routes", () => {
   function app(role: "admin" | "operator", sealed = "") {
     const calls: { passphrase: string | null }[] = [];
@@ -281,10 +304,10 @@ describe("nouride secret unseal", () => {
 });
 
 describe("nouride secret seal", () => {
-  const seal = (args: string[], input = "") =>
+  const seal = (args: string[], input = "", answer = '{ snapshot: "/b/config/2026" }') =>
     cli(
       `import { secret } from "../cli/src/commands/secret.ts";
-       const client = { post: async (path, body) => { console.log("POST " + path + " " + JSON.stringify(body)); return { snapshot: "/b/config/2026" }; } };
+       const client = { post: async (path, body) => { console.log("POST " + path + " " + JSON.stringify(body)); return ${answer}; } };
        await secret(client, ${JSON.stringify(["seal", ...args])});`,
       input,
     );
@@ -297,6 +320,10 @@ describe("nouride secret seal", () => {
     expect(seal(["--off"]).out).toContain('POST /secrets/seal {"off":true}');
     expect(seal([]).status).toBe(2);
     expect(seal(["--stdin", "--off"], PASSPHRASE).status).toBe(2);
+  });
+
+  test("says that no snapshot could be written", () => {
+    expect(seal(["--stdin"], `${PASSPHRASE}\n`, "{ failed: true }").out).toContain("no snapshot now: it could not be written");
   });
 });
 

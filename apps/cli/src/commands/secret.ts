@@ -155,7 +155,7 @@ export async function secret(client: Client, args: string[]): Promise<void> {
     if (off === hasFlag(args, "--stdin")) return usageError("Seal to a passphrase, or stop?", "nouride secret seal --stdin (the passphrase on stdin) | nouride secret seal --off");
     const passphrase = off ? null : (await readStdin()).trim();
     if (passphrase === "") return fail("--stdin was given but nothing arrived on stdin");
-    const result = await client.post<{ snapshot?: string; skipped?: string }>("/secrets/seal", off ? { off: true } : { passphrase });
+    const result = await client.post<{ snapshot?: string; skipped?: string; failed?: true }>("/secrets/seal", off ? { off: true } : { passphrase });
     if (off) {
       say(`${GREEN}✓${RESET} the snapshots no longer hold the secrets`);
       return say(`${DIM}  The ones already taken keep theirs, sealed to the passphrase of their day.${RESET}`);
@@ -167,6 +167,7 @@ export async function secret(client: Client, args: string[]): Promise<void> {
       say(`${DIM}  Check that it opens: nouride secret unseal <that file> --stdin --out <path>${RESET}`);
     }
     if (result.skipped) say(`${YELLOW}!${RESET} no snapshot now: ${result.skipped}`);
+    if (result.failed) say(`${YELLOW}!${RESET} no snapshot now: it could not be written. Check the room on the disk, or \`nouride logs\` for why; the next one is taken at its time.`);
     return;
   }
 

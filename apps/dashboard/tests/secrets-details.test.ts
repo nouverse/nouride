@@ -165,6 +165,26 @@ describe("the backup password", () => {
     }
   });
 
+  test("set while no backup can be written: said, and no backup claimed", async () => {
+    const React = await import("react");
+    const { BackupPasswordCard } = await import("@/modules/secrets/components/BackupPasswordCard");
+    globalThis.fetch = (async () => json({ ok: true, sealedInSnapshots: true, failed: true })) as unknown as typeof fetch;
+    const { host, unmount } = await mountTo(React.createElement(BackupPasswordCard, { sealed: false, admin: true, onTurnOff: async () => true }));
+    try {
+      await eventually(() => button(host, "Set a backup password") !== undefined);
+      button(host, "Set a backup password")?.click();
+      await eventually(() => host.querySelectorAll('input[type="password"]').length === 2);
+      for (const input of host.querySelectorAll('input[type="password"]')) type(input as HTMLInputElement, "a long walk to the river");
+      await eventually(() => button(host, "Save backup password")?.disabled === false);
+      button(host, "Save backup password")?.click();
+      await eventually(() => (host.textContent ?? "").includes("no backup could be made just now"));
+      expect(host.textContent).not.toContain("was taken just now");
+      expect(host.textContent ?? "").not.toMatch(TECHNICAL);
+    } finally {
+      unmount();
+    }
+  });
+
   test("set: turned off after the person says yes; a viewer is told only an admin can change it", async () => {
     const React = await import("react");
     const { BackupPasswordCard } = await import("@/modules/secrets/components/BackupPasswordCard");

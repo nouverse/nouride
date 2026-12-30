@@ -61,7 +61,7 @@ export function registerSecretRoutes(control: ControlApp, deps: ControlDeps): vo
     const result = await deps.settings.setBackupSeal({ passphrase, actor: principal.actor });
     if (!result.ok) return c.json({ error: result.error, plain: "The backup password was not set. Check it, and try again." }, 400);
     // The snapshot taken with it, to open and check; never the passphrase, nor what it derived.
-    return c.json({ ok: true, sealedInSnapshots: passphrase !== null, ...(result.snapshot ? { snapshot: result.snapshot } : {}), ...(result.skipped ? { skipped: result.skipped } : {}) } satisfies { ok: true; sealedInSnapshots: boolean; snapshot?: string; skipped?: string });
+    return c.json({ ok: true, sealedInSnapshots: passphrase !== null, ...(result.snapshot ? { snapshot: result.snapshot } : {}), ...(result.skipped ? { skipped: result.skipped } : {}), ...(result.failed ? { failed: result.failed } : {}) } satisfies { ok: true; sealedInSnapshots: boolean; snapshot?: string; skipped?: string; failed?: true });
   });
 
   control.put("/secrets/:name", async (c) => {
