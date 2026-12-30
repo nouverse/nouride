@@ -410,7 +410,7 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
   });
   // `scheme://user:password@host`: the password, wherever it sits — an `.env` DSN, `.git-credentials`. Looked for from
   // its `://`: a scheme may hold a dash or a dot, and a long run of those was tried again from each.
-  out = out.replace(/(:\/\/[^\s:/@'"]+:)([^\s@/'"]+)(?=@)/g, (_m, head: string, secret: string) => `${head}${hide(secret)}`);
+  out = out.replace(/(:\/\/[^\s:/@'"]*:)([^\s@/'"]+)(?=@)/g, (_m, head: string, secret: string) => `${head}${hide(secret)}`);
   // JSON pairs wherever they are — a login file is often one minified line, which the line pass below,
   // reading `key: value` from the start of a line, never sees into.
   out = out.replace(/"([^"\\]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"/g, (whole, key: string, colon: string, value: string) =>

@@ -357,15 +357,20 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     // The host and the user stay — they are usually the point. Only the password goes. A port is none, though an e-mail
     // address further on made it one: it ends with the quote the URL stands in, or, after a host, at its query.
     pattern:
-      /\b[a-z][a-z0-9+.-]{0,30}:\/\/(?!(?<=(["'`])[a-z][a-z0-9+.-]{0,30}:\/\/)[^\s/@:]{1,253}:\d{1,5}\\?\1|(?:localhost|[^\s/@:.]{1,63}\.[^\s/@:]{1,253}):\d{1,5}\?[\w.~%-]{1,64}=)[^\s/@:]+:(?<value>[^\s/@]+)@/gi,
+      /\b[a-z][a-z0-9+.-]{0,30}:\/\/(?!(?<=(["'`])[a-z][a-z0-9+.-]{0,30}:\/\/)[^\s/@:]{0,253}:\d{1,5}\\?\1|(?:localhost|[^\s/@:.]{1,63}\.[^\s/@:]{1,253})?:\d{1,5}\?[\w.~%-]{1,64}=)[^\s/@:]*:(?<value>[^\s/@]+)@/gi,
     examples: [
       within("postgres://app:", sample("", 16), "@db.internal:5432/app"),
       within("https://deploy:", sample("", 12), "@git.example.com/repo.git"),
       within('"smtp://budi.santoso:', "12#ab?c", '@mail.example.com"'),
+      within("redis://:", sample("", 14), "@cache:6379/0"),
     ],
     nearMisses: [
       "https://example.com/path?q=1",
       "mailto:someone@example.com",
+      "http://:8080/",
+      "nothing but ://:@ here",
+      "redis://:@cache:6379/0",
+      '{"url":"http://:8080","email":"budi@example.com"}',
       "ssh://git@github.com/org/repo.git",
       "http://localhost:8080/@admin",
       '{"url":"http://localhost:3000","email":"budi@example.com"}',

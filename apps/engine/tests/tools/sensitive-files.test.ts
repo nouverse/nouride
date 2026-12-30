@@ -50,6 +50,11 @@ describe("a command that reads a credential file", () => {
     expect(await run("cat .env")).toContain("PORT=8080");
   });
 
+  test("a password in an address with no user name is one too", () => {
+    expect(credentialValues("/srv/app/.env", "HOOK=redis://:Zq9xW2vB7n@192.0.2.10:6379/0\n")).toEqual(["Zq9xW2vB7n"]);
+    expect(credentialValues("/srv/app/.env", "HOOK=http://:8080/\n")).toEqual([]);
+  });
+
   test("a password in a URL is found from its `://`, whatever its scheme is called", () => {
     expect(credentialValues("/srv/app/.env", "HOOK=my-app+x.y://bot:Zq9xW2vB7n@192.0.2.10/a\n")).toEqual(["Zq9xW2vB7n"]);
     expect(credentialValues("/srv/app/.env", "HOOK=https://192.0.2.10:8080/a?at=x@example.com\n")).toEqual([]);

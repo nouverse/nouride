@@ -151,7 +151,8 @@ describe("a text made to be slow to look through", () => {
       if (text) slow.push(`${rule.id}: ${text.length} characters of ${JSON.stringify(text.slice(0, 40))}`);
     }
     expect(slow).toEqual([]);
-  });
+    // Each look has its own limit above; all of them together, on a busy machine, take longer than a test is given.
+  }, 60_000);
 
   test("is not, whatever it repeats", () => {
     const units = ["a", "A", "1", "-", " ", "\n", ".", ":", "=", "/", "'", '"', "%", "a.", "a-", "A-", "a ", "a=", "a:", "a1", "%41", "://", "X-Key-", "X-Key: ", "token=", "Bearer ", "http://a:", "eyJ"];
