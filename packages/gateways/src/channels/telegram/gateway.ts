@@ -107,6 +107,7 @@ const LAST_POLL_MS = 3_000;
 const CONFLICT_SETTLE_MS = 35_000;
 
 export interface TelegramGatewayOptions extends GatewayIdentity {
+  /** Asked for at each connect: one stored since is taken up by a restart of the connection. */
   token: string;
   mode: "polling" | "webhook";
   resilience?: Partial<GatewayResilienceConfig>;
@@ -623,16 +624,16 @@ export class TelegramGateway extends BaseGateway {
    * itself, so a larger file fails here no matter what our own limit says.
    */
   override async fetchAttachment(attachment: Attachment, signal?: AbortSignal): Promise<AttachmentStream | null> {
-    const fileId = attachment.url;
-    if (!fileId) return null;
+    if (!attachment.url) return null;
 
     try {
       // Both requests under the engine's deadline: a `getFile` that hangs is as stuck as a download that does.
       // grammY types the signal as its Node shim's; at run time it only listens for "abort", as on any signal.
-      const file = await this.requireBot().api.getFile(fileId, signal as Parameters<Bot["api"]["getFile"]>[1]);
+      const bot = this.requireBot();
+      const file = await bot.api.getFile(attachment.url, signal as Parameters<Bot["api"]["getFile"]>[1]);
       if (!file.file_path) return null;
 
-      const download = await openDownload(`https://api.telegram.org/file/bot${this.options.token}/${file.file_path}`, signal);
+      const download = await openDownload(`https://api.telegram.org/file/bot${bot.token}/${file.file_path}`, signal);
       if ("status" in download) {
         this.log.warn("attachment download failed", { status: download.status });
         return null;

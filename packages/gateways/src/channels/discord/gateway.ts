@@ -98,6 +98,7 @@ export function discordCacheSettings(cache: DiscordCacheLimits = {}) {
 }
 
 export interface DiscordGatewayOptions extends GatewayIdentity {
+  /** Asked for at each connect: one stored since is taken up by a restart of the connection. */
   token: string;
   resilience?: Partial<GatewayResilienceConfig>;
   cache?: DiscordCacheLimits;

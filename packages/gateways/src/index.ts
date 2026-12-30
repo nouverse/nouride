@@ -119,18 +119,24 @@ async function createGateway(
       // ignores `HTTPS_PROXY` — a pod that may only leave through its proxy never reached Discord.
       proxyWebSockets();
       const { DiscordGateway } = await import("./channels/discord/gateway.ts");
+      const token = tokenOf(instance, resolveSecret);
       return new DiscordGateway({
         ...identity,
-        token: resolveSecret(instance.tokenSecret, `[gateways.discord.${instance.name}]`),
+        get token() {
+          return token();
+        },
         ...(instance.cache ? { cache: instance.cache } : {}),
       });
     }
 
     case "telegram": {
       const { TelegramGateway } = await import("./channels/telegram/gateway.ts");
+      const token = tokenOf(instance, resolveSecret);
       return new TelegramGateway({
         ...identity,
-        token: resolveSecret(instance.tokenSecret, `[gateways.telegram.${instance.name}]`),
+        get token() {
+          return token();
+        },
         mode: instance.mode ?? "polling",
       });
     }
@@ -169,6 +175,24 @@ async function createGateway(
       throw new Error(`no adapter for platform ${String(exhaustive)}`);
     }
   }
+}
+
+/**
+ * A connection's bot token as it is now, which its adapter asks for at each connect. Read once, a restart of the
+ * connection logged in with the token its platform had refused, after the alert had said to store another and restart
+ * it. None at all is refused here, where the connection is made; one gone since leaves the last.
+ */
+function tokenOf(instance: GatewayInstanceConfig, resolveSecret: SecretResolver): () => string {
+  const resolve = () => resolveSecret(instance.tokenSecret, `[gateways.${instance.platform}.${instance.name}]`);
+  let last = resolve();
+  return () => {
+    try {
+      last = resolve();
+    } catch (err) {
+      log.warn("a connection's token is not in the store any more, so the one it had is used", { gateway: instance.id, error: String(err) });
+    }
+    return last;
+  };
 }
 
 export { createTypingKeepalive, type TypingKeepalive } from "./commons/typing.ts";

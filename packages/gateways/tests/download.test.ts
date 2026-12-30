@@ -85,8 +85,9 @@ describe("the adapters", () => {
   test("Telegram: getFile and the download both carry the deadline, and a refused download is no file", async () => {
     const gateway = new TelegramGateway({ id: "telegram:main", platform: "telegram", token: "123:abc", mode: "polling" });
     const lookups: (AbortSignal | undefined)[] = [];
-    // `connect()` would put a polling bot here; only `getFile` is asked of it.
+    // `connect()` would put a polling bot here; only its token and `getFile` are asked of it.
     (gateway as unknown as { bot: unknown }).bot = {
+      token: "123:abc",
       api: {
         getFile: async (_id: string, signal?: AbortSignal) => {
           lookups.push(signal);
