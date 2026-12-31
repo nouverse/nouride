@@ -22,7 +22,15 @@ interface On {
   record: (what: "overruled" | "taken", row: Row) => void;
   /** What the message's sender is called on the platform now. */
   called?: string | undefined;
-  now: number;
+}
+
+/** The names an answer was given to or found by, beside the one it is found by now. None of them has a comma in it. */
+export const namesBefore = (row: Pick<Row, "known_before">): string[] => row.known_before?.split(",") ?? [];
+
+/** `known_before` of an answer found by `name` from now on, or by none: every other name of these rows. */
+function besides(name: string | null, ...rows: (Row | null)[]): string | null {
+  const all = new Set(rows.flatMap((row) => (row ? [row.known_as, ...namesBefore(row)] : [])));
+  return [...all].filter((one) => one !== null && one !== name).join(",") || null;
 }
 
 /** What a row keeps as `known_as` when an answer is given to this id: the id, where it is a name. */
@@ -33,7 +41,7 @@ const exactly = (db: SqliteDb, gatewayId: string, senderId: string): Row | null 
 
 /** The row an id or a name stands for: the one under it, else that of the account that wrote under the name, while no other has. */
 export function rowOf(db: SqliteDb, gatewayId: string, said: string): Row | null {
-  return exactly(db, gatewayId, said) ?? db.prepare<Row>("SELECT * FROM sender_access WHERE gateway_id = ? AND known_as = ? AND known_until IS NULL ORDER BY resolved_at DESC LIMIT 1").get(gatewayId, said) ?? null;
+  return exactly(db, gatewayId, said) ?? db.prepare<Row>("SELECT * FROM sender_access WHERE gateway_id = ? AND known_as = ? ORDER BY resolved_at DESC LIMIT 1").get(gatewayId, said) ?? null;
 }
 
 /** Of two rows for one person, whether `one` stands: a block before anything, and of two answers the later. A question has none. */
@@ -77,11 +85,10 @@ function takenUp(on: On, given: Row, theirs: Row | null, account: string): Row |
   if (goes) on.db.prepare("DELETE FROM sender_access WHERE gateway_id = ? AND sender_id = ?").run(gatewayId, goes.sender_id);
   if (overruled) on.record("overruled", given);
   if (!left) return null;
-  const knownAs = left.known_until === null ? (left.known_as ?? name) : name;
-  const now: Row = { ...left, sender_id: account, sender_name: on.called ?? left.sender_name ?? goes?.sender_name ?? null, known_as: knownAs, known_until: null };
+  const now: Row = { ...left, sender_id: account, sender_name: on.called ?? left.sender_name ?? goes?.sender_name ?? null, known_as: name, known_before: besides(name, left, goes) };
   on.db
-    .prepare("UPDATE sender_access SET sender_id = ?, sender_name = ?, known_as = ?, known_until = NULL WHERE gateway_id = ? AND sender_id = ?")
-    .run(now.sender_id, now.sender_name, now.known_as, gatewayId, left.sender_id);
+    .prepare("UPDATE sender_access SET sender_id = ?, sender_name = ?, known_as = ?, known_before = ? WHERE gateway_id = ? AND sender_id = ?")
+    .run(now.sender_id, now.sender_name, now.known_as, now.known_before, gatewayId, left.sender_id);
   // A username is anybody's who asks for it, so who took it up is a line of the history. A number is its owner's, and ten
   // thousand of them let in from a list would bury every answer that a person gave.
   if (!overruled && given.status !== "pending" && senderNameKind(gatewayId, name) === "username") on.record("taken", now);
@@ -89,21 +96,23 @@ function takenUp(on: On, given: Row, theirs: Row | null, account: string): Row |
 }
 
 /**
- * A message that shows a name and whose it is: the name stands for no other account from here on. One that had it before
- * keeps it beside its answer (`known_until`), so a list of names sent again counts it as answered and lets nobody else in.
+ * A message that shows a name and whose it is: the name stands for no other account from here on. One that had it keeps it
+ * beside its answer (`known_before`), as it does every name it is found by no more, so a list of names sent again counts
+ * each as answered and lets nobody else in.
  *
  * A number is learned beside any answer. A username is only what an answer was given to: people change theirs, and the
  * one they were let in by is the one that is looked for.
  */
 function heldBy(on: On, gatewayId: string, name: string, account: string, theirs: Row | null): Row | null {
-  // Asked first: this is every message, and a write is only the one after a name has changed hands.
-  if (on.db.prepare("SELECT 1 FROM sender_access WHERE gateway_id = ? AND known_as = ? AND known_until IS NULL AND sender_id <> ?").get(gatewayId, name, account)) {
-    on.db.prepare("UPDATE sender_access SET known_until = ? WHERE gateway_id = ? AND known_as = ? AND known_until IS NULL AND sender_id <> ?").run(on.now, gatewayId, name, account);
+  const found = on.db.prepare("UPDATE sender_access SET known_as = ?, known_before = ? WHERE gateway_id = ? AND sender_id = ?");
+  for (const had of on.db.prepare<Row>("SELECT * FROM sender_access WHERE gateway_id = ? AND known_as = ? AND sender_id <> ?").all(gatewayId, name, account)) {
+    found.run(null, besides(null, had), gatewayId, had.sender_id);
   }
-  if (!theirs || (theirs.known_as === name && theirs.known_until === null)) return theirs;
-  if (theirs.known_as !== name && senderNameKind(gatewayId, name) !== "number") return theirs;
-  on.db.prepare("UPDATE sender_access SET known_as = ?, known_until = NULL WHERE gateway_id = ? AND sender_id = ?").run(name, gatewayId, account);
-  return { ...theirs, known_as: name, known_until: null };
+  if (!theirs || theirs.known_as === name) return theirs;
+  if (senderNameKind(gatewayId, name) !== "number" && !namesBefore(theirs).includes(name)) return theirs;
+  const now: Row = { ...theirs, known_as: name, known_before: besides(name, theirs) };
+  found.run(now.known_as, now.known_before, gatewayId, account);
+  return now;
 }
 
 function toldNoSince(db: SqliteDb, gatewayId: string, account: string, since: number): boolean {

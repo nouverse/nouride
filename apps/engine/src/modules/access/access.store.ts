@@ -88,10 +88,10 @@ export interface Row {
   resolved_at: number | null;
   resolved_by: string | null;
   last_notified_at: number | null;
-  /** The name this was given to: the same as `sender_id` until an account writes under it (`access-name.store.ts`). */
+  /** The name this is found by: the same as `sender_id` until an account writes under it (`access-name.store.ts`). */
   known_as: string | null;
-  /** When another account wrote under that name, which is this one's no more. */
-  known_until: number | null;
+  /** The others it was given to or was found by, comma-separated. */
+  known_before: string | null;
 }
 
 /** What the pipeline should do with a message. */
@@ -436,7 +436,7 @@ export class AccessStore {
   private answerFor(gatewayId: string, ids: readonly string[], called: string | undefined): SenderRecord | null {
     const record = (what: "overruled" | "taken", row: Row) =>
       what === "overruled" ? this.record("access_revoked", "nouride", toRecord(row), { overruled: true }) : this.record("access_taken_up", "system", toRecord(row), { now: row.status });
-    const row = answerFor({ db: this.options.db, record, called, now: this.now }, gatewayId, ids);
+    const row = answerFor({ db: this.options.db, record, called }, gatewayId, ids);
     return row ? toRecord(row) : null;
   }
 
@@ -538,7 +538,7 @@ function toRecord(row: Row): SenderRecord {
     gatewayId: row.gateway_id,
     senderId: row.sender_id,
     senderName: row.sender_name,
-    knownAs: row.known_until === null ? (knownBeside(row.sender_id, row.known_as).known_as ?? null) : null,
+    knownAs: knownBeside(row.sender_id, row.known_as).known_as ?? null,
     status: row.status as AccessStatus,
     code: row.code,
     told: row.last_notified_at !== null,

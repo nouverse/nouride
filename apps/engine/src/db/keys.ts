@@ -192,6 +192,7 @@ export const KEY_COLUMNS: readonly KeyColumn[] = [
   { table: "sender_access", column: "gateway_id", kind: "gateway" },
   { table: "sender_access", column: "sender_id", kind: "sender" },
   { table: "sender_access", column: "known_as", kind: "sender" },
+  { table: "sender_access", column: "known_before", kind: "sender", list: true },
   { table: "sender_access", column: "chat_id", kind: "chatId" },
 
   // A site an agent is signed in to, and the agent whose sign-in it was given a copy of.

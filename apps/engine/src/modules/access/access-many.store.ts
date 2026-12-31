@@ -8,7 +8,7 @@ import { senderIdWritten } from "@nouride/gateways";
 import { createLogger } from "@nouride/shared";
 import type { SqliteDb } from "@nouride/runtime";
 import type { AuditPort } from "@/commons/audit.store.ts";
-import { forgetNoes, nameGiven, stands, toldNo } from "./access-name.store.ts";
+import { forgetNoes, nameGiven, namesBefore, stands, toldNo } from "./access-name.store.ts";
 import type { AccessStatus, Row } from "./access.store.ts";
 
 const log = createLogger("access");
@@ -30,14 +30,17 @@ export function allowMany(
   dryRun: boolean,
 ): { added: number; already: number; blocked: number } {
   // By the name an account wrote under too, whose answer is the account's by now: the same list sent again adds nobody
-  // twice. Nor does it let in whoever has a name on it by now: a list says who was meant when it was written, and the one
-  // who had the name then was answered. Where the account that has it now was answered as well, theirs is read last and holds.
+  // twice. Nor does it let in whoever has a name on it by now, though they asked: a list says who was meant when it was
+  // written, and the one who had the name then was answered. Where the account that has it now was answered as well, theirs
+  // is read last and holds.
   const rows = on.db
-    .prepare<Pick<Row, "sender_id" | "known_as" | "status">>(
-      "SELECT sender_id, known_as, status FROM sender_access WHERE gateway_id = ? AND (known_until IS NULL OR status IN ('approved', 'blocked')) ORDER BY known_until IS NULL",
-    )
+    .prepare<Pick<Row, "sender_id" | "known_as" | "known_before" | "status">>("SELECT sender_id, known_as, known_before, status FROM sender_access WHERE gateway_id = ?")
     .all(gatewayId);
-  const standing = new Map([...rows.map((row) => [row.known_as, row] as const), ...rows.map((row) => [row.sender_id, row] as const)]);
+  const isAnswered = ({ status }: (typeof rows)[number]) => status === "approved" || status === "blocked";
+  const answered = rows.filter(isAnswered);
+  const byName = (of: typeof rows) => [...of.map((row) => [row.known_as, row] as const), ...of.map((row) => [row.sender_id, row] as const)];
+  const before = answered.flatMap((row) => namesBefore(row).map((name) => [name, row] as const));
+  const standing = new Map([...byName(rows.filter((row) => !isAnswered(row))), ...before, ...byName(answered)]);
   const counts = { added: 0, already: 0, blocked: 0 };
   const add = senders.flatMap(({ senderId, name }) => {
     const row = standing.get(senderId);
@@ -101,7 +104,7 @@ export function listedRows(db: SqliteDb, status?: AccessStatus, find?: string, o
       ? []
       : needle
         ? db
-            .prepare<Row>(`SELECT * FROM sender_access WHERE status = 'approved' AND (sender_id LIKE ?1 ESCAPE '\\' OR sender_name LIKE ?1 ESCAPE '\\' OR (known_as LIKE ?1 ESCAPE '\\' AND known_until IS NULL))${within} ORDER BY resolved_at DESC, sender_id LIMIT ?`)
+            .prepare<Row>(`SELECT * FROM sender_access WHERE status = 'approved' AND (sender_id LIKE ?1 ESCAPE '\\' OR sender_name LIKE ?1 ESCAPE '\\' OR known_as LIKE ?1 ESCAPE '\\')${within} ORDER BY resolved_at DESC, sender_id LIMIT ?`)
             .all(needle, ...onIds, APPROVED_LISTED)
         : db.prepare<Row>(`SELECT * FROM sender_access WHERE status = 'approved'${within} ORDER BY resolved_at DESC, sender_id LIMIT ?`).all(...onIds, APPROVED_LISTED);
   const rest =
