@@ -24,8 +24,10 @@ const VALUE = String.raw`(?<value>[^\s\x60"'<>|][^\s\x60"'<|]{5,511})`;
 const GIVEN = String.raw`(?<value>(?![$<{%…])[^\s\x60"']{1,512})`;
 /** One in a sentence, without the sentence's own full stop or comma. */
 const TOLD = String.raw`(?<value>[^\s\x60"'<>|][^\s\x60"'<|]{4,510}[^\s\x60"'<|.,;:?)])`;
+/** "to" in a sentence that says a password was changed, and the new one stands after it. In any other it is a place's. */
+const CHANGED_TO = String.raw`\b(?:to|ke)\b(?<=\b(?:chang|set|reset|updat|rotat|ganti|ubah|rubah)[a-z]{0,4}\b[^\n:=|.;!?]{0,80})`;
 /** What a sentence has between the word for a password and the password: `passwordnya …`, `changed the password to …`. */
-const SAID = String.raw`(?:\b(?:is|are|was|to|adalah|yaitu|jadi|menjadi|ke|pakai|pake)|nya)\b(?:[ \t]{1,2}(?:now|still|sekarang|masih|jadi)\b)?`;
+const SAID = String.raw`(?:(?:\b(?:is|are|was|adalah|yaitu|jadi|menjadi|pakai|pake)|nya)\b(?:[ \t]{1,2}(?:now|still|sekarang|masih|jadi)\b)?|${CHANGED_TO})`;
 /**
  * A program and its command up to one of its flags, over the lines it is written on. No further than the same program
  * again, which is looked at by itself: a long row of them was gone over 300 characters at a time from each.

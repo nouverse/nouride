@@ -177,6 +177,15 @@ describe("a text made to be slow to look through", () => {
     }
   });
 
+  test("is not as a long row of commands: each is looked at up to the next", () => {
+    const rule = SECRET_PATTERNS.find(({ id }) => id === "password-of-a-command")!;
+    for (const program of ["curl ", "mysql ", "redis-cli ", "docker login "]) {
+      const row = program.repeat(Math.ceil(400_000 / program.length));
+      const look = () => took(() => row.match(rule.pattern));
+      expect({ program, slow: Math.min(look(), look()) > 40 }).toEqual({ program, slow: false });
+    }
+  });
+
   test("is not with a credential in every word", () => {
     const text = Array.from({ length: 40_000 }, (_, n) => `password=Hunter${n}!x`).join(" ");
     let found = 0;
