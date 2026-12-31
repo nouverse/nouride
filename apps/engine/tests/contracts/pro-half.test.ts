@@ -59,7 +59,8 @@ describe("the Pro half of the suite", () => {
   test("is a small part of the suite: a test that reads nothing under internals/ is not in it", () => {
     const all = publicTests(ROOT);
     expect(all.length).toBeGreaterThan(1_000);
-    expect(picked.length).toBeLessThan(all.length / 10);
+    // One file every test of the server reaches, read as naming them, trebled the half and stayed under a tenth.
+    expect(picked.length).toBeLessThan(all.length / 20);
     // The dashboard's tests and the runtime's read none of it.
     expect(picked.filter((file) => file.startsWith("apps/dashboard/") || file.startsWith("packages/runtime/"))).toEqual([]);
   });
@@ -116,6 +117,16 @@ describe("a test is picked", () => {
     write("plain.test.ts", 'import { words } from "./scripts/plain.ts";\nexport const seen = words;\n');
     write("reads.test.ts", 'import { PRO } from "./scripts/reads.ts";\nexport const seen = PRO;\n');
     expect(pickedOf("plain.test.ts", "reads.test.ts")).toEqual(["reads.test.ts"]);
+  });
+
+  test("by what a file holds that takes a value from a macro: not picked for that, and the macro's own file is followed", () => {
+    write("lib/plain.macro.ts", 'export const text = () => "words";\n');
+    write("lib/pro.macro.ts", 'export const text = () => "internals/pro";\n');
+    for (const name of ["plain", "pro"]) {
+      write(`lib/${name}.ts`, `import { text } from "./${name}.macro.ts" with { type: "macro" };\nexport const TEXT = text();\n`);
+      write(`${name}.test.ts`, `import { TEXT } from "./lib/${name}.ts";\nexport const seen = TEXT;\n`);
+    }
+    expect(pickedOf("plain.test.ts", "pro.test.ts")).toEqual(["pro.test.ts"]);
   });
 
   test("when it cannot be read as code: in, not left out on a guess", () => {
