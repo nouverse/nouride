@@ -21,7 +21,7 @@ const AGAIN_MS = 60_000;
 
 export function keepUnlisted(
   db: SqliteDb,
-  from: { gatewayId: string; senderId: string; senderName?: string | undefined; chatId: string },
+  from: { gatewayId: string; senderId: string; senderName?: string | undefined; chatId: string; knownAs?: string | undefined },
   existing: SenderRecord | null,
   now: number,
   newCode: () => string,
@@ -29,8 +29,8 @@ export function keepUnlisted(
   const waiting = existing?.status === "pending" && existing.expiresAt !== null && existing.expiresAt > now ? existing : null;
   if (waiting && (waiting.told || now - waiting.requestedAt < AGAIN_MS)) return;
   db.prepare(
-    `INSERT INTO sender_access (gateway_id, sender_id, sender_name, status, code, chat_id, requested_at, expires_at)
-     VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)
+    `INSERT INTO sender_access (gateway_id, sender_id, sender_name, status, code, chat_id, requested_at, expires_at, known_as)
+     VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?)
      ON CONFLICT(gateway_id, sender_id) DO UPDATE SET
        sender_name = excluded.sender_name,
        status = 'pending',
@@ -41,7 +41,7 @@ export function keepUnlisted(
        last_notified_at = NULL,
        resolved_at = NULL,
        resolved_by = NULL`,
-  ).run(from.gatewayId, from.senderId, from.senderName ?? null, waiting?.code ?? newCode(), from.chatId, now, now + KEPT_MS);
+  ).run(from.gatewayId, from.senderId, from.senderName ?? null, waiting?.code ?? newCode(), from.chatId, now, now + KEPT_MS, from.knownAs ?? null);
   if (existing) return;
   db.prepare(
     `DELETE FROM sender_access

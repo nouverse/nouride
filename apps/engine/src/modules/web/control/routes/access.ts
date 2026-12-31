@@ -50,15 +50,23 @@ function noConnection(deps: ControlDeps, id: string): { error: string; plain: st
  * Who a request means by what is written on a connection: read as a message of theirs carries them (`senderIdWritten`),
  * else somebody the list holds under exactly that. Kept as it was typed, a phone number was said to be let in and its
  * person was ignored. One that cannot be read is let in only where it came with a message of theirs (`chatId`), and
- * nobody new is let in or kept out on a connection that is not there.
+ * nobody new is let in or kept out on a connection that is not there. A username or a number that an account has
+ * written under means that account, and is answered under its id. `ids` is every one it has written under.
  */
-function senderMeant(deps: ControlDeps, access: Pick<AccessPort, "get">, action: "allow" | SenderAnswer, gatewayId: string, written: string): { senderId: string; who: string } | { status: 400 | 404; error: string; plain: string } {
+function senderMeant(deps: ControlDeps, access: Pick<AccessPort, "get">, action: "allow" | SenderAnswer, gatewayId: string, written: string): { senderId: string; who: string; ids: string[] } | { status: 400 | 404; error: string; plain: string } {
   const read = senderIdWritten(gatewayId, written);
   const kept = access.get(gatewayId, read ?? written);
-  const senderId = read ?? (kept && (action !== "allow" || kept.chatId) ? kept.senderId : null);
+  const senderId = kept && (read || action !== "allow" || kept.chatId) ? kept.senderId : read;
   if (!senderId) return { status: 400, error: senderRefused(gatewayId, written), plain: "That is nobody on this connection. Check how they are written, and try again." };
   if (!kept && (action === "allow" || action === "block") && !isConnection(deps, gatewayId)) return { status: 404, ...noConnection(deps, gatewayId) };
-  return { senderId, who: senderShown(senderId) };
+  const name = kept?.knownAs ?? null;
+  return { senderId, who: whoItIs(senderId, name), ids: [senderId, ...(name ? [senderIdWritten(gatewayId, name) ?? name] : [])] };
+}
+
+/** Somebody as a person knows them: the number behind a hidden id, a username with the account that wrote under it. */
+function whoItIs(senderId: string, knownAs: string | null): string {
+  if (!knownAs) return senderShown(senderId);
+  return knownAs.startsWith("+") ? knownAs : `${knownAs} (${senderId})`;
 }
 
 export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -235,7 +243,7 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
       const access = deps.access;
       const meant = senderMeant(deps, access, action, gatewayId, written);
       if ("error" in meant) return c.json({ error: meant.error, plain: meant.plain }, meant.status);
-      const { senderId, who } = meant;
+      const { senderId, who, ids } = meant;
 
       if (action === "allow") {
         // The name they last wrote under, when none is given: an id from config.toml has none, and the
@@ -261,7 +269,7 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
       }
       // Their "stop asking me" goes with the access a deny, a block or a revoke ends, or pairing them again
       // would bring it back — a decision nobody made twice. A reset or an unblock ends no access.
-      if (action === "deny" || action === "block" || action === "revoke") deps.autoApprove?.forget(gatewayId, senderId);
+      if (action === "deny" || action === "block" || action === "revoke") for (const id of ids) deps.autoApprove?.forget(gatewayId, id);
       return c.json({ ok: true, who } satisfies SenderAnswered);
     }
 

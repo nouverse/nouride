@@ -52,6 +52,28 @@ test("block, revoke and the rest name who the daemon took it for", async () => {
   expect(printed).toEqual(["✓ blocked +6281234567890 on whatsapp:main"]);
 });
 
+test("a username that an account has written under is said with the account, once", async () => {
+  const kim = { gatewayId: "telegram:main", senderId: "5550001111", senderName: "Kim", knownAs: "@kim" };
+  const again = await run(["allow", "telegram:main:@kim"], { ok: true, who: "@kim (5550001111)", sender: kim });
+  expect(again.printed).toEqual(["✓ allowed Kim, @kim (5550001111) on telegram:main", "  Approved without a code; revoke or block them like anybody else."]);
+  expect((await run(["allow", "telegram:main:@kim"], { ok: true, who: "@kim (5550001111)", sender: { ...kim, senderName: null } })).printed[0]).toBe("✓ allowed @kim (5550001111) on telegram:main");
+  expect((await run(["block", "telegram:main:@kim"], { ok: true, who: "@kim (5550001111)" })).printed).toEqual(["✓ blocked @kim (5550001111) on telegram:main"]);
+});
+
+test("the list has the username or the number somebody was let in or kept out by, beside the account it is", async () => {
+  const row = { gatewayId: "telegram:main", senderId: "5550001111", senderName: "Kim", knownAs: "@kim", status: "approved", code: null, told: false, chatId: null, requestedAt: 0, expiresAt: null, resolvedAt: 0, resolvedBy: "cli" };
+  const lines: string[] = [];
+  const log = spyOn(console, "log").mockImplementation((line?: unknown) => void lines.push(String(line ?? "").replace(/\x1b\[[0-9;]*m/g, "")));
+  const senders = [row, { ...row, senderName: null }, { ...row, gatewayId: "whatsapp:main", senderId: "100000000000001@lid", senderName: "Mira", knownAs: "+6281234567890", status: "blocked" }, { ...row, senderId: "@sam", knownAs: null, senderName: null }];
+  await access({ get: async () => ({ senders }) } as unknown as Client, []).finally(() => log.mockRestore());
+  expect(lines.slice(0, 4)).toEqual([
+    "✓ Kim (5550001111, known as @kim) · telegram:main",
+    "✓ 5550001111, known as @kim · telegram:main",
+    "⊘ Mira (100000000000001@lid, known as +6281234567890) · whatsapp:main · blocked",
+    "✓ @sam · telegram:main",
+  ]);
+});
+
 test("somebody who wrote where only who is let in is answered is listed with what happened, and how to let them in", async () => {
   const row = { gatewayId: "whatsapp:main", senderId: "100000000000001@lid", senderName: "Bude", status: "pending", code: "QQQ-777", chatId: null, requestedAt: 0, expiresAt: Date.now() + 86_400_000, resolvedAt: null, resolvedBy: null };
   const listed = async (told: boolean) => {

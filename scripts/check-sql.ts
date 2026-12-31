@@ -272,6 +272,7 @@ export const SCANS_ALLOWED: Record<string, string> = {
   jobs: "the log sweep reads every finished job on purpose, and finished jobs are pruned",
   sessions: "one row per conversation, pruned by age; history pages through it newest first",
   sender_access: "one row per person who asked for access, read whole for the access page",
+  access_told_no: "who was turned away while an older yes waits under a name, a handful: read whole once a start, to let go of those no yes waits for",
   skill_drafts: "proposals awaiting a decision, swept once decided",
   tool_grants: "standing grants an operator made by hand — a handful",
   users: "dashboard accounts — a handful",

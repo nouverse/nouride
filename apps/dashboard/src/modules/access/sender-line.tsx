@@ -1,7 +1,8 @@
 /**
  * One sender, drawn the same way on every tab: the name they gave, the id that is actually them, the
  * platform and the agent whose connection they wrote to, and when — so moving between tabs never changes what a row
- * means. The name is whatever the platform reports, so the id under it is the part to trust.
+ * means. The name is whatever the platform reports, so the id under it is the part to trust. Beside the name, the
+ * username or the number they were let in or kept out by: what whoever answered them will look for.
  */
 
 import { createContext, useContext, useState, type ReactNode } from "react";
@@ -9,6 +10,9 @@ import { Bot } from "lucide-react";
 import type { SenderRecord } from "@nouride/wire";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { platformName } from "@/commons/lib/platform";
+
+/** What a list knows of a sender. Not every list has the name they were let in or kept out by. */
+type Listed = Pick<SenderRecord, "gatewayId" | "senderId" | "senderName"> & { knownAs?: string | null | undefined };
 
 export function SenderLine({
   sender,
@@ -19,7 +23,7 @@ export function SenderLine({
   children,
   rowId,
 }: {
-  sender: Pick<SenderRecord, "gatewayId" | "senderId" | "senderName">;
+  sender: Listed;
   agent?: string | undefined;
   when?: ReactNode;
   badge?: ReactNode;
@@ -36,6 +40,7 @@ export function SenderLine({
           <p className="font-bold text-sm text-base-content">
             {sender.senderName || <span className="text-base-content/65">Unnamed sender</span>}
           </p>
+          {sender.knownAs ? <span className="min-w-0 break-words text-base-content/65 text-xs">known as {sender.knownAs}</span> : null}
           {badge}
         </div>
         <p className="mt-1 flex min-w-0 items-center gap-2 text-xs">
@@ -86,11 +91,12 @@ export const BUTTON = {
 export const SenderQuery = createContext<{ query: string; setQuery: (next: string) => void } | null>(null);
 
 /**
- * What a list of senders is filtered by: the name they gave, their id, or the agent whose connection they wrote to.
+ * What a list of senders is filtered by: the name they gave, their id, the username or number they were let in or kept
+ * out by, or the agent whose connection they wrote to.
  * The words typed are the page's (`SenderQuery`) where it keeps them, else the list's own, with a box in its card
  * once it has something to filter.
  */
-export function useSenderFilter<T extends Pick<SenderRecord, "gatewayId" | "senderId" | "senderName">>(
+export function useSenderFilter<T extends Listed>(
   senders: readonly T[],
   agentOf: (gatewayId: string) => string | undefined,
   /** More to match on, where a list shows more — the person in People an account belongs to. */
@@ -101,7 +107,7 @@ export function useSenderFilter<T extends Pick<SenderRecord, "gatewayId" | "send
   const own = useState("");
   const shared = useContext(SenderQuery);
   const [query, setQuery] = shared ? [shared.query, shared.setQuery] : own;
-  const visible = useTextFilter(senders, query, (sender) => [sender.senderName, `${sender.gatewayId}:${sender.senderId}`, agentOf(sender.gatewayId), ...also(sender)]);
+  const visible = useTextFilter(senders, query, (sender) => [sender.senderName, `${sender.gatewayId}:${sender.senderId}`, sender.knownAs, agentOf(sender.gatewayId), ...also(sender)]);
   const search = !shared && (senders.length > 0 || more) ? { search: { value: query, onChange: setQuery, placeholder: "Filter senders" } } : {};
   return { visible, query, search };
 }

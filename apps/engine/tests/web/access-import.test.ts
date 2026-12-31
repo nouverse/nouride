@@ -103,9 +103,9 @@ describe("a list of numbers, on WhatsApp", () => {
 
     await imported({ gateway: WA, senders: ["+62 812-3456-7890"] });
     expect(door(WA, LID, [NUMBER])).toBe("allow");
-    // Let in by their number, the code they asked for under the hidden id waits for nobody: it is gone.
-    expect(access.get(WA, LID)).toBeNull();
-    expect(access.list("pending")).toEqual([]);
+    // Let in by their number, the code they asked for under the hidden id waits for nobody: it is one row, and that is in.
+    expect(access.get(WA, LID)).toMatchObject({ status: "approved", code: null, knownAs: "+6281234567890" });
+    expect(access.list()).toHaveLength(1);
     expect(door(WA, LID, [NUMBER], "allowlist")).toBe("allow");
     // Under the number itself, as WhatsApp still delivers some.
     expect(door(WA, NUMBER)).toBe("allow");

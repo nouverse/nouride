@@ -63,10 +63,10 @@ export async function access(client: Client, args: string[]): Promise<void> {
     const name = flagValue(args, "--name");
     const query = new URLSearchParams({ gateway: target.slice(0, at), sender: target.slice(at + 1), ...(name ? { name } : {}) });
     const { who, sender } = seen(await client.post<SenderAnswered>(`/access/allow?${query}`));
-    const called = sender?.senderName ? `${sender.senderName} (${who})` : who;
+    const called = sender?.senderName ? (who.endsWith(")") ? `${sender.senderName}, ${who}` : `${sender.senderName} (${who})`) : who;
     say(`${GREEN}✓${RESET} allowed ${BOLD}${called}${RESET} on ${sender?.gatewayId}`);
     // What their messages are matched by, where that is not what was just said: a number is WhatsApp's address of it.
-    const by = sender && sender.senderId !== who ? `Their messages are matched by ${sender.senderId}. ` : "";
+    const by = sender && !who.includes(sender.senderId) ? `Their messages are matched by ${sender.senderId}. ` : "";
     return say(`${DIM}  ${by}Approved without a code; revoke or block them like anybody else.${RESET}`);
   }
 
@@ -91,7 +91,9 @@ export async function access(client: Client, args: string[]): Promise<void> {
 
   for (const sender of senders) {
     const mark = MARK[sender.status];
-    const who = sender.senderName ? `${sender.senderName} ${DIM}(${sender.senderId})${RESET}` : sender.senderId;
+    // The username or number they were let in or kept out by, beside the account that turned out to be theirs.
+    const known = sender.knownAs ? `, known as ${sender.knownAs}` : "";
+    const who = sender.senderName ? `${sender.senderName} ${DIM}(${sender.senderId}${known})${RESET}` : `${sender.senderId}${DIM}${known}${RESET}`;
     say(`${mark} ${who} ${DIM}· ${sender.gatewayId}${sender.status === "blocked" ? " · blocked" : ""}${RESET}`);
     const left = sender.expiresAt ? Math.max(0, sender.expiresAt - Date.now()) : 0;
     if (sender.status === "pending" && sender.code && !sender.told) {

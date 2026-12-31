@@ -59,6 +59,9 @@ export interface KeyColumn {
 export const KEY_COLUMNS: readonly KeyColumn[] = [
   // An agent an account pinned.
   { table: "agent_pins", column: "agent_id", kind: "agent" },
+  // An account told no while a yes waits under a name on the same connection.
+  { table: "access_told_no", column: "gateway_id", kind: "gateway" },
+  { table: "access_told_no", column: "sender_id", kind: "sender" },
   // A guest link to a copy of an agent's artifact.
   { table: "artifact_shares", column: "agent_id", kind: "agent" },
   { table: "approvals", column: "gateway", kind: "gateway" },
@@ -188,6 +191,7 @@ export const KEY_COLUMNS: readonly KeyColumn[] = [
 
   { table: "sender_access", column: "gateway_id", kind: "gateway" },
   { table: "sender_access", column: "sender_id", kind: "sender" },
+  { table: "sender_access", column: "known_as", kind: "sender" },
   { table: "sender_access", column: "chat_id", kind: "chatId" },
 
   // A site an agent is signed in to, and the agent whose sign-in it was given a copy of.

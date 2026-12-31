@@ -1171,11 +1171,12 @@ How pairing goes:
 
 The dashboard's **Access** page does all of this for every agent at once — Pending, Approved, Denied,
 Blocked and History tabs — and its History is the audit log's `access_*` rows: requested, approved, denied,
-blocked, revoked, reset, unblocked, expired.
+blocked, revoked, reset, unblocked, expired, taken up (somebody's first message under a username that was answered).
 
 | | |
 |---|---|
 | Identity | `(gateway instance, sender id)`. Pairing with `telegram:nouva` does **not** admit you to `telegram:nox` |
+| A username or a phone number | an answer given to one is the account's that first writes under it, `allow` and `block` alike, and nobody's who has the name later. The list says both (`5550001111, known as @sam_lee`), and every answer takes either. On WhatsApp the number is the hidden id's that last wrote from it. A name in `allowlist` stays whoever's it is |
 | Code | 6 characters, no `O`/`0`/`I`/`1`/`U`, expires in 15 minutes, single use |
 | Not on the list, in `allowlist` | told nothing, and listed under pending for a week from what they last wrote, the newest 50 on each connection. The code beside them is for `approve` alone: they were not given it |
 | Repeat messages | one code, not one pending request per message; the "I don't know you" reply is rate limited |

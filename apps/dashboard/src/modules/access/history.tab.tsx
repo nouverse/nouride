@@ -38,6 +38,11 @@ const SAID: Record<AccessEvent["action"], { icon: LucideIcon; tone: string; text
     tone: "text-info",
     text: (event) => `${event.details?.now === "blocked" ? "Kept out" : "Let in"} from now on: as it was typed before, no message matched it`,
   },
+  access_taken_up: {
+    icon: Link2,
+    tone: "text-info",
+    text: (event) => `First message as ${event.details?.known_as ?? "that username"}: ${event.details?.now === "blocked" ? "the block" : "the approval"} is this account's from now on`,
+  },
   access_imported: {
     icon: ListPlus,
     tone: "text-success",
@@ -77,7 +82,7 @@ export function HistoryTab({
     // A whole list let in at once is one line, of nobody in particular.
     if (event.action === "access_imported") return { event, gatewayId: event.gatewayId!, senderId: "a list", senderName: "A list of senders" };
     const senderId = senderOf(event) ?? "?";
-    return { event, gatewayId: event.gatewayId!, senderId, senderName: names.get(`${event.gatewayId}:${senderId}`) ?? null };
+    return { event, gatewayId: event.gatewayId!, senderId, senderName: names.get(`${event.gatewayId}:${senderId}`) ?? null, knownAs: event.details?.known_as };
   });
   const { visible, query, search } = useSenderFilter(lines, agentOf);
 

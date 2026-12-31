@@ -344,6 +344,25 @@ Dia masuk ke **Approved** seolah-olah sudah pairing: Revoke dan Block berlaku un
 mencatat siapa yang memasukkannya. Pairing berlaku per koneksi, jadi orang di tiga bot berarti tiga
 baris.
 
+### Username dan nomor bisa berpindah tangan
+
+Username atau nomor telepon yang dilepas seseorang bisa jadi milik orang lain besoknya. Jadi sejak 0.8.74,
+jawaban yang kamu berikan lewat salah satunya menjadi milik akun yang pertama kali menulis dengannya, baik
+izin maupun blokir:
+
+- Jawaban itu tetap berlaku untuknya dengan username apa pun. Blokir juga, termasuk di agent yang terbuka untuk
+  semua orang.
+- Siapa pun yang memakai nama itu setelah dia adalah orang baru, dan harus pairing seperti yang lain.
+- Di WhatsApp, yang kebanyakan orangnya menulis dengan id tersembunyi, jawaban itu berlaku juga untuk pesan
+  yang cuma membawa id tersembunyi, begitu satu pesan pernah membawa nomornya juga.
+
+Kamu tetap menemukannya lewat apa yang kamu ketik. Halaman Access menampilkannya di sebelah akunnya
+(**known as @sam_lee**), kotak filternya dan perintah di atas menerimanya, dan **History** mencatat kapan
+seseorang pertama kali menulis dengan username yang sudah kamu jawab.
+
+Siapa pun yang memegang username itu waktu pesan pertama datang dianggap orang yang kamu maksud. Id sebuah akun
+gak pernah diberikan ke orang lain, jadi pakai itu kalau penting.
+
 ### Sekaligus satu daftar
 
 Sejak 0.8.41 satu daftar bisa dimasukkan sekaligus, dari file berisi satu orang per baris:
@@ -407,9 +426,9 @@ Nama dari daftar ditampilkan sampai orang itu menulis. Sejak itu tab Approved me
 dipakai akunnya, sama seperti siapa pun yang disetujui.
 
 Di WhatsApp orang biasanya menulis ke kamu dengan id tersembunyi, bukan nomornya. Nouride diberi tahu
-nomor di baliknya dan memasukkan dia lewat yang mana pun, jadi daftar nomor tetap jalan. Di Telegram
-dan Discord, orang yang dimasukkan lewat username dikenal lewat username itu: kalau ia melepasnya dan
-orang lain mengambilnya, orang lain itu yang masuk. Pakai id kalau itu penting.
+nomor di baliknya dan memasukkan dia lewat yang mana pun, jadi daftar nomor tetap jalan. Daftar yang dikirim
+lagi setelah sebagian dari mereka menulis akan mendapati mereka sudah masuk, dan gak memasukkan siapa pun
+yang sekarang memakai salah satu username-nya.
 
 Begitu ribuan orang di-approve, tab Approved menampilkan 500 yang terbaru dan bilang jumlah semuanya.
 Untuk menjangkau yang di luar itu, ketik id atau namanya di filter lalu tekan **Search everyone**; dari
@@ -443,6 +462,10 @@ kalau cuma satu dari aplikasi chat kamu yang bisa memaksudkan seseorang denganny
 nomor telepon sama-sama angka, dan sebuah username di Discord bisa jadi milik orang lain di Telegram.
 Entri yang gak mungkin siapa-siapa, misalnya nomor tanpa kode negaranya, disebut di Overview dashboard
 dan oleh `nouride doctor`.
+
+Sebuah entri tetap seperti yang tertulis di file: username atau nomor di dalamnya memasukkan siapa pun yang
+memegangnya waktu dia menulis. Supaya terikat ke satu orang, tulis id-nya, atau masukkan dia dengan
+`nouride access allow`.
 
 ## Pembatasan per agent
 

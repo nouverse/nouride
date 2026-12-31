@@ -317,6 +317,23 @@ it lets in or keeps out.
 They land under **Approved** as if they had paired: Revoke and Block reach them, and History says who
 let them in. Pairing is per connection, so somebody on three bots is three lines.
 
+### Usernames and numbers change hands
+
+A username or a phone number that one person gives up can be somebody else's the next day. So since 0.8.74 an
+answer you give by one belongs to the account that first writes under it, a yes and a block alike:
+
+- They keep it under any other username. A block holds too, also for an agent that is open to everyone.
+- Whoever has the name after them is a stranger, and pairs like anybody else.
+- On WhatsApp, where most people write under a hidden id, it holds for a message that shows the hidden id
+  alone, once one message has shown their number too.
+
+You still find them by what you typed. The Access page shows it beside their account (**known as @sam_lee**),
+its filter and the commands above take it, and **History** says when somebody first wrote under a username
+you had answered.
+
+Whoever has the username when that first message comes is taken for the person you meant. An account's id is
+never given to anybody else, so use that where it matters.
+
 ### A whole list of them
 
 Since 0.8.41 a list goes in at once, from a file with one person a line:
@@ -379,9 +396,8 @@ A name from the list is shown until that person writes. From then on the Approve
 their account carries, as it does for anybody approved.
 
 On WhatsApp a person usually writes to you under a hidden id, not their number. Nouride is told the
-number beside it and lets them in by either, so a list of numbers works. On Telegram and Discord
-somebody let in by username is known by that username: if they give it up and somebody else takes it,
-that somebody is let in. Use ids where that matters.
+number beside it and lets them in by either, so a list of numbers works. A list sent again after some of
+them have written finds them in already, and lets in nobody who has one of the usernames by now.
 
 Once thousands are approved, the Approved tab lists the newest 500 and says how many there are. To
 reach one beyond them, type their id or name in the filter and press **Search everyone**; from a
@@ -414,6 +430,9 @@ An entry is written as a line of the lists above, with where it counts before it
 single one of your chat apps could mean somebody by it: a Telegram id and a phone number are both
 digits, and a username on Discord may be somebody else's on Telegram. An entry that cannot be anybody, such
 as a number without its country code, is named on the dashboard's Overview and by `nouride doctor`.
+
+An entry stays what the file says: a username or a number in it lets in whoever has it when they write. To
+hold it to one person, write their id, or let them in with `nouride access allow` instead.
 
 ## Per-agent restriction
 

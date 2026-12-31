@@ -63,8 +63,9 @@ function PersonTag({ name }: { name: string | undefined }) {
   );
 }
 
-/** Does a config id name this sender — the bare id, or the id on this connection? As the daemon reads it. */
-const covers = (entry: string, sender: SenderRecord) => entry === sender.senderId || entry === `${sender.gatewayId}:${sender.senderId}`;
+/** Does a config id name this sender — an id or a name of theirs, bare or on this connection? As the daemon reads it. */
+const covers = (entry: string, sender: SenderRecord) =>
+  [sender.senderId, sender.knownAs, sender.knownAs?.replace(/^\+(\d+)$/, "$1@s.whatsapp.net")].some((id) => Boolean(id) && (entry === id || entry === `${sender.gatewayId}:${id}`));
 
 /**
  * More in a list than the page was sent, or a search among all of them: said, with the way to the rest. A list let in

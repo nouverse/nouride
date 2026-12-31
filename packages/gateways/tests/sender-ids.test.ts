@@ -12,7 +12,20 @@ import { ChannelType } from "discord.js";
 import { discordEnvelope, handleAlso } from "../src/channels/discord/envelope.ts";
 import { hiddenSender, telegramEnvelope, usernameAlso } from "../src/channels/telegram/envelope.ts";
 import { whatsappEnvelope } from "../src/channels/whatsapp/envelope.ts";
-import { listedNobody, listedOn, senderIdWritten, senderRefused, senderShown } from "../src/index.ts";
+import { listedNobody, listedOn, senderIdWritten, senderNameKind, senderRefused, senderShown } from "../src/index.ts";
+
+test("which of a sender's ids is a name that may be somebody else's one day, and which is their account's own", () => {
+  for (const connection of ["telegram:main", "discord:main", "telegram"]) {
+    expect(senderNameKind(connection, "@sam_lee")).toBe("username");
+    expect(senderNameKind(connection, "5550001111")).toBeNull();
+  }
+  expect(senderNameKind("whatsapp:main", "6281234567890@s.whatsapp.net")).toBe("number");
+  expect(senderNameKind("whatsapp:main", "100000000000001@lid")).toBeNull();
+  // One platform's name is not another's, and a platform with no such names has accounts alone.
+  expect(senderNameKind("whatsapp:main", "@sam_lee")).toBeNull();
+  expect(senderNameKind("telegram:main", "6281234567890@s.whatsapp.net")).toBeNull();
+  expect(senderNameKind("web:main", "@sam_lee")).toBeNull();
+});
 
 describe("WhatsApp", () => {
   test("a number with its country code, however it is written, is WhatsApp's address of it", () => {

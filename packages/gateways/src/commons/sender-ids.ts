@@ -42,22 +42,29 @@ function discordSender(written: string): string | null {
   return name && !/^\d+$/.test(name) ? `@${name.toLowerCase()}` : null;
 }
 
+/** What people know somebody by and no account keeps: once it is let go, the platform gives it to somebody else. */
+type SenderNameKind = "username" | "number";
+
 interface Written {
   read: (written: string) => string | null;
+  /** Which such name an id is; null for an account's own id, which nobody else will ever have. */
+  name: (id: string) => SenderNameKind | null;
   /** What to write instead of `written`, which is nobody here: a sentence of its own, after what was written. */
   instead: (written: string) => string;
 }
 
 const NUMBER = "+62 812 3456 7890";
+const username = (id: string): SenderNameKind | null => (id.startsWith("@") ? "username" : null);
 
 const PLATFORMS: Record<ConfigurableGatewayName, Written> = {
   whatsapp: {
     read: whatsappSender,
+    name: (id) => (id.endsWith("@s.whatsapp.net") ? "number" : null),
     instead: (written) =>
       /^[\s(]*0[\d\s().-]+$/.test(written) ? `has no country code. Write the number with it, as in ${NUMBER}.` : `is no WhatsApp number. Write one with its country code, as in ${NUMBER}.`,
   },
-  telegram: { read: telegramSender, instead: () => "is no Telegram account. Write its @username, or its id in digits. A phone number cannot be used: Telegram shows a bot nobody's." },
-  discord: { read: discordSender, instead: () => "is no Discord account. Write its username, or its id in digits." },
+  telegram: { read: telegramSender, name: username, instead: () => "is no Telegram account. Write its @username, or its id in digits. A phone number cannot be used: Telegram shows a bot nobody's." },
+  discord: { read: discordSender, name: username, instead: () => "is no Discord account. Write its username, or its id in digits." },
 };
 
 /** The platform a connection is on: `whatsapp` for `whatsapp:main`. */
@@ -78,6 +85,14 @@ export function senderIdWritten(connection: string, written: string): string | n
   const platform = platformOf(connection);
   if (platform) return platform.read(said);
   return /^\S+$/.test(said) ? said : null;
+}
+
+/**
+ * Whether an id, as messages on this connection carry it, is a name that may be somebody else's one day, and which: a
+ * username, or a phone number, which a message can also come under with nothing beside it. Null for an account's own id.
+ */
+export function senderNameKind(connection: string, id: string): SenderNameKind | null {
+  return platformOf(connection)?.name(id) ?? null;
 }
 
 /** Why `written` is nobody on this connection, and what to write instead: words for whoever typed it. */

@@ -29,19 +29,23 @@ let db: SqliteDb;
 let access: AccessStore;
 let app: Hono<{ Variables: { principal: unknown } }>;
 let role = "admin";
+/** Whose "stop asking me" went with their access, by the id it is kept under. */
+let forgotten: string[] = [];
 
 beforeEach(async () => {
   dir = tempDir("access-written");
   db = await openAndMigrate(join(dir, "test.db"));
   access = new AccessStore({ db, audit: new AuditLog(db), codeTtlMs: 900_000, notifyCooldownMs: 300_000, denyCooldownMs: 86_400_000 });
   role = "admin";
+  forgotten = [];
+  const autoApprove = { forget: (gatewayId: string, senderId: string) => forgotten.push(`${gatewayId} ${senderId}`) };
   app = new Hono<{ Variables: { principal: unknown } }>();
   app.use("*", async (c, next) => {
     c.set("principal", { kind: "user", actor: "mira", role });
     await next();
   });
   const connections = [WA, TG, "discord:main"].map((id) => ({ id }));
-  registerAccessRoutes(app as never, { access, ctx: { gateways: new Map([["web:mission", { id: "web:mission", internal: true }]]), config: { gateways: connections, security: { access: { mode: "pair", allowlist: [] } } } } } as never);
+  registerAccessRoutes(app as never, { access, autoApprove, ctx: { gateways: new Map([["web:mission", { id: "web:mission", internal: true }]]), config: { gateways: connections, security: { access: { mode: "pair", allowlist: [] } } } } } as never);
 });
 
 afterEach(() => {
@@ -121,6 +125,44 @@ describe("Telegram and Discord", () => {
     access.check({ gatewayId: "discord:main", senderId: "5", chatId: "5", mode: "pair", staticAllowlist: [] });
     expect((await answer("allow", "discord:main", "5")).status).toBe(200);
     expect(door("discord:main", "5")).toBe("allow");
+  });
+});
+
+describe("somebody let in or kept out by a name, once their account has written under it", () => {
+  const KIM = "5550001111";
+
+  test("the username means that account in every answer after, and the answer says which it is", async () => {
+    expect((await answer("allow", TG, "@Kim_Lee", { name: "Kim" })).body).toMatchObject({ who: "@kim_lee", sender: { senderId: "@kim_lee", knownAs: null } });
+    expect(door(TG, KIM, ["@kim_lee"])).toBe("allow");
+    expect((await answer("allow", TG, "kim_lee")).body).toMatchObject({ who: "@kim_lee (5550001111)", sender: { senderId: KIM, senderName: "Kim", knownAs: "@kim_lee" } });
+    expect((await answer("block", TG, "t.me/kim_lee")).body).toEqual({ ok: true, who: "@kim_lee (5550001111)" });
+    expect(door(TG, KIM)).toBe("ignore");
+    expect((await answer("allow", TG, KIM)).body.error).toBe("@kim_lee (5550001111) is blocked on telegram:main. Unblock them first");
+    expect((await answer("revoke", TG, "@kim_lee")).body.error).toBe("@kim_lee (5550001111) is blocked on telegram:main, so there is nothing to revoke");
+    expect((await answer("unblock", TG, "@kim_lee")).status).toBe(200);
+    expect(access.list()).toEqual([]);
+  });
+
+  test("a number means the hidden id behind it, and is what a person is told", async () => {
+    await answer("allow", WA, "+62 812 3456 7890");
+    expect(door(WA, LID, [NUMBER])).toBe("allow");
+    expect((await answer("block", WA, "+62 812 3456 7890")).body).toEqual({ ok: true, who: "+6281234567890" });
+    expect(door(WA, LID)).toBe("ignore");
+    expect(access.list().map((one) => [one.senderId, one.status])).toEqual([[LID, "blocked"]]);
+  });
+
+  test("their \"stop asking me\" goes with their access by whichever id they are named, and by each it may be kept under", async () => {
+    await answer("allow", WA, "+62 812 3456 7890");
+    door(WA, LID, [NUMBER]);
+    await answer("revoke", WA, "+62 812 3456 7890");
+    expect(forgotten.splice(0)).toEqual([`${WA} ${LID}`, `${WA} ${NUMBER}`]);
+    await answer("allow", TG, "@kim_lee");
+    door(TG, KIM, ["@kim_lee"]);
+    await answer("block", TG, KIM);
+    expect(forgotten.splice(0)).toContain(`${TG} ${KIM}`);
+    // Let in again asks them nothing of it.
+    await answer("unblock", TG, KIM);
+    expect(forgotten).toEqual([]);
   });
 });
 

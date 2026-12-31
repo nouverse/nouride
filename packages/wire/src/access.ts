@@ -9,6 +9,11 @@ export interface SenderRecord {
   gatewayId: string;
   senderId: string;
   senderName: string | null;
+  /**
+   * The username or the phone number they were let in or kept out by, once an account has written under it: `senderId` is
+   * that account's own id by then. On WhatsApp also the number behind a hidden id. Null while `senderId` says it all.
+   */
+  knownAs: string | null;
   /** `denied` is "no, this time" — `expiresAt` says until when. `blocked` lasts until an unblock. */
   status: "pending" | "approved" | "denied" | "blocked";
   code: string | null;
@@ -36,12 +41,17 @@ export interface AccessEvent {
     /** A list of senders let in ahead at once: one line for the list, its counts in `details`. */
     | "access_imported"
     /** An answer kept under an id as it was typed, which no message matched: it lets them in, or keeps them out, from now on. */
-    | "access_matched";
+    | "access_matched"
+    /** Somebody wrote under a username for the first time since an answer was given to it: the answer is their account's. */
+    | "access_taken_up";
   /** A dashboard user, `cli`, `system` for an expiry — or the sender themselves, for a request. */
   actor?: string;
   gatewayId?: string;
-  /** `overruled`: a yes revoked for a no that was said after it, under another id of theirs. */
-  details?: { sender?: string; sender_name?: string | null; was?: string | null; now?: string; until?: number; added?: number; already?: number; blocked?: number; overruled?: boolean };
+  /**
+   * `known_as`: what they were let in or kept out by, where `sender` is the account behind it. `overruled`: a yes revoked
+   * for a no that was said after it, under another id of theirs.
+   */
+  details?: { sender?: string; sender_name?: string | null; known_as?: string; was?: string | null; now?: string; until?: number; added?: number; already?: number; blocked?: number; overruled?: boolean };
   timestamp: number;
 }
 
@@ -80,7 +90,8 @@ export interface AccessImported {
 
 /**
  * What an answer about one sender says back (`POST /access/allow`, `/access/block`, …): who it was about, in the form a
- * person knows (`+62812…`), and on `allow` the row, whose `senderId` is what a message of theirs is matched by.
+ * person knows (`+62812…`, `@sam_lee (5550001111)`), and on `allow` the row, whose `senderId` is what a message of theirs is
+ * matched by.
  */
 export interface SenderAnswered {
   ok: true;
