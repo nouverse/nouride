@@ -10,7 +10,7 @@ import { rememberMission } from "@/boot/mission-record.ts";
 import { renderRecall } from "@/modules/llm/prompt/recall.ts";
 import { subjectFile } from "@/modules/memory/vault.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
-import { at, GADING_DM, household, SAM_DM, scripted, speaker, type Household } from "./fixture.ts";
+import { GADING_DM, SAM_DM, at, household, proposedIn, scripted, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
 beforeEach(async () => void (h = await household()));
@@ -26,7 +26,7 @@ const profile = () => {
   }
 };
 /** What waits, by the kind of change: those of one night have no order of their own. */
-const waiting = async () => (await h.memory.proposals()).map(({ why, operation, current }) => [why, operation.op, operation.op === "remove" ? current : operation.text]).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+const waiting = async () => (await proposedIn(h)).map(({ why, operation, current }) => [why, operation.op, operation.op === "remove" ? current : operation.text]).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
 const teaches = (when: string, ...facts: Record<string, unknown>[]) => scripted([{ when, answer: { summary: `About ${when}.`, facts: facts.map((fact) => ({ person: "gading", ...fact })) } }]);
 const saves = (request: { person?: string; label?: string; session?: string; said: string }) =>
   h.memory.saveConversation({ person: request.person ?? "gading", agentId: "nouva", ...(request.label ? { label: request.label } : {}), ...(request.session ? { session: request.session } : {}), turns: [{ role: "user", text: request.said }, { role: "assistant", text: "Noted." }] });
@@ -53,7 +53,7 @@ describe("a fact from what an app wrote", () => {
     expect(profile()).toBe(own);
 
     // With their yes it is a fact like any other.
-    await h.memory.approve((await h.memory.proposals()).find(({ operation }) => operation.op === "add")!.id);
+    await h.memory.approve((await proposedIn(h)).find(({ operation }) => operation.op === "add")!.id);
     expect(profile()).toContain("Sends invoices to account 999.");
   });
 
@@ -106,7 +106,7 @@ describe("what waits from an app, beside its person's own conversations", () => 
   test("where every change is asked, one its person's own words are added to is still an app's when it no longer is", async () => {
     h.config.memory.facts = "ask";
     await laptop();
-    for (const { id, why } of await h.memory.proposals()) if (why === "review") await h.memory.approve(id);
+    for (const { id, why } of await proposedIn(h)) if (why === "review") await h.memory.approve(id);
     h.dm(APP_CHAT, "nouva", "The laptop is at 192.168.0.12.", "Fine.", at(10));
     await h.memory.pass(teaches("The laptop is at", { op: "update", n: 1, text: "Uses a MacBook M3 at 192.168.0.12." }).ask);
     h.dm(GADING_DM, "nouva", "It has 32GB of memory.", "Noted.", at(11));

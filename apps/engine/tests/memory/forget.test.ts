@@ -5,11 +5,14 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
 import { gunzipText, join, readFileBytes, readTextFileIfExists, writeTextFile } from "@nouride/runtime";
 import { anonymize, namesOf, ordinaryWords, type Weighed } from "@/modules/memory/forget-names.ts";
 import type { ForgetReport } from "@/modules/memory/forget.ts";
 import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
-import { FAMILY, GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
+import { factsOf } from "@/modules/memory/profile.ts";
+import { listProposals, propose } from "@/modules/memory/proposals.ts";
+import { FAMILY, GADING_DM, SAM_DM, at, household, proposedIn, scripted, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
 
@@ -269,7 +272,7 @@ describe("what other people's memory says about them", () => {
       h.clock.now = at(10);
       await h.memory.pass(scripted([{ when: "kado", answer: { summary: "A gift.", facts: [{ person: "gading", op: "add", section: "Plans", text: "Buys a gift for Sam." }] } }]).ask);
       await forget(mode);
-      expect((await h.memory.proposals()).map((one) => one.operation.op === "add" && one.operation.text)).toEqual(mode === "forget" ? [] : ["Buys a gift for [forgotten]."]);
+      expect((await proposedIn(h)).map((one) => one.operation.op === "add" && one.operation.text)).toEqual(mode === "forget" ? [] : ["Buys a gift for [forgotten]."]);
     });
   }
 });
@@ -382,9 +385,9 @@ describe("what a deleted conversation proposed", () => {
 
   test("is dropped with it, so no approval puts its words back", async () => {
     await later("wifi", 25, { shared: [{ op: "add", section: "Home", text: "The wifi password is rahasia123." }] });
-    const [proposal] = await h.memory.proposals();
+    const [proposal] = await proposedIn(h);
     await h.memory.deleteEpisode("2026-09-25-0900-nouva");
-    expect(await h.memory.proposals()).toEqual([]);
+    expect(await proposedIn(h)).toEqual([]);
     expect(await h.memory.approve(proposal!.id)).toMatchObject({ status: "refused" });
   });
 
@@ -392,20 +395,84 @@ describe("what a deleted conversation proposed", () => {
     h.config.memory.facts = "ask";
     await later("laptop", 24, { facts: [{ person: "gading", op: "add", section: "Work", text: WORK }] });
     await later("upgrade", 25, { facts: [{ person: "gading", op: "add", section: "Work", text: MORE }] });
-    expect((await h.memory.proposals()).map((one) => one.episode)).toEqual(["2026-09-25-0900-nouva"]);
+    expect((await proposedIn(h)).map((one) => one.episode)).toEqual(["2026-09-25-0900-nouva"]);
     await h.memory.deleteEpisode("2026-09-24-0900-nouva");
-    expect(await h.memory.proposals()).toEqual([]);
+    expect(await proposedIn(h)).toEqual([]);
   });
 
   test("is written, once approved, as coming from every conversation it was written from", async () => {
     h.config.memory.facts = "ask";
     await later("laptop", 24, { facts: [{ person: "gading", op: "add", section: "Work", text: WORK }] });
     await later("upgrade", 25, { facts: [{ person: "gading", op: "add", section: "Work", text: MORE }] });
-    const [proposal] = await h.memory.proposals();
+    const [proposal] = await proposedIn(h);
     expect(await h.memory.approve(proposal!.id)).toMatchObject({ status: "applied" });
     expect(await readTextFileIfExists(h.vault.person("gading"))).toContain(`- ${MORE} ([[2026-09-25-0900-nouva]], [[2026-09-24-0900-nouva]]) {gading}`);
     await h.memory.deleteEpisode("2026-09-24-0900-nouva");
     expect(await readTextFileIfExists(h.vault.person("gading"))).not.toContain(MORE);
+  });
+
+  const SAID = { text: "Was born on 3 March 1990.", other: "Was born on 13 March 1990." };
+  const pair = (is: string) => ({ when: "The conversation the new facts came from", answer: { pairs: [{ n: 1, is }] } });
+  /** A birthday kept from one conversation, and another one from the next. */
+  const born = async (second: "auto" | "ask") => {
+    await later("maret", 24, { facts: [{ person: "gading", op: "add", section: "Life", text: SAID.text }] });
+    h.config.memory.facts = second;
+    h.dm(GADING_DM, "nouva", "lahir", "ok", at(9, 0, 25));
+    h.clock.now = at(10, 0, 25);
+    await h.memory.pass(scripted([pair("unclear"), { when: "lahir", answer: { summary: "Born.", facts: [{ person: "gading", op: "add", section: "Life", text: SAID.other }] } }]).ask);
+  };
+  const waitingFiles = () => readdirSync(h.vault.proposals).map((name) => readFileSync(join(h.vault.proposals, name), "utf8")).join("\n");
+
+  test("the kept fact a waiting one disagreed with leaves no word in it when its own conversation goes", async () => {
+    await born("ask");
+    expect(waitingFiles()).toContain(SAID.text);
+    await h.memory.deleteEpisode("2026-09-24-0900-nouva");
+    // Nothing to choose between any more: an ordinary change, still a person's to decide.
+    expect(await proposedIn(h)).toMatchObject([{ why: "review", operation: { op: "add", text: SAID.other } }]);
+    expect(waitingFiles()).not.toContain(SAID.text);
+  });
+
+  test("a change waiting on a fact goes with the conversation that taught the fact", async () => {
+    await later("maret", 24, { facts: [{ person: "gading", op: "add", section: "Life", text: SAID.text }] });
+    h.config.memory.facts = "ask";
+    const n = factsOf((await readTextFileIfExists(h.vault.person("gading"))) ?? "").find((fact) => fact.text === SAID.text)!.n;
+    await later("lahir", 25, { facts: [{ person: "gading", op: "update", n, text: SAID.other }] });
+    expect(await proposedIn(h)).toHaveLength(1);
+    await h.memory.deleteEpisode("2026-09-24-0900-nouva");
+    expect(waitingFiles()).toBe("");
+  });
+
+  test("a change waiting on words that stand from another conversation as well is left waiting", async () => {
+    await later("maret", 24, { facts: [{ person: "gading", op: "add", section: "Life", text: SAID.text }] });
+    const opened = await h.memory.readDocument("gading");
+    if ("refused" in opened) throw new Error(opened.refused);
+    await h.memory.writeDocument("gading", opened.content.replace(`${SAID.text} ([[2026-09-24-0900-nouva]])`, `${SAID.text} ([[2026-09-23-0900-nouva]])`), opened.content);
+    h.config.memory.facts = "ask";
+    const n = factsOf((await readTextFileIfExists(h.vault.person("gading"))) ?? "").find((fact) => fact.text === SAID.text)!.n;
+    await later("lahir", 25, { facts: [{ person: "gading", op: "update", n, text: SAID.other }] });
+    await h.memory.deleteEpisode("2026-09-24-0900-nouva");
+    expect(await proposedIn(h)).toMatchObject([{ current: SAID.text }]);
+  });
+
+  test("one of two facts in doubt goes with its conversation, and the other stands with no mark", async () => {
+    await born("auto");
+    expect(await h.memory.proposals()).toMatchObject([{ why: "doubt" }]);
+    await h.memory.deleteEpisode("2026-09-25-0900-nouva");
+    expect(await h.memory.proposals()).toEqual([]);
+    const text = (await readTextFileIfExists(h.vault.person("gading"))) ?? "";
+    expect(text).toContain(`- ${SAID.text} ([[2026-09-24-0900-nouva]]) {gading}`);
+  });
+
+  test("a name in the kept fact a waiting one disagrees with is hidden, or takes the change with it", async () => {
+    for (const mode of ["anonymize", "forget"] as const) {
+      await writeTextFile(h.vault.person("gading"), `---\ntype: person\nname: Gading\n---\n\n## Family\n- The birthday party is at Sam's house. {gading}\n`);
+      await h.memory.sync();
+      await propose(h.vault, { episode: "2026-09-25-0900-nouva", subject: "gading", operation: { op: "add", section: "Family", text: "The birthday party is at the beach." }, against: "The birthday party is at Sam's house.", provenance: { readers: { people: ["gading"] } }, why: "review" }, h.clock.now);
+      await forget(mode);
+      expect([mode, (await listProposals(h.vault)).map((one) => one.against)]).toEqual([mode, mode === "forget" ? [] : ["The birthday party is at [forgotten]'s house."]]);
+      h.close();
+      h = await household();
+    }
   });
 
   test("is counted by a forget of the person whose conversation it was", async () => {
@@ -414,7 +481,7 @@ describe("what a deleted conversation proposed", () => {
     h.clock.now = at(10);
     await h.memory.pass(scripted([{ when: "kantor", answer: { summary: "A new office.", facts: [{ person: "gading", op: "add", section: "Work", text: "Has a new office." }] } }]).ask);
     expect(await forget("anonymize")).toMatchObject({ proposals: 1 });
-    expect(await h.memory.proposals()).toEqual([]);
+    expect(await proposedIn(h)).toEqual([]);
   });
 });
 

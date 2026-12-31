@@ -213,7 +213,11 @@ export interface MemoryFacets {
 
 export type FactOperation = { op: "add"; section: string; text: string } | { op: "update"; n: number; text: string } | { op: "remove"; n: number };
 
-export interface Proposal {
+/** What waits for a person on the Proposals list, told apart by `why`. */
+export type Proposal = ProposedChange | Disagreement | OldPlan;
+
+/** A change the pass proposed: applied or not. */
+export interface ProposedChange {
   id: string;
   createdAt: number;
   /** When a later conversation revised it; `episode` is then that conversation. */
@@ -224,6 +228,44 @@ export interface Proposal {
   current?: string;
   /** `app`: a connected app wrote what it came from, so it waits even where facts are kept at once. */
   why: "shared" | "review" | "app";
+}
+
+/** A fact as the list shows it. `day`: when it was learned or last heard of; `waiting`: not kept yet, and why it waits. */
+export interface AskedFact {
+  text: string;
+  section: string;
+  day?: string;
+  episode?: string;
+  waiting?: ProposedChange["why"];
+}
+
+/** Two facts that cannot both be true, the one learned first before the other: which holds is a person's to say. */
+export interface Disagreement {
+  id: string;
+  subject: string;
+  why: "doubt";
+  facts: [AskedFact, AskedFact];
+}
+
+/** A plan with no end that nobody has spoken of for long: still true, or removed. */
+export interface OldPlan {
+  id: string;
+  subject: string;
+  why: "plan";
+  fact: AskedFact;
+}
+
+/** What an answer came to: `applied` where it changed what is kept. */
+export interface ProposalDecision {
+  id: string;
+  status: "applied" | "denied";
+  subject: string;
+}
+
+/** An answer taken back: what it changed is as it was, and its question waits again. */
+export interface ProposalUndone {
+  id: string;
+  subject: string;
 }
 
 export interface PassReport {

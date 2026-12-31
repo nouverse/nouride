@@ -32,7 +32,14 @@ export function datedBefore(text: string, today: string): boolean {
   return on !== undefined && !on.startsWith("--") && on < today;
 }
 
-function addDays(day: string, days: number): string {
+/** The day a fact says it is over after, `(until …)`. */
+export const endOf = (text: string): string | undefined => UNTIL.exec(text)?.[1];
+
+/** The day a fact is dated, `(on …)`; one that comes back every year has none of its own. */
+export const dayOn = (text: string): string | undefined => ON.exec(text)?.[1];
+
+/** A day some days after another, or before it. */
+export function addDays(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);

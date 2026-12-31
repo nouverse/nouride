@@ -11,7 +11,7 @@ import { renderMemory } from "@/modules/llm/prompt/harness-memory.ts";
 import { buildPassPrompt } from "@/modules/memory/pass-prompt.ts";
 import { factTool } from "../helpers.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
-import { GADING_DM, SAM_DM, at, household, scripted, type Household } from "./fixture.ts";
+import { GADING_DM, SAM_DM, at, household, proposedIn, scripted, type Household } from "./fixture.ts";
 
 let h: Household;
 
@@ -65,7 +65,7 @@ describe("every writer records what it changed", () => {
     h.clock.now = at(9, 30);
     await h.memory.pass(scripted([{ when: "udang", answer: { summary: "Allergy.", facts: [{ person: "gading", op: "update", n: 1, text: "Allergic to peanuts and shrimp." }] } }]).ask);
     expect(kinds()).toHaveLength(1);
-    const [proposal] = await h.memory.proposals();
+    const [proposal] = await proposedIn(h);
     expect(await h.memory.approve(proposal!.id)).toMatchObject({ status: "applied" });
     expect(kinds().find((change) => change[1] === "approval")).toEqual(["updated", "approval", "Allergic to peanuts and shrimp.", "Allergic to peanuts.", "2026-09-25-0900-nouva"]);
   });

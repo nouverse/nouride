@@ -90,8 +90,8 @@ export async function forgetInProposals(deps: Pick<FactForget, "vault">, key: st
   const names = asWritten(anyCase);
   let dropped = 0;
   for (const proposal of await listProposals(deps.vault)) {
-    const { operation, current } = proposal;
-    const said = [current ?? "", ...(operation.op === "remove" ? [] : [operation.text]), ...(operation.op === "add" ? [operation.section] : [])];
+    const { operation, current, against } = proposal;
+    const said = [current ?? "", against ?? "", ...(operation.op === "remove" ? [] : [operation.text]), ...(operation.op === "add" ? [operation.section] : [])];
     const namesThese = said.some((text) => namesThem(text, names));
     if (proposal.subject === key || (namesThese && mode === "forget")) {
       if ((await denyProposal(deps.vault, proposal.id)).status === "denied") dropped += 1;
@@ -99,6 +99,7 @@ export async function forgetInProposals(deps: Pick<FactForget, "vault">, key: st
       await rewriteProposal(deps.vault, proposal.id, (waiting) => ({
         ...waiting,
         ...(waiting.current !== undefined ? { current: hidden(waiting.current, names) } : {}),
+        ...(waiting.against !== undefined ? { against: hidden(waiting.against, names) } : {}),
         operation:
           waiting.operation.op === "add"
             ? { ...waiting.operation, section: hidden(waiting.operation.section, names), text: hidden(waiting.operation.text, names) }

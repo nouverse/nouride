@@ -132,6 +132,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
       proposals: NONE,
       approve: NONE,
       deny: NONE,
+      keep: NONE,
       changes: ["--person <key>"],
       failed: NONE,
       retry: NONE,

@@ -23,8 +23,10 @@ import { oneLine, type SystemBlock } from "@nouride/shared";
 import { extractJson } from "@/modules/llm/json-answer.ts";
 import { WRITE_IN_ENGLISH, memoryTextIsEnglish } from "./english.ts";
 import { FOLLOW_UPS } from "./fact-dates.ts";
+import { inDoubtWith } from "./fact-marks.ts";
 import type { Fact, FactOperation } from "./profile.ts";
 import { MAX_TAGS, normalizeTag, normalizeTags } from "./tags.ts";
+import { SHARED } from "./vault.ts";
 
 /** A fact as the model sees it, with the change already waiting on it, if this audience may see that. */
 export interface PromptFact extends Fact {
@@ -64,9 +66,11 @@ export interface PassInput {
 }
 
 export interface PassFact {
-  /** A person key. */
+  /** A person key, or `shared`. */
   subject: string;
   operation: FactOperation;
+  /** For an addition: the numbered fact the model called nearest to it. */
+  closest?: number;
 }
 
 export interface PassAnswer {
@@ -78,7 +82,9 @@ export interface PassAnswer {
   importance: number;
   mentions: string[];
   facts: PassFact[];
-  shared: FactOperation[];
+  shared: PassFact[];
+  /** Numbered plans with no date that the conversation found still ahead. */
+  still: { subject: string; n: number }[];
   /** What was in the answer and not accepted, and why — logged, so a model that drifts is visible. */
   dropped: string[];
 }
@@ -92,12 +98,13 @@ const MAX_FACTS = 20;
 /** Characters of one person's facts shown; past it the list is cut, and says so. */
 const MAX_FACT_CHARS = 3_000;
 
-function renderFacts(facts: readonly PromptFact[], waiting: readonly string[]): string {
+function renderFacts(subject: string, facts: readonly PromptFact[], waiting: readonly string[]): string {
   const lines: string[] = [];
   let used = 0;
   for (const fact of facts) {
     const change = fact.waiting ? (fact.waiting.op === "update" ? `\n     waiting for approval: change to "${fact.waiting.text}"` : "\n     waiting for approval: remove") : "";
-    const line = `  ${fact.n}. [${fact.section}] ${fact.text}${change}`;
+    const others = inDoubtWith(subject, fact, facts).map((other) => other.n);
+    const line = `  ${fact.n}. [${fact.section}] ${fact.text}${others.length ? ` (in doubt: disagrees with ${others.join(" and ")})` : ""}${change}`;
     if (used + line.length > MAX_FACT_CHARS) {
       lines.push(`  … ${facts.length - lines.length} more not shown`);
       break;
@@ -138,10 +145,12 @@ export function buildPassPrompt(input: PassInput): PassPrompt {
     "- facts: durable things worth knowing about a known person months from now: who they are, their family, work, what they use, prefer, plan. Often none.",
     "  Not a fact: what was done today, a one-off task, a question they asked, a passing mood, or detail that only mattered inside this conversation.",
     `  Not a fact either: what was built, fixed, designed or decided inside a piece of work. The summary keeps that. Work belongs here only as one line of what they work on ("Maintains the family's photo backup server"), updated when it changes, never a new line per session. At most ${ADDS_PER_PERSON} new facts per person; more are dropped.`,
-    '    {"person": KEY, "op": "add", "section": HEADING, "text": "..."}   section is a short heading: Work, Family, Preferences, Health, Plans…',
+    '    {"person": KEY, "op": "add", "section": HEADING, "text": "...", "closest": N}   section is a short heading: Work, Family, Preferences, Health, Plans…; closest is the numbered fact below about the same thing, whatever its heading, left out when there is none',
     '    {"person": KEY, "op": "update", "n": N, "text": "..."}          when a numbered fact below changed',
     '    {"person": KEY, "op": "remove", "n": N}                        when a numbered fact below is no longer true',
-    "  Before adding, read what is already kept: if a numbered fact already says it, add nothing; if this conversation changes it, update that number instead of adding a second version. Only people in the known list, by key.",
+    '    {"person": KEY, "op": "still", "n": N}                         when a numbered plan with no date came up as still ahead and nothing about it changed',
+    "  Before adding, read what is already kept: if a numbered fact already says it, in other words or under another heading, add nothing; if this conversation changes it, update that number instead of adding a second version. Where what was said and a numbered fact cannot both be true and the conversation does not show which is, add what was said with that fact as closest, and leave the numbered one. Only people in the known list, by key.",
+    "  Two numbered facts marked \"in doubt\" disagree with each other. When this conversation shows which one is true, remove the other; otherwise leave both.",
     "  A known person who did not take part: nothing kept about them is shown, so add a fact only when the conversation states it plainly, and never update or remove theirs.",
     "  Turn relative times (tomorrow, next month) into dates using When. If the date is unclear, leave it out rather than guess.",
     "  Dates go at the end of the text: (until YYYY-MM-DD) for what is true only until then, such as a trip, a temporary stay or a plan with an end; (on YYYY-MM-DD) for a dated event; (on --MM-DD) for one that comes back every year, such as a birthday or an anniversary.",
@@ -160,7 +169,7 @@ export function buildPassPrompt(input: PassInput): PassPrompt {
   ].join("\n");
 
   const people = input.people.length
-    ? input.people.map((person) => `### ${person.name} (key: ${person.key})\n${renderFacts(person.facts, person.waiting)}`).join("\n\n")
+    ? input.people.map((person) => `### ${person.name} (key: ${person.key})\n${renderFacts(person.key, person.facts, person.waiting)}`).join("\n\n")
     : "(nobody here has a profile yet)";
 
   const user = [
@@ -173,7 +182,7 @@ export function buildPassPrompt(input: PassInput): PassPrompt {
     people,
     "",
     "## Shared facts",
-    renderFacts(input.shared, input.sharedWaiting),
+    renderFacts(SHARED, input.shared, input.sharedWaiting),
     "",
     "## The conversation",
     ...(input.part ? [`Part ${input.part.n} of ${input.part.of} of one long conversation, each part read alone: summarize this part, and take what is worth keeping from it.`, ""] : []),
@@ -191,6 +200,20 @@ export function buildPassPrompt(input: PassInput): PassPrompt {
 
 function str(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? oneLine(value) : undefined;
+}
+
+/** A number as a model writes one, or undefined: `3`, `"3"`. */
+const numberOf = (value: unknown): number | undefined => {
+  const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  return Number.isInteger(n) && n >= 1 ? n : undefined;
+};
+
+/** One entry of `facts` or `shared` about `subject`, or why it is not one. */
+function factOf(subject: string, raw: Record<string, unknown>): PassFact | string {
+  const operation = operationOf(raw);
+  if (typeof operation === "string") return operation;
+  const closest = operation.op === "add" ? numberOf(raw.closest) : undefined;
+  return { subject, operation, ...(closest ? { closest } : {}) };
 }
 
 function operationOf(raw: Record<string, unknown>): FactOperation | string {
@@ -229,6 +252,7 @@ export function parsePassAnswer(answer: string, input: { known: readonly string[
   const mentions = [...new Set((Array.isArray(parsed.mentions) ? parsed.mentions : []).filter((key): key is string => typeof key === "string" && known.has(key)))];
 
   const facts: PassFact[] = [];
+  const still: PassAnswer["still"] = [];
   const rawFacts = Array.isArray(parsed.facts) ? parsed.facts : [];
   for (const raw of rawFacts.slice(0, MAX_FACTS)) {
     if (!raw || typeof raw !== "object") {
@@ -240,17 +264,20 @@ export function parsePassAnswer(answer: string, input: { known: readonly string[
       dropped.push(`a fact about "${subject ?? "nobody"}", who is not a known person`);
       continue;
     }
-    const operation = operationOf(raw as Record<string, unknown>);
-    if (typeof operation === "string") dropped.push(operation);
-    else facts.push({ subject, operation });
+    const said = raw as Record<string, unknown>;
+    const plan = said.op === "still" ? numberOf(said.n) : undefined;
+    const fact = plan ? null : factOf(subject, said);
+    if (plan) still.push({ subject, n: plan });
+    else if (typeof fact === "string") dropped.push(fact);
+    else if (fact) facts.push(fact);
   }
   if (rawFacts.length > MAX_FACTS) dropped.push(`${rawFacts.length - MAX_FACTS} facts past the first ${MAX_FACTS}`);
 
-  const shared: FactOperation[] = [];
+  const shared: PassFact[] = [];
   for (const raw of Array.isArray(parsed.shared) ? parsed.shared.slice(0, MAX_FACTS) : []) {
-    const operation = raw && typeof raw === "object" ? operationOf(raw as Record<string, unknown>) : "a shared fact that is not an object";
-    if (typeof operation === "string") dropped.push(operation);
-    else shared.push(operation);
+    const fact = raw && typeof raw === "object" ? factOf(SHARED, raw as Record<string, unknown>) : "a shared fact that is not an object";
+    if (typeof fact === "string") dropped.push(fact);
+    else shared.push(fact);
   }
 
   return {
@@ -261,6 +288,7 @@ export function parsePassAnswer(answer: string, input: { known: readonly string[
     mentions,
     facts,
     shared,
+    still,
     dropped,
   };
 }
@@ -271,8 +299,8 @@ export function nonEnglishParts(answer: PassAnswer): string[] {
   answer.facts.forEach((fact, i) => {
     if ("text" in fact.operation && !memoryTextIsEnglish(fact.operation.text)) parts.push(`fact ${i + 1}`);
   });
-  answer.shared.forEach((operation, i) => {
-    if ("text" in operation && !memoryTextIsEnglish(operation.text)) parts.push(`shared ${i + 1}`);
+  answer.shared.forEach((fact, i) => {
+    if ("text" in fact.operation && !memoryTextIsEnglish(fact.operation.text)) parts.push(`shared ${i + 1}`);
   });
   return parts;
 }
@@ -292,8 +320,8 @@ Not in English: ${parts.join(", ")}. ${WRITE_IN_ENGLISH} Answer with the whole J
 
 /** The answer with every fact and shared fact that is still not English taken out, and why. */
 export function withoutNonEnglish(answer: PassAnswer): PassAnswer {
-  const english = (operation: FactOperation) => !("text" in operation) || memoryTextIsEnglish(operation.text);
-  const facts = answer.facts.filter((fact) => english(fact.operation));
+  const english = ({ operation }: PassFact) => !("text" in operation) || memoryTextIsEnglish(operation.text);
+  const facts = answer.facts.filter(english);
   const shared = answer.shared.filter(english);
   const gone = answer.facts.length - facts.length + answer.shared.length - shared.length;
   return { ...answer, facts, shared, dropped: gone ? [...answer.dropped, `${gone} fact(s) not in English, asked twice`] : answer.dropped };

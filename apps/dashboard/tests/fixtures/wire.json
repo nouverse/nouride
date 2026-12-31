@@ -2421,6 +2421,25 @@
   "/memory/proposals": {
     "proposals": [
       {
+        "id": "prp_1",
+        "subject": "sam",
+        "why": "doubt",
+        "facts": [
+          {
+            "text": "Was born on 3 March.",
+            "section": "Life",
+            "day": "2026-09-01",
+            "episode": "2026-09-01-0900-nix"
+          },
+          {
+            "text": "Was born on 13 March.",
+            "section": "Life",
+            "day": "2026-09-05",
+            "episode": "2026-09-05-0900-nix"
+          }
+        ]
+      },
+      {
         "episode": "2026-09-25-2000-nix",
         "subject": "shared",
         "operation": {
@@ -2437,8 +2456,19 @@
           }
         },
         "why": "shared",
-        "id": "prp_1",
+        "id": "prp_2",
         "createdAt": 1760000000000
+      },
+      {
+        "id": "prp_3",
+        "subject": "sam",
+        "why": "plan",
+        "fact": {
+          "text": "Wants to learn the piano.",
+          "section": "Plans",
+          "day": "2026-09-05",
+          "episode": "2026-09-05-0900-nix"
+        }
       }
     ]
   },

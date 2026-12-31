@@ -1260,8 +1260,9 @@ nouride memory set semantic_dimensions 512       # for a model that can shorten 
 nouride memory episodes bali --person alex --since 2026-09-01
 nouride memory show 2026-09-25-1405-nouva        # one conversation, whole
 nouride memory pass                              # run the nightly pass now
-nouride memory proposals                         # what the pass proposed and waits for you
-nouride memory approve <id>                      # or: deny <id>
+nouride memory proposals                         # what waits for you: proposed changes, facts that disagree, old plans
+nouride memory approve <id>                      # or: deny <id>; of an old plan, approve removes it and deny keeps it
+nouride memory keep <id> 2                       # of two facts that disagree, the true one: 1, 2 or both
 nouride memory changes --person alex           # what memory changed, and why, newest first
 nouride memory failed                            # conversations the pass could not file
 nouride memory retry [<episode>]                 # try those again on the next pass

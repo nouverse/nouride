@@ -1,15 +1,15 @@
 /**
- * Memory's settings and machinery — the nightly pass, its proposals and failures, the index and
+ * Memory's settings and machinery — the nightly pass, what changed and what it could not file, the index and
  * forget (`docs/SPEC.md` §12). What is kept — profiles, conversations, agent notes — is read and
- * edited in `memory-documents.ts`.
+ * edited in `memory-documents.ts`, and what waits for a person in `memory-proposals.ts`.
  *
  * Everything goes through the `Memory` object, so a path is built and checked in exactly one place.
  *
- * Roles: reading settings is anyone's; changing them, running the pass, deciding proposals and
- * reindexing are an operator's; what cannot be undone (`forget`) is an admin's.
+ * Roles: reading settings is anyone's; changing them, running the pass and reindexing are an
+ * operator's; what cannot be undone (`forget`) is an admin's.
  */
 
-import type { FailedEpisode, ForgetReport, MemoryChange, MemorySettings, MemoryStatus, PassReport, Proposal } from "@nouride/wire";
+import type { FailedEpisode, ForgetReport, MemoryChange, MemorySettings, MemoryStatus, PassReport } from "@nouride/wire";
 import type { FactsMode } from "@nouride/shared";
 import { atLeast } from "@/modules/users/auth.ts";
 import { MEMORY_KEYS, type MemorySettings as StoredMemorySettings } from "@/modules/config/settings/memory.ts";
@@ -209,31 +209,6 @@ export function registerMemoryRoutes(control: ControlApp, deps: ControlDeps): vo
     void deps.memory!.embedCatchUp().catch(() => null);
     return c.json({ started: true, ...deps.memory!.semanticStatus() } satisfies { started: boolean; items: number }, 202);
   });
-
-  // Operator-only: a proposal is a fact about a person, not yet approved.
-  control.get("/memory/proposals", async (c) => {
-    const no = refusal(c.get("principal"), "operator");
-    if (no) return c.json({ error: no[0] }, no[1]);
-    return c.json({ proposals: await deps.memory!.proposals() } satisfies { proposals: Proposal[] });
-  });
-
-  for (const verb of ["approve", "deny"] as const) {
-    control.post(`/memory/proposals/:id/${verb}`, async (c) => {
-      const principal = c.get("principal");
-      const no = refusal(principal, "operator");
-      if (no) return c.json({ error: no[0] }, no[1]);
-      const id = c.req.param("id");
-      let decision;
-      try {
-        decision = verb === "approve" ? await deps.memory!.approve(id) : await deps.memory!.deny(id);
-      } catch (err) {
-        return c.json({ error: err instanceof Error ? err.message : String(err), plain: "That is not a proposal Nouride knows. Reload the list." }, 400);
-      }
-      if (decision.status === "refused") return c.json({ error: decision.reason, plain: "Nothing changed: the proposal is gone or its fact changed since. Reload the list." }, 409);
-      deps.audit?.record({ action: `memory_proposal_${decision.status}`, actor: principal.actor, details: { id, subject: decision.subject } });
-      return c.json({ id, ...decision });
-    });
-  }
 
   /** What changed in memory and why, newest first — facts change without asking, so this is how a person checks. */
   control.get("/memory/changes", (c) => {

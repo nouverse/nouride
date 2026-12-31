@@ -5,7 +5,9 @@
  * lessons on Mondays" and "Tom takes piano lessons on Mondays" share four words of six, and the second was kept in the
  * place of the first. Such a pair is told apart by a word each has and the other lacks, in what the sentence is about
  * (the words before its verb) or as a name anywhere in it: a cat named Miko and one named Luna, vitamin C and vitamin D.
- * An amount, a time, an address or a weekday that differs is the same fact, newer.
+ * An amount, a time, an address or a weekday that differs is the same fact, newer. And two of which one says no are
+ * two: "not" is a word no search looks for, so "Not allergic to nuts" had every word of "Allergic to nuts" and was
+ * passed over as known.
  *
  * Facts are written in English (`pass-prompt.ts`), which is what makes a capital letter and the ending of a verb worth
  * reading. Read wrongly, one fact stands twice until the profile is tidied (`consolidate.ts`); taken for one, a fact is
@@ -43,8 +45,12 @@ function names(text: string): Set<string> {
 
 const lacks = (all: ReadonlySet<string>, some: ReadonlySet<string>): boolean => [...some].some((word) => !all.has(word));
 
-/** Whether each names something the other does not: two facts, however alike their words. */
+/** What turns a sentence round. */
+const DENIES = /\b(?:not|no|never|cannot|nor|neither|without)\b|n['’]t\b/i;
+
+/** Whether each names something the other does not, or one denies and the other does not: two facts, however alike their words. */
 export function aboutOthers(a: string, b: string): boolean {
+  if (DENIES.test(a) !== DENIES.test(b)) return true;
   const [subjectA, subjectB, namesA, namesB] = [subject(a), subject(b), names(a), names(b)];
   return (lacks(subjectA, subjectB) && lacks(subjectB, subjectA)) || (lacks(namesA, namesB) && lacks(namesB, namesA));
 }

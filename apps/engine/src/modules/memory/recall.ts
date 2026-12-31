@@ -42,12 +42,13 @@ import type { Person } from "@nouride/shared";
 import { canSeeFact, followsItsPerson, scopeOf, writtenByApp, type Audience } from "./access.ts";
 import { localTime } from "@/commons/clock.ts";
 import { comingOn, FOLLOW_UPS, isOver } from "./fact-dates.ts";
+import { toldMarks, type ToldMarks } from "./fact-marks.ts";
 import type { IndexedFact, MemoryIndexPort } from "./memory-index.store.ts";
 import { isKey, nameOf, recallOn } from "./people.ts";
 import { oncePerMeaning } from "./same-fact.ts";
 import { episodeDay, SHARED } from "./vault.ts";
 
-export interface RecalledFact {
+export interface RecalledFact extends ToldMarks {
   section: string;
   text: string;
   /** The day it was learned, so a plan or a job search can be judged stale. None for a fact written by hand. */
@@ -58,9 +59,9 @@ export interface Recall {
   profiles: { name: string; facts: RecalledFact[] }[];
   shared: RecalledFact[];
   /** Dated facts falling in the next week, soonest first. */
-  upcoming: { name: string | null; text: string; day: string }[];
+  upcoming: ({ name: string | null; text: string; day: string } & ToldMarks)[];
   /** What each person here is waiting on, or asked to be reminded of. */
-  followUps: { name: string; text: string; learned?: string }[];
+  followUps: ({ name: string; text: string; learned?: string } & ToldMarks)[];
   /** Filed and summarized, with the id `memory` opens — the prompt tells the model to open these. */
   recent: { id: string; day: string; time: string; agents: string[]; summary: string; theirs: boolean; app?: true }[];
   /** Cut and not filed yet: what was said first, and the id to read the rest. */
@@ -88,7 +89,8 @@ function learned(fact: IndexedFact): { learned?: string } {
   return day ? { learned: day } : {};
 }
 
-const recalled = (fact: IndexedFact): RecalledFact => ({ section: fact.section, text: fact.text, ...learned(fact) });
+/** Each fact as it is recalled. `among`: every fact of its subject this chat may read, which its doubt is looked up in. */
+const recalledAmong = (among: readonly IndexedFact[]) => (fact: IndexedFact): RecalledFact => ({ section: fact.section, text: fact.text, ...learned(fact), ...toldMarks(fact.subject, fact, among) });
 
 /**
  * Whether a recall holds anything a prompt says: where it holds nothing the prompt has no recall section rather than
@@ -140,20 +142,16 @@ export function recallFor(input: {
   );
   const profiles = known.map((profile, i) => ({
     name: profile.name,
-    facts: profile.facts.slice(0, shares[i]).map(recalled),
+    facts: profile.facts.slice(0, shares[i]).map(recalledAmong(facts)),
   }));
 
   // Not collapsed: a shared fact is one line a person approved, and its twins are caught before they are (`proposals.ts`).
-  const shared = chatOn
-    ? index
-        .facts([SHARED])
-        .filter((fact) => !isOver(fact.text, today))
-        .map(recalled)
-    : [];
+  const household = chatOn ? index.facts([SHARED]).filter((fact) => !isOver(fact.text, today)) : [];
+  const shared = household.map(recalledAmong(household));
 
-  const dated: { name: string | null; text: string }[] = [
-    ...readable.flatMap((person) => person.facts.map((fact) => ({ name: person.name, text: fact.text }))),
-    ...shared.map((fact) => ({ name: null, text: fact.text })),
+  const dated: Omit<Recall["upcoming"][number], "day">[] = [
+    ...readable.flatMap((person) => person.facts.map((fact) => ({ name: person.name, text: fact.text, ...toldMarks(fact.subject, fact, facts) }))),
+    ...household.map((fact) => ({ name: null, text: fact.text, ...toldMarks(SHARED, fact, household) })),
   ];
   const upcoming = dated
     .flatMap((fact) => {
@@ -163,7 +161,7 @@ export function recallFor(input: {
     .sort((a, b) => a.day.localeCompare(b.day));
 
   const followUps = readable
-    .flatMap((person) => person.facts.filter((fact) => fact.section === FOLLOW_UPS).map((fact) => ({ name: person.name, text: fact.text, ...learned(fact) })))
+    .flatMap((person) => person.facts.filter((fact) => fact.section === FOLLOW_UPS).map((fact) => ({ name: person.name, text: fact.text, ...learned(fact), ...toldMarks(fact.subject, fact, facts) })))
     .slice(0, MAX_FOLLOW_UPS);
 
   const recent =
@@ -208,7 +206,7 @@ export function recallFor(input: {
           input.vectors,
         ).slice(0, MAX_FACTS_PER_PERSON)
       : [];
-  const own = brought.length > 0 ? { own: { name: nameOf(input.people, speaker!), facts: brought.map(recalled) } } : {};
+  const own = brought.length > 0 ? { own: { name: nameOf(input.people, speaker!), facts: brought.map(recalledAmong(facts)) } } : {};
 
   return { profiles, shared, upcoming, followUps, recent, waiting, ...own };
 }

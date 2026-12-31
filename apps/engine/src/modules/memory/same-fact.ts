@@ -5,17 +5,19 @@
  * groups is four lines, and a group never reads the DM's. Joining them into one line would make it readable wherever
  * any of them was said, and a near-copy is not the same text: the DM's may carry a detail the group never heard. So the
  * file keeps them apart, and where a chat may read several, it is shown one. A profile on the x64 box had five under
- * Work by 2026-10-22, all from different chats — the pass compares a new fact only with those its chat may read
- * (`restated` in `pass.ts`), so it could not have caught them.
+ * Work by 2026-10-22, all from different chats — the pass compares a new fact only with those the same people read
+ * (`pass-facts.ts`), so it could not have caught them.
  *
  * Alike within one section only: by meaning when both have a vector — cosine at least `NEAR`, and half the shorter
  * one's words shared, so a model that scores unrelated texts high cannot join two facts with nothing in common — and by
- * their words alone otherwise (`SAME_FACT`); never two that each name what the other does not (`restate.ts`). Of facts
- * alike, the one that says everything the others say is shown, or else the newest.
+ * their words alone otherwise (`SAME_FACT`); never two that each name what the other does not (`restate.ts`), and never
+ * two in doubt with each other, which are alike in all but what they disagree on. Of facts alike, the one that says
+ * everything the others say is shown, or else the newest.
  *
  * Pure.
  */
 
+import { inDoubtWith } from "./fact-marks.ts";
 import type { IndexedFact } from "./memory-index.store.ts";
 import { aboutOthers } from "./restate.ts";
 import { similarity } from "./semantic.ts";
@@ -31,7 +33,7 @@ const NEAR = 0.85;
 /** Of the shorter fact's words, the share the other must have too, beside a close vector. */
 const SHARED_WORDS = 0.5;
 
-type Comparable = Pick<IndexedFact, "id" | "section" | "text" | "source">;
+type Comparable = Pick<IndexedFact, "id" | "subject" | "section" | "text" | "source" | "doubts" | "readers">;
 
 /** A fact as it is compared: its words read once. */
 interface Read {
@@ -54,7 +56,7 @@ export function oncePerMeaning<T extends Comparable>(facts: readonly T[], vector
     .sort((a, b) => (a.day === b.day ? b.i - a.i : a.day < b.day ? 1 : -1));
   const groups: (typeof newestFirst)[] = [];
   for (const entry of newestFirst) {
-    const group = groups.find((members) => alike(members[0]!, entry, vectors));
+    const group = groups.find((members) => alike(members[0]!, entry, vectors) && !inDoubtWith(entry.fact.subject, entry.fact, members.map((member) => member.fact)).length);
     if (group) group.push(entry);
     else groups.push([entry]);
   }

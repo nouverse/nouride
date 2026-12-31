@@ -318,8 +318,9 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride memory episodes [words] [--agent <id>] [--person <key>] [--tag <tag>] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--status raw|summarized|compacted] [--limit N]
   nouride memory show <episode>    One conversation, whole
   nouride memory pass              Run the nightly pass now: cut today's conversations and file them
-  nouride memory proposals         What the nightly pass proposed and waits for you
-  nouride memory approve|deny <id>
+  nouride memory proposals         What waits for you: changes the nightly pass proposed, facts that disagree, old plans
+  nouride memory approve|deny <id> Apply a change, or not; of an old plan: remove it, or say it still holds
+  nouride memory keep <id> 1|2|both   Of two facts that disagree, the one that is true
   nouride memory changes [--person <key>]   What memory changed, and why, newest first
   nouride memory failed            Conversations the pass could not file
   nouride memory retry [<episode>] Try those again on the next pass

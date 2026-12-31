@@ -124,6 +124,48 @@ describe("tidying a profile that outgrew what is shown of it", () => {
   });
 });
 
+describe("what a person is asked about", () => {
+  const model = (answer: Record<string, unknown>) => scripted([{ when: "## Group", answer }]);
+  const shownTo = (asked: ReturnType<typeof model>) => asked.asked.find((ask) => ask.user.includes("## Group"))!.user;
+  /** The big profile with these lines before its last heading. */
+  async function withLines(...lines: string[]): Promise<void> {
+    await writeTextFile(h.vault.person("gading"), (await bigProfile()).replace("## Family", `${lines.join("\n")}\n## Family`));
+    await h.memory.sync();
+  }
+  const numberOf = async (words: string) => factsOf(await profile()).find((fact) => fact.text.includes(words))!.n;
+
+  test("two facts in doubt are not shown to it: neither may be taken for the settled one, and both stay in doubt", async () => {
+    await withLines(`- Was born on 3 March. (in doubt 7f2a) ${DM}`, `- Was born on 13 March. (in doubt 7f2a) ${DM}`);
+    const asked = model({ merge: [{ n: [1, 2], text: "Owns a MacBook Air M1 laptop at 192.168.0.12." }], remove: [await numberOf("born on 3 March")] });
+    expect(await h.memory.pass(asked.ask)).toMatchObject({ tidied: 0 });
+    expect(shownTo(asked)).not.toContain("Was born on");
+    expect(await h.memory.pass(model({ merge: [{ n: [1, 2], text: "Owns a MacBook Air M1 laptop at 192.168.0.12." }], remove: [] }).ask)).toMatchObject({ tidied: 1 });
+    expect(await profile()).toContain(`- Was born on 3 March. (in doubt 7f2a) ${DM}\n- Was born on 13 March. (in doubt 7f2a) ${DM}`);
+    expect(await h.memory.proposals()).toMatchObject([{ why: "doubt" }]);
+  });
+
+  test("a plan with no end is not removed by it, whatever it answers; one whose day is past is", async () => {
+    await withLines("## Plans", `- Wants to learn the piano. ([[2026-01-05-0900-nouva]]) ${DM}`, `- Goes to Bali (until 2026-09-01). ([[2026-01-05-0900-nouva]]) ${DM}`);
+    const asked = model({ merge: [], remove: [await numberOf("piano"), await numberOf("Bali (until")] });
+    expect(await h.memory.pass(asked.ask)).toMatchObject({ tidied: 1 });
+    expect(shownTo(asked)).toContain("[Plans] Wants to learn the piano. (no end date) (2026-01-05)");
+    expect(shownTo(asked)).toContain("[Plans] Goes to Bali (until 2026-09-01). (2026-01-05)");
+    expect(await profile()).toContain("Wants to learn the piano.");
+    expect(await profile()).not.toContain("Goes to Bali");
+    // It waits on the list instead: the two agree on whose it is to say.
+    expect(await h.memory.proposals()).toMatchObject([{ why: "plan", fact: { text: "Wants to learn the piano." } }]);
+  });
+
+  test("the last day a plan was said to hold survives a merge", async () => {
+    await withLines("## Plans", `- Wants to learn the piano. (still true on 2026-08-01) ([[2026-01-05-0900-nouva]]) ${DM}`, `- Wants piano lessons. (still true on 2026-09-02) ([[2026-01-06-0900-nouva]]) ${DM}`);
+    const n = await numberOf("learn the piano");
+    const asked = model({ merge: [{ n: [n, n + 1], text: "Wants to learn the piano, with lessons." }], remove: [] });
+    expect(await h.memory.pass(asked.ask)).toMatchObject({ tidied: 1 });
+    expect(shownTo(asked)).toContain("Wants piano lessons. (no end date) (2026-01-06, still true on 2026-09-02)");
+    expect(await profile()).toContain("- Wants to learn the piano, with lessons. (still true on 2026-09-02) ([[2026-01-06-0900-nouva]], [[2026-01-05-0900-nouva]]) {gading}");
+  });
+});
+
 describe("a merged fact, and the conversations it came from", () => {
   const SHRIMP = "Is allergic to shrimp.";
   const SUSHI = "Likes sushi a lot.";

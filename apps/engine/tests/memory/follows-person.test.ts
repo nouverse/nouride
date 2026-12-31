@@ -19,7 +19,7 @@ import { listProposals, propose } from "@/modules/memory/proposals.ts";
 import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
 import { factReadWhere } from "@/modules/tools/builtins/person-fact.ts";
 import { factTool, fakeAgent } from "../helpers.ts";
-import { FAMILY, GADING_DM, SAM_DM, TZ, at, household, scripted, speaker, type Household } from "./fixture.ts";
+import { FAMILY, GADING_DM, SAM_DM, TZ, at, household, proposedIn, scripted, speaker, type Household } from "./fixture.ts";
 
 const GADING_HERE = { ...FAMILY, senderId: "62811" };
 const SAM_HERE = { ...FAMILY, senderId: "62877" };
@@ -201,7 +201,7 @@ describe("the nightly pass and a fact kept to direct chats", () => {
     saidItChanged();
     await h.memory.pass(rewrites({ op: "update", n: 1, text: NEW }));
     await h.memory.noteAboutSpeaker(speaker(GADING_DM), { op: "update", current: OLD, text: OLD, direct: true });
-    const [proposal] = await h.memory.proposals();
+    const [proposal] = await proposedIn(h);
     expect(await h.memory.approve(proposal!.id)).toMatchObject({ status: "applied" });
     await keptFromGroups();
   });

@@ -176,9 +176,9 @@ const ROWS: readonly Row[] = [
    */
   { verb: "access", acts: (rest) => rest[0] === "approve" && ["--as", "--me", "--new"].some((flag) => rest.includes(flag)), class: "people", reason: "links whoever sent this code to a person in People; linked to an admin, that chat answers what only an admin may" },
   { verb: "people", acts: actions("set", "remove"), class: "people", reason: "changes who the agents know a person to be, and an admin is one" },
-  // What is remembered of a person: a fact that waits for a yes, and all of it deleted, which the route keeps to an admin
+  // What is remembered of a person: a fact that waits for a yes, or for which of two is true, and all of it deleted, which the route keeps to an admin
   // as well, since it cannot be undone.
-  { verb: "memory", acts: actions("approve", "deny"), class: "people", reason: "answers for a person what is to be remembered of somebody, which an admin alone answers" },
+  { verb: "memory", acts: actions("approve", "deny", "keep"), class: "people", reason: "answers for a person what is to be remembered of somebody, which an admin alone answers" },
   { verb: "memory", acts: actions("forget"), class: "people", reason: "forgets a person: the conversations with them and what is remembered of them are deleted or stripped of their name, which cannot be undone and an admin alone answers" },
   // Somebody let in to write to the agents here, by a code or by an id: what `[security.access]` holds, so it is asked as
   // that is, and the key sends an agent here. Kept out, or made to ask again, lets nobody in.

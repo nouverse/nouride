@@ -14,6 +14,7 @@ import { setMemorySettings } from "@/modules/config/settings/memory.ts";
 import type { SettingsDeps } from "@/modules/config/settings/types.ts";
 import { registerMemoryRoutes } from "@/modules/web/control/routes/memory.ts";
 import { registerMemoryDocumentRoutes } from "@/modules/web/control/routes/memory-documents.ts";
+import { registerMemoryProposalRoutes } from "@/modules/web/control/routes/memory-proposals.ts";
 import { GADING_DM, SAM_DM, at, household, scripted, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -174,6 +175,7 @@ describe("routes", () => {
     } as never;
     registerMemoryRoutes(hono as never, deps);
     registerMemoryDocumentRoutes(hono as never, deps);
+    registerMemoryProposalRoutes(hono as never, deps);
     return { hono, audited };
   }
   const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });

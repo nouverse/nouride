@@ -166,3 +166,16 @@ export function overlapOf(left: ReadonlySet<string>, right: ReadonlySet<string>)
   const union = left.size + right.size - shared;
   return union ? shared / union : 0;
 }
+
+/**
+ * FNV-1a, eight hex digits: a fact's id from its text, so a vector follows the fact and not its line number; the text a
+ * vector was made from, so a changed summary is embedded again; and what two facts in doubt are marked with.
+ */
+export function textHash(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}

@@ -16,6 +16,10 @@ describe("two facts, though they share most of their words", () => {
     ["one letter", "Takes vitamin C every morning with breakfast.", "Takes vitamin D every morning with breakfast."],
     ["two things in one place", "The garage door code is on the fridge.", "The kitchen door code is on the fridge."],
     ["two things by number", "Lamp 1 is at 192.168.0.31.", "Lamp 2 is at 192.168.0.32."],
+    ["one of them denied", "Allergic to nuts.", "Not allergic to nuts."],
+    ["one no longer so", "Works at Acme as a designer.", "No longer works at Acme as a designer."],
+    ["one that does not", "Drinks coffee in the morning.", "Doesn’t drink coffee in the morning."],
+    ["with and without", "Drinks coffee with sugar in the morning.", "Drinks coffee without sugar in the morning."],
   ])("%s", (_, a, b) => {
     expect(one(a, b)).toBe(false);
   });
@@ -31,6 +35,7 @@ describe("one fact told again", () => {
     ["with their name in front", "Works from home as a backend engineer.", "Gading works from home as a backend engineer."],
     ["with a pronoun for the name", "Gading works from home as a backend engineer.", "He works from home as a backend engineer."],
     ["at another path", "FFmpeg is a static binary at ~/workspace/bin/ffmpeg.", "FFmpeg is a static binary at /srv/bin/ffmpeg."],
+    ["both denied", "Does not eat meat.", "Does not eat meat or fish."],
   ])("%s", (_, a, b) => {
     expect(one(a, b)).toBe(true);
   });

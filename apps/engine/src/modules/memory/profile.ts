@@ -17,7 +17,8 @@
  * The `{…}` list is the source conversation's audience — who took part, and the group chat it was in
  * — so the file alone decides who may read a fact, even after the episode is compacted or gone. A line
  * with no list was written by a person, not the nightly pass. A fact merged from several conversations names each, the
- * newest first: it goes when any of them is deleted.
+ * newest first: it goes when any of them is deleted. What a line says of its fact besides, between the words and the
+ * conversations, is `fact-marks.ts`'s.
  *
  * Facts are addressed by number, in file order, the way the nightly pass is shown them: numbers are
  * stable for the length of one pass, which is all an operation needs.
@@ -26,6 +27,7 @@
  */
 
 import { oneLine } from "@nouride/shared";
+import { inDoubtWith, markFor, readMarks, readTogether, renderMarks, type FactMarks } from "./fact-marks.ts";
 import { parseFront, renderFront, type Front } from "./frontmatter.ts";
 
 /** Who took part in the conversation a fact came from, and the group chat when it was one. */
@@ -36,7 +38,7 @@ export interface Readers {
   direct?: true;
 }
 
-export interface Fact {
+export interface Fact extends FactMarks {
   /** 1-based, in file order. */
   n: number;
   section: string;
@@ -48,9 +50,10 @@ export interface Fact {
   readers?: Readers;
 }
 
+/** `against`: a kept fact, by its number, that what is written disagrees with. Both stay, each marked with the other. */
 export type FactOperation =
-  | { op: "add"; section: string; text: string }
-  | { op: "update"; n: number; text: string }
+  | { op: "add"; section: string; text: string; against?: number }
+  | { op: "update"; n: number; text: string; against?: number }
   | { op: "remove"; n: number };
 
 /**
@@ -64,9 +67,10 @@ export interface Provenance {
 }
 
 /**
- * A stamp, or one that goes by the fact an operation replaces (`undefined` for an addition), asked for each line written.
+ * A stamp, or one that goes by the fact an operation replaces (`undefined` for an addition) and by the operation, asked
+ * for each line written.
  */
-export type Stamp = Provenance | ((replaced?: Fact) => Provenance);
+export type Stamp = Provenance | ((replaced?: Fact, operation?: FactOperation) => Provenance);
 
 /** Every conversation a fact came from. */
 export const sourcesOf = (fact: { source?: string; older?: readonly string[] }): string[] => [...(fact.source ? [fact.source] : []), ...(fact.older ?? [])];
@@ -75,8 +79,8 @@ export const sourcesOf = (fact: { source?: string; older?: readonly string[] }):
  * What a rewording keeps of the fact it replaces, which a stamp made for this conversation knows nothing of: the mark
  * of one kept to direct chats, and every conversation a merged one came from.
  */
-export function keptOn(provenance: Provenance, replaced?: Fact): Provenance {
-  const older = [...new Set([...(provenance.older ?? []), ...(replaced?.older ? sourcesOf(replaced) : [])])].filter((id) => id !== provenance.source);
+export function keptOn({ older: named = [], ...provenance }: Provenance, replaced?: Fact): Provenance {
+  const older = [...new Set([...named, ...(replaced?.older ? sourcesOf(replaced) : [])])].filter((id) => id !== provenance.source);
   return {
     ...provenance,
     ...(older.length ? { older: older.sort().reverse() } : {}),
@@ -117,12 +121,12 @@ function parseReaders(raw: string): Readers {
 }
 
 /** A fact as its line says it, without its number and heading. */
-type FactLine = Pick<Fact, "text" | "source" | "older" | "readers">;
+type FactLine = Omit<Fact, "n" | "section">;
 
 function renderFact(fact: FactLine): string {
   const text = oneLine(fact.text);
   const sources = sourcesOf(fact).map((id) => `[[${id}]]`).join(", ");
-  return `- ${text}${sources ? ` (${sources})` : ""}${fact.readers ? ` ${renderReaders(fact.readers)}` : ""}`;
+  return `- ${text}${renderMarks(fact)}${sources ? ` (${sources})` : ""}${fact.readers ? ` ${renderReaders(fact.readers)}` : ""}`;
 }
 
 /** Every fact in a document body, numbered. Anything that is not a bullet under a heading is prose, and not a fact. */
@@ -141,7 +145,7 @@ export function factsOf(body: string): Fact[] {
     facts.push({
       n: facts.length + 1,
       section,
-      text: match[1]!.trim(),
+      ...readMarks(match[1]!.trim()),
       ...(match[2] ? { source: match[2] } : {}),
       ...(older.length ? { older } : {}),
       ...(match[4] !== undefined ? { readers: parseReaders(match[4]) } : {}),
@@ -196,20 +200,24 @@ const tidy = (lines: readonly string[]) => {
 };
 
 /**
- * Apply operations to a body. Numbers refer to the facts before any of them ran, so a batch reads the
+ * Apply operations to one subject's body. Numbers refer to the facts before any of them ran, so a batch reads the
  * way the model wrote it; a number that names no fact, or a fact already changed in this batch, is
  * rejected rather than guessed at. An add whose text is already there is skipped as done.
+ *
+ * What an operation writes over a fact in doubt has none of its marks: the doubt was about the words it had.
  */
-export function applyFacts(body: string, operations: readonly FactOperation[], provenance?: Stamp): ApplyResult {
+export function applyFacts(body: string, operations: readonly FactOperation[], provenance?: Stamp, subject = ""): ApplyResult {
   const lines = body.split("\n");
   const numbered = numberedLines(lines);
   const facts = factsOf(body);
   const existing = new Set(facts.map((fact) => fact.text.toLowerCase()));
-  const touched = new Set<number>();
-  const additions = new Map<string, string[]>();
+  /** The facts this batch changes, each as it is to read: `null` for one removed. */
+  const touched = new Map<number, FactLine | null>();
+  const additions: { section: string; fact: FactLine }[] = [];
+  const disagreeing: { fact: FactLine; against: number }[] = [];
   const result: ApplyResult = { body, applied: [], rejected: [] };
-  const stamp = (replaced?: Fact) => {
-    const from = typeof provenance === "function" ? provenance(replaced) : provenance;
+  const stamp = (operation: FactOperation, replaced?: Fact) => {
+    const from = typeof provenance === "function" ? provenance(replaced, operation) : provenance;
     return from ? { ...(from.source ? { source: from.source } : {}), ...(from.older ? { older: from.older } : {}), readers: from.readers } : {};
   };
 
@@ -222,13 +230,13 @@ export function applyFacts(body: string, operations: readonly FactOperation[], p
       }
       if (existing.has(text.toLowerCase())) continue;
       existing.add(text.toLowerCase());
-      const section = operation.section.trim() || DEFAULT_SECTION;
-      additions.set(section, [...(additions.get(section) ?? []), renderFact({ text, ...stamp() })]);
+      const fact: FactLine = { text, ...stamp(operation) };
+      additions.push({ section: operation.section.trim() || DEFAULT_SECTION, fact });
+      if (operation.against) disagreeing.push({ fact, against: operation.against });
       result.applied.push(operation);
       continue;
     }
-    const target = numbered.find((entry) => entry.n === operation.n);
-    if (!target) {
+    if (!facts[operation.n - 1]) {
       result.rejected.push({ operation, reason: `no fact ${operation.n}` });
       continue;
     }
@@ -236,14 +244,29 @@ export function applyFacts(body: string, operations: readonly FactOperation[], p
       result.rejected.push({ operation, reason: `fact ${operation.n} was already changed in this batch` });
       continue;
     }
-    touched.add(operation.n);
-    if (operation.op === "remove") lines[target.line] = "\u0000";
-    else lines[target.line] = renderFact({ text: operation.text, ...stamp(facts[operation.n - 1]) });
+    const fact: FactLine | null = operation.op === "remove" ? null : { text: operation.text, ...stamp(operation, facts[operation.n - 1]) };
+    touched.set(operation.n, fact);
+    if (operation.op === "update" && operation.against && fact) disagreeing.push({ fact, against: operation.against });
     result.applied.push(operation);
   }
 
+  // Marked last, when every fact this batch changes is known: words it rewrites or drops are not disagreed with any more.
+  const taken = new Set(facts.flatMap((fact) => fact.doubts ?? []));
+  const marked = new Map<number, FactLine>();
+  for (const { fact, against } of disagreeing) {
+    const kept = marked.get(against) ?? facts[against - 1];
+    if (!kept || touched.has(against) || !readTogether(subject, fact, kept)) continue;
+    const mark = markFor(fact.text, kept.text, taken);
+    taken.add(mark);
+    fact.doubts = [mark];
+    marked.set(against, { ...kept, doubts: [...(kept.doubts ?? []), mark] });
+  }
+
+  for (const [n, fact] of [...touched, ...marked]) lines[numbered[n - 1]!.line] = fact ? renderFact(fact) : "\u0000";
   let out = lines.filter((line) => line !== "\u0000");
-  for (const [section, added] of additions) out = insertUnder(out, section, added);
+  for (const section of new Set(additions.map((added) => added.section))) {
+    out = insertUnder(out, section, additions.filter((added) => added.section === section).map((added) => renderFact(added.fact)));
+  }
   result.body = tidy(out);
   return result;
 }
@@ -261,6 +284,20 @@ export function rewriteFacts(body: string, changes: ReadonlyMap<number, FactLine
     lines[line] = fact ? renderFact(fact) : "\u0000";
   }
   return tidy(lines);
+}
+
+/** One subject's file without the marks whose other half is gone, its fact removed, reworded or no longer read by the same people. */
+export function withoutLoneMarks(subject: string, text: string): string {
+  const { front, body } = readProfile(text);
+  const facts = factsOf(body);
+  const settled = facts.flatMap((fact): [number, FactLine][] => {
+    if (!fact.doubts) return [];
+    const others = inDoubtWith(subject, fact, facts);
+    const { doubts, ...rest } = fact;
+    const left = doubts!.filter((mark) => others.some((other) => other.doubts!.includes(mark)));
+    return left.length === doubts!.length ? [] : [[fact.n, left.length ? { ...rest, doubts: left } : rest]];
+  });
+  return settled.length ? writeProfile({ front, body: rewriteFacts(body, new Map(settled)) }) : text;
 }
 
 /** Every line that is not a fact, headings and a person's own prose, put through `rewrite`. */

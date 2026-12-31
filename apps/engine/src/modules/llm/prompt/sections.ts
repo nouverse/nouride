@@ -11,7 +11,7 @@ import { cutAtWord } from "@nouride/shared";
 import type { PromptContext } from "./types.ts";
 import { installedLine } from "./harness-toolchain.ts";
 import { foldDefinitions } from "@/modules/tools/fold.ts";
-import { bySection } from "./recall.ts";
+import { ABOUT_DOUBT, bySection } from "./recall.ts";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
 
 /** Join non-empty blocks with a blank line between them. */
@@ -312,7 +312,7 @@ export function renderDynamic(ctx: Speaker): string {
      */
     const own = ctx.recall?.own;
     if (own && (own.facts.length || own.collections?.length)) {
-      const told = own.facts.length ? `What ${own.name} told you outside this group, shown to you because ${own.name} is the one speaking now:\n${bySection(own.facts)}\n` : "";
+      const told = own.facts.length ? `What ${own.name} told you outside this group, shown to you because ${own.name} is the one speaking now:\n${bySection(own.facts)}\n${own.facts.some((fact) => fact.doubt) ? `${ABOUT_DOUBT}\n` : ""}` : "";
       // Their collections by name, as the group's are in RECALL: what is in them is searched for, on this turn.
       const listed = (own.collections ?? []).map((one) => `- ${one.name}${one.about?.length ? ` (about ${one.about.join(", ")})` : ""}${one.description ? `: ${one.description}` : ""}`);
       const kept = listed.length ? `${own.name}'s own collections, which \`memory\` and \`send\` reach on this turn because ${own.name} is the one speaking:\n${listed.join("\n")}\n` : "";

@@ -529,7 +529,7 @@ export type HardlineClass =
    * `nouride access approve <code> --as <key>|--me`, which links the sender to that person. An admin is a person in
    * People holding an admin's dashboard account, so a chat id linked to their entry answers what only an admin may.
    * And what is remembered of a person: a fact that waits, answered for whoever it waits for, and all of it forgotten,
-   * which cannot be undone (`nouride memory approve|deny|forget`).
+   * which cannot be undone (`nouride memory approve|deny|keep|forget`).
    * Asked at every level, `trusted` too, and answered in a chat by an admin only.
    */
   | "people"

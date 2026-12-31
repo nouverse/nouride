@@ -3,6 +3,7 @@ import { saidSaved } from "../saved.ts";
 import { BOLD, DIM, GREEN, RED, RESET, say, usageError, usageLines, YELLOW, flagValue, hasFlag, knownAction, unknownAction, wholeNumber } from "@nouride/cli-kit";
 import { memoryTags } from "./memory-tags.ts";
 import { isModelTier } from "@nouride/shared";
+import type { Proposal } from "@nouride/wire";
 
 /**
  * `nouride memory` — what the agents remember (`docs/SPEC.md` §12).
@@ -73,14 +74,36 @@ interface EpisodeView {
   summary?: string;
 }
 
-interface ProposalView {
-  id: string;
-  subject: string;
-  why: string;
-  current?: string;
-  operation: { op: "add" | "update" | "remove"; section?: string; text?: string };
+/** One of what waits for a person, as it is printed: why it waits, then what it says. */
+function waitingLines(one: Proposal): [string, ...string[]] {
+  if (one.why === "doubt") {
+    return ["these two disagree", ...one.facts.map((fact, i) => `${i + 1}. ${fact.text} ${DIM}(${fact.day ?? "written by hand"}${fact.waiting === "app" ? ", written by a connected app" : ""}${fact.waiting ? ", not kept yet" : ""})${RESET}`)];
+  }
+  if (one.why === "plan") return ["an old plan: approve removes it, deny keeps it", `${one.fact.text} ${DIM}(last mentioned ${one.fact.day})${RESET}`];
+  const { operation, current } = one;
+  return [one.why, operation.op === "add" ? `add "${operation.text}"` : operation.op === "update" ? `change "${current}" to "${operation.text}"` : `remove "${current}"`];
 }
 
+/** Which of two facts is true, as typed beside the numbers they are listed with. */
+const WHICH: Record<string, "first" | "second" | "both"> = { "1": "first", "2": "second", both: "both" };
+
+type Answer = "approve" | "deny" | "keep";
+
+/** What an answer came to, as it is printed. */
+function cameTo(answer: Answer, value: string | undefined, status: string): string {
+  if (answer === "approve") return "applied";
+  if (answer === "keep") return value === "both" ? "both kept" : `${value} kept, the other one is gone`;
+  // Denied and yet something was written: a plan said to hold still.
+  return status === "applied" ? "kept: it still holds" : "denied";
+}
+
+/** One of what waits, answered. */
+async function settle(client: Client, answer: Answer, id: string | undefined, value: string | undefined): Promise<void> {
+  const which = WHICH[value ?? ""];
+  if (!id || (answer === "keep" && !which)) usageError(`usage: nouride memory ${answer} <id>${answer === "keep" ? " 1|2|both" : ""}`);
+  const { status } = await client.post<{ status: string }>(`/memory/proposals/${encodeURIComponent(id)}/${answer}`, answer === "keep" ? { which } : undefined);
+  say(`${GREEN}✓${RESET} ${id} ${cameTo(answer, value, status)}`);
+}
 
 /** The words of a command, without its flags and their values. */
 function words(args: string[]): string[] {
@@ -222,7 +245,7 @@ function printEpisodes(episodes: EpisodeView[]): void {
 
 export async function memoryCommand(client: Client, args: string[]): Promise<void> {
   const [action, target, value] = args;
-  knownAction("memory", action, ["tags", "settings", "set", "episodes", "show", "pass", "proposals", "approve", "deny", "changes", "failed", "retry", "undo", "forget", "reindex", "embed"]);
+  knownAction("memory", action, ["tags", "settings", "set", "episodes", "show", "pass", "proposals", "approve", "deny", "keep", "changes", "failed", "retry", "undo", "forget", "reindex", "embed"]);
   if (action === "tags") return await memoryTags(client, args.slice(1));
 
   if (action === undefined || action === "settings") {
@@ -303,20 +326,16 @@ export async function memoryCommand(client: Client, args: string[]): Promise<voi
 
   if (action === "proposals") {
     if (refuseInsideChat()) return;
-    const { proposals } = await client.get<{ proposals: ProposalView[] }>("/memory/proposals");
+    const { proposals } = await client.get<{ proposals: Proposal[] }>("/memory/proposals");
     if (proposals.length === 0) return say(`${DIM}nothing waiting${RESET}`);
-    for (const p of proposals) {
-      const what = p.operation.op === "add" ? `add "${p.operation.text}"` : p.operation.op === "update" ? `change "${p.current}" to "${p.operation.text}"` : `remove "${p.current}"`;
-      say(`${BOLD}${p.id}${RESET} ${DIM}${p.subject} (${p.why})${RESET}\n    ${what}`);
+    for (const one of proposals) {
+      const [why, ...lines] = waitingLines(one);
+      say([`${BOLD}${one.id}${RESET} ${DIM}${one.subject} (${why})${RESET}`, ...lines.map((line) => `    ${line}`)].join("\n"));
     }
-    return say(`${DIM}nouride memory approve <id> | deny <id>${RESET}`);
+    return say(`${DIM}nouride memory approve <id> | deny <id>${proposals.some((one) => one.why === "doubt") ? " | keep <id> 1|2|both" : ""}${RESET}`);
   }
 
-  if (action === "approve" || action === "deny") {
-    if (!target) usageError(`usage: nouride memory ${action} <id>`);
-    await client.post(`/memory/proposals/${encodeURIComponent(target)}/${action}`);
-    return say(`${GREEN}✓${RESET} ${target} ${action === "approve" ? "applied" : "denied"}`);
-  }
+  if (action === "approve" || action === "deny" || action === "keep") return await settle(client, action, target, value);
 
   if (action === "changes") {
     const person = flagValue(args, "--person");

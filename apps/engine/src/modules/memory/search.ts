@@ -23,6 +23,7 @@ import type { Person } from "@nouride/shared";
 import { followsItsPerson, canSeeFact, scopeOf, type Audience } from "./access.ts";
 import { localTime } from "@/commons/clock.ts";
 import { isOver } from "./fact-dates.ts";
+import { toldMarks, type ToldMarks } from "./fact-marks.ts";
 import type { EpisodeFilter } from "./episode-filter.ts";
 import type { IndexedEpisode, IndexedFact, MemoryIndexPort } from "./memory-index.store.ts";
 import { EMBEDDED_STATUSES, fuse, meanVector, meaningOf, rankAgainst, strengthsOf, type Meaning, type Semantic } from "./semantic.ts";
@@ -98,8 +99,8 @@ export type SearchHit =
       /** The lines a search's words were found in, each with when and who said it (`archive-search.ts`). */
       lines?: MatchedLine[];
     }
-  /** `own`: found as the speaker's own in a group, which the group does not read: for that turn only. */
-  | { kind: "fact"; fact: IndexedFact; score: number; own?: true }
+  /** `own`: found as the speaker's own in a group, which the group does not read: for that turn only. `told`: `fact-marks.ts`. */
+  | { kind: "fact"; fact: IndexedFact; told: ToldMarks; score: number; own?: true }
   /** A section of a knowledge document (0.8.20), with its collection's name. `own` as a fact's. */
   | { kind: "section"; section: IndexedSection; collection: string; about: string[]; score: number; own?: true };
 
@@ -240,7 +241,7 @@ export async function searchMemory(deps: SearchDeps, request: SearchRequest): Pr
     } else {
       const fact = factsById.get(item);
       // A fact is what is known now: full recency, middling importance.
-      if (fact) hits.set(item, { kind: "fact", fact, score: WEIGHTS.relevance * relevance + WEIGHTS.importance * 0.6 + WEIGHTS.recency, ...(brought(fact) ? { own: true as const } : {}) });
+      if (fact) hits.set(item, { kind: "fact", fact, told: toldMarks(fact.subject, fact, facts), score: WEIGHTS.relevance * relevance + WEIGHTS.importance * 0.6 + WEIGHTS.recency, ...(brought(fact) ? { own: true as const } : {}) });
     }
   }
 

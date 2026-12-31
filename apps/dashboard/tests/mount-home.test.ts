@@ -218,7 +218,7 @@ describe("the page", () => {
     // answered on Work; the facts are Memory's.
     expect(seen.asked).toBe("Nix asked you something");
     expect([seen.answers, seen.answersTo]).toEqual(["4 answers", "/dashboard/work"]);
-    expect([seen.facts, seen.factsTo]).toEqual(["1 memory fact", "/dashboard/memories?tab=proposals"]);
+    expect([seen.facts, seen.factsTo]).toEqual(["3 memory facts", "/dashboard/memories?tab=proposals"]);
     expect(seen.elsewhere).toEqual(["/dashboard/access: 1 person asks to talk to your agents", "/dashboard/skills: 1 new skill waits for your review"]);
     // Home says it and answers none of it: no button of an approval, no card of a mission's question.
     expect(html).not.toMatch(/> ?Allow once</);
@@ -239,8 +239,8 @@ describe("the page", () => {
     expect(html).toContain("10-pointing");
     expect(html).not.toContain("Nothing is waiting for you");
     // One count, said by its kind in the greeting and whole in the tab's title.
-    expect(html).toContain("1 mission on the road · 4 answers and 1 fact wait for you");
-    expect(title).toBe("(5) Nouride");
+    expect(html).toContain("1 mission on the road · 4 answers and 3 facts wait for you");
+    expect(title).toBe("(7) Nouride");
   });
 
   /** The road card's rows as a person reads them: where each opens, its words, and whether it is marked held up. */

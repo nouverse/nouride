@@ -192,7 +192,7 @@ describe("the folded menu", () => {
       expect(host.querySelector('nav[aria-label="Menu"] a[href="/dashboard/work"] [data-tile-count]')).not.toBeNull();
       await opened(host);
       const counts = [...menu()!.querySelectorAll<HTMLElement>("[role=menuitem]")].map((line) => [line.querySelector("span.truncate")?.textContent ?? line.textContent?.trim(), line.querySelector(".badge")?.textContent ?? null]);
-      expect(counts.slice(0, 5)).toEqual([["Skills", "99+"], ["Connectors", null], ["Memory", "2"], ["System", null], ["Settings", "1"]]);
+      expect(counts.slice(0, 5)).toEqual([["Skills", "99+"], ["Connectors", null], ["Memory", "4"], ["System", null], ["Settings", "1"]]);
     });
   });
 

@@ -298,6 +298,7 @@ describe("the CLI's own verbs, run by an agent", () => {
       [["skills", "deny", "d_1"], "persona"],
       [["memory", "approve", "p_1"], "people"],
       [["memory", "deny", "p_1"], "people"],
+      [["memory", "keep", "p_1", "both"], "people"],
       [["memory", "forget", "sam"], "people"],
       [["memory", "forget", "sam", "--anonymize"], "people"],
     ] as [string[], HardlineClass][]) {

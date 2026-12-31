@@ -395,7 +395,7 @@ describe("golden files in the vault's hidden folders", () => {
   test("isProposal checks every field a decision reads", () => {
     expect(isProposal(READ)).toBe(true);
     const { current: _current, revisedAt: _revisedAt, ...fresh } = READ;
-    expect(isProposal({ ...fresh, subject: "shared", operation: { op: "add", section: "Home", text: "The router is in the hall." } })).toBe(true);
+    expect(isProposal({ ...fresh, subject: "shared", operation: { op: "add", section: "Home", text: "The router is in the hall." }, against: "The router is in the attic." })).toBe(true);
     for (const broken of [
       { ...READ, subject: undefined },
       { ...READ, subject: "../etc" },
@@ -407,6 +407,7 @@ describe("golden files in the vault's hidden folders", () => {
       { ...READ, operation: { op: "rename", n: 1 } },
       { ...READ, operation: { op: "remove", n: 0 } },
       { ...READ, current: 22 },
+      { ...READ, against: 7 },
       { ...READ, provenance: { source: "2026-09-27-2105-nouva" } },
       { ...READ, provenance: { readers: { people: "gading" } } },
       { ...READ, why: "because" },

@@ -23,7 +23,7 @@ import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import { readProfile, withoutSources, writeProfile } from "./profile.ts";
-import { denyProposalsFrom } from "./proposals.ts";
+import { denyProposalsFrom, forgetQuoted } from "./proposals.ts";
 import { EPISODE_ID, SHARED, type Vault } from "./vault.ts";
 import { changeEpisode, removeEpisode, rewriteProfile, scrubVersions, writeSide } from "./write.ts";
 
@@ -137,7 +137,7 @@ export async function deleteEpisodes(
   // And its words, from the archive: a conversation a person deleted is not read back from anywhere.
   input.messages.deleteEpisodes(ids);
   // Before the profiles are swept: an approval under way holds its proposal, so what it writes is there to be swept.
-  const proposals = await denyProposalsFrom(input.vault, sources);
+  let proposals = await denyProposalsFrom(input.vault, sources);
 
   let facts = 0;
   const subjects = input.index.subjects();
@@ -163,7 +163,12 @@ export async function deleteEpisodes(
     const subject = file === input.vault.shared ? SHARED : basename(file, ".md");
     await scrubVersions(input.vault, file, (text) => sweep(subject, text).text);
   }
-  gone.push(...said.map((one) => factId(one.subject, one.text)));
+  // What waits quotes the kept fact it would change, or disagrees with: gone with it, unless the same words stand from
+  // another conversation.
+  const kept = new Set(input.index.facts(subjects).map((fact) => fact.id));
+  const lost = new Set(said.map((one) => factId(one.subject, one.text)));
+  proposals += await forgetQuoted(input.vault, (subject, text) => lost.has(factId(subject, text)) && !kept.has(factId(subject, text)));
+  gone.push(...lost);
   input.vectors?.remove([...ids, ...gone]);
   input.state.forget({ episodes: ids, facts: said });
   await refreshDays(input.vault, input.index, days);

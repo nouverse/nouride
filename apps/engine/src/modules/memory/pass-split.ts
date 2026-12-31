@@ -52,6 +52,7 @@ export function mergeAnswers(answers: readonly PassAnswer[]): PassAnswer {
     mentions: once(answers.flatMap((answer) => answer.mentions)),
     facts: answers.flatMap((answer) => answer.facts),
     shared: answers.flatMap((answer) => answer.shared),
+    still: answers.flatMap((answer) => answer.still),
     dropped: answers.flatMap((answer) => answer.dropped),
   };
 }

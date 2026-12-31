@@ -16,23 +16,10 @@ import { frontList, frontText, parseFront, unlink } from "./frontmatter.ts";
 import type { FileState, IndexedEpisode, MemoryIndexPort } from "./memory-index.store.ts";
 import { factsOf, readProfile } from "./profile.ts";
 import { normalizeTag } from "./tags.ts";
-import { ftsDoc, type FtsDoc } from "./terms.ts";
+import { ftsDoc, textHash, type FtsDoc } from "./terms.ts";
 import { SHARED, subjectFile, type Vault } from "./vault.ts";
 
 const log = createLogger("memory.index");
-
-/**
- * FNV-1a — a fact's id from its text, so a vector follows the fact and not its line number; and the
- * text a vector was made from, so a changed summary is embedded again.
- */
-export function textHash(text: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16).padStart(8, "0");
-}
 
 export function factId(subject: string, text: string): string {
   return `fact:${subject}:${textHash(text.toLowerCase())}`;
@@ -121,6 +108,8 @@ export async function indexProfile(vault: Vault, index: MemoryIndexPort, subject
     text: fact.text,
     ...(fact.source ? { source: fact.source } : {}),
     ...(fact.readers ? { readers: fact.readers } : {}),
+    ...(fact.doubts ? { doubts: fact.doubts } : {}),
+    ...(fact.still ? { still: fact.still } : {}),
     doc: ftsDoc({ body: `${fact.section} ${fact.text}` }),
   }));
   index.putFacts(subject, facts, { path, state });

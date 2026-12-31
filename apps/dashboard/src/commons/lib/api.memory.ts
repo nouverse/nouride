@@ -5,7 +5,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { AgentNotes, Episode, EpisodeFilter, EpisodeSummary, FactsMode, FailedEpisode, ForgetReport, GraphFilter, MemoryChange, MemoryDocument, MemoryFacets, MemoryGraph, MemorySettings, MemoryStatus, PassReport, PersonSummary, Proposal, SettingsPatch, TagTidyChange, TagTidyPlan } from "@nouride/wire";
+import type { AgentNotes, Episode, EpisodeFilter, EpisodeSummary, FactsMode, FailedEpisode, ForgetReport, GraphFilter, MemoryChange, MemoryDocument, MemoryFacets, MemoryGraph, MemorySettings, MemoryStatus, PassReport, PersonSummary, Proposal, ProposalDecision, ProposalUndone, SettingsPatch, TagTidyChange, TagTidyPlan } from "@nouride/wire";
 
 const put = <T>(path: string, body: unknown, options: { timeoutMs?: number } = {}) => request<T>(path, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...options });
 
@@ -52,7 +52,10 @@ export const memoryApi = {
   agentNote: (id: string) => request<{ id: string; name: string; content: string; exists: boolean }>(`${control}/memory/agents/${encodeURIComponent(id)}`),
 
   memoryProposals: () => request<{ proposals: Proposal[] }>(`${control}/memory/proposals`),
-  decideProposal: (id: string, verb: "approve" | "deny") => post<{ id: string; status: string }>(`${control}/memory/proposals/${id}/${verb}`, {}),
+  decideProposal: (id: string, verb: "approve" | "deny") => post<ProposalDecision>(`${control}/memory/proposals/${id}/${verb}`, {}),
+  /** Of two facts that disagree, the one that holds. */
+  keepProposal: (id: string, which: "first" | "second" | "both") => post<ProposalDecision>(`${control}/memory/proposals/${id}/keep`, { which }),
+  undoProposal: (id: string) => post<ProposalUndone>(`${control}/memory/proposals/${id}/undo`, {}),
 
   memoryChanges: (subject?: string) => request<{ changes: MemoryChange[] }>(`${control}/memory/changes${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`),
   memoryFailed: () => request<{ failed: FailedEpisode[] }>(`${control}/memory/failed`),

@@ -13,6 +13,7 @@
 
 import { gunzipText, readFileBytes, readTextFileIfExists, relative, statFile } from "@nouride/runtime";
 import type { FactsMode, MemorySection, Person } from "@nouride/shared";
+import { localTime } from "@/commons/clock.ts";
 import { sought } from "./analyze.ts";
 import type { Episode } from "./episode.ts";
 import { readEpisode } from "./episodes.ts";
@@ -29,7 +30,8 @@ import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import { readProfile } from "./profile.ts";
-import { approveProposal, denyProposal, listProposals, type Decision, type Proposal } from "./proposals.ts";
+import type { Decision } from "./proposals.ts";
+import { createQuestions, type Answer, type Question } from "./questions.ts";
 import { ftsQuery } from "./terms.ts";
 import { isSegment, SHARED, subjectFile, type Vault } from "./vault.ts";
 import { rewriteProfile, undoProfile } from "./write.ts";
@@ -63,7 +65,7 @@ export interface ManageDeps {
   analytics: Pick<MemoryAnalyticsPort, "tagCounts">;
   state: MemoryStatePort;
   vectors?: MemoryVectorPort;
-  config: { memory: MemorySection; people: Person[] };
+  config: { memory: MemorySection; people: Person[]; daemon: { timezone: string } };
   now: () => number;
   /** Cut every chat active since its last cut, as the nightly pass does first — `run.ts:cutActive`. */
   cutAll: () => Promise<unknown>;
@@ -75,6 +77,7 @@ function known(config: ManageDeps["config"], subject: string): boolean {
 
 export function createManagement(deps: ManageDeps) {
   const { vault, index, config } = deps;
+  const questions = createQuestions(() => ({ ...deps, people: config.people, today: localTime(deps.now(), config.daemon.timezone).day }));
 
   async function document(subject: string): Promise<MemoryDocument> {
     const file = subjectFile(vault, subject);
@@ -142,7 +145,7 @@ export function createManagement(deps: ManageDeps) {
 
     async undoDocument(subject: string): Promise<{ restored: boolean } | { refused: string }> {
       if (!known(config, subject)) return refuse(subject);
-      return { restored: await undoProfile(deps, subject) };
+      return { restored: (await undoProfile(deps, subject)) === true };
     },
 
     /**
@@ -184,14 +187,20 @@ export function createManagement(deps: ManageDeps) {
     },
 
     async deleteEpisode(id: string): Promise<{ episodes: number; facts: number }> {
-      return await deleteEpisodes(deps, [id]);
+      const deleted = await deleteEpisodes(deps, [id]);
+      questions.forget();
+      return deleted;
     },
 
-    proposals: (): Promise<Proposal[]> => listProposals(vault),
+    /** What waits for a person: proposed changes, facts that disagree, old plans — `questions.ts`. */
+    proposals: (): Promise<Question[]> => questions.list(),
 
-    approve: (id: string): Promise<Decision> => approveProposal(deps, id, "approval"),
-
-    deny: (id: string): Promise<Decision> => denyProposal(vault, id),
+    /** Settle one of them: a change or a plan's removal applied or not, and of two facts in doubt, which to `keep`. */
+    approve: (id: string): Promise<Decision> => questions.answer(id, "approve"),
+    deny: (id: string): Promise<Decision> => questions.answer(id, "deny"),
+    keep: (id: string, which: Extract<Answer, "first" | "second" | "both">): Promise<Decision> => questions.answer(id, which),
+    /** Take back what was just settled, and have it wait again. */
+    undecide: (id: string) => questions.undo(id),
 
     /** What changed in memory, newest first — `changes.ts`. */
     changes(filter: { subject?: string; limit: number }) {
@@ -223,6 +232,7 @@ export function createManagement(deps: ManageDeps) {
       const name = listed?.name ?? (keyHeld(key) ? await removedName(key) : null);
       if (name === null) return { refused: `no person with key "${key}"` };
       await deps.cutAll();
+      questions.forget();
       return await forgetPerson({ ...deps, ...(rewrite ? { rewrite } : {}) }, { key, name }, mode);
     },
 

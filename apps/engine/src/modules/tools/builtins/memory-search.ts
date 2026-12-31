@@ -9,7 +9,7 @@
  */
 
 import { clip, oneLine, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
-import { type SearchHit, writtenByApp } from "@/modules/memory/index.ts";
+import { factTold, type SearchHit, writtenByApp } from "@/modules/memory/index.ts";
 import { OWN_FOR_THE_TURN, OWN_MEMORY_ID, OWN_NOTE, aboutOf, agentsOf, pagesOf, readOwnMemory, speakerOf, type MemoryToolsDeps } from "./memory.ts";
 import { readEarlier, type EarlierTurns } from "./memory-earlier.ts";
 import { openRemembered } from "./memory-open.ts";
@@ -23,7 +23,7 @@ const SECTION_PREVIEW = 300;
 function hitLine(hit: SearchHit, agentId: string): string {
   // What is the speaker's own, found in a group on their turn, says so on its line (`OWN_NOTE`).
   const theirs = hit.kind !== "episode" && hit.own ? " (theirs)" : "";
-  if (hit.kind === "fact") return `- ${hit.fact.subject === "shared" ? "shared" : hit.fact.subject}${theirs} · ${hit.fact.section}: ${hit.fact.text}`;
+  if (hit.kind === "fact") return `- ${hit.fact.subject === "shared" ? "shared" : hit.fact.subject}${theirs} · ${hit.fact.section}: ${factTold({ text: hit.fact.text, ...hit.told })}`;
   if (hit.kind === "section") {
     const preview = clip(oneLine(hit.section.text), SECTION_PREVIEW, SECTION_PREVIEW);
     return `- document · ${hit.collection}${aboutOf(hit.about)}${theirs} · ${hit.section.trail}${pagesOf(hit.section)} · ${preview} ⟨${hit.section.item}⟩`;

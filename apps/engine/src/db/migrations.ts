@@ -110,6 +110,7 @@ import documentsReadAgain from "./migrations/127_documents_read_again.sql" with 
 import draftBasedOn from "./migrations/128_draft_based_on.sql" with { type: "text" };
 import accessNotFor from "./migrations/129_access_not_for.sql" with { type: "text" };
 import accessKnownAs from "./migrations/130_access_known_as.sql" with { type: "text" };
+import factMarks from "./migrations/131_fact_marks.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -192,6 +193,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 128, name: "128_draft_based_on.sql", sql: draftBasedOn },
   { version: 129, name: "129_access_not_for.sql", sql: accessNotFor },
   { version: 130, name: "130_access_known_as.sql", sql: accessKnownAs },
+  { version: 131, name: "131_fact_marks.sql", sql: factMarks },
 ];
 
 /**

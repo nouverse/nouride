@@ -37,6 +37,15 @@ describe("a profile's fact lines", () => {
     expect(merged).toEqual({ section: "Food", text: "Likes sushi.", source: "2026-09-25-0900-nouva", readers: { people: ["gading"] } });
   });
 
+  test("what a line says of its fact is not its words: another disagrees with it, or the day it was last said to hold", () => {
+    const marked = "## Plans\n- Wants to learn the piano. (still true on 2026-12-31) (in doubt 7f2a, 11aa) ([[2026-08-01-0900-nouva]]) {gading}\n- Moves in May (in doubt). {gading}\n- Was born in March. (in doubt 7f2a)";
+    expect(factsOf(marked)).toEqual([
+      { section: "Plans", text: "Wants to learn the piano.", doubted: true, still: "2026-12-31", source: "2026-08-01-0900-nouva", readers: { people: ["gading"] } },
+      { section: "Plans", text: "Moves in May (in doubt).", readers: { people: ["gading"] } },
+      { section: "Plans", text: "Was born in March.", doubted: true },
+    ]);
+  });
+
   test("each says who reads it, by where it was said and how the install is set", () => {
     const [own, kept, group, hand] = factsOf(PROFILE);
     expect(readersLabel(own!, nameOf)).toBe("Wherever Gading is the one asking");

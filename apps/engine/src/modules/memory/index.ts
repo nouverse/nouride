@@ -36,7 +36,7 @@ import { graphShown, withCollections, type GraphAsked, type GraphFilter, type Me
 import { createTagTools } from "./memory-tags.ts";
 import { archiveSize } from "./maintain.ts";
 import { identityOf, personOf } from "./people.ts";
-import { noteOwnFact, type FactReach, type OwnFactChange } from "./own-fact.ts";
+import { noteOwnFact, type OwnFactChange, type OwnFactResult } from "./own-fact.ts";
 export type { FactReach } from "./own-fact.ts";
 import { nobody, PUBLIC_KEEPS_NOTHING, publicAudience, publicRecall } from "./public.ts";
 import { recallFor, type Recall } from "./recall.ts";
@@ -57,6 +57,7 @@ import { createKnowledge, type KeepRequest, type KeepResult, type KnowledgeDeps,
 
 export type { Recall, RecalledFact } from "./recall.ts";
 export { recallSaysAnything } from "./recall.ts";
+export { factTold } from "./fact-marks.ts";
 
 // What runs without a `Memory` — the CLI, the config check, the tools, the MCP surface, the control routes.
 export { SHARED, vaultAt } from "./vault.ts";
@@ -372,7 +373,7 @@ export function createMemory(deps: MemoryDeps) {
     },
 
     /** Keep, correct or drop something about the speaker, now — `person` with a `fact` (`own-fact.ts`). */
-    async noteAboutSpeaker(speaker: Speaker, change: OwnFactChange): Promise<{ status: "written" | "unchanged"; reach: FactReach } | { refused: string }> {
+    async noteAboutSpeaker(speaker: Speaker, change: OwnFactChange): Promise<OwnFactResult> {
       if (isPublic(speaker)) return { refused: PUBLIC_KEEPS_NOTHING };
       return await noteOwnFact({ vault, index, state, now }, { ...situate(speaker), brings: config.memory.privateInGroups }, change);
     },

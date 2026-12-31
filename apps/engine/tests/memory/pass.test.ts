@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { gunzipText, readFileBytes, readTextFileIfExists, writeTextFile } from "@nouride/runtime";
-import { FAMILY, GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
+import { FAMILY, GADING_DM, SAM_DM, at, household, proposedIn, scripted, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
 
@@ -103,7 +103,7 @@ describe("filing", () => {
     // Sam's word about the admin is kept, readable only where she said it. The house rule waits: every
     // agent reads shared knowledge in every chat.
     expect(report).toMatchObject({ applied: 1, proposed: 1, dropped: 1 });
-    expect((await h.memory.proposals()).map((p) => [p.subject, p.why])).toEqual([["shared", "shared"]]);
+    expect((await proposedIn(h)).map((p) => [p.subject, p.why])).toEqual([["shared", "shared"]]);
     expect(await profile("gading")).toContain("Laptop baru. ([[2026-09-25-2000-nix]]) {sam}");
     expect(await profile("gading")).toContain("Pakai MacBook M4.");
   });
@@ -113,12 +113,12 @@ describe("filing", () => {
     h.dm(GADING_DM, "nouva", "Aku alergi kacang, lampu teras jam 22", "Dicatat.", at(9));
     h.clock.now = at(9, 30);
     await h.memory.pass(scripted([{ when: "alergi", answer: { summary: "Alergi.", facts: [{ person: "gading", op: "add", section: "Health", text: "Alergi kacang." }], shared: [{ op: "add", section: "House", text: "Porch light at 22:00." }] } }]).ask);
-    expect(await h.memory.proposals()).toHaveLength(2);
+    expect(await proposedIn(h)).toHaveLength(2);
 
     h.config.memory.facts = "auto";
     expect(await h.memory.pass(scripted([]).ask)).toMatchObject({ applied: 1 });
     expect(await profile("gading")).toContain("Alergi kacang.");
-    expect((await h.memory.proposals()).map((p) => p.subject)).toEqual(["shared"]);
+    expect((await proposedIn(h)).map((p) => p.subject)).toEqual(["shared"]);
     expect((await h.memory.search(speaker(GADING_DM), { query: "kacang" }))[0]).toMatchObject({ kind: "fact" });
   });
 
@@ -145,7 +145,7 @@ describe("filing", () => {
     h.config.memory.facts = "ask";
     h.dm(GADING_DM, "nouva", "Aku alergi kacang", "Dicatat.", at(9));
     await h.memory.pass(scripted([{ when: "alergi", answer: { summary: "Alergi.", facts: [{ person: "gading", op: "add", section: "Health", text: "Alergi kacang." }] } }]).ask);
-    expect((await h.memory.proposals()).map((p) => p.why)).toEqual(["review"]);
+    expect((await proposedIn(h)).map((p) => p.why)).toEqual(["review"]);
 
     h.config.memory.facts = "off";
     // Later than the first pass's cut, as a real turn always is.
@@ -176,14 +176,14 @@ describe("filing", () => {
     h.dm(GADING_DM, "nouva", "Lampu teras dimatikan jam 22", "Dicatat.", at(9));
     const shared = { summary: "Lampu.", importance: 4, shared: [{ op: "add", section: "House", text: "Porch light off at 22:00." }] };
     await h.memory.pass(scripted([{ when: "Lampu", answer: shared }]).ask);
-    expect(await h.memory.proposals()).toHaveLength(0);
+    expect(await proposedIn(h)).toHaveLength(0);
 
     h.config.memory.facts = "off";
     h.config.memory.proposeShared = true;
     h.dm(GADING_DM, "nouva", "Lampu garasi dimatikan jam 23", "Dicatat.", at(23, 10));
     h.clock.now = at(23, 30);
     await h.memory.pass(scripted([{ when: "garasi", answer: { ...shared, shared: [{ op: "add", section: "House", text: "Garage light off at 23:00." }] } }]).ask);
-    expect((await h.memory.proposals()).map((p) => p.subject)).toEqual(["shared"]);
+    expect((await proposedIn(h)).map((p) => p.subject)).toEqual(["shared"]);
   });
 
   test("an answer with no summary is a failed attempt, retried until it is left for a person", async () => {
@@ -254,7 +254,7 @@ describe("one proposal per change", () => {
     h.group({ ...FAMILY, senderId: "62877" }, "Mas Gading upgrade RAM jadi 32GB", at(12, 5), { agentId: "nouva", text: "Oke." });
     h.clock.now = at(12, 35);
     await h.memory.pass(scripted([{ when: "32GB", answer: { summary: "RAM.", facts: [{ person: "gading", op: "update", n: 1, text: "Uses a MacBook M3 with 32GB RAM." }] } }]).ask);
-    const [first] = await h.memory.proposals();
+    const [first] = await proposedIn(h);
 
     h.dm(GADING_DM, "nouva", "Laptopku sekarang pakai IP 192.168.0.12", "Dicatat.", at(16));
     h.clock.now = at(16, 30);
@@ -263,7 +263,7 @@ describe("one proposal per change", () => {
 
     // The model was shown the waiting change, so its answer could carry it.
     expect(model.asked.find((ask) => ask.user.includes("192.168.0.12"))!.user).toContain('waiting for approval: change to "Uses a MacBook M3 with 32GB RAM."');
-    const proposals = await h.memory.proposals();
+    const proposals = await proposedIn(h);
     expect(proposals).toHaveLength(1);
     expect(proposals[0]).toMatchObject({
       id: first!.id,
@@ -291,7 +291,7 @@ describe("one proposal per change", () => {
     await h.memory.pass(model.ask);
 
     expect(model.asked.find((ask) => ask.user.includes("32GB"))!.user).not.toContain("192.168.0.12");
-    expect((await h.memory.proposals()).map((p) => p.operation)).toEqual([
+    expect((await proposedIn(h)).map((p) => p.operation)).toEqual([
       { op: "update", n: 1, text: "Uses a MacBook M3 at 192.168.0.12." },
       { op: "update", n: 1, text: "Uses a MacBook M3 with 32GB RAM." },
     ]);
@@ -308,7 +308,7 @@ describe("one proposal per change", () => {
     await h.memory.pass(model.ask);
 
     expect(model.asked.find((ask) => ask.user.includes("Ingat ya"))!.user).toContain('+ waiting for approval: add "The porch light turns off at 22:00."');
-    expect(await h.memory.proposals()).toHaveLength(1);
+    expect(await proposedIn(h)).toHaveLength(1);
   });
 
   test("the same fact told again in another chat, reworded, revises the waiting one; a different fact does not", async () => {
@@ -316,7 +316,7 @@ describe("one proposal per change", () => {
     h.dm(GADING_DM, "nouva", "kamera cctv di 192.168.0.31", "Oke.", at(9));
     h.clock.now = at(9, 30);
     await h.memory.pass(scripted([{ when: "kamera cctv", answer: { summary: "CCTV.", shared: [{ op: "add", section: "Homelab", text: camera("~/workspace/bin/ffmpeg") }] } }]).ask);
-    const [first] = await h.memory.proposals();
+    const [first] = await proposedIn(h);
 
     // Sam's DM cannot see what waits from the admin's, so the model could not have been told.
     h.dm(SAM_DM, "nix", "ffmpeg pindah ke /srv/nouride/.nouride/bin", "Oke.", at(12));
@@ -330,7 +330,7 @@ describe("one proposal per change", () => {
       ]).ask,
     );
 
-    const proposals = await h.memory.proposals();
+    const proposals = await proposedIn(h);
     expect(proposals).toHaveLength(2);
     expect(proposals[0]).toMatchObject({ id: first!.id, episode: "2026-09-25-1200-nix", operation: { text: camera("/srv/nouride/.nouride/bin/ffmpeg") } });
     // Only where both conversations could be read: neither DM's reader is the other's.
@@ -357,7 +357,7 @@ describe("one proposal per change", () => {
     await h.memory.sync();
     h.dm(GADING_DM, "nouva", "lampu teras nyala jam 6", "ok", at(9));
     await h.memory.pass(scripted([{ when: "lampu", answer: { summary: "Porch light.", importance: 4, shared: [{ op: "update", n: 7, text: "The porch light goes on at 18:00." }] } }]).ask);
-    expect(await h.memory.proposals()).toEqual([]);
+    expect(await proposedIn(h)).toEqual([]);
   });
 
   test("shared knowledge only from a conversation that mattered, two at most", async () => {
@@ -422,7 +422,7 @@ describe("one proposal per change", () => {
     h.dm(GADING_DM, "nouva", "Tom juga les piano tiap Senin", "Oke.", at(12));
     h.clock.now = at(12, 30);
     await h.memory.pass(scripted([{ when: "Tom juga", answer: lessons("Tom") }]).ask);
-    expect((await h.memory.proposals()).map((waiting) => waiting.operation).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual([
+    expect((await proposedIn(h)).map((waiting) => waiting.operation).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual([
       { op: "add", section: "House", text: "Mia takes piano lessons on Mondays." },
       { op: "add", section: "House", text: "Tom takes piano lessons on Mondays." },
     ]);
@@ -434,7 +434,7 @@ describe("one proposal per change", () => {
     h.dm(GADING_DM, "nouva", "lampu teras sekarang jam 23", "Oke.", at(9));
     h.clock.now = at(9, 30);
     await h.memory.pass(scripted([{ when: "lampu teras", answer: { summary: "Lamp.", shared: [{ op: "add", section: "House", text: "The porch light turns off at 23:00." }] } }]).ask);
-    expect((await h.memory.proposals()).map((p) => [p.operation, p.current])).toEqual([[{ op: "update", n: 1, text: "The porch light turns off at 23:00." }, "The porch light turns off at 22:00."]]);
+    expect((await proposedIn(h)).map((p) => [p.operation, p.current])).toEqual([[{ op: "update", n: 1, text: "The porch light turns off at 23:00." }, "The porch light turns off at 22:00."]]);
   });
 
   test("the pass writes summaries and facts in English, whatever the conversation was in", async () => {

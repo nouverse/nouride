@@ -21,9 +21,9 @@
 
 import type { MemorySemanticSection } from "@nouride/shared";
 import type { EpisodeStatus } from "./episode.ts";
-import { textHash } from "./index-sync.ts";
 import type { IndexedEpisode, IndexedFact, MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
+import { textHash } from "./terms.ts";
 
 /**
  * Texts per request. Eight: a local model on a CPU (Ollama, `bge-m3`) timed out on 32 summary-length
@@ -145,8 +145,21 @@ function episodeText(episode: Pick<IndexedEpisode, "summary" | "tags">): string 
   return episode.tags.length ? `${episode.summary ?? ""} (${episode.tags.join(", ")})` : (episode.summary ?? "");
 }
 
-function factText(fact: Pick<IndexedFact, "section" | "text">): string {
+/** What a fact's vector is made from: its heading says what a short one is about. */
+export function factText(fact: Pick<IndexedFact, "section" | "text">): string {
   return `${fact.section}: ${fact.text}`;
+}
+
+/** These texts' vectors as the store keeps them, or null when the model could not be asked. */
+export async function vectorsFor(embedder: Embedder, texts: readonly string[]): Promise<Int8Array[] | null> {
+  const out: Int8Array[] = [];
+  for (let start = 0; start < texts.length; start += BATCH) {
+    const batch = texts.slice(start, start + BATCH);
+    const vectors = await embedder.embed(batch);
+    if (!vectors || vectors.length !== batch.length) return null;
+    out.push(...vectors.map(quantize));
+  }
+  return out;
 }
 
 export interface CatchUpReport {

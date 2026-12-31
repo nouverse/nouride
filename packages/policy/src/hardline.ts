@@ -1103,7 +1103,7 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   {
     class: "people",
     what: "Who People says a person is, changed (an admin is one), or what is remembered of one answered for or forgotten; asked under trusted too, and answered in a chat by an admin only",
-    examples: ["nouride people set|remove", "nouride access approve <code> --as <key>|--me", "nouride memory approve|deny|forget"],
+    examples: ["nouride people set|remove", "nouride access approve <code> --as <key>|--me", "nouride memory approve|deny|keep|forget"],
   },
   {
     class: "setting",
