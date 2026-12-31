@@ -24,6 +24,8 @@ const waiting = (...proposals: Proposal[]) => answer({ "/memory/proposals": { st
 /** Each thing that waits, as the list's own rows. */
 const rows = (host: HTMLElement) => [...host.querySelectorAll("li")].filter((row) => row.querySelector(".badge")) as HTMLElement[];
 const day = (year: number, month: number, date: number) => new Date(year, month - 1, date).toLocaleDateString();
+/** A yearly day as the page tells it. */
+const told = (month: number, date: number) => `(every year on ${new Date(2024, month - 1, date).toLocaleDateString(undefined, { month: "long", day: "numeric" })})`;
 const body = (host: HTMLElement) => host.ownerDocument.body as HTMLElement;
 
 test("each says why it waits, and one an app wrote says that", async () => {
@@ -35,6 +37,23 @@ test("each says why it waits, and one an app wrote says that", async () => {
       ["+ Likes tea. · Home", "You approve every change"],
       ["+ The porch light turns off at 22:00. · Home", "Shared knowledge: every agent reads it, in every chat"],
     ]);
+  });
+});
+
+test("a day that comes back every year is told in words, wherever a fact is shown", async () => {
+  const birthday = (id: string, facts: string[]): Disagreement => ({ ...DOUBT, id, facts: facts.map((text, i) => ({ ...DOUBT.facts[i]!, text })) as Disagreement["facts"] });
+  waiting(
+    change("p1", "app", "Birthday (on --03-12)."),
+    { ...change("p2", "review", ""), current: "Name day (on --05-01).", operation: { op: "update", n: 1, text: "Name day (on --05-02)." } } as ProposedChange,
+    { ...change("p3", "review", ""), current: "Leap day (on --02-29).", operation: { op: "remove", n: 2 } } as ProposedChange,
+    birthday("d1", ["Born (on --03-03).", "Born (on --03-13)."]),
+    { ...PLAN, fact: { ...PLAN.fact, text: "Wants a party (on --07-04)." } },
+  );
+  await renderPage(PAGE, async (host) => {
+    await eventually(() => rows(host).length === 5, 3_000, "what waits");
+    const said = host.textContent!;
+    for (const [month, date] of [[3, 12], [5, 1], [5, 2], [2, 29], [3, 3], [3, 13], [7, 4]] as const) expect(said).toContain(told(month, date));
+    expect(said).not.toContain("--");
   });
 });
 
@@ -135,4 +154,18 @@ test("an answer that is refused says so in plain words, and the list is read aga
     await eventually(() => host.textContent!.includes("Nothing waiting"), 2_000, "the list as it is now");
   });
   restore();
+});
+
+test("on the pages of what is kept and what changed, a yearly day is in words too", async () => {
+  answer({
+    "/memory/documents/shared": { status: 200, body: { path: "shared.md", content: "## Family\n- The house was bought (on --06-05).\n", exists: true, versions: [] } },
+    "/memory/changes": { status: 200, body: { changes: [{ at: 1, subject: "raka", change: "updated", text: "Name day (on --05-02).", previous: "Name day (on --05-01).", cause: "pass" }] } },
+  });
+  await renderPage("/memories?tab=shared", async (host) => {
+    await eventually(() => host.textContent!.includes(told(6, 5)), 3_000, "the shared fact");
+  });
+  await renderPage("/memories?tab=people", async (host) => {
+    await eventually(() => host.textContent!.includes(told(5, 2)), 3_000, "the change");
+    expect(host.textContent).toContain(told(5, 1));
+  });
 });

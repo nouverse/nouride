@@ -19,6 +19,7 @@ import { useToast } from "@/commons/components/ui/toast";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { ListCard } from "@/commons/components/ui/ListCard";
 import { EpisodeView } from "./episode-view";
+import { factWords } from "./fact-words";
 import { useNames } from "./names";
 import { Leaving } from "@/commons/components/ui/OverPage";
 import { ListLoading } from "@/commons/components/ui/Spinner";
@@ -86,12 +87,12 @@ function Row({ children, answers }: { children: ReactNode; answers: ReactNode })
 
 function ChangeText({ proposal }: { proposal: ProposedChange }) {
   const op = proposal.operation;
-  if (op.op === "add") return <p className="text-sm"><span className="text-success font-semibold">+ </span>{op.text}{op.section ? <span className="text-base-content/65"> · {op.section}</span> : null}</p>;
-  if (op.op === "remove") return <p className="text-sm line-through decoration-error/60"><span className="text-error font-semibold no-underline">− </span>{proposal.current ?? `fact ${op.n}`}</p>;
+  if (op.op === "add") return <p className="text-sm"><span className="text-success font-semibold">+ </span>{factWords(op.text)}{op.section ? <span className="text-base-content/65"> · {op.section}</span> : null}</p>;
+  if (op.op === "remove") return <p className="text-sm line-through decoration-error/60"><span className="text-error font-semibold no-underline">− </span>{factWords(proposal.current ?? `fact ${op.n}`)}</p>;
   return (
     <div className="space-y-0.5 text-sm">
-      <p className="text-base-content/65 line-through">{proposal.current ?? `fact ${op.n}`}</p>
-      <p><span className="text-info font-semibold">→ </span>{op.text}</p>
+      <p className="text-base-content/65 line-through">{factWords(proposal.current ?? `fact ${op.n}`)}</p>
+      <p><span className="text-info font-semibold">→ </span>{factWords(op.text)}</p>
     </div>
   );
 }
@@ -149,7 +150,7 @@ function DoubtRow({ one, nameOf, onOpen, answer, busy }: RowProps & { one: Disag
               ) : null
             }
           >
-            <p className="text-sm">{fact.text}</p>
+            <p className="text-sm">{factWords(fact.text)}</p>
             <From fact={fact} onOpen={onOpen} />
           </Row>
         </div>
@@ -178,7 +179,7 @@ function PlanRow({ one, nameOf, onOpen, answer, busy }: RowProps & { one: OldPla
         ) : null
       }
     >
-      <p className="text-sm">{one.fact.text}</p>
+      <p className="text-sm">{factWords(one.fact.text)}</p>
       <About one={one} nameOf={nameOf}>
         {one.fact.episode ? (
           <button type="button" className="link link-hover" onClick={() => onOpen(one.fact.episode!)}>

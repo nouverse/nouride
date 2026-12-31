@@ -10,6 +10,7 @@
 
 import { Link } from "@tanstack/react-router";
 import { Link2 } from "lucide-react";
+import { factWords } from "./fact-words";
 import { parseLocalDate } from "./timeline-date";
 
 export interface Fact {
@@ -103,7 +104,7 @@ export function FactList({ facts, nameOf, onOpenEpisode, inGroups }: { facts: Fa
               .filter((fact) => fact.section === section)
               .map((fact) => (
                 <li key={`${section}:${fact.text}`} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                  <span>{fact.text}</span>
+                  <span>{factWords(fact.text)}</span>
                   {fact.doubted ? (
                     <Link to="/memories" search={{ tab: "proposals" }} className="badge badge-warning badge-soft badge-sm font-mono">
                       In doubt
