@@ -11,7 +11,9 @@ import { readable, withHooks, withoutHooks } from "./hooks-text.ts";
 import { keyFileOf } from "./nouride.ts";
 
 /** Why nothing was changed, for the person who asked for it. */
-export class Refused extends Error {}
+export class Refused extends Error {
+  override name = "Refused";
+}
 
 /** What the hook knows of itself, in its own folder. */
 export interface Kept {
