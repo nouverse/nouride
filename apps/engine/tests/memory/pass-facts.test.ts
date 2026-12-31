@@ -292,6 +292,51 @@ describe("whose facts are put side by side", () => {
     }
   });
 
+  test("nor does a word of one reach a line a group reads by way of another pair of the same question", async () => {
+    const DIRECT = "{gading, direct only}";
+    const PLAIN = "Sees a doctor at Siloam every month.";
+    const SECRET = fact("Sees a doctor at Siloam for his HIV treatment.", DIRECT);
+    const told = "Sees a doctor at Siloam every two months.";
+    const mixed = "Sees a doctor at Siloam every two months for his HIV treatment.";
+    // The sentence is written for the plain one, whatever the model calls the other, and also beside another new fact.
+    for (const other of [{ is: "same", text: mixed }, { is: "apart" }, {}]) {
+      for (const facts of ["auto", "ask"] as const) {
+        h.close();
+        h = await household();
+        h.config.memory.facts = facts;
+        await kept("## Health", fact(PLAIN), SECRET);
+        const asked = model({ facts: [learned(told, "Health")] }, [{ n: 1, is: "same", text: mixed }, { n: 2, ...other }]);
+        await filed(asked);
+        expect(beside(asked)[0]!.user).toContain("HIV treatment");
+        for (const one of await proposedIn(h)) await h.memory.approve(one.id);
+        const lines = await profile();
+        expect(lines.filter((line) => line.includes("HIV") && !line.endsWith(DIRECT))).toEqual([]);
+        expect(lines).toContain(SECRET);
+        expect(lines.find((line) => line.includes("every two months"))).toBe(fact(told, "{gading}", TONIGHT));
+      }
+    }
+    const about = [learned("Has a new bike, a red one.", "Sport"), learned("Goes to Siloam for the HIV treatment on Fridays.", "Health")];
+    h.close();
+    h = await household();
+    await kept("## Health", fact("Has a red bike."), SECRET);
+    await filed(model({ facts: about }, [1, 2].map((n) => ({ n, is: "same", text: "Has a new red bike and goes to Siloam on Fridays for his HIV treatment." }))));
+    const lines = await profile();
+    expect(lines.filter((line) => line.includes("HIV")).every((line) => line.endsWith(DIRECT))).toBe(true);
+    expect(lines.find((line) => line.includes("bike"))).toEndWith(" {gading}");
+  });
+
+  test("nor of anybody's own into what is shared", async () => {
+    h.config.memory.proposeShared = true;
+    await kept("## Home", fact("The safe in the study has the code 1234."));
+    await writeTextFile(h.vault.shared, `## House\n- There is a safe in the study. ([[${BEFORE}]]) {sam}\n`);
+    await h.memory.sync();
+    const mixed = "There is a safe in the study behind the atlas, and its code is 1234.";
+    const asked = model({ facts: [learned("Opened the safe with 1234 for his mother in May.", "Home")], shared: [{ op: "add", section: "House", text: "The safe in the study is behind the atlas." }] }, [1, 2].map((n) => ({ n, is: "same", text: mixed })));
+    await filed(asked);
+    for (const about of ["About Gading", "About everyone here (shared)"]) expect(beside(asked)[0]!.user).toContain(about);
+    expect((await proposedIn(h)).filter((one) => one.subject === "shared").map((one) => one.operation)).toEqual([{ op: "update", n: 1, text: "The safe in the study is behind the atlas." }]);
+  });
+
   test("in a group it is not: what is kept to direct chats is never shown beside what a group says", async () => {
     await kept("## Home", fact("The front door code is 1111.", "{gading, direct only}"), fact("The front door is painted red.", "{gading}"));
     const asked = model({ facts: [learned("The front door code is 2222.", "Home")] }, [{ n: 1, is: "newer", text: "NEW" }]);
@@ -372,9 +417,9 @@ describe("a line that takes up the words of a change still waiting", () => {
   const JOINED = "Has an old atlas on the wall, and behind the atlas a safe in the study.";
 
   /** Two evenings: a change to the first fact waits from the one, and the next rewrites the second with the words it is read in. */
-  async function twoEvenings(first: ReturnType<typeof model>, readAs = CHANGED) {
+  async function twoEvenings(first: ReturnType<typeof model>, readAs = CHANGED, ...more: string[]) {
     h.config.memory.facts = "ask";
-    await kept("## Home", fact("Has a safe in the study."), fact("Has an atlas on the wall."), fact("The safe is behind the atlas.", DIRECT));
+    await kept("## Home", fact("Has a safe in the study."), fact("Has an atlas on the wall."), ...more);
     await filed(first);
     h.dm(GADING_DM, "nouva", "And another.", "Noted.", at(15));
     const second = model({ facts: [update(2, "Has an old atlas on the wall in the study.")] }, [{ n: 1, is: "same", text: JOINED }]);
@@ -400,7 +445,8 @@ describe("a line that takes up the words of a change still waiting", () => {
   });
 
   test("is kept to direct chats where that change is", async () => {
-    const waits = await twoEvenings(model({ facts: [update(1, "Has a safe in the study with a code.")] }, [{ n: 1, is: "same", text: CHANGED }]));
+    const behind = fact("The safe is behind the atlas.", DIRECT);
+    const waits = await twoEvenings(model({ facts: [update(1, "Has a safe in the study with a code.")] }, [{ n: 1, is: "same", text: CHANGED }]), CHANGED, behind);
     expect(waits.provenance.readers).toEqual({ people: ["gading"], direct: true });
     await h.memory.approve(waits.id);
     expect((await profile()).find((line) => line.includes(JOINED))).toEndWith(` ${DIRECT}`);

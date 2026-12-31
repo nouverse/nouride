@@ -26,11 +26,16 @@ export interface Weighed {
   day?: string;
 }
 
-/** What is about to be written, beside one kept fact it comes near to. `about`: whose they are, as the model reads it. */
+/**
+ * What is about to be written, beside one kept fact it comes near to. `about`: whose they are, as the model reads it.
+ * `ownWords`: whether a sentence the model writes may be kept for the two. One question holds every pair, and it may put
+ * a word of one into another's: not where that one is read by fewer.
+ */
 export interface NearPair {
   about: string;
   told: Weighed;
   kept: Weighed;
+  ownWords: boolean;
 }
 
 /**
@@ -89,12 +94,12 @@ export function parseVerdicts(answer: string | null, pairs: readonly NearPair[])
   return out;
 }
 
-/** The words an answer names or writes, none where it names neither and writes nothing to use: too long, or not English. */
-function wordsSaid(said: unknown, { kept, told }: NearPair): string | null {
+/** The words an answer names or writes, none where it names neither and writes nothing to use: not its to write, too long, or not English. */
+function wordsSaid(said: unknown, { kept, told, ownWords }: NearPair): string | null {
   const text = typeof said === "string" ? oneLine(said) : "";
   if (text.toUpperCase() === "KEPT") return kept.text;
   if (text.toUpperCase() === "NEW") return told.text;
-  return text && text.length <= MAX_TEXT && memoryTextIsEnglish(text) ? text : null;
+  return ownWords && text && text.length <= MAX_TEXT && memoryTextIsEnglish(text) ? text : null;
 }
 
 /**

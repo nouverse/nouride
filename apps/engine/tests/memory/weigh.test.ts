@@ -5,7 +5,7 @@ import { parseVerdicts, weighPrompt, type NearPair } from "@/modules/memory/weig
 
 const KEPT = "Works at Acme as a designer.";
 const TOLD = "Is a designer for Acme.";
-const pair = (kept = KEPT, told = TOLD): NearPair => ({ about: "Gading", kept: { section: "Work", text: kept, day: "2026-09-20" }, told: { section: "Career", text: told, day: "2026-09-25" } });
+const pair = (kept = KEPT, told = TOLD): NearPair => ({ about: "Gading", kept: { section: "Work", text: kept, day: "2026-09-20" }, told: { section: "Career", text: told, day: "2026-09-25" }, ownWords: true });
 const read = (answers: unknown, pairs = [pair()]) => parseVerdicts(JSON.stringify({ pairs: answers }), pairs);
 
 describe("the model's answer", () => {
@@ -76,6 +76,14 @@ describe("the model's answer", () => {
     // Not where the "not" is about something the other does not speak of.
     const both = "Vegetarian, and does not eat fish either.";
     expect(read([{ n: 1, is: "same", text: both }], [pair("Vegetarian.", "Does not eat meat or fish.")])).toEqual([{ is: "same", text: both }]);
+  });
+
+  test("in a sentence of its own is not taken where that is not for it to write", () => {
+    const asked = (kept: string, told: string) => ({ ...pair(kept, told), ownWords: false });
+    const text = "Works at Acme as a designer of screens.";
+    expect(read([{ n: 1, is: "same", text }], [asked(KEPT, TOLD)])).toEqual([{ is: "same", text: KEPT }]);
+    expect(read([{ n: 1, is: "same", text: "NEW" }], [asked(KEPT, "Works at Acme as a senior designer.")])).toEqual([{ is: "same", text: "Works at Acme as a senior designer." }]);
+    expect(read([{ n: 1, is: "newer", text }], [asked("Works at Globex.", KEPT)])).toEqual([{ is: "newer", text: KEPT }]);
   });
 
   test("that calls two the same though each says much of its own leaves both", () => {

@@ -86,6 +86,15 @@ export interface Applied {
 /** What a kept fact says as things stand: its waiting change's words where one waits, which an answer writes on top of. */
 const wordsOf = (fact: PromptFact): string => (fact.waiting?.op === "update" ? fact.waiting.text : fact.text);
 
+/** The changes that wait on one person's facts, by their numbers. */
+type Waiting = ReadonlyMap<number, Proposal> | undefined;
+
+/** The change whose words were read in a kept fact's place (`wordsOf`): they have conversations and readers of their own. */
+const changeRead = (fact: PromptFact, waiting: Waiting): Proposal | undefined => (fact.waiting?.op === "update" ? waiting?.get(fact.n) : undefined);
+
+/** Whether what was read of a kept fact is kept to direct chats, by the fact itself or by the change that waits on it. */
+const inDirectChats = (fact: PromptFact, waiting: Waiting): boolean => Boolean(fact.readers?.direct || changeRead(fact, waiting)?.provenance.readers.direct);
+
 /**
  * The kept facts something with these readers may be compared with: read by the same people in the same places. In a
  * direct chat also what its person kept to their direct chats, which what comes of it is kept to as well: told again in
@@ -174,7 +183,7 @@ export async function planFacts(deps: PassDeps, episode: Episode, parsed: PassAn
   dropped += parsed.shared.length - sharedWorthIt.length;
   for (const said of sharedWorthIt) await want(said);
 
-  const verdicts = await weighed(deps, episode, parsed.summary, wanted);
+  const verdicts = await weighed(deps, episode, parsed.summary, wanted, context.revisable);
   for (const [{ subject }, pairs] of verdicts) for (const { fact, verdict } of pairs) if (verdict?.is === "same") still.push({ subject, n: fact.n });
   const taken: Taken = new Map();
   // What the answer itself rewrites or removes, first: what a verdict would do to the same fact comes after it.
@@ -197,7 +206,7 @@ interface Weighed {
 }
 
 /** What each fact about to be written is to those near it: one question for the conversation, and none with nothing near. */
-async function weighed(deps: PassDeps, episode: Episode, summary: string, wanted: readonly Wanted[]): Promise<Map<Wanted, Weighed[]>> {
+async function weighed(deps: PassDeps, episode: Episode, summary: string, wanted: readonly Wanted[], revisable: PassContext["revisable"]): Promise<Map<Wanted, Weighed[]>> {
   const changed = new Set(wanted.flatMap(({ subject, operation }) => (operation.op === "add" ? [] : [`${subject} ${operation.n}`])));
   const told = wanted.flatMap((one) => ("text" in one.operation ? [{ one, text: one.operation.text }] : []));
   const nearest = await nearestTo(
@@ -222,12 +231,17 @@ async function weighed(deps: PassDeps, episode: Episode, summary: string, wanted
   const pairs = [0, 1, 2, 3].flatMap((rank) => told.flatMap(({ one, text }) => (one.near[rank] ? [{ one, text, fact: one.near[rank] }] : []))).slice(0, PAIRS);
   const out = new Map<Wanted, Weighed[]>();
   if (pairs.length === 0) return out;
-  const asked = pairs.map(({ one, text, fact }): NearPair => {
+  // How few read what a pair holds: everyone what is shared, then who was in this conversation, then their direct chats alone.
+  const few = pairs.map(({ one: { subject, target }, fact }) =>
+    subject === SHARED ? 0 : [fact, ...(target ? [target] : [])].some((kept) => inDirectChats(kept, revisable.get(subject))) ? 2 : 1,
+  );
+  const asked = pairs.map(({ one, text, fact }, i): NearPair => {
     const day = fact.still ?? episodeDay(fact.source);
     return {
       about: one.subject === SHARED ? "everyone here (shared)" : nameOf(deps.config.people, one.subject),
       told: { section: headingOf(one), text, day: episode.day },
       kept: { section: fact.section, text: wordsOf(fact), ...(day ? { day } : {}) },
+      ownWords: few[i] === Math.max(...few),
     };
   });
   const answer = await deps.ask(episode.agents[0] ?? "", weighPrompt({ today: localTime(deps.now(), deps.timeZone).day, summary, pairs: asked }));
@@ -247,7 +261,7 @@ async function weighed(deps: PassDeps, episode: Episode, summary: string, wanted
  * of. A kept fact is changed once: a second new one that says the same as it is nothing new either, and one that also
  * came in its place stands by itself.
  */
-function settled(one: Wanted, weighed: readonly Weighed[], taken: Taken, waiting?: ReadonlyMap<number, Proposal>): Planned[] {
+function settled(one: Wanted, weighed: readonly Weighed[], taken: Taken, waiting: Waiting): Planned[] {
   const { subject, operation, target, again } = one;
   if (operation.op === "remove") return [{ subject, operation, provenance: one.provenance }];
   const key = (fact: Fact) => `${subject} ${fact.n}`;
@@ -272,13 +286,11 @@ function settled(one: Wanted, weighed: readonly Weighed[], taken: Taken, waiting
 
   const nothingToMark = !doubted || (line !== undefined && inDoubtWith(subject, line, [doubted]).length > 0);
   if (!target && line && text === wordsOf(line) && nothingToMark) return removed;
-  // Where a change to a kept fact waits, its words were the ones read (`wordsOf`): they have conversations and readers of their own.
-  const readIn = (fact?: PromptFact) => (fact?.waiting?.op === "update" ? waiting?.get(fact.n) : undefined);
   // Words of a kept fact in the new line: the conversations that taught them stay named on it, so deleting one takes it.
-  const change = readIn(joined?.fact);
+  const change = joined && changeRead(joined.fact, waiting);
   const older = joined && text !== operation.text ? [...sourcesOf(joined.fact), ...(change ? writtenFrom(change) : [])] : [];
   // What is written beside a fact kept to direct chats, or with its words, or in its place, is kept to them too.
-  const inDirect = [line, doubted, ...gone].some((fact) => fact?.readers?.direct) || [line, ...gone].some((fact) => readIn(fact)?.provenance.readers.direct);
+  const inDirect = doubted?.readers?.direct || [...(line ? [line] : []), ...gone].some((fact) => inDirectChats(fact, waiting));
   const direct = inDirect ? { readers: { ...one.provenance.readers, direct: true as const } } : {};
   const provenance: Provenance = { ...one.provenance, ...direct, ...(older.length ? { older } : {}) };
   const against = doubted ? { against: doubted.n } : {};
