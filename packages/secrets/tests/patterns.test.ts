@@ -9,6 +9,13 @@ import { redact } from "../src/redact.ts";
 import { findSecrets } from "../src/scan.ts";
 
 describe("the registry", () => {
+  test("a token that Markdown slants or thickens is one, and the middle of a longer word is none", () => {
+    const token = sample("ghp_", 36);
+    const found = (text: string) => findSecrets(text, "ingress").map(({ value }) => value);
+    for (const form of ["_@_", "__@__", "**_@_**", "Use _@_, then."]) expect([form, found(form.replace("@", token))]).toEqual([form, [token]]);
+    for (const form of ["my_@", "@_old", "x-@"]) expect([form, found(form.replace("@", token))]).toEqual([form, []]);
+  });
+
   test("ids are unique and kebab-case, and every rule is global with an example", () => {
     const ids = SECRET_PATTERNS.map((rule) => rule.id);
     expect(new Set(ids).size).toBe(ids.length);

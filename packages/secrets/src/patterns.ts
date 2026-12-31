@@ -78,8 +78,8 @@ const whole = (text: string): SecretExample => ({ text, value: text });
 /** An example where only `value` is the secret, between what names it and what follows it. */
 const within = (before: string, value: string, after = ""): SecretExample => ({ text: before + value + after, value });
 
-/** A token on its own, not the middle of a longer one — `\b`, for tokens that may hold `-` and `_`. */
-const token = (body: string) => new RegExp(`(?<![A-Za-z0-9_-])${body}(?![A-Za-z0-9_-])`, "g");
+/** A token on its own, not the middle of a longer one — `\b`, for tokens that may hold `-` and `_`. The `_` that Markdown slants a word with is no part of one. */
+const token = (body: string) => new RegExp(`(?<![A-Za-z0-9-]|[A-Za-z0-9-]_)${body}(?![A-Za-z0-9-]|_[A-Za-z0-9-])`, "g");
 
 /** Words and digits joined by `_` or `-`, in one case, with a word among them: an identifier somebody named. */
 const nameLike = (value: string) =>
@@ -164,6 +164,10 @@ const ASSIGNED_IN_ENV = new RegExp(
   "g",
 );
 
+/** What a key's lines have between them: a line's end, written out too, and what a quote, a list or a table puts there. */
+const BETWEEN_LINES = String.raw`(?:\s|\\[nr]|[>|]|[*-](?=\s))+`;
+const KEY_LINE = "[A-Za-z0-9+/]{16,}={0,2}";
+
 export const SECRET_PATTERNS: readonly SecretPattern[] = [
   // ── keys ───────────────────────────────────────────────────────────────────────────────────────────────────────
   {
@@ -171,14 +175,19 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     label: "a private key",
     tier: "certain",
     redactAs: "private-key",
-    // To its END line or, pasted cut short, to the end of its base64.
-    pattern:
-      /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN )[\s\S])*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|(?:\s*[A-Za-z0-9+/]{16,}={0,2})+)/g,
+    // To its END line or, pasted cut short, to the end of its base64, over what a person left out of it with dots.
+    pattern: new RegExp(
+      String.raw`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN )[\s\S])*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----` +
+        String.raw`|(?:${BETWEEN_LINES}(?:(?:Proc-Type|DEK-Info|Version|Comment|Charset|Hash): [^\n\\]{1,200}|\.{3,}|…)){0,8}${BETWEEN_LINES}${KEY_LINE}(?:${BETWEEN_LINES}(?:${KEY_LINE}|\.{3,}|…))*(?:${BETWEEN_LINES}[A-Za-z0-9+/]{1,15}={1,2})?)`,
+      "g",
+    ),
     examples: [
       whole(`-----BEGIN OPENSSH PRIVATE KEY-----\n${sample("b3BlbnNzaC1rZXktdjE", 51)}\n-----END OPENSSH PRIVATE KEY-----`),
       whole(`-----BEGIN RSA PRIVATE KEY-----\n${sample("MIIEow", 58)}\n${sample("", 64)}\n-----END RSA PRIVATE KEY-----`),
       whole(`-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n${sample("lQOYBF", 58)}\n-----END PGP PRIVATE KEY BLOCK-----`),
       within("my key:\n", `-----BEGIN PRIVATE KEY-----\n${sample("MIIEvQ", 58)}\n${sample("", 40)}==`, "\n\nthanks"),
+      within('{"key": "', `-----BEGIN PRIVATE KEY-----\\n${sample("MIIEvQ", 58)}\\n${sample("", 64)}`, '"}'),
+      within("> ", `-----BEGIN RSA PRIVATE KEY-----\n> Proc-Type: 4,ENCRYPTED\n>\n> ${sample("MIIEow", 58)}\n> ...\n> ${sample("", 64)}`, "\n\nthanks"),
     ],
     nearMisses: ["-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n-----END PUBLIC KEY-----", "-----BEGIN CERTIFICATE-----"],
   },
