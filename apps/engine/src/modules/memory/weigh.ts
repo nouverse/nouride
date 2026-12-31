@@ -109,8 +109,8 @@ function inItsPlace(said: unknown, pair: NearPair): string {
   return sharedWords(had, new Set(queryTerms(words))) >= had.size * OF_THE_NEW ? words : told;
 }
 
-/** Whose or how, which the same thing said in other words may say otherwise. */
-const GRAMMAR = new Set("he him his she her hers its they them their would could should also".split(" "));
+/** Words that hold others together: the same thing said in other words has others of them, and nothing is lost with one. */
+const GRAMMAR = new Set("he him his she her hers its they them their would could should also some any about after before beside besides up down out off over into onto".split(" "));
 const details = (text: string): Set<string> => new Set([...rootsOfFact(text)].filter((word) => !GRAMMAR.has(word)));
 
 /**

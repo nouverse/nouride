@@ -46,6 +46,8 @@ describe("the model's answer", () => {
     expect(read([{ n: 1, is: "same", text: "NEW" }], [pair("Draws screens for a living.", "Is a product designer by profession.")])).toEqual([{ is: "same", text: "Is a product designer by profession." }]);
     // Another way of saying it is no detail: the kept one stands as it is.
     expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair("Wants to learn the piano.", "Would love to play the piano.")])).toEqual([{ is: "same", text: "Wants to learn the piano." }]);
+    for (const [kept, told] of [["Maintains the family's photo backup server.", "Looks after the server that backs up the family photos."], ["Speaks Indonesian and English, and a little Japanese.", "Knows some Japanese besides Indonesian and English."]] as const)
+      expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair(kept, told)])).toEqual([{ is: "same", text: kept }]);
   });
 
   test("that calls two the same though each says much of its own leaves both", () => {
