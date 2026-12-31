@@ -201,6 +201,26 @@ describe("a key for one computer", () => {
     expect(kept()).toEqual([]);
   });
 
+  test("is over once its computer has another, whatever stands in its way then, and the other computers' go on", async () => {
+    const { id, key } = await computer({ lastsDays: 1 });
+    await ask(key, "save", session("a"));
+    const savedAt = h.clock.now;
+    const other = (await route("POST", `/tokens/${id}/session-key`)).value!;
+    h.clock.now += 5_000;
+    await ask(other, "opening");
+    expect([(await ask(key, "end"))[0], (await ask(null, "end", {}))[0], await ask(`${key}x`, "end", {})]).toEqual([404, 401, [410, OVER]]);
+    h.clock.now += 2 * DAY;
+    standing = "out";
+    expect(await ask(key, "end", {})).toEqual([200, { ended: true }]);
+    standing = "acts";
+    await route("PATCH", `/tokens/${id}`, { ttl_days: 0 });
+    for (const [hook, body] of [["opening", undefined], ["save", session("b")], ["end", {}]] as const) expect([hook, await ask(key, hook, body)]).toEqual([hook, [410, OVER]]);
+    expect((await ask(other, "opening"))[0]).toBe(200);
+    expect(kept()).toHaveLength(1);
+    expect(rows("mcp_session").map(({ did }) => did)).toEqual(["saved", "opened", "ended", "opened"]);
+    expect((await route("GET", "")).tokens!.find((one) => one.id === id)!.sessions).toEqual({ app: "claude-code", waiting: false, usedAt: h.clock.now, savedAt });
+  });
+
   test("goes on after what only stands in its way: a time that is over, a pause, an account that may not", async () => {
     const { id, key } = await computer({ lastsDays: 1 });
     h.clock.now += 2 * DAY;

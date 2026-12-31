@@ -58,7 +58,7 @@ const MOST_STREAMS = 32;
 export interface McpDeps {
   config: Pick<GlobalConfig, "mcpServer" | "dashboard" | "attachments">;
   tokens: Pick<McpTokenPort, "use" | "named" | "working" | "opens" | "live">;
-  sessionKeys: Pick<SessionKeyPort, "use" | "saved">;
+  sessionKeys: Pick<SessionKeyPort, "use" | "saved" | "end">;
   surface: McpSurface;
   audit: Pick<AuditPort, "record">;
   version: string;

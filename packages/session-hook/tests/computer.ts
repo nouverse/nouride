@@ -71,13 +71,18 @@ export class Computer {
   }
 }
 
+interface Said {
+  status: number;
+  body: string;
+}
+
 /** A Nouride, as far as the hook knows one: `answer` takes the place of what it would say. */
 export class StandIn {
   private server: Server | undefined;
   private port = 0;
   readonly asked: { what: string; key: string | undefined; agent: string | undefined }[] = [];
   readonly saves: SessionSent[] = [];
-  answer: ((what: string) => { status: number; body: string } | null) | undefined;
+  answer: ((what: string, key: string | undefined) => Said | null | Promise<Said | null>) | undefined;
 
   get address(): string {
     return `http://127.0.0.1:${this.port}/mcp`;
@@ -87,12 +92,12 @@ export class StandIn {
     this.server = createServer((request, response) => {
       let body = "";
       request.on("data", (some) => (body += some));
-      request.on("end", () => {
+      request.on("end", async () => {
         const what = new URL(request.url!, "http://nouride").searchParams.get("hook") ?? "";
         const app = HOOK_APPS.find(({ id }) => id === what);
         if (app) return response.end(installScript(app, this.address));
         this.asked.push({ what, key: request.headers.authorization, agent: request.headers["user-agent"] });
-        const instead = this.answer?.(what);
+        const instead = await this.answer?.(what, request.headers.authorization);
         if (!instead && what === "save") this.saves.push(JSON.parse(body) as SessionSent);
         response.statusCode = instead?.status ?? 200;
         response.setHeader("content-type", "application/json");

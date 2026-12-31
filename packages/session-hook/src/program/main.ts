@@ -28,9 +28,12 @@ function refusal(status: number | undefined, said: Record<string, unknown>, addr
 function putsIn(app: HookApp, [address = "", key = "", js = "node"]: string[]): void {
   if (!/^[\w-]{20,}$/.test(key)) throw new Refused(`This is not a whole key. Copy the whole command from ${app.name}'s page in Nouride.`);
   const profile = profileOf(app);
-  putIn(app, profile, { address, key, js, program: readFileSync(program, "utf8") }, (keyFile) => {
-    const answer = ask({ address, keyFile }, "opening", 15);
-    if (answer?.status !== 200) throw new Refused(refusal(answer?.status, answer?.said ?? {}, address));
+  putIn(app, profile, { address, key, js, program: readFileSync(program, "utf8") }, {
+    answers: (keyFile) => {
+      const answer = ask({ address, keyFile }, "opening", 15);
+      if (answer?.status !== 200) throw new Refused(refusal(answer?.status, answer?.said ?? {}, address));
+    },
+    ends: (before) => void ask(before, "end", 5, {}),
   });
   const settings = JSON.parse(readFileSync(join(profile, app.file), "utf8")) as { disableAllHooks?: unknown };
   const lines = [
@@ -56,9 +59,15 @@ function serves(word: string, rest: string[]): void {
   const kept = keptIn(folder);
   const app = appBy(kept?.app ?? "");
   if (!kept || !app) return;
+  const keyFile = keyFileIn(folder);
+  const key = readFileSync(keyFile, "utf8");
   const here: Here = {
     folder,
-    ask: (what, seconds, body) => ask({ address: kept.address, keyFile: keyFileIn(folder) }, what, seconds, body),
+    ask: (what, seconds, body) => {
+      const answer = ask({ address: kept.address, keyFile }, what, seconds, body);
+      // Put in again meanwhile with another key: what is said of the one before is not said of what is here now.
+      return readFileSync(keyFile, "utf8") === key ? answer : null;
+    },
     later: (sessions) => spawn("sh", [starterIn(folder), "send", ...sessions], { detached: true, stdio: "ignore" }).unref(),
     takeOut: () => void takeOut(app, dirname(folder)),
   };

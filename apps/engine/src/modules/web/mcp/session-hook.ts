@@ -6,6 +6,7 @@
  *   Nouride, so it takes no key: the command a person copies brings one of its own (`mcp-server/session-keys.store.ts`).
  * - `GET ?hook=opening`: what a session begins with.
  * - `POST ?hook=save`: a session, or a stretch of it.
+ * - `POST ?hook=end`: that another key took this one's place on its computer.
  *
  * A key whose connection is gone, or may save sessions no more, gets the one answer that has the hook take itself out.
  * What stands in the way for a time, a pause or an account that is not let in, does not: it tries again another day.
@@ -37,7 +38,7 @@ const NEW_IN_A_DAY = 100;
 export interface SessionHookDeps {
   config: Pick<GlobalConfig, "dashboard">;
   tokens: Pick<McpTokenPort, "live">;
-  sessionKeys: Pick<SessionKeyPort, "use" | "saved">;
+  sessionKeys: Pick<SessionKeyPort, "use" | "saved" | "end">;
   surface: Pick<McpSurface, "opening" | "keep">;
   audit: Pick<AuditPort, "record">;
 }
@@ -62,8 +63,8 @@ export function sessionHook({ config, tokens, sessionKeys, surface, audit }: Ses
     const app = HOOK_APPS.find(({ id }) => id === asked);
     // As plain text, so that a browser shows it: somebody may want to read it before they run it.
     if (app && c.req.method === "GET") return c.text(installScript(app, askedAt(c.req.raw, config.dashboard.publicUrl)), 200, { "cache-control": "no-store" });
-    const saves = asked === "save" && c.req.method === "POST";
-    if (!saves && !(asked === "opening" && c.req.method === "GET")) return say({ error: "not_found" }, 404);
+    const [saves, ends] = (["save", "end"] as const).map((what) => asked === what && c.req.method === "POST") as [boolean, boolean];
+    if (!saves && !ends && !(asked === "opening" && c.req.method === "GET")) return say({ error: "not_found" }, 404);
 
     const key = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
     if (!key) return say({ error: "This takes the key of the command on the app's page in Nouride." }, 401);
@@ -74,6 +75,13 @@ export function sessionHook({ config, tokens, sessionKeys, surface, audit }: Ses
     };
     const token = holder();
     if (!token) return say({ nouride: OVER }, 410);
+    const record = (did: "opened" | "saved" | "ended") => audit.record({ action: "mcp_session", actor: `mcp:${token.label}`, details: { connection: token.id, person: token.person, did } });
+    // Before all that may turn a key away for a time: one that is to open nothing any more waits for none of it.
+    if (ends) {
+      sessionKeys.end(key);
+      record("ended");
+      return say({ ended: true }, 200);
+    }
     if (token.expiresAt !== null && token.expiresAt <= now()) return say({ error: "This app's time is over. Set it up again on Nouride's Connected apps page." }, 403);
     const pays = allowance.begun(token.id);
     const tooMuch = (owed: number): Response | null => {
@@ -82,7 +90,6 @@ export function sessionHook({ config, tokens, sessionKeys, surface, audit }: Ses
     };
     const over = tooMuch(1);
     if (over) return over;
-    const record = (did: "opened" | "saved") => audit.record({ action: "mcp_session", actor: `mcp:${token.label}`, details: { connection: token.id, person: token.person, did } });
 
     if (!saves) {
       const opening = surface.opening(token);

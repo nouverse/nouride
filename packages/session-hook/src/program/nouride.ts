@@ -20,7 +20,7 @@ export interface Answer {
 export const keyFileOf = (key: string): string => `header = "Authorization: Bearer ${key}"\n`;
 
 /** What it answers; null where nothing did in time. */
-export function ask({ address, keyFile }: Nouride, what: "opening" | "save", seconds: number, body?: object): Answer | null {
+export function ask({ address, keyFile }: Nouride, what: "opening" | "save" | "end", seconds: number, body?: object): Answer | null {
   const given = body ? ["--header", "Content-Type: application/json", "--data-binary", "@-"] : [];
   const ran = spawnSync("curl", ["--config", keyFile, "--silent", "--globoff", "--max-time", String(seconds), "--write-out", "\n%{http_code}", ...given, `${address}?hook=${what}`], {
     input: body ? JSON.stringify(body) : "",

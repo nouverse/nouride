@@ -33,6 +33,11 @@ export class SessionKeyStore {
     return this.db.prepare<{ connection: string }>("UPDATE mcp_session_keys SET last_used_at = ? WHERE hash = ? RETURNING connection").get(now, sha256Text(value))?.connection ?? null;
   }
 
+  /** This one opens nothing any more: its computer has another. It stays, by no key's fingerprint, for when it was heard from. */
+  end(value: string): void {
+    this.db.prepare("UPDATE mcp_session_keys SET hash = 'ended ' || hash WHERE hash = ?").run(sha256Text(value));
+  }
+
   saved(value: string, now: number): void {
     this.db.prepare("UPDATE mcp_session_keys SET last_saved_at = ? WHERE hash = ?").run(now, sha256Text(value));
   }

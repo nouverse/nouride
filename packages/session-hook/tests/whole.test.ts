@@ -188,19 +188,60 @@ describe("the profile", () => {
   });
 });
 
-test("put in again with another key, it sends nothing that was said before that", async () => {
-  const [computer, nouride] = await pair();
-  const profile = computer.profile(claude.folder);
-  const says = async (prompt: string) => {
-    for (const [event, told] of [["UserPromptSubmit", { prompt }], ["Stop", { last_assistant_message: "Yes." }]] as const) await computer.calls(claude, profile, event, { session_id: "a", ...told });
+describe("put in again with another key", () => {
+  const says = async (computer: Computer, prompt: string) => {
+    for (const [event, told] of [["UserPromptSubmit", { prompt }], ["Stop", { last_assistant_message: "Yes." }]] as const) await computer.calls(claude, computer.profile(claude.folder), event, { session_id: "a", ...told });
   };
-  await computer.run(nouride.command(claude, KEY));
-  await says("before");
-  await computer.run(nouride.command(claude, `${KEY}2`));
-  await says("after");
-  await computer.calls(claude, profile, "SessionEnd", { session_id: "a" });
-  await eventually(() => nouride.saves.length === 1);
-  expect(nouride.saves[0]!.turns.map(({ text }) => text)).toEqual(["after", "Yes."]);
+
+  test("it sends nothing that was said before that", async () => {
+    const [computer, nouride] = await pair();
+    const profile = computer.profile(claude.folder);
+    await computer.run(nouride.command(claude, KEY));
+    await says(computer, "before");
+    await computer.run(nouride.command(claude, `${KEY}2`));
+    await says(computer, "after");
+    await computer.calls(claude, profile, "SessionEnd", { session_id: "a" });
+    await eventually(() => nouride.saves.length === 1);
+    expect(nouride.saves[0]!.turns.map(({ text }) => text)).toEqual(["after", "Yes."]);
+  });
+
+  test("the one before is ended where it opened something, and with no other word a key is", async () => {
+    const [computer, nouride] = await pair();
+    const [profile, other] = [computer.profile(claude.folder), await new StandIn().up()];
+    open.push({ gone: () => other.down() });
+    const ended = () => nouride.asked.filter(({ what }) => what === "end").map(({ key }) => key);
+    for (const word of [KEY, KEY, "remove", KEY]) await computer.run(nouride.command(claude, word));
+    expect(ended()).toEqual([]);
+    await computer.run(nouride.command(claude, `${KEY}2`));
+    expect(ended()).toEqual([`Bearer ${KEY}`]);
+    // Another Nouride hears of its own key alone, and the one before is told by its own address.
+    expect((await computer.run(other.command(claude, `${KEY}3`))).code).toBe(0);
+    expect(ended()).toEqual([`Bearer ${KEY}`, `Bearer ${KEY}2`]);
+    expect(other.asked.map(({ what, key }) => [what, key])).toEqual([["opening", `Bearer ${KEY}3`]]);
+    expect(readdirSync(join(profile, "nouride")).sort()).toEqual(["hook.json", "hook.mjs", "hook.sh", "key"]);
+    // One that is not to be reached is no reason to stay with the old one.
+    await other.down();
+    expect((await computer.run(nouride.command(claude, KEY))).code).toBe(0);
+    expect(read(join(profile, "nouride", "key"))).toContain(`${KEY}"`);
+  });
+
+  test("what was on its way with the one before, and is told that it is over, does not take the new one out", async () => {
+    const [computer, nouride] = await pair({});
+    // It says when it is done, for nothing waits for the process that sends.
+    computer.program("bun", `${process.execPath} "$@"; came=$?; echo "$2" >> "$HOME/done"; exit $came`);
+    const profile = computer.profile(claude.folder);
+    await computer.run(nouride.command(claude, KEY));
+    await says(computer, "before");
+    const ended = Promise.withResolvers<void>();
+    nouride.answer = async (what, key) => (what === "save" && key === `Bearer ${KEY}` ? (await ended.promise, { status: 410, body: JSON.stringify({ nouride: OVER }) }) : null);
+    await computer.calls(claude, profile, "SessionEnd", { session_id: "a" });
+    await eventually(() => nouride.asked.some(({ what }) => what === "save"), 20_000);
+    await computer.run(nouride.command(claude, `${KEY}2`));
+    ended.resolve();
+    await eventually(() => read(join(computer.home, "done")).split("\n").includes("send"), 20_000);
+    expect(read(join(profile, "nouride", "key"))).toContain(`${KEY}2`);
+    expect((await computer.calls(claude, profile, "SessionStart", { session_id: "b", source: "startup" })).map(({ out }) => out)).toEqual([expect.stringContaining("What is remembered.")]);
+  });
 });
 
 describe("nothing is changed", () => {

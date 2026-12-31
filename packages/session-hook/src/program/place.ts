@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { type HookApp, MOMENTS, type Moment } from "../apps.ts";
 import { readable, withHooks, withoutHooks } from "./hooks-text.ts";
-import { keyFileOf } from "./nouride.ts";
+import { keyFileOf, type Nouride } from "./nouride.ts";
 
 /** Why nothing was changed, for the person who asked for it. */
 export class Refused extends Error {
@@ -24,7 +24,8 @@ export interface Kept {
 }
 
 const FOLDER = "nouride";
-const FILES = { program: "hook.mjs", starts: "hook.sh", kept: "hook.json", key: "key" } as const;
+/** `asking`: a key that is asked about, and is not the one here. */
+const FILES = { program: "hook.mjs", starts: "hook.sh", kept: "hook.json", key: "key", asking: "key.asking" } as const;
 /** What gathers beside them while it runs (`moments.ts`). */
 const GATHERED = ["away", "sessions"];
 
@@ -92,47 +93,62 @@ export interface Placing {
   program: string;
 }
 
-/** Put in, in place of one that is there. `answers`: whether the Nouride takes this key, asked before anything is changed. */
-export function putIn(app: HookApp, profile: string, { address, key, js, program }: Placing, answers: (keyFile: string) => void): void {
+/** What is asked of a Nouride while the hook is put in. */
+export interface Asks {
+  /** Whether it takes the new key, before anything is changed: it throws where not. */
+  answers: (keyFile: string) => void;
+  /** That the key before opens nothing any more: who runs a new command may do so because the old one was seen. */
+  ends: (before: Nouride) => void;
+}
+
+/** Put in, in place of one that is there. */
+export function putIn(app: HookApp, profile: string, { address, key, js, program }: Placing, { answers, ends }: Asks): void {
   const was = hooksText(app, profile);
   const folder = folderIn(profile);
+  const before = keptIn(folder);
+  const keyBefore = existsSync(keyFileIn(folder)) ? readFileSync(keyFileIn(folder), "utf8") : null;
   const made = !existsSync(folder);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const write = (name: string, text: string) => {
     writeFileSync(`${join(folder, name)}.new`, text, { mode: 0o600 });
     renameSync(`${join(folder, name)}.new`, join(folder, name));
   };
-  const trial = join(folder, `${FILES.key}.try`);
+  const asking = join(folder, FILES.asking);
   try {
-    writeFileSync(trial, keyFileOf(key), { mode: 0o600 });
-    answers(trial);
+    writeFileSync(asking, keyFileOf(key), { mode: 0o600 });
+    answers(asking);
   } catch (error) {
-    rmSync(trial, { force: true });
+    rmSync(asking, { force: true });
     if (made) rmdirSync(folder);
     throw error;
   }
-  rmSync(trial);
   // What was said while the key before was good, or was not any more, is not for this one: that may be somebody else's.
   for (const name of GATHERED) rmSync(join(folder, name), { recursive: true, force: true });
-  const madeFile = was === null || keptIn(folder)?.madeFile === true;
+  const text = was === null ? "{}\n" : withoutHooks(was, isOurs);
   write(FILES.program, program);
   write(FILES.starts, starter(app, js));
   write(FILES.key, keyFileOf(key));
-  write(FILES.kept, `${JSON.stringify({ app: app.id, address, madeFile } satisfies Kept)}\n`);
+  write(FILES.kept, `${JSON.stringify({ app: app.id, address, madeFile: was === null || before?.madeFile === true } satisfies Kept)}\n`);
   const entries = MOMENTS.map((moment) => {
     const { name, seconds, inBackground } = app.events[moment];
     return { event: name, entry: { hooks: [{ type: "command", command: commandFor(folder, moment), timeout: seconds, ...(inBackground ? { async: true } : {}) }] } };
   });
-  replace(join(profile, app.file), withHooks(was === null ? "{}\n" : withoutHooks(was, isOurs), entries));
+  replace(join(profile, app.file), withHooks(text, entries));
+  if (before && keyBefore !== null && keyBefore !== keyFileOf(key)) {
+    writeFileSync(asking, keyBefore, { mode: 0o600 });
+    ends({ address: before.address, keyFile: asking });
+  }
+  rmSync(asking);
 }
 
 /** Taken out: its entries first, so nothing calls what is about to go. False where it was not there. */
 export function takeOut(app: HookApp, profile: string): boolean {
   const folder = folderIn(profile);
+  const kept = keptIn(folder);
   const text = hooksText(app, profile);
   const without = text === null ? null : withoutHooks(text, isOurs);
   if (text !== null && without !== text) {
-    if (keptIn(folder)?.madeFile && Object.keys(JSON.parse(without!) as object).length === 0) rmSync(join(profile, app.file));
+    if (kept?.madeFile && Object.keys(JSON.parse(without!) as object).length === 0) rmSync(join(profile, app.file));
     else replace(join(profile, app.file), without!);
   }
   const there = existsSync(folder);
