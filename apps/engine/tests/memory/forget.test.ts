@@ -461,7 +461,8 @@ describe("what a deleted conversation proposed", () => {
     await later("maret", 24, { facts: [{ person: "gading", op: "add", section: "Life", text: SAID.text }] });
     h.config.memory.facts = "ask";
     await later("lahir", 25, { facts: [{ person: "gading", op: "update", n: 2, text: SAID.other }, { person: "gading", op: "remove", n: 1 }] });
-    expect(await proposedIn(h)).toMatchObject([{ current: SAID.text }, { current: other }]);
+    // Both of one moment, so in no order of their own.
+    expect((await proposedIn(h)).map((one) => one.current).sort()).toEqual([other, SAID.text]);
     // An Undo leaves the birthday nowhere, and the page's editor takes the other line out, which an Undo would bring back.
     expect(await h.memory.undoDocument("gading")).toEqual({ restored: true });
     const opened = await h.memory.readDocument("gading");
