@@ -79,6 +79,44 @@ describe("a username, on Telegram and on Discord", () => {
       expect(writes(on, [other, "@kim"], "open")).toBe("allow");
       expect(access.list().map((one) => [one.senderId, one.status])).toEqual([[kim, "blocked"]]);
     });
+
+    test(`${on}: a name typed once somebody else has it is about them, and whoever had it before keeps their own answer`, () => {
+      does(() => access.allow(on, "@kim", "gading"));
+      writes(on, [kim, "@kim"]);
+      // Under another name, with nobody else seen under this one: it is still the one who was let in by it.
+      writes(on, [kim, "@lee"]);
+      expect(access.get(on, "@kim")).toMatchObject({ senderId: kim, knownAs: "@kim" });
+
+      expect(writes(on, [other, "@kim"], "open")).toBe("allow");
+      expect(access.get(on, "@kim")).toBeNull();
+      expect(access.get(on, kim)).toMatchObject({ status: "approved", knownAs: null });
+      expect(access.listed(undefined, "@kim").senders).toEqual([]);
+      expect(does(() => access.revoke(on, "@kim", "gading"))).toBe(false);
+
+      does(() => access.block(on, "@kim", "gading"));
+      expect(writes(on, [other, "@kim"], "open")).toBe("ignore");
+      expect(writes(on, [kim, "@lee"])).toBe("allow");
+      does(() => access.unblock(on, "@kim", "gading"));
+      does(() => access.allow(on, "@kim", "gading"));
+      expect(writes(on, [other, "@kim"])).toBe("allow");
+      expect(access.list().map((one) => [one.senderId, one.status, one.knownAs]).sort()).toEqual([[kim, "approved", null], [other, "approved", "@kim"]].sort());
+
+      // And back again, where the first one takes the name once more.
+      expect(writes(on, [kim, "@kim"])).toBe("allow");
+      expect(access.get(on, "@kim")).toMatchObject({ senderId: kim, knownAs: "@kim" });
+      expect(access.get(on, other)).toMatchObject({ status: "approved", knownAs: null });
+    });
+
+    test(`${on}: an answer that takes up another name is found by that one, and not by one that is somebody else's by now`, () => {
+      does(() => access.allow(on, "@lee", "gading"));
+      does(() => access.allow(on, "@kim", "gading"));
+      writes(on, [kim, "@kim"]);
+      writes(on, [other, "@kim"], "open");
+      does(() => access.block(on, kim, "gading"));
+      expect(writes(on, [kim, "@lee"])).toBe("ignore");
+      expect(access.get(on, "@lee")).toMatchObject({ senderId: kim, status: "blocked", knownAs: "@lee" });
+      expect(access.get(on, "@kim")).toBeNull();
+    });
   }
 
   const [{ on, kim, other }] = PLATFORMS as [(typeof PLATFORMS)[0]];
@@ -140,6 +178,10 @@ describe("a username, on Telegram and on Discord", () => {
     expect(does(() => access.allowMany(on, list, "gading"))).toEqual({ added: 0, already: 2, blocked: 0 });
     expect(access.list().map((one) => one.senderId).sort()).toEqual([kim, "@sam"].sort());
     expect(writes(on, [other, "@kim"])).toBe("ignore");
+    // Also once somebody else has been seen under it.
+    expect(does(() => access.allowMany(on, list, "gading"))).toEqual({ added: 0, already: 2, blocked: 0 });
+    expect(writes(on, [other, "@kim"])).toBe("ignore");
+    expect(access.get(on, kim)).toMatchObject({ status: "approved", senderId: kim });
     does(() => access.block(on, "@kim", "gading"));
     expect(does(() => access.allowMany(on, list, "gading"))).toEqual({ added: 0, already: 1, blocked: 1 });
     expect(writes(on, [kim, "@kim"])).toBe("ignore");
@@ -268,6 +310,35 @@ describe("a number, on WhatsApp", () => {
       writes(here, [HIDDEN, NUMBER]);
       expect(writes(here, [NEXT, NUMBER], answer === "allow" ? "allowlist" : "open")).toBe(answer === "allow" ? "ignore" : "allow");
     }
+  });
+
+  test("of two who were answered by one number, a list counts the one who has it now", () => {
+    for (const [on, before, after] of [["whatsapp:main", HIDDEN, NEXT], ["whatsapp:other", NEXT, HIDDEN]] as const) {
+      does(() => access.allow(on, NUMBER, "gading"));
+      writes(on, [before, NUMBER]);
+      writes(on, [after, NUMBER], "open");
+      does(() => access.block(on, NUMBER, "gading"));
+      expect(writes(on, [after, NUMBER], "open")).toBe("ignore");
+      expect(does(() => access.allowMany(on, [{ senderId: NUMBER }], "gading"))).toEqual({ added: 0, already: 0, blocked: 1 });
+    }
+  });
+
+  test("a number typed after that is about its next owner; a list that has it lets nobody new in, nor answers what the one before asked", () => {
+    does(() => access.allow(on, NUMBER, "gading"));
+    writes(on, [HIDDEN, NUMBER]);
+    expect(writes(on, [NEXT, NUMBER])).toBe("ignore");
+    expect(does(() => access.allowMany(on, [{ senderId: NUMBER }], "gading"))).toEqual({ added: 0, already: 1, blocked: 0 });
+    expect(writes(on, [NEXT, NUMBER])).toBe("ignore");
+    expect(does(() => access.allow(on, NUMBER, "gading"))).toMatchObject({ senderId: NUMBER, status: "approved" });
+    expect(writes(on, [NEXT, NUMBER])).toBe("allow");
+
+    // The one before only asked: a list with the number on it is a yes to whoever has it now.
+    const here = "whatsapp:asked";
+    expect(writes(here, [HIDDEN, NUMBER], "pair")).toBe("pair");
+    expect(writes(here, [NEXT, NUMBER], "open")).toBe("allow");
+    expect(does(() => access.allowMany(here, [{ senderId: NUMBER }], "gading"))).toEqual({ added: 1, already: 0, blocked: 0 });
+    expect(writes(here, [NEXT, NUMBER])).toBe("allow");
+    expect(writes(here, [HIDDEN])).toBe("ignore");
   });
 
   test("a message with the number alone is read as the account's that wrote from it last", () => {

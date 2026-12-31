@@ -1,8 +1,9 @@
 -- An answer about somebody belongs to the account that first writes under the name it was given to: a username or a phone
 -- number, which a platform gives to somebody else once it is let go. `known_as` is that name. It equals `sender_id` until
 -- somebody has written under it, and stands beside their account's own id from then on. NULL where the answer was given
--- to an account.
+-- to an account. `known_until` is when another account wrote under the name, which stands for that one since.
 ALTER TABLE sender_access ADD COLUMN known_as TEXT;
+ALTER TABLE sender_access ADD COLUMN known_until INTEGER;
 CREATE INDEX idx_sender_access_known_as ON sender_access(gateway_id, known_as) WHERE known_as IS NOT NULL;
 
 -- Which accounts were told no while a yes waited under a name on that connection, and when last: where the name turns out

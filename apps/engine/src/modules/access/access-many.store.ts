@@ -29,8 +29,14 @@ export function allowMany(
   by: string,
   dryRun: boolean,
 ): { added: number; already: number; blocked: number } {
-  const rows = on.db.prepare<Pick<Row, "sender_id" | "known_as" | "status">>("SELECT sender_id, known_as, status FROM sender_access WHERE gateway_id = ?").all(gatewayId);
-  // By the name an account wrote under too, whose answer is the account's by now: the same list sent again adds nobody twice.
+  // By the name an account wrote under too, whose answer is the account's by now: the same list sent again adds nobody
+  // twice. Nor does it let in whoever has a name on it by now: a list says who was meant when it was written, and the one
+  // who had the name then was answered. Where the account that has it now was answered as well, theirs is read last and holds.
+  const rows = on.db
+    .prepare<Pick<Row, "sender_id" | "known_as" | "status">>(
+      "SELECT sender_id, known_as, status FROM sender_access WHERE gateway_id = ? AND (known_until IS NULL OR status IN ('approved', 'blocked')) ORDER BY known_until IS NULL",
+    )
+    .all(gatewayId);
   const standing = new Map([...rows.map((row) => [row.known_as, row] as const), ...rows.map((row) => [row.sender_id, row] as const)]);
   const counts = { added: 0, already: 0, blocked: 0 };
   const add = senders.flatMap(({ senderId, name }) => {
@@ -95,7 +101,7 @@ export function listedRows(db: SqliteDb, status?: AccessStatus, find?: string, o
       ? []
       : needle
         ? db
-            .prepare<Row>(`SELECT * FROM sender_access WHERE status = 'approved' AND (sender_id LIKE ?1 ESCAPE '\\' OR sender_name LIKE ?1 ESCAPE '\\' OR known_as LIKE ?1 ESCAPE '\\')${within} ORDER BY resolved_at DESC, sender_id LIMIT ?`)
+            .prepare<Row>(`SELECT * FROM sender_access WHERE status = 'approved' AND (sender_id LIKE ?1 ESCAPE '\\' OR sender_name LIKE ?1 ESCAPE '\\' OR (known_as LIKE ?1 ESCAPE '\\' AND known_until IS NULL))${within} ORDER BY resolved_at DESC, sender_id LIMIT ?`)
             .all(needle, ...onIds, APPROVED_LISTED)
         : db.prepare<Row>(`SELECT * FROM sender_access WHERE status = 'approved'${within} ORDER BY resolved_at DESC, sender_id LIMIT ?`).all(...onIds, APPROVED_LISTED);
   const rest =

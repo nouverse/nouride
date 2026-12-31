@@ -11,7 +11,8 @@ export interface SenderRecord {
   senderName: string | null;
   /**
    * The username or the phone number they were let in or kept out by, once an account has written under it: `senderId` is
-   * that account's own id by then. On WhatsApp also the number behind a hidden id. Null while `senderId` says it all.
+   * that account's own id by then. On WhatsApp also the number behind a hidden id. Null while `senderId` says it all, and
+   * once another account has written under it.
    */
   knownAs: string | null;
   /** `denied` is "no, this time" — `expiresAt` says until when. `blocked` lasts until an unblock. */
