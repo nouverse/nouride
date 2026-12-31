@@ -172,6 +172,7 @@ describe("a yes that waits under a name, and a no to the account since", () => {
     ["denied", () => (writes(on, [kim], "pair"), void access.resolve(on, kim, "denied", "gading")), 1],
     ["denied, and the denial over", () => (writes(on, [kim], "pair"), access.resolve(on, kim, "denied", "gading"), (now += 10_000), void access.tidy()), 0],
     ["let in and revoked", () => (access.allow(on, kim, "gading"), (now += 10), void access.revoke(on, kim, "gading")), 0],
+    ["blocked by another name they had, and unblocked", () => (access.block(on, "@kim_old", "gading"), writes(on, [kim, "@kim_old"]), void access.unblock(on, "@kim_old", "gading")), 0],
   ];
 
   for (const [what, turnAway, left] of NOES) {
@@ -291,6 +292,16 @@ describe("a number, on WhatsApp", () => {
     does(() => access.approveByCode(code!, "gading"));
     expect(writes(on, [HIDDEN])).toBe("allow");
     expect(writes(on, [NUMBER])).toBe("allow");
+  });
+
+  test("so is a no to such a request: with its wait ended, an older yes to another number of theirs lets them ask, and not in", () => {
+    const SECOND = "6281234567899@s.whatsapp.net";
+    does(() => access.allow(on, SECOND, "gading"));
+    writes(on, [NUMBER], "pair");
+    does(() => access.resolve(on, NUMBER, "denied", "gading"));
+    expect(writes(on, [HIDDEN, NUMBER], "pair")).toBe("ignore");
+    expect(does(() => access.reset(on, NUMBER, "gading"))).toBe(true);
+    expect(writes(on, [HIDDEN, SECOND], "pair")).toBe("pair");
   });
 });
 

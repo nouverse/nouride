@@ -64,6 +64,8 @@ export function answerFor(on: On, gatewayId: string, ids: readonly string[]): Ro
 function takenUp(on: On, given: Row, theirs: Row | null, account: string): Row | null {
   const { gateway_id: gatewayId, sender_id: name } = given;
   const later = theirs !== null && stands(theirs, given);
+  // A no given to the name was given to this account, and is one also once it is lifted: that lets them ask, not in.
+  if (given.status === "blocked" || given.status === "denied") toldNo(on.db, gatewayId, account, given.resolved_at ?? given.requested_at);
   // A yes from before a no to that account lets nobody back in, whether the no is still listed or was taken off since.
   const overruled = given.status === "approved" && (later ? theirs.status !== "approved" : toldNoSince(on.db, gatewayId, account, given.resolved_at ?? given.requested_at));
   const left = later || overruled ? theirs : given;
