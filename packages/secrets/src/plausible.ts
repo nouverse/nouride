@@ -49,7 +49,11 @@ const OF_CODE = [
   /^[\w.~@:*-]*(?:\/[\w.@:*-]+)*\/[\w@*-]*\.[a-z]{1,5}(?::[\d-]+)?$/i,
   /^[a-z0-9_.~@*-]*(?:\/[a-z0-9_.@:*-]+)+\/?$/,
   /^\.?[a-z0-9]+(?:[_.-][a-z0-9]+)*\.[a-z]{2,5}(?::\d+)?$/,
-  /^\.?[a-z]+(?:[:/.+&,-][a-z]+)*$/,
+  /^[\w.-]+\.(?:[cm]?[jt]sx?|json|ya?ml|toml|mdx?|css|html?|py|rb|go|rs|java|kts?|swift|sh|sql|txt|env|lock|conf|ini|log|csv|xml|tf|php)(?::[\d-]+)?$/,
+  /^\.?[a-z]+(?:(?:::|[:/.+&,-])[a-z]+)*$/,
+  // A commit as git shortens it, and a setting with nothing in it.
+  /^(?=[a-f]*\d)(?=\d*[a-f])[\da-f]{7,12}$/,
+  /^[A-Z][A-Z0-9_]*=$/,
   // A count or a time of day; what a hash, a cipher, an encoding or a type is called.
   /^[\d.,]+[kmb%]?$/i,
   /^\d{1,2}:\d\d/,
