@@ -44,6 +44,8 @@ export interface PromptPerson {
 
 export interface PassInput {
   agents: string[];
+  /** The app it is a session of, by the name its replies carry: then no agent took part (`saved.ts:sessionIn`). */
+  app?: string;
   day: string;
   time: string;
   kind: "dm" | "group" | "archive";
@@ -174,7 +176,7 @@ export function buildPassPrompt(input: PassInput): PassPrompt {
 
   const user = [
     ...(input.chatTags.length ? [`This chat's recent tags: ${input.chatTags.join(", ")}.`] : []),
-    `When: ${input.day} ${input.time}. Agents: ${input.agents.join(", ")}. ${input.kind === "group" ? "A group chat." : "A direct conversation."}`,
+    `When: ${input.day} ${input.time}. ${input.app ? `A session in the app ${input.app}, saved here: the replies are ${input.app}'s, and no agent took part.` : `Agents: ${input.agents.join(", ")}. ${input.kind === "group" ? "A group chat." : "A direct conversation."}`}`,
     `Took part: ${input.participants.join(", ") || "unknown"}.`,
     `Known people: ${input.known.map((person) => `${person.name} (${person.key})`).join(", ") || "(none)"}.`,
     "",

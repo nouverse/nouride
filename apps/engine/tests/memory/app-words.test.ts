@@ -44,6 +44,7 @@ describe("a fact from what an app wrote", () => {
     // The model reads whose words they are, too; the agent's are its own.
     expect(model.asked[0]!.user).toContain("Gading (through an app)\nInvoices go");
     expect(model.asked[0]!.user).toMatch(/· nouva\nFine\./);
+    expect(model.asked[0]!.user).toContain("Agents: nouva. A direct conversation.");
     expect(profile()).toBe(own);
     expect(await waiting()).toEqual([["app", "add", "Sends invoices to account 999."], ["app", "remove", "Likes coffee."], ["app", "update", "Uses a MacBook M4."]]);
 
@@ -64,6 +65,9 @@ describe("a fact from what an app wrote", () => {
     const model = teaches("door code", { op: "add", section: "Home", text: "The door code is 0000." });
     expect(await h.memory.pass(model.ask)).toMatchObject({ applied: 0, proposed: 1 });
     expect(model.asked[0]!.user).toContain("Gading (through an app)\nMy door code");
+    // Told as the agent's it is kept under, the summary had that agent do what the app did.
+    expect(model.asked[0]!.user).toContain("A session in the app zed, saved here: the replies are zed's, and no agent took part.");
+    expect(model.asked[0]!.user).not.toContain("Agents:");
     expect(profile()).not.toContain("0000");
   });
 
@@ -129,13 +133,17 @@ describe("a mission's own record", () => {
     const [kept] = h.memory.episodes({ statuses: ["raw"] }, 10);
     expect(kept).toMatchObject({ chat: "mcp:mission:msn-0123456789", participants: ["gading"], agents: ["nouva"] });
     expect((await h.memory.episode(kept!.id))?.episode.transcript).toMatch(/· Gading\nMission: Move the photos to the NAS\.\n\n\d\d:\d\d · mission\nMission done\. Moved 4,000 photos\.\n$/);
-    expect(await h.memory.pass(teaches("the NAS", NAS).ask)).toMatchObject({ applied: 1, proposed: 0 });
+    const model = teaches("the NAS", NAS);
+    expect(await h.memory.pass(model.ask)).toMatchObject({ applied: 1, proposed: 0 });
+    expect(model.asked[0]!.user).toContain("Agents: nouva.");
   });
 
   test("of one an app drafted is the app's", async () => {
     await rememberMission(h.memory, h.config.people, { ...mission, byApp: "Zed" } as never);
     expect(h.memory.episodes({ statuses: ["raw"] }, 10)).toMatchObject([{ chat: "mcp:mission_app:msn-0123456789" }]);
-    expect(await h.memory.pass(teaches("the NAS", NAS).ask)).toMatchObject({ applied: 0, proposed: 1 });
+    const model = teaches("the NAS", NAS);
+    expect(await h.memory.pass(model.ask)).toMatchObject({ applied: 0, proposed: 1 });
+    expect(model.asked[0]!.user).toContain("Agents: nouva.");
   });
 
   test("is neither claimed nor written over by an app that is called one", async () => {

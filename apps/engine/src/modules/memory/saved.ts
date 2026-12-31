@@ -49,6 +49,15 @@ function timesOf(turns: readonly SavedTurn[], now: number): number[] {
 /** The record of a mission an app drafted, and an app that is called "mission": neither is a mission's own (`writtenByApp`). */
 export const APPS_MISSION = `${MISSION_RECORD}_app`;
 
+/**
+ * The app whose own session this chat is, by the name its replies carry, or undefined. No agent took part in one: it is
+ * kept under the agent it was saved for, and told as that agent's it reads as work the agent did.
+ */
+export function sessionIn(chat: string): string | undefined {
+  const [gateway, label] = chat.split(":");
+  return gateway === SAVED_GATEWAY && label !== MISSION_RECORD && label !== APPS_MISSION ? label : undefined;
+}
+
 export interface SavedTurn {
   role: "user" | "assistant";
   text: string;

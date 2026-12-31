@@ -37,6 +37,7 @@ import { SHARED, type Vault } from "./vault.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import { mergeAnswers, passParts } from "./pass-split.ts";
 import { conversationMessages } from "./reading.ts";
+import { sessionIn } from "./saved.ts";
 import { changeEpisode } from "./write.ts";
 
 /** Related episodes kept per episode, and how far back they are looked for. */
@@ -139,9 +140,11 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
   // Its words from the archive, whole, read by the model in as many calls as they take (`pass-split.ts`).
   const parts = passParts(conversationMessages(deps.messages.ofEpisode(episode.id), episode.transcript, deps.config.people, deps.timeZone));
   const answers: PassAnswer[] = [];
+  const session = sessionIn(episode.chat);
   for (const [n, part] of parts.entries()) {
     const prompt = buildPassPrompt({
       agents: episode.agents,
+      ...(session ? { app: session } : {}),
       day: episode.day,
       // `started` is local ISO time: `2026-09-25T04:59:44+07:00`.
       time: episode.started.slice(11, 16),
