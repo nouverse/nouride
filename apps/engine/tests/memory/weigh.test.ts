@@ -73,7 +73,9 @@ describe("the model's answer", () => {
     for (const [one, other] of [["Does not eat pork.", "Eats pork."], ["Cannot swim.", "Swims."], ["Wants no calls after nine.", "Wants to be called after nine."], ["Used to live in Bandung.", "Lives in Bandung."]] as const) {
       for (const [kept, told] of [[one, other], [other, one]] as const) for (const text of ["KEPT", "NEW"]) expect(read([{ n: 1, is: "same", text }], [pair(kept, told)])).toEqual([{ is: "apart" }]);
     }
-    // Not where the "not" is about something the other does not speak of.
+    // Not where the "not" is about something the other does not speak of, or ends before what it does.
+    const fish = "Does not eat pork but eats fish.";
+    expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair(fish, "Eats fish.")])).toEqual([{ is: "same", text: fish }]);
     const both = "Vegetarian, and does not eat fish either.";
     expect(read([{ n: 1, is: "same", text: both }], [pair("Vegetarian.", "Does not eat meat or fish.")])).toEqual([{ is: "same", text: both }]);
   });

@@ -55,7 +55,9 @@ const NOT_SO = new RegExp(`${DENIES.source}|\\bused to\\b`, "i");
 function saidAndDenied(text: string): { said: Set<string>; denied: Set<string> } {
   const parts = text.split(/[.!?;](?=\s|$)|\bbut\b/i).map((part) => [part, part.search(NOT_SO)] as const);
   const words = (of: (part: string, no: number) => string) => stemsOfFact(parts.map(([part, no]) => of(part, no)).join(". "));
-  return { said: words((part, no) => (no < 0 ? part : part.slice(0, no))), denied: words((part, no) => (no < 0 ? "" : part.slice(no).replace(NOT_SO, ""))) };
+  const said = words((part, no) => (no < 0 ? part : part.slice(0, no)));
+  // "Does not eat pork but eats fish" says no to pork, and not to eating.
+  return { said, denied: words((part, no) => (no < 0 ? "" : part.slice(no).replace(NOT_SO, ""))).difference(said) };
 }
 
 /** Whether one of two says no to what the other says: "Eats pork" and "Does not eat pork". Not "Vegetarian" and "Does not eat meat". */
