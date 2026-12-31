@@ -25,6 +25,8 @@ export interface Kept {
 
 const FOLDER = "nouride";
 const FILES = { program: "hook.mjs", starts: "hook.sh", kept: "hook.json", key: "key" } as const;
+/** What gathers beside them while it runs (`moments.ts`). */
+const GATHERED = ["away", "sessions"];
 
 export const profileOf = (app: HookApp, env: Record<string, string | undefined> = process.env): string => resolve(env[app.variable] || join(homedir(), app.folder));
 export const folderIn = (profile: string): string => join(profile, FOLDER);
@@ -110,6 +112,8 @@ export function putIn(app: HookApp, profile: string, { address, key, js, program
     throw error;
   }
   rmSync(trial);
+  // What was said while the key before was good, or was not any more, is not for this one: that may be somebody else's.
+  for (const name of GATHERED) rmSync(join(folder, name), { recursive: true, force: true });
   const madeFile = was === null || keptIn(folder)?.madeFile === true;
   write(FILES.program, program);
   write(FILES.starts, starter(app, js));
@@ -133,7 +137,7 @@ export function takeOut(app: HookApp, profile: string): boolean {
   }
   const there = existsSync(folder);
   if (there) {
-    for (const name of [...Object.values(FILES), "away", "sessions"]) rmSync(join(folder, name), { recursive: true, force: true });
+    for (const name of [...Object.values(FILES), ...GATHERED]) rmSync(join(folder, name), { recursive: true, force: true });
     try {
       rmdirSync(folder);
     } catch {

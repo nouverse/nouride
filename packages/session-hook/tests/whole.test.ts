@@ -3,13 +3,16 @@
  * and after it the app's own calls, by the settings it left behind.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT_COMMAND } from "@nouride/shared";
 import { HOOK_APPS, OVER } from "../src/apps.ts";
 import { appOf, Computer, StandIn, which } from "./computer.ts";
 import { eventually } from "./wait.ts";
+
+// Each starts dozens of programs, one after another, on a machine that may be busy with others.
+setDefaultTimeout(30_000);
 
 const KEY = `nmcs_${"k3y".repeat(14)}`;
 const TOKEN = `ghp_${"a1B2c3D4e5F6".repeat(3)}`;
@@ -183,6 +186,21 @@ describe("the profile", () => {
     expect((await computer.run(`sh ${profile}/nouride/hook.sh remove`, { env })).code).toBe(0);
     expect(readdirSync(profile)).toEqual([]);
   });
+});
+
+test("put in again with another key, it sends nothing that was said before that", async () => {
+  const [computer, nouride] = await pair();
+  const profile = computer.profile(claude.folder);
+  const says = async (prompt: string) => {
+    for (const [event, told] of [["UserPromptSubmit", { prompt }], ["Stop", { last_assistant_message: "Yes." }]] as const) await computer.calls(claude, profile, event, { session_id: "a", ...told });
+  };
+  await computer.run(nouride.command(claude, KEY));
+  await says("before");
+  await computer.run(nouride.command(claude, `${KEY}2`));
+  await says("after");
+  await computer.calls(claude, profile, "SessionEnd", { session_id: "a" });
+  await eventually(() => nouride.saves.length === 1);
+  expect(nouride.saves[0]!.turns.map(({ text }) => text)).toEqual(["after", "Yes."]);
 });
 
 describe("nothing is changed", () => {
