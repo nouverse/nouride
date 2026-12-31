@@ -22,10 +22,12 @@ import { can } from "@/modules/mcp-server/tool-group.ts";
 import type { McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import { askedAt } from "../asked-at.ts";
 import { bodyOf } from "../body.ts";
-import type { Allowance } from "./allowance.ts";
+import { type Allowance, costOf } from "./allowance.ts";
 
 /** A save is a few thousand words. More than this is none. */
 const LONGEST_BODY = 256 * 1024;
+/** Saves of one connection that come at once. What came of one is in memory until its end, which its sender may never send. */
+const MOST_AT_ONCE = 4;
 /**
  * New ones of a connection in a day. Each is read by a model at night, and an app a program runs for every file it comes
  * across has a session for each. What is over waits on its computer for the next day.
@@ -42,6 +44,18 @@ export interface SessionHookDeps {
 
 export function sessionHook({ config, tokens, sessionKeys, surface, audit }: SessionHookDeps, allowance: Allowance, now: () => number) {
   const news = rateLimiter([{ by: "token", limit: NEW_IN_A_DAY, window: "24h" }], { now });
+  /** How many saves of each connection are still coming. */
+  const coming = new Map<string, number>();
+  const bodyFrom = async (connection: string, request: Request): Promise<string | null | undefined> => {
+    coming.set(connection, (coming.get(connection) ?? 0) + 1);
+    try {
+      return await bodyOf(request, LONGEST_BODY);
+    } finally {
+      const left = coming.get(connection)! - 1;
+      if (left > 0) coming.set(connection, left);
+      else coming.delete(connection);
+    }
+  };
   return async (c: Context, asked: string): Promise<Response> => {
     const say = (body: object, status: 200 | 400 | 401 | 403 | 404 | 410 | 413 | 429, headers: Record<string, string> = {}) => c.json(body, status, { "cache-control": "no-store", ...headers });
     const later = (error: string, seconds: number) => say({ error }, 429, { "retry-after": String(seconds) });
@@ -56,8 +70,13 @@ export function sessionHook({ config, tokens, sessionKeys, surface, audit }: Ses
     const token = tokens.live(sessionKeys.use(key, now()) ?? "");
     if (!token || !can(token, "sessions")) return say({ nouride: OVER }, 410);
     if (token.expiresAt !== null && token.expiresAt <= now()) return say({ error: "This app's time is over. Set it up again on Nouride's Connected apps page." }, 403);
-    const seconds = allowance.begun(token.id)(1);
-    if (seconds !== null) return later(`This app sent too much in a minute. Try again in ${seconds} ${plural(seconds, "second")}.`, seconds);
+    const pays = allowance.begun(token.id);
+    const tooMuch = (owed: number): Response | null => {
+      const seconds = pays(owed);
+      return seconds === null ? null : later(`This app sent too much in a minute. Try again in ${seconds} ${plural(seconds, "second")}.`, seconds);
+    };
+    const over = tooMuch(1);
+    if (over) return over;
     const record = (did: "opened" | "saved") => audit.record({ action: "mcp_session", actor: `mcp:${token.label}`, details: { connection: token.id, person: token.person, did } });
 
     if (!saves) {
@@ -66,8 +85,11 @@ export function sessionHook({ config, tokens, sessionKeys, surface, audit }: Ses
       record("opened");
       return say(opening, 200);
     }
-    const body = await bodyOf(c.req.raw, LONGEST_BODY);
+    if ((coming.get(token.id) ?? 0) >= MOST_AT_ONCE) return later(`${MOST_AT_ONCE} sessions of this app are on their way already. Send this one after them.`, 5);
+    const body = await bodyFrom(token.id, c.req.raw);
     if (body === null) return say({ error: "This is longer than a session that was made shorter." }, 413);
+    const more = tooMuch(costOf({ bytes: 0, parts: 0 }, 1, body?.length));
+    if (more) return more;
     const sent = readable(body);
     if (!sent) return say({ error: "This is no session." }, 400);
     if (news.remaining({ token: token.id }) < 1) return later("This app saved as many sessions as a day takes.", 3_600);

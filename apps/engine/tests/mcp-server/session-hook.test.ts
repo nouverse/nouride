@@ -316,6 +316,47 @@ describe("a session that was sent", () => {
     expect(kept()).toEqual([]);
   });
 
+  test("waits where four of its app's are still coming, and keeps nothing else out", async () => {
+    const [{ key }, other] = [await computer(), await computer({ person: "sam" })];
+    const [half, rest] = [JSON.stringify(session("a")).slice(0, 40), JSON.stringify(session("a")).slice(40)];
+    const begun = () => {
+      const ends = new AbortController();
+      const pipe = new TransformStream<Uint8Array, Uint8Array>();
+      const writer = pipe.writable.getWriter();
+      const answer = fetch(`${url}?hook=save`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: pipe.readable, signal: ends.signal }).then((response) => response.status, () => 0);
+      void writer.write(new TextEncoder().encode(half));
+      return { answer, leaves: () => ends.abort(), ends: async () => (await writer.write(new TextEncoder().encode(rest)), await writer.close(), await answer) };
+    };
+    const open = [begun(), begun(), begun(), begun()];
+    /** One more, sent until it is answered so: those before it may not have come yet, or not have left. */
+    const oneMore = async (status: number) => {
+      let last = 0;
+      for (let tries = 0; last !== status && tries < 200; tries += 1) [last] = await ask(key, "save", session("one more"));
+      return last;
+    };
+    expect(await oneMore(429)).toBe(429);
+    expect([(await ask(key, "opening"))[0], (await ask(other.key, "save", session("Sam's")))[0]]).toEqual([200, 200]);
+    // One that is whole makes room, and so does one whose sender went away.
+    expect(await open[0]!.ends()).toBe(200);
+    expect((await ask(key, "save", session("after one")))[0]).toBe(200);
+    open[0] = begun();
+    expect(await oneMore(429)).toBe(429);
+    for (const one of open.slice(1)) one.leaves();
+    expect(await oneMore(200)).toBe(200);
+    open[0]!.leaves();
+  });
+
+  test("counts in its app's minute by how long it is", async () => {
+    const { key } = await computer();
+    const long = session("a", `${"word ".repeat(40_000)}`);
+    const answers: number[] = [];
+    for (let n = 0; n < 40; n += 1) answers.push((await ask(key, "save", long))[0]);
+    // Six hundred a minute, and one for each ten thousand characters.
+    expect([answers.indexOf(429), answers.filter((status) => status === 200).length]).toEqual([28, 28]);
+    h.clock.now += 60_000;
+    expect((await ask(key, "save", long))[0]).toBe(200);
+  });
+
   test("is one of a hundred new ones a day at most: an app that a program runs over and over does not fill the night", async () => {
     const { key } = await computer();
     const other = await computer({ person: "sam" });
