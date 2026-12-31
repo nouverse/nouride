@@ -22,7 +22,7 @@ import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
-import { readProfile, withoutSources, writeProfile } from "./profile.ts";
+import { factsOf, readProfile, withoutSources, writeProfile } from "./profile.ts";
 import { denyProposalsFrom, forgetQuoted } from "./proposals.ts";
 import { EPISODE_ID, SHARED, type Vault } from "./vault.ts";
 import { changeEpisode, removeEpisode, rewriteProfile, scrubVersions, writeSide } from "./write.ts";
@@ -159,16 +159,22 @@ export async function deleteEpisodes(
       return { text: swept.text };
     }, { keepVersion: false });
   }
+  /** What an Undo of a profile could still bring back. */
+  const earlier = new Set<string>();
   for (const file of filesWithVersions(input.vault)) {
     const subject = file === input.vault.shared ? SHARED : basename(file, ".md");
-    await scrubVersions(input.vault, file, (text) => sweep(subject, text).text);
+    await scrubVersions(input.vault, file, (text) => {
+      const left = sweep(subject, text).text;
+      for (const fact of factsOf(readProfile(left).body)) earlier.add(factId(subject, fact.text));
+      return left;
+    });
   }
-  // What waits quotes the kept fact it would change, or disagrees with: gone with it, unless the same words stand from
-  // another conversation.
-  const kept = new Set(input.index.facts(subjects).map((fact) => fact.id));
-  const lost = new Set(said.map((one) => factId(one.subject, one.text)));
-  proposals += await forgetQuoted(input.vault, (subject, text) => lost.has(factId(subject, text)) && !kept.has(factId(subject, text)));
-  gone.push(...lost);
+  // What waits quotes the kept fact it would change, or disagrees with. Words that stand in no profile any more, nor in
+  // an earlier version, may be this conversation's whether they went now or with an Undo before, and a change to them
+  // can never be made: gone too. The same words from another conversation keep it.
+  const stands = (subject: string, id: string) => earlier.has(id) || input.index.facts([subject]).some((fact) => fact.id === id);
+  proposals += await forgetQuoted(input.vault, (subject, text) => !stands(subject, factId(subject, text)));
+  gone.push(...new Set(said.map((one) => factId(one.subject, one.text))));
   input.vectors?.remove([...ids, ...gone]);
   input.state.forget({ episodes: ids, facts: said });
   await refreshDays(input.vault, input.index, days);

@@ -454,6 +454,24 @@ describe("what a deleted conversation proposed", () => {
     expect(await proposedIn(h)).toMatchObject([{ current: SAID.text }]);
   });
 
+  test("a change waiting on words an Undo has already taken out goes with it as well, and one an Undo could still bring back stays", async () => {
+    const other = "Grew up in Medan.";
+    await writeTextFile(h.vault.person("gading"), `---\ntype: person\nname: Gading\n---\n\n## Life\n- ${other} ([[2026-09-10-0900-nouva]]) {gading}\n`);
+    await h.memory.sync();
+    await later("maret", 24, { facts: [{ person: "gading", op: "add", section: "Life", text: SAID.text }] });
+    h.config.memory.facts = "ask";
+    await later("lahir", 25, { facts: [{ person: "gading", op: "update", n: 2, text: SAID.other }, { person: "gading", op: "remove", n: 1 }] });
+    expect(await proposedIn(h)).toMatchObject([{ current: SAID.text }, { current: other }]);
+    // An Undo leaves the birthday nowhere, and the page's editor takes the other line out, which an Undo would bring back.
+    expect(await h.memory.undoDocument("gading")).toEqual({ restored: true });
+    const opened = await h.memory.readDocument("gading");
+    if ("refused" in opened) throw new Error(opened.refused);
+    await h.memory.writeDocument("gading", opened.content.replace(/^- .*$/m, "- Likes tea."), opened.content);
+    await h.memory.deleteEpisode("2026-09-24-0900-nouva");
+    expect(await proposedIn(h)).toMatchObject([{ current: other }]);
+    expect(waitingFiles()).not.toContain(SAID.text);
+  });
+
   test("one of two facts in doubt goes with its conversation, and the other stands with no mark", async () => {
     await born("auto");
     expect(await h.memory.proposals()).toMatchObject([{ why: "doubt" }]);
