@@ -453,8 +453,9 @@ nouride memory episodes [words] [--agent <id>] [--person <key>] [--tag <tag>] \
   [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--status raw|summarized|compacted] [--limit N]
 nouride memory show <episode>                  # one conversation, whole
 nouride memory pass                            # run the nightly pass now
-nouride memory proposals                       # what the pass proposed and waits for you
-nouride memory approve|deny <id>
+nouride memory proposals                       # what waits for you: proposed changes, facts that disagree, old plans
+nouride memory approve|deny <id>               # of an old plan, approve removes it and deny keeps it
+nouride memory keep <id> 1|2|both              # of two facts that disagree, the true one (0.8.74)
 nouride memory changes [--person <key>]        # what memory changed, and why
 nouride memory failed                          # conversations the pass could not file
 nouride memory retry [<episode>]               # try those again on the next pass
@@ -539,6 +540,7 @@ personas instead; one made then keeps what it had.
 | `agents` | Ask your agents |
 | `memory`, `personas` | Read memory |
 | `memory:write` | Save conversations |
+| `sessions` | Save sessions automatically, for Claude Code and Codex; the app's page gives the command that sets it up |
 | `missions`, `schedules` | Missions and automations |
 | `missions:start` | Start missions |
 | `approvals` | Answer approvals |

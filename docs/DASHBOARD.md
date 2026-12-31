@@ -191,7 +191,7 @@ Confusing these once cost an operator an hour, and the words are chosen so it ca
 | **Approvals** | Overview, top, only when non-empty | An agent has stopped mid-turn wanting to run something |
 | **Access** | The Access page; counted beside it in the sidebar, and on Overview | A person is asking to be let in at all |
 | **Skill drafts** | Skills Workshop, Pending; counted on Overview | An agent has *proposed* a skill, or the weekly review a change to the library, and wants your call. Blocks nothing, and never expires |
-| **Memory proposals** | Memory, Proposals | The nightly pass wants a change it may not make alone — shared knowledge, or any fact while `facts = "ask"` |
+| **Memory proposals** | Memory, Proposals | The nightly pass wants a change it may not make alone (shared knowledge, what a connected app wrote, or any fact while `facts = "ask"`), two facts disagree, or a plan nobody spoke of for 90 days has no end |
 | **A step waiting for a yes** | Work, Overview; Home; the automation's own page | A run of an automation reached a step that asks a person. Continue or Stop; no answer in the step's time ends the run there |
 
 Overview counts the pairing requests and the drafts and links to them, but answers neither: it is a

@@ -42,6 +42,8 @@ dashboard lewat alamat yang bisa dijangkau perangkat itu, misalnya `http://192.1
 |---|---|---|
 | **ChatGPT** | Di chatgpt.com: **Plugins**, tombol plus, **Add custom MCP server**. Alamatnya masuk ke **Server URL**. Pilih **OAuth** | **Settings → Personalization → Custom instructions** |
 | **Claude** | **Customize → Connectors → Add → Add custom connector**, lalu alamatnya | **Settings → Your Claude → Instructions** |
+| **Claude Code** | Perintahnya, di terminal di komputer tempat kamu memakainya | `CLAUDE.md` di project kamu |
+| **Codex** | Teksnya masuk ke bagian akhir `config.toml` di folder milik Codex, `~/.codex`. Setelah itu buka ulang Codex | `AGENTS.md` di project kamu |
 | **Zed** | Teksnya masuk ke `settings.json` | `.rules` di project kamu |
 | **T3 Code** | **Settings → Tools → Add server**: nama `nouride`, **URL**, alamatnya, header dan isinya | `AGENTS.md` di project kamu |
 | **Orca** | **Settings → MCP servers → Add a server → Custom server**, lalu teksnya | `AGENTS.md` di project kamu |
@@ -54,16 +56,14 @@ ChatGPT dan Claude masuk lewat internet dan sign in sendiri, tanpa key yang dite
 alamat publik: [Aplikasi di luar jaringan kamu](#aplikasi-di-luar-jaringan-kamu). Di paket perusahaan, bisa jadi
 pengelola workspace-nya yang harus menambahkan atau mengizinkan Nouride di sana.
 
-**Claude Code** termasuk **Another app**. Di terminal, dengan alamat dan key dari halamannya:
+Kalau Nouride kamu punya alamat publik, **Claude Code** juga bisa sign in, tanpa key yang ditempel:
 
 ```bash
-claude mcp add --scope user --transport http nouride http://192.168.0.7:@@PORT@@/mcp \
-  --header "Authorization: Bearer nmcp_..."
+claude mcp add --scope user --transport http nouride https://nouride.example.com/mcp
+claude mcp login nouride
 ```
 
-Baris-baris untuk instruksinya masuk ke `CLAUDE.md`. Kalau Nouride kamu punya alamat publik, Claude Code juga bisa sign
-in: pakai alamat itu, hilangkan `--header`, lalu jalankan `claude mcp login nouride`. Browser kamu membuka dashboard,
-dan kamu mengizinkannya di sana.
+Browser kamu membuka dashboard, dan kamu mengizinkannya di sana.
 
 ## Apa yang boleh dilakukannya
 
@@ -72,6 +72,7 @@ dan kamu mengizinkannya di sana.
 | **Ask your agents** | Memberi kerjaan ke agent, dengan file, mengikuti jalannya, menulis lagi, menghentikannya, dan membaca jawaban beserta file-nya. Ini yang menyala dari awal |
 | **Read memory** | Mencari di percakapan lama dan di yang diketahui tentang orang yang diwakilinya, dan membaca siapa tiap agent |
 | **Save conversations** | Menyimpan pokok-pokok sebuah sesi untuk agent kamu, diarsipkan malam itu |
+| **Save sessions automatically** | Untuk Claude Code dan Codex: menyimpan tiap sesi tanpa kamu minta ([caranya](#sesi-yang-tersimpan-otomatis)) |
 | **Missions and automations** | Melihatnya, dan membuat draft misi, yang menunggu kamu memulainya |
 
 **More access** berisi hal yang sebaiknya cuma kamu nyalakan untuk aplikasi yang kamu percaya dengan seluruh Nouride
@@ -92,6 +93,40 @@ atau key-nya, bisa melakukan semua yang boleh dilakukan aplikasi itu.
 
 Yang dibaca aplikasi di sini sampai ke aplikasi itu dan ke model di belakangnya. Kalau **Read memory** menyala, itu bisa
 berarti apa pun yang diketahui agent tentang kamu.
+
+## Sesi yang tersimpan otomatis
+
+Yang kamu kerjakan di Claude Code atau Codex di komputer lain bisa masuk sendiri ke memori agent kamu (0.8.74). Nyalakan
+**Save sessions automatically** waktu menghubungkan aplikasinya, atau belakangan lewat **Change access**.
+
+1. Halamannya menampilkan satu perintah. Jalankan sekali, di terminal di komputer tempat kamu memakai aplikasinya. Bisa
+   di macOS, Linux, dan WSL, dengan Node.js 18 ke atas, atau Bun. Komputer itu gak perlu punya Nouride.
+2. Di Codex, ketik `/hooks` dan percayai empat hook yang ditambahkan Nouride. Sebelum itu Codex gak menjalankannya.
+   Claude Code gak butuh apa-apa lagi.
+3. Halamannya bilang kalau komputer itu sudah siap. Mulai sesi berikutnya, semuanya tersimpan.
+
+Komputer lain butuh perintahnya sendiri: **Add a computer**, di halaman aplikasinya.
+
+- **Yang dikirim.** Yang kamu tulis di aplikasinya dan yang dijawabnya, setelah sebuah sesi selesai. Sesi yang kamu buka
+  berjam-jam dikirim tiap jam. Yang dicetak perintah-perintahnya gak pernah dikirim. Sesi yang panjang dipendekkan dulu.
+- **Key dan password** dikosongkan di komputer itu, sebelum apa pun ditulis atau dikirim. Keduanya dikenali dari
+  bentuknya, jadi password di tengah kalimat bisa saja terlewat.
+- **Satu profil.** Perintahnya berlaku untuk satu profil aplikasi itu: `~/.claude` atau `~/.codex`, atau folder yang
+  disebut `CLAUDE_CONFIG_DIR` atau `CODEX_HOME` waktu kamu menjalankannya. Profil yang kamu lewati gak mengirim apa-apa.
+  Lewati profil yang kamu pakai untuk kerjaan klien.
+- **Jadinya apa di agent kamu.** Tiap sesi diarsipkan malam itu seperti percakapan biasa, dengan nama aplikasinya, dan
+  sejak itu mereka bisa menemukannya. Yang mau mereka ingat tentang kamu dari situ menunggu izin kamu di
+  [Proposals](/id/docs/architecture/memory/#halaman-knowledge--memory).
+- **Awal sesi berikutnya.** Kalau **Read memory** menyala, aplikasinya diberi tahu beberapa baris yang diingat Nouride:
+  tentang kamu, tentang hari-hari ke depan, dan apa yang dibicarakan belakangan ini. Kalau Nouride gak bisa dijangkau,
+  aplikasinya mulai seperti biasa.
+
+Untuk berhenti, matikan tombolnya. Sejak itu gak ada yang disimpan, dan yang tadi dipasang di aplikasinya mencopot
+dirinya sendiri waktu kamu memakainya lagi di sana. Bisa juga dicopot sendiri, dengan
+`sh ~/.claude/nouride/hook.sh remove` atau `sh ~/.codex/nouride/hook.sh remove`. Hook milik kamu sendiri gak berubah.
+
+Agent kamu yang berupa Claude Code atau Codex gak butuh ini, karena percakapannya memang sudah tersimpan. Aplikasi lain
+memakai **Save conversations**, dengan baris-baris yang kamu tempel ke instruksinya.
 
 ## Yang berlaku untuk semua aplikasi
 
@@ -187,4 +222,5 @@ serta mencabut key-nya: [perintah-perintahnya](/id/docs/cli/reference/#mcp).
 | Aplikasinya gak menemukan apa-apa di alamat itu, atau `404` | Semua aplikasi sedang dihentikan, atau alamatnya salah: ujungnya `/mcp`. Nyalakan **Let connected apps in** |
 | Sudah terhubung, tapi menjawab tanpa bertanya ke agent kamu | Tempel baris-baris dari teks kedua ke instruksinya, atau sebut nama agent-nya: "Tanya Nouva di Nouride lagi mengerjakan apa" |
 | Ia bilang Nouride menunggu izin kamu | Pertanyaannya ada di chat kamu dan di **Work** |
+| Gak ada sesi Claude Code atau Codex yang masuk | Di Codex, ketik `/hooks` dan percayai empat hook yang ditambahkan Nouride. Di keduanya, lihat apakah kamu memakai profil yang sama dengan waktu menjalankan perintahnya, dan apakah hook di sana sedang dimatikan (`disableAllHooks` di Claude Code, `hooks` di bawah `[features]` di Codex) |
 | ChatGPT atau Claude gak bisa memakai alamatnya | Alamatnya harus diawali `https://` dan terbuka ke internet. Nama yang cuma dikenal router atau Tailscale kamu gak bisa dipakai |

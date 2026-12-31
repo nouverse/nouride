@@ -1407,7 +1407,8 @@ would see talking to those agents. Its scopes say what of those agents it reache
 and read what they answer and send; what needs a yes is asked of the person), `missions` (see the person's missions, and draft one, which
 they start), `missions:start` (start a draft in their place), `schedules` (see their automations), `approvals` (see
 what waits for their yes, and answer it in their place), `memory` (search, read, count), `memory:write` (save a
-conversation, condensed, as a transcript filed tonight), `personas` (who each agent is), `exec` (run commands on this
+conversation, condensed, as a transcript filed tonight), `sessions` (Claude Code and Codex: have its sessions saved
+automatically, by a command the app's page on the dashboard gives for each computer), `personas` (who each agent is), `exec` (run commands on this
 machine as one of those agents, under its approval level), `admin` (run this command line, to change agents,
 connections, people, access, skills and settings), `secrets` (use saved secrets by their names, and save more; it never
 reads one). `admin` and `secrets` are given only to a token of somebody who is an admin here.

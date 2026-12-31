@@ -39,6 +39,8 @@ an address that device can reach, such as `http://192.168.0.7:@@PORT@@`, and not
 |---|---|---|
 | **ChatGPT** | On chatgpt.com: **Plugins**, the plus, **Add custom MCP server**. The address is its **Server URL**. Pick **OAuth** | **Settings → Personalization → Custom instructions** |
 | **Claude** | **Customize → Connectors → Add → Add custom connector**, and the address | **Settings → Your Claude → Instructions** |
+| **Claude Code** | The command, in a terminal on the computer where you use it | `CLAUDE.md` in your project |
+| **Codex** | The text goes at the end of `config.toml` in Codex's own folder, `~/.codex`. Start Codex again after that | `AGENTS.md` in your project |
 | **Zed** | The text goes into `settings.json` | `.rules` in your project |
 | **T3 Code** | **Settings → Tools → Add server**: the name `nouride`, **URL**, the address, the header and its value | `AGENTS.md` in your project |
 | **Orca** | **Settings → MCP servers → Add a server → Custom server**, and the text | `AGENTS.md` in your project |
@@ -51,16 +53,14 @@ ChatGPT and Claude come in from the internet and sign in, with no key to paste. 
 them: [An app outside your network](#an-app-outside-your-network). On a company's plan, whoever runs that workspace may
 have to add Nouride there, or allow it.
 
-**Claude Code** is **Another app**. In a terminal, with the address and the key from the page:
+Where your Nouride has a public address, **Claude Code** can also sign in, with no key to paste:
 
 ```bash
-claude mcp add --scope user --transport http nouride http://192.168.0.7:@@PORT@@/mcp \
-  --header "Authorization: Bearer nmcp_..."
+claude mcp add --scope user --transport http nouride https://nouride.example.com/mcp
+claude mcp login nouride
 ```
 
-The lines for its instructions go into `CLAUDE.md`. Where your Nouride has a public address, Claude Code can sign in
-instead: use that address, leave `--header` out, and run `claude mcp login nouride`. Your browser opens on the
-dashboard, and you say yes there.
+Your browser opens on the dashboard, and you say yes there.
 
 ## What it may do
 
@@ -69,6 +69,7 @@ dashboard, and you say yes there.
 | **Ask your agents** | Gives an agent work, with files, follows it, writes again, stops it, and reads the answer and the files that come with it. The one that is on at first |
 | **Read memory** | Searches past conversations and what is known about the person it acts for, and reads who each agent is |
 | **Save conversations** | Keeps the points of a session for your agents, filed that night |
+| **Save sessions automatically** | For Claude Code and Codex: keeps each session without you asking for it ([how](#sessions-saved-automatically)) |
 | **Missions and automations** | Sees them, and drafts a mission, which waits for you to start it |
 
 **More access** holds what to turn on only for an app you trust with your whole Nouride:
@@ -87,6 +88,39 @@ can reach what Nouride keeps for itself. Whoever gets hold of the app, or of its
 
 What an app reads here goes to that app and to the model behind it. With **Read memory** on, that can be anything your
 agents know about you.
+
+## Sessions saved automatically
+
+What you do in Claude Code or Codex on another computer can reach your agents' memory by itself (0.8.74). Turn on
+**Save sessions automatically** while you connect the app, or later under **Change access**.
+
+1. The page shows one command. Run it once, in a terminal on the computer where you use the app. It runs on macOS, Linux
+   and WSL, with Node.js 18 or later, or Bun. That computer needs no Nouride.
+2. In Codex, enter `/hooks` and trust the four hooks that Nouride added. Codex runs none of them before that. Claude Code
+   needs nothing more.
+3. The page says when that computer is set up. It saves from the next session on.
+
+Another computer takes a command of its own: **Add a computer**, on the app's page.
+
+- **What is sent.** What you write in the app and what it answers, once a session is over. One you keep open for hours is
+  sent every hour. What its commands print is never sent. A long session is made shorter first.
+- **Keys and passwords** are blanked out on that computer, before anything is written down or sent. They are found by
+  what they look like, so a password in the middle of a sentence can be missed.
+- **One profile.** The command covers one profile of the app: `~/.claude` or `~/.codex`, or the folder that
+  `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names when you run it. A profile you leave out sends nothing. Leave out the one you
+  use for a client's work.
+- **What your agents make of it.** Each session is filed that night like any conversation, under the app's name, and they
+  find it from then on. What they would remember about you because of it waits for your yes under
+  [Proposals](/en/docs/architecture/memory/#the-knowledge--memory-page).
+- **How the next session begins.** With **Read memory** on, the app is told a few lines of what Nouride remembers: about
+  you, about the days ahead, and what was talked about lately. When Nouride cannot be reached, the app starts as usual.
+
+To stop, turn the switch off. Nothing is saved from then on, and what was put into the app takes itself out the next time
+you use it there. You can also take it out by hand, with `sh ~/.claude/nouride/hook.sh remove` or
+`sh ~/.codex/nouride/hook.sh remove`. Hooks of your own stay as they are.
+
+An agent of yours that is Claude Code or Codex needs none of this, since its conversations are kept already. Any other app
+has **Save conversations**, with the lines you paste into its instructions.
 
 ## What holds for every app
 
@@ -179,4 +213,5 @@ Without `https://` only an app on Nouride's own machine can sign in. Any other i
 | The app finds nothing at the address, or `404` | All apps are paused, or the address is wrong: it ends in `/mcp`. Turn on **Let connected apps in** |
 | It is connected, and answers without asking your agents | Paste the lines of the second text into its instructions, or name the agent: "Ask Nouva in Nouride what it is working on" |
 | It says that Nouride waits for your yes | The question is in your chat and on **Work** |
+| No session of Claude Code or Codex arrives | In Codex, enter `/hooks` and trust the four that Nouride added. In both, look whether you use the profile that you ran the command for, and whether its hooks are switched off (`disableAllHooks` in Claude Code, `hooks` under `[features]` in Codex) |
 | ChatGPT or Claude cannot use the address | It has to begin with `https://` and be open to the internet. A name that only your router or Tailscale knows does not do |

@@ -187,6 +187,17 @@ A profile is facts under headings. Each line says where it came from and who may
   holds are not follow-ups. They are listed on their own in the prompt, and removed when a later
   conversation (or the agent, with `memory_write`) says they are done or their day has passed. A
   proposed follow-up nobody decided is dropped after two weeks, or once its day has passed.
+- **`(in doubt 7f2a)`** (0.8.74) stands behind two facts that cannot both be true. Both lines carry the same four
+  characters, and both stay until you say which one holds. An agent that recalls one is told what the other says.
+- **`(still true on YYYY-MM-DD)`** (0.8.74) is the last day you, or a conversation, said that a plan still holds.
+
+What a conversation teaches is looked at beside what is kept already (0.8.74). The same thing in other words stays one
+line. Something that changed, such as a new job or another phone, takes the old one's place, and nobody is asked. Where
+two cannot both be true and nothing says which one is, both stay and you are asked. Only facts that the same people may
+read in the same places are ever compared. Where a new fact comes near a kept one, the pass asks its model one more
+short question for that conversation, of about a thousand tokens.
+
+A plan with no end that nobody has spoken of for 90 days is asked about too. It is never removed by itself.
 
 Whether facts are learned is a choice: `facts` is `off`, `ask` (every change becomes a Proposal) or
 `auto` (applied at once), for everyone, and overridden per person on the People tab. What a
@@ -311,7 +322,7 @@ next and whether search by meaning is on; under it, the last tag tidy, with **Un
 | **People** | Everyone with a profile: their facts, where each came from and who may read it, whether facts are learned for them (`off`, `ask`, `auto`), earlier versions of the profile, and **Forget**. **Notes** opens their notes from People, the same text and dialog. |
 | **Timeline** | Conversations by day, newest first, with their summary, tags, people and importance, and the ones the pass could not file, to retry. |
 | **Shared** | `shared.md`, what every agent knows. |
-| **Proposals** | Changes waiting for a person: facts while `facts = "ask"`, what a connected app wrote, and anything for `shared.md`. |
+| **Proposals** | What waits for a person: two facts that disagree, where you pick the one that is true or keep both; changes to facts while `facts = "ask"`, what a connected app wrote, and anything for `shared.md`; and old plans, which still hold or go. Each answer has an **Undo** for ten minutes. |
 | **Settings** | The nightly pass, the helper model (the pass's model, which also summarizes long conversations) and whether it is working, how many recent summaries each prompt carries, and search by meaning. |
 
 **Tidy tags** and **Graph view** open the two tools described in [Tags](#tags) and below.

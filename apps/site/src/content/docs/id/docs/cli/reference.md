@@ -464,8 +464,9 @@ nouride memory episodes [kata] [--agent <id>] [--person <key>] [--tag <tag>] \
   [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--status raw|summarized|compacted] [--limit N]
 nouride memory show <episode>                  # satu percakapan, utuh
 nouride memory pass                            # jalankan nightly pass sekarang
-nouride memory proposals                       # yang diusulkan pass dan menunggu kamu
-nouride memory approve|deny <id>
+nouride memory proposals                       # yang menunggu kamu: usulan perubahan, fakta yang bertentangan, rencana lama
+nouride memory approve|deny <id>               # untuk rencana lama, approve menghapusnya dan deny menyimpannya
+nouride memory keep <id> 1|2|both              # dari dua fakta yang bertentangan, yang benar (0.8.74)
 nouride memory changes [--person <key>]        # apa yang diubah memori, dan kenapa
 nouride memory failed                          # percakapan yang gagal diarsipkan pass
 nouride memory retry [<episode>]               # coba lagi di pass berikutnya
@@ -551,6 +552,7 @@ membaca memori dan persona; token yang dibuat waktu itu tetap punya yang dulu di
 | `agents` | Ask your agents |
 | `memory`, `personas` | Read memory |
 | `memory:write` | Save conversations |
+| `sessions` | Save sessions automatically, untuk Claude Code dan Codex; perintah untuk memasangnya ada di halaman aplikasinya |
 | `missions`, `schedules` | Missions and automations |
 | `missions:start` | Start missions |
 | `approvals` | Answer approvals |

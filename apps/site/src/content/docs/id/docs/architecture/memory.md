@@ -196,6 +196,19 @@ Profil adalah fakta di bawah heading. Tiap baris menyebut asalnya dan siapa yang
   automation bukan follow-up. Semuanya didaftar tersendiri di prompt, dan dihapus ketika percakapan
   berikutnya (atau agent, lewat `memory_write`) menyatakannya selesai atau harinya sudah lewat.
   Follow-up yang diusulkan dan gak diputuskan siapa pun gugur setelah dua minggu, atau begitu harinya lewat.
+- **`(in doubt 7f2a)`** (0.8.74) ada di belakang dua fakta yang gak mungkin sama-sama benar. Kedua barisnya membawa
+  empat karakter yang sama, dan keduanya tetap ada sampai kamu bilang mana yang benar. Agent yang mengingat salah
+  satunya diberi tahu apa kata yang lain.
+- **`(still true on YYYY-MM-DD)`** (0.8.74) adalah hari terakhir kamu, atau sebuah percakapan, bilang rencana itu masih
+  berlaku.
+
+Yang diajarkan sebuah percakapan dibandingkan dengan yang sudah tersimpan (0.8.74). Hal yang sama dengan kata lain tetap
+satu baris. Yang berubah, misalnya kerjaan baru atau ganti HP, menggantikan yang lama tanpa bertanya. Kalau dua fakta
+gak mungkin sama-sama benar dan gak ada yang menunjukkan mana yang benar, keduanya disimpan dan kamu ditanya. Yang
+dibandingkan cuma fakta yang boleh dibaca orang yang sama di tempat yang sama. Kalau ada fakta baru yang mendekati yang
+tersimpan, pass bertanya sekali lagi ke modelnya untuk percakapan itu, sekitar seribu token.
+
+Rencana tanpa batas waktu yang gak dibicarakan siapa pun selama 90 hari juga ditanyakan. Ia gak pernah dihapus sendiri.
 
 Apakah fakta dipelajari adalah pilihan: `facts` bernilai `off`, `ask` (tiap perubahan menjadi
 Proposal) atau `auto` (langsung diterapkan), untuk semua orang, dan bisa ditimpa per orang di tab
@@ -330,7 +343,7 @@ lengkap dengan **Undo**.
 | **People** | Semua orang yang punya profil: fakta mereka, dari mana tiap fakta berasal dan siapa yang boleh membacanya, apakah fakta dipelajari untuk mereka (`off`, `ask`, `auto`), versi lama profilnya, dan **Forget**. **Notes** membuka notes mereka dari People, teks dan dialog yang sama. |
 | **Timeline** | Percakapan per hari, yang terbaru dulu, dengan ringkasan, tag, orang, dan tingkat pentingnya, plus yang gagal diproses pass, untuk dicoba ulang. |
 | **Shared** | `shared.md`, yang diketahui semua agent. |
-| **Proposals** | Perubahan yang menunggu persetujuan orang: fakta selama `facts = "ask"`, yang ditulis aplikasi yang tersambung, dan apa pun untuk `shared.md`. |
+| **Proposals** | Yang menunggu keputusan orang: dua fakta yang bertentangan, kamu pilih yang benar atau simpan keduanya; perubahan fakta selama `facts = "ask"`, yang ditulis aplikasi yang tersambung, dan apa pun untuk `shared.md`; dan rencana lama, yang masih berlaku atau dihapus. Tiap jawaban punya **Undo** selama sepuluh menit. |
 | **Settings** | Nightly pass, helper model (model milik pass, yang juga meringkas percakapan panjang) dan apakah ia jalan, berapa ringkasan terbaru yang dibawa tiap prompt, dan pencarian berdasarkan makna. |
 
 **Tidy tags** dan **Graph view** membuka dua alat yang dijelaskan di [Tag](#tag) dan di bawah ini.

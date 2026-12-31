@@ -648,7 +648,7 @@ operator an hour, and the wording is chosen so it cannot happen again.
 | **Approvals** | Home, Work → *Overview*, and under the conversation in Chats, only when non-empty | An agent has stopped mid-turn wanting to run something |
 | **Pairing requests** | **Settings → Access** → *Pending*, with a count beside Settings in the menu | A person is asking to be let in at all |
 | **Skill drafts** | Skills Workshop → *Pending*, with a count beside Skills in the menu | An agent has *proposed* a skill, or you fetched one from a hub |
-| **Memory proposals** | Home, and Knowledge & Memory → *Proposals*, with a count beside Memory in the menu | The nightly pass wants a change a person should decide on |
+| **Memory proposals** | Home, and Knowledge & Memory → *Proposals*, with a count beside Memory in the menu | The nightly pass wants a change a person should decide on, found two facts that disagree, or an old plan is still there |
 | **Documents to add** | Home, and the collection's card under Knowledge & Memory → *Knowledge*, with a count beside Memory | An agent saved a document for a collection, and it waits for you to add or decline it |
 | **A step waiting for your yes** | Home, Work → *Overview*, and the automation's own page, with **Continue** and **Stop** | A run of an automation has reached a step that asks a person before it goes on |
 
