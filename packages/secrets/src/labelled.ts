@@ -35,8 +35,8 @@ const SAID = String.raw`(?:(?:\b(?:is|are|was|adalah|yaitu|jadi|menjadi|pakai|pa
 const command = (program: string): string => String.raw`\b${program}\b(?:(?!\b${program}\b)[^\n|;&]|\\\r?\n){0,300}?`;
 /** A colon that is no drive's and no route's: `the credentials are in C:\Users\…`, `GET /secrets/:name`. */
 const COLON = String.raw`(?<!/)(?:(?<!\b[A-Za-z]):|:(?![\\/]))`;
-/** An equals sign that is the name's own: in `no secret LANG=C.UTF-8` it is another's. */
-const EQUALS = String.raw`=(?<=(?:${NAMED}|${SHORT})[\w-]{0,40}[\s"'*_\x60\\]{0,8}=)`;
+/** An equals sign with a blank before it, `password of staging = …`, or the name's own: in `no secret LANG=C.UTF-8` it is another's. */
+const EQUALS = String.raw`=(?<=[ \t]=|(?:${NAMED}|${SHORT})[\w-]{0,40}[\s"'*_\x60\\]{0,8}=)`;
 
 /** Whether a column of a table, or the cell before another, says that a password is there, or a key (`tables.ts`). */
 const PASSWORD_CELL = new RegExp(`(?:${PASSWORD}|${SHORT})[^a-z]*$`, "i");

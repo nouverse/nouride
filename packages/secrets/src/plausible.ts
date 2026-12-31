@@ -51,8 +51,7 @@ const OF_CODE = [
   /^\.?[a-z0-9]+(?:[_.-][a-z0-9]+)*\.[a-z]{2,5}(?::\d+)?$/,
   /^[\w.-]+\.(?:[cm]?[jt]sx?|json|ya?ml|toml|mdx?|css|html?|py|rb|go|rs|java|kts?|swift|sh|sql|txt|env|lock|conf|ini|log|csv|xml|tf|php)(?::[\d-]+)?$/,
   /^\.?[a-z]+(?:(?:::|[:/.+&,-])[a-z]+)*$/,
-  // A commit as git shortens it, and a setting with nothing in it.
-  /^(?=[a-f]*\d)(?=\d*[a-f])[\da-f]{7,12}$/,
+  // A setting with nothing in it. No commit as git shortens it: a password of a few hex digits looks the same.
   /^[A-Z][A-Z0-9_]*=$/,
   // Keys pressed together.
   /^(?:ctrl|cmd|command|alt|option|shift|meta|super|win)(?:\+[\w-]+)+$/i,

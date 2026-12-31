@@ -27,6 +27,7 @@ const FORMS = [
   "**Kata sandi:** @",
   "**Password** (change it after the first login): `@`",
   "API key for staging: @",
+  "password of staging = @",
   "Your API key:\n```bash\n@\n```",
   "<b>Password:</b> @",
   "<password>@</password>",
@@ -72,6 +73,11 @@ describe("a password or a key by the word for one", () => {
       return text.startsWith(before!) && text.endsWith(after!) && /\[redacted:[a-z-]+\]/.test(text) && !text.includes(KEY) ? [] : [{ form, text: text.replaceAll(KEY, "@") }];
     });
     expect(left).toEqual([]);
+  });
+
+  // What `openssl rand -hex 4` makes has the shape git cuts a commit's name to. A name lost is a small thing beside it.
+  test("is taken out where it is a few hex digits, as a commit's short name is", () => {
+    for (const value of ["9f3c2ab4", "4e1d08c7b2", "7a0b19cd5e3f"]) expect(FORMS.filter((form) => redact(form.replace("@", value)).text.includes(value))).toEqual([]);
   });
 
   test("is taken out of every row of a table, a word under a column of passwords too", () => {
@@ -153,7 +159,6 @@ const ORDINARY = [
   "cat ./password | sha256sum",
   "machine learning, then a login page and a password field",
   "Login: src/pages/login.tsx",
-  "**Token refresh:** 9f3c2ab, and the credentials page: `4e1d08c7b2`.",
   "It runs with no secret LANG=C.UTF-8 and CLAUDE_TOKEN='' NOUGATE_KEY='' in its environment.",
   "`DELETE /secrets/:name/uses?agent=nova4` takes the secret from one agent.",
   "The password form: LoginForm.tsx:42, the account is described in docs/SPEC.md:1049:",
