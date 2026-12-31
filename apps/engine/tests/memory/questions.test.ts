@@ -234,6 +234,24 @@ describe("an answer taken back", () => {
     }
   });
 
+  // Each is a file, and a folder gives its files in an order of its own: on some disks the one written last comes first.
+  test("a proposed change stands where it stood among those that came with it", async () => {
+    h.config.memory.facts = "ask";
+    h.dm(GADING_DM, "nouva", "Aku suka teh", "Oke.", at(10));
+    const told = (...texts: string[]) => texts.map((text) => ({ person: "gading", op: "add", section: "Life", text }));
+    const answer = { summary: "Tea.", facts: told("Likes tea.", "Plays chess on Fridays.", "Owns a red bicycle."), shared: told("The bins go out on Monday.", "The router stands in the hall.") };
+    await h.memory.pass(scripted([{ when: "teh", answer }]).ask);
+    const asked = await h.memory.proposals();
+    const ids = asked.map((one) => one.id);
+    expect(ids).toEqual([...new Set(ids)].sort());
+    expect(ids).toHaveLength(5);
+    for (const id of ids) {
+      await h.memory.deny(id);
+      await h.memory.undecide(id);
+      expect(await h.memory.proposals()).toEqual(asked);
+    }
+  });
+
   test("not once something else has changed there, nor ten minutes later, nor after a conversation was deleted", async () => {
     await kept(...PAIR);
     const { id } = await only();

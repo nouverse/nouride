@@ -182,7 +182,9 @@ export async function listProposals(vault: Vault): Promise<Proposal[]> {
     // A file broken by hand, or of another build's shape, is left for a person; nothing here can act on it.
     if (proposal) out.push(proposal);
   }
-  return out.sort((a, b) => a.createdAt - b.createdAt);
+  // Those of one conversation by their ids: a folder gives them in an order of its own, and one an Undo brings back would
+  // stand in another place than before.
+  return out.sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
 }
 
 /** What a decision came to, with what taking it back needs: the text it left the file with, and the proposal it was about. */
