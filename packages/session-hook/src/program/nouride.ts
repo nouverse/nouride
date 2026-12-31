@@ -19,15 +19,20 @@ export interface Answer {
 
 export const keyFileOf = (key: string): string => `header = "Authorization: Bearer ${key}"\n`;
 
+/** What a person may have `curl` do every time, in a file of theirs, and would make an answer none to read here. */
+const NOT_THEIRS = ["--no-include", "--no-fail", "--output", "-"];
+/** How `curl` ends at an answer that says no, where that file has it `fail-with-body`: the answer is there to read. */
+const REFUSED = 22;
+
 /** What it answers; null where nothing did in time. */
 export function ask({ address, keyFile }: Nouride, what: "opening" | "save" | "end", seconds: number, body?: object): Answer | null {
   const given = body ? ["--header", "Content-Type: application/json", "--data-binary", "@-"] : [];
-  const ran = spawnSync("curl", ["--config", keyFile, "--silent", "--globoff", "--max-time", String(seconds), "--write-out", "\n%{http_code}", ...given, `${address}?hook=${what}`], {
+  const ran = spawnSync("curl", ["--config", keyFile, "--silent", "--globoff", ...NOT_THEIRS, "--max-time", String(seconds), "--write-out", "\n%{http_code}", ...given, `${address}?hook=${what}`], {
     input: body ? JSON.stringify(body) : "",
     encoding: "utf8",
     timeout: seconds * 1000 + 1000,
   });
-  if (ran.status !== 0) return null;
+  if (ran.status !== 0 && ran.status !== REFUSED) return null;
   const end = ran.stdout.lastIndexOf("\n");
   let said: unknown;
   try {

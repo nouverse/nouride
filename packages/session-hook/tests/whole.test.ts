@@ -4,6 +4,7 @@
  */
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT_COMMAND } from "@nouride/shared";
@@ -198,6 +199,16 @@ describe("the profile", () => {
     }
   });
 
+  test.skipIf(!which("git"))("kept in Git keeps no key there", async () => {
+    const [computer, nouride] = await pair();
+    const profile = computer.profile(claude.folder);
+    const git = (...words: string[]) => spawnSync(which("git")!, ["-C", profile, ...words], { env: { ...computer.env, GIT_CONFIG_NOSYSTEM: "1" }, encoding: "utf8" });
+    expect(git("init").status).toBe(0);
+    await computer.run(nouride.command(claude, KEY));
+    await computer.calls(claude, profile, "UserPromptSubmit", { session_id: "a", prompt: "b" });
+    expect(git("status", "--porcelain", "--untracked-files=all").stdout).toBe(`?? ${claude.file}\n`);
+  });
+
   test("with an agent of a Nouride's own in it saves nothing: that one is kept already", async () => {
     const [computer, nouride] = await pair();
     const profile = computer.profile(claude.folder);
@@ -242,7 +253,7 @@ describe("put in again with another key", () => {
     expect((await computer.run(other.command(claude, `${KEY}3`))).code).toBe(0);
     expect(ended()).toEqual([`Bearer ${KEY}`, `Bearer ${KEY}2`]);
     expect(other.asked.map(({ what, key }) => [what, key])).toEqual([["opening", `Bearer ${KEY}3`]]);
-    expect(readdirSync(join(profile, "nouride")).sort()).toEqual(["hook.json", "hook.mjs", "hook.sh", "key"]);
+    expect(readdirSync(join(profile, "nouride")).sort()).toEqual([".gitignore", "hook.json", "hook.mjs", "hook.sh", "key"]);
     // One that is not to be reached is no reason to stay with the old one.
     await other.down();
     expect((await computer.run(nouride.command(claude, KEY))).code).toBe(0);
@@ -347,6 +358,21 @@ describe("a session is never held up", () => {
     expect(start!.out).toContain("What is remembered.");
     await eventually(() => nouride.saves.length === 1);
     expect(nouride.saves[0]!.session).toBe("lost");
+  });
+
+  test("by what a person has their own curl do every time", async () => {
+    const [computer, nouride] = await pair();
+    const [profile, rules] = [computer.profile(claude.folder), join(computer.home, ".curlrc")];
+    const starts = async () => (await computer.calls(claude, profile, "SessionStart", { session_id: "a", source: "startup" }))[0]!.out;
+    for (const theirs of ["include", "fail", "fail-with-body", "remote-name-all"]) {
+      await computer.run(nouride.command(claude, KEY));
+      writeFileSync(rules, `${theirs}\n`);
+      expect([theirs, await starts()]).toEqual([theirs, expect.stringContaining("What is remembered.")]);
+      nouride.answer = () => ({ status: 410, body: JSON.stringify({ nouride: OVER }) });
+      expect([theirs, await starts(), readdirSync(profile)]).toEqual([theirs, "", []]);
+      nouride.answer = undefined;
+      rmSync(rules);
+    }
   });
 
   test("by what stands in Nouride's place, and nothing is taken out for it", async () => {

@@ -26,8 +26,8 @@ export interface Kept {
 }
 
 const FOLDER = "nouride";
-/** `asking`: a key that is asked about, and is not the one here. */
-const FILES = { program: "hook.mjs", starts: "hook.sh", kept: "hook.json", key: "key", asking: "key.asking" } as const;
+/** `asking`: a key that is asked about, and is not the one here. `ignored`: who keeps their profile in Git keeps no key in it. */
+const FILES = { program: "hook.mjs", starts: "hook.sh", kept: "hook.json", key: "key", asking: "key.asking", ignored: ".gitignore" } as const;
 /** What gathers beside them while it runs (`moments.ts`). */
 const GATHERED = ["away", "sessions"];
 
@@ -143,6 +143,7 @@ export function putIn(app: HookApp, profile: string, { address, key, js, program
   // What was said while the key before was good, or was not any more, is not for this one: that may be somebody else's.
   for (const name of GATHERED) rmSync(join(folder, name), { recursive: true, force: true });
   const text = was === null ? "{}\n" : withoutHooks(was, oursIn(profile), before?.empty);
+  write(FILES.ignored, "*\n");
   write(FILES.program, program);
   write(FILES.starts, starter(app, js));
   write(FILES.key, keyFileOf(key));
