@@ -15,7 +15,7 @@ import { inDoubtWith, readersKey } from "./fact-marks.ts";
 import type { IndexedFact, MemoryIndexPort } from "./memory-index.store.ts";
 import { isOldPlan, lastHeardOf, markStill } from "./old-plans.ts";
 import { readProfile, factsOf, rewriteFacts, writeProfile, type Fact } from "./profile.ts";
-import { appliedOr, approveProposal, denyProposal, listProposals, putBack, type Decision, type Proposal, type ProposalReason } from "./proposals.ts";
+import { appliedOr, approveProposal, denyProposal, listProposals, putBack, writtenFrom, type Decision, type Proposal, type ProposalReason } from "./proposals.ts";
 import { textHash } from "./terms.ts";
 import { episodeDay, SHARED, type Vault } from "./vault.ts";
 import { editProfile, rewriteProfile, undoProfile, type ProfileWrites } from "./write.ts";
@@ -158,8 +158,15 @@ export function createQuestions(deps: () => AnswerDeps) {
       return { subject: made.subject };
     },
 
-    /** Conversations were deleted, or a person forgotten: no answer brings their words back. */
-    forget: () => answered.clear(),
+    /**
+     * Conversations were deleted, or a person forgotten: no answer brings their words back. With `episodes`, only what was
+     * answered about a change those had brought: an app's session is saved again all day, and any other answer can still
+     * be taken back.
+     */
+    forget(episodes?: readonly string[]): void {
+      if (!episodes) return answered.clear();
+      for (const [id, { proposal }] of answered) if (proposal && writtenFrom(proposal).some((from) => episodes.includes(from))) answered.delete(id);
+    },
   };
 }
 

@@ -77,7 +77,7 @@ export interface SaveRequest {
 }
 
 export async function saveConversation(
-  deps: { vault: Vault; index: MemoryIndexPort; messages: Pick<MemoryMessagesPort, "append" | "markCut" | "deleteEpisodes">; state: Pick<MemoryStatePort, "forget" | "recordChanges">; vectors?: MemoryVectorPort; people: readonly Person[]; timeZone: string; now: () => number },
+  deps: { vault: Vault; index: MemoryIndexPort; messages: Pick<MemoryMessagesPort, "append" | "markCut" | "deleteEpisodes">; state: Pick<MemoryStatePort, "forget" | "recordChanges">; vectors?: MemoryVectorPort; people: readonly Person[]; timeZone: string; now: () => number; replaced: (episodes: readonly string[]) => void },
   request: SaveRequest,
 ): Promise<{ saved: string[]; replaced: number } | { refused: string }> {
   const turns = request.turns.map((turn) => ({ ...turn, text: turn.text.trim() })).filter((turn) => turn.text);
@@ -108,6 +108,7 @@ export async function saveConversation(
     // Its person's own: two people's apps may share a name, and call a session the same.
     const before = session ? deps.index.episodes({ scope: { chat: key } }, 1_000).filter((episode) => episode.participants.includes(request.person)).map((episode) => episode.id) : [];
     await deleteEpisodes(deps, before);
+    deps.replaced(before);
 
     // Into the archive as every conversation's words are, then filed: what memory reads a conversation back from.
     const kept = entries.map((entry, n) => {

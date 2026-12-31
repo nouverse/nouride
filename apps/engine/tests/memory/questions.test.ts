@@ -264,6 +264,23 @@ describe("an answer taken back", () => {
     await h.memory.forget("sam", "anonymize");
     expect(await h.memory.undecide(id)).toMatchObject({ refused: expect.any(String) });
   });
+
+  test("nor what an app's session had brought, once that session is saved again; any other answer still can", async () => {
+    await kept(...PAIR);
+    const save = (said: string) => h.memory.saveConversation({ person: "gading", agentId: "nouva", label: "zed", session: "today", turns: [{ role: "user", text: said }, { role: "assistant", text: "Noted." }] });
+    await save("I like tea.");
+    await h.memory.pass(scripted([{ when: "tea", answer: { summary: "Tea.", facts: [{ person: "gading", op: "add", section: "Food", text: "Likes tea." }] } }]).ask);
+    const [pair, tea] = (await h.memory.proposals()) as [Question, Question];
+    expect([pair.why, tea.why]).toEqual(["doubt", "app"]);
+    await h.memory.deny(tea.id);
+    await h.memory.keep(pair.id, "first");
+
+    expect(await save("I like coffee.")).toMatchObject({ replaced: 1 });
+    expect(await h.memory.undecide(tea.id)).toMatchObject({ refused: expect.any(String) });
+    expect(await h.memory.proposals()).toEqual([]);
+    expect(await h.memory.undecide(pair.id)).toEqual({ subject: "gading" });
+    expect((await h.memory.proposals()).map((one) => one.id)).toEqual([pair.id]);
+  });
 });
 
 /** The routes as somebody with `role` calls them, with what the audit log was given. */

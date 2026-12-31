@@ -201,6 +201,8 @@ export function createManagement(deps: ManageDeps) {
     keep: (id: string, which: Extract<Answer, "first" | "second" | "both">): Promise<Decision> => questions.answer(id, which),
     /** Take back what was just settled, and have it wait again. */
     undecide: (id: string) => questions.undo(id),
+    /** An app's session was saved again: what its earlier words had brought is not put back, whatever was answered. */
+    forgetAnswers: (episodes: readonly string[]) => questions.forget(episodes),
 
     /** What changed in memory, newest first — `changes.ts`. */
     changes(filter: { subject?: string; limit: number }) {

@@ -409,7 +409,7 @@ export function createMemory(deps: MemoryDeps) {
 
     /** A conversation another tool saves, condensed, as a raw episode filed tonight — `saved.ts`. */
     async saveConversation(request: SaveRequest): Promise<{ saved: string[]; replaced: number } | { refused: string }> {
-      return await saveConversation({ vault, index, messages: deps.messages, state, ...(deps.vectors ? { vectors: deps.vectors } : {}), people: config.people, timeZone: timeZone(), now }, request);
+      return await saveConversation({ vault, index, messages: deps.messages, state, ...(deps.vectors ? { vectors: deps.vectors } : {}), people: config.people, timeZone: timeZone(), now, replaced: management.forgetAnswers }, request);
     },
 
     // ─── the nightly pass ───
