@@ -19,6 +19,8 @@ interface On {
   db: SqliteDb;
   /** A line of the history: `overruled` for a yes that a later no takes back, `taken` for an answer an account took up. */
   record: (what: "overruled" | "taken", row: Row) => void;
+  /** What the message's sender is called on the platform now. */
+  called?: string | undefined;
 }
 
 /** What a row keeps as `known_as` when an answer is given to this id: the id, where it is a name. */
@@ -69,7 +71,7 @@ function takenUp(on: On, given: Row, theirs: Row | null, account: string): Row |
   if (goes) on.db.prepare("DELETE FROM sender_access WHERE gateway_id = ? AND sender_id = ?").run(gatewayId, goes.sender_id);
   if (overruled) on.record("overruled", given);
   if (!left) return null;
-  const now: Row = { ...left, sender_id: account, sender_name: left.sender_name ?? goes?.sender_name ?? null, known_as: left.known_as ?? name };
+  const now: Row = { ...left, sender_id: account, sender_name: on.called ?? left.sender_name ?? goes?.sender_name ?? null, known_as: left.known_as ?? name };
   on.db
     .prepare("UPDATE sender_access SET sender_id = ?, sender_name = ?, known_as = ? WHERE gateway_id = ? AND sender_id = ?")
     .run(now.sender_id, now.sender_name, now.known_as, gatewayId, left.sender_id);

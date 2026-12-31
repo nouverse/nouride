@@ -98,6 +98,17 @@ describe("a username, on Telegram and on Discord", () => {
     ]);
   });
 
+  test("the account is called what it calls itself, in the lists and in the history, not what was left beside the name", () => {
+    const called = (senderName: string, ids: string[]) => access.check({ gatewayId: on, senderId: ids[0]!, senderName, chatId: "chat", mode: "allowlist", staticAllowlist: [], alsoKnownAs: ids.slice(1) });
+    // Before the update a name kept the display name of whoever wrote under it last.
+    does(() => access.allow(on, "@kim", "gading", "Somebody else"));
+    does(() => access.block(on, "@sam", "gading"));
+    called("Kim L.", [kim, "@kim"]);
+    called("Sam", [other, "@sam"]);
+    expect(access.list().map((one) => [one.senderId, one.senderName]).sort()).toEqual([[kim, "Kim L."], [other, "Sam"]]);
+    expect(audit.ofActions(["access_taken_up"]).map((line) => line.details?.sender_name).sort()).toEqual(["Kim L.", "Sam"]);
+  });
+
   test("every answer given by the name reaches the account", () => {
     does(() => access.allow(on, "@kim", "gading"));
     writes(on, [kim, "@kim"]);

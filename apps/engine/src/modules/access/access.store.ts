@@ -175,7 +175,7 @@ export class AccessStore {
     alsoKnownAs?: readonly string[];
   }): AccessDecision {
     const ids = [params.senderId, ...(params.alsoKnownAs ?? []).filter((id) => id !== params.senderId)];
-    const existing = this.answerFor(params.gatewayId, ids);
+    const existing = this.answerFor(params.gatewayId, ids, params.senderName);
     // Silent, as a denial is. Telling somebody they were turned away invites them to keep trying, and
     // tells them the bot is live.
     if (existing?.status === "blocked") return { action: "ignore", reason: "sender is blocked" };
@@ -431,10 +431,10 @@ export class AccessStore {
   }
 
   /** The answer about whoever sent a message, one given to a name they write under made their account's (`access-name.store.ts`). */
-  private answerFor(gatewayId: string, ids: readonly string[]): SenderRecord | null {
+  private answerFor(gatewayId: string, ids: readonly string[], called: string | undefined): SenderRecord | null {
     const record = (what: "overruled" | "taken", row: Row) =>
       what === "overruled" ? this.record("access_revoked", "nouride", toRecord(row), { overruled: true }) : this.record("access_taken_up", "system", toRecord(row), { now: row.status });
-    const row = answerFor({ db: this.options.db, record }, gatewayId, ids);
+    const row = answerFor({ db: this.options.db, record, called }, gatewayId, ids);
     return row ? toRecord(row) : null;
   }
 
