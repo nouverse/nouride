@@ -1,7 +1,7 @@
 /** An app's settings changed in place: everything that is not ours keeps every byte (`src/program/hooks-text.ts`). */
 
 import { describe, expect, test } from "bun:test";
-import { readable, withHooks, withoutHooks } from "../src/program/hooks-text.ts";
+import { emptyIn, readable, withHooks, withoutHooks } from "../src/program/hooks-text.ts";
 
 const mine = (event: string) => ({ event, entry: { hooks: [{ type: "command", command: `sh '/home/me/.claude/nouride/hook.sh' ${event}`, timeout: 5 }] } });
 const ENTRIES = ["SessionStart", "Stop"].map(mine);
@@ -39,6 +39,15 @@ describe("hooks put into a settings file", () => {
     expect(JSON.parse(out)).toEqual({ hooks: { SessionStart: [{ hooks: [JSON.parse(theirs)] }] } });
   });
 
+  test("taken out leave what had nothing in it before them, as it was written, and nothing that is theirs alone", () => {
+    const text = '{"hooks": { "Stop": [ ], "PreToolUse": [\n] }, "a": []}';
+    expect(emptyIn(text)).toEqual({ "hooks.Stop": "[ ]", "hooks.PreToolUse": "[\n]" });
+    const put = withHooks(text, ENTRIES);
+    expect(withoutHooks(put, isMine, emptyIn(text))).toBe(text);
+    expect(JSON.parse(withoutHooks(put, isMine))).toEqual({ hooks: { PreToolUse: [] }, a: [] });
+    expect([emptyIn('{"hooks":{\t}}'), emptyIn("{}"), emptyIn('{"hooks":{"Stop":[{"hooks":[]}]}}')]).toEqual([{ hooks: "{\t}" }, {}, {}]);
+  });
+
   test("of two alike the last name counts, as whoever reads the file has it", () => {
     const text = '{"hooks":{"Stop":[]},"hooks":{"Stop":[{"hooks":[]}]}}';
     expect(JSON.parse(withHooks(text, [mine("Stop")]))).toEqual({ hooks: { Stop: [{ hooks: [] }, mine("Stop").entry] } });
@@ -73,8 +82,10 @@ function madeUp(seed: number): { text: string; theirs: string[] } {
     return theirs.at(-1)!;
   };
   const group = () => list([...(upTo(2) ? [`"matcher":${gap()}${word()}`] : []), `"hooks"${gap()}:${list([hook(), ...(upTo(2) ? [hook()] : [])], "[", "]")}`], "{", "}");
-  const events = ["SessionStart", "Stop", "PreToolUse"].filter(() => upTo(2)).map((event) => `"${event}"${gap()}:${gap()}${list([group(), ...(upTo(2) ? [group()] : [])], "[", "]")}`);
-  const entries = [...Array.from({ length: upTo(3) }, (_, n) => `"x${n}"${gap()}:${gap()}${value(0)}`), ...(events.length ? [`"hooks"${gap()}:${gap()}${list(events, "{", "}")}`] : []), ...(upTo(2) ? [`"last":${value(0)}`] : [])];
+  const groups = () => (upTo(4) ? list([group(), ...(upTo(2) ? [group()] : [])], "[", "]") : `[${gap()}]`);
+  const events = ["SessionStart", "Stop", "PreToolUse"].filter(() => upTo(2)).map((event) => `"${event}"${gap()}:${gap()}${groups()}`);
+  const hooks = events.length ? [list(events, "{", "}")] : upTo(2) ? [`{${gap()}}`] : [];
+  const entries = [...Array.from({ length: upTo(3) }, (_, n) => `"x${n}"${gap()}:${gap()}${value(0)}`), ...hooks.map((all) => `"hooks"${gap()}:${gap()}${all}`), ...(upTo(2) ? [`"last":${value(0)}`] : [])];
   return { text: `${gap()}${entries.length ? list(entries, "{", "}") : "{}"}${gap()}`, theirs };
 }
 
@@ -90,6 +101,6 @@ test("whatever a settings file looks like, ours goes in and out and nothing else
     let at = 0;
     for (const hook of theirs) at = put.indexOf(hook, at) + 1 || Number.NaN;
     expect(at).not.toBeNaN();
-    expect(withoutHooks(put, isMine)).toBe(text);
+    expect(withoutHooks(put, isMine, emptyIn(text))).toBe(text);
   }
 });

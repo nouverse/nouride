@@ -33,14 +33,19 @@ async function pair(js: Record<string, string> = BUN): Promise<[Computer, StandI
 const mode = (file: string) => (statSync(file).mode & 0o777).toString(8);
 const read = (file: string) => readFileSync(file, "utf8");
 
-/** Another program's hooks and settings, written by hand and by nobody's rules. */
+/**
+ * Another program's hooks and settings, written by hand and by nobody's rules: a script of the person's own that is called
+ * as ours is, our hook of another computer that has the same settings, and an event with nothing at it.
+ */
 const THEIRS = `{
     "model" : "opus",  "permissions": {"allow":["Bash(ls:*)"]},
 \t"hooks": {
-        "Stop": [ { "hooks": [ { "type": "command", "command": "say \\"done\\"" } ] } ],
+        "Stop": [ { "hooks": [ { "type": "command", "command": "say \\"done\\"" }, {"type":"command","command":"sh ~/projects/nouride/hook.sh lint"} ] } ],
         "PreToolUse": [
             {"matcher":"Bash","hooks":[{"type":"command","command":"~/bin/check.sh"}]}
-        ]
+        ],
+        "SessionEnd":[ ],
+        "SessionStart": [{"hooks":[{"type":"command","command":"test -f '/home/other/.claude/nouride/hook.sh' && sh '/home/other/.claude/nouride/hook.sh' start; true","timeout":10}]}]
     }
 }`;
 
@@ -106,7 +111,7 @@ describe("the other hooks of an app", () => {
     await computer.run(nouride.command(claude, KEY));
     await computer.run(nouride.command(claude, `${KEY}2`));
     const during = JSON.parse(read(settings)) as { hooks: Record<string, unknown[]>; model: string };
-    expect(Object.entries(during.hooks).map(([event, groups]) => [event, groups.length])).toEqual([["Stop", 2], ["PreToolUse", 1], ["SessionStart", 1], ["UserPromptSubmit", 1], ["SessionEnd", 1]]);
+    expect(Object.entries(during.hooks).map(([event, groups]) => [event, groups.length])).toEqual([["Stop", 2], ["PreToolUse", 1], ["SessionEnd", 1], ["SessionStart", 2], ["UserPromptSubmit", 1]]);
     expect(read(settings)).toStartWith(THEIRS.slice(0, THEIRS.indexOf('"Stop"')));
     expect(read(join(profile, "nouride", "key"))).toContain(`${KEY}2`);
 
@@ -131,10 +136,14 @@ describe("the other hooks of an app", () => {
   test("have a file of their own, though it says nothing", async () => {
     const [computer, nouride] = await pair();
     const settings = join(computer.profile(claude.folder), claude.file);
-    writeFileSync(settings, "{ }");
-    await computer.run(nouride.command(claude, KEY));
-    await computer.run(nouride.command(claude, "remove"));
-    expect(JSON.parse(read(settings))).toEqual({});
+    for (const [text, after] of [["{ }", "{}"], ['{"hooks":{ }}'], ['{\n  "hooks": {\n  }\n}\n'], ['{"hooks": {"Stop": [\n]}, "model": "opus"}']] as const) {
+      writeFileSync(settings, text);
+      await computer.run(nouride.command(claude, KEY));
+      await computer.run(nouride.command(claude, `${KEY}2`));
+      expect(Object.keys((JSON.parse(read(settings)) as { hooks: object }).hooks)).toHaveLength(4);
+      await computer.run(nouride.command(claude, "remove"));
+      expect(read(settings)).toBe(after ?? text);
+    }
   });
 
   test("still run where our folder was thrown away by hand", async () => {
@@ -172,6 +181,21 @@ describe("the profile", () => {
     expect(read(real)).toContain("nouride/hook.sh");
     await computer.run(nouride.command(claude, "remove"));
     expect(read(real)).toBe(THEIRS);
+  });
+
+  test("is the same by a link to it, and ours are found there with our folder gone too", async () => {
+    const [computer, nouride] = await pair();
+    const real = computer.profile("work/claude");
+    const link = join(computer.home, claude.folder);
+    symlinkSync(real, link);
+    for (const thrownAway of [false, true]) {
+      expect((await computer.run(nouride.command(claude, KEY))).code).toBe(0);
+      if (thrownAway) rmSync(join(real, "nouride"), { recursive: true });
+      const out = await computer.run(nouride.command(claude, "remove"), { env: { [claude.variable]: real } });
+      expect(out.out).toBe(`Taken out of ${real}. Its sessions are saved no more.\n`);
+      // With our folder went the word that the file was ours: it stays, with nothing in it.
+      expect(readdirSync(real).map((name) => read(join(real, name)))).toEqual(thrownAway ? ["{}\n"] : []);
+    }
   });
 
   test("with an agent of a Nouride's own in it saves nothing: that one is kept already", async () => {

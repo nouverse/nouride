@@ -137,11 +137,19 @@ function* hooksIn(text: string, hooks: Part): Generator<{ list: Held; group: Hel
   }
 }
 
+/** What a text has with nothing in it, as it is written: its `hooks`, or the list of an event, by where it is. */
+export function emptyIn(text: string): Record<string, string> {
+  const hooks = named(partsOf(text), "hooks");
+  const all = [["hooks", hooks] as const, ...(hooks?.holds ?? []).map((list) => [`hooks.${list.name}`, list] as const)];
+  return Object.fromEntries(all.flatMap(([where, part]) => (part?.holds?.length === 0 ? [[where, text.slice(part.start, part.end)]] : [])));
+}
+
 /**
- * The text without the hooks that `ours` knows, nor the groups, lists and `hooks` that held nothing else. A person may
- * have put a hook of theirs in a group of ours: that one stays, and the group with it.
+ * The text without the hooks that `ours` knows, nor the groups, lists and `hooks` that held nothing else, save those that
+ * were there with nothing in them before ours came (`empty`). A person may have put a hook of theirs in a group of ours:
+ * that one stays, and the group with it.
  */
-export function withoutHooks(text: string, ours: (hook: unknown) => boolean): string {
+export function withoutHooks(text: string, ours: (hook: unknown) => boolean, empty: Readonly<Record<string, string>> = {}): string {
   let out = text;
   for (;;) {
     const whole = partsOf(out);
@@ -149,9 +157,12 @@ export function withoutHooks(text: string, ours: (hook: unknown) => boolean): st
     const found = hooks && [...hooksIn(out, hooks)].find(({ value }) => ours(value));
     if (!found) return out;
     const { list, group, among, hook } = found;
+    const emptied = (part: Part, was: string): string => out.slice(0, part.start) + was + out.slice(part.end);
+    const [noList, noHooks] = [empty[`hooks.${list.name}`], empty.hooks];
     if (among.holds!.length > 1) out = withoutEntry(out, among, hook);
     else if (list.holds!.length > 1) out = withoutEntry(out, list, group);
+    else if (noList !== undefined) out = emptied(list, noList);
     else if (hooks.holds!.length > 1) out = withoutEntry(out, hooks, list);
-    else out = withoutEntry(out, whole, hooks);
+    else out = noHooks === undefined ? withoutEntry(out, whole, hooks) : emptied(hooks, noHooks);
   }
 }

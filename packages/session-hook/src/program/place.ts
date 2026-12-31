@@ -5,9 +5,9 @@
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { type HookApp, MOMENTS, type Moment } from "../apps.ts";
-import { readable, withHooks, withoutHooks } from "./hooks-text.ts";
+import { emptyIn, readable, withHooks, withoutHooks } from "./hooks-text.ts";
 import { keyFileOf, type Nouride } from "./nouride.ts";
 
 /** Why nothing was changed, for the person who asked for it. */
@@ -21,6 +21,8 @@ export interface Kept {
   address: string;
   /** The app had no file for its hooks: it goes with them. */
   madeFile: boolean;
+  /** What that file had with nothing in it: it is left so when they go. */
+  empty: Record<string, string>;
 }
 
 const FOLDER = "nouride";
@@ -48,9 +50,25 @@ const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
 /** What the app runs. It ends well whatever comes of it, with the file gone too: an app takes some endings for a no. */
 const commandFor = (folder: string, moment: Moment): string => `test -f ${quoted(starterIn(folder))} && sh ${quoted(starterIn(folder))} ${moment}; true`;
 
-const isOurs = (hook: unknown): boolean => {
+/** The same, read again: what it starts. */
+const COMMAND = /^test -f '((?:[^']|'\\'')*)' && sh '\1' [a-z]+; true$/;
+
+const really = (path: string): string => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
+/**
+ * Whether a hook of the app's is ours in this profile, by whichever way there. A script of the person's own that is called
+ * the same is not, and in settings that two computers share, nor is the other one's.
+ */
+const oursIn = (profile: string) => (hook: unknown): boolean => {
   const { command } = (hook && typeof hook === "object" ? hook : {}) as { command?: unknown };
-  return typeof command === "string" && command.includes(`/${FOLDER}/${FILES.starts}`);
+  const starts = typeof command === "string" ? COMMAND.exec(command)?.[1]?.replaceAll("'\\''", "'") : undefined;
+  return starts !== undefined && starts.endsWith(`/${FOLDER}/${FILES.starts}`) && really(dirname(dirname(starts))) === really(profile);
 };
 
 /**
@@ -124,11 +142,11 @@ export function putIn(app: HookApp, profile: string, { address, key, js, program
   }
   // What was said while the key before was good, or was not any more, is not for this one: that may be somebody else's.
   for (const name of GATHERED) rmSync(join(folder, name), { recursive: true, force: true });
-  const text = was === null ? "{}\n" : withoutHooks(was, isOurs);
+  const text = was === null ? "{}\n" : withoutHooks(was, oursIn(profile), before?.empty);
   write(FILES.program, program);
   write(FILES.starts, starter(app, js));
   write(FILES.key, keyFileOf(key));
-  write(FILES.kept, `${JSON.stringify({ app: app.id, address, madeFile: was === null || before?.madeFile === true } satisfies Kept)}\n`);
+  write(FILES.kept, `${JSON.stringify({ app: app.id, address, madeFile: was === null || before?.madeFile === true, empty: emptyIn(text) } satisfies Kept)}\n`);
   const entries = MOMENTS.map((moment) => {
     const { name, seconds, inBackground } = app.events[moment];
     return { event: name, entry: { hooks: [{ type: "command", command: commandFor(folder, moment), timeout: seconds, ...(inBackground ? { async: true } : {}) }] } };
@@ -146,7 +164,7 @@ export function takeOut(app: HookApp, profile: string): boolean {
   const folder = folderIn(profile);
   const kept = keptIn(folder);
   const text = hooksText(app, profile);
-  const without = text === null ? null : withoutHooks(text, isOurs);
+  const without = text === null ? null : withoutHooks(text, oursIn(profile), kept?.empty);
   if (text !== null && without !== text) {
     if (kept?.madeFile && Object.keys(JSON.parse(without!) as object).length === 0) rmSync(join(profile, app.file));
     else replace(join(profile, app.file), without!);
