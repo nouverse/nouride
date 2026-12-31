@@ -36,27 +36,30 @@ function cellsOf(line: string, at: number): Cell[] {
 
 const underHead = (line = ""): boolean => line.includes("--") && /^[\s|:+-]+$/.test(line);
 
+/** What a column is called for. Read with its head and kept: a title as long as a page would be gone over again for every row. */
+const holds = ({ said }: Cell): "password" | "secret" | null => (namesPassword(said) ? "password" : namesSecret(said) ? "secret" : null);
+
 /** Where each secret stands that a table names. */
 export function secretsInTables(text: string): { start: number; end: number }[] {
   if (!text.includes("|")) return [];
   const found: { start: number; end: number }[] = [];
   const lines = text.split("\n");
-  let head: Cell[] | null = null;
+  let head: ReturnType<typeof holds>[] | null = null;
   let at = 0;
   for (const [n, line] of lines.entries()) {
     const cells = line.includes("|") ? cellsOf(line, at) : null;
     at += line.length + 1;
     if (underHead(line)) continue;
     if (!cells) head = null;
-    else if (underHead(lines[n + 1])) head = cells;
+    else if (underHead(lines[n + 1])) head = cells.map(holds);
     else {
       for (const [column, { start, end, said }] of cells.entries()) {
         if (!said || /\s/.test(said)) continue;
-        const title = head?.[column]?.said ?? "";
+        const under = head?.[column] ?? null;
         // A line of a program has bars as well, and is no row for that.
         const before = (head || line.trimStart().startsWith("|")) && cells[column - 1]?.said || "";
         // A word too, in a column of passwords. Beside the word for one it may as well say what kind of field that is.
-        if (namesPassword(title) ? passwordAlone(said) : (namesSecret(title) || namesSecret(before)) && plausibleAmongWords(said)) found.push({ start, end });
+        if (under === "password" ? passwordAlone(said) : (under === "secret" || namesSecret(before)) && plausibleAmongWords(said)) found.push({ start, end });
       }
     }
   }

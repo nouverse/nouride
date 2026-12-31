@@ -11,8 +11,8 @@ import { passwordAlone, passwordInASentence, plausibleAmongWords } from "./plaus
 import { type SecretPattern, sample, within } from "./rule.ts";
 
 const PASSWORD = "passwo?rd|passwd|passphrase|passcode|sandi";
-/** As a person writes them, `API key` with its blank. */
-const NAMED = `(?:${PASSWORD}|secret|token(?!i[sz])|credentials?|(?:api|access|private|auth|secret|license|signing|encryption)[ _-]?key)`;
+/** As a person writes them, `API key` with its blank. Not what a model was fed: `Token usage: …`. */
+const NAMED = `(?:${PASSWORD}|secret|token(?!i[sz]|s?[ _-](?:usage|counts?|limits?|budget|costs?|window)(?![a-z]))|credentials?|(?:api|access|private|auth|secret|license|signing|encryption)[ _-]?key)`;
 /** Names of one only where they stand by themselves, against what comes after them: "pass" is what a test does as well. */
 const SHORT = "(?<![A-Za-z])(?:pass|pwd|psk)(?![A-Za-z])";
 

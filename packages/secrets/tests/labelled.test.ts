@@ -127,6 +127,7 @@ const BY_ITS_WORD = new Set([...LABELLED.map((rule) => rule.id), "secret-in-a-ta
 /** What a coding app writes all day about passwords, tokens and keys, with none in it. */
 const ORDINARY = [
   "**Token usage:** 12,400 of 200,000, and 12.4k of it for the plan.",
+  "Token usage: 12,345in/678out, token limit: 200k-in, and the auth key: Ctrl+K2.",
   "**Token refresh:** `src/auth/refresh.ts:42` renews it, then `refreshToken()` is called again.",
   "**Access token:** expires in 15 minutes. **Refresh token:** 30 days.",
   "The password is hashed with argon2id, and the token is signed with HS256.",

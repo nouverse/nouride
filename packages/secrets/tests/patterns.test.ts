@@ -124,6 +124,16 @@ describe("findSecrets", () => {
     expect(findSecrets(`revert ${sha}`, "eager").map((match) => match.pattern.id)).toEqual(["long-hex"]);
   });
 
+  test("a private key cut inside a line leaves nothing of that line, and a word after a key is no line of it", () => {
+    const lines = `-----BEGIN PRIVATE KEY-----\n${sample("MIIEvQ", 58)}\n${sample("", 64)}`;
+    const cut = sample("Q7", 13);
+    for (let kept = 2; kept <= cut.length; kept += 1) {
+      for (const end of ["", "…", " …", "..."]) expect(redact(`${lines}\n${cut.slice(0, kept)}${end}`).text).toBe(`[redacted:private-key]${end}`);
+      expect(redact(`{"key":"${lines.replaceAll("\n", "\\n")}\\n${cut.slice(0, kept)}…`).text).toBe('{"key":"[redacted:private-key]…');
+    }
+    for (const after of ["\nThanks", "\nthanks", "\nOK", "\nQ7 is the next one", "\n\nQ7"]) expect(redact(`${lines}${after}`).text).toBe(`[redacted:private-key]${after}`);
+  });
+
   test("a private key is one secret, not a key and a run of hex inside it", () => {
     const key = `-----BEGIN OPENSSH PRIVATE KEY-----\n${sample("", 64, "0123456789abcdef")}\n-----END OPENSSH PRIVATE KEY-----`;
     expect(findSecrets(key, "eager").map((match) => match.pattern.id)).toEqual(["private-key"]);
@@ -184,6 +194,18 @@ describe("a text made to be slow to look through", () => {
       const look = () => took(() => row.match(rule.pattern));
       expect({ program, slow: Math.min(look(), look()) > 40 }).toEqual({ program, slow: false });
     }
+  });
+
+  test("is not as a table with a title as long as a page, which is read once and not for every row", () => {
+    const text = `| ${"token.".repeat(10_000)} |\n|--|\n${"|x\n".repeat(20_000)}`;
+    expect(took(() => findSecrets(text, "eager"))).toBeLessThan(500);
+  });
+
+  test("is not as the heads of private keys with nothing in them", () => {
+    const rule = SECRET_PATTERNS.find(({ id }) => id === "private-key")!;
+    const text = "-----BEGIN PRIVATE KEY-----\nVersion: ".repeat(7_000);
+    const look = () => took(() => text.match(rule.pattern));
+    expect(Math.min(look(), look())).toBeLessThan(200);
   });
 
   test("is not with a credential in every word", () => {

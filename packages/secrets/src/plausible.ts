@@ -54,6 +54,8 @@ const OF_CODE = [
   // A commit as git shortens it, and a setting with nothing in it.
   /^(?=[a-f]*\d)(?=\d*[a-f])[\da-f]{7,12}$/,
   /^[A-Z][A-Z0-9_]*=$/,
+  // Keys pressed together.
+  /^(?:ctrl|cmd|command|alt|option|shift|meta|super|win)(?:\+[\w-]+)+$/i,
   // A count or a time of day; what a hash, a cipher, an encoding or a type is called.
   /^[\d.,]+[kmb%]?$/i,
   /^\d{1,2}:\d\d/,
