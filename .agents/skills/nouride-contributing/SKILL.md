@@ -516,7 +516,8 @@ comment — and a commit on a branch is usually a checkpoint rather than a claim
 Run `bun run verify` before you push; that is where the claim is made. Nouride's own work is committed to the
 release branch and pushed; at the release that branch goes to `main` by a pull request merged with a merge commit, and
 the tag goes on the merge (`references/repos-and-releases.md`). Every pull request runs the lint and the whole suite
-(`pr.yml`) and says whether its author agreed to the CLA (`cla.yml`).
+(`pr.yml`; one that changes the site or the docs alone, the lint and `bun run test:site`) and says whether its author
+agreed to the CLA (`cla.yml`).
 
 Nothing about the *value* of the whole suite changed, and it is still the whole suite rather than a
 staged-files subset, because this repo's failures are consistently the kind a static check misses: a

@@ -26,7 +26,8 @@ kept on.
 
 Pro adds an account for each person, with a role and with chats of their own, and Nouverse sign-in. It carries the
 same LLM gateway, off until `[nougate] in_process = true`. It has no public download or image: a Community install
-becomes Pro from its own dashboard, once it has a license. [Nouride Pro →](/en/docs/deployment/pro/)
+becomes Pro from its own dashboard, once it has a license from the [Nouverse Vault](@@PRO_URL@@).
+[Nouride Pro →](/en/docs/deployment/pro/)
 
 ---
 

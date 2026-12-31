@@ -1,0 +1,100 @@
+---
+/** Before a run: Play, and how it is played. */
+
+import type { Front, Words } from '../../games/shared/game.mjs';
+import type { GamesCopy } from '../../i18n/games.mjs';
+import Icon from './Icon.astro';
+
+interface Props {
+  t: GamesCopy;
+  how: Words['how'];
+  waits: Front['waits'];
+}
+
+const { t, how, waits } = Astro.props;
+---
+
+<noscript><style is:inline>.game .at-start .go, .game .how { display: none; }</style></noscript>
+<div class:list={['sheet', 'at-start', { above: waits.under }]} style={`--start:${waits.over}`}>
+  <p class="chip" data-dared hidden></p>
+  <button type="button" class="go" data-play>
+    <Icon name="play" />
+    <span data-play-says>{t.play}</span>
+  </button>
+  <p class="chip how for-mouse">{how.mouse}</p>
+  <p class="chip how for-finger">{how.finger}</p>
+  <noscript><p class="chip">{t.noscript}</p></noscript>
+</div>
+
+<style>
+  :global(.game[data-state='idle']) .at-start,
+  :global(.game[data-state='loading']) .at-start {
+    display: grid;
+  }
+  .at-start .for-finger {
+    display: none;
+  }
+  @media (hover: none), (pointer: coarse) {
+    .at-start .for-mouse { display: none; }
+    .at-start .for-finger { display: flex; }
+  }
+  .at-start .go {
+    min-height: 3.75rem;
+    padding: 0.75rem 2rem;
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-size: 1.5rem;
+  }
+  .at-start .go :global(.icon) {
+    width: 1.75rem;
+    height: 1.75rem;
+    fill: currentColor;
+  }
+  :global(.game[data-state='loading']) .go {
+    cursor: progress;
+  }
+  :global(.game[data-state='loading']) .go :global(.icon) {
+    display: none;
+  }
+  /* Where the cat waits under the button, all that is said before a run is over its ears: always, or on a narrow stage
+     only, where on one that is wide for its height it waits beside them. */
+  .sheet.at-start.above {
+    bottom: var(--start);
+  }
+  @container (max-width: 40rem) and (max-aspect-ratio: 2 / 1) {
+    .sheet.at-start {
+      bottom: var(--start);
+      gap: 0.6rem;
+      padding-block: 0.5rem;
+    }
+    /* Out of the corners. */
+    .sheet.at-start.above {
+      align-content: safe end;
+    }
+  }
+  /* What hangs on the wall of a game that asks is as high as a dare would be there: the dare goes over it. */
+  @container (max-width: 40rem) and (min-height: 24rem) {
+    :global(.game[data-asked]) .above [data-dared] {
+      position: absolute;
+      inset: 0.85rem 0 auto;
+      width: fit-content;
+      max-width: calc(100% - 2rem);
+      margin-inline: auto;
+    }
+  }
+  /* A low stage leaves little over the cat: all of it closer together, and Play still as large as a thumb. */
+  @container (max-height: 20rem) {
+    .sheet.at-start.above {
+      gap: 0.35rem;
+      padding-block: 0.35rem;
+    }
+    .above .go {
+      min-height: 3rem;
+      padding-block: 0.35rem;
+      font-size: 1.25rem;
+    }
+    .above .chip {
+      padding-block: 0.25rem;
+    }
+  }
+</style>

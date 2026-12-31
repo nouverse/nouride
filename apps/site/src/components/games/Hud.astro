@@ -1,0 +1,155 @@
+---
+/** What is said in the corners during a run: the score, what the game counts beside it, the best, the sound and the pause. */
+
+import type { Front } from '../../games/shared/game.mjs';
+import type { GamesCopy } from '../../i18n/games.mjs';
+import Icon from './Icon.astro';
+
+interface Props {
+  t: GamesCopy;
+  counts: Front['counts'];
+  /** What each of them is called, to a reader who does not see its mark. */
+  names: Record<string, string>;
+  lasts?: Front['lasts'];
+  called?: Record<string, string>;
+}
+
+const { t, counts, names, lasts, called } = Astro.props;
+---
+
+<div class="hud">
+  <div>
+    <p class="chip tally"><span class="only-read">{t.score}</span> <b data-count="score">0</b></p>
+    {counts.map(({ name, icon }) => (
+      <p class="chip counted">
+        <Icon name={icon} />
+        <span class="only-read">{names[name]}</span> <b data-count={name}>0</b>
+      </p>
+    ))}
+    {lasts && (
+      <p class="chip lasting" data-lasting hidden>
+        {lasts.map(({ name, icon }) => <span data-lasts={name} hidden><Icon name={icon} /><span class="only-read">{called?.[name]}</span></span>)}
+      </p>
+    )}
+  </div>
+  <div>
+    <p class="chip top" data-top hidden>{t.best} <b data-best-score>0</b></p>
+    <button type="button" class="knob" data-sound aria-pressed="false" aria-label={t.sound} title={t.sound}>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path class="waves" d="M15 9a4.2 4.2 0 0 1 0 6M17.5 6.5a7.8 7.8 0 0 1 0 11" /><path class="mute" d="m15.5 9.5 5 5m0-5-5 5" /></svg>
+    </button>
+    <button type="button" class="knob" data-pause aria-label={t.pause} title={t.pause}><Icon name="pause" /></button>
+  </div>
+</div>
+
+<style>
+  .hud {
+    position: absolute;
+    inset: 0.85rem 0.85rem auto;
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    pointer-events: none;
+  }
+  .hud > div {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .hud :global(.icon) {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+  .hud .tally b {
+    font-size: 1.5rem;
+    min-width: 2ch;
+    text-align: center;
+  }
+  /* A mark in a ring that gets shorter, from the top round to it: `--left` is how much is left. */
+  .lasting {
+    position: relative;
+    flex: none;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+  }
+  .lasting::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(var(--nr-mint) calc(var(--left, 1) * 1turn), var(--nr-line) 0);
+    mask: radial-gradient(closest-side, transparent calc(100% - 0.25rem), #000 calc(100% - 0.2rem));
+  }
+  .lasting[data-ends]::before {
+    background: conic-gradient(var(--nr-peach) calc(var(--left, 1) * 1turn), var(--nr-line) 0);
+  }
+  .lasting span:not([hidden]) {
+    display: grid;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.game[data-state='riding']) .lasting[data-ends] {
+      animation: ends 0.5s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes ends {
+    to {
+      opacity: 0.35;
+    }
+  }
+  :global(.game[data-state='idle']) :is(.tally, .counted, .lasting, .knob),
+  :global(.game[data-state='loading']) :is(.tally, .counted, .lasting, .knob),
+  :global(.game[data-state='over']) :is(.tally, .counted, .lasting, .top, [data-pause]),
+  :global(.game[data-state='paused']) [data-pause] {
+    display: none;
+  }
+  .knob[aria-pressed='false'] .waves,
+  .knob[aria-pressed='true'] .mute {
+    display: none;
+  }
+  /* A narrow stage has no room for the best beside what counts in a run, nor beside a dare: that is the score to beat then. */
+  @container (max-width: 36rem) {
+    :global(.game:is([data-state='riding'], [data-state='paused'])) .top,
+    :global(.game:is([data-state='idle'], [data-state='loading']):has([data-dared]:not([hidden]))) .top {
+      display: none;
+    }
+  }
+  /* Nor has a low one where the card of a game that asks stands in the middle of it. */
+  @container (max-height: 23.9rem) and (max-width: 52rem) {
+    :global(.game[data-asked]:is([data-state='riding'], [data-state='paused'])) .top {
+      display: none;
+    }
+  }
+  /* The narrowest there are: a phone that is folded, or a very small one. */
+  @container (max-width: 21rem) {
+    .hud {
+      inset-inline: 0.5rem;
+    }
+    .hud,
+    .hud > div {
+      gap: 0.25rem;
+    }
+    .chip:not(.lasting) {
+      padding-inline: 0.6rem;
+    }
+    .lasting {
+      width: 2rem;
+      height: 2rem;
+    }
+    .top {
+      display: none;
+    }
+  }
+  /* A low stage has no room over what is played: whoever is there is seen through what is said. */
+  @container (min-aspect-ratio: 4/3) and (max-height: 20rem) {
+    .hud .chip {
+      background: color-mix(in srgb, var(--nr-card) 45%, transparent);
+    }
+  }
+  /* A small stage: the card has the top of it. */
+  @media (max-width: 47.99rem) {
+    :global(.game[data-state='over']) .hud {
+      display: none;
+    }
+  }
+</style>

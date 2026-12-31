@@ -29,6 +29,8 @@ describe("the suite", () => {
     for (const script of [SCRIPTS.test, SCRIPTS["test:contracts"]]) expect(script).toStartWith(`${RUN}bun test --isolate `);
     // The Pro half too, which `scripts/pro-half.ts` hands its files to.
     expect(SCRIPTS["test:pro"]).toBe(`bun run scripts/pro-half.ts ${RUN}bun test --isolate --only-failures --timeout=30000`);
+    // And the tests that read the site, from `scripts/site-half.ts`.
+    expect(SCRIPTS["test:site"]).toBe(`bun run scripts/site-half.ts ${RUN}bun test --isolate --only-failures --timeout=30000`);
   });
 
   // One file after another on one machine, the suite was a quarter of an hour of every release's wait. It is run in
@@ -36,7 +38,7 @@ describe("the suite", () => {
   // worker that never answered on a hosted runner and the run with it, and with every core taken tests that measure
   // time failed.
   test("is run in parts by `--shard`, never on parallel workers; a part's flag goes after the script's own words", () => {
-    for (const script of [SCRIPTS.test, SCRIPTS["test:contracts"], SCRIPTS["test:pro"]]) expect(script).not.toContain("--parallel");
+    for (const script of [SCRIPTS.test, SCRIPTS["test:contracts"], SCRIPTS["test:pro"], SCRIPTS["test:site"]]) expect(script).not.toContain("--parallel");
     // `bun run test --shard=1/4` appends the flag: the script ends with what it tests, and a flag after it is the runner's.
     expect(SCRIPTS.test).toEndWith(" --path-ignore-patterns='**/internals/nougate/**'");
     const asked = ["pr.yml", "ci.yml"].map((name) => readFileSync(join(WORKFLOWS, name), "utf8").split("\n").filter((line) => line.includes("--shard") && !line.trim().startsWith("#")).map((line) => line.trim()));
@@ -53,7 +55,7 @@ describe("the suite", () => {
     // `test:contracts` is what a push runs in CI (ci.yml's `checks`): the contract tests alone, with the same thirty
     // seconds.
     expect(SCRIPTS["test:contracts"]).toStartWith(`${RUN}bun test --isolate --only-failures --timeout=30000 `);
-    const scripts = Object.entries(SCRIPTS).filter(([name, script]) => !["test", "test:contracts", "test:pro"].includes(name) && /\bbun test\b/.test(script)).map(([name]) => name);
+    const scripts = Object.entries(SCRIPTS).filter(([name, script]) => !["test", "test:contracts", "test:pro", "test:site"].includes(name) && /\bbun test\b/.test(script)).map(([name]) => name);
     const steps = readdirSync(WORKFLOWS)
       .filter((name) => name.endsWith(".yml"))
       .flatMap((name) =>

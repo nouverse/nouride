@@ -47,6 +47,7 @@
     "test:parts": "bun run scripts/test-parts.ts",
     "test:pro": "bun run scripts/pro-half.ts bun run scripts/test-run.ts bun test --isolate --only-failures --timeout=30000",
     "whatsapp:pairs": "bun run scripts/whatsapp-pairs.ts",
+    "test:site": "bun run scripts/site-half.ts bun run scripts/test-run.ts bun test --isolate --only-failures --timeout=30000",
     "test:contracts": "bun run scripts/test-run.ts bun test --isolate --only-failures --timeout=30000 ./apps/engine/tests/contracts/",
     "cli": "bun run apps/engine/src/cli/main.ts",
     "build:binary": "bun run build:dashboard && bun run scripts/build-binary.ts",

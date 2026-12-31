@@ -121,6 +121,15 @@ export const en = {
       { kind: 'Persona', text: 'Each agent is a folder of plain Markdown: its name, its manner, its rules.', link: 'docs/architecture/agents', pose: 'head' },
     ],
   },
+  play: {
+    title: 'They work. You play.',
+    lead: "An agent asks before it does something risky. Here a whole company's agents ask, and you are the boss.",
+  },
+  games: {
+    title: 'Pick a game',
+    lead: 'Each one runs right in your browser. Nothing to install, no account.',
+    all: 'See all games',
+  },
   footprint: {
     claim: 'Happy on a tiny box',
     figure: '64',
@@ -148,7 +157,8 @@ export const en = {
       name: 'Pro',
       for: 'For a family or a team.',
       body: 'Everyone signs in with an account of their own, and sees their own chats, automations and missions.',
-      action: 'See Pro',
+      action: 'Get Pro',
+      more: 'How it works',
     },
   },
   close: {
@@ -272,6 +282,15 @@ export const id = {
       { kind: 'Persona', text: 'Tiap agent adalah folder Markdown biasa: namanya, gayanya, aturannya.', link: 'docs/architecture/agents', pose: 'head' },
     ],
   },
+  play: {
+    title: 'Mereka kerja. Kamu main.',
+    lead: 'Agent minta izin dulu sebelum ngelakuin yang berisiko. Di sini agent sekantor yang minta izin, dan kamu bosnya.',
+  },
+  games: {
+    title: 'Pilih gamenya',
+    lead: 'Semuanya langsung jalan di browser. Gak perlu instal, gak perlu akun.',
+    all: 'Lihat semua game',
+  },
   footprint: {
     claim: 'Betah di mesin mungil',
     figure: '64',
@@ -299,7 +318,8 @@ export const id = {
       name: 'Pro',
       for: 'Untuk keluarga atau tim.',
       body: 'Tiap orang masuk dengan akunnya sendiri, dan melihat chat, automation, dan misinya sendiri.',
-      action: 'Lihat Pro',
+      action: 'Beli Pro',
+      more: 'Cara kerjanya',
     },
   },
   close: {

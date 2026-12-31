@@ -181,7 +181,7 @@ on with everything your container holds: the agents, the chats, the files, the s
 one folder it keeps. These steps are for a Linux machine. On a Mac, take them across as a file:
 [Move Nouride to another machine](/en/docs/deployment/move-to-another-machine/).
 
-1. Buy it in the [Nouverse Vault](https://app.nouverse.tech/vault). In your **Library** there, press **Get a code** on the
+1. Buy it in the [Nouverse Vault](@@PRO_URL@@). In your **Library** there, press **Get a code** on the
    license, and keep the command it shows for step 4.
 2. Stop the container, and copy what it holds to where the install goes:
 

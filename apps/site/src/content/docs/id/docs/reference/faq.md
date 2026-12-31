@@ -50,7 +50,8 @@ lisensi menanyakan update-nya ke sana: [yang diketahui Nouverse](/id/docs/deploy
 
 **Ada versi berbayarnya?**
 Ada. Nouride Pro menambahkan akun untuk tiap orang yang memakai satu Nouride bersama, masing-masing dengan chat dan
-automation-nya sendiri. Selain itu semuanya ada di Community, yang gratis. [Nouride Pro →](/id/docs/deployment/pro/)
+automation-nya sendiri. Selain itu semuanya ada di Community, yang gratis. Bayarnya sekali, untuk satu
+mesin: [beli Pro di Nouverse Vault](@@PRO_URL@@), atau baca [cara kerjanya](/id/docs/deployment/pro/).
 
 **Open source?**
 Kodenya terbuka dengan Functional Source License 1.1 (`FSL-1.1-ALv2`), yang belum termasuk open source: Nouride boleh

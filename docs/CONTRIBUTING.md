@@ -230,6 +230,13 @@ the tag runs again what the pull request's check passed (`ci.yml`'s `passed`, `r
 runs before anything is built, as before. `tests/contracts/ci-passed.test.ts` runs both steps over a stand-in for
 `gh`.
 
+**A change of the site or the documentation alone runs less.** A pull request whose every file is under `apps/site` or
+`docs`, a document at the root, or one of the site's own contract tests is held to the lint, the site's build and the
+tests that read those files (`bun run test:site`), in `pr.yml`'s `site`, not to the whole suite: it took eight minutes
+to say a link was right. `scripts/site-half.ts` decides it, and picks the tests from their code. One other file among
+them, or a list that cannot be read, is the whole suite. `checks` is skipped on such a pull request, so a release never
+takes it for the suite having passed; a release's own pull request always runs all of it.
+
 **The suite runs in parts.** One file after another on one machine it was a quarter of an hour. In CI its files go
 in four parts, a machine each (`bun run test --shard=<i>/4`, in `pr.yml` and `ci.yml`), beside the lint on a fifth;
 one job, `checks` on a pull request and `verify` when the suite is asked for, is the name for all of it having
@@ -303,7 +310,7 @@ gh variable delete CI_RUNNER                                          # back to 
 Nouride's own work has no pull requests (the owner, 2026-10-29): it is committed to the release branch and pushed,
 and `main` is fast-forwarded to it when the release is tagged. Somebody else's pull request starts two workflows of
 its own (2026-11-13), and they are the two the switch does not move: `pr.yml`, the lint and the whole suite on the code
-proposed, and `cla.yml`, the status that says whether its author has agreed to the Contributor Licence Agreement. Both
+proposed (less for the site alone, above), and `cla.yml`, the status that says whether its author has agreed to the Contributor Licence Agreement. Both
 name GitHub's runner outright, because the variable can name the machine that builds and signs releases and a fork's
 code must not run there. `pr.yml` is given a token that reads and no secret; `cla.yml` writes one status and checks
 nothing of the pull request out. `tests/contracts/pull-request-workflows.test.ts` holds each of those lines, and

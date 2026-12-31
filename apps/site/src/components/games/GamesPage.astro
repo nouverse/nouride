@@ -1,0 +1,62 @@
+---
+/**
+ * The page that lists the games (`GameCards.astro`). A dare sent when this was the first one's address goes on to it.
+ */
+
+import { FIRST, playPath } from '../../games/catalog.mjs';
+import { gamesCopy } from '../../i18n/games.mjs';
+import GameCards from './GameCards.astro';
+import PlayPage from './PlayPage.astro';
+
+interface Props {
+  locale: 'en' | 'id';
+}
+
+const { locale } = Astro.props;
+const t = gamesCopy(locale);
+---
+
+<PlayPage locale={locale} meta={t.list.meta} at={playPath(locale)} preview={import.meta.env.OG_GAMES.list}>
+  <script is:inline define:vars={{ first: playPath(locale, FIRST) }}>
+    // A dare sent when this was the address of the first game: on at once to where that is now, before anything is shown.
+    const on = () => /^#beat=(?!0+$)\d{1,6}$/.test(location.hash) && location.replace(first + location.hash);
+    on();
+    addEventListener('hashchange', on);
+  </script>
+  <div class="title">
+    <h1>{t.list.title}</h1>
+    <p>{t.list.lead}</p>
+  </div>
+  <GameCards locale={locale} />
+</PlayPage>
+
+<style>
+  .title {
+    display: grid;
+    gap: 0.6rem;
+    width: 100%;
+    max-width: 77.5rem;
+    margin-inline: auto;
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-synthesis-weight: none;
+    font-size: clamp(2.1rem, 4.6vw, 3.75rem);
+    line-height: 1;
+    letter-spacing: -0.025em;
+  }
+  .title p {
+    max-width: 48rem;
+    margin: 0;
+    color: var(--nr-body);
+    font-size: 1.125rem;
+    text-wrap: pretty;
+  }
+  @media (max-width: 47.99rem) {
+    .title p {
+      font-size: 1rem;
+    }
+  }
+</style>

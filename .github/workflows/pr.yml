@@ -1,4 +1,5 @@
-# What a pull request is held to: the lint and the whole suite, on the code it proposes.
+# What a pull request is held to: the lint and the whole suite, on the code it proposes. One that changes the site or
+# the documentation alone is held to the lint, the site's build and the tests that read them (`site`).
 #
 # Nouride's own work is pushed to a release branch and checked there (ci.yml). A pull request is how somebody outside
 # proposes a change, and until this workflow nothing ran on one: its author could not see whether it passed, and a
@@ -59,9 +60,60 @@ jobs:
       - run: bun run lint:check
       - run: bun run lint:site
 
-  # ci.yml's `verify-suite`, step for step, on the hosted runner: a quarter of the suite's files on each of four.
-  suite:
+  # Whether it changes the site or the documentation alone (scripts/site-half.ts). Read from the merge GitHub made of
+  # the pull request and its base, whose first parent is the base: no token is asked for a list of files. A release's
+  # pull request is never one, whatever it changed: a release waits on the whole suite.
+  changes:
     if: ${{ github.repository_owner == 'nouverse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      site: ${{ steps.changed.outputs.site }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - id: changed
+        if: ${{ !startsWith(github.head_ref, 'releases/') }}
+        run: bun run scripts/site-half.ts --changed HEAD^1 HEAD
+
+  # In place of the suite for such a pull request: the pages build, and every test that reads them passes. A name of its
+  # own, and `checks` is skipped then: a release takes `checks` as the whole suite having passed, which this is not.
+  site:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.site == 'yes' && github.repository_owner == 'nouverse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      # Writes `routeTree.gen.ts`, which the dashboard's tests import.
+      - run: bun run build:dashboard
+      - run: bun run --cwd apps/site build
+      - run: bun run test:site
+        env:
+          TMPDIR: ${{ runner.temp }}
+
+  # ci.yml's `verify-suite`, step for step, on the hosted runner: a quarter of the suite's files on each of four.
+  # Not for the site alone. `changes` that could not answer says nothing, and nothing is not a yes; one that failed
+  # leaves the pull request red.
+  suite:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.site != 'yes' && github.repository_owner == 'nouverse' }}
     runs-on: ubuntu-24.04
     # A hung test must not spend six hours of runner time, the default.
     timeout-minutes: 20

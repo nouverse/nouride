@@ -9,18 +9,21 @@ import { remarkConsts } from './src/plugins/remark-consts.mjs';
 import { languagelessDocs } from './src/plugins/languageless-docs.mjs';
 import { lostPages } from './src/plugins/lost-pages.mjs';
 import { llmsOptions } from './src/llms.mjs';
+import { GAMES } from './src/games/catalog.mjs';
 import { markDemos } from './src/demos/places.mjs';
 import * as demoWords from './src/i18n/demos/frame.mjs';
 import { GITHUB_REPO, SITE_URL, UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from './src/consts.mjs';
 
 /**
- * A social preview's address, with the picture's own hash in it: the site's own, and the game's for its page.
+ * A social preview's address, with the picture's own hash in it: the site's own, and the games' for their pages.
  *
  * X, WhatsApp, Telegram and Facebook keep a link's preview by the image's address. A new og.png served at the same
  * `/og.png` went on showing the old picture wherever the link had been shared, so a changed picture is a new address.
  */
 const previewAt = (file) => `${SITE_URL}/${file}?v=${createHash('sha256').update(readFileSync(new URL(`./public/${file}`, import.meta.url))).digest('hex').slice(0, 12)}`;
 const OG_IMAGE = previewAt('og.png');
+/** By a game's name, and the one of the list of them. */
+const OG_GAMES = { list: previewAt('og-play.png'), ...Object.fromEntries(GAMES.map(({ id }) => [id, previewAt(`og-${id}.png`)])) };
 
 /**
  * The brand assets, which live once in `packages/shared/assets` and are used by every surface.
@@ -151,15 +154,15 @@ const sidebar = [
 ];
 
 /**
- * `/docs/manual/dashboard` shows `/en/docs/manual/dashboard`, one entry per page, `/docs` the first page and `/play`
- * the game's.
+ * `/docs/manual/dashboard` shows `/en/docs/manual/dashboard`, one entry per page, `/docs` the first page, and `/play` the
+ * games, each under its name.
  *
- * Derived from the sidebar so the two cannot disagree: a page added there gets its languageless address for free,
- * and one removed loses it.
+ * Derived from the sidebar and from the games' own list so that none of them can disagree: a page added there gets its
+ * languageless address for free, and one removed loses it.
  */
 const languageless = {
   '/docs': '/en/docs/start/what-is-nouride',
-  '/play': '/en/play',
+  ...Object.fromEntries(['/play', ...GAMES.map(({ id }) => `/play/${id}`)].map((path) => [path, `/en${path}`])),
   ...Object.fromEntries(
     sidebar
       .flatMap((group) => group.items)
@@ -190,7 +193,7 @@ export default defineConfig({
   vite: {
     define: {
       'import.meta.env.OG_IMAGE': JSON.stringify(OG_IMAGE),
-      'import.meta.env.OG_PLAY_IMAGE': JSON.stringify(previewAt('og-play.png')),
+      'import.meta.env.OG_GAMES': JSON.stringify(OG_GAMES),
     },
     resolve: {
       alias: { '@brand': brand, '@fonts': fonts },

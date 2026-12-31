@@ -16,8 +16,8 @@ const ROOT = join(import.meta.dir, "../../../..");
 const DIR = join(ROOT, ".github/workflows");
 const read = (name: string) => readFileSync(join(DIR, name), "utf8");
 const pr = read("pr.yml");
-/** pr.yml's jobs: the lint, the suite's four parts, and the one name for all of it having passed. */
-const PR_JOBS = ["lint", "suite", "checks"] as const;
+/** pr.yml's jobs: the lint, what the change is, the site's tests or the suite's four parts, and the one name for the suite having passed. */
+const PR_JOBS = ["lint", "changes", "site", "suite", "checks"] as const;
 const cla = read("cla.yml");
 const ci = read("ci.yml");
 
@@ -57,8 +57,8 @@ describe("pr.yml runs a stranger's code, so it is given nothing", () => {
 
   test("the checkout leaves no credential in the working copy, and takes no private submodule", () => {
     const checkouts = [...pr.matchAll(/- uses: actions\/checkout@[^\n]+\n((?: {8,}.*\n)*)/g)].map((found) => found[1] ?? "");
-    // The lint's and the suite's: `checks` runs nothing of the pull request and checks nothing out.
-    expect(checkouts).toHaveLength(2);
+    // Every job's but one: `checks` runs nothing of the pull request and checks nothing out.
+    expect(checkouts).toHaveLength(4);
     for (const checkout of checkouts) {
       expect(checkout).toContain("persist-credentials: false");
       expect(checkout).not.toMatch(/submodules|token:|ssh-key:/);

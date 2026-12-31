@@ -1,0 +1,110 @@
+---
+/** The page around the games: the way home, back to all of them, the other language, and what stands in the middle. */
+
+import head from '@brand/mascot/standing/12-head.webp';
+import { playPath } from '../../games/catalog.mjs';
+import { gamesCopy } from '../../i18n/games.mjs';
+import Site from '../../layouts/Site.astro';
+
+interface Props {
+  locale: 'en' | 'id';
+  meta: { title: string; description: string };
+  /** The page's own address in this language. */
+  at: string;
+  /** What a link to it shows where it is shared. */
+  preview: string;
+}
+
+const { locale, meta, at, preview } = Astro.props;
+const t = gamesCopy(locale);
+const other = locale === 'id' ? 'en' : 'id';
+/** The address after its language: the same in both. */
+const after = at.slice(`/${locale}/`.length);
+---
+
+<Site locale={locale} title={meta.title} description={meta.description} at={after} preview={preview}>
+<div class="page">
+  <header>
+    <a class="brand" href={`/${locale}/`}>
+      <img src={head.src} alt="" width="40" height="40" />
+      <span>Nouride</span>
+    </a>
+    <nav aria-label={t.list.title}>
+      {at !== playPath(locale) && <a class="way" href={playPath(locale)}>{t.all}</a>}
+      <a class="way" href={`/${other}/${after}`} hreflang={other} lang={other} aria-label={t.other}>{other.toUpperCase()}</a>
+    </nav>
+  </header>
+  <main><slot /></main>
+</div>
+</Site>
+
+<script>
+  // The score a link dares its reader to beat goes along to the other language.
+  document.querySelector<HTMLAnchorElement>('header [hreflang]')!.hash = location.hash;
+</script>
+
+<style>
+  .page {
+    --m: clamp(1rem, 2.4vw, 2.25rem);
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+    background: var(--nr-page);
+    color: var(--nr-ink);
+    font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+    line-height: 1.5;
+    overflow-x: clip;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85rem var(--m);
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--nr-ink);
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-size: 1.4rem;
+    text-decoration: none;
+  }
+  .brand img {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  nav {
+    display: flex;
+    gap: 0.25rem;
+  }
+  .way {
+    padding: 0.6rem;
+    color: var(--nr-ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .way:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    justify-content: center;
+    gap: clamp(1rem, 2.6vh, 2rem);
+    padding: 0.5rem var(--m) 2rem;
+  }
+  a:focus-visible {
+    outline: 3px solid var(--nr-lavender);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  @media (max-width: 47.99rem) {
+    main {
+      justify-content: flex-start;
+    }
+  }
+</style>

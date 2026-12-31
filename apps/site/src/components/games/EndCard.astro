@@ -1,0 +1,209 @@
+---
+/** After a run: what ended it, the score, and what to do next. */
+
+import type { GamesCopy } from '../../i18n/games.mjs';
+
+interface Props {
+  t: GamesCopy;
+  /** Another game, for whoever has had enough of this one. */
+  next?: { name: string; href: string };
+  /** The game tells what came of the last mistake (`Ending.came`). */
+  tells?: boolean;
+}
+
+const { t, next, tells } = Astro.props;
+---
+
+<div class="sheet at-end">
+  <div class="outcome">
+    <p class="said" data-said></p>
+    {tells && <p class="result came" data-came></p>}
+    <p class="total"><b data-total>0</b> <span class="record" data-record></span></p>
+    <p class="result" data-result></p>
+    <p class="result" data-against></p>
+    <div class="acts">
+      <button type="button" class="go" data-again>{t.again}</button>
+      <button type="button" class="go quiet" data-share aria-haspopup="dialog">{t.share}</button>
+    </div>
+    {next && <p class="next"><a href={next.href}>{t.next.replace('{game}', next.name)}</a></p>}
+  </div>
+</div>
+
+<style>
+  :global(.game[data-state='over']) .at-end {
+    display: grid;
+  }
+  .outcome {
+    display: grid;
+    justify-items: center;
+    gap: 0.4rem;
+    width: min(100%, 25rem);
+    padding: 1.25rem 1.5rem 1.4rem;
+    border-radius: 1.5rem;
+    background: var(--nr-card);
+    box-shadow: 0 10px 40px rgb(30 20 60 / 0.22);
+    text-align: center;
+  }
+  .total {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem 0.75rem;
+  }
+  .total b {
+    font-family: var(--nr-font-display);
+    font-weight: 500;
+    font-size: 3.5rem;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .record {
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    background: var(--nr-sunk);
+    color: var(--nr-body);
+    font-weight: 700;
+    font-size: 0.9375rem;
+  }
+  .record[data-new] {
+    background: var(--nr-fill-mint);
+    color: var(--nr-on-fill);
+  }
+  .record:empty,
+  .result:empty {
+    display: none;
+  }
+  .result {
+    color: var(--nr-body);
+  }
+  .came {
+    color: var(--nr-ink);
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6rem;
+    margin-top: 0.6rem;
+  }
+  .next a {
+    display: inline-block;
+    padding: 0.35rem 0.5rem;
+    border-radius: 6px;
+    color: var(--nr-body);
+    font-weight: 600;
+    font-size: 0.9375rem;
+    text-underline-offset: 0.22em;
+  }
+  .next a:focus-visible {
+    outline: 3px solid var(--nr-lavender);
+    outline-offset: 1px;
+  }
+
+  /* A small stage: the card at the top, so that what happened under it is still to be seen. */
+  @media (max-width: 47.99rem) {
+    .sheet.at-end {
+      align-content: start;
+      padding-top: 0.75rem;
+    }
+    .outcome {
+      padding: 0.9rem 1rem 1rem;
+      gap: 0.25rem;
+    }
+    .outcome .said {
+      font-size: 1.1875rem;
+    }
+    .total b {
+      font-size: 2.75rem;
+    }
+    .acts {
+      margin-top: 0.4rem;
+    }
+  }
+  /* Who asked looks over this one too. By night it lies on a desk that is as dark as it is. */
+  :global(.game[data-asked]) .sheet.at-end {
+    align-content: safe end;
+    padding-block: 0.75rem;
+  }
+  :global(.game[data-asked]) .result {
+    text-wrap: balance;
+  }
+  :global(:root[data-theme='dark'] .game[data-asked]) .outcome {
+    box-shadow: 0 0 0 1px var(--nr-line), 0 10px 40px rgb(0 0 0 / 0.4);
+  }
+  /* A low stage, on the smallest phones and on any held sideways: the card is whole on it. */
+  @container (max-height: 20rem) {
+    .outcome {
+      gap: 0.15rem;
+      padding: 0.65rem 0.75rem 0.75rem;
+    }
+    .outcome .said {
+      font-size: 1.0625rem;
+    }
+    .total b {
+      font-size: 2.25rem;
+    }
+    .acts {
+      flex-wrap: nowrap;
+      gap: 0.5rem;
+      margin-top: 0.35rem;
+    }
+    .acts .go {
+      min-height: 2.75rem;
+      padding: 0.5rem 0.95rem;
+      font-size: 0.9375rem;
+    }
+  }
+  /* The one that also tells what came of a mistake is wider on a low stage, and on those it lies on its side: that on the left, on the right what it was worth, and under both what to do. */
+  @container (max-height: 23.9rem) and (min-width: 34rem) {
+    :global(.game[data-asked]) .outcome {
+      width: min(100%, 30rem);
+      padding-block: 0.8rem 0.9rem;
+    }
+  }
+  @container (max-height: 20rem) and (min-width: 34rem) {
+    :global(.game[data-asked]) .outcome {
+      grid-template-columns: 6fr 5fr;
+      align-items: center;
+      column-gap: 1.25rem;
+      padding-block: 0.65rem 0.75rem;
+    }
+    :global(.game[data-asked]) :is(.said, .came, .acts) {
+      grid-column: 1;
+    }
+    :global(.game[data-asked]) .came {
+      grid-row: 2 / span 2;
+    }
+    :global(.game[data-asked]) .said:has(+ .came:empty) {
+      grid-row: 1 / span 3;
+    }
+    :global(.game[data-asked]) :is(.total, .total ~ .result, .next) {
+      grid-column: 2;
+    }
+    :global(.game[data-asked]) .total {
+      grid-row: 1;
+    }
+    :global(.game[data-asked]) :is(.acts, .next) {
+      grid-row: 4;
+      margin-top: 0.4rem;
+    }
+  }
+  /* And leaves whoever asked the left side, where that is just wide enough. */
+  @container (max-height: 20rem) and (min-width: 34rem) and (max-width: 46rem) {
+    :global(.game[data-asked]) .sheet.at-end {
+      justify-items: end;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .outcome {
+      animation: game-outcome 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+  @keyframes game-outcome {
+    from { opacity: 0; transform: translateY(16px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+</style>
