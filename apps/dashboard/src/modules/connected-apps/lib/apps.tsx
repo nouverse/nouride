@@ -64,6 +64,24 @@ export const APPS: readonly ConnectedApp[] = [
     tell: <>Paste it in <b>Settings, Your Claude, Instructions</b>.</>,
   },
   {
+    id: "claude-code",
+    name: "Claude Code",
+    mark: "CC",
+    kind: "coding agent",
+    how: "Run this in a terminal on the computer where you use Claude Code.",
+    paste: (url, key) => `claude mcp add --scope user --transport http nouride ${url} \\\n  --header "Authorization: ${bearer(key)}"`, // plain-words-ok: a command to paste
+    tell: <>Add it to <b>CLAUDE.md</b> in your project.</>, // plain-words-ok: the file by the name the app reads it under
+  },
+  {
+    id: "codex",
+    name: "Codex",
+    mark: "Cx",
+    kind: "coding agent",
+    how: "Open config.toml in Codex's own folder, add this at its end, and start Codex again.", // plain-words-ok: the file by the name Codex gives it
+    paste: (url, key) => `[mcp_servers.nouride]\nurl = "${url}"\nhttp_headers = { Authorization = "${bearer(key)}" }`, // plain-words-ok: settings to paste
+    tell: <>Add it to <b>AGENTS.md</b> in your project.</>, // plain-words-ok: the file by the name the app reads it under
+  },
+  {
     id: "zed",
     name: "Zed",
     mark: "Z",

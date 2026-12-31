@@ -24,9 +24,8 @@ import { listed } from "@/commons/lib/listed";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { AccessForm, fitting, isWhole, type AccessChoice, useChoice } from "./components/AccessForm";
 import { LetAppsIn } from "./components/LetAppsIn";
-import { isWaiting } from "./components/SetUp";
 import { useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
-import { allowed, heldBack, LASTS, NEW_LASTS, type Here } from "./lib/access";
+import { allowed, heldBack, isWaiting, LASTS, NEW_LASTS, savesSessions, type Here } from "./lib/access";
 import { appFrom, type ConnectedApp } from "./lib/apps";
 import type { Connection, Connections } from "./lib/connections";
 
@@ -157,7 +156,7 @@ function Answer({ id, asked, server }: AskedProps) {
       </header>
       {/* What cannot be said yes to as it stands is opened to be put right. */}
       {changing || !whole ? (
-        <AccessForm choice={choice} people={withAlso(from?.person ?? "")} here={server} told={false} onChange={setChoice} />
+        <AccessForm choice={choice} people={withAlso(from?.person ?? "")} here={server} told={false} saving={from && savesSessions(from) ? { was: true } : undefined} onChange={setChoice} />
       ) : (
         <Gives choice={choice} here={server} person={nameOf(choice.person)} agents={choice.agents.map((one) => pickOf(one).name)} onChange={() => setChanging(true)} />
       )}

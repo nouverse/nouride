@@ -20,9 +20,10 @@ import { api } from "@/commons/lib/api";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { ConnectionRow } from "./components/ConnectionRow";
 import { AdminsOnly } from "./components/Parts";
+import { forOneMore } from "./components/SaveSessions";
 import { CONNECTED_APPS, useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
 import type { Connections as Connected } from "./lib/connections";
-import { forgetKey, keepKey } from "./lib/keys";
+import { forgetKey, keepKey, sessionsOf } from "./lib/keys";
 
 const connect = (
   <Link to="/connected-apps/new" className="btn btn-primary max-sm:w-full by-finger:min-h-11">
@@ -73,17 +74,25 @@ function Connections({ server }: { server: Connected }) {
       await navigate({ to: "/connected-apps/$id", params: { id: token.id }, search: { step: "setup" } });
     },
   });
+  const computer = useMutation({
+    mutationFn: forOneMore,
+    onSuccess: async (_, id) => {
+      await queryClient.invalidateQueries({ queryKey: CONNECTED_APPS });
+      await navigate({ to: "/connected-apps/$id", params: { id }, search: { step: "sessions" } });
+    },
+  });
   const disconnect = useMutation({
     mutationFn: (id: string) => api.revokeMcpToken(id),
     onSuccess: async ({ id }) => {
       forgetKey(id);
+      forgetKey(sessionsOf(id));
       toast.success("Disconnected");
       await queryClient.invalidateQueries({ queryKey: CONNECTED_APPS });
     },
   });
-  const act = (what: typeof again | typeof disconnect, id: string) => {
-    again.reset();
-    disconnect.reset();
+  const all = [again, computer, disconnect];
+  const act = (what: (typeof all)[number], id: string) => {
+    for (const one of all) one.reset();
     what.mutate(id);
   };
   return (
@@ -97,10 +106,11 @@ function Connections({ server }: { server: Connected }) {
           here={server}
           open={open === token.id}
           paused={!server.enabled}
-          busy={again.isPending || disconnect.isPending}
-          error={again.variables === token.id && again.error ? again.error : disconnect.variables === token.id ? disconnect.error : null}
+          busy={all.some((one) => one.isPending)}
+          error={all.find((one) => one.variables === token.id && one.error)?.error ?? null}
           onToggle={() => setOpen(open === token.id ? null : token.id)}
           onAgain={() => (server.older ? void navigate({ to: "/connected-apps/$id", params: { id: token.id } }) : act(again, token.id))}
+          onComputer={() => act(computer, token.id)}
           onDisconnect={() => act(disconnect, token.id)}
         />
       ))}

@@ -4,7 +4,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { McpKeyMade, McpScope, McpServerView, McpSignInAsked, McpTokenView } from "@nouride/wire";
+import type { McpKeyMade, McpScope, McpServerView, McpSessionKeyMade, McpSignInAsked, McpTokenView } from "@nouride/wire";
 
 /** What a connection is given: `ttl_days` 0 never ends. */
 interface McpAccess {
@@ -28,5 +28,7 @@ export const mcpServerApi = {
     post<{ to: string }>(`${control}/mcp-server/sign-ins/${encodeURIComponent(id)}`, answer),
   /** Set up again, with a new key where it has one. The one before works until this one is first used. */
   renewMcpToken: (id: string) => post<McpKeyMade>(`${control}/mcp-server/tokens/${encodeURIComponent(id)}/key`, {}),
+  /** A key for the command that has one more computer save its app's sessions. One made before that nobody used is over. */
+  makeMcpSessionKey: (id: string) => post<McpSessionKeyMade>(`${control}/mcp-server/tokens/${encodeURIComponent(id)}/session-key`, {}),
   revokeMcpToken: (id: string) => request<{ id: string; revoked: boolean }>(`${control}/mcp-server/tokens/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };

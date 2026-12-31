@@ -20,6 +20,8 @@ export interface Access {
   told?: string;
   /** The same, as the app itself reads it. */
   line?: string;
+  /** With this on it is told nothing of it: that is done for it by then. */
+  doneBy?: McpScope;
   /** The switch turns all of them on and off together. */
   scopes: readonly McpScope[];
   /** What is said of it where a connection holds this one scope of it alone, as one made on the command line may. */
@@ -33,6 +35,13 @@ const WORK: Access = {
   hint: "See them, and draft a mission. You start it.",
   scopes: ["missions", "schedules"],
   alone: { missions: "Missions", schedules: "Automations" },
+};
+
+/** Offered only for an app whose sessions can be saved so (`McpSessionApp`). */
+export const SESSIONS: Access = {
+  label: "Save sessions automatically",
+  hint: "Sends what you write in it and what it answers, each time a session is over. Not what its commands print, and with keys and passwords blanked out on that computer first.",
+  scopes: ["sessions"],
 };
 
 export const ACCESS: readonly Access[] = [
@@ -57,7 +66,9 @@ export const ACCESS: readonly Access[] = [
     told: "save the decisions and open items when a session ends.",
     line: "At the end of a working session, save it to Nouride with memory_save_conversation: the decisions, what was done and what is still open, never the whole chat.", // plain-words-ok: pasted into the app, naming what it calls
     scopes: ["memory:write"],
+    doneBy: "sessions",
   },
+  SESSIONS,
   WORK,
 ];
 
@@ -121,11 +132,24 @@ export const mayDo = (scopes: readonly McpScope[]): string =>
     .map(({ label }, at) => (at === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1)))
     .join(", ");
 
-/** What to paste into the app's own instructions: a line for each switch that is on and has one. */
-export const toTell = (scopes: readonly McpScope[]): string[] => EVERY.flatMap((access) => (access.line && isOn(access, scopes) ? [access.line] : []));
+/** Whether the app is told of a switch: it is on, and not done for it already. */
+export const isTold = (access: Access, scopes: readonly McpScope[]): boolean => access.told !== undefined && isOn(access, scopes) && !(access.doneBy && scopes.includes(access.doneBy));
+
+/** What to paste into the app's own instructions: a line for each switch it is told of. */
+export const toTell = (scopes: readonly McpScope[]): string[] => EVERY.flatMap((access) => (access.line && isTold(access, scopes) ? [access.line] : []));
+
+/** Whether an app calls Nouride at all: one that only has its sessions saved does not. */
+export const callsHere = ({ scopes }: Pick<Connection, "scopes">): boolean => scopes.some((scope) => !SESSIONS.scopes.includes(scope));
+
+/** Nothing has called with the key it was given last. */
+export const isWaiting = (token: Connection): boolean => callsHere(token) && (token.lastUsedAt === null || token.renewing);
+
+/** Whether its sessions are saved automatically, and whether that waits for a computer: the first, or the one the last command was made for. */
+export const savesSessions = ({ scopes, sessions }: Pick<Connection, "scopes" | "sessions">): boolean => sessions !== null && isOn(SESSIONS, scopes);
+export const waitsForComputer = (token: Connection): boolean => savesSessions(token) && (token.sessions!.usedAt === null || token.sessions!.waiting);
 
 /** A question whose answer shows that an app got through, by what it may do: the first of these is asked. */
-const QUESTIONS: Record<McpScope, (agent: string) => string> = {
+const QUESTIONS: Record<Exclude<McpScope, "sessions">, (agent: string) => string> = {
   memory: () => "What do you know about me from Nouride?",
   agents: (agent) => `Ask ${agent} in Nouride what it is working on.`,
   personas: () => "Who are my agents in Nouride?",
@@ -140,7 +164,7 @@ const QUESTIONS: Record<McpScope, (agent: string) => string> = {
 };
 
 export function firstQuestion(scopes: readonly McpScope[], agent: string): string {
-  const first = (Object.keys(QUESTIONS) as McpScope[]).find((scope) => scopes.includes(scope));
+  const first = (Object.keys(QUESTIONS) as (keyof typeof QUESTIONS)[]).find((scope) => scopes.includes(scope));
   return QUESTIONS[first ?? "memory"](agent);
 }
 

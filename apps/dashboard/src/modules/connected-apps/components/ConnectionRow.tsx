@@ -10,7 +10,7 @@ import { ErrorNote } from "@/commons/components/ui/ui";
 import { ago } from "@/commons/lib/format";
 import { listed } from "@/commons/lib/listed";
 import { cn } from "@/commons/lib/utils";
-import { endOf, granted, hasEnded, heldBack, lasts, mayDo, type Here } from "../lib/access";
+import { endOf, granted, hasEnded, heldBack, lasts, mayDo, savesSessions, type Here } from "../lib/access";
 import { markOf } from "../lib/apps";
 import type { Connection } from "../lib/connections";
 import { Mark } from "./Parts";
@@ -19,7 +19,15 @@ import { Mark } from "./Parts";
 function usedWords(token: Connection): { said: string; live: boolean } {
   if (hasEnded(token)) return { said: endOf(token), live: false };
   if (token.standing === "out" || token.standing === "gone") return { said: "Stopped", live: false };
-  return token.lastUsedAt === null ? { said: "Not used yet", live: false } : { said: `Used ${ago(token.lastUsedAt)}`, live: true };
+  // By the app itself, or by a computer that saves its sessions.
+  const used = Math.max(token.lastUsedAt ?? 0, token.sessions?.usedAt ?? 0);
+  return used === 0 ? { said: "Not used yet", live: false } : { said: `Used ${ago(used)}`, live: true };
+}
+
+/** How the saving of its sessions goes, and what there is to press for a computer more. */
+function savedWords({ usedAt, savedAt }: NonNullable<Connection["sessions"]>): [said: string, press: string] {
+  if (usedAt === null) return ["No computer is set up for it yet.", "Set one up"];
+  return [savedAt === null ? "None saved yet." : `Last saved ${ago(savedAt)}.`, "Add a computer"];
 }
 
 export function ConnectionRow({
@@ -33,6 +41,7 @@ export function ConnectionRow({
   error,
   onToggle,
   onAgain,
+  onComputer,
   onDisconnect,
 }: {
   token: Connection;
@@ -48,11 +57,14 @@ export function ConnectionRow({
   error: unknown;
   onToggle: () => void;
   onAgain: () => void;
+  /** One more computer its sessions are saved from. */
+  onComputer: () => void;
   onDisconnect: () => void;
 }) {
   const [sure, setSure] = useState(false);
   const name = token.name ?? "New app";
   const { said, live } = usedWords(token);
+  const [saved, press] = token.sessions && savesSessions(token) ? savedWords(token.sessions) : [];
   const button = "btn btn-outline btn-sm rounded-full border-base-content/30 by-finger:min-h-11";
   return (
     <li data-connection={token.id}>
@@ -87,6 +99,17 @@ export function ConnectionRow({
             <dd>{heldBack(token.standing, person) ?? (mayDo(granted(token.scopes, token.person, here)) || "Nothing")}</dd>
             <dt className="text-base-content/65">Access lasts</dt>
             <dd>{lasts(token)}</dd>
+            {saved ? (
+              <>
+                <dt className="text-base-content/65">Sessions</dt>
+                <dd className="flex flex-wrap items-center gap-x-2">
+                  {saved}
+                  <button type="button" className="link by-finger:min-h-11" disabled={busy} onClick={onComputer}>
+                    {press}
+                  </button>
+                </dd>
+              </>
+            ) : null}
           </dl>
           {error ? <ErrorNote error={error} /> : null}
           {sure ? (

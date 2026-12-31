@@ -5,6 +5,9 @@
 
 const made = new Map<string, string>();
 
+/** Under what the key is that saves a connection's sessions, beside the one its app has. */
+export const sessionsOf = (connection: string): string => `${connection}/sessions`;
+
 export const keyOf = (connection: string): string | null => made.get(connection) ?? null;
 export const keepKey = (connection: string, key: string): void => void made.set(connection, key);
 export const forgetKey = (connection: string): void => void made.delete(connection);

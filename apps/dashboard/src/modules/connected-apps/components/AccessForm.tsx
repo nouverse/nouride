@@ -4,15 +4,15 @@
  * only an app trusted with everything is given is folded, and says how much of it is on.
  */
 
-import { useState } from "react";
-import { MessageSquare } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { type LucideIcon, MessageSquare, SquareTerminal } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { McpScope, PersonRecord } from "@nouride/wire";
 import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
 import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { Card, Field } from "@/commons/components/ui/ui";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
-import { ACCESS, granted, heldBack, hintOf, isOn, isOpenTo, LASTS, MORE_ACCESS, switched, type Access, type Here } from "../lib/access";
+import { ACCESS, granted, heldBack, hintOf, isOn, isOpenTo, isTold, LASTS, MORE_ACCESS, SESSIONS, switched, type Access, type Here } from "../lib/access";
 
 export interface AccessChoice {
   person: string;
@@ -54,18 +54,33 @@ export function useChoice(newest: AccessChoice, here: Here): [AccessChoice, (nex
   return [choice, (next) => setMade({ was: newest, mine: next })];
 }
 
+/** An app whose sessions can be saved automatically: whether they are until now. */
+export interface Saving {
+  was: boolean;
+}
+
 interface Switching {
   /** Say what the app will be told of each that is on: its set-up gives that to paste. */
   told: boolean;
+  /** Left out, that switch is not there. */
+  saving?: Saving | undefined;
   choice: AccessChoice;
   here: Here;
   onSwitch: (scopes: McpScope[]) => void;
 }
 
-function Switches({ of, told, choice: { scopes, person }, here, onSwitch }: Switching & { of: readonly Access[] }) {
+/** What a switch comes with, said under it. */
+const Comes = ({ icon: Icon, children, ...rest }: { icon: LucideIcon; children: ReactNode; "data-told"?: true; "data-sessions"?: true }) => (
+  <p className="flex items-start gap-2.5 rounded-xl bg-secondary/10 px-3.5 py-2.5 text-sm leading-relaxed" {...rest}>
+    <Icon size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-secondary" />
+    <span>{children}</span>
+  </p>
+);
+
+function Switches({ of, told, saving, choice: { scopes, person }, here, onSwitch }: Switching & { of: readonly Access[] }) {
   return (
     <ul className="divide-y divide-base-content/[0.08]">
-      {of.map((access) => {
+      {of.filter((access) => access !== SESSIONS || saving).map((access) => {
         const on = isOn(access, scopes);
         const closed = !isOpenTo(access, person, here);
         return (
@@ -78,13 +93,23 @@ function Switches({ of, told, choice: { scopes, person }, here, onSwitch }: Swit
               disabled={closed}
               onChange={(next) => onSwitch(switched(access, scopes, next))}
             />
-            {told && on && access.told ? (
-              <p className="flex items-start gap-2.5 rounded-xl bg-secondary/10 px-3.5 py-2.5 text-sm leading-relaxed" data-told>
-                <MessageSquare size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-secondary" />
-                <span>
-                  <b className="text-secondary">It will be told:</b> {access.told}
-                </span>
-              </p>
+            {told && isTold(access, scopes) ? (
+              <Comes icon={MessageSquare} data-told>
+                <b className="text-secondary">It will be told:</b> {access.told}
+              </Comes>
+            ) : null}
+            {access === SESSIONS && saving && on !== saving.was ? (
+              <Comes icon={SquareTerminal} data-sessions>
+                {on ? (
+                  <>
+                    <b className="text-secondary">One command to run</b> on the computer where you use it. You get it in the next step.
+                  </>
+                ) : (
+                  <>
+                    <b className="text-secondary">Nothing more is saved</b> from then on. What was put into the app takes itself out the next time you use it there.
+                  </>
+                )}
+              </Comes>
             ) : null}
           </li>
         );
@@ -115,6 +140,7 @@ export function AccessForm({
   here,
   ends,
   told = true,
+  saving,
   onChange,
 }: {
   choice: AccessChoice;
@@ -123,12 +149,13 @@ export function AccessForm({
   /** When the access it has ends, in words, for a connection that is there. */
   ends?: string;
   told?: boolean;
+  saving?: Saving | undefined;
   onChange: (next: AccessChoice) => void;
 }) {
   const { picks } = useAgentPicks();
   const never = LASTS.find(({ days }) => days === 0)!.label;
   const short = heldBack(here.stands[choice.person], people.find(({ key }) => key === choice.person)?.name ?? choice.person);
-  const switching: Switching = { told, choice, here, onSwitch: (scopes) => onChange({ ...choice, scopes }) };
+  const switching: Switching = { told, saving, choice, here, onSwitch: (scopes) => onChange({ ...choice, scopes }) };
   return (
     <>
       <Card bodyClassName="py-1.5 sm:py-2">

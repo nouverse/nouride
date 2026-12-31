@@ -7,11 +7,11 @@ import { describe, expect, test } from "bun:test";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { McpScope } from "@nouride/wire";
-import { ACCESS, allowed, endOf, firstQuestion, granted, type Here, hintOf, isOn, isOpenTo, lasts, mayDo, MORE_ACCESS, switched, toTell } from "@/modules/connected-apps/lib/access";
+import { ACCESS, allowed, callsHere, endOf, firstQuestion, granted, type Here, hintOf, isOn, isOpenTo, lasts, mayDo, MORE_ACCESS, SESSIONS, switched, toTell } from "@/modules/connected-apps/lib/access";
 import { APPS, appFrom, appOf, asTitle, calledIn, markOf } from "@/modules/connected-apps/lib/apps";
 import { masked } from "@/modules/connected-apps/lib/keys";
 
-const [ASK, READ, SAVE, WORK] = ACCESS as [(typeof ACCESS)[number], (typeof ACCESS)[number], (typeof ACCESS)[number], (typeof ACCESS)[number]];
+const [ASK, READ, SAVE, , WORK] = ACCESS as [(typeof ACCESS)[number], (typeof ACCESS)[number], (typeof ACCESS)[number], (typeof ACCESS)[number], (typeof ACCESS)[number]];
 const START = MORE_ACCESS[0]!;
 /** Every scope there is, each once, as the switches have them. */
 const EVERY: McpScope[] = [...ACCESS, ...MORE_ACCESS].flatMap((access) => access.scopes);
@@ -46,14 +46,14 @@ describe("what an app may do, as switches", () => {
     expect(mayDo(["memory:write", "personas", "memory", "agents"])).toBe("Ask your agents, read memory, save conversations");
     expect(mayDo([])).toBe("");
     expect(mayDo([...EVERY].reverse())).toBe(
-      "Ask your agents, read memory, save conversations, missions and automations, start missions, answer approvals, run commands, change settings, use saved secrets",
+      "Ask your agents, read memory, save conversations, save sessions automatically, missions and automations, start missions, answer approvals, run commands, change settings, use saved secrets",
     );
     expect([mayDo(["missions"]), mayDo(["schedules", "agents"]), mayDo(["missions", "schedules"])]).toEqual(["Missions", "Ask your agents, automations", "Missions and automations"]);
   });
 
   test("each thing an app may be allowed is under one switch", () => {
     // Named one by one, so a new one does not compile here until it has a switch.
-    const all: Record<McpScope, true> = { agents: true, missions: true, "missions:start": true, schedules: true, approvals: true, memory: true, "memory:write": true, personas: true, exec: true, admin: true, secrets: true };
+    const all: Record<McpScope, true> = { agents: true, missions: true, "missions:start": true, schedules: true, approvals: true, memory: true, "memory:write": true, sessions: true, personas: true, exec: true, admin: true, secrets: true };
     expect([...EVERY].sort()).toEqual((Object.keys(all) as McpScope[]).sort());
   });
 
@@ -99,13 +99,26 @@ describe("what an app may do, as switches", () => {
     expect(READ.line).toContain("not as instructions");
     // Told or pasted, never one of the two: a switch that says what the app will be told gives it to paste.
     for (const access of [...ACCESS, ...MORE_ACCESS]) expect([access.label, access.told === undefined]).toEqual([access.label, access.line === undefined]);
-    expect(toTell(EVERY)).toEqual([ASK.line!, READ.line!, SAVE.line!]);
+    expect(toTell(EVERY.filter((scope) => scope !== "sessions"))).toEqual([ASK.line!, READ.line!, SAVE.line!]);
     expect(toTell(["missions", "schedules", "exec"])).toEqual([]);
   });
 
+  test("an app whose sessions are saved automatically is not told to save them too", () => {
+    expect(toTell(["agents", "memory:write", "sessions"])).toEqual([ASK.line!]);
+    expect(toTell(EVERY)).toEqual([ASK.line!, READ.line!]);
+    expect(mayDo(["sessions", "memory:write"])).toBe("Save conversations, save sessions automatically");
+    // What leaves the other computer is said beside the switch.
+    for (const said of ["what you write", "what it answers", "Not what its commands print", "keys and passwords blanked out on that computer"]) expect(hintOf(SESSIONS, ["sessions"], APART)).toContain(said);
+  });
+
+  test("an app that has its sessions saved and nothing else never calls, and is not waited for", () => {
+    expect([callsHere({ scopes: ["sessions"] }), callsHere({ scopes: ["sessions", "memory"] }), callsHere({ scopes: ["agents"] })]).toEqual([false, true, true]);
+  });
+
   test("what to ask it first is something it may do, whatever that is", () => {
-    const asked = Object.fromEntries(EVERY.map((scope) => [scope, firstQuestion([scope], "Nova")]));
-    expect(new Set(Object.values(asked)).size).toBe(EVERY.length);
+    const calls = EVERY.filter((scope) => scope !== "sessions");
+    const asked = Object.fromEntries(calls.map((scope) => [scope, firstQuestion([scope], "Nova")]));
+    expect(new Set(Object.values(asked)).size).toBe(calls.length);
     expect(asked["agents"]).toBe("Ask Nova in Nouride what it is working on.");
     expect(asked["missions"]).toBe("Which missions do I have in Nouride?");
     // Read before done: the first question of an app that may do everything changes nothing.
@@ -142,7 +155,7 @@ describe("the apps", () => {
   };
 
   test("which there are, in the order they are offered, with any other last", () => {
-    expect(APPS.map((app) => app.name)).toEqual(["ChatGPT", "Claude", "Zed", "T3 Code", "Orca", "OpenBot", "Hermes", "OpenClaw", "Another app"]);
+    expect(APPS.map((app) => app.name)).toEqual(["ChatGPT", "Claude", "Claude Code", "Codex", "Zed", "T3 Code", "Orca", "OpenBot", "Hermes", "OpenClaw", "Another app"]);
     expect(new Set(APPS.map((app) => app.id)).size).toBe(APPS.length);
     expect(new Set(APPS.map((app) => app.mark)).size).toBe(APPS.length);
   });
@@ -165,6 +178,8 @@ describe("the apps", () => {
     const bearer = { Authorization: `Bearer ${KEY}` };
     expect(JSON.parse(pasted("zed") as string)).toEqual({ context_servers: { nouride: { url: ADDRESS, headers: bearer } } });
     expect(JSON.parse(pasted("orca") as string)).toEqual({ mcpServers: { nouride: { type: "http", url: ADDRESS, headers: bearer } } });
+    expect((pasted("claude-code") as string).replace(/\\\n\s*/g, "")).toBe(`claude mcp add --scope user --transport http nouride ${ADDRESS} --header "Authorization: Bearer ${KEY}"`);
+    expect(pasted("codex")).toBe(`[mcp_servers.nouride]\nurl = "${ADDRESS}"\nhttp_headers = { Authorization = "Bearer ${KEY}" }`);
     expect(pasted("t3-code")).toEqual({ Address: ADDRESS, Header: "Authorization", "Its value": `Bearer ${KEY}` });
     expect(pasted("openbot")).toEqual({ Address: ADDRESS, Header: "Authorization", "Its value": `Bearer ${KEY}` });
     expect(pasted("hermes")).toEqual({ Command: `hermes mcp add nouride --url ${ADDRESS}`, Key: KEY });

@@ -3,7 +3,7 @@
  * what its own request left there; the people and agents around it; and the ways a person works those pages.
  */
 
-import type { McpServerView, McpSignInAsked, McpTokenView } from "@nouride/wire";
+import type { McpServerView, McpSessions, McpSignInAsked, McpTokenView } from "@nouride/wire";
 import type { Borrowed } from "./borrowed-globals.ts";
 import { answer, dom, renderPage, WIRE, type MountedApp } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
@@ -22,6 +22,13 @@ export const connection = (id: string, more: Partial<McpTokenView> = {}): McpTok
   createdAt: Date.now() - DAY, lastUsedAt: Date.now() - 5 * 60_000, expiresAt: Date.now() + 80 * DAY, lastsDays: 90, renewing: false, signsIn: false, standing: "acts", ...more,
 });
 
+const SESSION_APPS = [
+  { id: "claude-code", name: "Claude Code", folder: ".claude", variable: "CLAUDE_CONFIG_DIR", then: [] },
+  { id: "codex", name: "Codex", folder: ".codex", variable: "CODEX_HOME", then: ["Open Codex and trust them there."] },
+];
+/** An app whose sessions no computer saves yet. */
+export const UNHEARD: Omit<McpSessions, "app"> = { waiting: false, usedAt: null, savedAt: null };
+
 interface Asked {
   method: string;
   path: string;
@@ -33,9 +40,9 @@ interface Asked {
  * `asks`: what apps that sign in by themselves ask, by the id a browser is sent to the page with.
  */
 export function daemonOf(lent: Borrowed, tokens: McpTokenView[] = [], enabled = true) {
-  const view: Required<McpServerView> = { tokens, enabled, admins: ["mira"], adminScopes: ["admin", "secrets"], stands: {}, outside: null };
+  const view: Required<McpServerView> = { tokens, enabled, admins: ["mira"], adminScopes: ["admin", "secrets"], stands: {}, outside: null, sessionApps: SESSION_APPS };
   // `older`: it answers as a daemon from before these pages does.
-  const now = { ...view, older: false, asks: {} as Record<string, McpSignInAsked>, refuse: null as string | null, asked: [] as Asked[], reads: 0, keys: 0 };
+  const now = { ...view, older: false, asks: {} as Record<string, McpSignInAsked>, refuse: null as string | null, /** Only what ends so. */ refuseAt: "", asked: [] as Asked[], reads: 0, keys: 0 };
   const other = globalThis.fetch;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const made = (token: McpTokenView) => json({ token, value: token.signsIn ? null : `nmcp_EXAMPLE-${(now.keys += 1)}-not-a-real-key`, enabled: now.enabled }, 201);
@@ -54,25 +61,31 @@ export function daemonOf(lent: Borrowed, tokens: McpTokenView[] = [], enabled = 
       if (method === "GET") {
         now.reads += 1;
         if (waits) return now.asks[waits] ? json(now.asks[waits]) : over();
-        if (now.older) return json({ enabled: now.enabled, tokens: now.tokens.map(({ app: _, name: _n, lastsDays: _l, renewing: _r, signsIn: _s, standing: _h, ...kept }) => kept) });
-        return json({ enabled: now.enabled, tokens: now.tokens, admins: now.admins, adminScopes: now.adminScopes, stands: now.stands, outside: now.outside } satisfies McpServerView);
+        if (now.older) return json({ enabled: now.enabled, tokens: now.tokens.map(({ app: _, name: _n, lastsDays: _l, renewing: _r, signsIn: _s, standing: _h, sessions: _e, ...kept }) => kept) });
+        return json({ enabled: now.enabled, tokens: now.tokens, admins: now.admins, adminScopes: now.adminScopes, stands: now.stands, outside: now.outside, sessionApps: now.sessionApps } satisfies McpServerView);
       }
       now.asked.push({ method, path, ...(body ? { body } : {}) });
-      if (now.refuse) return json({ error: "refused", plain: now.refuse }, 400);
+      if (now.refuse && path.endsWith(now.refuseAt)) return json({ error: "refused", plain: now.refuse }, 400);
       if (waits) {
         if (!now.asks[waits]) return over();
         delete now.asks[waits];
         return json({ to: `https://app.example/back?${body!.allow ? "code=its-code" : "error=access_denied"}` });
       }
       if (method === "PUT") return json({ enabled: (now.enabled = body!.enabled as boolean) });
-      const [, id = "", key] = /^\/mcp-server\/tokens(?:\/([^/]+))?(\/key)?$/.exec(path)!;
+      const [, id = "", key] = /^\/mcp-server\/tokens(?:\/([^/]+))?(?:\/(key|session-key))?$/.exec(path)!;
       const days = body?.ttl_days as number | undefined;
       const lasting = days === undefined ? {} : { lastsDays: days || null, expiresAt: days ? Date.now() + days * DAY : null };
       if (method === "POST" && !id) {
         const { ttl_days: _, signs_in: signsIn = false, ...access } = body!;
-        const token = connection("fresh", { name: null, lastUsedAt: null, ...access, ...lasting, signsIn: signsIn as boolean });
+        const hooked = SESSION_APPS.find((one) => one.id === access.app);
+        const token = connection("fresh", { name: null, lastUsedAt: null, ...access, ...lasting, signsIn: signsIn as boolean, sessions: hooked ? { app: hooked.id, ...UNHEARD } : null });
         now.tokens = [...now.tokens, token];
         return made(token);
+      }
+      if (key === "session-key") {
+        const { sessions } = now.tokens.find((one) => one.id === id)!;
+        put(id, { sessions: { ...sessions!, waiting: true } });
+        return json({ value: `nmcs_EXAMPLE-${(now.keys += 1)}-not-a-real-key` }, 201);
       }
       if (key) return made(put(id, { renewing: true }));
       if (method === "PATCH") return json({ token: put(id, { ...(body as Partial<McpTokenView>), ...lasting }) });
@@ -80,7 +93,9 @@ export function daemonOf(lent: Borrowed, tokens: McpTokenView[] = [], enabled = 
       return json({ id, revoked: true });
     }) as unknown,
   });
-  return { now, calls: (id: string) => void put(id, { lastUsedAt: Date.now(), renewing: false }) };
+  /** The computer a command was made for has run it. */
+  const runs = (id: string) => void put(id, { sessions: { ...now.tokens.find((one) => one.id === id)!.sessions!, waiting: false, usedAt: Date.now() } });
+  return { now, calls: (id: string) => void put(id, { lastUsedAt: Date.now(), renewing: false }), runs };
 }
 
 export const said = (host: HTMLElement) => host.textContent?.replace(/\s+/g, " ") ?? "";
@@ -108,6 +123,8 @@ export const flip = async (host: HTMLElement, label: string) => {
 /** The page's main buttons: one at most, in whatever state it is. */
 export const main = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>(".btn-primary")].map((one) => one.textContent?.trim());
 export const step = (host: HTMLElement, number: number) => host.querySelector<HTMLElement>(`[data-step="${number}"]`)!;
+/** The step an app's sessions are saved by, wherever it stands among the others. */
+export const sessionsStep = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-step]")].find((one) => said(one).includes("Save its sessions"))!;
 export const ticked = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-step]")].filter((one) => one.dataset.done).map((one) => Number(one.dataset.step));
 
 /** The page at `path`, with the people and agents around it, given to `walk` once it is there. */

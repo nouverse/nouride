@@ -147,6 +147,28 @@ describe("an app that was let in before", () => {
     });
   });
 
+  test("goes on having its sessions saved automatically, which is the reader's to turn off; one that had not is not asked", async () => {
+    const code = (scopes: McpTokenView["scopes"]) => connection("was", { app: "other", name: "Claude Code", signsIn: true, scopes, sessions: { app: "claude-code", waiting: false, usedAt: 1, savedAt: 1 } });
+    const it = asking({ name: "Claude Code", host: null, before: ["was"] }, [code(["agents", "sessions"])]);
+    await at(HERE, async (host) => {
+      await says(host, "What it may do");
+      expect(may(host)).toEqual(["Ask your agents", "Save sessions automatically"]);
+      press(host, "Change");
+      await says(host, "Save conversations");
+      expect(box(host, "Save sessions automatically").checked).toBe(true);
+      press(host, "Let it in");
+      await says(host, "Going back to Claude Code");
+      expect(answered(it)).toMatchObject([{ allow: true, scopes: ["agents", "sessions"] }]);
+    });
+    asking({ name: "Claude Code", host: null, before: ["was"] }, [code(["agents"])]);
+    await at(HERE, async (host) => {
+      await says(host, "What it may do");
+      press(host, "Change");
+      await says(host, "Save conversations");
+      expect(said(host)).not.toContain("Save sessions automatically");
+    });
+  });
+
   test("whose agents are all gone opens the whole form, and is let in once one is picked", async () => {
     const it = asking({ name: "Claude Code", host: null, before: ["mine"] }, [theirs("mine", "mira", { agents: ["gone"] })]);
     await at(HERE, async (host) => {

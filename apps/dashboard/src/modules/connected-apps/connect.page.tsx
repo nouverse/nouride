@@ -12,8 +12,9 @@ import { api } from "@/commons/lib/api";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { AccessForm, isWhole, type AccessChoice } from "./components/AccessForm";
 import { AdminsOnly, AfterRestart, Foot, Mark, Steps } from "./components/Parts";
+import { forOneMore } from "./components/SaveSessions";
 import { CONNECTED_APPS, useActsFor, useConnectedApps } from "./hooks/use-connected-apps";
-import { NEW_LASTS } from "./lib/access";
+import { isOn, NEW_LASTS, SESSIONS } from "./lib/access";
 import { APPS, appOf, type ConnectedApp } from "./lib/apps";
 import { keepKey } from "./lib/keys";
 
@@ -58,6 +59,8 @@ function NewAccess({ app }: { app: ConnectedApp }) {
       const answer = await api.createMcpToken({ person, agents, scopes, ttl_days: days ?? NEW_LASTS, app: app.id, ...(app.id === "other" ? {} : { name: app.name }), ...(app.signsInFrom ? { signs_in: true } : {}) });
       // The first app connected is let in with it. Where that fails, its set-up says that apps are paused and offers it.
       if (first && !answer.enabled) await api.setMcpServerEnabled(true).catch(() => null);
+      // The same for the command that has its sessions saved: its step makes one where this failed.
+      if (isOn(SESSIONS, scopes)) await forOneMore(answer.token.id).catch(() => null);
       return answer;
     },
     onSuccess: async ({ token, value }) => {
@@ -76,7 +79,7 @@ function NewAccess({ app }: { app: ConnectedApp }) {
       <PageHeader title={`What ${app.id === "other" ? "the app" : app.name} may do`} />
       <Steps at={2} />
       {error ? <ErrorNote error={error} /> : null}
-      <AccessForm choice={choice} people={people} here={server.data} onChange={setMade} />
+      <AccessForm choice={choice} people={people} here={server.data} saving={server.data.sessionApps.some(({ id }) => id === app.id) ? { was: false } : undefined} onChange={setMade} />
       {create.error ? <ErrorNote error={create.error} /> : null}
       <Foot>
         <button type="button" className="btn btn-primary" disabled={!isWhole(choice) || create.isPending} onClick={() => create.mutate()}>

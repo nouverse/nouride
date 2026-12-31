@@ -5,7 +5,8 @@
 
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import { Pause, SquareTerminal } from "lucide-react";
+import type { McpSessionApp } from "@nouride/wire";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
@@ -13,59 +14,13 @@ import { api } from "@/commons/lib/api";
 import { DOCS_URL } from "@/commons/lib/docs";
 import { cn } from "@/commons/lib/utils";
 import { CONNECTED_APPS } from "../hooks/use-connected-apps";
-import { firstQuestion, hasEnded, toTell } from "../lib/access";
+import { callsHere, firstQuestion, hasEnded, isWaiting, toTell } from "../lib/access";
 import { asTitle, calledIn, type ConnectedApp, type Piece } from "../lib/apps";
 import type { Connection } from "../lib/connections";
 import { keepKey, keyOf, masked } from "../lib/keys";
 import { LetAppsIn } from "./LetAppsIn";
-
-/** Nothing has called with the key it was given last. */
-export const isWaiting = (token: Connection): boolean => token.lastUsedAt === null || token.renewing;
-
-/** Its number beside its title, and what is to be done under the title; under both on a phone. */
-function Step({ number, done, title, children }: { number: number; done: boolean; title: ReactNode; children: ReactNode }) {
-  return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2.5 py-5 first:pt-0 last:pb-0" data-step={number} data-done={done || undefined}>
-      <span className={cn("grid size-8 place-items-center rounded-full text-sm font-bold", done ? "bg-success/15 text-success" : "bg-secondary/10 text-secondary")}>
-        {done ? <Check size={16} strokeWidth={3} aria-label="Done" /> : number}
-      </span>
-      {typeof title === "string" ? <h2 className="text-lg">{title}</h2> : title}
-      <div className="col-start-2 min-w-0 space-y-3 max-sm:col-span-2 max-sm:col-start-1">{children}</div>
-    </li>
-  );
-}
-
-const BOX = "overflow-hidden rounded-2xl border border-base-content/10 bg-base-200/50";
-const small = (main: boolean) => cn("btn btn-sm shrink-0 gap-1.5 rounded-full by-finger:min-h-11", main ? "btn-primary" : "btn-outline border-base-content/30");
-
-/** A text to paste, with what is worth knowing of it and its Copy at its foot. */
-function Paste({ children, text, note, main = false, onCopied }: { children: ReactNode; text: string; note: string; main?: boolean; onCopied: (ok: boolean) => void }) {
-  return (
-    <div className={BOX}>
-      <div className="space-y-2.5 px-4 py-3.5 font-mono text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{children}</div>
-      <div className="flex items-center justify-between gap-3 border-t border-base-content/10 py-2 pr-2 pl-4">
-        <span className="text-sm text-base-content/65">{note}</span>
-        <CopyButton text={text} className={small(main)} onCopied={onCopied} />
-      </div>
-    </div>
-  );
-}
-
-/** `text` with the key in it drawn as `shown`, in a colour of its own. */
-function WithKey({ text, value, shown }: { text: string; value: string; shown: string }) {
-  const [before, ...after] = text.split(value);
-  return (
-    <>
-      {before}
-      {after.map((rest, at) => (
-        <span key={at}>
-          <span className="text-success">{shown}</span>
-          {rest}
-        </span>
-      ))}
-    </>
-  );
-}
+import { BOX, NotCopied, Paste, small, Stands, Step, WithKey } from "./Pasting";
+import { SaveSessions } from "./SaveSessions";
 
 function Pieces({ pieces, value, shown, onCopied }: { pieces: Piece[]; value: string; shown: string; onCopied: (label: string, ok: boolean) => void }) {
   return (
@@ -106,7 +61,7 @@ function ConnectIt({ token, app, on }: { token: Connection; app: ConnectedApp; o
   const main = on && waiting;
   if (!key) {
     return (
-      <Step number={1} done={!waiting} title="Connect it">
+      <Step mark={1} done={!waiting} title="Connect it">
         <p className="text-sm text-base-content/75">
           {hasEnded(token) ? "Its access has ended. A new key starts it again, for as long as before." : "Its key was shown one time. A new one takes its place when the app first uses it."}
         </p>
@@ -123,7 +78,7 @@ function ConnectIt({ token, app, on }: { token: Connection; app: ConnectedApp; o
   const took = (label: string, ok: boolean) => (ok ? setCopied((now) => new Set([...now, label])) : setWhole(true));
   const note = token.renewing ? "It is shown this one time. The old one works until the app uses this one." : "It is shown this one time.";
   return (
-    <Step number={1} done={!waiting || parts.every((part) => copied.has(part))} title="Connect it">
+    <Step mark={1} done={!waiting || parts.every((part) => copied.has(part))} title="Connect it">
       <p className="text-sm leading-relaxed text-base-content/75">{app.how}</p>
       {typeof paste === "string" ? (
         <Paste text={paste} main={main && copied.size === 0} note={`Your key is in it. ${note}`} onCopied={(ok) => took(WHOLE, ok)}>
@@ -135,7 +90,7 @@ function ConnectIt({ token, app, on }: { token: Connection; app: ConnectedApp; o
           <p className="text-sm text-base-content/65">{note.replace(/^It/, "The key")}</p>
         </>
       )}
-      {whole ? <p role="status" className="text-sm text-warning">The browser did not copy it. Select it here and copy it yourself.</p> : null}
+      {whole ? <NotCopied /> : null}
     </Step>
   );
 }
@@ -157,7 +112,7 @@ function PointItHere({ token, app, on, outside }: { token: Connection; app: Conn
   const site = siteFor(app, outside);
   if (!site) {
     return (
-      <Step number={1} done={!waiting} title="Connect it">
+      <Step mark={1} done={!waiting} title="Connect it">
         <p role="note" className="rounded-xl bg-warning/15 px-3.5 py-2.5 text-sm leading-relaxed">
           {asTitle(name)} comes in from the internet, and this server has no public address yet. Whoever runs the server can set one.{" "}
           <a className="link" href={`${DOCS_URL}/docs/manual/connected-apps/#an-app-outside-your-network`} target="_blank" rel="noreferrer">
@@ -169,7 +124,7 @@ function PointItHere({ token, app, on, outside }: { token: Connection; app: Conn
   }
   const address = `${site}/mcp`;
   return (
-    <Step number={1} done={!waiting || copied} title="Connect it">
+    <Step mark={1} done={!waiting || copied} title="Connect it">
       <p className="text-sm leading-relaxed text-base-content/75">{app.signsInFrom ? app.how : "In the app, add Nouride by this address and sign in from there."}</p>
       <Paste text={address} main={on && waiting && !copied} note={`No key to paste: ${name} brings you back here to say yes.`} onCopied={(ok) => ok && setCopied(true)}>
         {address}
@@ -178,31 +133,26 @@ function PointItHere({ token, app, on, outside }: { token: Connection; app: Conn
   );
 }
 
-/** Its first call, waited for: what lets it in, where all apps are paused, or what to ask it. */
-function FirstCall({ number, token, on }: { number: number; token: Connection; on: boolean }) {
-  const { pickOf } = useAgentPicks();
-  const name = calledIn(token);
-  if (!on) {
-    const paused = (
-      <p className="text-sm">
-        <b>All apps are paused</b>, so {name} cannot get in yet.
-      </p>
-    );
-    return (
-      <Step number={number} done={false} title={paused}>
-        <LetAppsIn className={small(true)} />
-      </Step>
-    );
-  }
-  const waiting = isWaiting(token);
-  const stands = (
-    <p role="status" className="flex items-center gap-2.5 text-sm font-semibold">
-      <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full", waiting ? "animate-pulse bg-secondary" : "bg-success")} />
-      {waiting ? "Waiting for the first call" : `${asTitle(name)} is connected`}
+/** In place of what is waited for, while all apps are paused: what lets them in. */
+function Paused({ mark, token }: { mark: ReactNode; token: Connection }) {
+  const paused = (
+    <p className="text-sm">
+      <b>All apps are paused</b>, so {calledIn(token)} cannot get in yet.
     </p>
   );
   return (
-    <Step number={number} done={!waiting} title={stands}>
+    <Step mark={mark} done={false} title={paused}>
+      <LetAppsIn className={small(true)} />
+    </Step>
+  );
+}
+
+/** Its first call, waited for, and what to ask it. */
+function FirstCall({ mark, token }: { mark: ReactNode; token: Connection }) {
+  const { pickOf } = useAgentPicks();
+  const waiting = isWaiting(token);
+  return (
+    <Step mark={mark} done={!waiting} title={<Stands waiting={waiting}>{waiting ? "Waiting for the first call" : `${asTitle(calledIn(token))} is connected`}</Stands>}>
       <p className="text-sm text-base-content/75">
         Ask it: <b>“{firstQuestion(token.scopes, pickOf(token.agents[0] ?? "").name)}”</b>
       </p>
@@ -210,15 +160,34 @@ function FirstCall({ number, token, on }: { number: number; token: Connection; o
   );
 }
 
-export function SetUp({ token, app, on, outside }: { token: Connection; app: ConnectedApp; on: boolean; /** This install's site as the internet reaches it. */ outside: string | null }) {
+export function SetUp({
+  token,
+  app,
+  on,
+  outside,
+  saves,
+  alone = false,
+}: {
+  token: Connection;
+  app: ConnectedApp;
+  on: boolean;
+  /** This install's site as the internet reaches it. */
+  outside: string | null;
+  /** The app its sessions are saved from automatically, where they are. */
+  saves: McpSessionApp | undefined;
+  /** The saving of its sessions and nothing else: the app is connected already. */
+  alone?: boolean;
+}) {
   const [told, setTold] = useState(false);
-  const lines = toTell(token.scopes);
+  const calls = !alone && callsHere(token);
+  const lines = calls ? toTell(token.scopes) : [];
+  const next = lines.length > 0 ? 3 : 2;
   return (
     <Card>
       <ol className="divide-y divide-base-content/[0.08]">
-        {token.signsIn ? <PointItHere token={token} app={app} on={on} outside={outside} /> : <ConnectIt token={token} app={app} on={on} />}
+        {!calls ? null : token.signsIn ? <PointItHere token={token} app={app} on={on} outside={outside} /> : <ConnectIt token={token} app={app} on={on} />}
         {lines.length > 0 ? (
-          <Step number={2} done={told} title="Tell it when to use Nouride">
+          <Step mark={2} done={told} title="Tell it when to use Nouride">
             <p className="text-sm leading-relaxed text-base-content/75">{app.tell}</p>
             <Paste text={lines.join("\n\n")} note="Only what you turned on is in it." onCopied={(ok) => ok && setTold(true)}>
               {lines.map((line) => (
@@ -227,7 +196,8 @@ export function SetUp({ token, app, on, outside }: { token: Connection; app: Con
             </Paste>
           </Step>
         ) : null}
-        <FirstCall number={lines.length > 0 ? 3 : 2} token={token} on={on} />
+        {saves ? <SaveSessions token={token} app={saves} mark={calls ? next : <SquareTerminal size={16} aria-hidden="true" />} main={on && !(calls && isWaiting(token))} outside={outside} /> : null}
+        {!on ? <Paused mark={calls ? next + Number(saves !== undefined) : <Pause size={16} aria-hidden="true" />} token={token} /> : calls ? <FirstCall mark={next + Number(saves !== undefined)} token={token} /> : null}
       </ol>
     </Card>
   );

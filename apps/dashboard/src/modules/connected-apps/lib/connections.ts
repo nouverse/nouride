@@ -18,7 +18,8 @@ export const wholeOf = ({ tokens, ...server }: McpServerView): Connections => ({
   adminScopes: [],
   stands: {},
   outside: null,
+  sessionApps: [],
   ...server,
   older: server.adminScopes === undefined,
-  tokens: tokens.map((token) => ({ app: null, name: token.label, expiresAt: null, lastsDays: null, renewing: false, signsIn: false, standing: "acts", ...token })),
+  tokens: tokens.map((token) => ({ app: null, name: token.label, expiresAt: null, lastsDays: null, renewing: false, signsIn: false, standing: "acts", sessions: null, ...token })),
 });
