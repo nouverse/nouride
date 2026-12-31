@@ -67,8 +67,13 @@ export function sessionHook({ config, tokens, sessionKeys, surface, audit }: Ses
 
     const key = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
     if (!key) return say({ error: "This takes the key of the command on the app's page in Nouride." }, 401);
-    const token = tokens.live(sessionKeys.use(key, now()) ?? "");
-    if (!token || !can(token, "sessions")) return say({ nouride: OVER }, 410);
+    /** The connection as it stands when it is asked, while its sessions are saved. */
+    const holder = () => {
+      const token = tokens.live(sessionKeys.use(key, now()) ?? "");
+      return token && can(token, "sessions") ? token : null;
+    };
+    const token = holder();
+    if (!token) return say({ nouride: OVER }, 410);
     if (token.expiresAt !== null && token.expiresAt <= now()) return say({ error: "This app's time is over. Set it up again on Nouride's Connected apps page." }, 403);
     const pays = allowance.begun(token.id);
     const tooMuch = (owed: number): Response | null => {
@@ -93,7 +98,10 @@ export function sessionHook({ config, tokens, sessionKeys, surface, audit }: Ses
     const sent = readable(body);
     if (!sent) return say({ error: "This is no session." }, 400);
     if (news.remaining({ token: token.id }) < 1) return later("This app saved as many sessions as a day takes.", 3_600);
-    const kept = await surface.keep(token, sent);
+    // It may have been long on its way, and the switch turned off meanwhile.
+    const still = holder();
+    if (!still) return say({ nouride: OVER }, 410);
+    const kept = await surface.keep(still, sent);
     if ("mayNot" in kept) return say({ error: kept.mayNot }, 403);
     if ("refused" in kept) return say({ error: kept.refused }, 400);
     if (!kept.replaced) news.check({ token: token.id });

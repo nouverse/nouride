@@ -90,6 +90,16 @@ const session = (asked: string, answered = "Done.", given: { session?: string; s
   const when = given.at ?? h.clock.now - 60_000;
   return { session: given.session ?? "5d1f0c1e-7f44-4a51-9a64-6e1f8f6f2f10", stretch: given.stretch ?? "202609252200", turns: [{ role: "user", text: asked, at: when }, { role: "assistant", text: answered, at: when + 30_000 }] };
 };
+/** A session that has come by half, and the rest of it when it is told to. */
+function begun(key: string) {
+  const whole = new TextEncoder().encode(JSON.stringify(session("a")));
+  const gone = new AbortController();
+  const pipe = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = pipe.writable.getWriter();
+  const answer = fetch(`${url}?hook=save`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: pipe.readable, signal: gone.signal }).then((response) => response.status, () => 0);
+  void writer.write(whole.slice(0, 40));
+  return { answer, leaves: () => gone.abort(), ends: async () => (await writer.write(whole.slice(40)), await writer.close(), await answer) };
+}
 const kept = () => h.memory.episodes({ statuses: ["raw", "summarized"] }, 200);
 const rows = (action: string): Record<string, unknown>[] => {
   audit.flush();
@@ -156,6 +166,16 @@ describe("a key for one computer", () => {
     const again = (await route("POST", `/tokens/${id}/session-key`)).value!;
     expect((await ask(again, "opening"))[0]).toBe(200);
     expect((await ask(other.key, "opening"))[0]).toBe(200);
+    expect(kept()).toEqual([]);
+  });
+
+  test("is over for a session that was on its way as the switch was turned off", async () => {
+    const { id, key } = await computer();
+    const one = begun(key);
+    const here = () => h.db.prepare<{ at: number | null }>("SELECT last_used_at AS at FROM mcp_session_keys WHERE connection = ?").get(id)?.at;
+    await eventually(() => typeof here() === "number", 4_000, "the first half there");
+    await route("PATCH", `/tokens/${id}`, { scopes: ["memory", "memory:write"] });
+    expect(await one.ends()).toBe(410);
     expect(kept()).toEqual([]);
   });
 
@@ -324,16 +344,7 @@ describe("a session that was sent", () => {
 
   test("waits where four of its app's are still coming, and keeps nothing else out", async () => {
     const [{ key }, other] = [await computer(), await computer({ person: "sam" })];
-    const [half, rest] = [JSON.stringify(session("a")).slice(0, 40), JSON.stringify(session("a")).slice(40)];
-    const begun = () => {
-      const ends = new AbortController();
-      const pipe = new TransformStream<Uint8Array, Uint8Array>();
-      const writer = pipe.writable.getWriter();
-      const answer = fetch(`${url}?hook=save`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: pipe.readable, signal: ends.signal }).then((response) => response.status, () => 0);
-      void writer.write(new TextEncoder().encode(half));
-      return { answer, leaves: () => ends.abort(), ends: async () => (await writer.write(new TextEncoder().encode(rest)), await writer.close(), await answer) };
-    };
-    const open = [begun(), begun(), begun(), begun()];
+    const open = [begun(key), begun(key), begun(key), begun(key)];
     /** One more, sent until it is answered so: those before it may not have come yet, or not have left. */
     const oneMore = async (status: number) => {
       let last = 0;
@@ -345,7 +356,7 @@ describe("a session that was sent", () => {
     // One that is whole makes room, and so does one whose sender went away.
     expect(await open[0]!.ends()).toBe(200);
     expect((await ask(key, "save", session("after one")))[0]).toBe(200);
-    open[0] = begun();
+    open[0] = begun(key);
     expect(await oneMore(429)).toBe(429);
     for (const one of open.slice(1)) one.leaves();
     expect(await oneMore(200)).toBe(200);
