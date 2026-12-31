@@ -16,7 +16,8 @@
 import { oneLine } from "@nouride/shared";
 import { extractJson } from "@/modules/llm/json-answer.ts";
 import { memoryTextIsEnglish } from "./english.ts";
-import { queryTerms, sharedWords } from "./terms.ts";
+import { saysMore } from "./restate.ts";
+import { queryTerms, rootsOfFact, sharedWords } from "./terms.ts";
 
 /** A sentence as it is weighed: with its heading, and the day it was learned when that is known. */
 export interface Weighed {
@@ -79,21 +80,56 @@ export function parseVerdicts(answer: string | null, pairs: readonly NearPair[])
     const pair = pairs[at];
     if (!pair || out[at]) continue;
     if (said.is === "unclear" || said.is === "apart") out[at] = { is: said.is };
-    else if (said.is === "same" || said.is === "newer") out[at] = { is: said.is, text: wordsToKeep(said.is, said.text, pair) };
+    else if (said.is === "newer") out[at] = { is: "newer", text: inItsPlace(said.text, pair) };
+    else if (said.is === "same") {
+      const text = forBoth(said.text, pair);
+      out[at] = text === null ? { is: "apart" } : { is: "same", text };
+    }
   }
   return out;
 }
 
-/** The words an answer names or writes. Left out, too long or not English, they are the new fact's own: it was told last. */
-function wordsToKeep(is: "same" | "newer", said: unknown, pair: NearPair): string {
+/** The words an answer names or writes, none where it names neither and writes nothing to use: too long, or not English. */
+function wordsSaid(said: unknown, { kept, told }: NearPair): string | null {
   const text = typeof said === "string" ? oneLine(said) : "";
-  if (text.toUpperCase() === "KEPT") return is === "same" ? pair.kept.text : pair.told.text;
-  const usable = text && text.toUpperCase() !== "NEW" && text.length <= MAX_TEXT && memoryTextIsEnglish(text) && (is === "same" || tellsMostOf(pair.told.text, text));
-  return usable ? text : pair.told.text;
+  if (text.toUpperCase() === "KEPT") return kept.text;
+  if (text.toUpperCase() === "NEW") return told.text;
+  return text && text.length <= MAX_TEXT && memoryTextIsEnglish(text) ? text : null;
 }
 
-/** A new fact may say several things, one of them about the kept fact: a sentence on that one alone would lose the rest. */
-function tellsMostOf(told: string, text: string): boolean {
-  const words = new Set(queryTerms(told));
-  return sharedWords(words, new Set(queryTerms(text))) >= words.size * OF_THE_NEW;
+/**
+ * What stands from now on in the place of a kept fact that is over: never that one's own words. The new one may say
+ * several things, one of them about the kept one, and a sentence on that one alone would lose the rest.
+ */
+function inItsPlace(said: unknown, pair: NearPair): string {
+  const { kept: { text: kept }, told: { text: told } } = pair;
+  const words = wordsSaid(said, pair);
+  if (words === null || words === kept) return told;
+  const had = new Set(queryTerms(told));
+  return sharedWords(had, new Set(queryTerms(words))) >= had.size * OF_THE_NEW ? words : told;
+}
+
+/** Whose or how, which the same thing said in other words may say otherwise. */
+const GRAMMAR = new Set("he him his she her hers its they them their would could should also".split(" "));
+const details = (text: string): Set<string> => new Set([...rootsOfFact(text)].filter((word) => !GRAMMAR.has(word)));
+
+/**
+ * Whether these words, said for a fact, leave out a name or a number of it, or as many of its other words as `most`. Two
+ * that share no word say it in others, and are held to their length alone.
+ */
+function leaveOut(words: string, fact: string, most: number): boolean {
+  const [had, has] = [details(fact), details(words)];
+  const shared = sharedWords(had, has);
+  return saysMore(fact, words) || had.size - (shared || has.size) >= most;
+}
+
+/**
+ * The words for two that say one thing. An answer may leave out what only one of them says, with nobody asked: "Allergic
+ * to peanuts since childhood" for a line that names the shellfish and the penicillin too. Then the kept one stands, or the
+ * new one, whichever says the other as well; and where neither does, both stay. The new one may lose a word more: it is
+ * read in its conversation still, and what was kept is read nowhere else.
+ */
+function forBoth(said: unknown, pair: NearPair): string | null {
+  const { kept: { text: kept }, told: { text: told } } = pair;
+  return [wordsSaid(said, pair), kept, told].find((words) => words !== null && !leaveOut(words, kept, 2) && !leaveOut(words, told, 3)) ?? null;
 }

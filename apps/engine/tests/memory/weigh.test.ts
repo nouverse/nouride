@@ -22,10 +22,35 @@ describe("the model's answer", () => {
     expect(read([{ n: 1, is: "newer", text: "KEPT" }])).toEqual([{ is: "newer", text: TOLD }]);
   });
 
-  test("with no words, too many, or words that are not English, keeps what was told", () => {
+  test("with no words, too many, or words that are not English, keeps what was told, or of two alike the one there was", () => {
     for (const text of [undefined, "", 7, `Works at Acme ${"and at Globex ".repeat(40)}.`, "Dia bekerja di Acme sebagai desainer dan tinggal di Bandung."]) {
-      expect(read([{ n: 1, is: "same", text }])).toEqual([{ is: "same", text: TOLD }]);
+      expect(read([{ n: 1, is: "newer", text }])).toEqual([{ is: "newer", text: TOLD }]);
+      expect(read([{ n: 1, is: "same", text }])).toEqual([{ is: "same", text: KEPT }]);
+      expect(read([{ n: 1, is: "same", text }], [pair(TOLD, KEPT)])).toEqual([{ is: "same", text: TOLD }]);
     }
+  });
+
+  test("that calls two the same loses nothing that only the fuller one says", () => {
+    const part = "Allergic to peanuts since childhood.";
+    for (const full of ["Allergic to peanuts, shellfish and penicillin.", "Allergic to peanuts and carries an EpiPen."]) {
+      for (const text of [undefined, "NEW", "Has allergies."]) expect(read([{ n: 1, is: "same", text }], [pair(full, part)])).toEqual([{ is: "same", text: full }]);
+    }
+    // The same the other way round: a new one that says more is not dropped for a kept one that says a part of it.
+    const left = "Left Acme in May 2026 and does freelance design for Globex.";
+    expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair("Does freelance design for Globex.", left)])).toEqual([{ is: "same", text: left }]);
+    // A name or a number alone is worth it.
+    for (const [kept, told] of [["Works at Acme.", "Has a job in an office."], ["Pays 4 million for the rent.", "Pays rent by the month."]] as const) expect(read([{ n: 1, is: "same", text: "NEW" }], [pair(kept, told)])).toEqual([{ is: "same", text: kept }]);
+    // A sentence with what both say stands, and so does one of two that share no word: it was told in others.
+    const both = "Allergic to peanuts since childhood, and to shellfish and penicillin.";
+    expect(read([{ n: 1, is: "same", text: both }], [pair("Allergic to peanuts, shellfish and penicillin.", part)])).toEqual([{ is: "same", text: both }]);
+    expect(read([{ n: 1, is: "same", text: "NEW" }], [pair("Draws screens for a living.", "Is a product designer by profession.")])).toEqual([{ is: "same", text: "Is a product designer by profession." }]);
+    // Another way of saying it is no detail: the kept one stands as it is.
+    expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair("Wants to learn the piano.", "Would love to play the piano.")])).toEqual([{ is: "same", text: "Wants to learn the piano." }]);
+  });
+
+  test("that calls two the same though each says much of its own leaves both", () => {
+    const two = pair("Runs ten kilometres along the river before work on weekdays.", "Runs a bakery with his sister in Bandung since 2019.");
+    for (const text of [undefined, "KEPT", "Runs."]) expect(read([{ n: 1, is: "same", text }], [two])).toEqual([{ is: "apart" }]);
   });
 
   test("that takes a kept fact's place with only a part of the new one keeps all that was told", () => {

@@ -152,6 +152,12 @@ export const SAME_FACT = 0.6;
 /** A number of one digit, which `tokens` leaves out: a search ranks nothing by it, and two facts may differ by it alone. */
 const DIGIT = /(?<![\p{L}\p{N}])\p{N}(?![\p{L}\p{N}])/gu;
 
+/** Words that are in every fact and tell none from another. */
+const EVERYWHERE = new Set("has have had uses use used likes like prefers prefer wants want plans plan works work lives live goes go takes take keeps keep gets get does do did will can may every each day one two new old now since and".split(" "));
+
+/** A fact's words that tell it from another, plurals cut back to their root. */
+export const rootsOfFact = (text: string): Set<string> => new Set(queryTerms(text).filter((word) => !EVERYWHERE.has(word)));
+
 /** A text's words, each once — what two facts' wording is compared by. */
 export const wordSet = (text: string): Set<string> => new Set([...tokens(text), ...(text.match(DIGIT) ?? [])]);
 

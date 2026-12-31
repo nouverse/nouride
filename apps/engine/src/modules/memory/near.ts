@@ -13,7 +13,7 @@
 import type { Fact } from "./profile.ts";
 import { factId } from "./index-sync.ts";
 import { factText, similarity, vectorsFor, type Semantic } from "./semantic.ts";
-import { queryTerms, sharedWords, textHash } from "./terms.ts";
+import { rootsOfFact, sharedWords, textHash } from "./terms.ts";
 
 /** Something about to be written about `subject`, and the kept facts it may be compared with. */
 export interface Told {
@@ -37,13 +37,9 @@ const STRANGERS = ["Home: The hallway carpet is green.", "Health: Broke an arm w
 /** Kept facts given a vector here at most, when the night has not reached them yet: the rest are compared by their words. */
 const MADE_HERE = 40;
 
-/** Words that are in every fact and tell none from another. */
-const EVERYWHERE = new Set("has have had uses use used likes like prefers prefer wants want plans plan works work lives live goes go takes take keeps keep gets get does do did will can may every each day one two new old now since and".split(" "));
 /** Of the shorter fact's words, the share the other has too: alone, and beside vectors, where it only adds what those miss. */
 const WORDS_ALONE = 1 / 3;
 const WORDS_BESIDE_MEANING = 1 / 2;
-
-const rootsOfFact = (text: string): Set<string> => new Set(queryTerms(text).filter((word) => !EVERYWHERE.has(word)));
 
 function sharedPart(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
   const shorter = Math.min(a.size, b.size);
