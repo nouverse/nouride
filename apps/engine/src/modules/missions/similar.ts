@@ -74,10 +74,10 @@ const THINGS: readonly (readonly [programs: string, things: string])[] = [
   ["conda mamba", "env config"],
   ["bundle", "config plugin"],
   ["gem", "sources owner cert"],
-  ["mise", "settings config plugins cache alias tasks sync registry"],
+  ["mise", "settings config plugins cache alias sync registry"],
   ["asdf", "plugin"],
   ["nix", "profile flake store registry config derivation key"],
-  ["composer", "config global"],
+  ["composer", "config"],
   ["brew", "services bundle"],
   ["dnf yum", "history module group groups copr"],
   ["flutter", "pub config channel emulators"],
@@ -89,15 +89,36 @@ const KEEPS = pairsOf(KEEPS_TO_PROJECT);
 const SHOWN_BY_GH = /^(?:run|pr|issue|repo|release|label) (?:view|list|diff|checks|status|watch)$/;
 /** The tests and checks of programs whose every word counts otherwise. */
 const RUNS_TESTS = pairsOf([["deno dart mix swift dotnet bazel", "test lint check fmt format bench analyze"]]);
-/** Of the programs of `WITH_SUBCOMMAND`, what has commands or tasks of its own behind it, or takes a branch and a file alike: `git checkout a.ts` puts a file back. */
-const EVERY_WORD_OF = pairsOf([
-  ["cargo", "sqlx xtask make rustc rustdoc run r watch"],
-  ["docker podman nerdctl", "model checkpoint sandbox desktop namespace kube artifact"],
-  ["git", "checkout subtree svn flow"],
-  ["npm", "audit start stop restart"],
-  ["pulumi", "env"],
-  ["pixi", "task"],
-]).add("gh repo deploy-key").add("gh repo autolink");
+/** Of the programs of `WITH_SUBCOMMAND`, what has commands or tasks of its own behind it. */
+const EVERY_WORD_OF = pairsOf([["npm", "audit start stop restart"]]).add("gh repo deploy-key").add("gh repo autolink");
+/**
+ * What these do themselves to what stands behind it, beside the words of `THINGS` and `KEEPS_TO_PROJECT`. They take the
+ * commands of others too: an extension, a plugin, an alias, a script, a task by its name alone. Of any word that is not
+ * here every one behind it counts, as of a program nobody knows: `git annex whereis a` is not `git annex drop a`. Left out
+ * is what hands it on (`cargo run a`), or takes a branch and a file alike: `git checkout a.ts` puts a file back. One of
+ * their own that is missing is asked about once more, and that is all it costs.
+ */
+const THEIR_COMMANDS = pairsOf([
+  ["git", "am apply archive blame branch cherry-pick clean clone describe diff format-patch fsck gc grep help init log ls-files ls-remote ls-tree merge merge-base mv prune pull push"],
+  ["git", "range-diff rebase repack reset restore rev-list rev-parse revert rm shortlog show show-ref stage status switch tag verify-commit verify-tag version whatchanged"],
+  ["cargo", "add clean d fetch fix generate-lockfile info init install locate-project login logout metadata new package pkgid publish remove rm search tree uninstall update vendor version yank"],
+  ["bun", "a add audit dedupe i init install link patch prune publish remove repl rm uninstall unlink up update upgrade"],
+  ["docker podman nerdctl", "attach build commit cp diff events export history import inspect kill load login logout pause pull push rename restart rm rmi save search start stop tag unpause update wait"],
+  ["helm", "create env get history install lint list ls package pull push rollback search show status template test uninstall upgrade verify version"],
+  ["terraform tofu terragrunt", "apply destroy fmt force-unlock get graph import init login logout metadata output plan refresh show taint test untaint validate version"],
+  ["pulumi", "about cancel convert destroy import install login logout logs new preview refresh up update version watch whoami"],
+  ["gh", "attestation auth browse cache discussion gist gpg-key issue label org pr project release repo ruleset run search secret ssh-key status variable workflow"],
+  ["composer", "about audit bump clear-cache depends diagnose dump-autoload fund i info init install licenses outdated prohibits reinstall remove require search show status suggests u update upgrade validate why why-not"],
+  ["mise", "activate current deactivate doctor env i install latest link ls ls-remote outdated prune reshim set shell uninstall unset unuse up upgrade use version where which"],
+  ["pdm", "add build export import info init install list lock outdated publish remove search show sync update use"],
+  ["poetry", "about add build check init install lock new publish remove search show sync update version"],
+  ["bundle", "add cache check clean info init install list lock outdated package platform pristine remove show update version"],
+  ["gem", "build check cleanup contents dependency environment fetch help info install list outdated pristine push query search specification uninstall unpack update which yank"],
+  ["pixi", "add clean import info init install list lock reinstall remove search tree update upgrade upload"],
+  ["conda mamba", "activate clean compare create deactivate info install list remove search uninstall update upgrade"],
+  ["brew", "autoremove cat cleanup config deps desc doctor fetch info install leaves link list ls log missing options outdated pin reinstall remove rm search tap uninstall unlink unpin untap update upgrade uses"],
+  ["asdf", "current global info install latest list local reshim set shell uninstall update where which"],
+]);
 /** Runners of a project's tasks: what stands behind a task says what that does, `npm run deploy staging` is not `… production`. */
 const RUNS_TASK = new Set(["npm run", "npm run-script", "npm rum", "npm urn", "pnpm run", "pnpm run-script", "deno task", "composer run", "composer run-script", "go tool"]);
 /**
@@ -118,8 +139,6 @@ const WHICH_TESTS = /^(?:--tests(?:=.*)?|-D(?:it\.)?test=.*)$/;
 const NAMES_TESTS = /^(?:gradlew?|mvnw?)$/;
 /** What `pnpm` and `yarn` do themselves, to the packages or the tests that stand behind it. */
 const THEIR_OWN = new Set(["install", "i", "add", "remove", "rm", "uninstall", "update", "up", "upgrade", "test", "t", "outdated", "list", "ls", "why", "audit", "info", "view", "link", "unlink", "dedupe", "prune"]);
-/** What `bun` does itself beside those. Any other word is a script or a task: `bun db.ts status` is not `bun db.ts drop`. */
-const OF_BUN = new Set(["a", "build", "init", "patch", "pm", "publish", "repl"]);
 /** Programs that run the code they are given: their second word is the script, what stands behind it says what that does, and `-c`/`-e` code has no kind. */
 const RUNS_CODE = new Set([
   ...["sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "fish", "csh", "tcsh", "pwsh", "python", "pypy", "node", "nodejs", "tsx", "ts-node", "deno"],
@@ -135,6 +154,7 @@ const RUNS_ANOTHER = new Set([
   ...["npm explore", "pnpm recursive", "pnpm multi", "git filter-branch", "git difftool", "git mergetool", "git merge-index", "git instaweb", "nerdctl run", "nerdctl exec", "nerdctl compose", "nerdctl create"],
   ...["poetry run", "pdm run", "pipenv run", "hatch run", "rye run", "pixi run", "conda run", "mamba run", "bundle exec", "mise exec", "mise x", "mise run", "asdf exec", "nix run", "nix shell", "nix develop", "composer exec"],
   ...["docker create", "docker container create", "docker service create", "docker service update", "podman create", "podman container create", "podman unshare", "podman machine", "kubectl debug", "gh codespace", "gh cs"],
+  ...["flatpak run", "snap run", "hatch env run", "flutter pub run", "flutter pub global"],
   // What is set there names a command that a later one runs: a pager, an editor, a hook, an alias.
   ...["git config", "npm config set", "npm config edit", "npm set", "pnpm config set", "pnpm set", "yarn config set", "gh alias", "gh config"],
   // What they are given to do can be a command of the shell: `.shell rm x`, `1e rm x`, `:!rm x`.
@@ -146,6 +166,7 @@ const RUNS_ANOTHER = new Set([
 /** Of the programs above, what is a function of the shell where they are set up: it changes what the shell finds after it. */
 const TELLS_SHELL = pairsOf([["conda mamba", "activate deactivate"], ["mise", "activate deactivate shell"], ["asdf", "shell"]]);
 const first = (words: string): string => words.split(" ")[0]!;
+const TAKES_OTHERS = new Set([...THEIR_COMMANDS].map(first));
 /** Every program named above, and a few seen before others in a line: none of them can change the shell that runs it. */
 const PROGRAMS = new Set([
   ...[...WITH_SUBCOMMAND, ...EVERY_WORD, ...USED_ON, ...CHECKERS, ...RUNS_CODE, ...[...RUNS_ANOTHER, ...RUNS_PROGRAM, ...RUNS_A_CHECK, ...RUNS_TESTS].map(first)],
@@ -216,7 +237,7 @@ export function kindOf(words: readonly string[], named: string): Kind | null {
   if (RUNS_TESTS.has(both) || (both === "node --test" && given.every((word) => /^(?:[^-]|--test)/.test(word)))) return { said: [named, ...(begins ? [sub] : []), ...optionsOf(given)].join(" "), how: "check" };
   const looks = LOOKS.has(both) && !given.some((word) => SECRET_KEPT.test(word));
   if ((EVERY_WORD.has(program) && !looks) || EVERY_WORD_OF.has(both) || EVERY_WORD_OF.has(`${both} ${third}`)) return begins ? everyTarget(words, named) : null;
-  if (program === "bun" && begins && !THEIR_OWN.has(sub) && !OF_BUN.has(sub) && !isCheck(sub)) return wordForWord(words, named);
+  if (TAKES_OTHERS.has(program) && begins && ![THEIR_COMMANDS, OF_A_THING, KEEPS].some((theirs) => theirs.has(both)) && !isCheck(sub)) return wordForWord(words, named);
   if (RUNS_CODE.has(plain) && !RUNS_TASK.has(both)) return begins ? wordForWord(words, named) : null;
   const checker = CHECKERS.has(program);
   // `gcc @opts` reads more of its options from that file.
