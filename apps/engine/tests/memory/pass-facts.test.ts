@@ -256,6 +256,22 @@ describe("whose facts are put side by side", () => {
     expect(lines.filter((line) => line.endsWith("{gading, direct only}") && line.includes("(in doubt "))).toHaveLength(2);
   });
 
+  test("so is a rewritten fact that takes up one kept to direct chats", async () => {
+    const DIRECT = "{gading, direct only}";
+    const joined = "Has a safe in the study, and its code is with the notary.";
+    const said = "Has a safe with a code in the study.";
+    for (const [verdict, words] of [[{ is: "same", text: joined }, joined], [{ is: "newer", text: joined }, joined], [{ is: "newer", text: "NEW" }, said]] as const) {
+      h.close();
+      h = await household();
+      await kept("## Home", fact("Has a safe in the study."), fact("Has the code of the safe with the notary.", DIRECT));
+      await filed(model({ facts: [{ person: "gading", op: "update", n: 1, text: said }] }, [{ n: 1, ...verdict }]));
+      const lines = await profile();
+      expect(lines).toHaveLength(2);
+      expect(lines[1]).toStartWith(`- ${words} (`);
+      expect(lines[1]).toEndWith(` ${DIRECT}`);
+    }
+  });
+
   test("in a group it is not: what is kept to direct chats is never shown beside what a group says", async () => {
     await kept("## Home", fact("The front door code is 1111.", "{gading, direct only}"), fact("The front door is painted red.", "{gading}"));
     const asked = model({ facts: [learned("The front door code is 2222.", "Home")] }, [{ n: 1, is: "newer", text: "NEW" }]);

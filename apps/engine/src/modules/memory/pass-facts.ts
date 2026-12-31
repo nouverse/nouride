@@ -274,8 +274,8 @@ function settled(one: Wanted, weighed: readonly Weighed[], taken: Taken): Planne
   if (!target && line && text === wordsOf(line) && nothingToMark) return removed;
   // Words of a kept fact in the new line: the conversations that taught them stay named on it, so deleting one takes it.
   const older = joined && text !== operation.text ? sourcesOf(joined.fact) : [];
-  // What is weighed beside a fact kept to direct chats is kept to them too.
-  const direct = [line, doubted].some((fact) => fact?.readers?.direct) ? { readers: { ...one.provenance.readers, direct: true as const } } : {};
+  // What is written beside a fact kept to direct chats, or with its words, or in its place, is kept to them too.
+  const direct = [line, doubted, ...gone].some((fact) => fact?.readers?.direct) ? { readers: { ...one.provenance.readers, direct: true as const } } : {};
   const provenance: Provenance = { ...one.provenance, ...direct, ...(older.length ? { older } : {}) };
   const against = doubted ? { against: doubted.n } : {};
   const written: FactOperation = line ? { op: "update", n: line.n, text, ...against } : { op: "add", section: operation.op === "add" ? operation.section : "", text, ...against };
