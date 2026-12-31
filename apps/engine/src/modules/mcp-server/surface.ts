@@ -148,7 +148,7 @@ export function createSurface(deps: SurfaceDeps) {
     },
 
     /** A session of the app's own, sent by its hook. `mayNot`: not now, and another time perhaps; `refused`: never. */
-    async keep(token: McpToken, sent: SessionSent): Promise<Awaited<ReturnType<typeof sessions.save>> | { mayNot: string }> {
+    async keep(token: McpToken, sent: SessionSent): ReturnType<typeof sessions.save> {
       const why = shut(token) ?? (deps.standing(token) === "reads" ? READS_ONLY : undefined);
       return why ? { mayNot: why } : await sessions.save(token, deps.mask(sent));
     },

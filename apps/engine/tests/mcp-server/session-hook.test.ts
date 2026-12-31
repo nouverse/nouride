@@ -195,6 +195,12 @@ describe("a key for one computer", () => {
       expect([now, (await ask(key, "save", session("a")))[0], (await ask(key, "opening"))[0]]).toEqual([now, saved, opened]);
     }
     expect(kept()).toHaveLength(1);
+    // Its agents are gone, until it is given others.
+    const nobodys = await computer({ agents: ["gone"] });
+    const other = session("b", "Yes.", { session: "b" });
+    expect((await ask(nobodys.key, "save", other))[0]).toBe(403);
+    await route("PATCH", `/tokens/${nobodys.id}`, { agents: ["nix"] });
+    expect((await ask(nobodys.key, "save", other))[0]).toBe(200);
   });
 });
 

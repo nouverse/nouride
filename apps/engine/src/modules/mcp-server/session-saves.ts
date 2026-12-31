@@ -72,10 +72,10 @@ export function sessionSaves(deps: SessionSources) {
       ].filter(Boolean).join("\n\n");
     },
 
-    /** One stretch of a session, kept for the first of the connection's agents. `replaced`: it was sent before. */
-    async save(token: McpToken, { session, stretch, turns }: SessionSent): Promise<{ saved: number; replaced: boolean } | { refused: string }> {
+    /** One stretch of a session, kept for the first of the connection's agents. `replaced`: it was sent before. `mayNot`: not now. */
+    async save(token: McpToken, { session, stretch, turns }: SessionSent): Promise<{ saved: number; replaced: boolean } | { refused: string } | { mayNot: string }> {
       const [agentId] = agentsOf(token, deps.agents);
-      if (!agentId) return { refused: "None of the agents this app works with is here any more." };
+      if (!agentId) return { mayNot: "None of the agents this app works with is here now." };
       const name = `${session.replace(/[^\w-]/g, "-").slice(0, SESSION_CHARS)}-${stretch}`;
       const kept = await deps.memory.saveConversation({ person: token.person, agentId, label: token.label, session: name, turns: shortened(turns, SAVED_MAX_CHARS) });
       return "refused" in kept ? kept : { saved: kept.saved.length, replaced: kept.replaced > 0 };
