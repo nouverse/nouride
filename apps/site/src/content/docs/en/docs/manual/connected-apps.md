@@ -100,13 +100,14 @@ What you do in Claude Code or Codex on another computer can reach your agents' m
    Codex runs none of them before that. Claude Code needs nothing more.
 3. The page says when that computer is set up. It saves from the next session on.
 
-Another computer takes a command of its own: **Add a computer**, on the app's page.
+Another computer, or another profile on the same one, takes a command of its own: **Add a computer**, on the app's page.
+A new command that you run where an earlier one was takes its place, and the earlier one's key opens nothing any more.
 
 - **What is sent.** What you write in the app and what it answers, once a session is over. One you keep open for hours is
   sent every hour, and Codex calls one over half an hour after you closed it. What its commands print is never sent. A
   long session is made shorter first.
 - **Keys and passwords** are blanked out on that computer, before anything is written down or sent. They are found by
-  what they look like, so a password in the middle of a sentence can be missed.
+  what they look like and by the word beside them, such as `password:`. One in the middle of a sentence can be missed.
 - **One profile.** The command covers one profile of the app: `~/.claude` or `~/.codex`, or the folder that
   `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names when you run it. A profile you leave out sends nothing. Leave out the one you
   use for a client's work.

@@ -354,11 +354,14 @@ izin maupun blokir:
   semua orang.
 - Siapa pun yang memakai nama itu setelah dia adalah orang baru, dan harus pairing seperti yang lain.
 - Di WhatsApp, yang kebanyakan orangnya menulis dengan id tersembunyi, jawaban itu berlaku juga untuk pesan
-  yang cuma membawa id tersembunyi, begitu satu pesan pernah membawa nomornya juga.
+  yang cuma membawa id tersembunyi, begitu satu pesan pernah membawa nomornya juga. Pesan yang cuma membawa
+  nomornya dianggap dari dia, jadi orang yang belakangan mendapat nomor itu masih terhitung sebagai dia sampai
+  ada pesan yang membawa id tersembunyi orang itu sendiri.
 
 Kamu tetap menemukannya lewat apa yang kamu ketik. Halaman Access menampilkannya di sebelah akunnya
 (**known as @sam_lee**), kotak filternya dan perintah di atas menerimanya, dan **History** mencatat kapan
-seseorang pertama kali menulis dengan username yang sudah kamu jawab.
+seseorang pertama kali menulis dengan username yang sudah kamu jawab. Begitu orang lain menulis dengan nama itu,
+nama itu berarti orang tersebut.
 
 Siapa pun yang memegang username itu waktu pesan pertama datang dianggap orang yang kamu maksud. Id sebuah akun
 gak pernah diberikan ke orang lain, jadi pakai itu kalau penting.

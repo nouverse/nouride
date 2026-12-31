@@ -105,13 +105,15 @@ Yang kamu kerjakan di Claude Code atau Codex di komputer lain bisa masuk sendiri
    Sebelum itu Codex gak menjalankannya. Claude Code gak butuh apa-apa lagi.
 3. Halamannya bilang kalau komputer itu sudah siap. Mulai sesi berikutnya, semuanya tersimpan.
 
-Komputer lain butuh perintahnya sendiri: **Add a computer**, di halaman aplikasinya.
+Komputer lain, atau profil lain di komputer yang sama, butuh perintahnya sendiri: **Add a computer**, di halaman
+aplikasinya. Perintah baru yang kamu jalankan di tempat yang lama menggantikannya, dan key yang lama gak bisa membuka
+apa-apa lagi.
 
 - **Yang dikirim.** Yang kamu tulis di aplikasinya dan yang dijawabnya, setelah sebuah sesi selesai. Sesi yang kamu buka
   berjam-jam dikirim tiap jam, dan Codex menganggap sesi selesai setengah jam setelah kamu tutup. Yang dicetak
   perintah-perintahnya gak pernah dikirim. Sesi yang panjang dipendekkan dulu.
 - **Key dan password** dikosongkan di komputer itu, sebelum apa pun ditulis atau dikirim. Keduanya dikenali dari
-  bentuknya, jadi password di tengah kalimat bisa saja terlewat.
+  bentuknya dan dari kata di sebelahnya, misalnya `password:`. Yang ada di tengah kalimat bisa saja terlewat.
 - **Satu profil.** Perintahnya berlaku untuk satu profil aplikasi itu: `~/.claude` atau `~/.codex`, atau folder yang
   disebut `CLAUDE_CONFIG_DIR` atau `CODEX_HOME` waktu kamu menjalankannya. Profil yang kamu lewati gak mengirim apa-apa.
   Lewati profil yang kamu pakai untuk kerjaan klien.

@@ -325,11 +325,12 @@ answer you give by one belongs to the account that first writes under it, a yes 
 - They keep it under any other username. A block holds too, also for an agent that is open to everyone.
 - Whoever has the name after them is a stranger, and pairs like anybody else.
 - On WhatsApp, where most people write under a hidden id, it holds for a message that shows the hidden id
-  alone, once one message has shown their number too.
+  alone, once one message has shown their number too. A message that shows the number alone is taken for theirs,
+  so somebody who gets the number later counts as them until a message shows that person's own hidden id.
 
 You still find them by what you typed. The Access page shows it beside their account (**known as @sam_lee**),
 its filter and the commands above take it, and **History** says when somebody first wrote under a username
-you had answered.
+you had answered. Once somebody else writes under the name, it stands for that person instead.
 
 Whoever has the username when that first message comes is taken for the person you meant. An account's id is
 never given to anybody else, so use that where it matters.
