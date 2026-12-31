@@ -22,7 +22,7 @@ import { ADDS_PER_PERSON, SHARED_MIN_IMPORTANCE, SHARED_PER_EPISODE, type PassAn
 import { factsModeFor, nameOf } from "./people.ts";
 import { nearestTo } from "./near.ts";
 import { factsOf, findFact, keptOn, readProfile, sourcesOf, type Fact, type FactOperation, type Provenance } from "./profile.ts";
-import { propose, type Proposal } from "./proposals.ts";
+import { propose, writtenFrom, type Proposal } from "./proposals.ts";
 import { likeness, saysMore } from "./restate.ts";
 import { SAME_FACT, sharedWords, wordSet } from "./terms.ts";
 import { episodeDay, SHARED, subjectFile, type Vault } from "./vault.ts";
@@ -180,7 +180,7 @@ export async function planFacts(deps: PassDeps, episode: Episode, parsed: PassAn
   // What the answer itself rewrites or removes, first: what a verdict would do to the same fact comes after it.
   for (const { subject, operation } of wanted) if (operation.op !== "add") taken.set(`${subject} ${operation.n}`, "said");
   const changes = wanted.flatMap((one): Planned[] => {
-    const planned = settled(one, verdicts.get(one) ?? [], taken);
+    const planned = settled(one, verdicts.get(one) ?? [], taken, context.revisable.get(one.subject));
     if (!planned.length) dropped += 1;
     return planned;
   });
@@ -247,7 +247,7 @@ async function weighed(deps: PassDeps, episode: Episode, summary: string, wanted
  * of. A kept fact is changed once: a second new one that says the same as it is nothing new either, and one that also
  * came in its place stands by itself.
  */
-function settled(one: Wanted, weighed: readonly Weighed[], taken: Taken): Planned[] {
+function settled(one: Wanted, weighed: readonly Weighed[], taken: Taken, waiting?: ReadonlyMap<number, Proposal>): Planned[] {
   const { subject, operation, target, again } = one;
   if (operation.op === "remove") return [{ subject, operation, provenance: one.provenance }];
   const key = (fact: Fact) => `${subject} ${fact.n}`;
@@ -272,10 +272,14 @@ function settled(one: Wanted, weighed: readonly Weighed[], taken: Taken): Planne
 
   const nothingToMark = !doubted || (line !== undefined && inDoubtWith(subject, line, [doubted]).length > 0);
   if (!target && line && text === wordsOf(line) && nothingToMark) return removed;
+  // Where a change to a kept fact waits, its words were the ones read (`wordsOf`): they have conversations and readers of their own.
+  const readIn = (fact?: PromptFact) => (fact?.waiting?.op === "update" ? waiting?.get(fact.n) : undefined);
   // Words of a kept fact in the new line: the conversations that taught them stay named on it, so deleting one takes it.
-  const older = joined && text !== operation.text ? sourcesOf(joined.fact) : [];
+  const change = readIn(joined?.fact);
+  const older = joined && text !== operation.text ? [...sourcesOf(joined.fact), ...(change ? writtenFrom(change) : [])] : [];
   // What is written beside a fact kept to direct chats, or with its words, or in its place, is kept to them too.
-  const direct = [line, doubted, ...gone].some((fact) => fact?.readers?.direct) ? { readers: { ...one.provenance.readers, direct: true as const } } : {};
+  const inDirect = [line, doubted, ...gone].some((fact) => fact?.readers?.direct) || [line, ...gone].some((fact) => readIn(fact)?.provenance.readers.direct);
+  const direct = inDirect ? { readers: { ...one.provenance.readers, direct: true as const } } : {};
   const provenance: Provenance = { ...one.provenance, ...direct, ...(older.length ? { older } : {}) };
   const against = doubted ? { against: doubted.n } : {};
   const written: FactOperation = line ? { op: "update", n: line.n, text, ...against } : { op: "add", section: operation.op === "add" ? operation.section : "", text, ...against };

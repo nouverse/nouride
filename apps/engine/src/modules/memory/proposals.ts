@@ -109,7 +109,7 @@ function readProposal(raw: string): Proposal | null {
 }
 
 /** The conversations whose words a proposal carries: its own, and those of a kept fact it holds the words of. */
-const writtenFrom = (proposal: Proposal): string[] => [...new Set([...(proposal.episodes ?? [proposal.episode]), ...(proposal.provenance.older ?? [])])];
+export const writtenFrom = (proposal: Proposal): string[] => [...new Set([...(proposal.episodes ?? [proposal.episode]), ...(proposal.provenance.older ?? [])])];
 
 /** Why a proposal that is there cannot be decided, and what to do about it. */
 const unreadable = (id: string) => `proposal ${id} is not one this build can read: fix or remove .proposals/${id}.json by hand`;
