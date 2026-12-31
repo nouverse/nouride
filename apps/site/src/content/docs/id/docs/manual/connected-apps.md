@@ -156,7 +156,8 @@ memakai **Save conversations**, dengan baris-baris yang kamu tempel ke instruksi
 Tekan sebuah aplikasi di daftarnya untuk melihat apa yang boleh dilakukannya, dan tiga hal ini:
 
 - **Change access** mengubah apa yang boleh dilakukannya, untuk siapa, dengan agent mana, dan berapa lama. Key-nya tetap
-  sama, dan panggilan berikutnya sudah mengikuti perubahannya.
+  sama, dan panggilan berikutnya sudah mengikuti perubahannya. Kalau kamu memberikannya ke orang lain, komputer yang
+  tadinya menyimpan sesinya berhenti, dan komputer orang itu butuh perintah baru.
 - **Set it up again** membuat key baru yang berlaku selama yang sebelumnya. Key lama tetap jalan sampai aplikasinya
   pertama kali memakai yang baru.
 - **Disconnect** mengakhiri aksesnya saat itu juga. Yang sudah disimpannya tetap ada di memori kamu.

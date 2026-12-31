@@ -148,7 +148,8 @@ has **Save conversations**, with the lines you paste into its instructions.
 Press an app on the list for what it may do, and these three:
 
 - **Change access** changes what it may do, for whom, with which agents and for how long. The app keeps its key, and its
-  next call is held to the change.
+  next call is held to the change. When you give it to somebody else, the computers that saved its sessions stop, and
+  theirs takes a new command.
 - **Set it up again** makes a new key, good for as long as the first one was. The old one works until the app uses the
   new one.
 - **Disconnect** ends its access at once. What it saved stays in your memory.

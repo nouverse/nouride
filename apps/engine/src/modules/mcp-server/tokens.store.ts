@@ -150,7 +150,8 @@ export class McpTokenStore {
     this.db
       .prepare("UPDATE mcp_tokens SET person = ?, account = ?, agents = ?, scopes = ?, lasts_days = ?, expires_at = ? WHERE id = ?")
       .run(next.person, this.accountOf(next.person), next.agents.join(","), scopesToColumn(next.scopes), next.lastsDays, next.expiresAt, id);
-    if (!next.scopes.includes("sessions")) endSessionKeys(this.db, id);
+    // The computers set up until now are the person's before: what is said there is not the next one's, who is not told of there.
+    if (!next.scopes.includes("sessions") || next.person !== was.person) endSessionKeys(this.db, id);
     return this.live(id);
   }
 

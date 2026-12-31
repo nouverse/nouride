@@ -48,7 +48,8 @@ function ChangeAccess({ token, server, between }: { token: Connected; server: Co
   const toast = useToast();
   const { withAlso, error } = useActsFor();
   const [choice, setChoice] = useChoice(fitting({ person: token.person, agents: token.agents, scopes: token.scopes, days: null }, server), server);
-  const saves = savesSessions(token);
+  // The computers of its person until now save nothing for somebody else.
+  const saves = savesSessions(token) && choice.person === token.person;
   // From off to on there is a command to run, so a step more.
   const more = isOn(SESSIONS, choice.scopes) && !saves;
   const save = useShownMutation({

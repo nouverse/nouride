@@ -322,12 +322,25 @@ describe("on the list", () => {
 });
 
 describe("while other things change", () => {
-  test("whom it acts for is changed with it on, and no command is made for that", async () => {
+  test("made somebody else's, it takes a command for their computer: those of its person until now save no more", async () => {
+    const it = daemon([saving({ usedAt: 1, savedAt: 1 })]);
+    await at("/connected-apps/a", async (host, app) => {
+      await says(host, "What Claude Code may do");
+      expect([main(host), comes(host)]).toEqual([["Save"], []]);
+      choose(host, "Acts for", "dimas");
+      await says(host, "One command to run on the computer where you use it.");
+      press(host, "Next: set it up");
+      await says(host, "Save Claude Code's sessions");
+      expect(app.search()).toEqual({ step: "sessions" });
+      expect(it.now.asked).toEqual([{ method: "PATCH", path: "/mcp-server/tokens/a", body: { person: "dimas" } }, { method: "POST", path: "/mcp-server/tokens/a/session-key", body: {} }]);
+    });
+  });
+
+  test("what else it may do is changed with it on, and no command is made for that", async () => {
     const it = daemon([saving({ usedAt: 1 })]);
     await at("/connected-apps/a", async (host, app) => {
       await says(host, "What Claude Code may do");
-      choose(host, "Acts for", "dimas");
-      await eventually(() => host.querySelector("select")!.value === "dimas", 2_000, "for Dimas");
+      await flip(host, "Read memory");
       press(host, "Save");
       await eventually(() => app.location() === "/connected-apps", 3_000, "the list");
       expect(asked(it)).toEqual(["PATCH /mcp-server/tokens/a"]);

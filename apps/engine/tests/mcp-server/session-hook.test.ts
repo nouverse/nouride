@@ -171,6 +171,16 @@ describe("a key for one computer", () => {
     expect(left()).toEqual([]);
   });
 
+  test("is over as the app is made somebody else's, and not by any other change", async () => {
+    const { id, key } = await computer();
+    await route("PATCH", `/tokens/${id}`, { person: "gading", agents: ["nouva", "nix"], scopes: ["memory", "sessions"] });
+    expect((await ask(key, "opening"))[0]).toBe(200);
+    expect((await route("PATCH", `/tokens/${id}`, { person: "sam" })).token).toMatchObject({ person: "sam", sessions: { waiting: false, usedAt: null, savedAt: null } });
+    expect(await ask(key, "opening")).toEqual([410, OVER]);
+    expect(await ask(key, "save", session("a"))).toEqual([410, OVER]);
+    expect(kept()).toEqual([]);
+  });
+
   test("goes on after what only stands in its way: a time that is over, a pause, an account that may not", async () => {
     const { id, key } = await computer({ lastsDays: 1 });
     h.clock.now += 2 * DAY;
