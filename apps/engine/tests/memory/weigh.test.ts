@@ -28,6 +28,16 @@ describe("the model's answer", () => {
     }
   });
 
+  test("that takes a kept fact's place with only a part of the new one keeps all that was told", () => {
+    const told = "Plans a move to Bandung in June, a second dog in autumn, and Japanese lessons with Sinta every Tuesday.";
+    const both = pair("Will stay in Jakarta for good.", told);
+    expect(read([{ n: 1, is: "newer", text: "Plans a move from Jakarta to Bandung in June." }], [both])).toEqual([{ is: "newer", text: told }]);
+    const joined = "Plans a move from Jakarta to Bandung in June, a second dog in autumn, and Japanese lessons with Sinta.";
+    expect(read([{ n: 1, is: "newer", text: joined }], [both])).toEqual([{ is: "newer", text: joined }]);
+    // One thing told twice may be put in words that are neither's.
+    expect(read([{ n: 1, is: "same", text: "Never eats meat or fish." }], [pair("Does not eat meat or fish.", "Is a strict vegetarian.")])).toEqual([{ is: "same", text: "Never eats meat or fish." }]);
+  });
+
   test("that names no pair, another word, or one pair twice, says nothing more than its first usable line", () => {
     for (const answers of [[{ n: 2, is: "same" }], [{ n: 0, is: "unclear" }], [{ n: 1, is: "contradiction" }], [{ is: "unclear" }], ["unclear"], [null], "unclear", undefined]) expect(read(answers)).toEqual([undefined]);
     expect(read([{ n: 1, is: "apart" }, { n: 1, is: "unclear" }])).toEqual([{ is: "apart" }]);
