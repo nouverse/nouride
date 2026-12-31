@@ -4,8 +4,10 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { plausibleSecret, SECRET_PATTERNS, sample } from "../src/patterns.ts";
+import { SECRET_PATTERNS } from "../src/patterns.ts";
+import { plausibleSecret } from "../src/plausible.ts";
 import { redact } from "../src/redact.ts";
+import { sample } from "../src/rule.ts";
 import { findSecrets } from "../src/scan.ts";
 
 describe("the registry", () => {
@@ -162,10 +164,10 @@ describe("a text made to be slow to look through", () => {
   }, 60_000);
 
   test("is not, whatever it repeats", () => {
-    const units = ["a", "A", "1", "-", " ", "\n", ".", ":", "=", "/", "'", '"', "%", "a.", "a-", "A-", "a ", "a=", "a:", "a1", "%41", "://", "X-Key-", "X-Key: ", "token=", "Bearer ", "http://a:", "eyJ"];
+    const units = ["a", "A", "1", "-", " ", "\n", ".", ":", "=", "/", "'", '"', "%", "a.", "a-", "A-", "a ", "a=", "a:", "a1", "%41", "://", "X-Key-", "X-Key: ", "token=", "Bearer ", "http://a:", "eyJ", "|", "| ", "|\n", "--|\n", "| password | x |\n", "|:--|\n| token |\n", "token is ", "token ", "curl ", "mysql ", "docker login ", "name: token\n", "login: a/", "*", "\\"];
     const slow = SIZES.flatMap((size) => units.map((unit) => unit.repeat(size / unit.length))).find((text) => took(() => findSecrets(text, "eager")) > 1_000);
     expect(slow?.slice(0, 40)).toBeUndefined();
-  });
+  }, 60_000);
 
   test("is not with a quote opened and never closed, over and over", () => {
     const units = ['password="', "password='aaaaaaaa", 'PASSWORD="a ', 'PASSWORD="', `TOKEN="${"a ".repeat(200)}`, "A_TOKEN", 'SECRET="aaaaaa,'];

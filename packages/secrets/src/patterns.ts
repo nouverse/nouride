@@ -29,107 +29,18 @@
  * key's two ends stops at the next key's beginning.
  */
 
-export type SecretTier = "certain" | "context" | "eager";
+import { LABELLED } from "./labelled.ts";
+import { plausibleHeaderToken, plausibleSecret } from "./plausible.ts";
+import { sample, type SecretPattern, whole, within } from "./rule.ts";
 
-/** Text a rule must take, and exactly the part of it that is the secret. */
-export interface SecretExample {
-  text: string;
-  value: string;
-}
-
-export interface SecretPattern {
-  /** Stable, kebab-case: what a log line names. */
-  id: string;
-  /** What a person reads: "an OpenAI-style key". */
-  label: string;
-  tier: SecretTier;
-  /** What `redact` writes in its place: `[redacted:<redactAs>]`. */
-  redactAs: string;
-  /** Global. A named group `value` is the secret part; without one, the whole match is. */
-  pattern: RegExp;
-  /** Whether a matched value is a credential — a context rule's half of the decision. */
-  accept?: (value: string) => boolean;
-  examples: readonly SecretExample[];
-  /** Text nothing in the registry may take from a message. */
-  nearMisses?: readonly string[];
-}
-
-const BASE62 = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const BASE64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const HEX = "0123456789abcdef";
 const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const LOWER = "abcdefghijkmnopqrstuvwxyz23456789";
 const DIGITS = "0123456789";
 
-/** A credential-shaped string of `length` after `prefix`, the same on every run — for the examples. */
-export function sample(prefix: string, length: number, alphabet = BASE62): string {
-  let seed = [...`${prefix}${length}${alphabet}`].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7);
-  let out = prefix;
-  for (let i = 0; i < length; i += 1) {
-    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
-    out += alphabet[(seed >>> 8) % alphabet.length];
-  }
-  return out;
-}
-
-/** An example whose whole text is the secret. */
-const whole = (text: string): SecretExample => ({ text, value: text });
-
-/** An example where only `value` is the secret, between what names it and what follows it. */
-const within = (before: string, value: string, after = ""): SecretExample => ({ text: before + value + after, value });
-
 /** A token on its own, not the middle of a longer one — `\b`, for tokens that may hold `-` and `_`. The `_` that Markdown slants a word with is no part of one. */
 const token = (body: string) => new RegExp(`(?<![A-Za-z0-9-]|[A-Za-z0-9-]_)${body}(?![A-Za-z0-9-]|_[A-Za-z0-9-])`, "g");
-
-/** Words and digits joined by `_` or `-`, in one case, with a word among them: an identifier somebody named. */
-const nameLike = (value: string) =>
-  /^[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)+$/.test(value) &&
-  (value === value.toLowerCase() || value === value.toUpperCase()) &&
-  value.split(/[_-]/).some((part) => /^[A-Za-z]{3,}$/.test(part));
-
-const kindsOf = (value: string) => [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9_-]/].filter((kind) => kind.test(value)).length;
-
-/**
- * Whether a value something names as a secret is one, rather than a word, a name, a reference or code.
- *
- * What a key called `token` holds is as often `nougate` (a Nouride config names its secrets), `${TOKEN}`,
- * `process.env.TOKEN` or `./secrets/token` as a credential, and taking one of those out of a message takes out the part
- * of it that mattered. Short of all that: more than one kind of character — "Hunter2024!" is a password, "expired" is
- * a word.
- */
-export function plausibleSecret(value: string): boolean {
-  if (value.length < 6 || value.length > 512) return false;
-  // A reference or a placeholder: ${KEY}, $KEY, %KEY%, <your key>, {{ secrets.KEY }}, xxxx, ****.
-  if (/^(?:\$\{?\w+\}?|%\w+%|<.*>|\{\{.*\}\}|x{4,}|\*{4,}|\.{3,}|…)$/i.test(value)) return false;
-  // An address or a path.
-  if (/^(?:[a-z][a-z0-9+.-]*:\/\/|~?\.{0,2}\/)/i.test(value) || /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(value)) return false;
-  // A number, a date, a time, an address, a version.
-  if (/^[\d.,:/_-]+$/.test(value) || /^v?\d+(?:\.\d+)+(?:[-+][\w.]+)?$/i.test(value)) return false;
-  // A moment as a log writes it, a count out of another (`128k/200k`), a price (`Rp50.000`, what a power token costs).
-  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,9})?)?(?:Z|[+-]\d\d:?\d\d)?$/i.test(value)) return false;
-  if (/^\d{1,9}(?:[.,]\d{1,3})?[km]?\/\d{1,9}(?:[.,]\d{1,3})?[km]?$/i.test(value) || /^Rp\.?\d{1,3}(?:[.,]\d{3})+$/i.test(value)) return false;
-  // A word or a name: `expired`, `openai_main`, `your-secret-key`, `TokenType` — and a name with a digit in it,
-  // `e2e_saved_token`, `AWS_S3_BUCKET`: words joined by `_` or `-` in one case, which a key or a password rarely is.
-  // ("Simpan token tadi sebagai e2e_saved_token" lost the name it asked for, on the box.) A UUID has no word in it.
-  if (/^[A-Za-z]+(?:[_-][A-Za-z]+)*$/.test(value) || nameLike(value)) return false;
-  // Code: `process.env.TOKEN`, `getenv("TOKEN")`, `z.string().min(8)`. Code opens what it closes, so a `)` alone is none.
-  if (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/.test(value) || /[([\]{}]/.test(value)) return false;
-  return kindsOf(value) >= 2;
-}
-
-/** A word as people write one, or some with a slash between them: `troubleshooting`, `HTML/CSS/JavaScript`. */
-const WORDS = /^(?:[A-Z]{2,}|[A-Z]?[a-z]{2,}(?:[A-Z][a-z]{2,})*)(?:\/(?:[A-Z]{2,}|[A-Z]?[a-z]{2,}(?:[A-Z][a-z]{2,})*))*$/;
-
-/**
- * What follows "bearer" or "basic", which are words of a sentence as well: "basic troubleshooting." and "basic
- * HTML/CSS/JavaScript" each lost a word, for a full stop or a slash read as the second kind of character.
- */
-function plausibleHeaderToken(value: string): boolean {
-  let end = value.length;
-  while (value[end - 1] === ".") end -= 1;
-  const said = value.slice(0, end);
-  return plausibleSecret(value) && !WORDS.test(said) && !nameLike(said);
-}
 
 /**
  * One character of a token in a header: base64 and its URL form, or a percent-escape, since a client that sends `+` as
@@ -528,4 +439,5 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     pattern: /\b[0-9a-f]{40,}\b/gi,
     examples: [whole(sample("", 40, HEX))],
   },
+  ...LABELLED,
 ];
