@@ -16,7 +16,8 @@ describe("the model's answer", () => {
 
   test("names the words to keep, or writes the sentence that joins the two", () => {
     expect(read([{ n: 1, is: "same", text: "KEPT" }])).toEqual([{ is: "same", text: KEPT }]);
-    expect(read([{ n: 1, is: "same", text: "new" }])).toEqual([{ is: "same", text: TOLD }]);
+    const again = "Works as a designer for Acme.";
+    expect(read([{ n: 1, is: "same", text: "new" }], [pair(KEPT, again)])).toEqual([{ is: "same", text: again }]);
     expect(read([{ n: 1, is: "same", text: " Works at Acme\nas a designer of screens. " }])).toEqual([{ is: "same", text: "Works at Acme as a designer of screens." }]);
     // What is over is never what holds from now on.
     expect(read([{ n: 1, is: "newer", text: "KEPT" }])).toEqual([{ is: "newer", text: TOLD }]);
@@ -59,6 +60,12 @@ describe("the model's answer", () => {
       ["Takes metformin daily.", "Takes metformin with breakfast."],
       ["Is a strict vegetarian.", "Is a vegetarian."],
       ["Takes metformin before breakfast.", "Takes metformin with breakfast."],
+      // Words that are in every other fact, and that this one turns on.
+      ["May have coeliac disease.", "Has coeliac disease."],
+      ["Wants a dog named Bruno.", "Has a dog named Bruno."],
+      ["Lives in Bandung.", "Works in Bandung."],
+      ["Sees one doctor every Monday.", "Sees a doctor on Mondays."],
+      ["Should avoid some cheeses.", "Avoids cheeses."],
     ] as const) {
       for (const text of ["NEW", told, `He is known to be so: ${told}`]) expect(lost(kept, told, text)).toEqual({ is: "same", text: kept });
     }
@@ -70,12 +77,14 @@ describe("the model's answer", () => {
   });
 
   test("that calls two the same where one says no to what the other says leaves both", () => {
-    for (const [one, other] of [["Does not eat pork.", "Eats pork."], ["Cannot swim.", "Swims."], ["Wants no calls after nine.", "Wants to be called after nine."], ["Used to live in Bandung.", "Lives in Bandung."]] as const) {
+    for (const [one, other] of [["Does not eat pork.", "Eats pork."], ["Cannot swim.", "Swims."], ["Wants no calls after nine.", "Wants to be called after nine."], ["Used to live in Bandung.", "Lives in Bandung."], ["Moved from Bandung to Jakarta.", "Moved from Jakarta to Bandung."]] as const) {
       for (const [kept, told] of [[one, other], [other, one]] as const) for (const text of ["KEPT", "NEW"]) expect(read([{ n: 1, is: "same", text }], [pair(kept, told)])).toEqual([{ is: "apart" }]);
     }
     // Not where the "not" is about something the other does not speak of, or ends before what it does.
     const fish = "Does not eat pork but eats fish.";
     expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair(fish, "Eats fish.")])).toEqual([{ is: "same", text: fish }]);
+    // The same way in another order, and a place that is gone to and come from.
+    for (const [kept, told] of [["Moved from Bandung to Jakarta.", "Moved to Jakarta from Bandung."], ["Drives from home to work, then from work to the gym.", "Drives from work to the gym."]] as const) expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair(kept, told)])).toEqual([{ is: "same", text: kept }]);
     const both = "Vegetarian, and does not eat fish either.";
     expect(read([{ n: 1, is: "same", text: both }], [pair("Vegetarian.", "Does not eat meat or fish.")])).toEqual([{ is: "same", text: both }]);
   });

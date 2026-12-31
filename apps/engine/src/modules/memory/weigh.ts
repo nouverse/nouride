@@ -17,7 +17,7 @@ import { oneLine } from "@nouride/shared";
 import { extractJson } from "@/modules/llm/json-answer.ts";
 import { memoryTextIsEnglish } from "./english.ts";
 import { saysMore, turnedRound } from "./restate.ts";
-import { stem, stemsOfFact } from "./terms.ts";
+import { allStemsOfFact, stem, stemsOfFact } from "./terms.ts";
 
 /** A sentence as it is weighed: with its heading, and the day it was learned when that is known. */
 export interface Weighed {
@@ -123,7 +123,7 @@ const PLACING = new Set("about after before beside besides up down out off over 
 const holdsNames = (words: string, fact: string): boolean => !saysMore(inDigits(fact), inDigits(words)) && !turnedRound(fact, words);
 
 /** Whether these words say all of the kept fact. */
-const sayAll = (words: string, kept: string): boolean => holdsNames(words, kept) && stemsOfFact(kept).isSubsetOf(stemsOfFact(words));
+const sayAll = (words: string, kept: string): boolean => holdsNames(words, kept) && allStemsOfFact(inDigits(kept)).isSubsetOf(allStemsOfFact(inDigits(words)));
 
 /** How many words of the new fact these are without. Two that share no word say it in others, and are held to their length alone. */
 function lostOf(told: string, words: string): number {

@@ -159,7 +159,10 @@ const EVERYWHERE = new Set("has have had uses use used likes like prefers prefer
 export const rootsOfFact = (text: string): Set<string> => new Set(queryTerms(text).filter((word) => !EVERYWHERE.has(word)));
 
 /** Words that hold others together: the same thing said in other words has others of them, and nothing is lost with one. */
-const GRAMMAR = new Set("he him his she her hers its they them their who whom whose which there would could should also some any".split(" "));
+const GRAMMAR = new Set("he him his she her hers its they them their who whom whose which there also has have does do did gets get uses use".split(" "));
+
+/** Words that say how sure or how much: one of them alone is no detail, and "may have" is not "has". */
+const HOW = new Set("would could should some any".split(" "));
 
 /** A word without the ending of a plural or a verb, so `called` is in "no calls". One ending cut wrong is cut the same in both. */
 export function stem(word: string): string {
@@ -168,7 +171,10 @@ export function stem(word: string): string {
 }
 
 /** What a fact says, word by word, however it is put: what is not here once two are made one is lost (`weigh.ts`). */
-export const stemsOfFact = (text: string): Set<string> => new Set([...rootsOfFact(text)].filter((word) => !GRAMMAR.has(word)).map(stem));
+export const stemsOfFact = (text: string): Set<string> => new Set([...rootsOfFact(text)].filter((word) => !GRAMMAR.has(word) && !HOW.has(word)).map(stem));
+
+/** The same with the words that tell no two facts apart, and that one may still turn on: `may`, `every`, `new`, `wants`. */
+export const allStemsOfFact = (text: string): Set<string> => new Set(queryTerms(text).filter((word) => !GRAMMAR.has(word)).map(stem));
 
 /** A text's words, each once — what two facts' wording is compared by. */
 export const wordSet = (text: string): Set<string> => new Set([...tokens(text), ...(text.match(DIGIT) ?? [])]);

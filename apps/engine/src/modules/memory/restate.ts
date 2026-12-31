@@ -60,10 +60,21 @@ function saidAndDenied(text: string): { said: Set<string>; denied: Set<string> }
   return { said, denied: words((part, no) => (no < 0 ? "" : part.slice(no).replace(NOT_SO, ""))).difference(said) };
 }
 
-/** Whether one of two says no to what the other says: "Eats pork" and "Does not eat pork". Not "Vegetarian" and "Does not eat meat". */
+/** What a text comes from, and what it goes to: the word after each, where it is not after both. */
+function fromAndTo(text: string): { from: Set<string>; to: Set<string> } {
+  const after = (word: string) => new Set([...text.toLowerCase().matchAll(new RegExp(String.raw`\b${word} (?:(?:the|an?|his|her|their|its) )?([\p{L}\p{N}]+)`, "gu"))].map((found) => found[1]!));
+  const [from, to] = [after("from"), after("to")];
+  return { from: from.difference(to), to: to.difference(from) };
+}
+
+/**
+ * Whether one of two says no to what the other says, or goes the other way: "Eats pork" and "Does not eat pork", "Moved
+ * from Bandung to Jakarta" and "Moved from Jakarta to Bandung". Not "Vegetarian" and "Does not eat meat".
+ */
 export function turnedRound(a: string, b: string): boolean {
   const [one, other] = [saidAndDenied(a), saidAndDenied(b)];
-  return sharedWords(one.said, other.denied) + sharedWords(one.denied, other.said) > 0;
+  const [there, back] = [fromAndTo(a), fromAndTo(b)];
+  return sharedWords(one.said, other.denied) + sharedWords(one.denied, other.said) + sharedWords(there.from, back.to) + sharedWords(there.to, back.from) > 0;
 }
 
 /** Whether each names something the other does not, or one denies and the other does not: two facts, however alike their words. */
