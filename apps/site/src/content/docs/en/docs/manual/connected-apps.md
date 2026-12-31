@@ -96,14 +96,15 @@ What you do in Claude Code or Codex on another computer can reach your agents' m
 
 1. The page shows one command. Run it once, in a terminal on the computer where you use the app. It runs on macOS, Linux
    and WSL, with Node.js 18 or later, or Bun. That computer needs no Nouride.
-2. In Codex, enter `/hooks` and trust the four hooks that Nouride added. Codex runs none of them before that. Claude Code
-   needs nothing more.
+2. Open Codex and trust the four hooks that Nouride added. If it does not ask about them as it starts, enter `/hooks`.
+   Codex runs none of them before that. Claude Code needs nothing more.
 3. The page says when that computer is set up. It saves from the next session on.
 
 Another computer takes a command of its own: **Add a computer**, on the app's page.
 
 - **What is sent.** What you write in the app and what it answers, once a session is over. One you keep open for hours is
-  sent every hour. What its commands print is never sent. A long session is made shorter first.
+  sent every hour, and Codex calls one over half an hour after you closed it. What its commands print is never sent. A
+  long session is made shorter first.
 - **Keys and passwords** are blanked out on that computer, before anything is written down or sent. They are found by
   what they look like, so a password in the middle of a sentence can be missed.
 - **One profile.** The command covers one profile of the app: `~/.claude` or `~/.codex`, or the folder that
@@ -113,7 +114,8 @@ Another computer takes a command of its own: **Add a computer**, on the app's pa
   find it from then on. What they would remember about you because of it waits for your yes under
   [Proposals](/en/docs/architecture/memory/#the-knowledge--memory-page).
 - **How the next session begins.** With **Read memory** on, the app is told a few lines of what Nouride remembers: about
-  you, about the days ahead, and what was talked about lately. When Nouride cannot be reached, the app starts as usual.
+  you, about the days ahead, and what was talked about lately. When Nouride cannot be reached, the app starts as usual,
+  and what could not be sent goes a later time you start it.
 
 To stop, turn the switch off. Nothing is saved from then on, and what was put into the app takes itself out the next time
 you use it there. You can also take it out by hand, with `sh ~/.claude/nouride/hook.sh remove` or

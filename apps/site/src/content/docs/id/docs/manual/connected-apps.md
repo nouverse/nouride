@@ -101,14 +101,15 @@ Yang kamu kerjakan di Claude Code atau Codex di komputer lain bisa masuk sendiri
 
 1. Halamannya menampilkan satu perintah. Jalankan sekali, di terminal di komputer tempat kamu memakai aplikasinya. Bisa
    di macOS, Linux, dan WSL, dengan Node.js 18 ke atas, atau Bun. Komputer itu gak perlu punya Nouride.
-2. Di Codex, ketik `/hooks` dan percayai empat hook yang ditambahkan Nouride. Sebelum itu Codex gak menjalankannya.
-   Claude Code gak butuh apa-apa lagi.
+2. Buka Codex dan percayai empat hook yang ditambahkan Nouride. Kalau dia gak menanyakannya waktu mulai, ketik `/hooks`.
+   Sebelum itu Codex gak menjalankannya. Claude Code gak butuh apa-apa lagi.
 3. Halamannya bilang kalau komputer itu sudah siap. Mulai sesi berikutnya, semuanya tersimpan.
 
 Komputer lain butuh perintahnya sendiri: **Add a computer**, di halaman aplikasinya.
 
 - **Yang dikirim.** Yang kamu tulis di aplikasinya dan yang dijawabnya, setelah sebuah sesi selesai. Sesi yang kamu buka
-  berjam-jam dikirim tiap jam. Yang dicetak perintah-perintahnya gak pernah dikirim. Sesi yang panjang dipendekkan dulu.
+  berjam-jam dikirim tiap jam, dan Codex menganggap sesi selesai setengah jam setelah kamu tutup. Yang dicetak
+  perintah-perintahnya gak pernah dikirim. Sesi yang panjang dipendekkan dulu.
 - **Key dan password** dikosongkan di komputer itu, sebelum apa pun ditulis atau dikirim. Keduanya dikenali dari
   bentuknya, jadi password di tengah kalimat bisa saja terlewat.
 - **Satu profil.** Perintahnya berlaku untuk satu profil aplikasi itu: `~/.claude` atau `~/.codex`, atau folder yang
@@ -119,7 +120,7 @@ Komputer lain butuh perintahnya sendiri: **Add a computer**, di halaman aplikasi
   [Proposals](/id/docs/architecture/memory/#halaman-knowledge--memory).
 - **Awal sesi berikutnya.** Kalau **Read memory** menyala, aplikasinya diberi tahu beberapa baris yang diingat Nouride:
   tentang kamu, tentang hari-hari ke depan, dan apa yang dibicarakan belakangan ini. Kalau Nouride gak bisa dijangkau,
-  aplikasinya mulai seperti biasa.
+  aplikasinya mulai seperti biasa, dan yang belum terkirim menyusul waktu kamu membukanya lagi nanti.
 
 Untuk berhenti, matikan tombolnya. Sejak itu gak ada yang disimpan, dan yang tadi dipasang di aplikasinya mencopot
 dirinya sendiri waktu kamu memakainya lagi di sana. Bisa juga dicopot sendiri, dengan

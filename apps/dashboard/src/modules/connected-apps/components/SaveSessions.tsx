@@ -81,6 +81,7 @@ export function SaveSessions({
         It covers one profile of {app.name}, the one you run it for. One you leave out, such as a profile for a client's work, sends nothing.
       </p>
       <p className="text-sm leading-relaxed text-base-content/75">Your agents can look each session up. What they would remember about you from it waits for your yes, under Memory.</p>
+      {token.scopes.includes("memory") ? <p className="text-sm leading-relaxed text-base-content/75">Each session begins with a few lines of what they remember about you.</p> : null}
       <Details>
         <p>It runs on macOS, Linux and WSL, with Node.js 18 or later, or Bun.</p>
         <p>

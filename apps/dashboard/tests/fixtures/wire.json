@@ -1966,7 +1966,7 @@
         "folder": ".codex",
         "variable": "CODEX_HOME",
         "then": [
-          "Codex runs a new hook only once you trust it: open Codex, enter /hooks and trust the four that Nouride added."
+          "Codex runs a new hook only once you trust it. Open Codex and trust the four that Nouride added. If it does not ask, enter /hooks."
         ]
       }
     ]

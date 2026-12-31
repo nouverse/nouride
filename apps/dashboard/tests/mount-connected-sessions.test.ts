@@ -113,6 +113,7 @@ describe("the command", () => {
       expect(said(host)).toContain(`curl -fsSL '${dom.location.origin}/mcp?hook=claude-code' | sh -s -- nmcs_••••••-key`);
       expect(said(host)).toContain("It covers one profile of Claude Code, the one you run it for. One you leave out, such as a profile for a client's work, sends nothing.");
       expect(said(host)).toContain("What they would remember about you from it waits for your yes, under Memory.");
+      expect(said(host)).not.toContain("Each session begins");
       for (const words of ["Waiting for that computer", "~/.claude, or the folder that CLAUDE_CONFIG_DIR names", "sh ~/.claude/nouride/hook.sh remove"]) expect(said(host)).toContain(words);
       // The app is connected already: how that is done is not what the person is here for.
       expect(said(host)).not.toMatch(/Connect it|first call|when to use Nouride/);
@@ -157,6 +158,14 @@ describe("the command", () => {
       it.runs("fresh");
       await says(host, "That computer is set up");
       expect(main(host)).toEqual(["Done"]);
+    });
+  });
+
+  test("says what a session begins with, where the app may read the memory", async () => {
+    daemon([saving({}, { scopes: ["agents", "memory", "personas", "sessions"] })]);
+    await at("/connected-apps/a?step=sessions", async (host) => {
+      press(host, "Make a command");
+      await says(host, "Each session begins with a few lines of what they remember about you.");
     });
   });
 

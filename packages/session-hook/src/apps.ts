@@ -56,7 +56,7 @@ export const HOOK_APPS: readonly HookApp[] = [
     file: "hooks.json",
     // Three seconds is the most it gives a session's end.
     events: { start: { name: "SessionStart", seconds: 10 }, prompt: { name: "UserPromptSubmit", seconds: 10 }, reply: { name: "Stop", seconds: 10 }, end: { name: "SessionEnd", seconds: 3 } },
-    then: ["Codex runs a new hook only once you trust it: open Codex, enter /hooks and trust the four that Nouride added."],
+    then: ["Codex runs a new hook only once you trust it. Open Codex and trust the four that Nouride added. If it does not ask, enter /hooks."],
   },
 ];
 
