@@ -9,6 +9,7 @@
  * - `approvals`: see what waits for that person's yes, and answer it in their place (`approval-tools.ts`).
  * - `memory`: search, read and count conversations and facts, as the connection's person would see them.
  * - `memory:write`: save a conversation, condensed, as a transcript filed tonight like one of theirs.
+ * - `sessions`: have its sessions saved automatically, by a hook on the computer it is on (`session-saves.ts`).
  * - `personas`: who each agent is: its persona files, as prompts and resources.
  *
  * And three for an app trusted with the whole install, each off until somebody turns it on (`direct-tools.ts`):
@@ -24,7 +25,7 @@
 
 import { agentCommandsHaveOwnUsers } from "@nouride/runtime";
 
-export const SCOPES = ["agents", "missions", "missions:start", "schedules", "approvals", "memory", "memory:write", "personas", "exec", "admin", "secrets"] as const;
+export const SCOPES = ["agents", "missions", "missions:start", "schedules", "approvals", "memory", "memory:write", "sessions", "personas", "exec", "admin", "secrets"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 /**

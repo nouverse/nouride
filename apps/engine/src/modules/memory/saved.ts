@@ -37,12 +37,23 @@ import { writeEpisode } from "./write.ts";
  */
 export const SAVED_MAX_CHARS = 12_000;
 
+/** What says it was said longer ago than this is taken to have been said then: no clock is trusted further back. */
+const LONGEST_AGO_MS = 40 * 24 * 60 * 60 * 1000;
+
+/** When each turn was said, one after the other and never later than now. With no time of its own, it was now. */
+function timesOf(turns: readonly SavedTurn[], now: number): number[] {
+  let before = -Infinity;
+  return turns.map(({ at = now }) => (before = Math.max(before + 1, now - LONGEST_AGO_MS, Math.min(at, now))));
+}
+
 /** The record of a mission an app drafted, and an app that is called "mission": neither is a mission's own (`writtenByApp`). */
 export const APPS_MISSION = `${MISSION_RECORD}_app`;
 
 export interface SavedTurn {
   role: "user" | "assistant";
   text: string;
+  /** When it was said, where who saves it knows: a session that reaches this install days later is filed under its day. */
+  at?: number;
 }
 
 export interface SaveRequest {
@@ -60,7 +71,7 @@ export async function saveConversation(
   deps: { vault: Vault; index: MemoryIndexPort; messages: Pick<MemoryMessagesPort, "append" | "markCut" | "deleteEpisodes">; state: Pick<MemoryStatePort, "forget" | "recordChanges">; vectors?: MemoryVectorPort; people: readonly Person[]; timeZone: string; now: () => number },
   request: SaveRequest,
 ): Promise<{ saved: string[]; replaced: number } | { refused: string }> {
-  const turns = request.turns.map((turn) => ({ role: turn.role, text: turn.text.trim() })).filter((turn) => turn.text);
+  const turns = request.turns.map((turn) => ({ ...turn, text: turn.text.trim() })).filter((turn) => turn.text);
   if (!turns.some((turn) => turn.role === "user") || !turns.some((turn) => turn.role === "assistant")) {
     return { refused: "A conversation needs at least one user turn and one assistant turn." };
   }
@@ -74,12 +85,12 @@ export async function saveConversation(
   const chat = { gatewayId: SAVED_GATEWAY, chatId: session ? `${label}:${session}` : label };
   const key = memoryChatKey(chat.gatewayId, chat.chatId);
   const through = writtenByApp(key) ? THROUGH_AN_APP : "";
-  // One instant per turn, in order: the turns are the points of a conversation, not its timing.
   const now = deps.now();
+  const times = timesOf(turns, now);
   const entries: Entry[] = turns.map((turn, n) =>
     turn.role === "user"
-      ? { at: now + n, who: request.person, name: `${nameOf(deps.people, request.person)}${through}`, agent: false, text: turn.text }
-      : { at: now + n, who: request.agentId, name: label, agent: true, text: turn.text },
+      ? { at: times[n]!, who: request.person, name: `${nameOf(deps.people, request.person)}${through}`, agent: false, text: turn.text }
+      : { at: times[n]!, who: request.agentId, name: label, agent: true, text: turn.text },
   );
 
   // Ids chosen and written in turn with every other writer of new episodes, so two saves at once — or a

@@ -40,6 +40,7 @@ import { NotesStore } from "@/modules/notes/store.ts";
 import { chatKind } from "@/modules/pipeline/known-rooms.ts";
 import { DraftStore } from "@/modules/reflection/index.ts";
 import { accountOf } from "@/modules/mcp-server/app-person.ts";
+import { SessionKeyStore } from "@/modules/mcp-server/session-keys.store.ts";
 import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
@@ -286,5 +287,6 @@ export async function openStores(input: {
     integrity, audit, credentialsDir, keptFolders: kept, childEnv, cron, watch, logs, logStore, attachments, access, openDoor, jobWakes, jobs, uploads, spill,
     notes, accounts, drafts, autoApprove, grants, toolGrants, signIns: new SignInStore(db),
     mcpTokens: new McpTokenStore(db, (person) => accountOf(config.people, person, (id) => accounts.byId(id) !== null)),
+    sessionKeys: new SessionKeyStore(db),
   };
 }

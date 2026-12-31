@@ -21,7 +21,7 @@ afterEach(async () => {
 type Answered = { status: number; outside?: string | null; to?: string; name?: string; host?: string | null; before?: string[]; token?: McpTokenView; enabled?: boolean; value?: string | null; error?: string; plain?: string };
 
 /** A daemon an app asks to be let in to, and the routes of the page where that is answered. */
-async function start() {
+async function start(name = "Zed") {
   const bench = (b = await appBench());
   const routes = (role: "admin" | "operator") => {
     const control: ControlApp = new Hono();
@@ -29,14 +29,14 @@ async function start() {
       c.set("principal", { kind: "user", actor: role === "admin" ? "mira" : "rio", role } as Principal);
       await next();
     });
-    registerMcpServerRoutes(control, { mcpTokens: bench.tokens, appSignIn: bench.signIn, audit: bench.audit, registry: bench.bench.registry, users: bench.users, ctx: { config: bench.bench.config } } as unknown as ControlDeps);
+    registerMcpServerRoutes(control, { mcpTokens: bench.tokens, sessionKeys: bench.sessionKeys, appSignIn: bench.signIn, audit: bench.audit, registry: bench.bench.registry, users: bench.users, ctx: { config: bench.bench.config } } as unknown as ControlDeps);
     return async (path: string, body?: unknown): Promise<Answered> => {
       const response = await control.request(`/mcp-server${path && `/${path}`}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
       return { status: response.status, ...((await response.json()) as object) };
     };
   };
   const app = appAt(bench);
-  const { client_id: client } = await app.registers();
+  const { client_id: client } = await app.registers({ client_name: name, redirect_uris: [BACK] });
   const verifier = newVerifier();
   /** Under what id an admin finds what the app asks. */
   const asks = async (said: Record<string, string> = {}) => (await app.asks(client, { code_challenge: challengeOf(verifier), ...said })).id!;
@@ -97,6 +97,24 @@ describe("what an app asks", () => {
     expect((await a.comes(allowed)).scope).toBe("agents exec admin secrets");
     expect(a.tokens.list()).toMatchObject([{ expiresAt: null, scopes: ["agents", "exec", "admin", "secrets"] }]);
     expect(a.rows("mcp_sign_in_allowed")).toMatchObject([{ actor: "mira", details: { scopes: ["agents", "exec", "admin", "secrets"], lasts_days: null } }]);
+  });
+
+  test("goes on saving its sessions when it is let in again, known by what it calls itself; another app has none to save", async () => {
+    const saves = { ...YES, scopes: ["agents", "sessions"] };
+    const a = await start("Claude Code (nouride)");
+    await a.comes(await a.admin(`sign-ins/${await a.asks()}`, YES));
+    const { id } = a.tokens.list()[0]!;
+    a.tokens.change(id, { scopes: ["agents", "sessions"] }, Date.now());
+    const { value: key } = await a.admin(`tokens/${id}/session-key`, {});
+    await a.comes(await a.admin(`sign-ins/${await a.asks()}`, saves));
+    expect(a.tokens.list()).toMatchObject([{ id, label: "claude_code", app: null, scopes: ["agents", "sessions"] }]);
+    expect(a.sessionKeys.use(key!, Date.now())).toBe(id);
+    await a.close();
+
+    const zed = await start();
+    const asked = await zed.asks();
+    expect(await zed.admin(`sign-ins/${asked}`, saves)).toMatchObject({ status: 400, plain: "Only the sessions of Claude Code and Codex can be saved automatically." });
+    expect(await zed.admin(`sign-ins/${asked}`)).toMatchObject({ status: 200 });
   });
 
   test("told no, is sent back with that, and has no connection", async () => {

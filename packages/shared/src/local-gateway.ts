@@ -25,6 +25,9 @@ export const APP_KEY = "nmcp_";
 /** What renews the short keys of an app that signs in by itself. It opens nothing by itself. */
 export const APP_RENEWS = "nmcr_";
 
+/** The key a connected app's sessions are saved by, from the computer they are on. It opens nothing else. */
+export const SESSION_KEY = "nmcs_";
+
 /** Where a program that hears how its call goes finds the steps themselves, in what it is told (MCP's `_meta`). */
 export const STEPS_HEARD = "com.nouride/steps";
 

@@ -21,11 +21,16 @@ import { type AppMissions, missionTools } from "./mission-tools.ts";
 import type { Happened, Happenings, News } from "./news.ts";
 import { type PersonaPages, personaTools } from "./persona-tools.ts";
 import type { PersonToolSources } from "./person-tools.ts";
+import type { SessionSent } from "@nouride/session-hook";
+import { type SessionSources, sessionSaves } from "./session-saves.ts";
 import { type AppSchedules, scheduleTools } from "./schedule-tools.ts";
 import { agentsOf, type CallHow, type CallResult, can, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 
-export interface SurfaceDeps extends MemoryToolsSources, PersonToolSources {
+export interface SurfaceDeps extends PersonToolSources {
+  memory: MemoryToolsSources["memory"] & SessionSources["memory"];
+  tools: MemoryToolsSources["tools"];
+  agents: MemoryToolsSources["agents"];
   conversations: AppConversations;
   /** What a connection's person has beside those: null where none of it is run here, and then nothing of it is offered. */
   missions: AppMissions | null;
@@ -56,6 +61,7 @@ const NOTHING: Partial<Record<McpStanding, string>> = {
 
 export function createSurface(deps: SurfaceDeps) {
   const personas = personaTools(deps.agents);
+  const sessions = sessionSaves(deps);
   const groups: ToolGroup[] = [
     agentTools(deps.conversations, deps.agents),
     ...(deps.missions ? [missionTools(deps.missions, deps)] : []),
@@ -134,6 +140,18 @@ export function createSurface(deps: SurfaceDeps) {
         const token = connection(id);
         return token && !shut(token) ? token : null;
       }),
+
+    /** What a session of the app begins with (`session-saves.ts`), or why nothing is said of it now. */
+    opening(token: McpToken): { context: string } | { mayNot: string } {
+      const why = shut(token);
+      return why ? { mayNot: why } : { context: deps.mask(sessions.opening(token)) };
+    },
+
+    /** A session of the app's own, sent by its hook. `mayNot`: not now, and another time perhaps; `refused`: never. */
+    async keep(token: McpToken, sent: SessionSent): Promise<Awaited<ReturnType<typeof sessions.save>> | { mayNot: string }> {
+      const why = shut(token) ?? (deps.standing(token) === "reads" ? READS_ONLY : undefined);
+      return why ? { mayNot: why } : await sessions.save(token, deps.mask(sent));
+    },
 
     prompt: (token: McpToken, name: string): string | null => (shut(token) ? null : deps.mask(personas.prompt(token, name))),
     resource: (token: McpToken, uri: string): string | null => (shut(token) ? null : deps.mask(personas.resource(token, uri))),

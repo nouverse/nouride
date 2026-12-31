@@ -384,7 +384,7 @@ export async function runDaemon(): Promise<void> {
     grants, toolGrants, access, openDoor: stores.openDoor, memory, memoryPass, jobs, notifier, audit, logs, logStore, mcp, reach, projectSkills, skillRoots, folders, agentCopies, machineGroups, settingKeys,
     builtinSkillsDir, autoApprove, sessions, notes, missions: missions.missions, externalAgents, turns, events, chatEvents, roomMessages, attachmentIndex, rooms, usage, uploads, cron, scheduler, proposals: proposals.cards, localGateway,
     supervisorInfo, licenses, reflection, mcpCatalog, skillsCatalog, mcpLogins, state, agentAccounts: agentUsers,
-    builtinTools: tools, mcpTokens: stores.mcpTokens, apps: { gateway: parts.apps, inbox: durable.inbox, knownSecrets, held: stores.heldSecrets, placeFor: parts.placeForApp, onQuestion: parts.onQuestion, onMission: missions.watch },
+    builtinTools: tools, mcpTokens: stores.mcpTokens, sessionKeys: stores.sessionKeys, apps: { gateway: parts.apps, inbox: durable.inbox, knownSecrets, held: stores.heldSecrets, placeFor: parts.placeForApp, onQuestion: parts.onQuestion, onMission: missions.watch },
   });
   const { server, streams } = controlPlane;
 

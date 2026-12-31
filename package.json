@@ -23,6 +23,7 @@
     "packages/rate-limit",
     "packages/runtime",
     "packages/secrets",
+    "packages/session-hook",
     "packages/shared",
     "packages/system-packages",
     "packages/update",

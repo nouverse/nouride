@@ -32,6 +32,7 @@ nouride/
 │   ├── policy/                 # @nouride/policy    — the exec decision: the fixed list, grants, approval levels
 │   ├── mcp/                    # @nouride/mcp       — MCP client: protocol, stdio and HTTP transports
 │   ├── acp/                    # @nouride/acp       — ACP both ways: a coding CLI driven as client, agents served to an editor
+│   ├── session-hook/           # @nouride/session-hook — a coding app's sessions saved from another computer: its hooks' program, the script that puts it there
 │   ├── isolation/              # @nouride/isolation — each agent's commands as its own user: the root helper nouride-run (§8)
 │   ├── gateways/               # @nouride/gateways  — Discord / Telegram / WhatsApp adapters
 │   ├── update/                 # nouride-update     — download, verify and swap a release
@@ -169,6 +170,7 @@ layer is one module inside it (`src/modules/web/`).
 | `packages/policy` | `@nouride/policy` | no |
 | `packages/mcp` | `@nouride/mcp` | no |
 | `packages/acp` | `@nouride/acp` | no |
+| `packages/session-hook` | `@nouride/session-hook` | no |
 | `packages/isolation` | `@nouride/isolation` | no |
 | `packages/ui-graph` | `@nouride/ui-graph` | no |
 | `packages/wire` | `@nouride/wire` | no |
@@ -269,6 +271,7 @@ apps/engine ──────┬──> packages/wire     ──> packages/shar
                   ├──> packages/llm      ──> packages/shared
                   ├──> packages/mcp      ──> packages/runtime, packages/shared
                   ├──> packages/acp      ──> packages/shared
+                  ├──> packages/session-hook ──> packages/secrets, packages/shared
                   ├──> packages/isolation ──> (nothing)
                   ├──> packages/queue    ──> packages/shared
                   ├──> packages/rate-limit ──> (nothing)
@@ -365,10 +368,13 @@ Nine hard rules, all enforced by `bun run lint:check`:
    Enforced on the module *specifier* in every form — `from "path"` is the same violation as
    `from "node:path"`, and dynamic, side-effect and `require` forms are matched too.
 
-   Three exemptions, all narrow. `bun:test` is the sanctioned test runner rather than a runtime
+   Four exemptions, all narrow. `bun:test` is the sanctioned test runner rather than a runtime
    API. Test files and `*.config.ts` may import `node:*` freely: a fixture that makes a temp
    directory is not shipped, so putting `mkdtempSync` in the adapter would grow its surface for
-   nothing that runs in production. And `internals/` is skipped wholesale, for the reason below.
+   nothing that runs in production. `packages/session-hook/src/program` runs on another computer, by the
+   Node.js or Bun that is there, so it has no adapter to call; the macro that builds it into one file
+   (`*.macro.ts`) runs in the bundler and may use `Bun.*`. And `internals/` is skipped wholesale, for the
+   reason below.
 3. **`packages/shared` imports nothing** except other type-only modules inside itself. It is
    the bottom of the graph: types, the message envelope, the logger, error classes, id
    generation.

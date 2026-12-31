@@ -21,6 +21,7 @@ import type { SecretEntry } from "@/modules/config/settings/secrets.ts";
 import { AppGateway, askedForApp } from "@/modules/gateways/app.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { accountOf } from "@/modules/mcp-server/app-person.ts";
+import { SessionKeyStore } from "@/modules/mcp-server/session-keys.store.ts";
 import { AppSignInStore } from "@/modules/mcp-server/sign-in.store.ts";
 import { AppSignIn } from "@/modules/mcp-server/sign-in.ts";
 import { McpTokenStore, type NewToken } from "@/modules/mcp-server/tokens.store.ts";
@@ -116,6 +117,8 @@ export interface AppBench {
   /** What answers there, for a request handed to it without a network. */
   door: Hono;
   tokens: McpTokenStore;
+  /** The keys the sessions of those apps are saved by. */
+  sessionKeys: SessionKeyStore;
   /** The apps that sign in by themselves, and an admin's answer to each. */
   signIn: AppSignIn;
   /** The daemon's clock. */
@@ -258,8 +261,9 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     ...clock,
   });
   const signIn = new AppSignIn({ store: new AppSignInStore(bench.db), tokens, audit, ...clock });
+  const sessionKeys = new SessionKeyStore(bench.db);
   const app = new Hono();
-  mountMcp(app, { config: bench.config, tokens, surface, audit, version: "test", streams, ...(options.everyMs ? { everyMs: options.everyMs } : {}), ...clock });
+  mountMcp(app, { config: bench.config, tokens, sessionKeys, surface, audit, version: "test", streams, ...(options.everyMs ? { everyMs: options.everyMs } : {}), ...clock });
   mountSignIn(app, { config: bench.config, signIn, ...clock });
   // Who asks is this computer, unless a test says it is somebody else.
   const server: HttpServer = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request, { clientAddress: request.headers.get("x-test-from") ?? "127.0.0.1" }) });
@@ -279,6 +283,7 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     url,
     door: app,
     tokens,
+    sessionKeys,
     signIn,
     now: options.now ?? Date.now,
     gate,

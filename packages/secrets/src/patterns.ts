@@ -339,6 +339,7 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
   { id: "figma-token", label: "a Figma token", tier: "certain", redactAs: "api-key", pattern: token("figd_[A-Za-z0-9_-]{40,}"), examples: [whole(sample("figd_", 40, BASE64URL))] },
   { id: "shopify-token", label: "a Shopify token", tier: "certain", redactAs: "api-key", pattern: token("shp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}"), examples: [whole(sample("shpat_", 32, HEX))] },
   { id: "postman-key", label: "a Postman key", tier: "certain", redactAs: "api-key", pattern: token("PMAK-[a-f0-9]{24}-[a-f0-9]{34}"), examples: [whole(`${sample("PMAK-", 24, HEX)}-${sample("", 34, HEX)}`)] },
+  { id: "nouride-app-key", label: "a connected app's key", tier: "certain", redactAs: "api-key", pattern: token("nmc[prs]_[A-Za-z0-9_-]{40,}"), examples: [whole(sample("nmcp_", 43, BASE64URL)), whole(sample("nmcs_", 43, BASE64URL))] },
 
   // ── shapes any service uses ────────────────────────────────────────────────────────────────────────────────────
   {

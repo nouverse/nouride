@@ -18,6 +18,7 @@ import type { McpToolRow } from "@/modules/tools/mcp-tools.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import type { MemoryPass } from "@/boot/memory-pass.ts";
 import type { AppSignIn } from "@/modules/mcp-server/sign-in.ts";
+import type { SessionKeyPort } from "@/modules/mcp-server/session-keys.store.ts";
 import type { McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import type { Hono } from "hono";
 import type { CommandRuns, LoadedAgent, Skill } from "@nouride/shared";
@@ -146,6 +147,8 @@ export interface ControlDeps {
   autoApprove?: AutoApprovePort;
   /** Tokens for Nouride's MCP server (`/mcp`). */
   mcpTokens?: McpTokenPort;
+  /** The keys their apps' sessions are saved by from other computers. */
+  sessionKeys?: SessionKeyPort;
   /** The apps that ask to be let in there by themselves, and an admin's answer to each. */
   appSignIn?: Pick<AppSignIn, "asked" | "answer">;
   /** What is remembered about people. Absent in harnesses without it, and the memory routes answer 501. */

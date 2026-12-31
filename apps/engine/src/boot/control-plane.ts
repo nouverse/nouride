@@ -91,6 +91,7 @@ import { AppSignIn } from "@/modules/mcp-server/sign-in.ts";
 import { mountMcp } from "@/modules/web/mcp/index.ts";
 import { mountSignIn } from "@/modules/web/mcp/sign-in.ts";
 import { mountAgentMcp } from "@/modules/web/mcp/agent.ts";
+import type { SessionKeyPort } from "@/modules/mcp-server/session-keys.store.ts";
 import type { McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import { VERSION } from "@/commons/version.ts";
 import type { WebServer } from "@/modules/web/server.ts";
@@ -159,6 +160,8 @@ export async function startControlPlane(deps: {
   reach: ApprovalReach;
   /** One store for the tokens: `/mcp` reads it, the MCP server routes make and revoke them. */
   mcpTokens: McpTokenPort;
+  /** The keys the hooks of those apps save sessions by: made by the routes, asked for at `/mcp`. */
+  sessionKeys: SessionKeyPort;
   /** The way in for the apps those tokens are held by (`mcp-surface.ts`). */
   apps: AppDoor;
   projectSkills: ProjectSkills;
@@ -272,6 +275,7 @@ export async function startControlPlane(deps: {
     reflection,
     builtinTools,
     mcpTokens,
+    sessionKeys,
   } = deps;
   const source = configSource;
   // The webhook tests in flight: sent from the Webhooks page through the public address, counted by the hook route.
@@ -429,6 +433,7 @@ export async function startControlPlane(deps: {
               events,
               streams,
               mcpTokens,
+              sessionKeys,
               appSignIn,
               chatEvents,
               rooms,
@@ -465,6 +470,7 @@ export async function startControlPlane(deps: {
         config,
         audit,
         tokens: mcpTokens,
+        sessionKeys,
         streams,
         version: VERSION,
         surface: mcpSurface({ ...deps, memory: deps.memory, users, settings }),

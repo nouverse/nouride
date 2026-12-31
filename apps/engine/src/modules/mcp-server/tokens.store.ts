@@ -8,6 +8,7 @@ import { randomBytes, sha256Text, type SqliteDb } from "@nouride/runtime";
 import { APP_KEY, type Port } from "@nouride/shared";
 import { appNameOf } from "./app-name.ts";
 import { scopesFromColumn, scopesToColumn, type Scope } from "./scopes.ts";
+import { endSessionKeys } from "./session-keys.store.ts";
 
 export interface McpToken {
   id: string;
@@ -149,6 +150,7 @@ export class McpTokenStore {
     this.db
       .prepare("UPDATE mcp_tokens SET person = ?, account = ?, agents = ?, scopes = ?, lasts_days = ?, expires_at = ? WHERE id = ?")
       .run(next.person, this.accountOf(next.person), next.agents.join(","), scopesToColumn(next.scopes), next.lastsDays, next.expiresAt, id);
+    if (!next.scopes.includes("sessions")) endSessionKeys(this.db, id);
     return this.live(id);
   }
 
@@ -237,7 +239,7 @@ export class McpTokenStore {
   }
 
   /** One that was not taken back, past its time or not. */
-  private live(id: string): McpToken | null {
+  live(id: string): McpToken | null {
     const row = this.db.prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE id = ? AND revoked_at IS NULL`).get(id);
     return row ? this.read(row) : null;
   }
@@ -253,7 +255,9 @@ export class McpTokenStore {
   }
 
   revoke(id: string, now: number): boolean {
-    return this.db.prepare("UPDATE mcp_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(now, id).changes > 0;
+    const revoked = this.db.prepare("UPDATE mcp_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(now, id).changes > 0;
+    endSessionKeys(this.db, id);
+    return revoked;
   }
 
   /**
@@ -261,10 +265,9 @@ export class McpTokenStore {
    * person's key when it is used, so one left live answered again for whoever was given that key next.
    */
   revokeFor(person: string, now: number): string[] {
-    return this.db
-      .prepare<{ id: string }>("UPDATE mcp_tokens SET revoked_at = ? WHERE person = ? AND revoked_at IS NULL RETURNING id")
-      .all(now, person)
-      .map((row) => row.id);
+    const revoked = this.db.prepare<{ id: string }>("UPDATE mcp_tokens SET revoked_at = ? WHERE person = ? AND revoked_at IS NULL RETURNING id").all(now, person);
+    for (const { id } of revoked) endSessionKeys(this.db, id);
+    return revoked.map(({ id }) => id);
   }
 }
 

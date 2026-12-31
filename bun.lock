@@ -74,6 +74,7 @@
         "@nouride/rate-limit": "workspace:*",
         "@nouride/runtime": "workspace:*",
         "@nouride/secrets": "workspace:*",
+        "@nouride/session-hook": "workspace:*",
         "@nouride/shared": "workspace:*",
         "@nouride/wire": "workspace:*",
         "hono": "4.13.1",
@@ -183,6 +184,14 @@
       "version": "0.1.0",
       "dependencies": {
         "@nouride/runtime": "workspace:*",
+        "@nouride/shared": "workspace:*",
+      },
+    },
+    "packages/session-hook": {
+      "name": "@nouride/session-hook",
+      "version": "0.1.0",
+      "dependencies": {
+        "@nouride/secrets": "workspace:*",
         "@nouride/shared": "workspace:*",
       },
     },
@@ -557,6 +566,8 @@
     "@nouride/runtime": ["@nouride/runtime@workspace:packages/runtime"],
 
     "@nouride/secrets": ["@nouride/secrets@workspace:packages/secrets"],
+
+    "@nouride/session-hook": ["@nouride/session-hook@workspace:packages/session-hook"],
 
     "@nouride/shared": ["@nouride/shared@workspace:packages/shared"],
 

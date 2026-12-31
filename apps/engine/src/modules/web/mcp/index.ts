@@ -14,6 +14,7 @@
  *
  * `GET /mcp?file=…` is one file an agent sent an app, by the link its answer gave (`mcp-server/file-links.ts`): at this
  * address and no other, so whoever puts a proxy in front lets one path through. It takes no token: the link is one.
+ * `/mcp?hook=…` is for the hook that saves an app's sessions, which has a key of its own (`session-hook.ts`).
  *
  * An app that can sign in by itself is told where at its first call without a token (`sign-in.ts`), and comes back with
  * one that is good for an hour.
@@ -31,6 +32,7 @@ import { labelOf, nameGiven } from "@/modules/mcp-server/app-name.ts";
 import { LEVELS } from "@/modules/mcp-server/news.ts";
 import type { McpSurface } from "@/modules/mcp-server/surface.ts";
 import type { CallHow } from "@/modules/mcp-server/tool-group.ts";
+import type { SessionKeyPort } from "@/modules/mcp-server/session-keys.store.ts";
 import type { McpToken, McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import { askedAt } from "../asked-at.ts";
 import { disposition, fileResponse } from "../control/file-response.ts";
@@ -39,6 +41,7 @@ import { Allowance, costOf, LONGEST_WORDS, Reading, wordsIn } from "./allowance.
 import { type Client, Clients, newSession, underWay } from "./clients.ts";
 import { heardWhileItRuns, listening, listsNow, progressTokenOf } from "./listening.ts";
 import { answered, type Came, fail, longestRequest, type Message, ok, type Reply, unspoken } from "./rpc.ts";
+import { sessionHook } from "./session-hook.ts";
 import { challenge } from "./sign-in.ts";
 import { readsStreams } from "./stream.ts";
 
@@ -54,7 +57,8 @@ const MOST_STREAMS = 32;
 
 export interface McpDeps {
   config: Pick<GlobalConfig, "mcpServer" | "dashboard" | "attachments">;
-  tokens: Pick<McpTokenPort, "use" | "named" | "working" | "opens">;
+  tokens: Pick<McpTokenPort, "use" | "named" | "working" | "opens" | "live">;
+  sessionKeys: Pick<SessionKeyPort, "use" | "saved">;
   surface: McpSurface;
   audit: Pick<AuditPort, "record">;
   version: string;
@@ -173,11 +177,14 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
   const reading = new Reading(now, ({ id, label }, most) => {
     if (noted.check({ token: `${id} at once` }).ok) log.warn("a connected app's request found no room: too much is coming at once", { token_id: id, label, most_of_it: most.label });
   });
+  const forHook = sessionHook(deps, allowance, now);
   const untilStopped: From["untilStopped"] = (end) => deps.streams?.add(end) ?? (() => {});
   app.all("/mcp", async (c) => {
     if (!deps.config.mcpServer.enabled) return c.json({ error: "not_found", path: "/mcp" }, 404);
     const ticket = c.req.method === "GET" || c.req.method === "HEAD" ? c.req.query("file") : undefined;
     if (ticket !== undefined) return linkedFile(c, deps, ticket, now());
+    const hook = c.req.query("hook");
+    if (hook !== undefined) return await forHook(c, hook);
     // Whoever only looks here, a browser say, finds no page: a client says that it reads a stream.
     const listens = c.req.method === "GET" && readsStreams(c);
     if (c.req.method !== "POST" && !listens) return c.body(null, 405, { allow: "GET, POST" });

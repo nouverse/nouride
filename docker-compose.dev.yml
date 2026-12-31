@@ -86,6 +86,7 @@ services:
       - rate_limit_node_modules:/app/packages/rate-limit/node_modules
       - runtime_node_modules:/app/packages/runtime/node_modules
       - secrets_node_modules:/app/packages/secrets/node_modules
+      - session_hook_node_modules:/app/packages/session-hook/node_modules
       - shared_node_modules:/app/packages/shared/node_modules
       - system_packages_node_modules:/app/packages/system-packages/node_modules
       - update_node_modules:/app/packages/update/node_modules
@@ -115,6 +116,7 @@ volumes:
   rate_limit_node_modules:
   runtime_node_modules:
   secrets_node_modules:
+  session_hook_node_modules:
   shared_node_modules:
   system_packages_node_modules:
   update_node_modules:

@@ -1938,7 +1938,8 @@
         "lastsDays": null,
         "renewing": false,
         "signsIn": false,
-        "standing": "acts"
+        "standing": "acts",
+        "sessions": null
       }
     ],
     "admins": [
@@ -1950,7 +1951,25 @@
       "secrets"
     ],
     "stands": {},
-    "outside": null
+    "outside": null,
+    "sessionApps": [
+      {
+        "id": "claude-code",
+        "name": "Claude Code",
+        "folder": ".claude",
+        "variable": "CLAUDE_CONFIG_DIR",
+        "then": []
+      },
+      {
+        "id": "codex",
+        "name": "Codex",
+        "folder": ".codex",
+        "variable": "CODEX_HOME",
+        "then": [
+          "Codex runs a new hook only once you trust it: open Codex, enter /hooks and trust the four that Nouride added."
+        ]
+      }
+    ]
   },
   "/mcp/library": {
     "servers": [
