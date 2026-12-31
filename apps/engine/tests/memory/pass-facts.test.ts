@@ -340,6 +340,30 @@ describe("a plan that comes up again", () => {
     expect(h.memory.changes({ limit: 5 })).toEqual([]);
   });
 
+  test.each([
+    ["its own words", "wants to learn the piano", undefined],
+    ["other words", "Would love to play the piano.", [{ n: 1, is: "same", text: "KEPT" }]],
+  ])("told in %s as if it were new, it was heard of that day", async (_, text, pairs) => {
+    await kept("## Plans", fact(PIANO));
+    expect(await filed(model({ facts: [learned(text, "Plans")] }, pairs))).toMatchObject({ applied: 0, dropped: 1 });
+    expect(await profile()).toEqual(["## Plans", `- ${PIANO} (still true on 2026-09-25) ([[${BEFORE}]]) {gading}`]);
+  });
+
+  test("not where its line says as much already: learned that very day, or dated to one ahead", async () => {
+    const lines = ["## Plans", fact(PIANO, "{gading}", "2026-09-25-0800-nouva"), fact("Goes to the dentist (on 2026-10-03).")];
+    await kept(...lines);
+    expect(await filed(model({ facts: [learned("wants to learn the piano", "Plans"), { person: "gading", op: "still", n: 1 }, { person: "gading", op: "still", n: 2 }] }))).toMatchObject({ applied: 0 });
+    expect(await profile()).toEqual(lines);
+  });
+
+  test("not by a number the model was not shown, though that person's facts were read for something else", async () => {
+    const sailing = fact("Wants to learn to sail.");
+    await writeTextFile(h.vault.person("sam"), `---\ntype: person\nname: Sam\n---\n\n## Plans\n\n${sailing}\n`);
+    await h.memory.sync();
+    expect(await filed(model({ facts: [{ person: "sam", op: "add", section: "Work", text: "Runs a bakery." }, { person: "sam", op: "still", n: 1 }] }))).toMatchObject({ applied: 1 });
+    expect(await readTextFileIfExists(h.vault.person("sam"))).toContain(`\n${sailing}\n`);
+  });
+
   test("not for somebody the pass is not to learn about", async () => {
     await kept("## Plans", fact(PIANO));
     h.config.memory.facts = "off";

@@ -69,6 +69,7 @@ interface Planned {
 
 export interface FactsPlan {
   changes: Planned[];
+  /** The facts it came back to and said nothing new of, by their numbers in `facts`: a plan among them still holds. */
   still: PassAnswer["still"];
   dropped: number;
   /** Each subject's facts as they were compared, by the numbers the changes go by. */
@@ -136,6 +137,7 @@ export async function planFacts(deps: PassDeps, episode: Episode, parsed: PassAn
     return facts.get(subject)!;
   };
   let dropped = 0;
+  const still = parsed.still.filter(({ subject, n }) => context.visible.get(subject)?.some((fact) => fact.n === n));
   const wanted: Wanted[] = [];
   const want = async (said: PassFact) => {
     // A number is only meaningful if the model was shown that fact.
@@ -149,8 +151,10 @@ export async function planFacts(deps: PassDeps, episode: Episode, parsed: PassAn
     const among = comparable(said.subject, all, keptOn(context.provenance, numbered));
     const one = { ...said, provenance: context.provenance, among, near: [] };
     const before = said.operation.op === "add" ? retold(said.operation.text, among) : null;
-    if (before?.is === "known") dropped += 1;
-    else if (before?.is === "longer" && said.operation.op === "add") wanted.push({ ...one, operation: { op: "update", n: before.fact.n, text: said.operation.text }, target: before.fact });
+    if (before?.is === "known") {
+      dropped += 1;
+      still.push({ subject: said.subject, n: before.fact.n });
+    } else if (before?.is === "longer" && said.operation.op === "add") wanted.push({ ...one, operation: { op: "update", n: before.fact.n, text: said.operation.text }, target: before.fact });
     else wanted.push({ ...one, ...(numbered ? { target: numbered } : {}), ...(before ? { again: before.fact } : {}) });
   };
 
@@ -171,6 +175,7 @@ export async function planFacts(deps: PassDeps, episode: Episode, parsed: PassAn
   for (const said of sharedWorthIt) await want(said);
 
   const verdicts = await weighed(deps, episode, parsed.summary, wanted);
+  for (const [{ subject }, pairs] of verdicts) for (const { fact, verdict } of pairs) if (verdict?.is === "same") still.push({ subject, n: fact.n });
   const taken: Taken = new Map();
   // What the answer itself rewrites or removes, first: what a verdict would do to the same fact comes after it.
   for (const { subject, operation } of wanted) if (operation.op !== "add") taken.set(`${subject} ${operation.n}`, "said");
@@ -179,7 +184,7 @@ export async function planFacts(deps: PassDeps, episode: Episode, parsed: PassAn
     if (!planned.length) dropped += 1;
     return planned;
   });
-  return { changes, still: parsed.still, dropped, facts };
+  return { changes, still, dropped, facts };
 }
 
 /** The kept facts this answer already changes, and how: the answer's own word, or the verdict that did. */
@@ -314,7 +319,7 @@ export async function applyPlan(deps: PassDeps, episode: Episode, plan: FactsPla
 
   // Not on an app's word: it is not its person who still has the plan.
   for (const { subject, n } of app ? [] : plan.still) {
-    const fact = context.visible.get(subject)?.find((shown) => shown.n === n);
+    const fact = plan.facts.get(subject)?.find((kept) => kept.n === n);
     if (fact && factsModeFor(deps.config, subject) !== "off") await markStill(deps, subject, fact, episode.day, { keepVersion: false });
   }
   return out;

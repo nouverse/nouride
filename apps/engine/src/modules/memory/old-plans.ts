@@ -35,7 +35,7 @@ export function isOldPlan(fact: PlanLike, today: string): boolean {
   return last !== undefined && addDays(last, OLD_AFTER_DAYS) <= today;
 }
 
-/** Write on a plan's line that it still held on `day`. Only the line changes, not what it says: nothing for the changes feed. */
+/** Write on a plan's line that it still held on `day`, where its line does not say so already. Only the line changes, not what it says: nothing for the changes feed. */
 export async function markStill(deps: ProfileWrites, subject: string, plan: Pick<Fact, "text">, day: string, options: { keepVersion?: boolean } = {}): Promise<ProfileWrite> {
   return await rewriteProfile(
     deps,
@@ -44,7 +44,7 @@ export async function markStill(deps: ProfileWrites, subject: string, plan: Pick
       const { front, body } = readProfile(existing);
       const fact = factsOf(body).find((candidate) => candidate.text === plan.text);
       if (!fact || !isOpenPlan(fact)) return { refused: "that plan has changed since" };
-      if ((fact.still ?? "") >= day) return { text: existing };
+      if ((lastHeardOf(fact) ?? "") >= day) return { text: existing };
       return { text: writeProfile({ front, body: rewriteFacts(body, new Map([[fact.n, { ...fact, still: day }]])) }) };
     },
     options,
