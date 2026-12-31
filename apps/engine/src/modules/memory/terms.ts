@@ -166,7 +166,7 @@ const HOW = new Set("would could should some any".split(" "));
 
 /** A word without the ending of a plural or a verb, so `called` is in "no calls". One ending cut wrong is cut the same in both. */
 export function stem(word: string): string {
-  const cut = word.replace(/(?<![sui])s$/, "").replace(/(?<=[aeiouy].*)(?:ing|(?<!e)ed)$/, "").replace(/[ey]$/, "").replace(/([b-df-hj-np-tv-z])\1$/, "$1");
+  const cut = word.replace(/(?<![sui])s$/, "").replace(/(?:ing|(?<!e)ed)$(?<=[aeiouy].*(?:ing|ed))/, "").replace(/[ey]$/, "").replace(/([b-df-hj-np-tv-z])\1$/, "$1");
   return cut.length >= 3 ? cut : word;
 }
 
