@@ -2105,6 +2105,7 @@ Every change to a fact is recorded with its cause (`nouride memory changes`), an
 A plan with no end that no conversation has touched for 90 days is asked about, and is never removed by itself, by the tidy of a profile either (`memory/old-plans.ts`). One that still holds is marked `(still true on YYYY-MM-DD)` and asked about again after as long.
 
 **What waits for a person** is one list (`memory/questions.ts`): Proposals on the Memory page, and `nouride memory proposals`. Two facts that disagree come first, answered with the one that is true, or both; then the changes the pass may not make alone; then the old plans. Only the changes are kept as waiting. The others are read out of the facts as they are, so one that a conversation settles is off the list. An answer can be taken back for ten minutes, and a restart ends that.
+Nobody has to answer them, and each session an app saves may leave three more. So the question that files a conversation shows at most 1,500 characters of the facts that wait to be added, first those that share most words with it, and says how many more there are (`memory/pass-prompt.ts`).
 
 **Groups.** A group conversation is filed under the group's slug (`groups/<slug>.md` — storage, not the group's name: a group is named on the dashboard's Groups page), and what is learned there is readable in that group.
 

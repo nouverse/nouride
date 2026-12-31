@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { APP_GATEWAY_ID } from "@nouride/shared";
 import { rememberMission } from "@/boot/mission-record.ts";
 import { renderRecall } from "@/modules/llm/prompt/recall.ts";
+import { propose } from "@/modules/memory/proposals.ts";
 import { subjectFile } from "@/modules/memory/vault.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { GADING_DM, SAM_DM, at, household, proposedIn, scripted, speaker, type Household } from "./fixture.ts";
@@ -105,6 +106,25 @@ describe("what waits from an app, beside its person's own conversations", () => 
     await h.memory.pass(model.ask);
     expect(model.asked.at(-1)!.user).toContain('waiting for approval: change to "Uses a MacBook M3 at 192.168.0.12."');
     expect(await waiting()).toEqual([["app", "add", "The door code is 0000."], ["app", "update", "Uses a MacBook M3 with 32GB at 192.168.0.12."]]);
+  });
+
+  test("of the hundreds that sessions nobody answered for can leave, what the conversation is about is shown, and how many more there are", async () => {
+    const things = "ladder kettle drill lamp tent violin printer anvil".split(" ");
+    const places = "cellar attic shed garage hallway pantry balcony workshop".split(" ");
+    const texts = ["Keeps a thermometer in the greenhouse.", ...things.flatMap((thing) => places.map((place) => `Has a ${thing} in the ${place}.`))];
+    for (const [n, text] of texts.entries()) {
+      await propose(h.vault, { episode: "2026-09-24-0900-nouva", subject: "gading", operation: { op: "add", section: "Home", text }, provenance: { readers: { people: ["gading"] } }, why: "app" }, at(9) + n);
+    }
+    expect(await proposedIn(h)).toHaveLength(65);
+    h.dm(APP_CHAT, "nouva", "What does the thermometer in the greenhouse say?", "18 degrees.", at(10));
+    const model = teaches("greenhouse");
+    await h.memory.pass(model.ask);
+    const shown = [...model.asked[0]!.user.matchAll(/waiting for approval: add "(.*)"/g)].map((line) => line[1]!);
+    // The oldest of them all, which this conversation is about, and then the latest.
+    expect(shown[0]).toBe(texts[0]!);
+    expect(shown.slice(1)).toEqual(texts.slice(-(shown.length - 1)));
+    expect(shown.join("").length).toBeWithin(1_400, 1_501);
+    expect(model.asked[0]!.user).toContain(`  … ${65 - shown.length} more waiting, not shown`);
   });
 
   test("where every change is asked, one its person's own words are added to is still an app's when it no longer is", async () => {
