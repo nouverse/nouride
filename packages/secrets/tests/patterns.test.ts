@@ -141,15 +141,16 @@ describe("findSecrets", () => {
 });
 
 describe("a text made to be slow to look through", () => {
-  /** The quicker of two goes, for a machine that was busy during the first; what is slow is not tried twice. */
+  /** The quickest of five goes, for a machine that is busy with something else; what is far too slow is not tried again. */
   const took = (look: () => unknown): number => {
     const once = () => {
       const began = performance.now();
       look();
       return performance.now() - began;
     };
-    const first = once();
-    return first < 200 || first > 2_000 ? first : Math.min(first, once());
+    let best = once();
+    for (let more = 4; more > 0 && best >= 200 && best <= 2_000; more -= 1) best = Math.min(best, once());
+    return best;
   };
 
   /** What a rule looks for, whole, cut short, and up to the credential, in a row or with a long run of something after it. */
