@@ -38,16 +38,44 @@ describe("the model's answer", () => {
     // The same the other way round: a new one that says more is not dropped for a kept one that says a part of it.
     const left = "Left Acme in May 2026 and does freelance design for Globex.";
     expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair("Does freelance design for Globex.", left)])).toEqual([{ is: "same", text: left }]);
+    expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair("There is a safe in the study.", "The safe in the study is behind the atlas.")])).toEqual([{ is: "same", text: "The safe in the study is behind the atlas." }]);
     // A name or a number alone is worth it.
     for (const [kept, told] of [["Works at Acme.", "Has a job in an office."], ["Pays 4 million for the rent.", "Pays rent by the month."]] as const) expect(read([{ n: 1, is: "same", text: "NEW" }], [pair(kept, told)])).toEqual([{ is: "same", text: kept }]);
-    // A sentence with what both say stands, and so does one of two that share no word: it was told in others.
+    // A sentence with what both say stands. Of two that share no word it is the kept one: it was told in others.
     const both = "Allergic to peanuts since childhood, and to shellfish and penicillin.";
     expect(read([{ n: 1, is: "same", text: both }], [pair("Allergic to peanuts, shellfish and penicillin.", part)])).toEqual([{ is: "same", text: both }]);
-    expect(read([{ n: 1, is: "same", text: "NEW" }], [pair("Draws screens for a living.", "Is a product designer by profession.")])).toEqual([{ is: "same", text: "Is a product designer by profession." }]);
+    expect(read([{ n: 1, is: "same", text: "NEW" }], [pair("Draws screens for a living.", "Is a product designer by profession.")])).toEqual([{ is: "same", text: "Draws screens for a living." }]);
     // Another way of saying it is no detail: the kept one stands as it is.
     expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair("Wants to learn the piano.", "Would love to play the piano.")])).toEqual([{ is: "same", text: "Wants to learn the piano." }]);
     for (const [kept, told] of [["Maintains the family's photo backup server.", "Looks after the server that backs up the family photos."], ["Speaks Indonesian and English, and a little Japanese.", "Knows some Japanese besides Indonesian and English."]] as const)
       expect(read([{ n: 1, is: "same", text: "KEPT" }], [pair(kept, told)])).toEqual([{ is: "same", text: kept }]);
+  });
+
+  test("that calls two the same loses not one word of the kept one: it may be the medicine", () => {
+    const lost = (kept: string, told: string, text: string) => read([{ n: 1, is: "same", text }], [pair(kept, told)])[0];
+    for (const [kept, told] of [
+      ["Allergic to peanuts and penicillin.", "Allergic to peanuts since childhood."],
+      ["Takes warfarin and metformin daily.", "Takes metformin daily."],
+      ["Takes metformin daily.", "Takes metformin with breakfast."],
+      ["Is a strict vegetarian.", "Is a vegetarian."],
+      ["Takes metformin before breakfast.", "Takes metformin with breakfast."],
+    ] as const) {
+      for (const text of ["NEW", told, `He is known to be so: ${told}`]) expect(lost(kept, told, text)).toEqual({ is: "same", text: kept });
+    }
+    // A number is one written out too, and a full hour the same as its number.
+    expect(lost("Sees a doctor every month.", "Sees a doctor every two months.", "KEPT")).toEqual({ is: "same", text: "Sees a doctor every two months." });
+    expect(lost("Runs at 5 in the morning.", "Goes for a run every day at 05:00.", "NEW")).toEqual({ is: "same", text: "Runs at 5 in the morning." });
+    // A word with another ending is the same word.
+    expect(lost("Is called about the bakeries on Mondays.", "The calls about the bakery come on Monday.", "NEW")).toEqual({ is: "same", text: "The calls about the bakery come on Monday." });
+  });
+
+  test("that calls two the same where one says no to what the other says leaves both", () => {
+    for (const [one, other] of [["Does not eat pork.", "Eats pork."], ["Cannot swim.", "Swims."], ["Wants no calls after nine.", "Wants to be called after nine."], ["Used to live in Bandung.", "Lives in Bandung."]] as const) {
+      for (const [kept, told] of [[one, other], [other, one]] as const) for (const text of ["KEPT", "NEW"]) expect(read([{ n: 1, is: "same", text }], [pair(kept, told)])).toEqual([{ is: "apart" }]);
+    }
+    // Not where the "not" is about something the other does not speak of.
+    const both = "Vegetarian, and does not eat fish either.";
+    expect(read([{ n: 1, is: "same", text: both }], [pair("Vegetarian.", "Does not eat meat or fish.")])).toEqual([{ is: "same", text: both }]);
   });
 
   test("that calls two the same though each says much of its own leaves both", () => {

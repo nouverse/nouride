@@ -158,6 +158,18 @@ const EVERYWHERE = new Set("has have had uses use used likes like prefers prefer
 /** A fact's words that tell it from another, plurals cut back to their root. */
 export const rootsOfFact = (text: string): Set<string> => new Set(queryTerms(text).filter((word) => !EVERYWHERE.has(word)));
 
+/** Words that hold others together: the same thing said in other words has others of them, and nothing is lost with one. */
+const GRAMMAR = new Set("he him his she her hers its they them their who whom whose which there would could should also some any".split(" "));
+
+/** A word without the ending of a plural or a verb, so `called` is in "no calls". One ending cut wrong is cut the same in both. */
+export function stem(word: string): string {
+  const cut = word.replace(/(?<![sui])s$/, "").replace(/(?<=[aeiouy].*)(?:ing|(?<!e)ed)$/, "").replace(/[ey]$/, "").replace(/([b-df-hj-np-tv-z])\1$/, "$1");
+  return cut.length >= 3 ? cut : word;
+}
+
+/** What a fact says, word by word, however it is put: what is not here once two are made one is lost (`weigh.ts`). */
+export const stemsOfFact = (text: string): Set<string> => new Set([...rootsOfFact(text)].filter((word) => !GRAMMAR.has(word)).map(stem));
+
 /** A text's words, each once — what two facts' wording is compared by. */
 export const wordSet = (text: string): Set<string> => new Set([...tokens(text), ...(text.match(DIGIT) ?? [])]);
 

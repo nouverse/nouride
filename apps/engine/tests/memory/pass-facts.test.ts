@@ -369,7 +369,7 @@ describe("a line that takes up the words of a change still waiting", () => {
   const DIRECT = "{gading, direct only}";
   const update = (n: number, text: string) => ({ person: "gading", op: "update", n, text });
   const CHANGED = "Has a safe in the study, behind the atlas.";
-  const JOINED = "Has an old atlas on the wall, over the safe in the study.";
+  const JOINED = "Has an old atlas on the wall, and behind the atlas a safe in the study.";
 
   /** Two evenings: a change to the first fact waits from the one, and the next rewrites the second with the words it is read in. */
   async function twoEvenings(first: ReturnType<typeof model>, readAs = CHANGED) {
@@ -391,7 +391,7 @@ describe("a line that takes up the words of a change still waiting", () => {
     expect(await h.memory.undecide(waits.id)).toEqual({ subject: "gading" });
 
     await h.memory.deleteEpisode(TONIGHT);
-    expect(JSON.stringify(await h.memory.proposals())).not.toContain("over the safe");
+    expect(JSON.stringify(await h.memory.proposals())).not.toContain("behind the atlas");
   });
 
   test("not with one that only asks to drop the fact: none of its words are in the line", async () => {

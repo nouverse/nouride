@@ -16,8 +16,8 @@
 import { oneLine } from "@nouride/shared";
 import { extractJson } from "@/modules/llm/json-answer.ts";
 import { memoryTextIsEnglish } from "./english.ts";
-import { saysMore } from "./restate.ts";
-import { queryTerms, rootsOfFact, sharedWords } from "./terms.ts";
+import { saysMore, turnedRound } from "./restate.ts";
+import { stem, stemsOfFact } from "./terms.ts";
 
 /** A sentence as it is weighed: with its heading, and the day it was learned when that is known. */
 export interface Weighed {
@@ -41,8 +41,8 @@ export type Verdict = { is: "same" | "newer"; text: string } | { is: "unclear" |
 
 /** The longest fact a joined one may be. */
 const MAX_TEXT = 400;
-/** Of the new fact's words, the share a joined one has at least, to take a kept fact's place. */
-const OF_THE_NEW = 1 / 2;
+/** Words of the new fact that a joined one may do without. */
+const LOST_OF_THE_NEW = 2;
 
 /** The question for one conversation's pairs. `summary`: what the conversation was about, which may show what changed. */
 export function weighPrompt(input: { today: string; summary: string; pairs: readonly NearPair[] }): { system: string; user: string } {
@@ -104,32 +104,42 @@ function wordsSaid(said: unknown, { kept, told }: NearPair): string | null {
 function inItsPlace(said: unknown, pair: NearPair): string {
   const { kept: { text: kept }, told: { text: told } } = pair;
   const words = wordsSaid(said, pair);
-  if (words === null || words === kept) return told;
-  const had = new Set(queryTerms(told));
-  return sharedWords(had, new Set(queryTerms(words))) >= had.size * OF_THE_NEW ? words : told;
+  return words !== null && words !== kept && nearlyAll(words, told) ? words : told;
 }
 
-/** Words that hold others together: the same thing said in other words has others of them, and nothing is lost with one. */
-const GRAMMAR = new Set("he him his she her hers its they them their would could should also some any about after before beside besides up down out off over into onto".split(" "));
-const details = (text: string): Set<string> => new Set([...rootsOfFact(text)].filter((word) => !GRAMMAR.has(word)));
+/** Numbers as digits, a full hour as its number: "every two months" is not "every month", and 05:00 is 5 in the morning. */
+const DIGITS = new Map("two three four five six seven eight nine ten eleven twelve".split(" ").map((word, at) => [word, String(at + 2)]));
+const inDigits = (text: string): string => text.replace(/\b[a-z]{3,6}\b/gi, (word) => DIGITS.get(word.toLowerCase()) ?? word).replace(/\b0?(\d{1,2}):00\b/g, "$1");
 
-/**
- * Whether these words, said for a fact, leave out a name or a number of it, or as many of its other words as `most`. Two
- * that share no word say it in others, and are held to their length alone.
- */
-function leaveOut(words: string, fact: string, most: number): boolean {
-  const [had, has] = [details(fact), details(words)];
-  const shared = sharedWords(had, has);
-  return saysMore(fact, words) || had.size - (shared || has.size) >= most;
+/** Words that say where or when: "before breakfast" is not "after breakfast", and "looks after" is "maintains". */
+const PLACING = new Set("about after before beside besides up down out off over into onto when where while than".split(" ").map(stem));
+
+/** Whether these words hold every name and number of a fact, and turn nothing of it round. */
+const holdsNames = (words: string, fact: string): boolean => !saysMore(inDigits(fact), inDigits(words)) && !turnedRound(fact, words);
+
+/** Whether these words say all of the kept fact. */
+const sayAll = (words: string, kept: string): boolean => holdsNames(words, kept) && stemsOfFact(kept).isSubsetOf(stemsOfFact(words));
+
+/** How many words of the new fact these are without. Two that share no word say it in others, and are held to their length alone. */
+function lostOf(told: string, words: string): number {
+  const [had, has] = [stemsOfFact(told), stemsOfFact(words)];
+  const lost = [...had].filter((word) => !has.has(word) && !PLACING.has(word)).length;
+  return had.isDisjointFrom(has) ? lost - has.size : lost;
 }
 
+/** Whether these words say nearly all of the new fact. */
+const nearlyAll = (words: string, told: string): boolean => holdsNames(words, told) && lostOf(told, words) <= LOST_OF_THE_NEW;
+
 /**
- * The words for two that say one thing. An answer may leave out what only one of them says, with nobody asked: "Allergic
- * to peanuts since childhood" for a line that names the shellfish and the penicillin too. Then the kept one stands, or the
- * new one, whichever says the other as well; and where neither does, both stay. The new one may lose a word more: it is
- * read in its conversation still, and what was kept is read nowhere else.
+ * The words for two that say one thing: those of the answer, the kept one or the new one, whichever says the most of both.
+ * An answer may leave out what only one of them says, with nobody asked: "Allergic to peanuts since childhood" for a line
+ * that names penicillin too. Where none of the three will do both stay, which the next tidying mends (`consolidate.ts`).
+ *
+ * Of the kept one no word may be lost: nothing tells a medicine from a turn of phrase. The new one is read in its
+ * conversation still, and may lose a few.
  */
 function forBoth(said: unknown, pair: NearPair): string | null {
   const { kept: { text: kept }, told: { text: told } } = pair;
-  return [wordsSaid(said, pair), kept, told].find((words) => words !== null && !leaveOut(words, kept, 2) && !leaveOut(words, told, 3)) ?? null;
+  const fit = [wordsSaid(said, pair) ?? kept, kept, told].filter((words) => sayAll(words, kept) && nearlyAll(words, told));
+  return fit.sort((a, b) => lostOf(told, a) - lostOf(told, b))[0] ?? null;
 }

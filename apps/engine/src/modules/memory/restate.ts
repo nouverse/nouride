@@ -16,7 +16,7 @@
  * Pure.
  */
 
-import { overlapOf, tokens, wordSet } from "./terms.ts";
+import { overlapOf, sharedWords, stemsOfFact, tokens, wordSet } from "./terms.ts";
 
 /** A verb as facts use one: `is`, `has`, `takes`, `moved`. */
 const VERB = /^(?:is|are|was|were|has|have|had|will|can|does|do|did|[a-z]{2,}[a-rt-z]s|[a-z]{2,}ed)$/;
@@ -47,6 +47,22 @@ const lacks = (all: ReadonlySet<string>, some: ReadonlySet<string>): boolean => 
 
 /** What turns a sentence round. */
 const DENIES = /\b(?:not|no|never|cannot|nor|neither|without)\b|n['’]t\b/i;
+
+/** What a sentence says is not so, or no more. */
+const NOT_SO = new RegExp(`${DENIES.source}|\\bused to\\b`, "i");
+
+/** What a text says plainly, and what it says no to: the words after a "not", to the end of its sentence or a "but". */
+function saidAndDenied(text: string): { said: Set<string>; denied: Set<string> } {
+  const parts = text.split(/[.!?;](?=\s|$)|\bbut\b/i).map((part) => [part, part.search(NOT_SO)] as const);
+  const words = (of: (part: string, no: number) => string) => stemsOfFact(parts.map(([part, no]) => of(part, no)).join(". "));
+  return { said: words((part, no) => (no < 0 ? part : part.slice(0, no))), denied: words((part, no) => (no < 0 ? "" : part.slice(no).replace(NOT_SO, ""))) };
+}
+
+/** Whether one of two says no to what the other says: "Eats pork" and "Does not eat pork". Not "Vegetarian" and "Does not eat meat". */
+export function turnedRound(a: string, b: string): boolean {
+  const [one, other] = [saidAndDenied(a), saidAndDenied(b)];
+  return sharedWords(one.said, other.denied) + sharedWords(one.denied, other.said) > 0;
+}
 
 /** Whether each names something the other does not, or one denies and the other does not: two facts, however alike their words. */
 export function aboutOthers(a: string, b: string): boolean {
