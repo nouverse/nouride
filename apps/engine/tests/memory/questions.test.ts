@@ -5,6 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { Hono } from "hono";
 import { readTextFileIfExists, writeTextFile } from "@nouride/runtime";
 import { memoryCommand } from "../../../cli/src/commands/memory.ts";
@@ -54,13 +55,21 @@ describe("two facts that disagree", () => {
   });
 
   test("the one that is true stays without its mark, the other goes, and the change is recorded as a person's", async () => {
-    for (const [which, stays, goes, source] of [["first", BORN, OTHER, EARLY], ["second", OTHER, BORN, LATE]] as const) {
+    for (const [which, stays, goes, source, toldIn] of [["first", BORN, OTHER, EARLY, LATE], ["second", OTHER, BORN, LATE, EARLY]] as const) {
       await kept(...PAIR);
       expect(await h.memory.keep((await only()).id, which)).toMatchObject({ status: "applied", subject: "gading" });
       expect(await profile()).toEqual(["## Life", line(stays, source)]);
-      expect(h.memory.changes({ limit: 1 })).toMatchObject([{ change: "removed", text: goes, cause: "approval" }]);
+      expect(h.memory.changes({ limit: 1 })).toMatchObject([{ change: "removed", text: goes, cause: "approval", source: toldIn }]);
       expect(await h.memory.proposals()).toEqual([]);
     }
+  });
+
+  test("the record of what was removed goes with the conversation that taught it, with no earlier version left to find it by", async () => {
+    await kept(...PAIR);
+    await h.memory.keep((await only()).id, "second");
+    rmSync(h.vault.history, { recursive: true });
+    await h.memory.deleteEpisode(EARLY);
+    expect(h.memory.changes({ limit: 5 })).toEqual([]);
   });
 
   test("both true: both stay, unmarked, and it is not asked again", async () => {

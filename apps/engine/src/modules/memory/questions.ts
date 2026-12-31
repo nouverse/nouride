@@ -163,12 +163,15 @@ export function createQuestions(deps: () => AnswerDeps) {
   };
 }
 
+/** One fact gone on a person's word. The record of it names the conversation that had taught it, and goes with that one. */
 async function removeFact(deps: ProfileWrites, subject: string, find: (facts: readonly Fact[]) => Fact | undefined): Promise<Decision> {
+  let fact: Fact | undefined;
   const written = await editProfile(deps, subject, {
     operations: (facts) => {
-      const fact = find(facts);
+      fact = find(facts);
       return fact ? [{ op: "remove", n: fact.n }] : { refused: CHANGED };
     },
+    provenance: () => ({ readers: { people: [] }, ...(fact?.source ? { source: fact.source } : {}) }),
     cause: "approval",
     whole: true,
   });
