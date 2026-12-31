@@ -72,6 +72,7 @@ describe("the model's answer", () => {
     // A number is one written out too, and a full hour the same as its number.
     expect(lost("Sees a doctor every month.", "Sees a doctor every two months.", "KEPT")).toEqual({ is: "same", text: "Sees a doctor every two months." });
     expect(lost("Runs at 5 in the morning.", "Goes for a run every day at 05:00.", "NEW")).toEqual({ is: "same", text: "Runs at 5 in the morning." });
+    expect(lost("Has two cats.", "Has 2 cats, Miko and Luna.", "NEW")).toEqual({ is: "same", text: "Has 2 cats, Miko and Luna." });
     // A word with another ending is the same word.
     expect(lost("Is called about the bakeries on Mondays.", "The calls about the bakery come on Monday.", "NEW")).toEqual({ is: "same", text: "The calls about the bakery come on Monday." });
   });
