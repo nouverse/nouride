@@ -48,7 +48,7 @@ async function mount() {
     chatEvents,
     turns,
     sessions: new SessionStore(db),
-    pipeline: { roomMention: () => null, untaggedAnswerer: () => null, cancelTurnsInChat: () => 0, endConversation: async () => ({ stopped: 0, turns: 0, notices: 0 }) },
+    pipeline: { roomMention: () => null, untaggedAnswerer: () => null, cancelTurnsInChat: () => 0, endConversation: async () => ({ stopped: 0, turns: 0, notices: 0 }), deleteFilesOfRoom: async () => 0 },
     ctx: { config: { people: [] } },
     audit: { record: () => undefined },
     registry: { get: (id: string) => (agents.includes(id) ? { config: { id } } : undefined), enabled: () => agents.map((id) => ({ config: { id } })) },
