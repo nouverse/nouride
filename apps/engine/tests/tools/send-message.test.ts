@@ -40,6 +40,16 @@ describe("what `to` means", () => {
     expect(chatOf("whatsapp:main:1203@g.us")).toBe("whatsapp:main:1203@g.us");
   });
 
+  test("an address from before its platform gave the chat another id is that chat, and the chat it is in says so by either", () => {
+    const garden: ReachableChat = { gatewayId: "telegram:main", chatId: "-1006035", otherId: "-5100", platform: "telegram", kind: "group", title: "Garden", people: [], lastActive: 1 };
+    const within = { chats: [gadingDm, garden], othersGateways: [] };
+    for (const address of ["telegram:main:-1006035", "telegram:main:-5100"]) {
+      expect(chatOf(address, here, within)).toBe("telegram:main:-1006035");
+      expect(chatOf(address, { ...here, chatId: garden.chatId }, within)).toStartWith("refused: that is the chat you are in");
+    }
+    expect(chatOf("telegram:main:-51001", here, within)).toStartWith("refused: No chat");
+  });
+
   test("a group's name, however it is cased or spaced, is that group", () => {
     expect(chatOf("keluarga besar")).toBe("whatsapp:main:1203@g.us");
     expect(chatOf("Keluarga-Besar")).toBe("whatsapp:main:1203@g.us");

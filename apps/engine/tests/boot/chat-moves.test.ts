@@ -1,0 +1,162 @@
+/**
+ * A Telegram group that became a supergroup, at the start after Telegram said so (`boot/chat-moves.ts`): what every part
+ * of the daemon kept of it is found under its new id, by what reads it, and nothing of it under the old one. Through the
+ * same opening of the stores a start goes through, over an install whose every part was written by what keeps it.
+ *
+ * That no table and no state is forgotten is held elsewhere: `contracts/key-columns.test.ts`, and the list in
+ * `commons/daemon-state-chats.ts`, which does not compile without each state.
+ */
+
+import { afterEach, describe, expect, test } from "bun:test";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { removePath } from "@nouride/runtime";
+import { PACK_FIELDS } from "@nouride/persona";
+import { sessionIdFor } from "@nouride/shared";
+import type { Stores } from "@/boot/stores.ts";
+import { alertsMoved, bindingsMoved } from "@/boot/chat-moves.ts";
+import { describeConfig } from "@/modules/config/schema.ts";
+import { tempDir } from "../helpers.ts";
+import { filesUnder, GROUP, installWithMovedGroup, MOVE, OTHER_GROUP, startOn, SUPERGROUP, TALKERS } from "./fixtures/moved-chat.ts";
+
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  for (const undo of cleanup.splice(0).reverse()) undo();
+});
+
+async function install(late = false): Promise<string> {
+  const root = tempDir("moved-chat");
+  cleanup.push(() => removePath(root));
+  await installWithMovedGroup(root, late);
+  return root;
+}
+
+async function start(root: string): Promise<Awaited<ReturnType<typeof startOn>>> {
+  const stores = await startOn(root);
+  cleanup.push(() => stores.db.close());
+  return stores;
+}
+
+/** What one agent reads back of its conversation in a chat, each through what reads it while the daemon runs. */
+function kept(stores: Stores, { agentId, gatewayId }: { agentId: string; gatewayId: string }, chatId: string) {
+  const key = { agentId, gatewayId, chatId };
+  const messages = stores.sessions.messagesById(sessionIdFor(key)) ?? [];
+  const named = messages.flatMap((message) => String(message.content).match(/\/\S+\.txt/g) ?? []);
+  return {
+    talked: messages.length,
+    // The files its messages name, opened where they are named, each in this conversation's own folder.
+    opens: named.map((path) => existsSync(path) && readFileSync(path, "utf8").split("\n")[0]),
+    inItsFolder: named.every((path) => [stores.attachments.rootFor(key), stores.spill.rootFor({ agentId, sessionId: sessionIdFor(key) })].some((folder) => path.startsWith(`${folder}/`))),
+    files: stores.attachments.takeStock([key]).length,
+    notes: stores.notes.tasks(key).map((task) => task.title),
+  };
+}
+
+const NOTHING = { talked: 0, opens: [], inItsFolder: true, files: 0, notes: [] };
+
+describe("a group that became a supergroup, at the next start", () => {
+  test("goes on as it was: its conversations, files, notes, schedule, memory and settings are the supergroup's", async () => {
+    const root = await install();
+    const stores = await start(root);
+
+    for (const talker of TALKERS) {
+      expect(kept(stores, talker, SUPERGROUP)).toEqual({ talked: 2, opens: [`first for ${talker.agentId}`, `first's output for ${talker.agentId}`], inItsFolder: true, files: 1, notes: ["first's task"] });
+      expect(kept(stores, talker, GROUP)).toEqual(NOTHING);
+      expect(kept(stores, talker, OTHER_GROUP)).toMatchObject({ talked: 2, files: 1, notes: ["elsewhere's task"] });
+    }
+    expect(stores.notes.plan({ ...TALKERS[0]!, chatId: SUPERGROUP })?.steps).toEqual([{ text: "one", state: "active" }]);
+    expect(stores.notes.setAside({ ...TALKERS[0]!, chatId: SUPERGROUP })?.titles).toEqual(["Set aside in the group"]);
+    // Each message by its number where it was sent: the two sevens are two messages.
+    expect(stores.roomMessages.forChat("telegram:nova", SUPERGROUP).map(({ id, text }) => ({ id, text }))).toEqual([{ id: `${GROUP}~7`, text: "first said" }, { id: "7", text: "after the word" }]);
+    expect(stores.cron.list({ includeDisabled: true })[0]).toMatchObject({ target: { chatId: SUPERGROUP }, delivery: { gatewayId: "telegram:iris", chatId: SUPERGROUP } });
+
+    const state = (name: Parameters<typeof stores.state.get>[0]) => JSON.parse(stores.state.get(name)!) as unknown;
+    expect(state("groups-told-people")).toEqual([`telegram:${SUPERGROUP}`, `telegram:${OTHER_GROUP}`, `discord:${GROUP}`]);
+    expect(state("external-sessions")).toEqual({ [`nova|telegram:nova|${SUPERGROUP}`]: "s1", [`nova|telegram:nova|${SUPERGROUP}|asked`]: "s2", [`nova|telegram:nova|${OTHER_GROUP}`]: "s3" });
+    expect(state("cli-left-running")).toMatchObject({ "nova|s1": { chatId: SUPERGROUP }, "nova|s3": { chatId: OTHER_GROUP } });
+
+    const memory = filesUnder(join(root, "memory"));
+    expect(memory["groups/garden.md"]).toContain(`chat: telegram:nova:${SUPERGROUP}\n`);
+    expect(memory["shared.md"]).toContain(`says ${GROUP}. ([[x]]) {sam, in telegram:iris:${SUPERGROUP}}`);
+    expect(memory["shared.md"]).toContain(`{in telegram:nova:${OTHER_GROUP}}`);
+    expect(memory["shared.md"]).toContain(`{in discord:main:${GROUP}}`);
+    expect(JSON.parse(memory[".deleted.json"]!)).toEqual({ [`telegram:nova:${SUPERGROUP}`]: "2026-12-30T03:00:00.999Z" });
+
+    // The file as its person wrote it, and the config this daemon goes on with.
+    expect(readFileSync(join(root, "config.toml"), "utf8")).toContain(`[alerts]\n# The group everyone reads.\ngateway = "telegram:iris"\nchat_id = "${SUPERGROUP}"\n`);
+    expect(stores.config.alerts.chatId).toBe(SUPERGROUP);
+    expect(readFileSync(join(root, "agents/nova/config.toml"), "utf8")).toBe(`# Nova's own.\n[channels]\n"telegram:nova" = ["${SUPERGROUP}", "${OTHER_GROUP}"]\n"discord:main" = ["${GROUP}"]\n`);
+    expect(readFileSync(join(root, "agents/iris/config.toml"), "utf8")).toBe(`[channels]\n"telegram:iris" = ["${SUPERGROUP}"]\n`);
+
+    // Filed under its new id from here on, and nothing is left to do: what follows changes nothing.
+    expect(stores.chatMoves.on("telegram")).toEqual([{ from: GROUP, to: SUPERGROUP, knownAs: SUPERGROUP }]);
+    expect(stores.chatMoves.unfinished()).toEqual([]);
+  });
+
+  test("a conversation begun under the new id before the word came is one with the group's: what was said first, then what was said since", async () => {
+    const stores = await start(await install(true));
+    const [nova, iris] = TALKERS as [(typeof TALKERS)[number], (typeof TALKERS)[number]];
+    expect(kept(stores, nova, SUPERGROUP)).toEqual({ talked: 4, opens: ["first for nova", "first's output for nova", "since for nova", "since's output for nova"], inItsFolder: true, files: 2, notes: ["first's task", "since's task"] });
+    expect(kept(stores, iris, SUPERGROUP)).toMatchObject({ talked: 2, files: 1, notes: ["first's task"] });
+    for (const talker of TALKERS) expect(kept(stores, talker, GROUP)).toEqual(NOTHING);
+    expect(stores.notes.plan({ ...nova, chatId: SUPERGROUP })?.task).toBe("first's task");
+    expect(stores.notes.setAside({ ...nova, chatId: SUPERGROUP })?.titles).toEqual(["Set aside in the group", "Set aside in the supergroup"]);
+    expect(stores.sessions.list({ agentId: "nova" }).map((session) => session.chatId).sort()).toEqual([SUPERGROUP, OTHER_GROUP].sort());
+    expect(stores.roomMessages.forChat("telegram:nova", SUPERGROUP).map(({ id, text }) => `${id} ${text}`).sort()).toEqual([`${GROUP}~7 first said`, "7 since said"].sort());
+  });
+
+  test("moves once: the start after that finds nothing to do, and leaves every file as it is", async () => {
+    const root = await install();
+    (await startOn(root)).db.close();
+    const before = filesUnder(root);
+    (await startOn(root)).db.close();
+    const after = filesUnder(root);
+    const own = (files: Record<string, string>) => Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith("data/nouride.db")));
+    expect(own(after)).toEqual(own(before));
+  });
+
+  test("stopped at any of its steps, the next start ends where one that nothing stopped does", async () => {
+    const root = tempDir("moved-chat-stops");
+    cleanup.push(() => removePath(root));
+    const run = spawn(process.execPath, [join(import.meta.dir, "fixtures/chat-move-stops.ts"), root], { cwd: join(import.meta.dir, "../.."), stdio: ["ignore", "pipe", "inherit"] });
+    let out = "";
+    run.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+    expect(await new Promise((resolve) => run.on("close", resolve))).toBe(0);
+    const { stops, faults } = JSON.parse(out.trim().split("\n").at(-1)!) as { stops: { dead: number; once: number }; faults: string[] };
+    expect(faults).toEqual([]);
+    // Two agents' folders and notes, three files of memory, the config and two packs: it did stop, many times over.
+    expect(Math.min(stops.dead, stops.once)).toBeGreaterThan(20);
+  }, 60_000);
+
+  test("a pack that cannot be written is tried again at the next start, and the rest has moved", async () => {
+    const root = await install();
+    const pack = join(root, "agents/nova/config.toml");
+    const whole = readFileSync(pack, "utf8");
+    writeFileSync(pack, "[channels\n");
+    const first = await startOn(root);
+    expect(first.chatMoves.unfinished()).toHaveLength(1);
+    expect(first.sessions.kept(sessionIdFor({ ...TALKERS[0]!, chatId: SUPERGROUP }))).toBe(true);
+    expect(readFileSync(join(root, "agents/iris/config.toml"), "utf8")).toContain(SUPERGROUP);
+    first.db.close();
+
+    writeFileSync(pack, whole);
+    const second = await start(root);
+    expect(second.chatMoves.unfinished()).toEqual([]);
+    expect(readFileSync(pack, "utf8")).toContain(`"telegram:nova" = ["${SUPERGROUP}", "${OTHER_GROUP}"]`);
+  });
+});
+
+describe("what the settings name a chat in", () => {
+  test("every setting with a chat in it is one the move writes, or names none", () => {
+    const named = (path: string, type: string) => type !== "boolean" && /chat|channel/.test(path);
+    expect(describeConfig().filter(({ path, type }) => named(path, type)).map(({ path }) => path)).toEqual(["alerts.chat_id"]);
+    expect(PACK_FIELDS.filter(({ path, type }) => named(path, type)).map(({ path }) => path)).toEqual(["channels"]);
+  });
+
+  test("only the chat that moved, on its own platform", () => {
+    const move = { ...MOVE, knownAs: GROUP };
+    for (const text of [`[alerts]\ngateway = "discord:main"\nchat_id = "${GROUP}"\n`, `[alerts]\ngateway = "telegram:nova"\nchat_id = "${OTHER_GROUP}"\n`, "[alerts]\ncooldown_ms = 5\n", ""]) expect(alertsMoved(text, move)).toBe(text);
+    for (const text of [`[channels]\n"discord:main" = ["${GROUP}"]\n`, `[channels]\n"telegram:nova" = ["${OTHER_GROUP}"]\n`, "[llm]\nmodel = \"x\"\n", ""]) expect(bindingsMoved(text, move)).toBe(text);
+  });
+});

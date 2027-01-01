@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readTextFileIfExists, writeTextFile } from "@nouride/runtime";
-import { planVaultRename } from "@/modules/memory/rename.ts";
+import { gatewayRenamed, planVaultRename } from "@/modules/memory/rename.ts";
 import { GADING_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -42,7 +42,7 @@ describe("a memory file with Windows line ends and a byte order mark", () => {
     expect(await h.memory.sync()).toMatchObject({ problems: [], dropped: 0 });
     expect(h.memory.episodes({}, 10).map((episode) => episode.id)).toEqual(["2026-09-25-0900-nouva"]);
 
-    const plan = await planVaultRename(h.vault, "telegram:nouva", "telegram:main");
+    const plan = await planVaultRename(h.vault, gatewayRenamed("telegram:nouva", "telegram:main"));
     expect(plan.counts.episodes).toBe(1);
     expect(plan.files.find((one) => one.file === file)!.after).toContain("telegram:main:814");
 

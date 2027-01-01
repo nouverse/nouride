@@ -10,7 +10,7 @@
  * message is answered whether or not memory kept it.
  */
 
-import { createLogger, type ChatType } from "@nouride/shared";
+import { createLogger, placeOfMessage, type ChatType } from "@nouride/shared";
 import { localTime } from "@/commons/clock.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
 import { memoryChatKey } from "./access.ts";
@@ -38,8 +38,11 @@ export interface Said {
   forwarded?: boolean;
 }
 
-/** A person's message, by the platform's id for it in that chat. */
-export const messageSource = (gatewayId: string, chatId: string, messageId: string) => `msg:${gatewayId}:${chatId}:${messageId}`;
+/** A person's message, by the platform's id for it in the chat the platform has it in: one source whichever of a moved chat's ids it is filed under. */
+export const messageSource = (gatewayId: string, chatId: string, messageId: string) => {
+  const at = placeOfMessage(chatId, messageId);
+  return `msg:${gatewayId}:${at.chatId}:${at.messageId}`;
+};
 /** What a turn said: its question where no message id names it (`prompt`), its answer (`reply`), a line on the way (`line:<n>`), an asked agent's answer (`ask`), a command's reply (`note`). */
 export const turnSource = (turnId: string, part: "prompt" | "reply" | "ask" | "note" | `line:${number}`) => `turn:${turnId}:${part}`;
 /** A message an agent sent into a chat: `send`'s call, a scheduled job's delivery. */

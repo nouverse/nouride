@@ -5,7 +5,8 @@
 
 import type { CallbackQuery, InlineKeyboardMarkup } from "grammy/types";
 import type { ButtonPress, MessageButton, MessageLink } from "@nouride/shared";
-import { chatIdOf, chatTypeOf, displayName, usernameAlso } from "./envelope.ts";
+import { chatTypeOf, displayName, usernameAlso, type TelegramSelf } from "./envelope.ts";
+import { filedAt } from "./moved.ts";
 
 /** How many buttons stand in one row: past it a button is too narrow for a thumb, a list's numbers above all. */
 const PER_ROW = 8;
@@ -41,14 +42,15 @@ export const NO_BUTTONS: InlineKeyboardMarkup = { inline_keyboard: [] };
  * pressed, and what the button carries. Null for one with no message to answer about: a press on a message too old for
  * Telegram to say where it is, or one without the data our buttons carry.
  */
-export function telegramPress(query: CallbackQuery, gatewayId: string): ButtonPress | null {
+export function telegramPress(query: CallbackQuery, self: Pick<TelegramSelf, "gatewayId" | "chats">): ButtonPress | null {
   const message = query.message;
   if (!message || query.data === undefined) return null;
+  const { chatId, idOf } = filedAt(message, self.chats);
   return {
-    gatewayId,
-    chatId: chatIdOf(message),
+    gatewayId: self.gatewayId,
+    chatId,
     chatType: chatTypeOf(message.chat.type),
-    messageId: String(message.message_id),
+    messageId: idOf(message.message_id),
     data: query.data,
     senderId: String(query.from.id),
     senderName: displayName(query.from),

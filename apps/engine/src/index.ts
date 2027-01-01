@@ -26,6 +26,7 @@ import { AgentRegistry, ProjectSkills, resolveBuiltinSkillsDir, skillsDirFor } f
 import { createGateways } from "@nouride/gateways";
 import { configureLogger, createLogger, sessionIdFor, toUserMessage, ConfigError } from "@nouride/shared";
 import { bridgeOpener } from "@/modules/gateways/bridge.ts";
+import { movedChatsOf } from "@/modules/gateways/chat-moves.ts";
 import { settleSecretStore } from "@/boot/secret-store.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { defaultConfigPath } from "@/modules/config/global/index.ts";
@@ -239,6 +240,7 @@ export async function runDaemon(): Promise<void> {
     connectionsFor(config.gateways, heldBack(state)),
     (name, usedBy) => secrets.require(name, usedBy),
     bridgeOpener,
+    movedChatsOf(stores.chatMoves),
   );
 
   // Registered like any other gateway so a CLI message takes the identical path.

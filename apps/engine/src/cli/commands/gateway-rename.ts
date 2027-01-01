@@ -38,7 +38,7 @@ import {
   type RenamePlan,
 } from "@/modules/gateways/rename.ts";
 import { packProblem, planPackRenames, type PackCheck, type PackRename } from "@/modules/gateways/rename-packs.ts";
-import { applyVaultRename, planVaultRename, checkVaultFormat, VaultFormatError, backupVault, vaultBackupDir, vaultAt, type VaultRename } from "@/modules/memory/index.ts";
+import { applyVaultRename, gatewayRenamed, planVaultRename, checkVaultFormat, VaultFormatError, backupVault, vaultBackupDir, vaultAt, type VaultRename } from "@/modules/memory/index.ts";
 import { FLOOR_SCHEMA, MIGRATIONS } from "@/db/migrations.ts";
 import { UPGRADE_FLOOR } from "@/commons/upgrade-floor.ts";
 import { BOLD, DIM, GREEN, RED, RESET, YELLOW, emit, fail, say, usageError, hasFlag } from "@nouride/cli-kit";
@@ -147,7 +147,7 @@ export async function gatewayRename(args: string[]): Promise<void> {
     });
     // A vault a newer build wrote is read wrong by this one — refused whole, as boot refuses it.
     await checkVaultFormat(vault, vaultBackupDir(config.daemon.dataDir));
-    memory = await planVaultRename(vault, from, to);
+    memory = await planVaultRename(vault, gatewayRenamed(from, to));
   } catch (err) {
     db.close();
     if (err instanceof RenameRefusal || err instanceof VaultFormatError) fail(err.message);

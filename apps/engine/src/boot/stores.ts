@@ -30,6 +30,7 @@ import { CronStore } from "@/modules/cron/cron.store.ts";
 import { WatchStore } from "@/modules/cron/watch.store.ts";
 import { EventStore } from "@/modules/events/events.store.ts";
 import { EventedTurnStore } from "@/modules/events/turn-events.store.ts";
+import { ChatMoveStore } from "@/modules/gateways/chat-moves.store.ts";
 import { jobSettings } from "@/modules/jobs/job-spawn.ts";
 import { JobStore } from "@/modules/jobs/jobs.store.ts";
 import { JobWakeStore } from "@/modules/jobs/wakes.store.ts";
@@ -55,6 +56,7 @@ import { UserStore } from "@/modules/users/users.store.ts";
 import { UploadStore } from "@/modules/web/control/uploads.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
 import { settleAgentUsers } from "./agent-users.ts";
+import { carryMovedChats } from "./chat-moves.ts";
 import { childEnvFor } from "./child-env.ts";
 import { durableStores, recoverTurns } from "./durable.ts";
 import { settleInstallRoot } from "./install-root.ts";
@@ -105,6 +107,10 @@ export async function openStores(input: {
   // `boot/agent-users.ts`).
   const kept = settleKeptFolders(config, db);
   for (const dir of [kept.jobs, kept.attachments, kept.toolOutput]) ensureDir(dir);
+  // What is kept of a chat its platform gave another id, moved to it: before a turn is recovered, a row read or a pack
+  // loaded by the id it had (`boot/chat-moves.ts`).
+  const chatMoves = new ChatMoveStore(db);
+  await carryMovedChats({ config, configPath: input.configPath, db, state, moves: chatMoves, kept });
   const agentUsers = await settleAgentUsers({ config, kept: keptFolders(config), agent: input.agent });
   // Encrypted at rest, its key from where the install keeps it; `secrets.json` moved once no update is pending (0.8.19).
   const secrets = await openSecretStore({ dataDir: config.daemon.dataDir, configPath: input.configPath, ...(process.env.HOME ? { home: process.env.HOME } : {}) });
@@ -282,7 +288,7 @@ export async function openStores(input: {
   const toolGrants = new ToolGrantStore({ db, audit });
 
   return {
-    dbPath, vaultFormat, db, state, agentUsers, secrets, heldSecrets, ownSecrets, knownSecrets, providers, sessions,
+    dbPath, vaultFormat, db, state, chatMoves, agentUsers, secrets, heldSecrets, ownSecrets, knownSecrets, providers, sessions,
     events, turns, durable, chatEvents, rooms, roomMessages, attachmentIndex, recoveredTurns, orphanedTurns, usage,
     integrity, audit, credentialsDir, keptFolders: kept, childEnv, cron, watch, logs, logStore, attachments, access, openDoor, jobWakes, jobs, uploads, spill,
     notes, accounts, drafts, autoApprove, grants, toolGrants, signIns: new SignInStore(db),

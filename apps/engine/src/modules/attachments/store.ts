@@ -77,6 +77,11 @@ function scopeDir(scope: AttachmentScope): string {
   return digest;
 }
 
+/** One conversation's folder under the store's `rootDir`, there or not. */
+export function attachmentsOf(rootDir: string, scope: AttachmentScope): string {
+  return join(rootDir, scope.agentId, scopeDir(scope));
+}
+
 export interface StoredAttachment extends Attachment {
   /** Absolute path on disk. What `read` and `exec` are given. */
   localPath: string;
@@ -390,7 +395,7 @@ export class AttachmentStore {
    * chat be read from another.
    */
   rootFor(scope: AttachmentScope): string {
-    return join(this.options.rootDir, scope.agentId, scopeDir(scope));
+    return attachmentsOf(this.options.rootDir, scope);
   }
 
   /** The files one conversation has of one day (`YYYY-MM-DD`), by the name each is stored under. */

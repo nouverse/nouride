@@ -52,6 +52,8 @@ import type { Attachment, GateDecision, Tool, ToolContext, ToolResult } from "@n
 export interface ReachableChat {
   gatewayId: string;
   chatId: string;
+  /** The id it had, where its platform gave it another: an address an agent kept from then is this chat's. */
+  otherId?: string;
   /** The platform, for a person reading the list: "telegram". */
   platform: string;
   kind: "dm" | "group";
@@ -180,7 +182,8 @@ const IS_HERE = "that is the chat you are in: answer there in your reply, and se
  * Which chat `to` means, or why it means none — pure, so every branch is a table row in a test.
  *
  * The rule, in order:
- * 1. An address, `gateway:chat`, is that chat — if it is one this agent can reach.
+ * 1. An address, `gateway:chat`, is that chat — if it is one this agent can reach. Also by the id it had before its
+ *    platform gave it another.
  * 2. Otherwise a name: a person's key or name means their one-to-one chat; a group's name means that group. Case,
  *    accents and signs are set aside, and among groups the one that writes it so is meant. A name of emoji alone is
  *    empty then, and is matched as it is written: or words for one group went to another.
@@ -199,8 +202,8 @@ export function resolveSendTarget(to: string, targets: SendTargets, here: { gate
   if (!wanted) return { ok: false, reason: listing(targets.chats, "`to` is empty.", home) };
   if (wanted === chatAddress(here)) return { ok: false, reason: IS_HERE };
 
-  const exact = targets.chats.find((chat) => chatAddress(chat) === wanted);
-  if (exact) return { ok: true, chat: exact };
+  const exact = targets.chats.find((chat) => chatAddress(chat) === wanted || (chat.otherId !== undefined && chatAddress({ ...chat, chatId: chat.otherId }) === wanted));
+  if (exact) return isHere(exact) ? { ok: false, reason: IS_HERE } : { ok: true, chat: exact };
   const others = targets.othersGateways.find((gatewayId) => wanted.startsWith(`${gatewayId}:`));
   if (others) return { ok: false, reason: `${others} is another agent's connection, and you only send through your own` };
 

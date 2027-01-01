@@ -6,26 +6,15 @@
  */
 
 import type { Message } from "grammy/types";
-import type { MessageEnvelope } from "@nouride/shared";
+import type { MessageEnvelope, MovedChats } from "@nouride/shared";
 import { telegramAttachments } from "./attachments.ts";
+import { filedAt } from "./moved.ts";
 
-/** This connection: its instance id, and the bot it is once connected. */
+/** This connection: its instance id, the bot it is once connected, and the chats that go by two ids. */
 export interface TelegramSelf {
   gatewayId: string;
   me: { id: number; username?: string } | undefined;
-}
-
-/** A chat, with its topic folded in: a topic thread is a conversation of its own — `-100123:45`. */
-export function foldChatId(chatId: number | string, threadId: number | undefined): string {
-  return threadId ? `${chatId}:${threadId}` : String(chatId);
-}
-
-/**
- * The chat a message is in, its forum topic folded in. A thread id alone is not a topic: in a group without topics a
- * reply carries the reply chain's, and folding that in made every reply a new, empty conversation.
- */
-export function chatIdOf(message: { chat: { id: number }; message_thread_id?: number; is_topic_message?: boolean }): string {
-  return foldChatId(message.chat.id, message.is_topic_message ? message.message_thread_id : undefined);
+  chats: MovedChats;
 }
 
 /** A group's or a channel's title — its name on Telegram (0.7.24). Nothing for a one-to-one: a person is not a room. */
@@ -98,14 +87,15 @@ export function telegramEnvelope(message: Message, self: TelegramSelf): MessageE
   // Our own messages come back on some updates; answering them is how loops start.
   if (message.from?.id === self.me?.id) return null;
 
+  const { chatId, idOf } = filedAt(message, self.chats);
   return {
-    id: String(message.message_id),
+    id: idOf(message.message_id),
     timestamp: message.date * 1000,
     gateway: "telegram",
     gatewayId: self.gatewayId,
     // A topic thread is a separate conversation, so it belongs in the id that keys the
     // session — otherwise every topic in a forum group shares one context.
-    chatId: chatIdOf(message),
+    chatId,
     chatType: chatTypeOf(message.chat.type),
     senderId: String(message.from?.id ?? message.chat.id),
     ...usernameAlso(message.from),
@@ -116,7 +106,7 @@ export function telegramEnvelope(message: Message, self: TelegramSelf): MessageE
     ...quotedContext(message),
     ...forwardedContext(message),
     ...(attachments.length > 0 ? { attachments } : {}),
-    ...(message.reply_to_message ? { replyTo: String(message.reply_to_message.message_id) } : {}),
+    ...(message.reply_to_message ? { replyTo: idOf(message.reply_to_message.message_id) } : {}),
     mentions,
     ...(mentionsSelf ? { mentionsSelf: true } : {}),
     ...(repliesToSelf(message, self.me) ? { repliesToSelf: true } : {}),
@@ -140,7 +130,7 @@ export function telegramEdit(message: Message, self: TelegramSelf): MessageEnvel
   if (!said || !said.text.trim()) return null;
   const { attachments: _attachments, ...words } = said;
   const editedAt = (message.edit_date ?? message.date) * 1000;
-  return { ...words, id: `${message.message_id}:edited:${editedAt}`, timestamp: editedAt, edit: { of: String(message.message_id), sentAt: message.date * 1000 } };
+  return { ...words, id: `${said.id}:edited:${editedAt}`, timestamp: editedAt, edit: { of: said.id, sentAt: message.date * 1000 } };
 }
 
 /**

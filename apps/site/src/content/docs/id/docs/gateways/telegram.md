@@ -78,6 +78,15 @@ agent cuma menjawab balasan dan perintah di grup itu, dan `group_context_message
 Telegram juga gak pernah mengantarkan pesan satu bot ke bot lain, privacy mode atau bukan. Dua agent
 di grup yang sama bisa melihat balasan satu sama lain karena daemon sendiri yang meneruskannya.
 
+## Grup yang jadi supergroup
+
+Telegram mengubah grup jadi supergroup waktu grup itu diberi topik, diberi link publik, atau anggotanya lewat 200 orang,
+dan id-nya ikut ganti. Gak ada yang perlu diatur ulang. Agent lanjut di grup yang sama dengan percakapan, memori,
+jadwal, dan pengaturan yang sama.
+
+Di mana pun id-nya tertulis, baik di dashboard, di `config.toml`, maupun di config milik agent, yang dipakai masih id
+lamanya sampai restart berikutnya. Setelah itu id barunya.
+
 ## Approval
 
 Ketika agent berhenti untuk minta izin, permintaannya tiba di chat sebagai pesan: apa yang ingin

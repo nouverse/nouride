@@ -9,6 +9,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { ChannelType } from "discord.js";
+import { MovedChats } from "@nouride/shared";
 import { discordEnvelope, handleAlso } from "../src/channels/discord/envelope.ts";
 import { hiddenSender, telegramEnvelope, usernameAlso } from "../src/channels/telegram/envelope.ts";
 import { whatsappEnvelope } from "../src/channels/whatsapp/envelope.ts";
@@ -73,7 +74,7 @@ describe("Telegram", () => {
   test("a message carries its sender's username beside the id, lower case, and none where they have none", () => {
     const from = { id: 5550001111, is_bot: false, first_name: "Sam" };
     const message = (more: Record<string, unknown>) => ({ message_id: 1, date: 1_700_000_000, chat: { id: 5550001111, type: "private" }, text: "halo", from: { ...from, ...more } }) as never;
-    const self = { gatewayId: "telegram:main", me: { id: 1, username: "bot" } };
+    const self = { gatewayId: "telegram:main", me: { id: 1, username: "bot" }, chats: new MovedChats() };
     expect(telegramEnvelope(message({ username: "Sam_Lee" }), self)).toMatchObject({ senderId: "5550001111", senderAlso: ["@sam_lee"] });
     expect("senderAlso" in telegramEnvelope(message({}), self)!).toBe(false);
     expect(usernameAlso(undefined)).toEqual({});
@@ -83,7 +84,7 @@ describe("Telegram", () => {
     const group = { id: -100200, type: "supergroup" as const, title: "Family" };
     const channel = { id: -100900, type: "channel" as const, title: "News" };
     const message = (from: Record<string, unknown>, sender_chat?: unknown) => ({ message_id: 1, date: 1_700_000_000, chat: group, text: "halo", from: { first_name: "x", ...from }, ...(sender_chat ? { sender_chat } : {}) }) as never;
-    const self = { gatewayId: "telegram:main", me: { id: 1, username: "bot" } };
+    const self = { gatewayId: "telegram:main", me: { id: 1, username: "bot" }, chats: new MovedChats() };
     const asGroup = telegramEnvelope(message({ id: 1087968824, is_bot: true, username: "GroupAnonymousBot" }, group), self)!;
     expect(asGroup).toMatchObject({ senderIsBot: true, senderHidden: expect.stringContaining("“Remain anonymous”") });
     expect(asGroup.senderHidden).toContain("in the group's name");

@@ -55,12 +55,14 @@ export function sendTargets(deps: RoomSources, agentId: string, chatTypes?: Pick
   const add = (gatewayId: string, chatId: string, lastActive: number) => {
     const address = `${gatewayId}:${chatId}`;
     if (chats.has(address)) return;
-    const platform = deps.gateways.get(gatewayId)!.platform;
+    const gateway = deps.gateways.get(gatewayId)!;
+    const platform = gateway.platform;
+    const otherId = gateway.otherChatId?.(chatId);
     // A room's log is written only in a group; what a platform said of the chat this process, where the log is empty.
     const kind = chatKind(deps, gatewayId, chatId, chatTypes);
     // Its one name (`roomName`): a dashboard room's title, the operator's rename, the platform's — never a memory file's.
     const title = kind === "group" ? roomName(deps, { gatewayId, platform, chatId }) : undefined;
-    chats.set(address, { gatewayId, chatId, platform, kind, ...(title ? { title } : {}), people: peopleIn(deps, gatewayId, chatId, kind), lastActive });
+    chats.set(address, { gatewayId, chatId, ...(otherId ? { otherId } : {}), platform, kind, ...(title ? { title } : {}), people: peopleIn(deps, gatewayId, chatId, kind), lastActive });
   };
 
   for (const session of deps.sessions.list({ agentId, limit: SESSIONS_READ })) {

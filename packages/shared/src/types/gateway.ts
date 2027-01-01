@@ -186,6 +186,12 @@ export interface Gateway {
   ownsAddress?(id: string): boolean;
 
   /**
+   * The other id of a chat its platform gave a new one: the one it is not filed under here. Who was told the chat's
+   * address before that names it by the id it had. Optional: on most platforms a chat keeps its id.
+   */
+  otherChatId?(chatId: string): string | undefined;
+
+  /**
    * Whether this connection marks what the daemon itself sent from another of the install's accounts as a bot's
    * (`senderIsBot`), so that a message it did not mark, from one of those accounts, was typed by a person on that
    * account's phone. Where it does not, such a message is taken for the daemon's by its address alone.

@@ -70,7 +70,7 @@ export { isDocumentId, KnowledgeStore } from "./knowledge/knowledge.store.ts";
 export function knowledgeDirOf(dataDir: string): string {
   return join(dirname(dataDir), "knowledge");
 }
-export { applyVaultRename, planVaultRename, type VaultRename } from "./rename.ts";
+export { applyVaultRename, gatewayRenamed, planVaultRename, type ChatRename, type VaultRename } from "./rename.ts";
 export { APPS_MISSION, SAVED_MAX_CHARS, type SavedTurn } from "./saved.ts";
 export { writtenByApp } from "./access.ts";
 export { memoryTextIsEnglish, workTextIsEnglish, writeWorkInEnglish, WRITE_IN_ENGLISH } from "./english.ts";

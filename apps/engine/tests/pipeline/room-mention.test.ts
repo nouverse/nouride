@@ -21,7 +21,8 @@ import { RoomMentionStore, type RoomMentionPort } from "@/modules/pipeline/room-
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
 import { stripLeadingSelfMention, writtenMentions } from "../../../../packages/gateways/src/channels/discord/envelope.ts";
-import { foldChatId, telegramMentions } from "../../../../packages/gateways/src/channels/telegram/envelope.ts";
+import { telegramMentions } from "../../../../packages/gateways/src/channels/telegram/envelope.ts";
+import { foldChatId } from "../../../../packages/gateways/src/channels/telegram/moved.ts";
 import { cheapPasswords, envelope as envelopeAt, FakeGateway, tempDir } from "../helpers.ts";
 import { COPIES_WAIT_IN_A_TEST_MS, pipelineBench, type Bench } from "../pipeline-bench.ts";
 

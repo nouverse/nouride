@@ -19,25 +19,27 @@ import { audienceOf, canSeeEpisode, canSeeFact, scopeOf } from "@/modules/memory
 import { syncIndex } from "@/modules/memory/index-sync.ts";
 import { MemoryIndexStore } from "@/modules/memory/memory-index.store.ts";
 import { factsOf, readProfile } from "@/modules/memory/profile.ts";
-import { applyVaultRename, planVaultRename, renameFactReaders, renameFrontChat, renameProposal } from "@/modules/memory/rename.ts";
+import { applyVaultRename, gatewayRenamed, planVaultRename, renameFactReaders, renameFrontChat, renameProposal, type ChatRename } from "@/modules/memory/rename.ts";
 import { vaultAt } from "@/modules/memory/vault.ts";
 import { FAMILY, GADING_DM, at, household, type Household } from "./fixture.ts";
 import { tempDir } from "../helpers.ts";
 
+const nouva = gatewayRenamed("telegram:bot", "telegram:nouva");
+
 describe("the text of a vault file", () => {
   test("an episode's chat moves however it is quoted, and only in its frontmatter", () => {
     const bare = "---\nid: x\nchat: telegram:bot:-1001\nkind: group\n---\n\n09:00 · Gading\nchat: telegram:bot:-1001 is the group\n";
-    expect(renameFrontChat(bare, "telegram:bot", "telegram:nouva")).toBe(
+    expect(renameFrontChat(bare, nouva)).toBe(
       "---\nid: x\nchat: telegram:nouva:-1001\nkind: group\n---\n\n09:00 · Gading\nchat: telegram:bot:-1001 is the group\n",
     );
     const quoted = '---\nchat: "whatsapp:main:1203@g.us"\n---\n';
-    expect(renameFrontChat(quoted, "whatsapp:main", "whatsapp:rumah")).toBe('---\nchat: "whatsapp:rumah:1203@g.us"\n---\n');
-    expect(renameFrontChat("---\nchat: 'telegram:bot:1'\n---\n", "telegram:bot", "telegram:nouva")).toBe("---\nchat: 'telegram:nouva:1'\n---\n");
+    expect(renameFrontChat(quoted, gatewayRenamed("whatsapp:main", "whatsapp:rumah"))).toBe('---\nchat: "whatsapp:rumah:1203@g.us"\n---\n');
+    expect(renameFrontChat("---\nchat: 'telegram:bot:1'\n---\n", nouva)).toBe("---\nchat: 'telegram:nouva:1'\n---\n");
   });
 
   test("another gateway whose name begins the same is its own", () => {
     const text = "---\nchat: telegram:bot2:-1001\n---\n";
-    expect(renameFrontChat(text, "telegram:bot", "telegram:nouva")).toBe(text);
+    expect(renameFrontChat(text, nouva)).toBe(text);
   });
 
   test("a fact's readers move; what the fact says does not", () => {
@@ -49,7 +51,7 @@ describe("the text of a vault file", () => {
       "Prose: {in telegram:bot:-1001}",
       "",
     ].join("\n");
-    expect(renameFactReaders(body, "telegram:bot", "telegram:nouva")).toBe(
+    expect(renameFactReaders(body, nouva)).toBe(
       [
         "## Home",
         "- The porch light goes off at 22:00. ([[2026-09-26-1310-nix]]) {gading, sam, in telegram:nouva:-1001}",
@@ -63,11 +65,23 @@ describe("the text of a vault file", () => {
 
   test("a waiting proposal's readers move — they become the fact's when it is approved", () => {
     const proposal = { id: "abcdef123456", subject: "shared", operation: { op: "add", section: "Home", text: "telegram:bot:-1001 is loud" }, provenance: { source: "e", readers: { people: ["gading"], chat: "telegram:bot:-1001" } } };
-    const after = JSON.parse(renameProposal(`${JSON.stringify(proposal, null, 2)}\n`, "telegram:bot", "telegram:nouva"));
+    const after = JSON.parse(renameProposal(`${JSON.stringify(proposal, null, 2)}\n`, nouva));
     expect(after.provenance.readers.chat).toBe("telegram:nouva:-1001");
     expect(after.operation.text).toBe("telegram:bot:-1001 is loud");
     // Not JSON: left for a person, as the pass leaves it.
-    expect(renameProposal("{broken", "telegram:bot", "telegram:nouva")).toBe("{broken");
+    expect(renameProposal("{broken", nouva)).toBe("{broken");
+  });
+});
+
+describe("one chat under another id", () => {
+  const moved: ChatRename = (chat) => (chat === "telegram:bot:-51" ? "telegram:bot:-1006" : chat);
+
+  test("only that chat's key changes, whole: one whose id goes on from it is another chat", () => {
+    expect(renameFrontChat('---\nchat: "telegram:bot:-51"\n---\n', moved)).toBe('---\nchat: "telegram:bot:-1006"\n---\n');
+    for (const other of ["telegram:bot:-512", "telegram:bot:-51:4", "telegram:other:-51"]) expect(renameFrontChat(`---\nchat: ${other}\n---\n`, moved)).toBe(`---\nchat: ${other}\n---\n`);
+    expect(renameFactReaders("- Loud. ([[x]]) {sam, in telegram:bot:-51 }\n- Quiet. ([[x]]) {in telegram:bot:-512}\n", moved)).toBe(
+      "- Loud. ([[x]]) {sam, in telegram:bot:-1006 }\n- Quiet. ([[x]]) {in telegram:bot:-512}\n",
+    );
   });
 });
 
@@ -96,7 +110,7 @@ describe("renaming the gateway a group is on", () => {
     put(root, ".history/shared.md/2026-09-25T00-00-00-000Z.md", `## Home\n- Older. ([[x]]) {gading, in ${family}}\n`);
 
     const vault = vaultAt(root);
-    const plan = await planVaultRename(vault, FROM, TO);
+    const plan = await planVaultRename(vault, gatewayRenamed(FROM, TO));
     expect(plan.counts).toEqual({ episodes: 1, groups: 1, profiles: 1, history: 1, proposals: 0, deleted: 0 });
     applyRename(h.db, planRename({ db: h.db, config: "", from: FROM, to: TO, existing: [] }));
     await applyVaultRename(plan);
@@ -132,7 +146,7 @@ describe("renaming the gateway a group is on", () => {
     const from = GADING_DM.gatewayId;
     const to = "telegram:nova";
     applyRename(h.db, planRename({ db: h.db, config: "", from, to, existing: [] }));
-    await applyVaultRename(await planVaultRename(vaultAt(h.config.memory.dir), from, to));
+    await applyVaultRename(await planVaultRename(vaultAt(h.config.memory.dir), gatewayRenamed(from, to)));
     // What the rename did to `turn_records`, done to the fixture's stand-in for it.
     for (const exchange of h.exchanges) if (exchange.gatewayId === from) exchange.gatewayId = to;
 

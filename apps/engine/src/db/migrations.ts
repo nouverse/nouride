@@ -112,6 +112,7 @@ import accessNotFor from "./migrations/129_access_not_for.sql" with { type: "tex
 import accessKnownAs from "./migrations/130_access_known_as.sql" with { type: "text" };
 import factMarks from "./migrations/131_fact_marks.sql" with { type: "text" };
 import sessionKeys from "./migrations/132_session_keys.sql" with { type: "text" };
+import chatMoves from "./migrations/133_chat_moves.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -196,6 +197,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 130, name: "130_access_known_as.sql", sql: accessKnownAs },
   { version: 131, name: "131_fact_marks.sql", sql: factMarks },
   { version: 132, name: "132_session_keys.sql", sql: sessionKeys },
+  { version: 133, name: "133_chat_moves.sql", sql: chatMoves },
 ];
 
 /**

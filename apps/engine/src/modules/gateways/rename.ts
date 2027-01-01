@@ -38,7 +38,7 @@
 import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { escapeRegex, likeLiteral } from "@/commons/text.ts";
 import type { SqliteDb } from "@nouride/runtime";
-import { IN_FLIGHT, KEY_COLUMNS } from "@/db/keys.ts";
+import { IN_FLIGHT, KEY_COLUMNS, type KeyKind } from "@/db/keys.ts";
 import { renameKeptProfile } from "./bot-profile.ts";
 
 /**
@@ -49,6 +49,8 @@ const GATEWAY_ID = /^(discord|telegram|whatsapp):([A-Za-z0-9_-]+)$/;
 
 /** Where a gateway id sits in a value — the three shapes `db/keys.ts` names that a rename can find and rewrite. */
 type Shape = "gateway" | "session" | "gatewayPrefixed";
+/** The shape of each kind of key that holds one; the others say nothing of a gateway. */
+const SHAPES: Partial<Record<KeyKind, Shape>> = { gateway: "gateway", session: "session", chatKey: "gatewayPrefixed", placeKey: "gatewayPrefixed" };
 
 /** One place the id is kept: a column, or a path inside a JSON column. */
 interface Spot {
@@ -61,13 +63,13 @@ interface Spot {
 
 function spotsOf(record: boolean): Spot[] {
   return KEY_COLUMNS.filter((key) => (key.record === true) === record).flatMap((key): Spot[] => {
-    if (key.kind === "json") {
-      return Object.entries(key.paths ?? {}).map(([path, shape]) => ({ table: key.table, column: key.column, shape, path }));
-    }
-    if (key.kind === "gateway" || key.kind === "session" || key.kind === "gatewayPrefixed") {
-      return [{ table: key.table, column: key.column, shape: key.kind }];
-    }
-    return [];
+    const at = { table: key.table, column: key.column };
+    const own = SHAPES[key.kind];
+    if (own) return [{ ...at, shape: own }];
+    return Object.entries(key.paths ?? {}).flatMap(([path, kind]) => {
+      const shape = SHAPES[kind];
+      return shape ? [{ ...at, shape, path }] : [];
+    });
   });
 }
 

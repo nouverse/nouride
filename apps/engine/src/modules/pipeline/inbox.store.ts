@@ -19,7 +19,7 @@
  * stale. Settled rows go after two days.
  */
 
-import { createLogger, type MessageEnvelope, type Port } from "@nouride/shared";
+import { createLogger, placeOfMessage, type MessageEnvelope, type Port } from "@nouride/shared";
 import type { SqliteDb } from "@nouride/runtime";
 
 const log = createLogger("inbox");
@@ -56,9 +56,13 @@ export function inboxIds(envelope: MessageEnvelope): string[] {
   return [envelope.id, ...(envelope.mergedIds ?? [])].map((id) => inboxId(envelope.gatewayId, envelope.chatId, id));
 }
 
-/** The inbox id of one message: its platform id within its chat, on its connection. */
+/**
+ * The inbox id of one message: its platform id within its chat, on its connection. By the chat the platform has it in,
+ * so it is the same whichever of a moved chat's ids the chat is filed under.
+ */
 export function inboxId(gatewayId: string, chatId: string, messageId: string): string {
-  return `${gatewayId}:${chatId}:${messageId}`;
+  const at = placeOfMessage(chatId, messageId);
+  return `${gatewayId}:${at.chatId}:${at.messageId}`;
 }
 
 /** When the platform says it was sent — the time a message is judged fresh by. A missing one is now. */

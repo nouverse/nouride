@@ -40,6 +40,8 @@ export async function sendTelegramAlbum(
     chatId: string;
     threadId: number | undefined;
     captionMax: number;
+    /** The id a sent message is kept by (the gateway's own). */
+    idOf: (sent: { message_id: number }) => string;
     /** A call made again after the wait Telegram names for a 429 (the gateway's own). */
     retry: <T>(call: () => Promise<T>) => Promise<T>;
     /** Whether Telegram's answer is one it will give again: a chat it will not write to, a file it will never take. */
@@ -60,7 +62,7 @@ export async function sendTelegramAlbum(
   try {
     // The builder's four kinds are one union to Telegram and four to the client's types: an album is of one family.
     const sent = await o.retry<{ message_id: number }[]>(() => o.api.sendMediaGroup(o.chatId, media as Parameters<Api["sendMediaGroup"]>[1], o.threadId ? { message_thread_id: o.threadId } : {}));
-    ids.push(...sent.map((message) => String(message.message_id)));
+    ids.push(...sent.map(o.idOf));
   } catch (err) {
     if (!(err instanceof GrammyError) || err.error_code === 429 || o.refused(err)) throw err;
     o.log.warn("telegram refused the album; sending its files one by one", { files: files.length, error: err.description });

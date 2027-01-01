@@ -4,6 +4,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { MovedChats } from "@nouride/shared";
 import { telegramEdit } from "../src/channels/telegram/envelope.ts";
 import { pollingOptions } from "../src/channels/telegram/gateway.ts";
 import { ME, startedTelegram } from "./telegram-harness.ts";
@@ -94,7 +95,7 @@ describe("an edited message", () => {
   });
 
   test("words only: a photo whose caption was edited is the caption, its file not sent again", () => {
-    const envelope = telegramEdit(edited({ text: undefined, caption: "the right caption", photo: [{ file_id: "p", file_unique_id: "u", width: 1, height: 1 }] }) as never, { gatewayId: "telegram:main", me: ME });
+    const envelope = telegramEdit(edited({ text: undefined, caption: "the right caption", photo: [{ file_id: "p", file_unique_id: "u", width: 1, height: 1 }] }) as never, { gatewayId: "telegram:main", me: ME, chats: new MovedChats() });
     expect(envelope).toMatchObject({ text: "the right caption", edit: { of: "10" } });
     expect(envelope?.attachments).toBeUndefined();
   });

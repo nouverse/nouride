@@ -230,6 +230,34 @@ export class NotesStore {
     return tasks.length;
   }
 
+  /**
+   * A conversation whose chat has another id from now on: its notes go with it. Where there are notes under both, they
+   * become one set: every task, and of two with one title the one under the new id, as of the plan. Stopped halfway and
+   * run again, it ends the same.
+   */
+  async moveChat(from: NotesKey, to: NotesKey): Promise<void> {
+    const [was, now] = [this.base(from), this.base(to)];
+    const ENDS = ["md", "json", "prev.md", "archive.md"];
+    if (!ENDS.some((end) => fileExistsSync(`${was}.${end}`))) return;
+    const [older, newer] = [this.record(from), this.record(to)];
+    const since = this.tasks(to);
+    const tasks = [...this.tasks(from).filter((task) => !since.some((one) => sameTitle(one.title, task.title))), ...since];
+    const plan = newer.plan ?? older.plan;
+    const setAside = [older.setAside, newer.setAside].filter((one) => one !== undefined);
+    await this.save(to, tasks, {
+      key: to,
+      written: Object.fromEntries(tasks.flatMap(({ title }) => [[title, this.writtenAt(to, title) ?? this.writtenAt(from, title)]].filter((one): one is [string, number] => one[1] !== undefined))),
+      ...(plan ? { plan } : {}),
+      ...(setAside.length > 0 ? { setAside: { titles: [...new Set(setAside.flatMap((one) => one.titles))], at: Math.max(...setAside.map((one) => one.at)) } } : {}),
+    });
+    const archived = (await readTextFileIfExists(`${was}.archive.md`)) ?? "";
+    const archive = (await readTextFileIfExists(`${now}.archive.md`)) ?? "";
+    if (archived && !archive.startsWith(archived)) await writeTextFileAtomic(`${now}.archive.md`, archived + archive);
+    const cleared = await readTextFileIfExists(`${was}.prev.md`);
+    if (cleared !== null && !fileExistsSync(`${now}.prev.md`)) await writeTextFileAtomic(`${now}.prev.md`, cleared);
+    for (const end of ENDS) removePath(`${was}.${end}`);
+  }
+
   /** Every conversation's notes as they are written down, for whoever looks for what they name. */
   *written(): Generator<string> {
     for (const agent of listDir(this.dir).filter((entry) => entry.isDirectory)) {

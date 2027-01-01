@@ -77,6 +77,15 @@ with.
 Telegram also never delivers one bot's messages to another bot, privacy mode or not. Two agents in the
 same group see each other's replies because the daemon passes them along itself.
 
+## A group that becomes a supergroup
+
+Telegram turns a group into a supergroup when it gets topics, a public link or more than 200 members, and gives it
+another id as it does. There is nothing to set up again. The agent goes on in the same group with the same
+conversation, memory, schedules and settings.
+
+Wherever its id is written, on the dashboard, in `config.toml` or in an agent's own config, it is the old one until the
+next restart, and the new one from then on.
+
 ## Approvals
 
 When an agent stops to ask permission, the request arrives in the chat as a message: what it wants to

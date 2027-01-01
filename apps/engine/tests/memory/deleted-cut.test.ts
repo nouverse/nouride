@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { recordDeleted, renameDeletedChats } from "@/modules/memory/deleted.ts";
+import { gatewayRenamed } from "@/modules/memory/rename.ts";
 import { GADING_DM, SAM_DM, at, household, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -94,8 +95,8 @@ describe("where a chat's deleted conversations ended", () => {
 
   test("moves with a renamed gateway, and leaves every other chat as it was", () => {
     const text = `${JSON.stringify({ "telegram:bot:814": "2026-09-25T03:00:00.999Z", "discord:main:9": "2026-09-25T04:00:00.999Z" })}\n`;
-    const moved = JSON.parse(renameDeletedChats(text, "telegram:bot", "telegram:nouva")) as Record<string, string>;
+    const moved = JSON.parse(renameDeletedChats(text, gatewayRenamed("telegram:bot", "telegram:nouva"))) as Record<string, string>;
     expect(moved).toEqual({ "discord:main:9": "2026-09-25T04:00:00.999Z", "telegram:nouva:814": "2026-09-25T03:00:00.999Z" });
-    expect(renameDeletedChats(text, "whatsapp:x", "whatsapp:y")).toBe(text);
+    expect(renameDeletedChats(text, gatewayRenamed("whatsapp:x", "whatsapp:y"))).toBe(text);
   });
 });

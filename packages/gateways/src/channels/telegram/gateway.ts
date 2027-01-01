@@ -12,6 +12,9 @@ import {
   contained,
   GatewayAuthError,
   GatewayError,
+  messageIdIn,
+  MovedChats,
+  placeOfMessage,
   startOf,
   type Attachment,
   type AttachmentStream,
@@ -28,7 +31,8 @@ import { chunkRendered, sendsText, wholeCharacters, withLinkLines } from "../../
 import { parseMarkdown, toPlainText } from "../../commons/markdown.ts";
 import { toTelegramHtml } from "./html.ts";
 import { sendTelegramAlbum, telegramAlbumRun } from "./album.ts";
-import { foldChatId, telegramEdit, telegramEnvelope, telegramRoomTitle, topicNameOf, TopicNames } from "./envelope.ts";
+import { telegramEdit, telegramEnvelope, telegramRoomTitle, topicNameOf, TopicNames } from "./envelope.ts";
+import { foldChatId, followingMoves, telegramMove } from "./moved.ts";
 import { inlineKeyboard, NO_BUTTONS, refusedLinkButton, telegramPress } from "./presses.ts";
 import { readTelegramProfile, within, writeTelegramProfile } from "./profile.ts";
 import { CutPause, sayingWhyItWaits, untilStarted } from "./waits.ts";
@@ -110,9 +114,10 @@ export interface TelegramGatewayOptions extends GatewayIdentity {
   /** Asked for at each connect: one stored since is taken up by a restart of the connection. */
   token: string;
   mode: "polling" | "webhook";
+  /** The chats Telegram gave another id, which every bot of this daemon shares. Of its own where none is handed in. */
+  chats?: MovedChats;
   resilience?: Partial<GatewayResilienceConfig>;
 }
-
 
 export class TelegramGateway extends BaseGateway {
   /** A message it sent is rewritten in place (`editMessage`). */
@@ -132,6 +137,8 @@ export class TelegramGateway extends BaseGateway {
   private me?: { id: number; username?: string };
   /** Forum topics' names, by folded chat id (`-100123:45`), as messages in them said (0.7.24). */
   private readonly topics = new TopicNames();
+  /** Groups that go by two ids: what comes in and what goes out is read by them (`moved.ts`). */
+  private readonly chats: MovedChats;
   /**
    * `@some_bot` — Telegram addresses a bot by username, not by id.
    *
@@ -160,6 +167,11 @@ export class TelegramGateway extends BaseGateway {
 
   constructor(private readonly options: TelegramGatewayOptions) {
     super(options, options.resilience);
+    this.chats = options.chats ?? new MovedChats();
+  }
+
+  otherChatId(chatId: string): string | undefined {
+    return this.chats.otherId(chatId);
   }
 
   protected async connect(): Promise<void> {
@@ -197,14 +209,17 @@ export class TelegramGateway extends BaseGateway {
       if (method === "getUpdates" && this.bot === bot) this.lastPollAt = Date.now();
       return result;
     });
+    bot.api.config.use(followingMoves(this.chats));
     // What grammY's start waits out in silence is said (`waits.ts`): only for the bot this connect is starting.
     this.starting = bot;
     bot.api.config.use(sayingWhyItWaits(() => this.starting === bot, (reason, until) => this.waitingFor(reason, until)));
 
-    const self = () => ({ gatewayId: this.id, me: this.me });
+    const self = () => ({ gatewayId: this.id, me: this.me, chats: this.chats });
     bot.on(
       "message",
       contained(this.log, "could not take in a message", (ctx) => {
+        const move = telegramMove(ctx.message);
+        if (move) return this.chats.told(move.from, move.to);
         // A forum topic's name, as its messages say it — what `roomTitle` answers for that topic.
         const topic = topicNameOf(ctx.message);
         if (topic) this.topics.remember(foldChatId(ctx.message.chat.id, ctx.message.message_thread_id), topic);
@@ -227,7 +242,7 @@ export class TelegramGateway extends BaseGateway {
     bot.on(
       "callback_query",
       contained(this.log, "could not answer a press", async (ctx) => {
-        const press = telegramPress(ctx.callbackQuery, this.id);
+        const press = telegramPress(ctx.callbackQuery, self());
         const answer = press ? await this.answerPress(press) : {};
         await ctx
           .answerCallbackQuery(answer.notice ? { text: startOf(answer.notice, MAX_PRESS_NOTICE_CHARS) } : undefined)
@@ -365,10 +380,10 @@ export class TelegramGateway extends BaseGateway {
   override async editMessage(rawChatId: string, messageId: string, text: string, options: { closing?: boolean } = {}): Promise<boolean> {
     const bot = this.bot;
     if (!bot) return false;
-    const { chatId } = splitChatId(rawChatId);
+    const at = placeOfMessage(splitChatId(rawChatId).chatId, messageId);
 
     try {
-      await bot.api.editMessageText(chatId, Number(messageId), startOf(text, MAX_MESSAGE_CHARS), {
+      await bot.api.editMessageText(at.chatId, Number(at.messageId), startOf(text, MAX_MESSAGE_CHARS), {
         // Always, for edits: the only thing this daemon edits is a status line.
         link_preview_options: { is_disabled: true },
       });
@@ -413,11 +428,11 @@ export class TelegramGateway extends BaseGateway {
   override async settleButtons(rawChatId: string, messageId: string, text: string, keep: readonly MessageButton[] = [], links: readonly MessageLink[] = []): Promise<boolean> {
     const bot = this.bot;
     if (!bot) return false;
-    const { chatId } = splitChatId(rawChatId);
+    const at = placeOfMessage(splitChatId(rawChatId).chatId, messageId);
     const nodes = parseMarkdown(startOf(text, MAX_MESSAGE_CHARS));
     const options = { reply_markup: keep.length + links.length > 0 ? inlineKeyboard(keep, false, links) : NO_BUTTONS, link_preview_options: { is_disabled: true } };
     try {
-      await bot.api.editMessageText(chatId, Number(messageId), toTelegramHtml(nodes), { ...options, parse_mode: "HTML" });
+      await bot.api.editMessageText(at.chatId, Number(at.messageId), toTelegramHtml(nodes), { ...options, parse_mode: "HTML" });
       return true;
     } catch (err) {
       // A link it will not draw as a button is refused with the whole edit: the links go as lines, as `deliver` sends them.
@@ -425,7 +440,7 @@ export class TelegramGateway extends BaseGateway {
       this.log.debug("a settled message's formatting was refused; rewriting it plain", { error: String(err) });
     }
     try {
-      await bot.api.editMessageText(chatId, Number(messageId), toPlainText(nodes), options);
+      await bot.api.editMessageText(at.chatId, Number(at.messageId), toPlainText(nodes), options);
       return true;
     } catch (err) {
       this.log.debug("could not settle a message's buttons", { chat_id: rawChatId, error: String(err) });
@@ -475,7 +490,7 @@ export class TelegramGateway extends BaseGateway {
             }),
           );
           // One id per chunk: a long answer is several messages and a human can reply to any of them.
-          ids.push(String(sent.message_id));
+          ids.push(this.idOf(chatId, sent));
         } catch (err) {
           // A rejected entity fails the whole send, so the reply would simply not arrive. Losing the
           // formatting is a far smaller failure than losing the message, and the log keeps the cause.
@@ -489,14 +504,14 @@ export class TelegramGateway extends BaseGateway {
             const { reply_markup: _refused, ...rest } = options;
             const kept = msg.buttons?.length ? { ...rest, reply_markup: inlineKeyboard(msg.buttons, msg.stacked === true) } : rest;
             const sent = await this.afterRetryAfter(() => bot.api.sendMessage(chatId, toTelegramHtml(parseMarkdown(withLinkLines(part, msg.links))), { ...kept, parse_mode: "HTML" }));
-            ids.push(String(sent.message_id));
+            ids.push(this.idOf(chatId, sent));
             return;
           }
           this.log.warn("telegram rejected the formatted message; resending as plain text", {
             error: err.description,
           });
           const sent = await this.afterRetryAfter(() => bot.api.sendMessage(chatId, toPlainText(nodes), options));
-          ids.push(String(sent.message_id));
+          ids.push(this.idOf(chatId, sent));
         }
       },
 
@@ -507,7 +522,7 @@ export class TelegramGateway extends BaseGateway {
       album: {
         take: telegramAlbumRun,
         send: async (files, ids) =>
-          sendTelegramAlbum(files, ids, { api: bot.api, chatId, threadId, captionMax: MAX_CAPTION_CHARS, retry: (call) => this.afterRetryAfter(call), refused: (err) => telegramRefusal(err) !== null, one: (file) => this.deliverAttachment(file, chatId, threadId), log: this.log }),
+          sendTelegramAlbum(files, ids, { api: bot.api, chatId, threadId, captionMax: MAX_CAPTION_CHARS, idOf: (sent) => this.idOf(chatId, sent), retry: (call) => this.afterRetryAfter(call), refused: (err) => telegramRefusal(err) !== null, one: (file) => this.deliverAttachment(file, chatId, threadId), log: this.log }),
       },
     }, () => this.pacer.take(chatId));
   }
@@ -569,7 +584,7 @@ export class TelegramGateway extends BaseGateway {
                 ? api.sendAudio(chatId, file, options)
                 : api.sendDocument(chatId, file, options),
       );
-      return String(sent.message_id);
+      return this.idOf(chatId, sent);
     } catch (err) {
       if (!(err instanceof GrammyError) || err.error_code === 429 || telegramRefusal(err) !== null) throw err;
       // Telegram refuses a photo it cannot decode, and a screenshot saved with the wrong extension
@@ -579,8 +594,13 @@ export class TelegramGateway extends BaseGateway {
         error: err.description,
       });
       const sent = await this.afterRetryAfter(() => api.sendDocument(chatId, new InputFile(body, attachment.filename ?? "file"), options));
-      return String(sent.message_id);
+      return this.idOf(chatId, sent);
     }
+  }
+
+  /** The id a message we sent to `chatId` is kept by: a group that moved took it where it is now, and the id says so. */
+  private idOf(chatId: string, sent: { message_id: number }): string {
+    return messageIdIn(chatId, this.chats.sendTo(chatId), sent.message_id);
   }
 
   protected override refusal(err: unknown): string | null {
@@ -683,11 +703,12 @@ export class TelegramGateway extends BaseGateway {
  */
 export function replyParameters(
   replyTo: string,
-): { message_id: number; allow_sending_without_reply: true } | undefined {
+): { message_id: number; chat_id?: string; allow_sending_without_reply: true } | undefined {
   // Only a Telegram message id can be quoted. An internal handover carries the engine's own id —
   // there is no Telegram message behind it on this bot — and `Number("msg_…")` is not a message.
-  if (!/^\d+$/.test(replyTo)) return undefined;
-  return { message_id: Number(replyTo), allow_sending_without_reply: true };
+  const { chatId, messageId } = placeOfMessage("", replyTo);
+  if (!/^\d+$/.test(messageId)) return undefined;
+  return { message_id: Number(messageId), ...(chatId ? { chat_id: chatId } : {}), allow_sending_without_reply: true };
 }
 
 /** `-100123:45` → chat -100123, topic 45. */

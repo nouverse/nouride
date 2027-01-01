@@ -102,6 +102,11 @@ export interface SpillScope {
   sessionId: string;
 }
 
+/** One conversation's folder under the spill directory, there or not: its agent's, then its root conversation's. */
+export function spillFolder(dir: string, scope: SpillScope): string {
+  return join(dir, safeSegment(scope.agentId), safeSegment(rootSessionOf(scope.sessionId)));
+}
+
 export class ToolOutputSpill {
   /**
    * The directory exists from boot, not from the first spill.
@@ -136,7 +141,7 @@ export class ToolOutputSpill {
    * Created here, because the sandbox is given this path as a root before any tool has written to it.
    */
   rootFor(scope: SpillScope): string {
-    const dir = join(this.dir, safeSegment(scope.agentId), safeSegment(rootSessionOf(scope.sessionId)));
+    const dir = spillFolder(this.dir, scope);
     ensureDir(dir);
     return dir;
   }
@@ -294,7 +299,7 @@ export class ToolOutputSpill {
    * Never throws: a reset must not fail over a file that could not be removed — the sweep gets it.
    */
   forget(scope: SpillScope): void {
-    const dir = join(this.dir, safeSegment(scope.agentId), safeSegment(rootSessionOf(scope.sessionId)));
+    const dir = spillFolder(this.dir, scope);
     try {
       removePath(dir);
     } catch (error) {

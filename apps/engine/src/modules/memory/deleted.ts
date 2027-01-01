@@ -53,13 +53,13 @@ export async function deletedUpTo(vault: Vault, chat: string): Promise<number | 
   return at ? Date.parse(at) : null;
 }
 
-/** The file's text with every chat on gateway `from` moved to `to` — what a gateway rename does to it. */
-export function renameDeletedChats(text: string, from: string, to: string): string {
+/** The file's text with each chat under its new key (`rename.ts`). */
+export function renameDeletedChats(text: string, rename: (chat: string) => string): string {
   const deleted = parse(text);
-  if (!Object.keys(deleted).some((chat) => chat.startsWith(`${from}:`))) return text;
+  if (Object.keys(deleted).every((chat) => rename(chat) === chat)) return text;
   const moved: Deleted = {};
   for (const [chat, at] of Object.entries(deleted)) {
-    const key = chat.startsWith(`${from}:`) ? `${to}:${chat.slice(from.length + 1)}` : chat;
+    const key = rename(chat);
     // The later of two marks for one chat: neither may move back.
     if (!moved[key] || Date.parse(at) > Date.parse(moved[key])) moved[key] = at;
   }

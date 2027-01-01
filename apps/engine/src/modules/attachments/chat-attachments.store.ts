@@ -25,7 +25,7 @@
  * bytes at all, and is what makes one agent able to open a file another one received.
  */
 
-import { createLogger, type Attachment, type ChatType, type Port, type SessionKey } from "@nouride/shared";
+import { createLogger, placeOfMessage, type Attachment, type ChatType, type Port, type SessionKey } from "@nouride/shared";
 import { createHash, type SqliteDb } from "@nouride/runtime";
 
 const log = createLogger("attachments.index");
@@ -66,7 +66,7 @@ export interface FileScope {
  * Telegram numbers a supergroup's messages per chat, and each bot its own DMs and a basic group's
  * (`idsPerConnection`), so two bots' message 5 from the same person was one ref. The second
  * registration was dropped, and the second bot's `markStored` pointed the first bot's row at the second
- * bot's copy (#12).
+ * bot's copy (#12). By the chat the platform has the message in, so a file keeps its ref when its chat gets another id.
  */
 export function messageAttachmentRefs(
   message: FileScope & { idsPerConnection?: boolean },
@@ -74,8 +74,9 @@ export function messageAttachmentRefs(
   count: number,
 ): string[] {
   const numberedBy = message.chatType === "dm" || message.idsPerConnection ? message.gatewayId : message.gateway;
+  const at = placeOfMessage(message.chatId, messageId);
   return Array.from({ length: count }, (_unused, index) =>
-    attachmentRef(JSON.stringify([numberedBy, message.chatId, messageId, index])),
+    attachmentRef(JSON.stringify([numberedBy, at.chatId, at.messageId, index])),
   );
 }
 

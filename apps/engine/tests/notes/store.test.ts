@@ -189,3 +189,56 @@ describe("what the model reads", () => {
     expect(notesTail({ tasks: notes.tasks(MIRA), plan: notes.plan(MIRA), archive: "x" })).toContain("1. [ ] sort");
   });
 });
+
+describe("a chat that got another id", () => {
+  const WAS = { ...MIRA, gatewayId: "telegram:nouva", chatId: "-5100" };
+  const NOW = { ...WAS, chatId: "-1006035" };
+
+  test("takes its notes along: every task, its plan, what was set aside and the copy before the last clear", async () => {
+    let at = 1_000;
+    const { notes, dir } = store(() => at);
+    await notes.write(WAS, "Cleared", "- Done");
+    await notes.clear(WAS);
+    await notes.write(WAS, "Old", "- Next");
+    at += STALE_AFTER_MS + 1;
+    await notes.write(WAS, AUDIT, BODY);
+    await notes.keepPlan(WAS, AUDIT, [{ text: "check 31–52", state: "active" }]);
+    await notes.sweep(at);
+    const before = { tasks: notes.tasks(WAS), plan: notes.plan(WAS), written: notes.writtenAt(WAS, AUDIT), setAside: notes.setAside(WAS) };
+    expect(before.setAside?.titles).toEqual(["Old"]);
+    const files = () => [...notes.written()].map((text) => text.replaceAll(NOW.chatId, WAS.chatId)).sort();
+    const kept = files();
+
+    await notes.moveChat(WAS, NOW);
+    expect({ tasks: notes.tasks(NOW), plan: notes.plan(NOW), written: notes.writtenAt(NOW, AUDIT), setAside: notes.setAside(NOW) }).toEqual(before);
+    expect([notes.tasks(WAS), notes.plan(WAS), notes.setAside(WAS)]).toEqual([[], undefined, undefined]);
+    expect(files()).toEqual(kept);
+    expect(existsSync(dir)).toBe(true);
+    // Once more, as a start that stopped halfway does, and for a chat that never had any.
+    await notes.moveChat(WAS, NOW);
+    await notes.moveChat({ ...WAS, chatId: "-77" }, { ...WAS, chatId: "-78" });
+    expect(files()).toEqual(kept);
+  });
+
+  test("with notes under both ids they are one set: every task once, of two with one title the newer chat's, and its plan", async () => {
+    let at = 1_000;
+    const { notes } = store(() => at);
+    await notes.write(WAS, "Old", "- Aside");
+    await notes.write(NOW, "Newer", "- Aside too");
+    at += STALE_AFTER_MS;
+    await notes.sweep(at);
+    await notes.write(WAS, AUDIT, "- Done: 1–30");
+    await notes.write(WAS, "Payment types", "- Next: LS");
+    await notes.keepPlan(WAS, AUDIT, [{ text: "check 31–52", state: "active" }]);
+    at += 10;
+    await notes.write(NOW, "verify 52 documents in KK 1.1", "- Done: 1–40");
+    await notes.keepPlan(NOW, AUDIT, [{ text: "check 41–52", state: "active" }]);
+    await notes.moveChat(WAS, NOW);
+    expect(notes.tasks(NOW)).toEqual([{ title: "Payment types", body: "- Next: LS" }, { title: "verify 52 documents in KK 1.1", body: "- Done: 1–40" }]);
+    expect(notes.plan(NOW)?.steps).toEqual([{ text: "check 41–52", state: "active" }]);
+    expect([notes.writtenAt(NOW, "Payment types"), notes.writtenAt(NOW, AUDIT)]).toEqual([at - 10, at]);
+    expect(notes.setAside(NOW)?.titles).toEqual(["Old", "Newer"]);
+    expect(readFileSync(notes.pathOf(NOW).archive, "utf8")).toMatch(/^## Old .*- Aside\n.*## Newer .*- Aside too/s);
+    expect(notes.tasks(WAS)).toEqual([]);
+  });
+});

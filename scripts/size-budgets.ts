@@ -80,8 +80,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the missions' one service (start, dispatcher, follows, turn shape, tier, pictures, end and wait, restart, word owed, a yes asked once, model, limits, ask, stop, pause, retry, slots, jobs, files)",
   },
   "packages/gateways/src/channels/telegram/gateway.ts": {
-    lines: 423,
-    why: "one Telegram connection: the bot it starts and waits on, its polls, sends in parts at Telegram's pace, files, edits and one put off by a limit, buttons and links an edit or refusal keeps, the menu",
+    lines: 434,
+    why: "one Telegram connection: the bot it starts and waits on, its polls, sends in parts at Telegram's pace, files, edits and one put off by a limit, buttons and links, a moved group's two ids, the menu",
   },
   "packages/gateways/src/commons/resilience.ts": {
     lines: 481,
@@ -104,7 +104,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "the release build in the order a tarball is made: compile, check what is embedded, stage what goes beside the binary, pack, say what was built; staging is the seam; a Mac's own SQLite staged as lib/",
   },
   "scripts/check-sql.ts": {
-    lines: 514,
+    lines: 523,
     why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {

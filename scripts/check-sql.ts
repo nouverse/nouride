@@ -247,6 +247,14 @@ export const INTERPOLATIONS: Record<string, { why: string; planAs?: string }> = 
   "tokens.store.ts COLUMNS": { why: "a constant column list", planAs: "id, person, agents, scopes, label, created_at, last_used_at" },
   "agent-rows.ts table": { why: "a table name from `db/keys.ts`, checked by `identifier()`" },
   "agent-rows.ts column": { why: "a column name from `db/keys.ts`, checked by `identifier()`" },
+  "chat-move.ts table": { why: "a table name from `db/keys.ts`, checked by `identifier()`" },
+  "chat-move.ts column": { why: "a column name from `db/keys.ts`, checked by `identifier()`" },
+  "chat-move.ts rows.sql": { why: "which rows name the chat: a column from `db/keys.ts` checked by `identifier()`, compared by fixed operators; values are bound" },
+  "chat-move.ts value.sql": { why: "a column's new value: `?`, or the column checked by `identifier()` in a fixed expression; values are bound" },
+  "chat-move.ts keyColumns": { why: "the table's primary key from `pragma_table_info`, each name checked by `identifier()`" },
+  "chat-move.ts itsKey": { why: "the table's primary key from `pragma_table_info`, each name checked by `identifier()` and compared with a `?`" },
+  "chat-move.ts here": { why: "`chatRows()`'s clause over the row's own chat, its values bound, or the constant `0`" },
+  "chat-move.ts holds": { why: "`instr(<the column>, ?) > 0` for each key a document of this kind has, or nothing; the keys are bound" },
   "rename.ts table": { why: "a table name from `db/keys.ts`, checked by `identifier()`" },
   "rename.ts set.sql": { why: "`assignment()`: a column from `db/keys.ts` checked by `identifier()`, set to a fixed expression; values are bound" },
   "rename.ts where.sql": { why: "`naming()`: a column from `db/keys.ts` checked by `identifier()`, compared by a fixed operator; values are bound" },
@@ -256,6 +264,7 @@ export const INTERPOLATIONS: Record<string, { why: string; planAs?: string }> = 
 
 /** Tables a full scan of is the point, and why (P1). */
 export const SCANS_ALLOWED: Record<string, string> = {
+  chat_moves: "one row for each group that became a supergroup, read at a start for what is left to move",
   memory_tag_aliases: "`aliases()` reads it whole — a handful of rows",
   device_tokens: "one row per Home app signed in on this machine, listed whole on the Users page; a trade finds its row by the hash's unique index",
   memory_vectors: "a catch-up's `pruneGone` reads every item once, to drop the vectors of what is gone — every other read is by model or by item, through an index",

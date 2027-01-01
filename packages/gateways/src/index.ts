@@ -7,6 +7,7 @@ import {
   createLogger,
   type Gateway,
   type GatewayInstanceConfig,
+  type MovedChats,
 } from "@nouride/shared";
 import { proxyWebSockets } from "@nouride/runtime";
 import { WhatsAppGateway, type BridgeChannelFactory } from "./channels/whatsapp/gateway.ts";
@@ -55,6 +56,9 @@ export type SecretResolver = (name: string, usedBy: string) => string;
  */
 export type BridgeOpener = (instance: GatewayInstanceConfig) => BridgeChannelFactory;
 
+/** The chats a platform gave another id, one list for all its connections. The engine keeps it. */
+export type MovedChatsOf = (platform: string) => MovedChats;
+
 /**
  * Build every enabled instance.
  *
@@ -66,6 +70,7 @@ export async function createGateways(
   instances: GatewayInstanceConfig[],
   resolveSecret: SecretResolver,
   openBridge?: BridgeOpener,
+  movedChats?: MovedChatsOf,
 ): Promise<Map<string, Gateway>> {
   const gateways = new Map<string, Gateway>();
 
@@ -80,7 +85,7 @@ export async function createGateways(
     if (!instance.enabled) continue;
 
     try {
-      gateways.set(instance.id, await createGateway(instance, resolveSecret, openBridge));
+      gateways.set(instance.id, await createGateway(instance, { resolveSecret, openBridge, movedChats }));
     } catch (err) {
       log.error("gateway instance not created", { gateway: instance.id, error: String(err) });
     }
@@ -109,8 +114,7 @@ export async function createGateways(
  */
 async function createGateway(
   instance: GatewayInstanceConfig,
-  resolveSecret: SecretResolver,
-  openBridge?: BridgeOpener,
+  { resolveSecret, openBridge, movedChats }: { resolveSecret: SecretResolver; openBridge: BridgeOpener | undefined; movedChats: MovedChatsOf | undefined },
 ): Promise<Gateway> {
   const identity = { id: instance.id, platform: instance.platform };
 
@@ -139,6 +143,7 @@ async function createGateway(
           return token();
         },
         mode: instance.mode ?? "polling",
+        ...(movedChats ? { chats: movedChats(instance.platform) } : {}),
       });
     }
 
