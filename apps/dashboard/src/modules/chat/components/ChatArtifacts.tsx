@@ -14,6 +14,7 @@ import { FileCode2 } from "lucide-react";
 import { OpenArtifact, PageMark, REMOVED } from "@/commons/components/artifacts/ArtifactCard";
 import { folderName } from "@/commons/components/artifacts/beside";
 import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
+import { QueuedPicture } from "@/commons/components/ui/QueuedPicture";
 import { useConversationArtifacts, type ListedArtifact } from "@/commons/hooks/use-conversation-artifacts";
 import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
@@ -34,7 +35,7 @@ function Row({ item, agentId, sessionId, mayLetGo, letGo, letting, close }: { it
     <li className={cn("grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-2.5 py-2 sm:grid-cols-[4rem_minmax(0,1fr)_auto]", item.active && "bg-secondary/[0.08]")} data-chat-artifact={item.at.path} data-active={item.active ? "" : undefined}>
       {picture ? (
         <span className="block h-11 w-14 overflow-hidden rounded-lg border border-base-content/10 bg-base-200 sm:w-16">
-          <img src={artifactPicture(agentId, item.at.path, picture)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setUnloaded(picture)} />
+          <QueuedPicture src={artifactPicture(agentId, item.at.path, picture)} alt="" className="size-full object-cover" onError={() => setUnloaded(picture)} />
         </span>
       ) : (
         <PageMark />

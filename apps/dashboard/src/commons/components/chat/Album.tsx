@@ -11,6 +11,7 @@
  */
 
 import { Play } from "lucide-react";
+import { QueuedPicture } from "@/commons/components/ui/QueuedPicture";
 
 /** How many tiles an album draws. One that holds more says so on its last tile. */
 const ALBUM_TILES = 4;
@@ -34,7 +35,7 @@ export function Album({
   row?: boolean;
   /** The tile pressed, by its place in `items`. */
   onOpen: (at: number) => void;
-  /** A tile whose file the browser could not draw: its caller draws it as a file instead. */
+  /** A tile whose picture the browser could not draw: its caller draws it as a file instead. */
   onBroken: (src: string) => void;
 }) {
   const shown = items.slice(0, ALBUM_TILES);
@@ -55,11 +56,12 @@ export function Album({
             aria-label={last ? `${item.name}, and ${more} more` : item.name}
           >
             {item.video ? (
-              // Its first frame, as a picture of it: the clip plays in the gallery. `#t` asks for a frame a little in,
-              // which a phone draws where it draws nothing for the very start.
-              <video src={`${item.src}#t=0.1`} preload="metadata" muted playsInline onError={() => onBroken(item.src)} className="size-full object-cover bg-black" />
+              // By its name: nothing of a clip is fetched before it is played, which it is in the gallery.
+              <span className="flex size-full items-end bg-black p-2 text-left text-[11px] text-white/85">
+                <span className="truncate">{item.name}</span>
+              </span>
             ) : (
-              <img src={item.src} alt={item.name} loading="lazy" onError={() => onBroken(item.src)} className="size-full object-cover" />
+              <QueuedPicture src={item.src} alt={item.name} isKept className="size-full object-cover" onError={() => onBroken(item.src)} />
             )}
             {item.video && !last && (
               <span className="absolute inset-0 grid place-items-center" data-album-video>

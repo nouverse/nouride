@@ -372,6 +372,19 @@ describe("serving the bytes", () => {
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(CONTENT);
   });
 
+  test("the browser keeps it a week, the whole and a part of it alike, for the session that read it and no other", async () => {
+    // Five minutes, and every photograph of a conversation came again with each visit to it.
+    const { app, url } = await mount();
+    for (const range of [undefined, "bytes=100-199"]) {
+      const { headers } = await app.request(url, range ? { headers: { range } } : undefined);
+      // `private`: no proxy in between keeps somebody's file. `vary`: whoever signs in next at this browser asks anew.
+      expect([headers.get("cache-control"), headers.get("vary")]).toEqual(["private, max-age=604800, immutable", "cookie"]);
+    }
+    // What says that there is none is kept by nobody: the file may be there the next time.
+    const gone = await app.request(url.replace(/0$/, "1"));
+    expect([gone.status, gone.headers.get("cache-control")]).toEqual([404, null]);
+  });
+
   test("a range: 206, the true total, and exactly the bytes asked for", async () => {
     const { app, url } = await mount();
     const res = await app.request(url, { headers: { range: "bytes=100-199" } });

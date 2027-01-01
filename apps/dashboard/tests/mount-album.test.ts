@@ -1,7 +1,7 @@
 /**
  * Two or more pictures and videos of one message are an album: a grid of four tiles at most, the last saying how many
  * more there are, each opening the gallery where it is. A video plays in the gallery, where its controls take a drag
- * and the arrow keys themselves. A file the browser cannot draw leaves the album, and what is neither stays below it.
+ * and the arrow keys themselves. A picture the browser cannot draw leaves the album, and what is neither stays below it.
  * What an agent wrote under a file is under that file, and under the album for one of its pictures.
  *
  * Ten pictures were ten rows on a phone, one screen each.
@@ -35,6 +35,15 @@ async function mount(files: unknown[]) {
   unmount = () => (root.unmount(), host.remove());
   await eventually(() => host.querySelector("img, video") !== null, 2_000, "the files");
   return host;
+}
+
+/** The pictures on their way as they come, two at a time, until each of `names` is drawn. */
+async function come(host: HTMLElement, ...names: string[]) {
+  const img = (name: string) => host.querySelector(`img[alt='${name}']`);
+  await eventually(() => {
+    for (const one of host.querySelectorAll("[data-queued='asked'] img")) one.dispatchEvent(new dom.Event("load") as never);
+    return names.every((name) => img(name) !== null);
+  }, 2_000, names.join(", "));
 }
 
 const doc = () => dom.document as unknown as Document;
@@ -72,14 +81,15 @@ describe("a message's pictures and videos", () => {
 
   test("seven are four tiles, the last saying three more, and the file among them stays below", async () => {
     const host = await mount(SEVEN);
+    await come(host, "a.png", "c.png", "d.png");
     expect(album(host)!.dataset.album).toBe("7");
     expect(tiles(host).map((tile) => tile.getAttribute("aria-label"))).toEqual(["a.png", "b.mp4", "c.png", "d.png, and 3 more"]);
     expect(album(host)!.querySelector("[data-album-more]")!.textContent).toBe("+3");
-    // Nothing of the album is drawn a second time outside it, and the clip in it has no player of its own.
+    // Nothing of the album is drawn a second time outside it, and the clip in it is its name: it plays in the gallery.
     expect(host.querySelectorAll("img").length).toBe(3);
-    expect(host.querySelectorAll("video").length).toBe(1);
-    expect(host.querySelector("video")!.controls).toBe(false);
-    expect(album(host)!.querySelectorAll("[data-album-video]").length).toBe(1);
+    expect(host.querySelectorAll("video").length).toBe(0);
+    expect(tiles(host).map((tile) => tile.querySelector("[data-album-video]") !== null)).toEqual([false, true, false, false]);
+    expect(tiles(host)[1]!.textContent).toBe("b.mp4");
     expect(host.textContent).toContain("notes.pdf");
     expect(album(host)!.textContent).not.toContain("notes.pdf");
   });
@@ -161,13 +171,18 @@ describe("a message's pictures and videos", () => {
   test("a tile the browser cannot draw leaves the album, which counts what is left", async () => {
     const host = await mount([picture("a.png"), picture("b.png"), clip("c.mp4"), picture("d.png"), picture("e.png")]);
     expect(album(host)!.querySelector("[data-album-more]")!.textContent).toBe("+1");
-    album(host)!.querySelector("video")!.dispatchEvent(new dom.Event("error") as never);
-    await eventually(() => album(host)!.dataset.album === "4", 1_000, "the clip out of the album");
-    expect(tiles(host).map((tile) => tile.getAttribute("aria-label"))).toEqual(["a.png", "b.png", "d.png", "e.png"]);
+    const second = () => album(host)!.querySelector("img[alt='b.png']");
+    await eventually(() => second() !== null, 1_000, "the second picture's turn");
+    second()!.dispatchEvent(new dom.Event("error") as never);
+    await eventually(() => album(host)!.dataset.album === "4", 1_000, "the picture out of the album");
+    expect(tiles(host).map((tile) => tile.getAttribute("aria-label"))).toEqual(["a.png", "c.mp4", "d.png", "e.png"]);
     // It is still in the message, below the album.
-    expect(host.textContent).toContain("c.mp4");
+    expect(album(host)!.textContent).not.toContain("b.png");
+    expect(host.textContent).toContain("b.png");
+    unmount!();
     // Down to one, there is no album: the one left is drawn as a picture alone is.
     const rest = await mount([picture("x.png"), picture("y.png")]);
+    await eventually(() => album(rest)!.querySelectorAll("img").length === 2, 1_000, "both asked for");
     album(rest)!.querySelector("img[alt='x.png']")!.dispatchEvent(new dom.Event("error") as never);
     await eventually(() => album(rest) === null, 1_000, "no album of one");
     expect(rest.querySelector("img[alt='y.png']")!.className).toContain("max-h-48");

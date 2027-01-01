@@ -24,6 +24,7 @@ import type { PageWritten, SentPage } from "@/commons/lib/conversation-artifacts
 import { showsError } from "@/commons/lib/held-read";
 import { cardAbout } from "@/commons/hooks/use-sent-in-cards";
 import { fileIconFor } from "@/commons/components/ui/FileDrop";
+import { QueuedPicture } from "@/commons/components/ui/QueuedPicture";
 import { OpenPaneContext } from "@/commons/components/pane/open";
 import { ARTIFACT_KIND, artifactId, folderName, type ArtifactAt } from "./beside";
 
@@ -109,7 +110,7 @@ export function ArtifactCard({ at, how, when, sessionId, sent = [], gone = false
     <div className="w-full min-w-0 max-w-md overflow-hidden rounded-2xl border border-base-content/[0.12] bg-base-100" data-artifact-card={at.path} data-artifact-removed={removed ? "" : undefined}>
       {picture && (
         <Opens at={at} sessionId={sessionId} className="block aspect-[16/10] w-full cursor-pointer border-b border-base-content/[0.08] bg-base-200">
-          <img src={artifactPicture(at.agentId, at.path, picture)} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" onError={() => setUnloaded(picture)} />
+          <QueuedPicture src={artifactPicture(at.agentId, at.path, picture)} alt="" className="size-full object-contain" onError={() => setUnloaded(picture)} />
         </Opens>
       )}
       <div className="flex min-w-0 items-center gap-3 px-3 py-2.5">

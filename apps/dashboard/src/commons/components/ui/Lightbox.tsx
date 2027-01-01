@@ -37,6 +37,8 @@ const SIDE = "absolute top-1/2 z-10 -translate-y-1/2 btn btn-circle bg-base-100/
 
 export function Lightbox({ pictures, at = 0, light = false, onClose }: { pictures: Picture[]; at?: number; /** Drawn on white whatever the theme: an SVG drawn for paper. */ light?: boolean; onClose: () => void }) {
   const [index, setIndex] = useState(Math.min(Math.max(at, 0), pictures.length - 1));
+  /** The clip this browser said it cannot play. */
+  const [unplayable, setUnplayable] = useState<string | null>(null);
   const picture = pictures[index]!;
   const many = pictures.length > 1;
   const go = (step: number) => setIndex((now) => Math.min(Math.max(now + step, 0), pictures.length - 1));
@@ -97,8 +99,12 @@ export function Lightbox({ pictures, at = 0, light = false, onClose }: { picture
       />
 
       <div className="relative z-10 max-w-[92vw] max-h-[88dvh] flex flex-col items-center gap-2 animate-enter">
-        {picture.video ? (
-          <video key={picture.src} src={picture.src} controls autoPlay playsInline aria-label={picture.name} className="max-w-full max-h-[80dvh] rounded-xl shadow-2xl bg-black" />
+        {picture.video && unplayable === picture.src ? (
+          <p className="max-w-sm rounded-xl bg-base-100 px-5 py-4 text-center text-sm text-base-content" role="status">
+            This browser cannot play it. Save it to watch it with something that does.
+          </p>
+        ) : picture.video ? (
+          <video key={picture.src} src={picture.src} controls autoPlay playsInline aria-label={picture.name} onError={() => setUnplayable(picture.src)} className="max-w-full max-h-[80dvh] rounded-xl shadow-2xl bg-black" />
         ) : (
           <img
             key={picture.src}

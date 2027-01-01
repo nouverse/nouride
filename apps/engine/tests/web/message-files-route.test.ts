@@ -42,7 +42,10 @@ describe("a file sent in a room", () => {
       const answer = await h.get(urlOf(read, message, file));
       expect([answer.status, answer.headers.get("content-type"), new Uint8Array(await answer.arrayBuffer())]).toEqual([200, "image/png", picture(length)]);
     }
-    expect((await h.get(urlOf(read, 1, 0))).headers.get("content-disposition")).toBe('inline; filename="map.png"');
+    const { headers } = await h.get(urlOf(read, 1, 0));
+    expect(headers.get("content-disposition")).toBe('inline; filename="map.png"');
+    // Kept as a turn's file is: a week, for the session that read it.
+    expect([headers.get("cache-control"), headers.get("vary")]).toEqual(["private, max-age=604800, immutable", "cookie"]);
   });
 
   test("two messages answered as one keep each its own", async () => {

@@ -182,7 +182,9 @@ export function chatFileResponse(path: string, size: number, asked: string | und
   return fileResponse(path, size, asked, {
     "content-type": file.mimeType || "application/octet-stream",
     "content-disposition": disposition(rendersInline(file.mimeType) ? "inline" : "attachment", file.name),
-    // Private, because this is somebody's file, and short because a retention sweep can remove it.
-    "cache-control": "private, max-age=300",
+    // Kept a week: its address is its place in one turn or one message, and is never another file's. Private, because it
+    // is somebody's, and by the session it was read in: a browser that somebody else signs in at asks for it again.
+    "cache-control": "private, max-age=604800, immutable",
+    vary: "cookie",
   });
 }

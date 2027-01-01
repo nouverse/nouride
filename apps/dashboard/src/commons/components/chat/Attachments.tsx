@@ -27,12 +27,13 @@
  * What the agent wrote under a file it sent stands under that file, as in a chat app; an album's under the album.
  */
 
-import { type ReactNode, useContext, useMemo, useState } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { ChevronRight, Download, ImageOff, LoaderCircle, Video } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { TurnAttachment } from "@nouride/wire";
 import { fileIconFor } from "@/commons/components/ui/FileDrop";
 import { Markdown } from "@/commons/components/ui/Markdown";
+import { QueuedPicture } from "@/commons/components/ui/QueuedPicture";
 import { isMarkdownFile, MarkdownPreview } from "@/commons/components/ui/MarkdownPreview";
 import { formatBytes } from "@/commons/lib/format";
 import { Leaving } from "@/commons/components/ui/OverPage";
@@ -40,6 +41,7 @@ import { Lightbox } from "@/commons/components/ui/Lightbox";
 import { ToView } from "@/commons/components/ui/ToView";
 import { Album } from "./Album";
 import { OpenPaneContext } from "@/commons/components/pane/open";
+import { useQueued } from "@/commons/hooks/use-queued";
 import { FILE_KIND, fileIdOf, opensInPane } from "@/commons/lib/chat-file";
 import { archiveName, archiveOf, saveAs } from "@/commons/lib/download-all";
 
@@ -78,7 +80,8 @@ function ImageTile({ src, file, onOpen }: { src: string; file: TurnAttachment; /
   const TILE = "group relative rounded-xl overflow-hidden border border-base-content/[0.12] bg-base-200/50 hover:border-primary/40 transition-colors";
   const drawn = (
     <>
-      <img src={src} alt={file.name} loading="lazy" onError={() => setBroken(true)} className="max-h-48 max-w-[260px] object-cover block" />
+      {/* Its place is a photograph's until it is there: four wide and three high, as tall as one is drawn. */}
+      <QueuedPicture src={src} alt={file.name} isKept place="h-48 w-64" className="block max-h-48 max-w-[260px] object-cover" onError={() => setBroken(true)} />
       <span className="absolute inset-x-0 bottom-0 px-2 py-1 bg-black/55 text-white text-[10px] font-mono truncate opacity-0 group-hover:opacity-100 transition-opacity">
         {file.name}
       </span>
@@ -117,11 +120,25 @@ function OpenBeside({ name, onOpen }: { name: string; onOpen: () => void }) {
   );
 }
 
+/** A sound up to this is asked how long it is before it is played, which a browser mostly reads all of it for. */
+const SHORT_BYTES = 1_000_000;
+
 /**
  * A width of its own, up to the reply's: with none the row was as wide as the file's name, and the browser's player in
  * it had room for its play button alone, with no time and no line to move along.
+ *
+ * A voice note says how long it is before it is played, read at its turn among the pictures. A longer sound is fetched
+ * by whoever plays it.
  */
 function AudioRow({ src, file, onOpen }: { src: string; file: TurnAttachment; onOpen?: (() => void) | undefined }) {
+  const isShort = file.bytes !== undefined && file.bytes <= SHORT_BYTES;
+  const { at, stage, over } = useQueued<HTMLAudioElement>(isShort ? src : null, true);
+  // A browser told to save data reads none of it, and does not say so: the next one is not held up for that.
+  useEffect(() => {
+    if (stage !== "asked") return undefined;
+    const waits = setTimeout(() => over(false), 5_000);
+    return () => clearTimeout(waits);
+  }, [stage, over]);
   const Icon = fileIconFor(file.mimeType);
   return (
     <div className="flex w-[300px] max-w-full flex-col gap-1.5 p-2 rounded-xl border border-base-content/[0.12] bg-base-100/80" data-audio-row>
@@ -131,9 +148,7 @@ function AudioRow({ src, file, onOpen }: { src: string; file: TurnAttachment; on
         {file.kind === "voice" && <span className="text-primary/70 shrink-0">voice note</span>}
         {onOpen ? <OpenBeside name={file.name} onOpen={onOpen} /> : null}
       </span>
-      {/* `preload="metadata"` so the duration shows without pulling the whole file for every message
-          in a long transcript. */}
-      <audio src={src} controls preload="metadata" className="w-full h-8" />
+      <audio ref={at} src={src} controls preload={stage === "waits" ? "none" : "metadata"} onLoadedMetadata={() => over(true)} onError={() => over(false)} className="w-full h-8" />
     </div>
   );
 }
@@ -155,16 +170,16 @@ function VideoTile({ src, file, onOpen }: { src: string; file: TurnAttachment; o
         )}
         {onOpen ? <OpenBeside name={file.name} onOpen={onOpen} /> : null}
       </span>
-      {/* `preload="metadata"` so the poster frame and duration appear without pulling the whole clip
-          for every message in a long transcript — the daemon answers range requests, so this is one
-          small read rather than the file. */}
+      {/* Nothing of it until it is played. A browser asked for its first frame and its length alone reads hundreds of
+          kilobytes of each clip, and of one that says its length at its end, all of it. */}
       <video
         src={src}
         controls
         playsInline
-        preload="metadata"
+        preload="none"
         onError={() => setBroken(true)}
-        className="w-full max-h-64 rounded-lg bg-black"
+        // As wide and high as most clips until it says what it is: its place grew under the finger that played it.
+        className="aspect-[auto_16/9] w-full max-h-64 rounded-lg bg-black"
       />
     </div>
   );
