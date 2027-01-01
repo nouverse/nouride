@@ -3,8 +3,11 @@
  * that make stickers write them, and what comes out was read by it and compared with the first frame, pixel for pixel.
  */
 
-import { describe, expect, test } from "bun:test";
-import { stillWebp } from "../src/still.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { standStill, stillWebp } from "../src/still.ts";
 
 const bytes = (base64: string): Uint8Array => new Uint8Array(Buffer.from(base64, "base64"));
 const base64 = (made: Uint8Array): string => Buffer.from(made).toString("base64");
@@ -63,5 +66,37 @@ describe("a moving WebP", () => {
     expect(read(stillWebp(withEmpty(3))).chunks).toEqual(["VP8L 45"]);
     const many = withEmpty(5_000);
     expect(stillWebp(many)).toBe(many);
+  });
+});
+
+describe("a sticker that was saved", () => {
+  const folders: string[] = [];
+  afterEach(() => {
+    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  });
+  /** What a file of these bytes holds once it was stood still. */
+  const stood = (file: Uint8Array): string => {
+    const folder = mkdtempSync(join(tmpdir(), "sticker-"));
+    folders.push(folder);
+    const path = join(folder, "sticker.webp");
+    writeFileSync(path, file);
+    standStill(path);
+    return base64(readFileSync(path));
+  };
+
+  test("is the picture it begins with in its place, and one that does not move is as it was", () => {
+    expect(stood(SEE_THROUGH)).toBe(base64(stillWebp(SEE_THROUGH)));
+    expect(stood(stillWebp(SEE_THROUGH))).toBe(base64(stillWebp(SEE_THROUGH)));
+  });
+
+  test("one larger than a sticker may be is not read back, and is as it came", () => {
+    const padded = (size: number) => {
+      const file = new Uint8Array(size);
+      file.set(SEE_THROUGH);
+      return file;
+    };
+    expect(stood(padded(2 * 1024 * 1024))).toBe(base64(stillWebp(SEE_THROUGH)));
+    const large = padded(2 * 1024 * 1024 + 1);
+    expect(stood(large)).toBe(base64(large));
   });
 });
