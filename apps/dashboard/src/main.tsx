@@ -67,6 +67,6 @@ const draw = () =>
 // The chats this browser kept are put where the page looks for them first: it is then drawn with them from its first
 // paint, and what is new in them since is asked for in one request.
 void drawFromDevice(queryClient, window.location.pathname).finally(() => {
-  openWithPage(window.location.pathname);
+  openWithPage(window.location.pathname, queryClient);
   draw();
 });

@@ -29,6 +29,7 @@ import { useOlderTurns, type OlderTurns } from "@/commons/hooks/use-older-turns"
 import { paneOpenIn, type PaneReport } from "@/commons/components/pane/open";
 import { api, ApiError } from "@/commons/lib/api";
 import { transcriptKey } from "@/commons/lib/chat-parts";
+import { streamOf } from "@/commons/lib/chat-stream";
 import { joinBeginning, openedSince, sameChat, visited, visitOf, type InTurn, type OnItsWay, type Visit } from "@/commons/lib/chat-beginning";
 import type { ReadyAttachment } from "@/commons/lib/chat-box";
 import type { Answered } from "@/commons/lib/said";
@@ -276,15 +277,6 @@ function useVisit(chat: string | undefined, begun: boolean): { visit: Visit; onS
   }, [visit]);
   return { visit, onScreen: (from) => shown.current !== null && sameChat(shown.current, from) };
 }
-
-/**
- * Whose events a conversation is kept current by. A room's stream names its gateway, as a one-to-one conversation's
- * does: a chat id alone is that chat on every connection.
- */
-const streamOf = (roomChatId: string | undefined, transcript: Transcript | undefined) => ({
-  chatId: roomChatId ?? transcript?.session?.chatId,
-  gatewayId: roomChatId ? transcript?.room?.gatewayId : transcript?.session?.gatewayId,
-});
 
 export function useConversation(input: {
   sessionId?: string;

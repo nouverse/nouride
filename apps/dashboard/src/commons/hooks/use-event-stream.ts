@@ -14,6 +14,9 @@
  * the cache. Six dashboard addresses opened in one tab, each from a link in a chat, held all six connections, and the
  * seventh page sat on its placeholder until the browser let one go. Brought back from the cache, it opens a new one.
  *
+ * The conversation a page opens on has its stream from before it is drawn (`lib/chat-stream.ts`): that one is taken over,
+ * with what it said meanwhile.
+ *
  * A browser retries a stream that dropped, never one that was refused — a daemon still starting answers 503 for a few
  * seconds, longer than the stream's 3 s retry — so a refused one is opened again here, later each time, and at once
  * when the tab is looked at again.
@@ -22,6 +25,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
+import { streamAt } from "@/commons/lib/chat-stream";
 import { rowEffects } from "@/commons/lib/event-stream";
 import { usePageVisible } from "@/commons/hooks/use-page-visible";
 
@@ -41,23 +45,28 @@ export function useEventStream(input: { chatId?: string; gatewayId?: string; wak
 
   useEffect(() => {
     if (!chatId || !visible || typeof EventSource === "undefined") return;
-    const source = new EventSource(api.eventStreamUrl({ chatId, ...(gatewayId ? { gatewayId } : {}) }));
+    const { source, said } = streamAt(api.eventStreamUrl({ chatId, ...(gatewayId ? { gatewayId } : {}) }));
     let retry: ReturnType<typeof setTimeout> | undefined;
-    source.onopen = () => {
+    const open = () => {
       setStreaming(true);
       reopenIn.current = REOPEN_MS;
     };
+    source.onopen = open;
     source.onerror = () => {
       setStreaming(false);
       if (source.readyState !== EventSource.CLOSED || retry) return;
       retry = setTimeout(() => setReopened((n) => n + 1), reopenIn.current);
       reopenIn.current = Math.min(reopenIn.current * 2, REOPEN_MAX_MS);
     };
-    source.onmessage = (event) => {
-      const effects = rowEffects(event.data);
+    const hear = (frame: string) => {
+      const effects = rowEffects(frame);
       if (effects.wakes) wake.current();
       for (const queryKey of effects.refresh) void queryClient.invalidateQueries({ queryKey: [...queryKey] });
     };
+    source.onmessage = (event) => hear(event.data as string);
+    // Taken over, it may be open already, and have said something nobody heard.
+    if (source.readyState === EventSource.OPEN) open();
+    for (const frame of said) hear(frame);
     const left = () => {
       clearTimeout(retry);
       source.close();

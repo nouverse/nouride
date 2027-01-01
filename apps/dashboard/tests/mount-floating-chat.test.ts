@@ -15,7 +15,8 @@ import { DAILY, OCCASIONAL, SETTINGS } from "@/commons/components/layout/nav";
 import { conversationOf } from "@/commons/components/floating-chat/FloatingPanel";
 import { sectionTabs } from "@/commons/components/layout/SectionTabs";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
-import { AT_REST, boxIn, card, FakeEventSource, floatButton, LAST_AGENT_KEY, pressKey, recordRequests, sendIn, sheet } from "./floating-chat-harness.ts";
+import { FakeEventSource } from "./fake-event-source.ts";
+import { AT_REST, boxIn, card, floatButton, LAST_AGENT_KEY, pressKey, recordRequests, sendIn, sheet } from "./floating-chat-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();

@@ -84,7 +84,7 @@ export async function open(path: string, interact: (host: HTMLElement, app: Moun
     await renderPage(path, interact, async (queryClient) => {
       stop = keepOnDevice(queryClient);
       await drawFromDevice(queryClient, `/dashboard${path}`);
-      openWithPage(`/dashboard${path}`);
+      openWithPage(`/dashboard${path}`, queryClient);
       put = ["status", "approvals", "access"].filter((name) => queryClient.getQueryData([name]) !== undefined);
       await between?.();
     });
@@ -127,7 +127,7 @@ export interface Opened {
   answer: ChatOpenPayload;
 }
 
-function looked(state: "hidden" | "visible"): void {
+export function looked(state: "hidden" | "visible"): void {
   Object.defineProperty(dom.document, "visibilityState", { value: state, configurable: true });
   Object.defineProperty(dom.document, "hidden", { value: state === "hidden", configurable: true });
   dom.document.dispatchEvent(new dom.Event("visibilitychange"));

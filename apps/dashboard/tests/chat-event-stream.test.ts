@@ -13,28 +13,11 @@ import type { Conversation } from "@/commons/hooks/use-conversation";
 import { rowEffects } from "@/commons/lib/event-stream";
 import { eventually, sleep } from "./wait.ts";
 import { useBorrowedGlobals } from "./borrowed-globals.ts";
+import { FakeEventSource } from "./fake-event-source.ts";
 
 let dom: Window;
 let realFetch: typeof fetch;
 const DOM_GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement", "Element", "Node"] as const;
-
-/** An `EventSource` the test opens and speaks through. */
-class FakeEventSource {
-  static readonly CLOSED = 2;
-  static opened: FakeEventSource[] = [];
-  /** 1 open; 2 closed — refused by the server, which a browser never retries by itself. */
-  readyState = 1;
-  onopen: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  onmessage: ((event: { data: string; lastEventId: string }) => void) | null = null;
-  closed = false;
-  constructor(readonly url: string) {
-    FakeEventSource.opened.push(this);
-  }
-  close(): void {
-    this.closed = true;
-  }
-}
 
 const borrow = useBorrowedGlobals();
 
@@ -125,7 +108,7 @@ describe("the conversation's event stream", () => {
       // The stream is opened a moment after the draw that names its chat, which may be the one with the turn.
       await eventually(() => view.latest()?.liveTurns[0]?.status === "running" && FakeEventSource.opened.length > 0, 2_000);
       const stream = FakeEventSource.opened[0]!;
-      stream.onopen?.();
+      stream.opens();
       // Settle into the open stream's rhythm, then count: at most the net's polls, not one every half second.
       await sleep(600);
       const quiet = daemon.polls();
@@ -153,15 +136,15 @@ describe("the conversation's event stream", () => {
     try {
       await eventually(() => view.latest()?.liveTurns[0]?.status === "running" && FakeEventSource.opened.length > 0, 2_000);
       const stream = FakeEventSource.opened[0]!;
-      stream.onopen?.();
+      stream.opens();
       // The step polls, which also puts the 2 s net timer back to the start…
       await nextPoll(daemon);
       const before = daemon.polls();
-      stream.onmessage?.({ data: JSON.stringify({ kind: "tool_done", data: { step: 2 } }), lastEventId: "10" });
+      stream.says("tool_done", { step: 2 });
       await eventually(() => daemon.polls() > before, 1_000);
       // …so nothing polls in the next moment unless the audit row does.
       const after = daemon.polls();
-      stream.onmessage?.({ data: JSON.stringify({ kind: "audit", data: { tool: "exec" } }), lastEventId: "11" });
+      stream.says("audit", { tool: "exec" });
       await sleep(300);
       expect(daemon.polls()).toBe(after);
     } finally {
@@ -176,8 +159,7 @@ describe("the conversation's event stream", () => {
     try {
       await eventually(() => FakeEventSource.opened.length === 1, 2_000);
       const first = FakeEventSource.opened[0]!;
-      first.readyState = FakeEventSource.CLOSED;
-      first.onerror?.();
+      first.refused();
       await eventually(() => FakeEventSource.opened.length === 2, 3_500);
       expect(first.closed).toBe(true);
       expect(FakeEventSource.opened[1]!.url).toBe(first.url);
@@ -299,7 +281,7 @@ describe("what the stream is news for", () => {
     root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Probe)));
     try {
       await eventually(() => FakeEventSource.opened.length === 1 && daemon.asked("/api/control/approvals") === 1, 2_000);
-      FakeEventSource.opened[0]!.onmessage?.({ data: JSON.stringify({ kind: "waiting", data: { step: 3, text: "waiting" } }), lastEventId: "12" });
+      FakeEventSource.opened[0]!.says("waiting", { step: 3, text: "waiting" });
       await eventually(() => daemon.asked("/api/control/approvals") === 2, 500);
     } finally {
       root.unmount();

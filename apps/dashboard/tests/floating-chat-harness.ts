@@ -60,23 +60,6 @@ export async function floatingChatAsked(): Promise<{ open: boolean; agent: strin
   return seen;
 }
 
-/** An `EventSource` that only writes down that it was opened, where, and whether it was closed. */
-export class FakeEventSource {
-  static readonly CLOSED = 2;
-  static opened: FakeEventSource[] = [];
-  readyState = 1;
-  onopen: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
-  closed = false;
-  constructor(readonly url: string) {
-    FakeEventSource.opened.push(this);
-  }
-  close(): void {
-    this.closed = true;
-  }
-}
-
 /** Every request the page makes from here on, by path: what it asks the daemon, and how often. */
 export function recordRequests(): { paths: string[]; restore: () => void } {
   const paths: string[] = [];

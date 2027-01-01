@@ -9,10 +9,12 @@
  * else than an open (one older than the route, in the minutes of an update), each asks for its own.
  */
 
+import type { QueryClient } from "@tanstack/react-query";
 import type { ChatOpenPayload } from "@nouride/wire";
 import { askedSince, bringAnswer, followAnswers, heldAnswer, holdAnswer, type Brought, type HeldAnswer } from "./answers";
 import { ApiError, control, notAnswering, request } from "./api.client";
 import { AROUND, askedOf, placeAt, WHO, type AskedPart, type ChatPlace } from "./chat-parts";
+import { openStream } from "./chat-stream";
 import { fillFromDevice, toAsk } from "./device-copy";
 import { keepOf } from "./device-store";
 import { lastSession } from "./last-session";
@@ -48,15 +50,17 @@ function ask(place: ChatPlace, parts: readonly AskedPart[]): void {
 }
 
 /**
- * As the page itself opens, on Chats, once what this device keeps is on it. Here and below, not where nobody was signed
- * in here last: who is comes first then, and the sign-in page reads nothing of this.
+ * As the page itself opens, on Chats, once what this device keeps is on it: all that it reads, and its conversation's
+ * events. Here and below, not where nobody was signed in here last: who is comes first then, and the sign-in page reads
+ * nothing of this.
  */
-export function openWithPage(pathname: string): void {
+export function openWithPage(pathname: string, queryClient: QueryClient): void {
   const place = placeAt(pathname);
   const session = lastSession();
   if (!place || !session) return;
   const around = AROUND.filter((part) => !part.operators || session.principal.role !== "viewer");
   ask(place, [...WHO, ...around, ...askedOf(place)]);
+  openStream(queryClient, place);
 }
 
 /** A conversation gone to: what this device keeps of it is put on the page, and the rest is asked for at once. */
