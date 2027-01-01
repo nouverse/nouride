@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useSyncExternalStore } from "react";
-import { notifyManager, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { hashKey, notifyManager, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import type { ChatPlace } from "@/commons/lib/chat-parts";
 import { copyShown, fillFromDevice, leaveCopies, readyToDraw, type CopyShown } from "@/commons/lib/device-copy";
 
@@ -47,7 +47,16 @@ export function useCopiesOnChats(onChats: boolean): void {
  */
 export function useCopyShown(keys: readonly QueryKey[]): CopyShown | null {
   const client = useQueryClient();
-  const follow = useCallback((listener: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(listener)), [client]);
+  const which = keys.map((key) => hashKey(key)).join("\n");
+  const follow = useCallback(
+    (listener: () => void) => {
+      const these = new Set(which.split("\n"));
+      const told = notifyManager.batchCalls(listener);
+      // A page opening tells of hundreds of things in its cache, and a conversation has five of these to ask each time.
+      return client.getQueryCache().subscribe(({ query }) => void (these.has(query.queryHash) && told()));
+    },
+    [client, which],
+  );
   // As text: what it compares has to stay the same while nothing changed.
   const said = useSyncExternalStore(follow, () => JSON.stringify(copyShown(client, keys)));
   return JSON.parse(said) as CopyShown | null;

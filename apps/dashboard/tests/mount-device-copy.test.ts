@@ -59,6 +59,31 @@ test("what was so as the copy was made is not said of now: who was at work, what
   });
 });
 
+test("whether it is a copy is asked as its own answers come, and not at each of the many a page reads", async () => {
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { flushSync } = await import("react-dom");
+  const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+  const { useCopyShown } = await import("@/commons/hooks/use-from-device");
+  const client = new QueryClient();
+  let asked = 0;
+  const stateOf = client.getQueryState.bind(client);
+  client.getQueryState = ((key) => ((asked += 1), stateOf(key))) as typeof stateOf;
+  const Line = () => (useCopyShown([["transcript", "ses_1"]]), null);
+  const root = createRoot(dom.document.createElement("div") as never);
+  flushSync(() => root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Line))));
+  /** How often it is asked for these answers, up to the conversation's own. */
+  const askedFor = async (...keys: string[][]) => {
+    const from = asked;
+    for (const key of [...keys, ["transcript", "ses_1"]]) client.setQueryData(key, { said: asked });
+    await eventually(() => asked > from, 2_000, "asked again");
+    return asked - from;
+  };
+  const once = await askedFor();
+  expect(await askedFor(["status"], ["approvals"], ["transcript", "ses_2"])).toBe(once);
+  root.unmount();
+});
+
 test("a daemon that does not answer covers nothing: what was kept stays, and the line says there is no connection", async () => {
   await before();
   globalThis.fetch = (async () => {

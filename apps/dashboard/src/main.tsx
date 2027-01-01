@@ -39,6 +39,9 @@ const router = createAppRouter();
 
 window.addEventListener("vite:preloadError", (event) => onFileGone(event, document, () => window.location.reload()));
 
+// The files of the page's own route, while this device is asked what it keeps: the first draw waits for both.
+for (const route of router.getMatchedRoutes(router.latestLocation.pathname)[0]) router.loadRouteChunk(route)?.catch(() => {});
+
 // The shell kept in this browser, so the next opening draws at once; a new build reloads into itself (`shell-worker.ts`).
 registerShellWorker();
 

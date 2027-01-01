@@ -12,9 +12,14 @@ export function readerTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
+/** What writes a day, by its time zone: making one takes a browser longer than a hundred days are written in. */
+const writers = new Map<string, Intl.DateTimeFormat>();
+
 /** A moment's calendar day in a time zone, as `YYYY-MM-DD`: what two moments are compared by. */
 function dayKey(at: number, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+  let writer = writers.get(timeZone);
+  if (!writer) writers.set(timeZone, (writer = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })));
+  return writer.format(at);
 }
 
 /** Whole calendar days from one day key to another. */
