@@ -54,4 +54,14 @@ describe("a moving WebP", () => {
       expect(stillWebp(other)).toBe(other);
     }
   });
+
+  test("one made of a great many empty parts is not read to its end", () => {
+    const withEmpty = (count: number) => {
+      const empty = new TextEncoder().encode("JUNK\0\0\0\0".repeat(count));
+      return new Uint8Array([...LOSSLESS.subarray(0, 44), ...empty, ...LOSSLESS.subarray(44)]);
+    };
+    expect(read(stillWebp(withEmpty(3))).chunks).toEqual(["VP8L 45"]);
+    const many = withEmpty(5_000);
+    expect(stillWebp(many)).toBe(many);
+  });
 });

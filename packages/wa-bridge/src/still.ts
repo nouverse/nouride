@@ -24,6 +24,9 @@ const SEE_THROUGH = 0x10;
 /** WhatsApp takes no sticker past a megabyte: a file larger than this only calls itself one, and is not read back. */
 const STICKER_MAX_BYTES = 2 * 1024 * 1024;
 
+/** The first frame comes fourth or so in a file, and a frame has two parts or three: one made of nothing but parts is not read to its end. */
+const PARTS_LOOKED_AT = 64;
+
 /** A sticker saved at `path`, saved again as the picture it begins with where it moves. */
 export function standStill(path: string): void {
   if ((statFile(path)?.size ?? 0) > STICKER_MAX_BYTES) return;
@@ -45,10 +48,10 @@ export function stillWebp(file: Uint8Array): Uint8Array {
   return alpha ? webp([chunk("VP8X", new Uint8Array([SEE_THROUGH, 0, 0, 0, ...frame.subarray(6, 12)])), alpha.whole, picture.whole]) : webp([picture.whole]);
 }
 
-/** The chunks from `at` on, as far as they are whole: a file cut short has none past the cut. */
+/** The first chunks from `at` on, as far as they are whole: a file cut short has none past the cut. */
 function chunks(bytes: Uint8Array, at: number): Chunk[] {
   const found: Chunk[] = [];
-  while (at + 8 <= bytes.byteLength) {
+  while (at + 8 <= bytes.byteLength && found.length < PARTS_LOOKED_AT) {
     const length = new DataView(bytes.buffer, bytes.byteOffset + at + 4, 4).getUint32(0, true);
     if (at + 8 + length > bytes.byteLength) break;
     const content = bytes.subarray(at + 8, at + 8 + length);
