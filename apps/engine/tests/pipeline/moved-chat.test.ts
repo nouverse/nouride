@@ -140,19 +140,20 @@ test("what an agent sends to the group by either of its addresses arrives in it,
 
 describe("a message is one and the same by both of its chat's ids", () => {
   const [was, now] = [String(GROUP), String(SUPERGROUP)];
-  const keys: Record<string, (chatId: string, messageId: string) => unknown> = {
+  const keys: Record<string, (chatId: string, messageId: string, sentIn: string) => unknown> = {
     "in the inbox": (chatId, messageId) => inboxId("telegram:main", chatId, messageId),
     "in memory": (chatId, messageId) => messageSource("telegram:main", chatId, messageId),
-    "its files": (chatId, messageId) => messageAttachmentRefs({ gateway: "telegram", gatewayId: "telegram:main", chatId, chatType: "group" }, messageId, 1),
+    // Telegram numbers a group's messages for each bot, and a supergroup's for the chat.
+    "its files": (chatId, messageId, sentIn) => messageAttachmentRefs({ gateway: "telegram", gatewayId: "telegram:main", chatId, chatType: "group", ...(sentIn === was ? { idsPerConnection: true } : {}) }, messageId, 1),
   };
 
   for (const [what, key] of Object.entries(keys)) {
     test(`${what}: told again after the move it is known, and two with one number are two`, () => {
-      const filedUnder = (chatId: string, sentIn: string) => key(chatId, messageIdIn(chatId, sentIn, 7));
+      const filedUnder = (chatId: string, sentIn: string) => key(chatId, messageIdIn(chatId, sentIn, 7), sentIn);
       for (const sentIn of [was, now]) expect(filedUnder(now, sentIn)).toEqual(filedUnder(was, sentIn));
       expect(filedUnder(now, was)).not.toEqual(filedUnder(now, now));
       // A chat that never moved goes by what it always did.
-      expect(filedUnder("-77", "-77")).toEqual(key("-77", "7"));
+      expect(filedUnder("-77", "-77")).toEqual(key("-77", "7", "-77"));
     });
   }
 });
