@@ -1,6 +1,6 @@
 /**
  * The phone's header as the page scrolls (`nextHead`): followed on the element that scrolls the page, and said once for
- * the whole app as `--head` on the document, the header's height while it is there and nothing while it is up. A
+ * the whole app as `--head` on the document, the header's height while it is there and absent while it is up. A
  * page's sticky row (`StickyBar`) stops under it by that value, so the header coming back never lies over the row.
  *
  * Only where the header is (`active`: below a laptop's width); back at rest on every new page.
@@ -35,7 +35,10 @@ export function useHead(scroller: HTMLElement | null, header: RefObject<HTMLElem
   const up = active && scroller !== null && !shown;
   useEffect(() => {
     const height = active && scroller !== null && !up ? (header.current?.offsetHeight ?? 0) : 0;
-    document.documentElement.style.setProperty("--head", `${height}px`);
+    const { style } = document.documentElement;
+    // Every element inherits it, so to write it styles the whole page again, as it opens too: absent where it is nothing.
+    if (height > 0) style.setProperty("--head", `${height}px`);
+    else style.removeProperty("--head");
     window.dispatchEvent(new Event(HEAD_CHANGED));
   }, [active, scroller, up, header, page]);
   useEffect(
