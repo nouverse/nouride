@@ -25,6 +25,7 @@ import { useAttachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import { useChatBox } from "@/commons/hooks/use-chat-box";
 import { useConversation, type Began, type Conversation as ConversationHeld } from "@/commons/hooks/use-conversation";
+import { useEndFirst } from "@/commons/hooks/use-end-first";
 import { useCopyShown, useFromDevice } from "@/commons/hooks/use-from-device";
 import { useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
@@ -310,7 +311,8 @@ function ConversationHere({ sessionId, roomChatId, agent, agents: chat, onSessio
     (entry) => (entry.kind === "message" ? `message ${entry.message.id}` : entry.kind === "event" ? `event ${entry.event.id}` : `turn ${entry.turn.id}`),
     { scope: roomChatId ?? sessionId ?? "", opensEmpty: conversation.startedHere, still: (entry) => entry.at < (older.from ?? 0) },
   );
-  useGoingUp(older, { box: scrollRef, away: scroll.left, lastSeen });
+  const { from, rest } = useEndFirst(roomChatId ?? sessionId ?? "", stream.map(({ item }) => item));
+  useGoingUp(older, { box: scrollRef, away: scroll.left, lastSeen, rest });
 
   // Where each day begins, in the reader's own time zone, where what came since they last saw it begins, and what came
   // below the reader since they were last at the end: what an agent said, by when it came.
@@ -372,11 +374,12 @@ function ConversationHere({ sessionId, roomChatId, agent, agents: chat, onSessio
             ) : (
               <div ref={streamRef} className={cn("max-w-3xl mx-auto w-full py-6", BETWEEN_MESSAGES)}>
                 <OlderLine older={older} />
-                <KeepsPlace box={scrollRef} first={`${older.left} ${conversation.earlier.length} ${stream[0]?.key}`} onKept={scroll.kept}>
+                <KeepsPlace box={scrollRef} first={`${older.left} ${conversation.earlier.length} ${stream[from]?.key}`} onKept={scroll.kept}>
                   <Stream
                     earlier={conversation.earlier}
                     pending={conversation.pending}
                     entries={stream}
+                    from={from}
                     days={days}
                     unread={unread}
                     at={streamAt}

@@ -1,13 +1,14 @@
 /**
- * A conversation opens on its newest turns, and what is older is read as somebody goes there
- * (`commons/hooks/use-older-turns.ts`): through the whole app, in a chat, a room, a group on a chat app, on a mission's
- * page and in the pane that shows a file of one.
+ * A conversation opens on its newest turns, their end drawn first (`commons/hooks/use-end-first.ts`), and what is older
+ * is read as somebody goes there (`commons/hooks/use-older-turns.ts`): through the whole app, in a chat, a room, a group
+ * on a chat app, on a mission's page and in the pane that shows a file of one.
  *
- * A browser's layout is not here. Where a test needs one, every message is 100 px tall, one under the other, in a box
- * 800 px tall (`laidOutInRows`).
+ * A browser's layout is not here. Where a test needs one, every message is as tall as the next, one under the other, in a
+ * box 800 px tall (`laidOutInRows`).
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { QueryClient } from "@tanstack/react-query";
 import type { ChatTurn, QuotedMessage, Transcript } from "@nouride/wire";
 import { borrowedGlobals, onClass } from "./borrowed-globals.ts";
 import { body, framed, shows } from "./message-harness.ts";
@@ -55,27 +56,30 @@ function chat(turns = some(1, 40), newest: Partial<Transcript> = {}): { pages: P
   return { whole, pages: { ...pages, "/sessions/ses_1/turns?limit=30&steps=fold": ok({ ...whole, turns: part, ...(turns.length > 30 ? { more: part[0]!.startedAt } : {}), ...newest }) } };
 }
 
+/** A group on a chat app where people said this many lines, and no agent a word. */
+const talk = (lines: number): Pages => groupPages({ messages: Array.from({ length: lines }, (_, i) => line(`m${i + 1}`, `said ${i + 1}`, { at: at(i + 1), gatewayId: "telegram:nix" })), turns: [] });
+
 /** Where everything stands by that layout, and where a press that goes to a message leaves the view. Answers what was gone to. */
-function laidOutInRows(): string[] {
+function laidOutInRows(tall = 100): string[] {
   const gone: string[] = [];
   const rows = (box: HTMLElement) => [...box.querySelectorAll<HTMLElement>("[data-message]")];
   restores.push(
     onClass(dom.window.HTMLElement.prototype, {
       get scrollHeight() {
-        return rows(this).length * 100;
+        return rows(this).length * tall;
       },
       get clientHeight() {
         return 800;
       },
       getBoundingClientRect() {
         const box = this.closest<HTMLElement>(".overflow-y-auto");
-        const top = box && this.dataset.message ? rows(box).indexOf(this) * 100 - box.scrollTop : 0;
-        return { top, bottom: top + 100, left: 0, right: 0, width: 0, height: 100, x: 0, y: top } as DOMRect;
+        const top = box && this.dataset.message ? rows(box).indexOf(this) * tall - box.scrollTop : 0;
+        return { top, bottom: top + tall, left: 0, right: 0, width: 0, height: tall, x: 0, y: top } as DOMRect;
       },
       scrollIntoView() {
         gone.push(this.dataset.message!);
         const box = this.closest<HTMLElement>(".overflow-y-auto")!;
-        moves(box, rows(box).indexOf(this) * 100 - 350);
+        moves(box, rows(box).indexOf(this) * tall - 350);
       },
     }),
   );
@@ -96,7 +100,136 @@ function goesUp(host: HTMLElement): HTMLElement {
   reads(box, { height: 6_000, seen: 800, top: 4_000 });
   return box;
 }
+/**
+ * What is drawn as the browser first has a moment to paint this message: all that the page does before that is in it, its
+ * redraws too. `then`: what a person does at that moment.
+ */
+function asFirstSeen(id: string, then: () => void = () => {}): { drawn: string[]; text: string } {
+  const first = { drawn: [] as string[], text: "" };
+  let isSeen = false;
+  const look = (where: Node) => {
+    if (isSeen || !where.isConnected || !framed(body(), id)) return;
+    isSeen = true;
+    setImmediate(() => {
+      Object.assign(first, { drawn: drawn(body()), text: body().textContent });
+      then();
+    });
+  };
+  const { appendChild, insertBefore } = dom.window.Node.prototype as unknown as Node;
+  restores.push(
+    onClass(dom.window.Node.prototype, {
+      appendChild(child: Node) {
+        const put = appendChild.call(this, child);
+        look(this);
+        return put;
+      },
+      insertBefore(child: Node, before: Node | null) {
+        const put = insertBefore.call(this, child, before);
+        look(this);
+        return put;
+      },
+    }),
+  );
+  return first;
+}
 const isAsked = (times = 1) => eventually(() => asked.length === times, 3_000, `asked ${times} times for what is older, not ${asked.length}`);
+
+describe("a conversation as it opens", () => {
+  const both = (turns: ChatTurn[]) => turns.flatMap(({ id }) => [`asked-${id}`, id]);
+
+  test("is seen with as much of its end as fills the window, and the rest of it comes in above, with no motion", async () => {
+    const before = [{ role: "user" as const, content: "said before there were turns", at: at(0) }];
+    answer(chat(some(1, 30), { earlier: before }).pages);
+    const first = asFirstSeen("t30");
+    await renderPage("/chat/ses_1", async (host) => {
+      await shows(host, "asked-t1");
+      // The window is 900 px tall, and no turn is less than 80.
+      expect([first.drawn, first.text.includes("said before there were turns")]).toEqual([both(some(19, 30)), false]);
+      expect([drawn(host), host.textContent!.includes("said before there were turns")]).toEqual([both(some(1, 30)), true]);
+      expect(contentOf(boxOf(host))!.querySelector(".animate-enter")).toBeNull();
+    });
+  });
+
+  test("stays where it is as the rest comes in, and asks for nothing older because its end alone is short", async () => {
+    laidOutInRows(50);
+    answer(chat().pages);
+    const first = asFirstSeen("t40");
+    await renderPage("/chat/ses_1", async (host) => {
+      await shows(host, "asked-t11");
+      const box = boxOf(host)!;
+      // At its end, as it opened there: the eighteen turns above it put nothing it shows anywhere else.
+      expect([first.drawn.length, drawn(host).length, box.scrollTop]).toEqual([24, 60, 3_000]);
+      expect(framed(host, "t40")!.getBoundingClientRect().top).toBe(-50);
+      expect(asked).toEqual([]);
+    });
+  });
+
+  test("goes to a message that is not drawn yet, pressed the moment the line that answers it is seen", async () => {
+    const gone = laidOutInRows();
+    answer(chat([...some(1, 29), nth(30, { quoted: [{ id: "asked-t2", name: "Mira", text: "question 2" }] })]).pages);
+    const first = asFirstSeen("t30", () => framed(body(), "asked-t30")!.querySelector<HTMLElement>("button[data-quoted]")!.click());
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => gone.length > 0, 2_000, "gone to it");
+      expect([first.drawn.includes("asked-t2"), gone, framed(host, "asked-t2")!.hasAttribute("data-lit")]).toEqual([false, ["asked-t2"], true]);
+    });
+  });
+
+  test.each([
+    ["a chat", "/chat/ses_1", () => chat().pages, ["transcript", "ses_1"], ["t40", 24], ["asked-t11", 36]],
+    ["a group on a chat app", "/chat/group/telegram/-100", () => talk(30), ["transcript", "ses_g"], ["m30", 23], ["m1", 7]],
+  ] as const)("is all there for a reader who goes up at once, and they stay where they are: %s", async (_, path, pages, key, [last, seen], [first, above]) => {
+    laidOutInRows();
+    answer(pages());
+    let client: QueryClient;
+    let redrawn = 0;
+    // As an agent writes its answer: drawn over and over, which puts off what waits for a quiet moment.
+    const redraw = () => client.setQueryData(key, (was: Transcript) => ({ ...was, session: { ...was.session, updatedAt: (redrawn += 1) } }));
+    const boxed = () => framed(body(), last)!.closest<HTMLElement>(".overflow-y-auto")!;
+    const end = asFirstSeen(last, () => {
+      restores.push(clearInterval.bind(null, setInterval(redraw, 1)));
+      moves(boxed(), seen * 100 - 800);
+      moves(boxed(), 1_000);
+    });
+    const page = async (host: HTMLElement) => {
+      await eventually(() => framed(host, first) !== null, 2_500, "the rest of it");
+      expect([end.drawn.length, boxed().scrollTop]).toEqual([seen, 1_000 + above * 100]);
+    };
+    await renderPage(path, page, async (queryClient) => void (client = queryClient));
+  });
+
+  test("and is not cut where all of it was seen, as it grows past the window", async () => {
+    const { pages, whole } = chat(some(1, 12));
+    answer(pages);
+    await renderPage("/chat/ses_1", async (host, app) => {
+      await shows(host, "asked-t1", "t12");
+      const next = asFirstSeen("t13");
+      app.queryClient.setQueryData(["transcript", "ses_1"], { ...whole, turns: some(1, 13) });
+      await eventually(() => next.drawn.length > 0, 2_000, "what was said since");
+      expect(next.drawn).toEqual(both(some(1, 13)));
+    });
+  });
+
+  test("is seen so each time it is opened, one on a chat app too", async () => {
+    const { pages, whole } = chat();
+    const group = talk(30);
+    const list = { ...(pages["/chat-list"]!.body as object), groups: (group["/chat-list"]!.body as { groups: unknown[] }).groups };
+    answer({ ...pages, "/chat-list": ok(list), "/sessions/ses_g/turns": group["/sessions/ses_g/turns"]!, "/sessions/ses_2/turns": ok({ ...whole, session: { ...whole.session, id: "ses_2", chatId: "web-2" }, turns: [exchange("other", "elsewhere", "another chat", { sessionId: "ses_2" })] }), "/sessions/ses_2/live": ok({ turn: null, jobs: [] }) });
+    await renderPage("/chat/ses_1", async (host, app) => {
+      await shows(host, "asked-t11");
+      app.navigate("/chat/ses_2");
+      await shows(host, "other");
+      const again = asFirstSeen("t40");
+      app.navigate("/chat/ses_1");
+      await shows(host, "asked-t11");
+      expect(again.drawn).toEqual(both(some(29, 40)));
+      const inGroup = asFirstSeen("m30");
+      app.navigate("/chat/group/telegram/-100");
+      await shows(host, "m1");
+      // A line said there takes half of what a turn does.
+      expect([inGroup.drawn.length, drawn(host).length]).toEqual([23, 30]);
+    });
+  });
+});
 
 describe("a chat with more turns than its page opens on", () => {
   test("shows the newest, and reads the rest as its reader leaves the end: above, once, and with no motion", async () => {
@@ -128,7 +261,7 @@ describe("a chat with more turns than its page opens on", () => {
     const { pages, whole } = chat();
     answer(pages);
     await renderPage("/chat/ses_1", async (host) => {
-      await shows(host, "t40");
+      await shows(host, "asked-t11");
       const box = boxOf(host)!;
       moves(box, 5_200);
       moves(box, 4_000);
@@ -181,8 +314,8 @@ describe("a chat with more turns than its page opens on", () => {
       await eventually(() => toOlder.getAttribute("aria-busy") === "true", 2_000, "the pressed line shows that it is on its way");
       await isAsked();
       asked[0]!.answer(whole);
-      await eventually(() => gone.length > 0, 2_000, "gone to it");
-      expect([gone, framed(host, "asked-t65")!.hasAttribute("data-lit"), toOlder.hasAttribute("aria-busy")]).toEqual([["asked-t65"], true, false]);
+      await eventually(() => gone.length > 0 && !toOlder.hasAttribute("aria-busy"), 2_000, "gone to it, and the line at rest again");
+      expect([gone, framed(host, "asked-t65")!.hasAttribute("data-lit")]).toEqual([["asked-t65"], true]);
       // Further down than the view stood when it was pressed, and up from the end all the same.
       WatchedGrowth.grow(contentOf(box)!);
       expect(box.scrollTop).toBe(128 * 100 - 350);
@@ -252,7 +385,7 @@ describe("a chat with more turns than its page opens on", () => {
       app.navigate("/chat/ses_2");
       await shows(host, "other");
       app.navigate("/chat/ses_1");
-      await shows(host, "t40");
+      await shows(host, "asked-t11");
       expect([drawn(host)[0], older(host)?.dataset.older]).toEqual(["asked-t11", "more"]);
       // What was read of it is still here.
       goesUp(host);

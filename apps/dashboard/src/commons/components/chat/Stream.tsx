@@ -18,6 +18,8 @@ import { EarlierMessage, UserBubble } from "./Turn";
 interface StreamProps extends Pick<Conversation, "earlier" | "pending"> {
   /** In the order they are drawn (`interleave.ts`): a pill that says a message was dropped is between the two around it. */
   entries: Moving<Entry>[];
+  /** The first of them that is drawn: its end alone as a conversation opens (`use-end-first.ts`), and then all. */
+  from: number;
   days: (string | null)[];
   unread: Unread | null;
   at: StreamContext;
@@ -27,27 +29,29 @@ interface StreamProps extends Pick<Conversation, "earlier" | "pending"> {
   onReply: MessageActs["reply"];
 }
 
-export function Stream({ earlier, pending, entries, days, unread, at, onChoose, onReply }: StreamProps) {
+export function Stream({ earlier, pending, entries, from, days, unread, at, onChoose, onReply }: StreamProps) {
   const last = lastSaid(entries, ({ item }) => saidInEntry(item, at.prompted));
   return (
     <Messages last={last} onReply={onReply}>
-      {earlier.map((message, index) => (
+      {(from > 0 ? [] : earlier).map((message, index) => (
         <EarlierMessage key={`earlier-${index}`} message={message} isLast={last === undefined && index === earlier.length - 1} />
       ))}
-      {entries.map(({ key, item, motion }, index) => (
-        <Fragment key={key}>
-          {days[index] ? <DayLine label={days[index]} /> : null}
-          <StreamEntry
-            entry={item}
-            motion={motion}
-            at={at}
-            unread={unread?.index === index ? unread.count : undefined}
-            // Its question's choices, pressable while it is the newest thing in the conversation: a turn at work is
-            // drawn after it, and so is a message sent and not yet answered.
-            onChoose={item.kind === "turn" && item.turn.question && index === entries.length - 1 && pending.length === 0 ? onChoose : undefined}
-          />
-        </Fragment>
-      ))}
+      {entries.map(({ key, item, motion }, index) =>
+        index < from ? null : (
+          <Fragment key={key}>
+            {days[index] ? <DayLine label={days[index]} /> : null}
+            <StreamEntry
+              entry={item}
+              motion={motion}
+              at={at}
+              unread={unread?.index === index ? unread.count : undefined}
+              // Its question's choices, pressable while it is the newest thing in the conversation: a turn at work is
+              // drawn after it, and so is a message sent and not yet answered.
+              onChoose={item.kind === "turn" && item.turn.question && index === entries.length - 1 && pending.length === 0 ? onChoose : undefined}
+            />
+          </Fragment>
+        ),
+      )}
       {/* Sent, and not on the daemon's record yet: each enters as it is sent. */}
       {pending.map((message) => (
         <UserBubble key={`sent-${message.key}`} text={message.text} quoted={message.answers ? [message.answers] : undefined} awaited={message.files} motion={ENTER} />

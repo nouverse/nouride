@@ -5,6 +5,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { useQueries } from "@tanstack/react-query";
 import type { Transcript } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
@@ -95,14 +96,24 @@ export function useOlderTurns(scope: string, sides: readonly Side[], wanted = fa
  * Where a conversation is drawn: what is older is read as its reader leaves the end, before they are at the top of what
  * is there; where what came since they were last here begins before it (`lastSeen`); where what is drawn is too short to
  * scroll far; and when a line that answers an older message is pressed (`goToMessage`).
+ *
+ * Its end is drawn first, and `rest` draws the rest of what was read of it (`use-end-first.ts`). It follows by itself when
+ * nothing else goes on, which an agent writing its answer puts off: a reader who goes up has it at once.
  */
-export function useGoingUp(older: OlderTurns, { box, away, lastSeen }: { box: RefObject<HTMLElement | null>; away: boolean; lastSeen?: number | undefined }): void {
+export function useGoingUp(older: OlderTurns, { box, away, lastSeen, rest }: { box: RefObject<HTMLElement | null>; away: boolean; lastSeen?: number | undefined; rest: (() => void) | undefined }): void {
   useEffect(() => {
+    if (rest) return void (away && rest());
     if (!older.left || older.reading || older.failed) return;
     const isShort = box.current !== null && box.current.scrollHeight < 2 * box.current.clientHeight;
     if (away || isShort || (lastSeen !== undefined && lastSeen < older.from!)) void older.read();
   });
-  const now = useRef(older);
-  now.current = older;
-  useEffect(() => leadToOlder(() => (now.current.left ? now.current.read() : null)), []);
+  // Said by each draw that is on the page, and by none still being made: a press would take its word for what is drawn.
+  useEffect(() =>
+    leadToOlder(() => {
+      if (!older.left && !rest) return null;
+      // There as this answers, where the message is looked for next.
+      if (rest) flushSync(rest);
+      return older.read();
+    }),
+  );
 }

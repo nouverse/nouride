@@ -21,6 +21,7 @@ import { ReadOnlyNote } from "@/commons/components/chat/ReadOnlyNote";
 import { RoomLine } from "@/commons/components/chat/PersonMessage";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { EmptyState } from "@/commons/components/ui/ui";
+import { useEndFirst } from "@/commons/hooks/use-end-first";
 import { useCopyShown, useFromDevice } from "@/commons/hooks/use-from-device";
 import { FromDevice } from "@/commons/components/chat/FromDevice";
 import { useGoingUp, useOlderTurns } from "@/commons/hooks/use-older-turns";
@@ -118,7 +119,8 @@ function GroupHere({ group, data, lastSeen, readAs }: ViewProps) {
   const scroll = useStickyScroll({ container: scrollRef, content: streamRef, resetKey: key });
   const entries = stream.map((entry) => (entry.kind === "turn" ? turnMarked(entry.turn, entry.at, entry.live) : lineMarked(entry.at)));
   const { days, unread } = useStreamMarks(entries, lastSeen, { away: scroll.left, scope: key, loaded, readAs });
-  useGoingUp(older, { box: scrollRef, away: scroll.left, lastSeen });
+  const { from, rest } = useEndFirst(key, loading ? [] : stream);
+  useGoingUp(older, { box: scrollRef, away: scroll.left, lastSeen, rest });
   const newFrom = (index: number) => (unread?.index === index ? unread.count : undefined);
 
   const copy = useCopyShown(group.sessions.map((session) => ["transcript", session.sessionId]));
@@ -166,22 +168,24 @@ function GroupHere({ group, data, lastSeen, readAs }: ViewProps) {
           ) : (
             <>
             <OlderLine older={older} />
-            <KeepsPlace box={scrollRef} first={`${older.left} ${stream[0]?.key}`} onKept={scroll.kept}>
+            <KeepsPlace box={scrollRef} first={`${older.left} ${stream[from]?.key}`} onKept={scroll.kept}>
             <Messages last={lastSaid(stream, saidIn)}>
             {/* People on the left under their names: in a group on a chat app, none of it is the reader's own. */}
             {/* And a line where each day begins, in the reader's own time zone (`day-lines.ts`). */}
-            {stream.map((entry, index) => (
-              <Fragment key={entry.key}>
-                {days[index] ? <DayLine label={days[index]} /> : null}
-                {entry.kind === "message" ? (
-                  <RoomLine message={entry.message} />
-                ) : entry.live ? (
-                  <LiveTurnView turn={entry.turn as LiveTurn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} unread={newFrom(index)} />
-                ) : (
-                  <TurnView turn={entry.turn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} unread={newFrom(index)} />
-                )}
-              </Fragment>
-            ))}
+            {stream.map((entry, index) =>
+              index < from ? null : (
+                <Fragment key={entry.key}>
+                  {days[index] ? <DayLine label={days[index]} /> : null}
+                  {entry.kind === "message" ? (
+                    <RoomLine message={entry.message} />
+                  ) : entry.live ? (
+                    <LiveTurnView turn={entry.turn as LiveTurn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} unread={newFrom(index)} />
+                  ) : (
+                    <TurnView turn={entry.turn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} unread={newFrom(index)} />
+                  )}
+                </Fragment>
+              ),
+            )}
             {stream.every((entry) => entry.kind === "message") && !older.left ? <p className="text-center text-xs text-base-content/65">No agent has said anything here yet.</p> : null}
             </Messages>
             </KeepsPlace>
