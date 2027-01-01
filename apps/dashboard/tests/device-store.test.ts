@@ -61,6 +61,44 @@ test("another account finds nothing of the last one's, and nothing of it is left
   expect(browser.found()).not.toContain("secret");
 });
 
+test("what is read while the browser still makes the store, as at a first opening, is kept once it is made", async () => {
+  const store = await tab();
+  // None of it is waited for, as the page waits for none of it.
+  const taken = store.takeStore("mira", Date.now());
+  const kept = [store.keepFrame({ chats: part({ of: "mira" }) }), store.keepChat("session a", said("the first words read")), store.keepOf({ install: "i1" })];
+  expect(browser.found()).toBe("[]");
+  await Promise.all([taken, ...kept]);
+  const held = await (await tab()).takeStore("mira", Date.now(), all("session a"));
+  expect([held?.frame?.chats?.data, held?.chats["session a"]?.transcript?.data]).toEqual([{ of: "mira" }, { text: "the first words read" }]);
+  // And which Nouride it is of: another one at this address still empties it.
+  const later = await tab();
+  await later.takeStore("mira", Date.now());
+  await later.keepOf({ install: "i2" });
+  expect(browser.found()).not.toContain("the first words read");
+});
+
+test("read while the store is still being made, and another account is found signed in meanwhile: kept for neither, and what that one reads is", async () => {
+  const store = await tab();
+  const taken = store.takeStore("mira", Date.now());
+  const kept = store.keepChat("session a", said("a secret of Mira's"));
+  const theirs = store.takeStore("rina", Date.now());
+  await Promise.all([taken, kept, theirs, store.keepChat("session b", said("read by Rina"))]);
+  expect([browser.found().includes("secret"), browser.found().includes("read by Rina")]).toEqual([false, true]);
+});
+
+test.each([
+  ["the person signs out", (store: Store) => store.emptyStore()],
+  ["the page is done with it", async (store: Store) => store.letGoOfStore()],
+])("nothing read before or after is kept when %s while the store is still being made", async (_, leave) => {
+  const store = await tab();
+  const taken = store.takeStore("mira", Date.now());
+  const before = store.keepChat("session a", said("a secret of Mira's"));
+  const left = leave(store);
+  await Promise.all([taken, before, left, store.keepChat("session b", said("another secret"))]);
+  await store.keepChat("session c", said("a third secret"));
+  expect(browser.found()).not.toContain("secret");
+});
+
 test("signed out, nothing is left, and a tab that had not heard writes nothing more", async () => {
   const first = await signedIn("mira", "session a", "a secret of Mira's");
   const second = await tab();

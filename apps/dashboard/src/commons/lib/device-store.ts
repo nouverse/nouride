@@ -80,6 +80,8 @@ export const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 let opening: Promise<IDBDatabase | null> | undefined;
 /** The number this page may read and write under, or null while the store is not its to use. */
 let mine: number | null = null;
+/** What the last taking gives, or gave, as that number: what is to be kept while it is under way waits for it (`write`). */
+let taking: Promise<number | null> | undefined;
 
 const ask = <T>(request: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
@@ -119,7 +121,7 @@ function open(afresh = false): Promise<IDBDatabase | null> {
       // Another tab brings a newer shape: this one lets go at once and keeps nothing more, or that tab would wait for it.
       db.onversionchange = () => {
         db.close();
-        mine = null;
+        disown();
         opening = Promise.resolve(null);
       };
       resolve(db);
@@ -135,6 +137,12 @@ function open(afresh = false): Promise<IDBDatabase | null> {
 interface Rows {
   page: IDBObjectStore;
   chats: IDBObjectStore;
+}
+
+/** The store is not this page's any more, and a taking still under way does not make it so again. */
+function disown(): void {
+  mine = null;
+  taking = undefined;
 }
 
 /** One transaction over both tables. Null where the browser refused any of it, and then none of it was done. */
@@ -190,7 +198,14 @@ async function read({ page, chats }: Rows, wanted: Wanted): Promise<Held> {
  * last emptied is refused, and null is the answer: whoever it names may have signed out in another tab since.
  */
 export async function takeStore(account: string, askedAt: number, wanted: Wanted = { frame: false, chats: [] }): Promise<Held | null> {
-  return within("readwrite", async (rows) => {
+  const taken = take(account, askedAt, wanted);
+  // No number where the page was done with the store before it was taken.
+  taking = taken.then((got) => (got && taking ? (mine = got.turn) : null));
+  return (await taken)?.held ?? null;
+}
+
+const take = (account: string, askedAt: number, wanted: Wanted) =>
+  within("readwrite", async (rows) => {
     const was = await whoseOf(rows);
     const now = Date.now();
     if (was && was.emptiedAt >= askedAt) {
@@ -200,13 +215,10 @@ export async function takeStore(account: string, askedAt: number, wanted: Wanted
     }
     const frame = (await ask(rows.page.get("frame"))) as FrameRow | undefined;
     if (!was || was.account !== account || (frame && now - frame.at > KEPT_MS)) {
-      mine = empty(rows, was, { account, emptiedAt: was?.emptiedAt ?? 0 });
-      return { chats: {} };
+      return { turn: empty(rows, was, { account, emptiedAt: was?.emptiedAt ?? 0 }), held: { chats: {} } as Held };
     }
-    mine = was.turn;
-    return read(rows, wanted);
+    return { turn: was.turn, held: await read(rows, wanted) };
   });
-}
 
 /** What it holds of these, for what is opened after the page was. */
 export async function readStore(wanted: Wanted): Promise<Held | null> {
@@ -215,9 +227,13 @@ export async function readStore(wanted: Wanted): Promise<Held | null> {
   return within("readonly", async (rows) => ((await whoseOf(rows))?.turn === under ? read(rows, wanted) : null));
 }
 
-/** A write by this page, refused where the store was emptied, or became another account's, since it was taken. */
+/**
+ * A write by this page, refused where the store was emptied, or became another account's, since it was taken. One asked
+ * for while it is being taken waits for that: a browser makes the store at a first opening, which takes it longer than
+ * the first conversation takes to be read. It waits for the taking of its own moment, never for a later one.
+ */
 async function write(work: (rows: Rows, whose: Whose) => Promise<void> | void): Promise<void> {
-  const under = mine;
+  const under = mine ?? (await taking) ?? null;
   if (under === null) return;
   await within("readwrite", async (rows) => {
     const whose = await whoseOf(rows);
@@ -264,14 +280,14 @@ export function dropChat(id: string): Promise<void> {
 
 /** This page is done with it: nothing more is read or written, and another page's newer shape waits for nothing here. */
 export function letGoOfStore(): void {
-  mine = null;
+  disown();
   void opening?.then((db) => db?.close());
   opening = undefined;
 }
 
 /** Nothing of anybody left in it, and nothing written to it until an account takes it again. */
 export async function emptyStore(): Promise<void> {
-  mine = null;
+  disown();
   const emptied = await within("readwrite", async (rows) => empty(rows, await whoseOf(rows), { account: null, emptiedAt: Date.now() }));
   if (emptied !== null) return;
   // A browser out of room refuses the row that says when it was emptied, and with it all of it: deleted whole then.
