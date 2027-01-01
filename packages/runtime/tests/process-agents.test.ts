@@ -114,7 +114,7 @@ test("a file its agent keeps to itself is read as the agent, so far and no longe
   await expect(readTextAsAgent("nouva", join(dir, "pipe"), 100, 200)).rejects.toThrow("pipe was not read in time");
 });
 
-test("a folder is looked through as its agent: every text in it, no link, no hidden folder; and null where that could not be done", async () => {
+test("a folder or a file is looked through as its agent: every text in it, no link, no hidden folder; and null where that could not be done", async () => {
   // A hidden folder on the way to it, as every install has one.
   const dir = join(mkdtempSync(join(tmpdir(), "nouride-held-")), ".nouride", "pages");
   const write = (path: string, text: string) => {
@@ -136,9 +136,15 @@ test("a folder is looked through as its agent: every text in it, no link, no hid
   runAgentCommandsThrough({ prefix: (agent, cwd) => ["/bin/sh", "-c", `cd "$0" && ${agent === "nouva" ? 'exec "$@"' : "exit 1"}`, cwd ?? "/"], put: unused, putUnder: unused, getUnder: unused });
   expect(await held()).toEqual(["a-1-", "a-1-", "a-2-"]);
   expect(await held("nouva", join(dir, "node_modules", "left"))).toEqual(["a-4-"]);
+  write("-e 1", "a-5-");
+  expect([await held("nouva", join(dir, "deep", "er", "index.html")), await held("nouva", join(dir, "photo.bin")), await held("nouva", join(dir, "-e 1"))]).toEqual([["a-1-", "a-1-"], [], ["a-5-"]]);
   expect(await wordsHeldAsAgent("nouva", dir, ["a-7-"])).toBe("");
   // Never "none of them" from one that did not look.
   expect([await held("nox"), await held("nouva", join(dir, "gone"))]).toEqual([null, null]);
+  expect(spawnSync("mkfifo", [join(dir, "pipe")]).status).toBe(0);
+  await expect(wordsHeldAsAgent("nouva", join(dir, "pipe"), words, 200)).rejects.toThrow("pipe was not looked through to its end");
+  write("../many.txt", "a-1-\n".repeat(900_000));
+  await expect(wordsHeldAsAgent("nouva", join(dir, "..", "many.txt"), words)).rejects.toThrow("many.txt was not looked through to its end");
   if (process.getuid?.() === 0) return;
   chmodSync(join(dir, "deep", "er"), 0);
   expect(await held()).toBeNull();

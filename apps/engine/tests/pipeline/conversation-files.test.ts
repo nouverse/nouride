@@ -202,21 +202,24 @@ describe("a file something else still names stays when its conversation is delet
     });
   }
 
-  test.skipIf(process.getuid?.() === 0)("a folder its agent keeps to itself is looked through as that agent, and holds back no other file", async () => {
-    const h = await chats();
-    const { chatId, sessionId } = await h.begin(["boat.png", "plan.png"]);
-    const closed = join(h.own("nero"), "artifacts", "boats", "pages");
-    write(join(closed, "one", "index.html"), h.pathOf(chatId, "boat.png"));
-    chmodSync(closed, 0);
-    // A stand-in for the helper's client: that agent alone is let into the folder.
-    const asNero = 'chmod 700 "$0"; cd "$0" && "$@"; code=$?; chmod 0 "$0"; exit $code';
-    const none = () => [];
-    runAgentCommandsThrough({ prefix: (agent, cwd) => ["/bin/sh", "-c", agent === "nero" ? asNero : "exit 1", cwd ?? "/"], put: none, putUnder: none, getUnder: none });
-    await h.forget(sessionId);
-    runAgentCommandsThrough(null);
-    chmodSync(closed, 0o700);
-    expect(h.left(chatId).stored).toEqual(["boat.png"]);
-  });
+  for (const [what, place] of [["a folder", "pages"], ["a page", "pages/one/index.html"]] as const) {
+    test.skipIf(process.getuid?.() === 0)(`${what} its agent keeps to itself is looked through as that agent, past its first megabyte too, and holds back no other file`, async () => {
+      const h = await chats();
+      const { chatId, sessionId } = await h.begin(["boat.png", "map.png", "plan.png"]);
+      const boats = join(h.own("nero"), "artifacts", "boats");
+      const closed = join(boats, place);
+      write(join(boats, "pages", "one", "index.html"), `${h.pathOf(chatId, "map.png")}\n${"x".repeat(2 * 1024 * 1024)}${h.pathOf(chatId, "boat.png")}`);
+      chmodSync(closed, 0);
+      // A stand-in for the helper's client: that agent alone may open what is closed.
+      const asNero = `chmod u+rwX '${closed}'; cd "$0" && "$@"; code=$?; chmod 0 '${closed}'; exit $code`;
+      const none = () => [];
+      runAgentCommandsThrough({ prefix: (agent, cwd) => ["/bin/sh", "-c", agent === "nero" ? asNero : "exit 1", cwd ?? "/"], put: none, putUnder: none, getUnder: none });
+      await h.forget(sessionId);
+      runAgentCommandsThrough(null);
+      chmodSync(closed, 0o700);
+      expect(h.left(chatId).stored).toEqual(["boat.png", "map.png"]);
+    });
+  }
 
   test.skipIf(process.getuid?.() === 0)("a page neither the daemon nor its agent may open names nothing, and keeps nothing", async () => {
     const h = await chats();

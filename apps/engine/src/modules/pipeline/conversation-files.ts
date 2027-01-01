@@ -16,7 +16,7 @@
  * conversation there is deleted, or the dashboard's room.
  */
 
-import { basename, closeBeneath, join, listDir, namesIn, openBeneath, readBeneath, readBeneathLater, readTextAsAgent, wordsHeldAsAgent } from "@nouride/runtime";
+import { basename, closeBeneath, join, listDir, namesIn, openBeneath, readBeneath, readBeneathLater, wordsHeldAsAgent } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import { createLogger, ToolError, type SessionKey } from "@nouride/shared";
 import { removeCopies } from "@/modules/attachments/agent-folder.ts";
@@ -146,7 +146,7 @@ export class ConversationFiles {
     for (const agentId of agents) {
       const own = privateWorkspace(config.daemon.workspaceDir, agentId);
       const briefs = missions.filter((one) => one.agentId === agentId).flatMap(({ id }) => filesIn(ownFolderOf(own, id)));
-      for (const { path, closed } of [...filesIn(join(own, "artifacts"), true), ...briefs]) await (closed ? throughClosed(path, agentId, sought) : eachPiece(path, own, agentId, sought.in));
+      for (const { path, closed } of [...filesIn(join(own, "artifacts"), true), ...briefs]) await (closed ? throughClosed(path, agentId, sought) : through(path, own, agentId, sought));
     }
     return sought.found;
   }
@@ -179,22 +179,22 @@ const OVERLAP = 512;
 const HEAD = 4096;
 
 /**
- * What a file of an agent's says, a piece at a time: nothing where it is no text, or gone by now. One its agent keeps to
- * itself is read as that agent. One neither may open is a page nobody can be shown.
+ * A file of an agent's, looked through a piece at a time: it names nothing where it is no text, or gone by now. One its
+ * agent keeps to itself is looked through as that agent. One neither may open is a page nobody can be shown.
  */
-async function eachPiece(path: string, own: string, agentId: string, read: (text: string) => void): Promise<void> {
+async function through(path: string, own: string, agentId: string, sought: Sought): Promise<void> {
   let opened: ReturnType<typeof openBeneath>;
   try {
     opened = openBeneath([own], path);
   } catch (err) {
     if (!(err instanceof ToolError)) throw err;
-    return read((await readTextAsAgent(agentId, path, PIECE)) ?? "");
+    return sought.in((await wordsHeldAsAgent(agentId, path, [...sought.names])) ?? "");
   }
   if (typeof opened === "string") return;
   try {
     if (looksBinary(readBeneath(opened, 0, Math.min(HEAD, opened.size)))) return;
     const decoder = new TextDecoder();
-    for (let at = 0; at < opened.size; at += PIECE - OVERLAP) read(decoder.decode(await readBeneathLater(opened, at, PIECE)));
+    for (let at = 0; at < opened.size; at += PIECE - OVERLAP) sought.in(decoder.decode(await readBeneathLater(opened, at, PIECE)));
   } finally {
     closeBeneath(opened);
   }
