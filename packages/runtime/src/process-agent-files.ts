@@ -5,8 +5,8 @@
  * the same way.
  *
  * And what an admin deletes there, deleted as that agent (`removeAsAgent`): what an agent's command made is its
- * user's, in folders the daemon's user often cannot change. And what its user keeps to itself, read as it
- * (`readTextAsAgent`).
+ * user's, in folders the daemon's user often cannot change. And what its user keeps to itself, read as it: a file
+ * (`readTextAsAgent`), and a folder, looked through (`wordsHeldAsAgent`).
  */
 
 import { NourideError } from "@nouride/shared";
@@ -44,6 +44,27 @@ export async function readTextAsAgent(agent: string, path: string, most: number,
   const out = await runCommand(["head", "-c", String(most), "--", path], { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs, maxOutputBytes: most, agent });
   if (out.timedOut) throw new Error(`${path} was not read in time`);
   return out.exitCode === 0 ? out.stdout : null;
+}
+
+/** A folder of many thousands of files is looked through well inside this. */
+const SEARCH_TIMEOUT_MS = 120_000;
+const SEARCH_MOST = 4 * 1024 * 1024;
+
+/**
+ * Each of `words` that a text file under `folder` holds, a line for each time, looked for as `agent`: a folder its
+ * user keeps to itself (`0700`) the daemon may not list. No link is followed, and no hidden folder is gone into, nor
+ * one of packages. Null where that user may not read all of it either, and where agents' commands run as the daemon's
+ * user, who was the one turned away.
+ *
+ * From inside the folder, as `.`: by its path, which has `.nouride` in it, `grep` takes it for a hidden one and finds
+ * nothing. And it says how it ended: a command that never began as that user ends with 1 too, as one that found none.
+ */
+export async function wordsHeldAsAgent(agent: string, folder: string, words: readonly string[]): Promise<string | null> {
+  if (!agentCommandsHaveOwnUsers()) return null;
+  const search = "grep -rohIF --exclude-dir='.?*' --exclude-dir=node_modules -f - -- .; echo \"ended $?\"";
+  const out = await runCommand(["sh", "-c", search], { cwd: folder, env: { PATH: "/usr/bin:/bin" }, timeoutMs: SEARCH_TIMEOUT_MS, maxOutputBytes: SEARCH_MOST, agent, stdin: `${words.join("\n")}\n` });
+  const [, held] = /^([^]*)ended [01]\n$/.exec(out.stdout) ?? [];
+  return held === undefined || out.truncated ? null : held;
 }
 
 /** A folder of many thousands of files is gone well inside this; one that is not is stuck. */

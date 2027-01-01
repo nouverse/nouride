@@ -16,7 +16,7 @@
  * conversation there is deleted, or the dashboard's room.
  */
 
-import { basename, closeBeneath, join, listDir, namesIn, openBeneath, readBeneath, readBeneathLater, readTextAsAgent } from "@nouride/runtime";
+import { basename, closeBeneath, join, listDir, namesIn, openBeneath, readBeneath, readBeneathLater, readTextAsAgent, wordsHeldAsAgent } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import { createLogger, ToolError, type SessionKey } from "@nouride/shared";
 import { removeCopies } from "@/modules/attachments/agent-folder.ts";
@@ -46,7 +46,7 @@ class Sought {
   readonly found = new Set<string>();
   private readonly places: string[];
 
-  constructor(private readonly names: ReadonlySet<string>) {
+  constructor(readonly names: ReadonlySet<string>) {
     this.places = [...names].filter((name) => name.includes("/"));
   }
 
@@ -140,10 +140,13 @@ export class ConversationFiles {
     const missions = namedFiles.missions();
     for (const text of [...namedFiles.rest(stock), ...missions.map((one) => one.text), ...(notes?.written() ?? [])]) sought.in(text);
     // By their folders: an agent whose pack does not load has its artifacts still.
-    for (const { name: agentId } of entriesOf(join(config.daemon.workspaceDir, "private"))) {
+    const folders = join(config.daemon.workspaceDir, "private");
+    const agents = namesIn(folders);
+    if (!agents) throw new Error(`${folders} could not be read`);
+    for (const agentId of agents) {
       const own = privateWorkspace(config.daemon.workspaceDir, agentId);
       const briefs = missions.filter((one) => one.agentId === agentId).flatMap(({ id }) => filesIn(ownFolderOf(own, id)));
-      for (const path of [...filesIn(join(own, "artifacts"), true), ...briefs]) await eachPiece(path, own, agentId, sought.in);
+      for (const { path, closed } of [...filesIn(join(own, "artifacts"), true), ...briefs]) await (closed ? throughClosed(path, agentId, sought) : eachPiece(path, own, agentId, sought.in));
     }
     return sought.found;
   }
@@ -151,18 +154,23 @@ export class ConversationFiles {
 
 const breathe = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-/** What is in a folder, if there is one. What may not be listed could name anything, so nothing is removed then. */
-function entriesOf(folder: string): ReturnType<typeof listDir> {
-  if (namesIn(folder) === null) throw new Error(`${folder} could not be read`);
-  return listDir(folder);
-}
-
-/** The files of a folder, and with `deep` of the folders in it: no link, no hidden folder, none of a package's own. */
-function filesIn(folder: string, deep = false): string[] {
-  return entriesOf(folder).flatMap(({ name, isFile, isDirectory }) => {
-    if (isFile) return [join(folder, name)];
+/**
+ * The files of a folder, and with `deep` of the folders in it: no link, no hidden folder, none of a package's own. A
+ * folder the daemon may not list stands for what is in it, `closed`.
+ */
+function filesIn(folder: string, deep = false): { path: string; closed: boolean }[] {
+  if (namesIn(folder) === null) return [{ path: folder, closed: true }];
+  return listDir(folder).flatMap(({ name, isFile, isDirectory }) => {
+    if (isFile) return [{ path: join(folder, name), closed: false }];
     return deep && isDirectory && !name.startsWith(".") && name !== "node_modules" ? filesIn(join(folder, name), true) : [];
   });
+}
+
+/** A folder its agent keeps to itself, looked through as that agent. One neither may open could name anything: nothing is removed then. */
+async function throughClosed(folder: string, agentId: string, sought: Sought): Promise<void> {
+  const held = await wordsHeldAsAgent(agentId, folder, [...sought.names]);
+  if (held === null) throw new Error(`${folder} could not be read`);
+  sought.in(held);
 }
 
 /** So much of a file is read at once. The next piece begins `OVERLAP` before this one ends: a name on the border is whole in one. */

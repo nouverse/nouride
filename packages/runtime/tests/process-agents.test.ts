@@ -5,11 +5,11 @@
 
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { commandLine, runCommand } from "../src/process.ts";
-import { readTextAsAgent, removeAsAgent, writeFileAsAgent } from "../src/process-agent-files.ts";
+import { readTextAsAgent, removeAsAgent, wordsHeldAsAgent, writeFileAsAgent } from "../src/process-agent-files.ts";
 import { agentCommandsHaveOwnUsers, agentUserBack, agentUserGone, asItsAgent, commandGroupOf, putAsAgent, runAgentCommandsThrough, trackCommand, untrackCommand } from "../src/process-agents.ts";
 
 const CLIENT = "/usr/local/lib/nouride-run/nouride-run";
@@ -112,6 +112,37 @@ test("a file its agent keeps to itself is read as the agent, so far and no longe
   expect([await readTextAsAgent("nox", join(dir, "own.txt"), 100), await readTextAsAgent("nouva", join(dir, "gone.txt"), 100), await readTextAsAgent("nouva", dir, 100)]).toEqual([null, null, null]);
   expect(spawnSync("mkfifo", [join(dir, "pipe")]).status).toBe(0);
   await expect(readTextAsAgent("nouva", join(dir, "pipe"), 100, 200)).rejects.toThrow("pipe was not read in time");
+});
+
+test("a folder is looked through as its agent: every text in it, no link, no hidden folder; and null where that could not be done", async () => {
+  // A hidden folder on the way to it, as every install has one.
+  const dir = join(mkdtempSync(join(tmpdir(), "nouride-held-")), ".nouride", "pages");
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  write("deep/er/index.html", "<p>é</p><img src='a-1-boat.png'><img src='a-1-boat.png'>");
+  write("with a space/.env", "a-2-");
+  write(".git/index", "a-3-");
+  write("node_modules/left/index.js", "a-4-");
+  write("photo.bin", "\0\0a-5-");
+  write("../beside.html", "a-6-");
+  symlinkSync(join(dir, "../beside.html"), join(dir, "linked.html"));
+  const words = ["a-1-", "a-2-", "a-3-", "a-4-", "a-5-", "a-6-"];
+  const held = async (agent = "nouva", where = dir) => (await wordsHeldAsAgent(agent, where, words))?.split("\n").filter(Boolean).sort() ?? null;
+  // With no helper the daemon's user is the only one there is, and it was turned away.
+  expect(await held()).toBeNull();
+  // A stand-in for the client, which begins a command where it was asked, and for one agent alone.
+  runAgentCommandsThrough({ prefix: (agent, cwd) => ["/bin/sh", "-c", `cd "$0" && ${agent === "nouva" ? 'exec "$@"' : "exit 1"}`, cwd ?? "/"], put: unused, putUnder: unused, getUnder: unused });
+  expect(await held()).toEqual(["a-1-", "a-1-", "a-2-"]);
+  expect(await held("nouva", join(dir, "node_modules", "left"))).toEqual(["a-4-"]);
+  expect(await wordsHeldAsAgent("nouva", dir, ["a-7-"])).toBe("");
+  // Never "none of them" from one that did not look.
+  expect([await held("nox"), await held("nouva", join(dir, "gone"))]).toEqual([null, null]);
+  if (process.getuid?.() === 0) return;
+  chmodSync(join(dir, "deep", "er"), 0);
+  expect(await held()).toBeNull();
+  chmodSync(join(dir, "deep", "er"), 0o700);
 });
 
 test("files are deleted as their agent, as many on a command as its line takes, a folder whole and a link as the link", async () => {

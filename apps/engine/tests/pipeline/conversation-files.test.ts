@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { privateWorkspace } from "@nouride/persona";
+import { runAgentCommandsThrough } from "@nouride/runtime";
 import type { Gateway, SessionKey } from "@nouride/shared";
 import { RECEIVED_FOLDER, placedIn } from "@/modules/attachments/agent-folder.ts";
 import { ChatAttachmentIndex } from "@/modules/attachments/chat-attachments.store.ts";
@@ -200,6 +201,22 @@ describe("a file something else still names stays when its conversation is delet
       expect(h.left(chatId).stored).toEqual(["boat.png"]);
     });
   }
+
+  test.skipIf(process.getuid?.() === 0)("a folder its agent keeps to itself is looked through as that agent, and holds back no other file", async () => {
+    const h = await chats();
+    const { chatId, sessionId } = await h.begin(["boat.png", "plan.png"]);
+    const closed = join(h.own("nero"), "artifacts", "boats", "pages");
+    write(join(closed, "one", "index.html"), h.pathOf(chatId, "boat.png"));
+    chmodSync(closed, 0);
+    // A stand-in for the helper's client: that agent alone is let into the folder.
+    const asNero = 'chmod 700 "$0"; cd "$0" && "$@"; code=$?; chmod 0 "$0"; exit $code';
+    const none = () => [];
+    runAgentCommandsThrough({ prefix: (agent, cwd) => ["/bin/sh", "-c", agent === "nero" ? asNero : "exit 1", cwd ?? "/"], put: none, putUnder: none, getUnder: none });
+    await h.forget(sessionId);
+    runAgentCommandsThrough(null);
+    chmodSync(closed, 0o700);
+    expect(h.left(chatId).stored).toEqual(["boat.png"]);
+  });
 
   test.skipIf(process.getuid?.() === 0)("a page neither the daemon nor its agent may open names nothing, and keeps nothing", async () => {
     const h = await chats();
