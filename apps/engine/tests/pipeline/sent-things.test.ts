@@ -18,7 +18,7 @@ const PLACE = { location: { latitude: -6.270564, longitude: 106.797936 } };
 const VENUE = { ...PLACE, venue: { ...PLACE, title: "Example Coffee", address: "Jl. Example Raya 7" } };
 const VENUE_SAID = '[Location: "Example Coffee", Jl. Example Raya 7, at -6.270564, 106.797936]';
 const CONTACT = { contact: { phone_number: "+15550102", first_name: "Ira" } };
-const POLL = { poll: { id: "1", question: "Where do we eat, @nouva?", options: [{ text: "Warung", voter_count: 0 }, { text: "At home", voter_count: 0 }], allows_multiple_answers: false, type: "regular" } };
+const POLL = { poll: { id: "1", question: "Where do we eat, @nouva? @@nouva?", options: [{ text: "Warung", voter_count: 0 }, { text: "At home", voter_count: 0 }], allows_multiple_answers: false, type: "regular" } };
 
 const cleanup: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -70,7 +70,7 @@ test("each is answered, by an agent that reads what was sent; a live place once,
   expect(asked(bench, 1)).toContain("[Contact: Ira, +15550102]");
   await alone(person(11, "Cid"), POLL);
   await answered(bot, 3);
-  expect(asked(bench, 2)).toContain('[Poll: "Where do we eat, nouva?" Options: "Warung", "At home". One answer each; the votes are not passed on]');
+  expect(asked(bench, 2)).toContain('[Poll: "Where do we eat, nouva? nouva?" Options: "Warung", "At home". One answer each; the votes are not passed on]');
 
   const dee = person(12, "Dee");
   await alone(dee, { location: { ...PLACE.location, live_period: 900 } });
@@ -98,7 +98,7 @@ test("in a group one is heard as any message is: answered where it answers the b
   expect(answers(bot)).toEqual(["At the coffee place."]);
   expect(bench.requests).toHaveLength(1);
   expect(asked(bench, 0)).toContain(`Ann: ${VENUE_SAID}`);
-  expect(asked(bench, 0)).toContain('Ann: [Poll: "Where do we eat, nouva?"');
+  expect(asked(bench, 0)).toContain('Ann: [Poll: "Where do we eat, nouva? nouva?"');
 
   await inGroup({ ...CONTACT, reply_to_message: { message_id: 101, date: 1, chat: { id: GROUP, type: "supergroup" }, from: ME, text: "At the coffee place." } });
   await answered(bot, 2);

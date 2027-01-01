@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { clip, clipTrimmed, cutAtWord, elide, joinLines, keepEnds, oneLine, plural, startOf } from "../src/text.ts";
+import { clip, clipTrimmed, cutAtWord, elide, inert, joinLines, keepEnds, oneLine, plural, startOf } from "../src/text.ts";
 
 describe("oneLine", () => {
   test("every run of whitespace, line breaks and tabs included, is one space, and the ends are trimmed", () => {
@@ -27,6 +27,17 @@ describe("joinLines", () => {
   test("the spaces inside a line are kept, unlike oneLine's", () => {
     expect(joinLines("a  b\n\n  c")).toBe("a  b c");
     expect(oneLine("a  b\n\n  c")).toBe("a b c");
+  });
+});
+
+describe("inert", () => {
+  test("nobody is tagged by what is left, however many signs stand before a name", () => {
+    expect(inert("@nova and @@nova, @@@nova; hey@@nova")).toBe("nova and nova, nova; heynova");
+    expect(inert("<@123> <@!123> <#4>now @<@1>nova")).toBe("  now nova");
+  });
+
+  test("a sign that tags nobody is kept", () => {
+    expect(inert("two @ 5, @@ and @")).toBe("two @ 5, @@ and @");
   });
 });
 

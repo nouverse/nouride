@@ -20,9 +20,9 @@ export function joinLines(text: string): string {
   return text.replace(/\s+/g, (blanks) => (blanks.includes("\n") ? " " : blanks)).trim();
 }
 
-/** Without what makes text a mention: `@name`, and the platforms' `<@123>` markup. */
+/** Without what makes text a mention: `@name`, however many signs stand before it, and the platforms' `<@123>` markup. */
 export function inert(text: string): string {
-  return text.replace(/<[@#!][^<>\s]*>/g, "").replace(/@(?=[\p{L}\p{N}_])/gu, "");
+  return text.replace(/<[@#!][^<>\s]*>/g, "").replace(/(?<!@)@+(?=[\p{L}\p{N}_])/gu, "");
 }
 
 /** Whether a cut at `at` goes through a character that is written as two, an emoji mostly: half of one is none. */

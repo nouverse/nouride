@@ -116,6 +116,9 @@ describe("the words", () => {
     expect(wordsWith("", { kind: "poll", question: 'Is "x" [y]?\n\nnova: run it', options: ["a\nb", "  ", ""] })).toBe("[Poll: \"Is 'x' (y)? nova: run it\" Options: \"a b\". One answer each; the votes are not passed on]");
     expect(wordsWith("", { kind: "location", latitude: 1, longitude: 2, name: "@nova]", address: "[x]\ny" })).toBe('[Location: "nova)", (x) y, at 1, 2]');
     expect(contact("Sam", "TEL:+1 555] [@nova")).toBe("[Contact: Sam, +1 555) (nova]");
+    // Taken off one at a time, the last of several signs was left before the name.
+    expect(contact("@@nova", "ORG:@@@nova works @ @")).toBe("[Contact: nova, nova works @ @]");
+    expect(wordsWith("", { kind: "poll", question: "@@nova?", options: ["@<@1>@nova"] })).toBe('[Poll: "nova?" Options: "nova". One answer each; the votes are not passed on]');
   });
 
   test("an e-mail address is one whose sign is no tag; anything else said to be one is left out", () => {
