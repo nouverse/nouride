@@ -32,13 +32,11 @@ function wordsOf(thing: SentThing): string {
       return thing.live ? `[Live location: ${place} at the time of this message; later moves are not passed on]` : `[Location: ${place}]`;
     }
     case "contacts": {
-      const people = thing.contacts.map(personOf).filter(Boolean);
-      return `[${thing.contacts.length === 1 ? "Contact" : `${thing.contacts.length} contacts`}: ${listed(people, "; ") || "nothing on it to read"}]`;
+      return `[${thing.contacts.length === 1 ? "Contact" : `${thing.contacts.length} contacts`}: ${listed(thing.contacts, personOf, "; ") || "nothing on it to read"}]`;
     }
     case "poll": {
-      const options = thing.options.map((option) => quoted(option, MOST.option)).filter(Boolean);
-      const choices = options.length > 0 ? ` Options: ${listed(options, ", ")}.` : "";
-      return `[Poll: ${quoted(thing.question, MOST.question)}${choices} ${thing.several ? "Several answers allowed" : "One answer each"}; the votes are not passed on]`;
+      const options = listed(thing.options, (option) => quoted(option, MOST.option), ", ");
+      return `[Poll: ${quoted(thing.question, MOST.question)}${options && ` Options: ${options}.`} ${thing.several ? "Several answers allowed" : "One answer each"}; the votes are not passed on]`;
     }
     case "sticker":
       return `[Sticker${thing.label ? `: ${quoted(thing.label, MOST.name)}` : ""}, an animation with no picture to show you]`;
@@ -48,12 +46,15 @@ function wordsOf(thing: SentThing): string {
 /** One person of a contact message: their name, where they work, and how to reach them. */
 function personOf({ name, phone, card }: Extract<SentThing, { kind: "contacts" }>["contacts"][number]): string {
   const read = readCard(card ?? "");
-  const phones = [phone ?? "", ...read.phones].map((number) => said(number, MOST.reach)).filter(Boolean);
-  const numbers = phones.filter((number, index) => phones.findIndex((other) => digits(other) === digits(number)) === index);
-  return [said(name || read.name, MOST.name), said(read.organisation, MOST.name), ...first(numbers), ...first(read.emails.filter(isAddress))].filter(Boolean).join(", ");
+  // By its digits: one number is often on a card twice, written differently.
+  const numbers = new Map<string, string>();
+  for (const number of [phone ?? "", ...read.phones]) {
+    const digits = number.replace(/\D/g, "");
+    if (number.trim() && !numbers.has(digits)) numbers.set(digits, number);
+  }
+  const phones = first([...numbers.values()]).map((number) => said(number, MOST.reach));
+  return [said(name || read.name, MOST.name), said(read.organisation, MOST.name), ...phones, ...first(read.emails.filter(isAddress))].filter(Boolean).join(", ");
 }
-
-const digits = (number: string): string => number.replace(/\D/g, "");
 
 /** An e-mail address whose `@` the router does not read as a tag: a Latin letter or a digit stands before it. */
 const isAddress = (text: string): boolean => text.length <= MOST.reach && /^[\w.%+-]*[A-Za-z0-9]@[\w.-]+$/.test(text);
@@ -63,11 +64,13 @@ function first(ways: readonly string[]): string[] {
   return ways.length > MOST_WAYS ? [...ways.slice(0, MOST_WAYS), `and ${ways.length - MOST_WAYS} more`] : [...ways];
 }
 
-/** A list's parts one after another, as far as its room goes, and how many were left out. */
-function listed(parts: readonly string[], between: string): string {
+/** What is on a list, each put in words as the list comes to it: as far as its room goes, and how many were left out. */
+function listed<T>(items: readonly T[], word: (item: T) => string, between: string): string {
   let list = "";
-  for (const [index, part] of parts.entries()) {
-    if (list && list.length + between.length + part.length > MOST_OF_A_LIST) return `${list}${between}and ${parts.length - index} more`;
+  for (const [index, item] of items.entries()) {
+    const part = word(item);
+    if (!part) continue;
+    if (list && list.length + between.length + part.length > MOST_OF_A_LIST) return `${list}${between}and ${items.length - index} more`;
     list = list ? `${list}${between}${part}` : part;
   }
   return list;

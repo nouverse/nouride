@@ -46,8 +46,12 @@ export function thingIn(content: proto.IMessage | undefined): SentThing | null {
 /** A line of a contact card that says who it is of or how to reach them, after the group some phones write before it. */
 const SAYS_WHO = /^(?:[\w-]{1,40}\.)?(?:FN|ORG|TEL|EMAIL)[;:]/i;
 
+/** The most of those lines that are handed up, well past what one person has: a card of thousands is somebody's joke. */
+const LINES_OF_A_CARD = 50;
+
 /** Those lines of a card. The rest stays here: a photo is tens of kilobytes, and one message may hold 257 cards. */
 function reachedBy(card: string): string {
   // A long line goes on in the next, after a space or a tab.
-  return card.replace(/\r?\n[ \t]/g, "").split(/\r?\n/).filter((line) => SAYS_WHO.test(line)).join("\n");
+  const lines = card.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
+  return lines.filter((line) => SAYS_WHO.test(line)).slice(0, LINES_OF_A_CARD).join("\n");
 }

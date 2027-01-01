@@ -74,6 +74,13 @@ describe("a place, contacts and a poll", () => {
     });
   });
 
+  test("a card of thousands of lines is handed up as far as anybody's goes, and the next one after it whole", () => {
+    const long = `FN:Sam\n${Array.from({ length: 5_000 }, (_, index) => `TEL:+${1_000_000 + index}`).join("\n")}`;
+    const [sam, ira] = (told({ contactsArrayMessage: { contacts: [{ displayName: "Sam", vcard: long }, { displayName: "Ira", vcard: CARD }] } })!.thing as { contacts: { card: string }[] }).contacts;
+    expect(sam!.card.split("\n")).toEqual(long.split("\n").slice(0, 50));
+    expect(ira!.card).toBe(READ);
+  });
+
   test("a poll of every version WhatsApp has sent: its question, its options, and whether one may pick several", () => {
     const poll = (selectableOptionsCount: number) => ({ name: "Where do we eat?", options: OPTIONS, selectableOptionsCount });
     const said = { kind: "poll" as const, question: "Where do we eat?", options: ["Warung", "At home"] };
