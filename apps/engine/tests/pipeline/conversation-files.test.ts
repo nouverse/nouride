@@ -137,6 +137,9 @@ const NAMED_BY: Record<string, (h: Chats, path: string) => unknown> = {
   "an artifact, by the path of a coding CLI's copy": (h, path) => write(join(h.own("nouva"), "artifacts", "boats", "index.html"), `<img src="../../${RECEIVED_FOLDER}/${basename(dirname(path))}/${basename(path)}">`),
   // Its name begins in the first megabyte and ends in the second.
   "an artifact's data, across its first megabyte": (h, path) => write(join(h.own("nero"), "artifacts", "boats", "data.json"), `${"x".repeat(1024 * 1024 - dirname(path).length - 6)}${path}`),
+  "the artifact of an agent whose pack does not load": (h, path) => write(join(h.own("asleep"), "artifacts", "boats", "index.html"), `<img src="file://${path}">`),
+  "what a schedule's run has said before the yes it waits for": (h, path) =>
+    void h.bench.db.prepare("INSERT INTO cron_runs (id, job_id, started_at, status, state) VALUES ('r1', 'c1', 1, 'waiting', ?)").run(JSON.stringify({ before: [{ said: `The newest is ${path}` }] })),
   "a schedule": (h, path) => void h.bench.db.prepare("INSERT INTO cron_jobs (id, agent_id, name, schedule, payload, created_at) VALUES ('c1', 'nero', 'boats', '{}', ?, 1)").run(JSON.stringify({ kind: "agent", message: `count the boats in ${path}` })),
   "a command that waits for a yes": (h, path) =>
     void h.bench.db.prepare("INSERT INTO approvals (id, agent_id, chat_id, gateway, tool, params, requested_at) VALUES ('a1', 'nero', 'elsewhere', 'web:dashboard', 'exec', ?, 1)").run(JSON.stringify({ command: ["convert", path] })),
@@ -178,6 +181,17 @@ describe("a file something else still names stays when its conversation is delet
     const { chatId, sessionId } = await h.begin(["boat.png"]);
     await h.forget(sessionId);
     expect(h.left(chatId)).toMatchObject({ stored: ["boat.png"], uploaded: ["boat.png"] });
+  });
+
+  test.skipIf(process.getuid?.() === 0)("nor where the agents' folders could not be listed", async () => {
+    const h = await chats();
+    const { chatId, sessionId } = await h.begin(["boat.png"]);
+    const folders = dirname(h.own("nero"));
+    mkdirSync(folders, { recursive: true });
+    chmodSync(folders, 0o300);
+    await h.forget(sessionId);
+    chmodSync(folders, 0o700);
+    expect(h.left(chatId).stored).toEqual(["boat.png"]);
   });
 
   test.skipIf(process.getuid?.() === 0)("a page neither the daemon nor its agent may open names nothing, and keeps nothing", async () => {

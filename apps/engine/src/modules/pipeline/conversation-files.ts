@@ -16,7 +16,7 @@
  * conversation there is deleted, or the dashboard's room.
  */
 
-import { basename, closeBeneath, join, listDir, openBeneath, readBeneath, readBeneathLater, readTextAsAgent } from "@nouride/runtime";
+import { basename, closeBeneath, join, listDir, namesIn, openBeneath, readBeneath, readBeneathLater, readTextAsAgent } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import { createLogger, ToolError, type SessionKey } from "@nouride/shared";
 import { removeCopies } from "@/modules/attachments/agent-folder.ts";
@@ -67,7 +67,7 @@ interface Stock {
   uploads: string[];
 }
 
-type Deps = Pick<PipelineDeps, "config" | "registry" | "gateways" | "rooms" | "inbox" | "notes"> & Required<Pick<PipelineDeps, "attachments" | "attachmentIndex" | "uploads" | "namedFiles">>;
+type Deps = Pick<PipelineDeps, "config" | "gateways" | "rooms" | "inbox" | "notes"> & Required<Pick<PipelineDeps, "attachments" | "attachmentIndex" | "uploads" | "namedFiles">>;
 
 export class ConversationFiles {
   constructor(
@@ -128,7 +128,7 @@ export class ConversationFiles {
 
   /** The names among these files' that something else still holds. */
   private async named(stock: Stock): Promise<ReadonlySet<string>> {
-    const { config, namedFiles, notes, registry } = this.deps;
+    const { config, namedFiles, notes } = this.deps;
     const sought = new Sought(new Set([...stock.files.map(({ path }) => path), ...stock.uploads].map(nameOf)));
     const gone = stock.goesOn ? null : stock.chat;
     for (const read of [(after: number) => namedFiles.contexts(after), (after: number) => namedFiles.turns(after), (after: number) => namedFiles.lines(after, gone)]) {
@@ -139,10 +139,14 @@ export class ConversationFiles {
     }
     const missions = namedFiles.missions();
     for (const text of [...namedFiles.rest(stock), ...missions.map((one) => one.text), ...(notes?.written() ?? [])]) sought.in(text);
-    for (const { config: agent } of registry.all()) {
-      const own = privateWorkspace(config.daemon.workspaceDir, agent.id);
-      const briefs = missions.filter((one) => one.agentId === agent.id).flatMap(({ id }) => filesIn(ownFolderOf(own, id)));
-      for (const path of [...filesIn(join(own, "artifacts"), true), ...briefs]) await eachPiece(path, own, agent.id, sought.in);
+    // By their folders: an agent whose pack does not load has its artifacts still.
+    const folders = join(config.daemon.workspaceDir, "private");
+    const agents = namesIn(folders);
+    if (!agents) throw new Error(`${folders} could not be read`);
+    for (const agentId of agents) {
+      const own = privateWorkspace(config.daemon.workspaceDir, agentId);
+      const briefs = missions.filter((one) => one.agentId === agentId).flatMap(({ id }) => filesIn(ownFolderOf(own, id)));
+      for (const path of [...filesIn(join(own, "artifacts"), true), ...briefs]) await eachPiece(path, own, agentId, sought.in);
     }
     return sought.found;
   }

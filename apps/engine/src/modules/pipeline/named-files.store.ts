@@ -3,8 +3,8 @@
  * file something else still names is not taken with it (`conversation-files.ts`, which looks for the names).
  *
  * Every text of what is still in use. What only records what was done is left out, since it opens no file again: a
- * turn's steps, a schedule's runs, a finished job, an answered approval, the audit log. So is memory's own archive of
- * what was said, which keeps the words of a conversation deleted and not its files.
+ * turn's steps, a schedule's runs that are over, a finished job, an answered approval, the audit log. So is memory's own
+ * archive of what was said, which keeps the words of a conversation deleted and not its files.
  */
 
 import { childSessionsOf, type Port } from "@nouride/shared";
@@ -90,14 +90,16 @@ export class NamedFilesStore {
   }
 
   /**
-   * The rest, a few rows of each: the chats' lists of files, the schedules, and what is under way or waits in any
-   * conversation but `ended`, a message, a command for a person's yes, a job and a turn's question.
+   * The rest, a few rows of each: the chats' lists of files, the schedules and what a run of one holds for its next
+   * step, and what is under way or waits in any conversation but `ended`, a message, a command for a person's yes, a job
+   * and a turn's question.
    */
   rest(ended: { agentId?: string; chat: FilesChat }): string[] {
     return this.db
       .prepare<{ text: string }>(
         `SELECT COALESCE(local_path, '') || char(10) || COALESCE(handle, '') AS text FROM chat_attachments
          UNION ALL SELECT payload || COALESCE(proposal, '') FROM cron_jobs
+         UNION ALL SELECT state FROM cron_runs WHERE state IS NOT NULL
          UNION ALL SELECT envelope FROM inbox WHERE status IN ('queued', 'placed') AND status = 'queued'
          UNION ALL SELECT params FROM approvals WHERE status = 'pending'
          UNION ALL SELECT command || char(10) || COALESCE(brief, '') FROM jobs
