@@ -80,8 +80,11 @@ same group see each other's replies because the daemon passes them along itself.
 ## A group that becomes a supergroup
 
 Telegram turns a group into a supergroup when it gets topics, a public link or more than 200 members, and gives it
-another id as it does. There is nothing to set up again. The agent goes on in the same group with the same
+another id as it does. There is nothing to set up again (0.8.75). The agent goes on in the same group with the same
 conversation, memory, schedules and settings.
+
+When you reply to a message from before the change, the agent gets your reply without the message it answers. Say in it
+what you mean.
 
 Wherever its id is written, on the dashboard, in `config.toml` or in an agent's own config, it is the old one until the
 next restart, and the new one from then on.

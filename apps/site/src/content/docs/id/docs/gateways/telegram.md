@@ -81,8 +81,11 @@ di grup yang sama bisa melihat balasan satu sama lain karena daemon sendiri yang
 ## Grup yang jadi supergroup
 
 Telegram mengubah grup jadi supergroup waktu grup itu diberi topik, diberi link publik, atau anggotanya lewat 200 orang,
-dan id-nya ikut ganti. Gak ada yang perlu diatur ulang. Agent lanjut di grup yang sama dengan percakapan, memori,
-jadwal, dan pengaturan yang sama.
+dan id-nya ikut ganti. Gak ada yang perlu diatur ulang (0.8.75). Agent lanjut di grup yang sama dengan percakapan,
+memori, jadwal, dan pengaturan yang sama.
+
+Kalau kamu membalas pesan dari sebelum grupnya berubah, agent cuma menerima balasanmu, tanpa pesan yang kamu balas.
+Sebutkan di situ apa yang kamu maksud.
 
 Di mana pun id-nya tertulis, baik di dashboard, di `config.toml`, maupun di config milik agent, yang dipakai masih id
 lamanya sampai restart berikutnya. Setelah itu id barunya.
