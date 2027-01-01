@@ -20,6 +20,7 @@ export * from "./glob.ts";
 export * from "./read-at-once.ts";
 export * from "./stream-path.ts";
 export * from "./remove.ts";
+export * from "./other-disk.ts";
 export * from "./beneath.ts";
 export * from "./folder-reach.ts";
 export * from "./host.ts";

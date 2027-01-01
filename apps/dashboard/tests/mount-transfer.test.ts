@@ -386,8 +386,19 @@ describe("after an import", () => {
     expect(seen.not).toEqual(didNotCome(REPORT));
     expect(seen.missing).toContain("/srv/projects/shop");
     expect(seen.kept).toContain("2 sign-ins and 1 device were ended");
-    expect(seen.kept).toContain(REPORT.kept);
+    expect(seen.kept).toContain(`in ${REPORT.kept}: whoever runs the server`);
     expect(record!.sent).toEqual([{ method: "POST", path: "/transfer/live", body: {} }]);
+  });
+
+  test("what was here is named on each disk that keeps some of it", async () => {
+    const elsewhere = ["/mnt/big/before-import-2026-11-20T01-00-00", "/mnt/notes/memory/.before-import-2026-11-20T01-00-00"];
+    answer({ "/transfer": { status: 200, body: { ...STATE, imported: { ...REPORT, keptElsewhere: elsewhere }, held: true } } });
+    let said = "";
+    await renderPage("/transfer", async (host) => {
+      await eventually(() => card(host, "data-imported") !== null, 3_000, "the report");
+      said = card(host, "data-imported")!.textContent ?? "";
+    });
+    expect(said).toContain(`in ${REPORT.kept}, and on its other disks in ${elsewhere.join(", ")}: whoever runs the server can remove it`);
   });
 
   test("Go live is sent while a restart waits for running work, and Restart pressed again only joins the one that waits", async () => {

@@ -89,11 +89,18 @@ On a server install, put the file where Nouride's own account can read it, such 
 it (`chown nouride /var/tmp/nouride-export.tar.gz`): the command runs as that account.
 
 What the import refuses, before anything is replaced: a file that is not an export or was cut short, a damaged
-database, a file from a newer Nouride, a passphrase that does not open the secrets, and the word not typed.
+database, a file from a newer Nouride, a passphrase that does not open the secrets, the word not typed, and a disk
+without the room for what comes to it.
 
 What the new machine held before is moved into a folder beside its data, `before-import-<date>`, and stays there.
 If the import fails at any step, everything is moved back and the machine is as it was. Remove the folder yourself
 once you are satisfied.
+
+The new machine's folders may lie on different disks: the agents' workspace on a large one, say (0.8.75). What the
+file brings for another disk is copied there first and read back, before anything on the new machine is touched: a
+copy that runs out of room, or is stopped halfway, leaves everything as it was. What that disk held stays on it, in a
+`before-import-<date>` of its own. Where a folder is a disk of its own, it is kept inside that folder, as
+`.before-import-<date>`. The import names every one of them when it is done.
 
 The new machine keeps its own places: where its folders are, and the address and port its dashboard listens on.
 The secrets are stored under the new machine's own key.

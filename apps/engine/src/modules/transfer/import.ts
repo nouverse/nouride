@@ -7,15 +7,16 @@
  *
  * `applyImport` runs while no daemon has the database open: from the command with the daemon stopped, or as the daemon
  * starts (`boot/staged-import.ts`). It replaces; nothing is merged. Each thing this install holds is first moved into
- * a folder beside it (`kept`), which is the snapshot, and stays there after; then the export's is moved in. A step that
- * fails moves everything back as it was, in reverse. What the import then does to the database it brought, before any
+ * a folder that keeps it, which is the snapshot, and stays there after; then the export's is moved in (`moves.ts`, and
+ * how where they lie on different disks). A step that fails moves everything back as it was, in reverse. What the
+ * import then does to the database it brought, before any
  * daemon opens it: migrated as an update would, every sign-in ended, the missions at work paused, and the mark that
  * holds connections and automations back until "Go live" (`held.ts`).
  *
  * The places an install names for itself stay this machine's: where its folders are, and where its dashboard listens.
  */
 
-import { databaseVersion, dirExists, ensureDir, extractTarGz, fileExistsSync, join, dirname, openWithPassphrase, parseToml, readBytesSync, readTextFileSync, removePath, renamePath, restrictDatabaseFiles, standsAt, statFile, WHOLE, writeBytesSync } from "@nouride/runtime";
+import { databaseVersion, dirExists, ensureDir, extractTarGz, fileExistsSync, join, openWithPassphrase, parseToml, readBytesSync, readTextFileSync, removePath, restrictDatabaseFiles, statFile, WHOLE, writeBytesSync } from "@nouride/runtime";
 import { SecretStore, secretsOf, type StoredSecret } from "@nouride/secrets";
 import { createLogger, type GlobalConfig } from "@nouride/shared";
 import type { ImportReport } from "@nouride/wire";
@@ -30,6 +31,7 @@ import { MissionStore } from "@/modules/missions/missions.store.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { EXPORT_FORMAT, placesOf, type ExportManifest } from "./archive.ts";
 import { recordImport } from "./held.ts";
+import { Moves, noRoomFor, outerFirst, type Part } from "./moves.ts";
 import { automationsOn, endEverySignIn } from "./transfer.store.ts";
 
 const log = createLogger("transfer");
@@ -39,10 +41,10 @@ const NO_ROOM = new Set(["ENOSPC", "EDQUOT", "EFBIG"]);
 
 export type ImportRefusal = {
   ok: false;
-  why: "not-an-export" | "cut-short" | "no-room" | "damaged" | "newer" | "older" | "passphrase";
+  why: "not-an-export" | "cut-short" | "no-room" | "no-room-there" | "damaged" | "newer" | "older" | "passphrase";
   /** For the log. */
   error: string;
-  /** In everyday words, as the terminal says it; the page's are written at its route, from `why`. */
+  /** In everyday words, as the terminal says it; the page's are written at its route, from `why`, but for `no-room-there`. */
   plain: string;
   /** The release that made the file, where it could be read. */
   from?: string;
@@ -171,18 +173,48 @@ export function missingPlaces(configText: string): { setting: string; path: stri
   return missing;
 }
 
-/** One thing of this install an import touches: where it is, and where it is kept while the import's is in its place. */
-interface Moved {
-  path: string;
-  kept: string;
-  had: boolean;
+/** What the daemon keeps beside the database about its last run here: another database's is not this one's. */
+const ABOUT_THE_DATABASE = ["clean-shutdown.json", LAST_RUN_FILE, PENDING_FILE, "secrets.sealed", "secrets.sealed.for", "approvals-kept.json"];
+
+/** The names the database goes by in an export and where it is kept, its own first. */
+const DATABASE = ["", "-wal", "-shm", ".epoch"].map((suffix) => `nouride.db${suffix}`);
+const SECRETS = ["secrets.enc", "secrets.json"];
+
+/** Everything an import puts something else in the place of: each place of an export, and what stands in the data folder. */
+function partsOf(config: GlobalConfig, configPath: string, folders: boolean): Part[] {
+  const data = [...DATABASE, ...ABOUT_THE_DATABASE, ...SECRETS].map((name) => ({ name: `data/${name}`, path: join(config.daemon.dataDir, name) }));
+  return [...placesOf(config, configPath, folders), ...data];
 }
 
-export type Applied = { ok: true; report: ImportReport } | { ok: false; error: string; /** Whether everything is back as it was. */ restored: boolean };
+/**
+ * What a person is told where a part of `opened` belongs on another disk, and that disk has too little room for it.
+ * Null where there is room. Asked before the word that confirms an import is: nothing of this install is touched.
+ */
+export function wantsRoom(input: { opened: OpenedImport; config: GlobalConfig; configPath: string; kept: string; freeAt?: ((folder: string) => number | null) | undefined }): string | null {
+  const { manifest, staging } = input.opened;
+  try {
+    const lacks = new Moves({ kept: input.kept, staging }, partsOf(input.config, input.configPath, manifest.folders)).lacking(input.freeAt);
+    return lacks && noRoomFor(lacks);
+  } catch (err) {
+    // A part this account may not replace is said as the import is applied, which then changes nothing.
+    log.warn("the room an import needs could not be looked at", { error: String(err) });
+    return null;
+  }
+}
+
+/**
+ * How far an import has come, for the note one stopped here leaves: copying to the folders that wait on other disks,
+ * with nothing of this install touched, or moving what it holds into the folders that keep it.
+ */
+export type ImportStage = { copying: string[] } | { kept: string[] };
+
+/** `restored`: whether everything is back as it was. Where it is not, `error` says the folders that keep it. */
+export type Applied = { ok: true; report: ImportReport } | { ok: false; error: string; restored: boolean };
 
 /**
  * `opened` put in place of what this install holds. `kept`: a new folder, on the disk the install is on, for what it
- * held. `before` is called as each step starts, by name: a test's way in to fail one.
+ * held. `begins` is told as each of the two stages starts. `before` is called as each step starts, by name: a test's
+ * way in to fail one.
  */
 export async function applyImport(input: {
   opened: OpenedImport;
@@ -191,70 +223,50 @@ export async function applyImport(input: {
   kept: string;
   store: { env: Record<string, string | undefined>; layout: NonNullable<Parameters<typeof SecretStore.restore>[3]>["layout"] };
   now?: () => number;
+  begins?: (stage: ImportStage) => void;
   before?: (step: string) => void;
 }): Promise<Applied> {
   const { opened, config, configPath } = input;
   const { manifest, staging } = opened;
   const data = config.daemon.dataDir;
   const dbPath = join(data, "nouride.db");
-  const now = (input.now ?? Date.now)();
-  const moved: Moved[] = [];
   const step = (name: string): void => input.before?.(name);
-
-  /** What is at `path` moved into `kept`, and remembered: whatever is put at `path` after this is undone with it. */
-  const aside = (path: string, name: string): void => {
-    const kept = join(input.kept, name);
-    const had = standsAt(path);
-    if (had) {
-      ensureDir(dirname(kept));
-      renamePath(path, kept);
-    }
-    // Once it is moved: putting back removes what is at `path`, and of a rename refused that is the only copy.
-    moved.push({ path, kept, had });
-  };
-  const putBack = (): boolean => {
-    let whole = true;
-    for (const one of moved.reverse()) {
-      try {
-        removePath(one.path);
-        if (one.had) renamePath(one.kept, one.path);
-      } catch (err) {
-        whole = false;
-        log.error("a part of this install could not be put back after a failed import", { path: one.path, kept: one.kept, error: String(err) });
-      }
-    }
-    return whole;
-  };
+  let moves: Moves | null = null;
 
   try {
+    // Unpacked and checked, and lost since: without it this install would go on with no database at all.
+    if (!statFile(join(staging, "data", DATABASE[0]!))) throw new Error("the database that was unpacked is not there any more");
+    moves = new Moves({ kept: input.kept, staging }, partsOf(config, configPath, manifest.folders));
+    const lacks = moves.lacking();
+    if (lacks) throw new Error(noRoomFor(lacks));
+    const copying = moves.copiedTo();
+    if (copying.length > 0) input.begins?.({ copying });
+    await moves.copy(() => step("copy"));
+
+    input.begins?.({ kept: moves.keptIn() });
+    const now = (input.now ?? Date.now)();
     ensureDir(input.kept, 0o700);
     const hereConfig = fileExistsSync(configPath) ? readTextFileSync(configPath) : "";
 
     step("files");
-    for (const place of placesOf(config, configPath, manifest.folders)) {
-      aside(place.path, place.name);
-      const from = join(staging, place.name);
-      ensureDir(dirname(place.path));
-      if (statFile(from)) renamePath(from, place.path);
-      else if (place.kind === "folder") ensureDir(place.path);
+    for (const place of outerFirst(placesOf(config, configPath, manifest.folders))) {
+      moves.aside(place.name);
+      if (!moves.bring(place.name) && place.kind === "folder") ensureDir(place.path);
     }
 
     step("config");
     writeBytesSync(configPath, new TextEncoder().encode(configForHere(fileExistsSync(configPath) ? readTextFileSync(configPath) : "", hereConfig)), 0o600);
 
     step("database");
-    for (const suffix of ["", "-wal", "-shm", ".epoch"]) aside(`${dbPath}${suffix}`, `data/nouride.db${suffix}`);
-    // What the daemon keeps beside the database about its last run here: another database's is not this one's.
-    for (const name of ["clean-shutdown.json", LAST_RUN_FILE, PENDING_FILE, "secrets.sealed", "secrets.sealed.for", "approvals-kept.json"]) aside(join(data, name), `data/${name}`);
-    ensureDir(data);
-    renamePath(join(staging, "data", "nouride.db"), dbPath);
+    for (const name of [...DATABASE, ...ABOUT_THE_DATABASE]) moves.aside(`data/${name}`);
+    moves.bring(`data/${DATABASE[0]}`);
     restrictDatabaseFiles(dbPath);
     rotateDatabaseEpoch(dbPath);
     // The release the database last ran on: this build then brings it forward as it would after an update.
     writeBytesSync(join(data, LAST_RUN_FILE), new TextEncoder().encode(`${manifest.version}\n`));
 
     step("secrets");
-    for (const name of ["secrets.enc", "secrets.json"]) aside(join(data, name), `data/${name}`);
+    for (const name of SECRETS) moves.aside(`data/${name}`);
     await SecretStore.restore(data, opened.secrets ?? {}, input.store.env, { layout: input.store.layout });
 
     step("migrate");
@@ -276,6 +288,7 @@ export async function applyImport(input: {
         paused += 1;
       }
       const text = readTextFileSync(configPath);
+      const elsewhere = moves.keptIn().filter((folder) => folder !== input.kept && dirExists(folder));
       const gateways = parseToml<{ gateways?: Record<string, Record<string, { enabled?: boolean }>> }>(text).gateways ?? {};
       report = {
         at: now,
@@ -293,6 +306,7 @@ export async function applyImport(input: {
         },
         missing: missingPlaces(text),
         kept: input.kept,
+        ...(elsewhere.length > 0 ? { keptElsewhere: elsewhere } : {}),
         live: false,
       };
       const state = new DaemonStateStore(db);
@@ -302,14 +316,15 @@ export async function applyImport(input: {
     } finally {
       db.close();
     }
+    moves.clear();
     removePath(staging);
-    log.info("an export was imported", { from: manifest.version, agents: manifest.agents.length, secrets: manifest.secrets, kept: input.kept });
+    log.info("an export was imported", { from: manifest.version, agents: manifest.agents.length, secrets: manifest.secrets, kept: [input.kept, ...(report.keptElsewhere ?? [])] });
     return { ok: true, report };
   } catch (err) {
-    const restored = putBack();
-    // Everything is back where it was: what is left of the folder is the empty folders it was moved through.
-    if (restored) removePath(input.kept);
-    log.error("an import failed, and this install was put back as it was", { error: String(err), restored });
-    return { ok: false, error: err instanceof Error ? err.message : String(err), restored };
+    const kept = moves?.keptIn() ?? [];
+    const restored = moves?.putBack() ?? true;
+    log.error(restored ? "an import failed, and this install was put back as it was" : "an import failed, and not everything could be put back", { error: String(err), restored, ...(restored ? {} : { kept }) });
+    const error = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: restored ? error : `${error}. What this install held is in ${kept.join(", ")}.`, restored };
   }
 }

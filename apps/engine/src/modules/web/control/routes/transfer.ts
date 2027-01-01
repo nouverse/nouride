@@ -111,6 +111,8 @@ export function registerTransferRoutes(control: ControlApp, deps: ControlDeps, g
                 ? "The database in this file is damaged. Make the file again on the old machine."
                 : checked.why === "no-room"
                   ? "There is not enough room on this machine's disk to open the file. Free some, then try again: the file itself may be fine."
+                  : checked.why === "no-room-there"
+                  ? checked.plain
                   : checked.why === "cut-short"
                     ? "This file could not be read to its end. It may have been cut short on its way here."
                     : "This file is not one Nouride made.";

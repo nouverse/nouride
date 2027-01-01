@@ -29,6 +29,7 @@ import { CronScheduler, type CronExecutors } from "@/modules/cron/scheduler.ts";
 import { connectionsFor, heldBack, importedOf, workFrom } from "@/modules/transfer/held.ts";
 import { Transfer } from "@/modules/transfer/service.ts";
 import { registerTransferRoutes } from "@/modules/web/control/routes/transfer.ts";
+import { OTHER_DISK } from "../cli/fixtures/two-disks.ts";
 import { eventually } from "../wait.ts";
 
 const PASSPHRASE = "a long walk to the river";
@@ -49,7 +50,7 @@ const put = (path: string, text: string | Uint8Array): void => {
 };
 
 /** An install on disk and the routes over it, as an admin or as `role` asks them. What it restarted for, and its scheduler's starts. */
-async function daemon(name: string, how: { restarts?: boolean; role?: string } = {}) {
+async function daemon(name: string, how: { restarts?: boolean; role?: string; freeAt?: () => number } = {}) {
   if (!dir) dir = mkdtempSync(join(tmpdir(), "import-held-"));
   const root = join(dir, name);
   const home = join(root, ".nouride");
@@ -70,6 +71,7 @@ async function daemon(name: string, how: { restarts?: boolean; role?: string } =
     agents: () => readdirSync(join(home, "agents")).filter((entry) => entry !== "skills" && entry !== "mcp.toml"),
     restart: { can: () => how.restarts !== false, now: (reason) => void restarted.push(reason) },
     scheduler: { start: () => void started.push("scheduler") },
+    ...(how.freeAt ? { freeAt: how.freeAt } : {}),
   });
   const app = new Hono<{ Variables: { principal: unknown } }>();
   const role = how.role ?? "admin";
@@ -277,6 +279,42 @@ describe("an import from the page", () => {
     expect(await applyStagedImport(() => NOW)).toBe("applied");
     const store = await SecretStore.open(fresh.data, {}, { layout: commandKeyLayout({ dataDir: fresh.data, configPath: fresh.configPath }) });
     expect(store.resolve("telegram_old") === token).toBe(true);
+  });
+
+  test.skipIf(!OTHER_DISK)("one with no room where a folder lies on another disk is refused as the file is opened, before the word that confirms it", async () => {
+    const { file } = await exported();
+    const there = mkdtempSync(join(OTHER_DISK!, "import-held-"));
+    try {
+      put(join(dir, "new/.nouride/config.toml"), `[daemon]\nname = "new"\n\n[memory]\ndir = "${join(there, "memory")}"\n`);
+      put(join(there, "memory/new/own.md"), "the new machine's own\n");
+      const room = { free: 0 };
+      const fresh = await daemon("new", { freeAt: () => room.free });
+      await upload(fresh, file);
+      const refused = await fresh.call<{ why: string; plain: string }>("POST", "/transfer/import/check", { passphrase: PASSPHRASE });
+      expect(refused.status).toBe(400);
+      expect(refused.body).toMatchObject({ why: "no-room-there", plain: expect.stringContaining(`There is not enough room on the disk that holds ${there}: this file needs`) });
+      expect(existsSync(join(fresh.home, "import-staging"))).toBe(false);
+      expect((await fresh.call("POST", "/transfer/import/apply", { confirm: "replace" })).status).toBe(409);
+      // Once there is room, the same upload opens: nothing has to be sent again.
+      room.free = 1024 ** 3;
+      expect((await fresh.call("POST", "/transfer/import/check", { passphrase: PASSPHRASE })).status).toBe(200);
+      expect((await fresh.call("POST", "/transfer/import/apply", { confirm: "replace" })).status).toBe(200);
+      open.splice(open.indexOf(fresh.db), 1)[0]!.close();
+      process.env.NOURIDE_CONFIG = fresh.configPath;
+      // The hour is asked for as each stage begins and once more after: what lies on the disk then is what a power cut leaves.
+      const left: ReturnType<typeof lastImportFailure>[] = [];
+      expect(await applyStagedImport(() => (left.push(lastImportFailure(fresh.data)), NOW))).toBe("applied");
+      expect(readFileSync(join(there, "memory/old/note.md"), "utf8")).toBe("The durian is in the blue box.\n");
+      const [kept] = readdirSync(there).filter((name) => name.startsWith("before-import-"));
+      expect(left.slice(-2)).toEqual([
+        { at: NOW, restored: true, error: `It was stopped while it was being copied, before anything here was touched. What was copied is in ${join(there, `${kept}.arriving`)}: remove it.` },
+        { at: NOW, restored: false, error: `It was stopped before it had ended. What this install held is in ${join(fresh.home, kept!)}, ${join(there, kept!)}.` },
+      ]);
+      expect(readFileSync(join(there, kept!, "memory/new/own.md"), "utf8")).toBe("the new machine's own\n");
+      expect((await (await daemon("new")).call<TransferState>("GET", "/transfer")).body.imported?.keptElsewhere).toEqual([join(there, kept!)]);
+    } finally {
+      rmSync(there, { recursive: true, force: true });
+    }
   });
 
   test("one stopped in the middle, as by a power cut, is said at the next start, with the folder that holds what was here", async () => {

@@ -20,6 +20,7 @@ import { ensureDir, isReadable, isReadableDir, join, listDir, realPath, removePa
 import { sharedWorkspace } from "@nouride/persona";
 import { createLogger, type GlobalConfig } from "@nouride/shared";
 import { keptFolders } from "@/boot/kept-folders.ts";
+import { keptByImport } from "@/commons/kept-by-import.ts";
 import { verify } from "@/db/backup.ts";
 import { knowledgeDirOf } from "@/modules/memory/index.ts";
 import { peopleDirOf } from "@/modules/people/files.ts";
@@ -129,8 +130,8 @@ interface Found {
 
 /**
  * The files under one place as archive entries, with what was passed over. A backup beside a file (`.bak.N`), a write
- * in flight and what tools installed are no part of an install; in the agents' folders, neither is a coding CLI's own
- * folder nor any file Files would not show.
+ * in flight, what tools installed and what an import kept of the install before it are no part of an install; in the
+ * agents' folders, neither is a coding CLI's own folder nor any file Files would not show.
  *
  * `never`: the credentials folder, wherever the config puts it. It is no place of its own here, and an install that
  * keeps it inside its agents' folder (`agents/shared/.credentials`, as the live box does) had its key files and tokens
@@ -166,7 +167,7 @@ async function gather(place: Place, leftOut: HoldsCredential, never: string): Pr
       if (++read % BREATHE_EVERY === 0) await breathe();
       const path = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory) {
-        if (INSTALLED.has(entry.name) || (agentsOwn && entry.name === ".cli")) continue;
+        if (INSTALLED.has(entry.name) || keptByImport(entry.name) || (agentsOwn && entry.name === ".cli")) continue;
         if (resolve(join(dir, entry.name)) === never || (agentsOwn && leftOut(`${place.name}/${path}`))) found.credentials.push(`${place.name}/${path}`);
         else await walk(join(dir, entry.name), path);
       } else if (!entry.isFile) found.links += 1;

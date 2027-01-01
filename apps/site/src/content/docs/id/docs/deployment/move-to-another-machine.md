@@ -89,11 +89,18 @@ Di install server, taruh file-nya di tempat yang bisa dibaca akun Nouride sendir
 dibaca olehnya (`chown nouride /var/tmp/nouride-export.tar.gz`): perintahnya jalan sebagai akun itu.
 
 Yang ditolak impor, sebelum ada yang diganti: file yang bukan hasil ekspor atau terpotong, database yang rusak,
-file dari Nouride yang lebih baru, passphrase yang gak membuka secret, dan kata yang gak diketik.
+file dari Nouride yang lebih baru, passphrase yang gak membuka secret, kata yang gak diketik, dan disk yang gak punya
+ruang untuk yang akan masuk ke sana.
 
 Isi mesin baru sebelumnya dipindah ke folder di samping datanya, `before-import-<tanggal>`, dan tetap di sana.
 Kalau impor gagal di langkah mana pun, semuanya dipindah balik dan mesinnya seperti semula. Hapus folder itu
 sendiri kalau kamu sudah yakin.
+
+Folder di mesin baru boleh ada di disk yang berbeda, misalnya workspace agent di disk yang besar (0.8.75). Isi file
+yang tempatnya di disk lain disalin ke sana dulu dan dibaca ulang, sebelum apa pun di mesin baru disentuh: salinan
+yang kehabisan ruang, atau berhenti di tengah, membiarkan semuanya seperti semula. Isi lama di disk itu tetap di sana,
+di `before-import-<tanggal>` miliknya sendiri. Kalau sebuah folder adalah disk tersendiri, isi lamanya disimpan di
+dalam folder itu, sebagai `.before-import-<tanggal>`. Setelah selesai, impor menyebut semuanya satu per satu.
 
 Mesin baru tetap memakai tempatnya sendiri: letak foldernya, serta alamat dan port dashboard-nya. Secret disimpan
 dengan kunci milik mesin baru.

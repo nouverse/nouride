@@ -13,9 +13,10 @@ import { createLogger, type GlobalConfig } from "@nouride/shared";
 import type { ExportPlan, ExportStatus, ImportChecked, ImportReport, TransferState } from "@nouride/wire";
 import { forgetImportFailure, importStaged, installFolder, lastImportFailure, stageImport, stagingOf, unstageImport } from "@/boot/staged-import.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
+import { keptName } from "@/commons/kept-by-import.ts";
 import { exportPlan, placesOf, writeExport, type HoldsCredential, type SnapshotSource } from "./archive.ts";
 import { heldBack, importedOf, markLive, putAway } from "./held.ts";
-import { openImport, type ImportRefusal, type OpenedImport } from "./import.ts";
+import { openImport, wantsRoom, type ImportRefusal, type OpenedImport } from "./import.ts";
 
 const log = createLogger("transfer");
 
@@ -40,6 +41,8 @@ export interface TransferDeps {
   restart?: { can(): boolean; now(reason: string): void };
   scheduler?: { start(): void };
   now?: () => number;
+  /** What is free on the disk a folder is on. Default: what the disk says. */
+  freeAt?: (folder: string) => number | null;
 }
 
 export class Transfer {
@@ -191,15 +194,23 @@ export class Transfer {
     return { ok: true, bytes: have + bytes.length };
   }
 
-  /** The uploaded file opened and checked (`openImport`): what it holds beside what is here, or why it is refused. */
+  /**
+   * The uploaded file opened and checked (`openImport`), and the room for it asked for where a folder is on another disk:
+   * what it holds beside what is here, or why it is refused.
+   */
   async check(passphrase: string | undefined): Promise<ImportChecked | ImportRefusal> {
     this.opened = null;
     if (!statFile(this.uploadPath)) return { ok: false, why: "not-an-export", error: "no file was uploaded", plain: "No file was uploaded." };
     const opened = await openImport({ file: this.uploadPath, staging: stagingOf(this.data), passphrase, version: this.deps.version });
     if (!opened.ok) return opened;
-    this.opened = opened;
     const config = this.deps.config();
     const { manifest } = opened;
+    const room = wantsRoom({ opened, config, configPath: this.deps.configPath, kept: join(installFolder(this.data), keptName(this.now())), freeAt: this.deps.freeAt });
+    if (room) {
+      removePath(opened.staging);
+      return { ok: false, why: "no-room-there", error: room, plain: room };
+    }
+    this.opened = opened;
     const here = await exportPlan({ config, configPath: this.deps.configPath, dbPath: join(this.data, "nouride.db"), folders: manifest.folders, credential: this.deps.credential });
     const people = placesOf(config, this.deps.configPath, false).find((place) => place.name === "config/people");
     return {

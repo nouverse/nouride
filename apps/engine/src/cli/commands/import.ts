@@ -12,13 +12,14 @@ import { BOLD, DIM, GREEN, RESET, YELLOW, bareArgs, emit, fail, hasFlag, say, us
 import { plural } from "@nouride/shared";
 import type { ImportReport } from "@nouride/wire";
 import { commandKeyLayout, commandStoreEnv } from "@/boot/secret-store.ts";
-import { forgetImportFailure, importBegins, importStaged, keptName, stagingOf, unstageImport } from "@/boot/staged-import.ts";
+import { forgetImportFailure, importBegins, importStaged, stagingOf, unstageImport } from "@/boot/staged-import.ts";
 import { refuseWhileRunning } from "@/cli/commands/db.ts";
 import { agentsIn, holds } from "@/cli/commands/export.ts";
 import { loadConfig } from "@/cli/load-config.ts";
+import { keptName } from "@/commons/kept-by-import.ts";
 import { VERSION } from "@/commons/version.ts";
 import { defaultConfigPath } from "@/modules/config/global/index.ts";
-import { applyImport, openImport } from "@/modules/transfer/import.ts";
+import { applyImport, openImport, wantsRoom, type ImportStage } from "@/modules/transfer/import.ts";
 import { CONFIRM_WORD } from "@/modules/transfer/service.ts";
 import { startHint } from "@/service/hints.ts";
 
@@ -34,7 +35,7 @@ function sayReport(report: ImportReport): void {
   say(`${DIM}Everyone signs in again (${report.ended.sessions} ${plural(report.ended.sessions, "session")} and ${report.ended.devices} ${plural(report.ended.devices, "device")} ended), with the accounts of the install that was exported.${RESET}`);
   say(`${BOLD}Not live yet.${RESET} ${report.held.connections.length} ${plural(report.held.connections.length, "connection")} and ${report.held.automations} ${plural(report.held.automations, "automation")} wait, and ${report.held.missions} ${plural(report.held.missions, "mission")} ${report.held.missions === 1 ? "was" : "were"} paused.`);
   say(`  Switch the old machine off, then press ${BOLD}Go live${RESET} on the dashboard's Settings, Export and import.`);
-  say(`${DIM}  What this install held before is kept in ${report.kept}: remove it once you are satisfied.${RESET}`);
+  say(`${DIM}  What this install held before is kept in ${report.kept}${report.keptElsewhere ? `, and on other disks in ${report.keptElsewhere.join(", ")}` : ""}: remove it once you are satisfied.${RESET}`);
 }
 
 export async function importInstall(args: string[]): Promise<void> {
@@ -64,6 +65,12 @@ export async function importInstall(args: string[]): Promise<void> {
     // The page's words say "password"; a terminal asked for a passphrase, and says so.
     if (!opened.ok) fail(opened.why === "passphrase" ? "That passphrase does not open this file's secrets. It is the one typed when the file was made." : opened.plain, "Nothing was changed.");
     const { manifest } = opened;
+    const kept = join(dirname(data), keptName(Date.now()));
+    const room = wantsRoom({ opened, config, configPath, kept });
+    if (room) {
+      removePath(staging);
+      fail(room, "Nothing was changed.");
+    }
 
     say(`${BOLD}This file${RESET}, made by Nouride ${manifest.version} on ${new Date(manifest.madeAt).toISOString().slice(0, 10)}, holds`);
     for (const line of holds(manifest.parts, manifest.database.bytes)) say(`  - ${line}`);
@@ -76,11 +83,13 @@ export async function importInstall(args: string[]): Promise<void> {
       fail(typed ? `Nothing was changed: "${typed}" is not ${CONFIRM_WORD}.` : `Nothing was changed: ${CONFIRM_WORD} was not typed.`);
     }
 
-    const kept = join(dirname(data), keptName(Date.now()));
-    importBegins(data, kept, Date.now());
-    const done = await applyImport({ opened, config, configPath, kept, store: { env: commandStoreEnv(), layout: commandKeyLayout({ dataDir: data, configPath }) } });
+    const begins = (stage: ImportStage): void => {
+      importBegins(data, stage, Date.now());
+      if ("copying" in stage) say(`${DIM}Copying what goes to another disk, to ${stage.copying.join(", ")}: nothing here is touched until that is done.${RESET}`);
+    };
+    const done = await applyImport({ opened, config, configPath, kept, store: { env: commandStoreEnv(), layout: commandKeyLayout({ dataDir: data, configPath }) }, begins });
     forgetImportFailure(data);
-    if (!done.ok) fail(done.restored ? "The import failed, and this install was put back as it was." : `The import failed, and not everything could be put back: what this install held is in ${kept}.`, done.error);
+    if (!done.ok) fail(done.restored ? "The import failed, and this install was put back as it was." : "The import failed, and not everything could be put back.", done.error);
     emit(done.report);
     sayReport(done.report);
     say(`${DIM}  ${startHint()}${RESET}`);

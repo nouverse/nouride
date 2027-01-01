@@ -103,7 +103,8 @@ export function ImportedCard({ report, restarts }: { report: ImportReport; resta
         ) : null}
 
         <p className="text-xs text-base-content/65">
-          Everyone signs in again with the other machine's accounts: {count(report.ended.sessions, "sign-in")} and {count(report.ended.devices, "device")} were ended. What this Nouride held before is kept on this machine, in <span className="font-mono">{report.kept}</span>: whoever runs the server can remove it once you are satisfied.
+          Everyone signs in again with the other machine's accounts: {count(report.ended.sessions, "sign-in")} and {count(report.ended.devices, "device")} were ended. What this Nouride held before is kept on this machine, in <span className="font-mono">{report.kept}</span>
+          {report.keptElsewhere ? <>, and on its other disks in <span className="font-mono">{report.keptElsewhere.join(", ")}</span></> : null}: whoever runs the server can remove it once you are satisfied.
         </p>
         {report.live ? (
           <button type="button" className="btn btn-ghost btn-sm rounded-xl" disabled={away.isPending} onClick={() => away.mutate()}>

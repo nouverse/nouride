@@ -78,6 +78,8 @@ export interface ImportReport {
   missing: { setting: string; path: string }[];
   /** Where what this install held before is kept. */
   kept: string;
+  /** The folders on other disks that keep the rest of it, each beside or in the folder it was in. Absent where there is none. */
+  keptElsewhere?: string[];
   /** False from the import until "Go live". */
   live: boolean;
 }

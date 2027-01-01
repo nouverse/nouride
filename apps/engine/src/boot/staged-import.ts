@@ -18,9 +18,10 @@ import { createLogger } from "@nouride/shared";
 import { daemonKeyLayout } from "@/boot/secret-store.ts";
 import { runningDaemon } from "@/cli/daemon-lock.ts";
 import { loadConfig } from "@/cli/load-config.ts";
+import { keptName } from "@/commons/kept-by-import.ts";
 import { defaultConfigPath } from "@/modules/config/global/index.ts";
 import type { ExportManifest } from "@/modules/transfer/archive.ts";
-import { applyImport, type OpenedImport } from "@/modules/transfer/import.ts";
+import { applyImport, type ImportStage, type OpenedImport } from "@/modules/transfer/import.ts";
 
 const log = createLogger("transfer");
 
@@ -31,7 +32,6 @@ const SECRETS = "secrets.staged";
 /** The install's own folder, beside its data: where an import is unpacked, and what it replaced is kept. */
 export const installFolder = (dataDir: string): string => dirname(dataDir);
 export const stagingOf = (dataDir: string): string => join(installFolder(dataDir), "import-staging");
-export const keptName = (now: number): string => `before-import-${new Date(now).toISOString().replace(/[:.]/g, "-").slice(0, 19)}`;
 
 /** `opened` left ready for the next start, by `by`. */
 export function stageImport(dataDir: string, opened: OpenedImport, by: string, now: number): void {
@@ -64,12 +64,16 @@ export function lastImportFailure(dataDir: string): { at: number; error: string;
 }
 
 /**
- * Said before an import begins, and taken back once it has ended: one stopped in the middle, by a power cut or by the
- * person at its terminal, has moved a part of what this install held, and nothing else says so at the next start.
+ * Said before an import begins each of its stages, and taken back once it has ended: one stopped in the middle, by a
+ * power cut or by the person at its terminal, has left copies on another disk or moved a part of what this install held,
+ * and nothing else says so at the next start.
  */
-export function importBegins(dataDir: string, kept: string, at: number): void {
-  const error = `It was stopped before it had ended. What this install held is in ${kept}.`;
-  writeBytesSync(join(installFolder(dataDir), FAILED), new TextEncoder().encode(JSON.stringify({ at, error, restored: false })), 0o600);
+export function importBegins(dataDir: string, stage: ImportStage, at: number): void {
+  const note =
+    "copying" in stage
+      ? { error: `It was stopped while it was being copied, before anything here was touched. What was copied is in ${stage.copying.join(", ")}: remove it.`, restored: true }
+      : { error: `It was stopped before it had ended. What this install held is in ${stage.kept.join(", ")}.`, restored: false };
+  writeBytesSync(join(installFolder(dataDir), FAILED), new TextEncoder().encode(JSON.stringify({ at, ...note })), 0o600);
 }
 
 export const forgetImportFailure = (dataDir: string): void => removePath(join(installFolder(dataDir), FAILED));
@@ -112,8 +116,8 @@ export async function applyStagedImport(now: () => number = Date.now): Promise<"
     const secrets = note.key ? (JSON.parse(new TextDecoder().decode(openAesGcm(Buffer.from(note.key, "hex"), readBytesSync(sealed, WHOLE)))) as Record<string, StoredSecret>) : null;
     removePath(sealed);
     const kept = join(installFolder(dataDir), keptName(now()));
-    importBegins(dataDir, kept, now());
-    const done = await applyImport({ opened: { ok: true, manifest, staging: note.staging, secrets }, config, configPath, kept, store: { env: { ...process.env }, layout: daemonKeyLayout({ dataDir, configPath }) }, now });
+    const begins = (stage: ImportStage) => importBegins(dataDir, stage, now());
+    const done = await applyImport({ opened: { ok: true, manifest, staging: note.staging, secrets }, config, configPath, kept, store: { env: { ...process.env }, layout: daemonKeyLayout({ dataDir, configPath }) }, now, begins });
     if (!done.ok) return fail(done.error, done.restored);
     forgetImportFailure(dataDir);
     log.info("the import left ready was applied", { from: manifest.version, kept });

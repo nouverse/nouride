@@ -7,6 +7,7 @@
 
 import { copyFileAtomic, join, linkFile, listDir, removePath, renamePath, statFile } from "@nouride/runtime";
 import { snapshotStamp, snapshotTakenAt } from "@nouride/shared";
+import { keptByImport } from "./kept-by-import.ts";
 
 export interface SnapshotResult {
   /** The snapshot written, or null when there was nothing to copy. */
@@ -38,12 +39,13 @@ const RACY_MS = 2_000;
 /**
  * Every file under `dir`, as paths relative to it, but for folders named in `skip`. Regular files only: a link points
  * out of what is snapshotted, and a socket or a pipe cannot be copied (a skill's `node_modules` held links to a global
- * install, and the copy of the pool stopped on them, 2026-11-05). A write in flight (`*.tmp`) is not a file yet.
+ * install, and the copy of the pool stopped on them, 2026-11-05). A write in flight (`*.tmp`) is not a file yet, and
+ * what an import kept in there is another install's.
  */
 export function filesUnder(dir: string, prefix = "", skip: ReadonlySet<string> = new Set()): string[] {
   return listDir(join(dir, prefix)).flatMap((entry) => {
     const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory) return skip.has(entry.name) ? [] : filesUnder(dir, path, skip);
+    if (entry.isDirectory) return skip.has(entry.name) || keptByImport(entry.name) ? [] : filesUnder(dir, path, skip);
     return entry.isFile && !entry.name.endsWith(".tmp") ? [path] : [];
   });
 }
