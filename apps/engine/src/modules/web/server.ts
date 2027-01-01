@@ -27,6 +27,7 @@ import type { DaemonContext } from "@/commons/context.ts";
 import { dashboardFile } from "@/modules/web/dashboard-files.ts";
 import type { HealthPayload } from "@nouride/wire";
 import { buildHealth, startingHealth, type HealthResult } from "@/modules/web/health.ts";
+import { MARK_HEADER, markOf } from "@/modules/web/control/marks.ts";
 import { LLM_GATEWAY_PREFIX } from "@/modules/web/llm-gateway.ts";
 import { FOLDER_PATH, mountArtifactFiles } from "@/modules/web/control/artifact-folder.ts";
 import { GUEST_PATH } from "@/modules/web/artifact-guest-page.ts";
@@ -273,7 +274,7 @@ function createWebApp(ctx: DaemonContext, deps: WebDeps = {}): Hono {
 
   const health = (c: Context) => {
     const { payload, httpStatus } = buildHealth(ctx);
-    return c.json(payload satisfies HealthPayload, httpStatus);
+    return c.json(payload satisfies HealthPayload, httpStatus, { [MARK_HEADER]: markOf("/health", JSON.stringify(payload)) });
   };
 
   app.get("/health", health);

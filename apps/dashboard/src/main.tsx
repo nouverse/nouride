@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ToastProvider } from "@/commons/components/ui/toast";
 import { whenSignedOut } from "@/commons/lib/api.client";
+import { openWithPage } from "@/commons/lib/chat-open";
 import { drawFromDevice, forgetChats, keepOnDevice } from "@/commons/lib/device-copy";
 import { connectRestart } from "@/commons/lib/restart";
 import { onFileGone, registerShellWorker } from "@/commons/lib/shell-worker";
@@ -60,5 +61,9 @@ const draw = () =>
     </StrictMode>,
   );
 
-// The chats this browser kept are put where the page looks for them first: it is then drawn with them from its first paint.
-void drawFromDevice(queryClient, window.location.pathname).finally(draw);
+// The chats this browser kept are put where the page looks for them first: it is then drawn with them from its first
+// paint, and what is new in them since is asked for in one request.
+void drawFromDevice(queryClient, window.location.pathname).finally(() => {
+  openWithPage(window.location.pathname);
+  draw();
+});

@@ -34,7 +34,7 @@ describe("what a route answers when something else is away", () => {
   });
 
   test("and the reading here is the dashboard's, and finds one where it stands", () => {
-    expect(readFileSync(CLIENT, "utf8")).toContain("const notAnswering = (status: number) => status === 0 || (status >= 502 && status <= 504) || (status >= 520 && status <= 527);");
+    expect(readFileSync(CLIENT, "utf8")).toContain("const notAnswering = (status: number): boolean => status === 0 || (status >= 502 && status <= 504) || (status >= 520 && status <= 527);");
     expect(awayIn('// a 502 in a comment\nreturn c.json({ error }, 502);\nconst ms = 1_502;\nreturn { status: 503 };\nreturn c.json(body, 501);')).toEqual(["2: return c.json({ error }, 502);", "4: return { status: 503 };"]);
   });
 });

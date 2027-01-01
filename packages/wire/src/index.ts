@@ -22,6 +22,7 @@ export type * from "./approvals.ts";
 export type * from "./bot-profile.ts";
 export type * from "./chat.ts";
 export type * from "./chat-list.ts";
+export type * from "./chat-open.ts";
 export type * from "./transfer.ts";
 export type * from "./cron.ts";
 export type * from "./external-agents.ts";

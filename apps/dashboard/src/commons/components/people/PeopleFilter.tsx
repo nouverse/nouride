@@ -11,11 +11,17 @@
  * name as two choices for one person.
  */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import { SearchSelect, type SearchSelectOption } from "@/commons/components/ui/SearchSelect";
 import type { Whose } from "@/commons/hooks/use-whose";
+
+/** What the list offers before anybody in it is known. Everything else comes under these, so nothing moves under a finger. */
+const FIRST: readonly SearchSelectOption<Whose>[] = [
+  { value: "mine", label: "Mine" },
+  { value: "everyone", label: "Everyone" },
+];
 
 /**
  * What the list offers: the reader's own first, everyone's, each other person by name, then nobody's. `mine` is the
@@ -23,8 +29,7 @@ import type { Whose } from "@/commons/hooks/use-whose";
  */
 export function peopleOptions(people: readonly { key: string; name: string }[], mine?: string, nobody = "Not known"): SearchSelectOption<Whose>[] {
   return [
-    { value: "mine", label: "Mine" },
-    { value: "everyone", label: "Everyone" },
+    ...FIRST,
     ...people
       .filter((person) => person.key !== mine)
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -46,23 +51,30 @@ export function PeopleFilter({
   /** What the last choice is called on this page; "Not known" unless said. */
   nobody?: string;
 }) {
-  const people = useQuery({ queryKey: ["people"], queryFn: api.people, staleTime: 60_000 });
-  const me = useQuery({ queryKey: ["people-me"], queryFn: api.peopleMe, staleTime: 60_000 });
+  // Who there is to pick is read as the list is reached for, by a pointer, a finger or the keys: every opening of the
+  // page asked for it, and it is opened now and then. At once where a person is picked already, whose name it says.
+  const [reached, setReached] = useState(false);
+  const enabled = reached || !FIRST.some((option) => option.value === value);
+  const people = useQuery({ queryKey: ["people"], queryFn: api.people, staleTime: 60_000, enabled });
+  const me = useQuery({ queryKey: ["people-me"], queryFn: api.peopleMe, staleTime: 60_000, enabled });
   const mine = me.data?.person?.key;
+  const known = !people.isPending && !me.isPending;
   // A choice kept in this browser from when their own name was one of the list's: it is Mine now.
   useEffect(() => {
     if (mine !== undefined && value === `person:${mine}`) onChange("mine");
   }, [mine, value, onChange]);
   return (
-    <SearchSelect
-      options={peopleOptions(people.data?.people ?? [], mine, nobody)}
-      value={value}
-      onChange={onChange}
-      label={label}
-      searchLabel="Find a person"
-      noMatch={(typed) => `Nobody called “${typed}”`}
-      placeholder="Mine"
-      className="max-w-[9.5rem]"
-    />
+    <div className="contents" onPointerEnter={() => setReached(true)} onFocus={() => setReached(true)}>
+      <SearchSelect
+        options={known || value === "unknown" ? peopleOptions(people.data?.people ?? [], mine, nobody) : FIRST}
+        value={value}
+        onChange={onChange}
+        label={label}
+        searchLabel="Find a person"
+        noMatch={(typed) => `Nobody called “${typed}”`}
+        placeholder="Mine"
+        className="max-w-[9.5rem]"
+      />
+    </div>
   );
 }

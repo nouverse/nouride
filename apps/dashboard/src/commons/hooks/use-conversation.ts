@@ -30,7 +30,7 @@ import { api, ApiError } from "@/commons/lib/api";
 import { joinBeginning, openedSince, sameChat, visited, visitOf, type InTurn, type OnItsWay, type Visit } from "@/commons/lib/chat-beginning";
 import type { ReadyAttachment } from "@/commons/lib/chat-box";
 import type { Answered } from "@/commons/lib/said";
-import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningHere, RunningJob } from "@nouride/wire";
+import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningHere, RunningJob, Transcript } from "@nouride/wire";
 
 /**
  * How often to ask while something is happening.
@@ -62,14 +62,32 @@ const NO_TURNS: ChatTurn[] = [];
 const NOTHING_RUNNING: RunningHere = { jobs: [] };
 const NONE_FOLLOWED: Followed = { now: null };
 
+/** Whether the history has a turn: as it comes, while it is being read, else as it was read last. */
+async function historyHas(client: QueryClient, sessionId: string, turnId: string): Promise<boolean> {
+  const query = client.getQueryCache().find<Transcript>({ queryKey: ["transcript", sessionId], exact: true });
+  const read = (await query?.promise?.catch(() => undefined)) ?? query?.state.data;
+  return read?.turns.some((turn) => turn.id === turnId) ?? false;
+}
+
 /**
  * Something finished beside the turn at work: a command's answer, or a side question's. The live read holds the turn at
- * work, so the finished one is only in the transcript, read again for it once.
+ * work, so the finished one is only in the transcript, read again for it once where it was read before.
  */
-function readBeside(client: QueryClient, sessionId: string, settled: Set<string>, newer: string | undefined): void {
+async function readBeside(client: QueryClient, sessionId: string, settled: Set<string>, newer: string | undefined): Promise<void> {
   if (!newer || settled.has(newer)) return;
   settled.add(newer);
-  void client.invalidateQueries({ queryKey: ["transcript", sessionId] });
+  if (!(await historyHas(client, sessionId, newer))) void client.invalidateQueries({ queryKey: ["transcript", sessionId] });
+}
+
+/**
+ * A turn that ended: the history has it now, and what it may have changed beside that is read again. The notes, which
+ * the agent writes in its turn; what the conversation is answered with, which a command changes; its active page, which
+ * may be one a step wrote. Nothing of it where the turn was over as the conversation was opened (`found`) and the
+ * history has it: all of that was read with it a moment ago.
+ */
+async function readEnded(client: QueryClient, sessionId: string, turnId: string, found: boolean): Promise<void> {
+  if (found && (await historyHas(client, sessionId, turnId))) return;
+  for (const queryKey of [["transcript", sessionId], ["sessions"], notesKey(sessionId), ["chat-choices", sessionId], ["active-artifact", sessionId]]) void client.invalidateQueries({ queryKey });
 }
 
 /**
@@ -490,7 +508,7 @@ export function useConversation(input: {
       nudged = false;
       let wait = IDLE_MS;
       try {
-        const { turn, newer, ...here } = await api.live(
+        const { turn, newer, over, ...here } = await api.live(
           sessionId,
           cursor.current.seq,
           cursor.current.turnId || undefined,
@@ -501,7 +519,7 @@ export function useConversation(input: {
         }
         setRunning({ ...here, jobs: here.jobs ?? [] });
 
-        readBeside(queryClient, sessionId, settled.current, newer);
+        void readBeside(queryClient, sessionId, settled.current, newer);
 
         /**
          * A turn this client has not been following: the one it was following is over, whether or not a poll caught
@@ -516,6 +534,7 @@ export function useConversation(input: {
           void queryClient.invalidateQueries({ queryKey: notesKey(sessionId) });
         }
         if (turn) cursor.current = { turnId: turn.id, seq: turn.cursor };
+        else if (over) cursor.current = { turnId: over.id, seq: over.cursor };
         setFollowed((was) => follow(was, turn, Date.now()));
 
         // The agent rewrote its plan: the strip above the composer reads it again now, not when the turn ends (0.8.0).
@@ -534,15 +553,10 @@ export function useConversation(input: {
          */
         // Before the history is asked for it: an ended turn's answer still to write out is held live (`useRevealing`).
         readForReveal(turn);
-        if (turn && turn.status !== "running" && !settled.current.has(turn.id)) {
-          settled.current.add(turn.id);
-          void queryClient.invalidateQueries({ queryKey: ["transcript", sessionId] });
-          void queryClient.invalidateQueries({ queryKey: ["sessions"] });
-          // The turn is where the agent writes its work notes, so the Notes panel is read again with the transcript.
-          void queryClient.invalidateQueries({ queryKey: notesKey(sessionId) });
-          // And where a command changes what the conversation is answered with, or ends it: the picker reads it again. And
-          // where a step wrote a page: the conversation's active artifact may be that one now (`ActiveArtifact`).
-          for (const key of ["chat-choices", "active-artifact"]) void queryClient.invalidateQueries({ queryKey: [key, sessionId] });
+        const ended = turn && turn.status !== "running" ? turn.id : over?.id;
+        if (ended && !settled.current.has(ended)) {
+          settled.current.add(ended);
+          void readEnded(queryClient, sessionId, ended, !before);
         }
 
         // Sent, but nothing is running and nothing was recorded. Say so rather than spin. A side question's answer is a

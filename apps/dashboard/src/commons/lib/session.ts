@@ -13,12 +13,13 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { askedSince } from "./answers";
 import { api } from "./api";
 import { forgetChats, keepFor } from "./device-copy";
 import { accountIn, forgetLastSession, keepLastSession, lastSession } from "./last-session";
 import { forgetPerson } from "./forget-person";
 import type { Principal, SetupState } from "@nouride/wire";
-import { ApiError } from "./api.client";
+import { ApiError, control } from "./api.client";
 
 export interface Gate {
   loading: boolean;
@@ -37,7 +38,8 @@ const RECONNECT_MS = 2_000;
 let askedAt = 0;
 
 async function askWho(): Promise<Principal> {
-  const at = Date.now();
+  // Or earlier, where the page's own opening asks it.
+  const at = askedSince(`${control}/auth/me`) ?? Date.now();
   const principal = await api.me();
   askedAt = at;
   return principal;

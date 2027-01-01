@@ -249,7 +249,9 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     const asked = Number.parseInt(c.req.query("after") ?? "0", 10) || 0;
 
     const turn = deps.turns.latestForSession(sessionId);
-    if (!turn) return c.json({ turn: null, ...runningJobs(deps, c.get("principal"), sessionId) } satisfies { turn: LiveTurn | null } & Partial<RunningHere>);
+    // `brief`: for a page that reads the history beside this, which has every word of a turn that is over.
+    const over = turn && turn.status !== "running" && c.req.query("brief") ? { over: { id: turn.id, cursor: deps.turns.stepsSince(turn.id).at(-1)?.seq ?? 0 } } : null;
+    if (!turn || over) return c.json({ turn: null, ...over, ...runningJobs(deps, c.get("principal"), sessionId, turn ?? undefined) } satisfies { turn: LiveTurn | null } & Partial<RunningHere>);
     const after = resolveCursor({ requested, latest: turn.id, asked });
 
     /**

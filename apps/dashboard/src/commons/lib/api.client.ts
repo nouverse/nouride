@@ -14,6 +14,8 @@
  * is what carries it, and it is on every request rather than on the ones that seemed to need it.
  */
 
+import { changing, holdAnswer, MARK_HEADER, takeAnswer } from "./answers";
+
 export const control = "/api/control";
 
 export class ApiError extends Error {
@@ -107,18 +109,52 @@ const signsIn = (path: string): boolean => path.startsWith(control) && path.slic
 /** Whether a 401 on this path says the session ended: not the routes that ask who is signed in, or sign somebody in. */
 export const endsSession = (path: string, status: number): boolean => status === 401 && !signsIn(path);
 
-const notAnswering = (status: number) => status === 0 || (status >= 502 && status <= 504) || (status >= 520 && status <= 527);
+/** Whether nothing came back, or a proxy answered for the daemon. */
+export const notAnswering = (status: number): boolean => status === 0 || (status >= 502 && status <= 504) || (status >= 520 && status <= 527);
 
 /**
- * Every request in one place, so the credential rule and the error shape cannot drift apart.
+ * Whether an answer is a refusal. `/health` answers 503 when degraded but still returns the payload — that body is
+ * exactly what the dashboard needs to show, so a non-2xx is not automatically an error. Only there: every other 503 is
+ * a refusal — "nouride is starting", or a part of the daemon that is not wired — and read as data it was a body of the
+ * wrong shape.
+ */
+const refused = (path: string, status: number): boolean => (status < 200 || status > 299) && !(status === 503 && path === "/api/health");
+
+/**
+ * What a refusal is thrown as.
  *
  * A non-2xx carries the server's own `error` string when there is one. Those messages are written for
  * the person reading them — "this is the only admin", "that config would not parse" — and replacing
  * them with an HTTP status here would throw away the only useful half. Where a route wrote one for the command line
  * (a section of the config file, a flag), it gives the page's own words as `plain` too, and those are what is said.
  */
+function refusal(path: string, status: number, body: { error?: string; note?: string; plain?: string }): ApiError {
+  // A reply written for the command line carries the page's words beside it (0.8.20): those are said, the route's
+  // own go under Details, a line each, as the CLI prints them.
+  if (body.plain) {
+    const server = { ...(body.error ? { error: body.error } : {}), ...(body.note ? { note: body.note } : {}) };
+    return new ApiError(status, body.plain, undefined, [body.error, body.note].filter(Boolean).join("\n"), server);
+  }
+  if (body.error) return new ApiError(status, body.error, body.note);
+  // What is too long for one request is turned down before any route sees it, by the server or a proxy, with no word why.
+  const said = status === 413 ? "That is too much to send at once. Send fewer files, or smaller ones." : "the server could not do that";
+  return new ApiError(status, said, body.note, `${path} answered ${status}`);
+}
+
+/**
+ * Every request in one place, so the credential rule and the error shape cannot drift apart. A read whose answer is on
+ * its way with another one waits for that (`answers.ts`), and is answered or refused the same.
+ */
 export async function request<T>(path: string, init?: CustomRequestInit): Promise<T> {
-  const timeout = init?.timeoutMs ?? ((init?.method ?? "GET") === "GET" ? TIMEOUT_MS : CHANGE_TIMEOUT_MS);
+  const reads = (init?.method ?? "GET") === "GET";
+  if (!reads) changing();
+  const coming = reads ? takeAnswer(path) : undefined;
+  const brought = coming && (await coming);
+  if (brought) {
+    if (refused(path, brought.status)) throw refusal(path, brought.status, brought.data as Parameters<typeof refusal>[2]);
+    return brought.data as T;
+  }
+  const timeout = init?.timeoutMs ?? (reads ? TIMEOUT_MS : CHANGE_TIMEOUT_MS);
   let res: Response;
   try {
     res = await fetch(path, {
@@ -145,24 +181,10 @@ export async function request<T>(path: string, init?: CustomRequestInit): Promis
   if (notAnswering(res.status) && path !== "/api/health") onUnreachable?.("silent");
   if (endsSession(path, res.status)) onSignedOut?.();
 
-  // /health answers 503 when degraded but still returns the payload — that body is
-  // exactly what the dashboard needs to show, so a non-2xx is not automatically an
-  // error here. Only there: every other 503 is a refusal — "nouride is starting", or a
-  // part of the daemon that is not wired — and read as data it was a body of the wrong shape.
-  if (!res.ok && !(res.status === 503 && path === "/api/health")) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string; note?: string; plain?: string };
-    // A reply written for the command line carries the page's words beside it (0.8.20): those are said, the route's
-    // own go under Details, a line each, as the CLI prints them.
-    if (body.plain) {
-      const server = { ...(body.error ? { error: body.error } : {}), ...(body.note ? { note: body.note } : {}) };
-      throw new ApiError(res.status, body.plain, undefined, [body.error, body.note].filter(Boolean).join("\n"), server);
-    }
-    if (body.error) throw new ApiError(res.status, body.error, body.note);
-    // What is too long for one request is turned down before any route sees it, by the server or a proxy, with no word why.
-    const said = res.status === 413 ? "That is too much to send at once. Send fewer files, or smaller ones." : "the server could not do that";
-    throw new ApiError(res.status, said, body.note, `${path} answered ${res.status}`);
-  }
-  return (await res.json()) as T;
+  if (refused(path, res.status)) throw refusal(path, res.status, (await res.json().catch(() => ({}))) as Parameters<typeof refusal>[2]);
+  const answer = (await res.json()) as T;
+  if (reads) holdAnswer(path, answer, res.headers.get(MARK_HEADER));
+  return answer;
 }
 /** A POST with a JSON body, which is every write in this API — including whole-document replacements. */
 export const post = <T,>(path: string, body?: unknown, options?: { timeoutMs?: number }): Promise<T> =>

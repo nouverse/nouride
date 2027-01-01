@@ -404,6 +404,11 @@ export interface RunningHere {
   /** While a turn runs: the newest turn that ended after it began (a command's or a side question's answer), read from the transcript. */
   newer?: string;
   /**
+   * The newest turn, where it is over and the read was for a page that has the history beside it (`brief`): which one it
+   * is, and the next `after`. Then `turn` is null, since the history has every word of it.
+   */
+  over?: { id: string; cursor: number };
+  /**
    * A side question (`/btw`) is being answered in this conversation now. Its answer is a turn only once it is written,
    * up to a minute later: a page that waits for its message to start a turn waits on while this is said. Absent
    * otherwise, and in a room's read.

@@ -17,6 +17,7 @@
 import { Hono } from "hono";
 import type { Principal } from "@/modules/users/auth.ts";
 import { controlGuard } from "./guard.ts";
+import { marked } from "./marks.ts";
 import type { ControlApp, ControlDeps, ControlEnv } from "./types.ts";
 import { registerSetupRoutes } from "./routes/setup.ts";
 import { registerFileRoutes } from "./routes/files.ts";
@@ -33,6 +34,7 @@ import { registerConversationPinRoutes } from "./routes/conversation-pins.ts";
 import { registerChatListRoutes } from "./routes/chat-list.ts";
 import { registerChatRoutes } from "./routes/chat.ts";
 import { registerChatChoiceRoutes } from "./routes/chat-choices.ts";
+import { registerChatOpenRoute } from "./routes/chat-open.ts";
 import { registerNotesRoutes } from "./routes/notes.ts";
 import { registerMissionRoutes } from "./routes/missions.ts";
 import { registerRoomTopicRoutes } from "./routes/room-topics.ts";
@@ -113,6 +115,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
     Bindings: ControlEnv;
   }>();
 
+  control.use("*", marked);
   control.use("*", controlGuard(deps));
 
   registerSetupRoutes(control, deps);
@@ -138,6 +141,8 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerChatListRoutes(control, deps);
   registerChatRoutes(control, deps);
   registerChatChoiceRoutes(control, deps);
+  // `/chat/open` asks the routes around it, by this same app.
+  registerChatOpenRoute(control, deps);
   registerNotesRoutes(control, deps);
   registerMissionRoutes(control, deps);
   registerRoomRoutes(control, deps);

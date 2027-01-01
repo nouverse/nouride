@@ -30,6 +30,8 @@ export interface KnowledgeCollection {
   inGroups?: boolean;
   documents: number;
   sections: number;
+  /** How many documents, and lines about one, wait in it for an admin's yes. Absent with none, in an archived one, and from a daemon before the field. */
+  waiting?: number;
   /** What of its settings could not be read; its defaults stand until it is fixed. */
   problem?: string;
 }

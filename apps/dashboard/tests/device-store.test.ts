@@ -131,13 +131,16 @@ test("nothing is drawn of a store no session can still be open for", async () =>
   expect(browser.found()).not.toContain("secret");
 });
 
-test("another Nouride at the same address, or this one put back to an older state, starts from nothing", async () => {
+test.each(["install", "epoch"] as const)("another Nouride at the same address, or this one put back to an older state, starts from nothing: another %s", async (which) => {
   const store = await signedIn("mira", "session a", "said at the first one");
-  await store.keepOf("install-1");
-  await store.keepOf("install-1");
+  await store.keepOf({ install: "i1" });
+  await store.keepOf({ epoch: "e1" });
+  await store.keepOf({ install: "i1" });
   expect(browser.found()).toContain("said at the first one");
-  await store.keepOf("install-2");
+  await store.keepOf(which === "install" ? { install: "i2" } : { epoch: "e2" });
   expect(browser.found()).not.toContain("said at the first one");
+  // The other of the two is known still, so that it is told from a third.
+  expect(browser.rows("page")).toEqual([expect.objectContaining(which === "install" ? { account: "mira", install: "i2", epoch: "e1" } : { account: "mira", install: "i1", epoch: "e2" })]);
   // And this page goes on keeping, for the one it now reads.
   await store.keepChat("session b", said("said at the second"));
   expect((await (await tab()).takeStore("mira", Date.now(), all("session b")))?.chats["session b"]?.transcript?.data).toEqual({ text: "said at the second" });

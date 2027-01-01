@@ -5,7 +5,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useSyncExternalStore } from "react";
 import { notifyManager, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { copyShown, fillFromDevice, leaveCopies, readyToDraw, type ChatPlace, type CopyShown } from "@/commons/lib/device-copy";
+import type { ChatPlace } from "@/commons/lib/chat-parts";
+import { copyShown, fillFromDevice, leaveCopies, readyToDraw, type CopyShown } from "@/commons/lib/device-copy";
 
 /**
  * What to draw of conversations opened after the page was: what was asked for, as soon as what this device keeps of them

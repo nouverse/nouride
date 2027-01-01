@@ -42,6 +42,8 @@ import { SESSION_COOKIE } from "@/modules/users/auth.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { RoomNameStore } from "@/modules/rooms/room-names.store.ts";
+import { RoomPinStore } from "@/modules/rooms/room-pins.store.ts";
+import { RoomStore } from "@/modules/rooms/rooms.store.ts";
 import { buildHealth, installFingerprint } from "@/modules/web/health.ts";
 import { mountControlRoutes } from "@/modules/web/control/index.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
@@ -436,8 +438,8 @@ function normalised(value: unknown, names: Map<string, string>): unknown {
   return value;
 }
 
-/** Every fixture the mount test answers from, as the routes answer it now. */
-export async function wireAnswers(): Promise<Record<string, unknown>> {
+/** The whole install, with the routes mounted over it as the daemon mounts them, and the tester signed in. */
+export async function wholeInstall() {
   const home = await household({ embed: (texts) => texts.map(() => [1, 0, 0, 0]) });
   const bench = await pipelineBench({
     config: {
@@ -457,6 +459,13 @@ export async function wireAnswers(): Promise<Record<string, unknown>> {
   config.memory = home.config.memory;
   config.daemon.timezone = home.config.daemon.timezone;
   const pass = startMemoryPass({ config, registry, providers, memory: home.memory, now: () => home.clock.now });
+  const close = () => {
+    clearInterval(pass.timer);
+    approvals.shutDown();
+    audit.stop();
+    bench.dispose();
+    home.close();
+  };
   try {
     await remembered(home);
     await kept(home);
@@ -511,6 +520,8 @@ export async function wireAnswers(): Promise<Record<string, unknown>> {
       events: bench.events,
       // The group's log, as the daemon hands the control plane the one the pipeline writes: what a group last heard.
       roomMessages: new RoomMessageStore(db),
+      rooms: new RoomStore(db),
+      roomPins: new RoomPinStore(db),
       memory: home.memory,
       memoryPass: pass,
       mcpTokens,
@@ -543,21 +554,28 @@ export async function wireAnswers(): Promise<Record<string, unknown>> {
       [agentsDir, "/srv/nouride/agents"],
       [home.config.memory.dir, "/srv/nouride/memory"],
     ]);
+    const asked = { session: ids.session, mission: work.working, automation: jobs.names[0]![0], watch: jobs.names[5]![0] };
+    /** A route, asked as whoever this cookie signs in. */
+    const request = (path: string, as: string | null = cookie) => app.request(`/api/control${path}`, { headers: as ? { cookie: as } : {} }, { clientAddress: "203.0.113.10" });
+    return { request, ctx, users, bench, home, names, asked, close };
+  } catch (error) {
+    close();
+    throw error;
+  }
+}
+
+/** Every fixture the mount test answers from, as the routes answer it now. */
+export async function wireAnswers(): Promise<Record<string, unknown>> {
+  const install = await wholeInstall();
+  try {
     const answered: Record<string, unknown> = {};
     for (const [fixture, asked] of Object.entries(ASKED)) {
-      const path = asked({ session: ids.session, mission: work.working, automation: jobs.names[0]![0], watch: jobs.names[5]![0] });
-      const answer =
-        path === "/health"
-          ? buildHealth(ctx, () => ({ rssMb: 64, heapUsedMb: 32 }) as never).payload
-          : await (await app.request(`/api/control${path}`, { headers: { cookie } }, { clientAddress: "203.0.113.10" })).json();
-      answered[fixture] = normalised(answer, names);
+      const path = asked(install.asked);
+      const answer = path === "/health" ? buildHealth(install.ctx, () => ({ rssMb: 64, heapUsedMb: 32 }) as never).payload : await (await install.request(path)).json();
+      answered[fixture] = normalised(answer, install.names);
     }
     return answered;
   } finally {
-    clearInterval(pass.timer);
-    approvals.shutDown();
-    audit.stop();
-    bench.dispose();
-    home.close();
+    install.close();
   }
 }

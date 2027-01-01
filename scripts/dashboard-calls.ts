@@ -83,6 +83,8 @@ export function matches(call: Shape, route: Shape): boolean {
  */
 function callAround(source: string, templateStart: number, templateEnd: number): { method: string | null; answer: string | null; patient: boolean } {
   const before = source.slice(Math.max(0, templateStart - 300), templateStart);
+  // One of the table a page of Chats is drawn from (`chat-parts.ts`), where each path is only ever read.
+  if (/\{ name: "[^"]+",[^{}]*\bpath:\s*$/.test(before)) return { method: "GET", answer: null, patient: false };
   const helper = /\b(request|post|put|del)(<[^()]*>)?\(\s*$/.exec(before);
   if (!helper) return { method: null, answer: null, patient: false };
   const answer = helper[2]?.slice(1, -1) ?? null;

@@ -55,7 +55,7 @@ const LONGEST_UNSIGNED = 16 * 1024;
 const OWN_PATHS = new Set(["/auth/password", "/auth/profile", "/auth/logout", "/agents/pins"]);
 
 /** The path of a control route, as the sets above name it. */
-const pathOf = (c: Context): string => new URL(c.req.url).pathname.replace(/^\/api\/control/, "");
+export const pathOf = (c: Context): string => new URL(c.req.url).pathname.replace(/^\/api\/control/, "");
 
 /** A person opened the address in their browser, which asks for a page; the dashboard and every program ask for data. */
 const openedByHand = (c: Context): boolean => c.req.method === "GET" && /text\/html/.test(c.req.header("accept") ?? "");

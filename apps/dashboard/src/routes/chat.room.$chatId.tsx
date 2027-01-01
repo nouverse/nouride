@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fillFromDevice } from "@/commons/lib/device-copy";
+import { openChat } from "@/commons/lib/chat-open";
 import ChatPage from "@/modules/chat/index.page";
 
 /**
@@ -10,7 +10,7 @@ import ChatPage from "@/modules/chat/index.page";
  * has zero of them and would be unopenable.
  */
 export const Route = createFileRoute("/chat/room/$chatId")({
-  loader: ({ params }) => fillFromDevice([{ roomChatId: params.chatId }], { frame: true }),
+  loader: ({ params }) => openChat({ roomChatId: params.chatId }),
   component: ChatRoomRoute,
 });
 

@@ -85,6 +85,15 @@ function viewOf(collection: CollectionView) {
   };
 }
 
+/**
+ * A collection as the list has it, with how many documents wait in it for a yes. Counted here for the menu, which says it
+ * on every page: asked of each collection, that was a request for each.
+ */
+function listed(knowledge: Memory["knowledge"], collection: CollectionView): KnowledgeCollection {
+  const waiting = collection.settings.archived ? 0 : knowledge.pending(collection.id).length;
+  return { ...viewOf(collection), ...(waiting > 0 ? { waiting } : {}) };
+}
+
 /** Readers as JSON sends them, or why not. */
 function readersFrom(value: unknown, people: readonly string[]): KnowledgeReaders | string {
   if (!value || typeof value !== "object") return "readers must be an object with a kind";
@@ -169,7 +178,8 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
   control.get("/knowledge", (c) => {
     const no = refusal(c.get("principal"), "operator");
     if (no) return c.json({ error: no[0] }, no[1]);
-    return c.json({ collections: memory().knowledge.collections().map(viewOf) } satisfies { collections: KnowledgeCollection[] });
+    const { knowledge } = memory();
+    return c.json({ collections: knowledge.collections().map((one) => listed(knowledge, one)) } satisfies { collections: KnowledgeCollection[] });
   });
 
   /**

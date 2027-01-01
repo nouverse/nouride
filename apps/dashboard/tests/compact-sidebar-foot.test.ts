@@ -182,7 +182,7 @@ describe("the folded menu", () => {
 
   test("what waits on a page in More: a dot on More, never a number, and the page's own count on its line", async () => {
     railRoom(NINE - 1);
-    // As the daemon's own fixtures have it: two things to review in Memory, one request on Access; and 120 skills drafted.
+    // As the daemon's own fixtures have it: three things to review in Memory, one request on Access; and 120 skills drafted.
     answer(drafts(120));
     await renderPage("/chat", async (host) => {
       await eventually(() => host.querySelector('button[aria-label="More"] [data-more-dot]') !== null, 4_000, "More's dot");
@@ -192,7 +192,7 @@ describe("the folded menu", () => {
       expect(host.querySelector('nav[aria-label="Menu"] a[href="/dashboard/work"] [data-tile-count]')).not.toBeNull();
       await opened(host);
       const counts = [...menu()!.querySelectorAll<HTMLElement>("[role=menuitem]")].map((line) => [line.querySelector("span.truncate")?.textContent ?? line.textContent?.trim(), line.querySelector(".badge")?.textContent ?? null]);
-      expect(counts.slice(0, 5)).toEqual([["Skills", "99+"], ["Connectors", null], ["Memory", "4"], ["System", null], ["Settings", "1"]]);
+      expect(counts.slice(0, 5)).toEqual([["Skills", "99+"], ["Connectors", null], ["Memory", "3"], ["System", null], ["Settings", "1"]]);
     });
   });
 

@@ -79,9 +79,11 @@ describe("the Automations page, as an admin", () => {
         const picker = dropdown(host, PICKER);
         seen.holds = picker.holds();
         // In the search's row, right after it, as on Chats.
-        const before = picker.button()!.previousElementSibling;
+        const before = picker.button()!.closest(".contents")!.previousElementSibling;
         seen.beside = before?.tagName === "LABEL" && before.querySelector('input[type="search"]') !== null;
-        seen.options = await picker.open();
+        await picker.open();
+        await eventually(() => picker.offered().length > 2, 3_000, "the people, read as the list is opened");
+        seen.options = picker.offered();
         seen.sections = sections(host).length;
       });
     } finally {

@@ -13,6 +13,7 @@
  */
 
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { forgetAnswers } from "./answers";
 import { dropDrafts } from "./draft-file";
 import { forgetLiveEdits } from "./live-edit";
 
@@ -21,6 +22,7 @@ const NOBODYS = new Set(["me", "setup"]);
 
 export function forgetPerson(queryClient: QueryClient): void {
   const theirs = (query: { queryKey: QueryKey }) => !NOBODYS.has(String(query.queryKey[0]));
+  forgetAnswers();
   queryClient.removeQueries({ predicate: theirs, type: "inactive" });
   // What is on screen lets go of it at once and is asked for again, as whoever is signed in now. Taken out of the cache
   // alone, it stayed drawn until its list was next read on its timer: the last person's chats, for seconds.

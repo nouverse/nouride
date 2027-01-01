@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateRouteTree } from "../scripts/routes.ts";
 import { asABrowser, borrowedGlobals, rendersSettled } from "./borrowed-globals.ts";
+import { chatOpenAnswer, json } from "./chat-open-answer.ts";
 import { eventually, sleep } from "./wait.ts";
 
 /** Routes' answers the engine wrote (`fixtures/wire.json`), by path. */
@@ -409,7 +410,7 @@ function install(): void {
    * defence and this is the first.
    */
   realFetch = globalThis.fetch;
-  globals.fetch = (input: unknown, init?: unknown): Promise<Response> => {
+  const answered = (input: unknown, init?: unknown): Promise<Response> => {
     const url = String(typeof input === "string" ? input : (input as Request).url);
     const { pathname } = new URL(url, "http://localhost");
     /**
@@ -446,23 +447,15 @@ function install(): void {
       const bytes = typeof override.body === "string" ? new TextEncoder().encode(override.body) : (override.body as Uint8Array);
       return Promise.resolve(new Response(bytes as unknown as BodyInit, { status: override.status, headers: { "content-type": override.type, "content-length": String(bytes.length) } }));
     }
-    if (override) {
-      return Promise.resolve(
-        new Response(JSON.stringify(sinceCursor(bare, query, override.body)), {
-          status: override.status,
-          headers: { "content-type": "application/json" },
-        }),
-      );
-    }
-    if (bare === "/artifacts/view") return Promise.resolve(new Response(JSON.stringify(viewAddress(init as RequestInit)), { status: 200, headers: { "content-type": "application/json" } }));
-    if (bare === "/artifacts/about") return Promise.resolve(new Response(JSON.stringify(aboutPage(query)), { status: 200, headers: { "content-type": "application/json" } }));
+    if (override) return Promise.resolve(json(sinceCursor(bare, query, override.body), override.status));
+    if (bare === "/chat/open") return chatOpenAnswer(query, answered);
+    if (bare === "/artifacts/view") return Promise.resolve(json(viewAddress(init as RequestInit)));
+    if (bare === "/artifacts/about") return Promise.resolve(json(aboutPage(query)));
     const absent = NOT_THERE[bare];
-    if (absent) return Promise.resolve(new Response(JSON.stringify(absent), { status: 404, headers: { "content-type": "application/json" } }));
-    const body = sinceCursor(bare, query, RESPONSES[path] ?? jobPage(bare) ?? EMPTY);
-    return Promise.resolve(
-      new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
-    );
+    if (absent) return Promise.resolve(json(absent, 404));
+    return Promise.resolve(json(sinceCursor(bare, query, RESPONSES[path] ?? jobPage(bare) ?? EMPTY)));
   };
+  globals.fetch = answered;
 }
 
 /**
@@ -725,11 +718,15 @@ export const dropdown = (host: HTMLElement, label: string) => {
   };
   return {
     button,
+    offered: () => rows().map(named),
     holds: () => button()?.getAttribute("aria-label")?.slice(label.length + 2) ?? null,
     open,
     pick: async (option: string) => {
       await open();
-      rows().find((row) => named(row) === option)!.click();
+      // A list may be read as it is opened (people, `PeopleFilter`).
+      const row = () => rows().find((one) => named(one) === option);
+      await eventually(() => row() !== undefined, 2_000, `${option} in the ${label} list`);
+      row()!.click();
     },
   };
 };

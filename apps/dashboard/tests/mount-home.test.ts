@@ -348,8 +348,7 @@ describe("the page", () => {
     expect(await failing("/approvals")).toEqual(["waiting"]);
     expect(await failing("/cron/runs")).toEqual(["day"]);
     // What waits to be added to a collection is one of the things that wait: unread, it is not "nothing".
-    quiet["/knowledge"] = ok({ collections: [{ id: "house", name: "House", archived: false }] });
-    expect(await failing("/knowledge/house/pending")).toEqual(["waiting"]);
+    expect(await failing("/knowledge")).toEqual(["waiting"]);
   });
 
   test("with nothing to say each card keeps its place and says so: the cat rests in the first, and not as it did last visit", async () => {
@@ -411,8 +410,7 @@ describe("the page", () => {
 });
 
 describe("what waits in Memory", () => {
-  const doc = (path: string) => ({ path, title: path, savedAt: 0, agent: "nouva", from: "Gading, in a chat with Nouva" });
-  const collection = (id: string, name: string, archived = false) => ({ id, name, description: "", readers: "everyone", agents: null, about: [], archived, documents: 1, sections: 1 });
+  const collection = (id: string, name: string, waiting?: number) => ({ id, name, description: "", readers: "everyone", agents: null, about: [], archived: false, documents: 1, sections: 1, ...(waiting ? { waiting } : {}) });
 
   test("a document an agent saved for a collection is counted and named on Home's first card and a count on Memory, and opens Knowledge", async () => {
     answer({
@@ -422,10 +420,7 @@ describe("what waits in Memory", () => {
       "/access": ok({ senders: [] }),
       "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }),
       "/memory/proposals": ok({ proposals: [] }),
-      "/knowledge": ok({ collections: [collection("house", "House"), collection("old", "Old", true)] }),
-      "/knowledge/house/pending": ok({ pending: [doc("boiler.md"), doc("roof.md")] }),
-      // Archived: kept, never searched, and nothing in it is asked about.
-      "/knowledge/old/pending": ok({ pending: [doc("stale.md")] }),
+      "/knowledge": ok({ collections: [collection("house", "House", 2), collection("old", "Old")] }),
     });
     let seen = { answers: "", badge: "", title: "", href: "" };
     await renderPage("/", async (host) => {
@@ -449,8 +444,7 @@ describe("what waits in Memory", () => {
       "/access": ok({ senders: [] }),
       "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }),
       "/memory/proposals": ok({ proposals: [] }),
-      "/knowledge": ok({ collections: [collection("house", "House")] }),
-      "/knowledge/house/pending": ok({ pending: Array.from({ length: 120 }, (_, n) => doc(`note-${n}.md`)) }),
+      "/knowledge": ok({ collections: [collection("house", "House", 120)] }),
     });
     let seen = { badge: "", label: "", title: "" };
     await renderPage("/", async (host) => {

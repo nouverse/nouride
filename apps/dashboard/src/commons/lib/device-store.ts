@@ -21,6 +21,8 @@
 export interface KeptPart {
   data: unknown;
   at: number;
+  /** The mark the daemon gave it (`answers.ts`): the next opening asks with it. */
+  mark?: string;
 }
 
 /** Answers by the name `device-copy.ts` gives each. */
@@ -47,8 +49,9 @@ interface Whose {
   turn: number;
   /** When it was last emptied: what was asked before that says nothing of who is signed in now. */
   emptiedAt: number;
-  /** The Nouride it was read from, once one said which it is (`keepOf`). */
+  /** The Nouride it was read from, and which life of its database, once one said (`keepOf`). */
   install?: string;
+  epoch?: string;
 }
 
 interface FrameRow {
@@ -223,14 +226,15 @@ async function write(work: (rows: Rows, whose: Whose) => Promise<void> | void): 
 }
 
 /**
- * Which Nouride answers at this address. Another one, or this one put back to an older state, has none of what was
- * read before: all of it goes, and the account goes on with an empty store.
+ * Which Nouride answers at this address, or which life of its database. Another one, or this one put back to an older
+ * state, may have none of what was read before: all of it goes, and the account goes on with an empty store.
  */
-export function keepOf(install: string): Promise<void> {
+export function keepOf(said: Pick<Whose, "install"> | Pick<Whose, "epoch">): Promise<void> {
   return write((rows, whose) => {
-    if (whose.install === install) return;
-    if (whose.install === undefined) rows.page.put({ ...whose, install } satisfies Whose);
-    else mine = empty(rows, whose, { account: whose.account, emptiedAt: whose.emptiedAt, install });
+    const { id: _, turn: __, ...of } = { ...whose, ...said };
+    const news = (["install", "epoch"] as const).filter((name) => of[name] !== whose[name]);
+    if (news.some((name) => whose[name] !== undefined)) mine = empty(rows, whose, of);
+    else if (news.length > 0) rows.page.put({ ...whose, ...said } satisfies Whose);
   });
 }
 

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MISSION_KIND } from "@/commons/components/chat/mission-cards";
-import { fillFromDevice } from "@/commons/lib/device-copy";
+import { openChat } from "@/commons/lib/chat-open";
 import ChatPage from "@/modules/chat/index.page";
 import MissionPane from "@/modules/missions/mission.pane";
 
@@ -17,7 +17,7 @@ const KINDS = { [MISSION_KIND]: MissionPane };
 export const Route = createFileRoute("/chat/$sessionId")({
   validateSearch: (search: Record<string, unknown>): { pane?: string } => (typeof search.pane === "string" && search.pane ? { pane: search.pane } : {}),
   // On the page before it is drawn: what this device keeps of it (`device-copy.ts`), so one chat gives way to the next.
-  loader: ({ params }) => fillFromDevice([{ sessionId: params.sessionId }], { frame: true }),
+  loader: ({ params }) => openChat({ sessionId: params.sessionId }),
   component: ChatSessionRoute,
 });
 

@@ -81,8 +81,9 @@ describe("the dashboard's calls", () => {
     // mission's result its report draws, a file that came with a note to one, the picture on an artifact's card, an
     // edition's on the License page, the two previews of HTML a frame is given (a reply's block, a file), an export's
     // file to keep (Export and import), a helper's log to keep, a file uploaded into the workspace with its progress (an
-    // `XMLHttpRequest`, whose method is named before its address), and three of the second kind.
-    expect(calls.filter((call) => call.method !== null).length).toBeGreaterThan(calls.length - 16);
+    // `XMLHttpRequest`, whose method is named before its address), when an answer was asked for (`askedSince`), and three
+    // of the second kind.
+    expect(calls.filter((call) => call.method !== null).length).toBeGreaterThan(calls.length - 17);
   });
 });
 

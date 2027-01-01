@@ -7,82 +7,26 @@
  * page asks the daemon as it always did, and the answer takes the copy's place. So there is no second way to draw a
  * conversation, and nothing here decides what is true.
  *
- * Kept: what every page of Chats is drawn with, and each conversation as it is read. Drawn on Chats alone, where a line
+ * Kept (`chat-parts.ts`): what every page of Chats is drawn with, and each conversation as it is read. Drawn on Chats alone, where a line
  * says so until the daemon has answered (`FromDevice.tsx`): a list of things to decide, on a page of its own, is not
  * shown as it was some time ago. A conversation the daemon no longer has is dropped with its answer. All of it goes with
  * the session (`session.ts`, `sign-out.tsx`), and a person who wants none of it kept turns it off on My Account.
  */
 
-import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { hashKey, replaceEqualDeep, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { ChatListPayload, HealthPayload, Principal, Transcript } from "@nouride/wire";
 import { keepNow, keptNow, isBoolean, useKept } from "@/commons/hooks/use-kept";
+import { followAnswers, heldAnswer, holdAnswer, leaveAnswers } from "./answers";
 import { ApiError } from "./api.client";
 import { bundleVersion } from "./bundle";
+import { AROUND, askedOf, partsOf, placeAt, placeOf, transcriptKey, type ChatPlace, type Part } from "./chat-parts";
 import { dropChat, emptyStore, keepChat, keepFrame, keepOf, letGoOfStore, readStore, takeStore, type Held, type KeptParts, type Wanted } from "./device-store";
 import { accountIn, lastSession } from "./last-session";
-
-/** A conversation as its page names it: one agent's by its session, a room by its chat. */
-export interface ChatPlace {
-  sessionId?: string | undefined;
-  roomChatId?: string | undefined;
-}
-
-/** One answer of the daemon's: its name in the store, and where the page looks for it. */
-interface Part {
-  name: string;
-  key: QueryKey;
-}
-
-/** What is drawn around a conversation: the list of chats, the agents, and what the menu counts. */
-const FRAME: readonly Part[] = [
-  { name: "status", key: ["status"] },
-  { name: "chats", key: ["chat-list", "mine"] },
-  { name: "approvals", key: ["approvals"] },
-  { name: "access", key: ["access"] },
-  { name: "gateways", key: ["gateways"] },
-  { name: "drafts", key: ["skill-drafts"] },
-  { name: "steps", key: ["automations", "waiting"] },
-  { name: "missions", key: ["missions", "home"] },
-  { name: "proposals", key: ["memory-proposals"] },
-  { name: "knowledge", key: ["knowledge"] },
-  { name: "health", key: ["health"] },
-  { name: "commands", key: ["commands"] },
-];
-
-export const transcriptKey = ({ sessionId, roomChatId }: ChatPlace): QueryKey => (roomChatId ? ["transcript", "room", roomChatId] : ["transcript", sessionId]);
-
-/** What a conversation is drawn from. */
-function partsOf(place: ChatPlace): readonly Part[] {
-  const transcript = { name: "transcript", key: transcriptKey(place) };
-  if (place.roomChatId) return [transcript, { name: "room", key: ["rooms", place.roomChatId] }, { name: "pins", key: ["rooms", place.roomChatId, "pins"] }];
-  return [transcript, { name: "notes", key: ["notes", place.sessionId] }, { name: "choices", key: ["chat-choices", place.sessionId] }, { name: "artifact", key: ["active-artifact", place.sessionId] }];
-}
 
 /** Its name in the store, or none for a chat not begun. */
 function idOf({ sessionId, roomChatId }: ChatPlace): string | undefined {
   if (roomChatId) return `room ${roomChatId}`;
   return sessionId ? `session ${sessionId}` : undefined;
-}
-
-/** The conversation a transcript's key is of. */
-function placeOf(key: QueryKey): ChatPlace | null {
-  if (key[0] !== "transcript") return null;
-  const [, first, second] = key;
-  if (first === "room") return typeof second === "string" ? { roomChatId: second } : null;
-  return typeof first === "string" ? { sessionId: first } : null;
-}
-
-/** What an address of Chats opens, by itself: nothing for one that names no conversation; null for any other page. */
-function placeAt(pathname: string): ChatPlace | null {
-  const parts = /^\/dashboard\/chat(?:\/([^/]+))?(?:\/([^/]+))?(?:\/[^/]+)?\/?$/.exec(pathname);
-  if (!parts) return null;
-  const [, first, second] = parts;
-  try {
-    if (first && !second) return { sessionId: decodeURIComponent(first) };
-    return first === "room" && second ? { roomChatId: decodeURIComponent(second) } : {};
-  } catch {
-    return {};
-  }
 }
 
 const KEEP_CHATS = "nouride-keep-chats";
@@ -126,10 +70,11 @@ function stilled(name: string, data: unknown): unknown {
  */
 function draw(queryClient: QueryClient, parts: readonly Part[], kept: KeptParts | undefined): void {
   if (!kept) return;
-  for (const { name, key } of parts) {
+  for (const { name, key, path } of parts) {
     const part = kept[name];
     if (!part || queryClient.getQueryData(key) !== undefined) continue;
     queryClient.setQueryData(key, stilled(name, part.data), { updatedAt: part.at });
+    holdAnswer(path, part.data, part.mark);
     queryClient.getQueryCache().find({ queryKey: key, exact: true })?.invalidate();
     drawn.set(hashKey(key), part.at);
   }
@@ -146,7 +91,7 @@ function wantedFor(queryClient: QueryClient, places: readonly ChatPlace[], frame
 function drawHeld(queryClient: QueryClient, places: readonly ChatPlace[], wanted: Wanted, held: Held | null | undefined): void {
   if (wanted.frame) {
     framed = true;
-    draw(queryClient, FRAME, held?.frame);
+    draw(queryClient, AROUND, held?.frame);
   }
   for (const place of places) draw(queryClient, partsOf(place), held?.chats[idOf(place) ?? ""]);
   for (const id of wanted.chats) if (!held?.chats[id]) notKept.add(id);
@@ -177,6 +122,9 @@ export async function fillFromDevice(places: readonly ChatPlace[], { frame = fal
   drawHeld(queryClient, places, wanted, await inTime(readStore(wanted)));
 }
 
+/** Whether a conversation is to be asked for: the page reads, and has it not on screen yet. */
+export const toAsk = (place: ChatPlace): boolean => client !== null && !client.getQueryCache().find({ queryKey: transcriptKey(place), exact: true })?.isActive();
+
 /** Whether a query holds what was put there from this device, which the daemon has not answered for since. */
 const isCopy = (key: QueryKey, state: { data: unknown; dataUpdatedAt: number } | undefined): boolean => state?.data !== undefined && drawn.get(hashKey(key)) === state.dataUpdatedAt;
 
@@ -186,7 +134,7 @@ const isCopy = (key: QueryKey, state: { data: unknown; dataUpdatedAt: number } |
  */
 export function leaveCopies(queryClient: QueryClient): void {
   framed = false;
-  for (const { key } of FRAME) if (isCopy(key, queryClient.getQueryState(key))) void queryClient.resetQueries({ queryKey: key, exact: true });
+  for (const { key } of AROUND) if (isCopy(key, queryClient.getQueryState(key))) void queryClient.resetQueries({ queryKey: key, exact: true });
 }
 
 /** When what the page shows was read, while it is this device's copy, and whether it cannot be read again now. */
@@ -206,12 +154,16 @@ export function copyShown(queryClient: QueryClient, keys: readonly QueryKey[]): 
   return { at: Math.min(...copies.map((state) => state.dataUpdatedAt)), away };
 }
 
-/** What the page has of these answers, as it read them. */
+/** What the page has read of these answers. What is a copy still is in the store already, or was thrown away there since. */
 function held(queryClient: QueryClient, parts: readonly Part[]): KeptParts {
   const kept: KeptParts = {};
-  for (const { name, key } of parts) {
+  for (const { name, key, path } of parts) {
     const state = queryClient.getQueryState(key);
-    if (state?.data !== undefined) kept[name] = { data: state.data, at: state.dataUpdatedAt };
+    if (state?.data === undefined || isCopy(key, state)) continue;
+    // With the mark of the answer while it is that answer, word for word: something done on the page may have changed it.
+    const answer = heldAnswer(path);
+    const mark = answer && replaceEqualDeep(answer.data, state.data) === answer.data ? answer.mark : undefined;
+    kept[name] = { data: state.data, at: state.dataUpdatedAt, ...(mark ? { mark } : {}) };
   }
   return kept;
 }
@@ -237,13 +189,14 @@ const SETTLE_MS = 500;
  */
 export function keepOnDevice(queryClient: QueryClient): () => void {
   client = queryClient;
+  followAnswers(AROUND.map(({ path }) => path));
   const read = new Map<string, ChatPlace>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const write = () => {
     clearTimeout(timer);
     timer = undefined;
     if (keepsChats()) {
-      void keepFrame(held(queryClient, FRAME));
+      void keepFrame(held(queryClient, AROUND));
       for (const [id, place] of read) keepPlace(queryClient, place, id);
     }
     read.clear();
@@ -252,15 +205,18 @@ export function keepOnDevice(queryClient: QueryClient): () => void {
     const { query } = event;
     const place = placeOf(query.queryKey);
     const id = place ? idOf(place) : undefined;
+    // What a conversation is answered is held while the page has the conversation.
+    if (place && event.type === "added") followAnswers(askedOf(place).map(({ path }) => path));
     if (event.type === "removed") {
       drawn.delete(query.queryHash);
       if (id) notKept.delete(id);
+      if (place) leaveAnswers(askedOf(place).map(({ path }) => path));
     }
     if (event.type !== "updated") return;
     // What was put there from this device says nothing new of itself.
     if (event.action.type === "success" && !event.action.manual) {
       const install = query.queryKey[0] === "health" ? (query.state.data as HealthPayload).install : undefined;
-      if (install) void keepOf(install);
+      if (install) void keepOf({ install });
       if (place && id) {
         read.set(id, place);
         timer ??= setTimeout(write, SETTLE_MS);

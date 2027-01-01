@@ -94,9 +94,11 @@ describe("the Missions page, as an admin", () => {
         await eventually(() => cards(host).length > 0, 3_000, "the missions");
         const picker = dropdown(host, PICKER);
         seen.holds = picker.holds();
-        const before = picker.button()!.previousElementSibling;
+        const before = picker.button()!.closest(".contents")!.previousElementSibling;
         seen.beside = before?.tagName === "LABEL" && before.querySelector('input[type="search"]') !== null;
-        seen.options = await picker.open();
+        await picker.open();
+        await eventually(() => picker.offered().length > 2, 3_000, "the people, read as the list is opened");
+        seen.options = picker.offered();
         seen.tags = whose(host).map((row) => row[2]);
       });
     } finally {

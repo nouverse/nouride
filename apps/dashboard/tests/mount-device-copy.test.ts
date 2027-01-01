@@ -5,125 +5,13 @@
  * account, an account that is an admin no more, a conversation deleted here or elsewhere, and the person's own choice.
  */
 
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import type { ChatListPayload, ChatTurn, Transcript } from "@nouride/wire";
-import { borrowedGlobals } from "./borrowed-globals.ts";
-import { fakeIndexedDb, type FakeIndexedDb } from "./fake-indexed-db.ts";
+import { expect, test } from "bun:test";
 import { AT_REST, card, floatButton } from "./floating-chat-harness.ts";
-import { answer, dom, renderPage, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
+import { before, box, browser, calm, farAway, forgetShape, line, LIST, NOTHING, ok, open, put, putAway, READ, readOnce, says, SHAPE, shapeDrawn, transcript, turn, useKeptChats } from "./kept-chats-harness.ts";
+import { answer, dom, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
-useMountHarness();
-
-const lent = borrowedGlobals();
-let browser: FakeIndexedDb;
-let stop: (() => void) | undefined;
-let near: typeof fetch;
-
-beforeEach(async () => {
-  browser = fakeIndexedDb();
-  lent.borrow({ indexedDB: browser.indexedDB });
-  (await import("@/commons/lib/device-store")).letGoOfStore();
-  near = globalThis.fetch;
-});
-afterEach(() => {
-  globalThis.fetch = near;
-  stop?.();
-  stop = undefined;
-  lent.giveBack();
-});
-
-const ok = (body: unknown) => ({ status: 200, body });
-const TRANSCRIPT = WIRE["/sessions/ses_1/turns"] as Transcript;
-const TURN = TRANSCRIPT.turns[0]!;
-const turn = (id: string, reply: string): ChatTurn => ({ ...TURN, id, prompt: `asked ${id}`, reply, startedAt: Date.now() - 60_000, endedAt: Date.now() - 55_000 });
-const transcript = (...turns: ChatTurn[]): Transcript => ({ ...TRANSCRIPT, turns });
-const NOTHING = { session: null, earlier: [], turns: [], events: [], room: null, messages: [] };
-const LIST: ChatListPayload = {
-  gone: [],
-  agents: [{ agentId: "nouva", sessionId: "ses_1", at: Date.now() - 55_000, last: { from: "agent", name: "nouva", text: "the last line" }, working: true, helpers: 2 }],
-  rooms: [{ chatId: "room_1", title: "Launch", members: ["nouva"], at: Date.now() - 50_000, last: { from: "agent", name: "nouva", text: "in the room" }, working: false, untagged: "nouva" }],
-  groups: [{ platform: "telegram", chatId: "-100", name: "Nouverse Office", agents: ["nouva"], sessions: [{ agentId: "nouva", sessionId: "ses_g1", gatewayId: "telegram:nouva" }], at: Date.now() - 40_000, working: false, people: 1 }],
-};
-const ROOM = { gatewayId: "web:dashboard", chatId: "room_1", title: "Launch", createdAt: 1, untagged: "nouva", members: [{ agentId: "nouva", addedAt: 1 }] };
-const READ = {
-  "/chat-list": ok(LIST),
-  "/sessions/ses_1/turns": ok(transcript(turn("t1", "kept words"))),
-  "/sessions/ses_1/live": ok({ turn: null, jobs: [] }),
-  "/sessions/ses_2/turns": ok({ ...transcript(turn("t2", "the other chat's words")), session: { ...TRANSCRIPT.session, id: "ses_2", chatId: "web-2" } }),
-  "/sessions/ses_2/live": ok({ turn: null, jobs: [] }),
-  "/sessions/ses_2/notes": ok(WIRE["/sessions/ses_1/notes"]),
-  "/sessions/ses_g1/turns": ok({ ...transcript(turn("t3", "said in the group")), session: { ...TRANSCRIPT.session, id: "ses_g1", chatId: "-100", gatewayId: "telegram:nouva" } }),
-  "/rooms/room_1": ok({ room: ROOM }),
-  "/rooms/room_1/turns": ok({ ...NOTHING, room: ROOM, turns: [turn("t4", "answered in the room")] }),
-  "/rooms/room_1/live": ok({ turns: [], jobs: [] }),
-};
-
-const SHAPE = '[aria-busy="true"][aria-label="loading"]';
-/** Whether a loading shape was drawn at all since the page was opened, for however short a time. */
-let shapeDrawn = false;
-/** What was put on the page from this browser before it was drawn, of what every page of Chats is drawn with. */
-let put: unknown[] = [];
-/** The page opened in this browser as `main.tsx` opens it: what was kept is put on it first. */
-async function open(path: string, interact: (host: HTMLElement, app: MountedApp) => Promise<void>): Promise<void> {
-  const { drawFromDevice, keepOnDevice } = await import("@/commons/lib/device-copy");
-  stop?.();
-  shapeDrawn = false;
-  const watch = new MutationObserver((changes) => {
-    for (const node of changes.flatMap((change) => [...change.addedNodes])) if (node.nodeType === 1) shapeDrawn ||= (node as Element).matches(SHAPE) || (node as Element).querySelector(SHAPE) !== null;
-  });
-  watch.observe(dom.document.body as unknown as Node, { childList: true, subtree: true });
-  try {
-    await renderPage(path, interact, async (queryClient) => {
-      stop = keepOnDevice(queryClient);
-      await drawFromDevice(queryClient, `/dashboard${path}`);
-      put = ["status", "approvals", "access"].filter((name) => queryClient.getQueryData([name]) !== undefined);
-    });
-  } finally {
-    watch.disconnect();
-  }
-}
-/** Opened once near its Nouride and read, so that this browser keeps it. */
-const readOnce = (path: string, words: string) =>
-  open(path, async () => {
-    answer(READ);
-    await eventually(() => browser.found().includes(words) && browser.rows("page").length === 2, 3_000, "what was read, kept");
-  });
-const before = async (path = "/chat/ses_1", words = "kept words") => {
-  answer(READ);
-  await readOnce(path, words);
-};
-
-/** Nothing crosses the link until `arrives`: a page far from its Nouride, whose questions are on their way. */
-function farAway(): { arrives: () => void; asked: string[] } {
-  const asked: string[] = [];
-  let arrives = () => {};
-  const crossed = new Promise<void>((resolve) => (arrives = resolve));
-  globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-    asked.push(new URL(String(input instanceof Request ? input.url : input), "http://localhost").pathname);
-    await crossed;
-    return near(input, init);
-  }) as typeof fetch;
-  return { arrives, asked };
-}
-
-/** The page put away, which is the last it is told: what it read and had not written down yet is written now. */
-async function putAway(): Promise<void> {
-  Object.defineProperty(dom.document, "visibilityState", { value: "hidden", configurable: true });
-  dom.document.dispatchEvent(new dom.Event("visibilitychange"));
-  Object.defineProperty(dom.document, "visibilityState", { value: "visible", configurable: true });
-  await browser.quiet();
-}
-
-/** Once the page has asked for nothing for a while: what it was going to ask for has been asked. */
-async function calm(app: MountedApp): Promise<void> {
-  let still = 0;
-  await eventually(() => (still = app.queryClient.isFetching() === 0 ? still + 1 : 0) > 5, 3_000, "a page that asks for nothing more");
-}
-
-const line = (host: HTMLElement) => host.querySelector("[data-chat-status], [data-from-device]")?.textContent ?? "";
-const says = (host: HTMLElement, words: string) => (host.textContent ?? "").includes(words);
-const box = (host: HTMLElement) => host.querySelector("textarea") !== null;
+useKeptChats();
 
 test("a conversation read before is there before the daemon has answered anything, with its list, and says it is as of then", async () => {
   await before();
@@ -136,7 +24,7 @@ test("a conversation read before is there before the daemon has answered anythin
     expect(box(host)).toBe(true);
     expect(line(host)).toMatch(/^As of .+ · updating$/);
     // It was asked for all the same, and its answer takes the copy's place.
-    expect(far.asked).toContain("/api/control/sessions/ses_1/turns");
+    expect(far.asked).toContain("/api/control/chat/open");
     answer({ ...READ, "/sessions/ses_1/turns": ok(transcript(turn("t1", "kept words"), turn("t9", "written since"))) });
     far.arrives();
     await eventually(() => says(host, "written since") && host.querySelector("[data-from-device]") === null, 3_000, "the daemon's answer in the copy's place");
@@ -211,7 +99,7 @@ test.each([
   farAway();
   await open(from, async (host, app) => {
     await eventually(() => host.querySelector("main") !== null, 2_000, "the page gone from");
-    shapeDrawn = false;
+    forgetShape();
     const wasBlank = ever(host, blank);
     app.navigate("/chat/ses_2");
     await eventually(() => says(host, "the other chat's words") && says(host, "the last line"), 3_000, "the other conversation, beside its list");
@@ -227,7 +115,7 @@ test("the chat over another page draws a conversation read before the same way",
   await open("/agents", async (host) => {
     await eventually(() => floatButton(host) !== null, 3_000, "the chat's button");
     answer({ ...READ, ...AT_REST, "/sessions/ses_1/turns": { ...ok(null), hold: true } });
-    shapeDrawn = false;
+    forgetShape();
     floatButton(host)!.click();
     await eventually(() => card()?.textContent?.includes("kept words") === true, 3_000, "the conversation");
     // The panel's own list is read first, near its Nouride: what is drawn under its bar is not a shape that gives way.
@@ -258,7 +146,7 @@ test("a room is read once as it opens, though its row in the list moved since th
     far.arrives();
     await eventually(() => host.querySelector("[data-from-device]") === null, 3_000, "the daemon's answer");
     await calm(app);
-    expect(far.asked.filter((path) => path === "/api/control/rooms/room_1/turns")).toHaveLength(1);
+    expect(far.asked.filter((path) => ["/api/control/chat/open", "/api/control/rooms/room_1/turns"].includes(path))).toHaveLength(1);
   });
 });
 

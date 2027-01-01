@@ -11,7 +11,7 @@
  * "this is not on" only delays the rest.
  */
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import type { MissionView } from "@nouride/wire";
 import { couldNotRead } from "@/commons/lib/held-read";
@@ -64,19 +64,7 @@ export function useNeedsYou(): NeedsYou {
   const operator = canWrite(useReader());
   const proposals = useQuery({ queryKey: ["memory-proposals"], queryFn: api.memoryProposals, enabled: operator, refetchInterval: 60_000, retry: false });
   const knowledge = useQuery({ queryKey: ["knowledge"], queryFn: api.knowledge, enabled: operator, refetchInterval: 60_000, retry: false });
-  const collections = (knowledge.data?.collections ?? []).filter((collection) => !collection.archived);
-  const pending = useQueries({
-    queries: collections.map((collection) => ({
-      queryKey: ["knowledge-pending", collection.id],
-      queryFn: () => api.pendingDocuments(collection.id),
-      enabled: operator,
-      refetchInterval: 60_000,
-      retry: false,
-    })),
-  });
-  const documents = collections
-    .map((collection, at) => ({ collection: collection.id, name: collection.name, count: pending[at]?.data?.pending.length ?? 0 }))
-    .filter((one) => one.count > 0);
+  const documents = (knowledge.data?.collections ?? []).flatMap(({ id, name, waiting }) => (waiting ? [{ collection: id, name, count: waiting }] : []));
   const counts = {
     approvals: approvals.data?.pending?.length ?? 0,
     missions: missionsWaiting(missions.data?.missions ?? []).length,
@@ -87,7 +75,7 @@ export function useNeedsYou(): NeedsYou {
   };
   const waitingDocuments = operator ? documents : [];
   const total = counts.approvals + counts.missions + counts.steps + counts.requests + counts.skills + counts.facts + waitingDocuments.reduce((sum, one) => sum + one.count, 0);
-  const unread = [approvals, missions, waitingSteps, access, drafts, proposals, knowledge, ...pending].find(couldNotRead)?.error ?? null;
+  const unread = [approvals, missions, waitingSteps, access, drafts, proposals, knowledge].find(couldNotRead)?.error ?? null;
   return { ...counts, documents: waitingDocuments, total, unread };
 }
 

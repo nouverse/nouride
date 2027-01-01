@@ -36,13 +36,15 @@ const named = (name: string) => Object.assign(new Error(name), { name });
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 const copied = <T>(value: T): T => structuredClone(value);
 
+type KeptRow = { id: string } & Record<string, unknown>;
+
 export interface FakeIndexedDb {
   indexedDB: IDBFactory;
   /** A browser that refuses: to open at all, by throwing or by an error, or to write (it is out of room). */
   refuses: { open?: "throws" | "fails"; write?: boolean; never?: boolean };
   /** Every row of every table, as text: what somebody who looks into the browser's storage finds. */
   found(): string;
-  rows(table: string): { id: string }[];
+  rows(table: string): KeptRow[];
   /** Once everything asked of it so far is done, and what that led to asking. */
   quiet(): Promise<void>;
   /** The connections ended under the pages, as a browser that put them away does, with or without a word of it. */
@@ -198,7 +200,7 @@ export function fakeIndexedDb(): FakeIndexedDb {
     indexedDB: indexedDB as unknown as IDBFactory,
     refuses,
     found: () => JSON.stringify(tables().map(([name, table]) => [name, [...table.rows.values()]])),
-    rows: (wanted) => tables().flatMap(([name, table]) => (name === wanted ? ([...table.rows.values()] as { id: string }[]) : [])),
+    rows: (wanted) => tables().flatMap(([name, table]) => (name === wanted ? ([...table.rows.values()] as KeptRow[]) : [])),
     async quiet() {
       for (let times = 0; times < 10; times++) {
         await turn();

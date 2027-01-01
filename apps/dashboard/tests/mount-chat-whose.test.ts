@@ -62,10 +62,11 @@ describe("the chat list", () => {
       label = trigger(host)!.getAttribute("aria-label");
       lists = tablists(host);
       // In the search's row, right after it: not a row of its own under it.
-      const before = trigger(host)!.previousElementSibling;
+      const before = trigger(host)!.closest(".contents")!.previousElementSibling;
       sameRow = before?.tagName === "LABEL" && before.querySelector(':scope > input[type="search"]') !== null;
       trigger(host)!.click();
-      await eventually(() => offered().length > 0, 3_000, "the list");
+      // Who there is to pick is read as the list is opened, under what is there at once.
+      await eventually(() => offered().length > 2, 3_000, "the list, with the people");
       list = offered();
       choose("Everyone");
       await eventually(() => (host.querySelector('aside[aria-label="Chats"]')?.textContent ?? "").includes("Not known"), 3_000, "everyone's");

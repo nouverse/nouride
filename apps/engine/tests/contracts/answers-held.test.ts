@@ -15,6 +15,7 @@ const READ_WHOLE = /\.(?:text|json|arrayBuffer|blob|bytes|formData)\(\)/g;
 const THIS_INSTALL = "this install's own daemon answers";
 const REQUEST = "a request's own body, which the server holds to a size";
 const FILE = "a file, or a part of one, whose size is known";
+const OWN = "a route's own answer, which is in memory whole already";
 const RELEASES = "the channel this install takes its program from, by a package that imports the runtime alone";
 
 const READERS: Record<string, readonly [count: number, what: string]> = {
@@ -23,9 +24,11 @@ const READERS: Record<string, readonly [count: number, what: string]> = {
   "apps/engine/src/modules/external-agents/login.ts": [1, "a terminal's screen"],
   "apps/engine/src/modules/jobs/jobs.store.ts": [1, FILE],
   "apps/engine/src/modules/tools/builtins/read-image.ts": [2, FILE],
+  "apps/engine/src/modules/web/control/marks.ts": [1, OWN],
   "apps/engine/src/modules/web/control/mission-sent.ts": [1, REQUEST],
   "apps/engine/src/modules/web/control/payloads.ts": [1, REQUEST],
   "apps/engine/src/modules/web/control/routes/appliance.ts": [1, REQUEST],
+  "apps/engine/src/modules/web/control/routes/chat-open.ts": [1, OWN],
   "apps/engine/src/modules/web/control/routes/chat.ts": [1, REQUEST],
   "apps/engine/src/modules/web/control/routes/knowledge.ts": [1, REQUEST],
   "apps/engine/src/modules/web/control/routes/mission-inputs.ts": [1, REQUEST],

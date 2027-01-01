@@ -81,9 +81,13 @@ export function useEventStream(input: { chatId?: string; gatewayId?: string; wak
     return () => window.removeEventListener("pageshow", back);
   }, []);
 
-  // Looked at again: a refused stream is tried at once rather than when its backoff says, and the poll catches up.
+  // Looked at again: a refused stream is tried at once rather than when its backoff says, and the poll catches up. Not
+  // as it is opened, when the conversation's first look is on its way already.
+  const hidden = useRef(false);
   useEffect(() => {
-    if (!visible) return;
+    const again = hidden.current && visible;
+    hidden.current = !visible;
+    if (!again) return;
     reopenIn.current = REOPEN_MS;
     wake.current();
   }, [visible]);
