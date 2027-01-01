@@ -9,14 +9,16 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
 import { PACK_FIELDS } from "@nouride/persona";
 import { sessionIdFor } from "@nouride/shared";
 import type { Stores } from "@/boot/stores.ts";
 import { alertsMoved, bindingsMoved } from "@/boot/chat-moves.ts";
+import { openAndMigrate } from "@/db/index.ts";
 import { describeConfig } from "@/modules/config/schema.ts";
+import { NotesStore } from "@/modules/notes/store.ts";
 import { tempDir } from "../helpers.ts";
 import { filesUnder, GROUP, installWithMovedGroup, MOVE, OTHER_GROUP, startOn, SUPERGROUP, TALKERS } from "./fixtures/moved-chat.ts";
 
@@ -114,6 +116,39 @@ describe("a group that became a supergroup, at the next start", () => {
     const after = filesUnder(root);
     const own = (files: Record<string, string>) => Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith("data/nouride.db")));
     expect(own(after)).toEqual(own(before));
+  });
+
+  test("takes along the notes and files of an agent nobody spoke to there for months, and of one whose pack is gone", async () => {
+    const iris = TALKERS[1]!;
+    const quiet = await install();
+    const db = await openAndMigrate(join(quiet, "data/nouride.db"));
+    db.prepare("DELETE FROM sessions WHERE agent_id = 'iris'").run();
+    db.close();
+    const gone = await install();
+    removePath(join(gone, "agents/iris"));
+    for (const [root, talked] of [[quiet, 0], [gone, 2]] as const) {
+      const stores = await start(root);
+      expect(kept(stores, iris, SUPERGROUP)).toMatchObject({ talked, files: 1, notes: ["first's task"] });
+      expect(kept(stores, iris, GROUP)).toEqual(NOTHING);
+    }
+  });
+
+  test.skipIf(process.getuid?.() === 0)("notes that cannot be read, under either id, are left where they are, and go along at the start that can read them", async () => {
+    const root = await install(true);
+    const nova = TALKERS[0]!;
+    const its = [GROUP, SUPERGROUP].map((chatId) => new NotesStore(join(root, "data/notes")).pathOf({ ...nova, chatId }).notes);
+    for (const closed of its) {
+      const words = readFileSync(closed, "utf8");
+      chmodSync(closed, 0);
+      const stores = await startOn(root);
+      expect(stores.chatMoves.unfinished()).toHaveLength(1);
+      stores.db.close();
+      chmodSync(closed, 0o600);
+      expect(readFileSync(closed, "utf8")).toBe(words);
+    }
+    const stores = await start(root);
+    expect(kept(stores, nova, SUPERGROUP).notes).toEqual(["first's task", "since's task"]);
+    expect(stores.chatMoves.unfinished()).toEqual([]);
   });
 
   test("stopped at any of its steps, the next start ends where one that nothing stopped does", async () => {

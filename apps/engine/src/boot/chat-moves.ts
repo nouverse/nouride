@@ -83,10 +83,11 @@ function chatRenamed({ platform, from, to }: PlatformMove): ChatRename {
  * in a folder named after the conversation, and its notes. The rows that name a file there are renamed before its
  * folder is, so a folder still under the old id is the sign of a move that stopped.
  */
-async function moveFiles({ config, db, kept }: MoveInput, { platform, from, to }: PlatformMove): Promise<void> {
+async function moveFiles(input: MoveInput, { platform, from, to }: PlatformMove): Promise<void> {
+  const { config, db, kept } = input;
   const paths = new MovedPaths(db);
   const notes = new NotesStore(join(config.daemon.dataDir, "notes"));
-  for (const { agentId, gatewayId } of conversationsIn(db, platform, to)) {
+  for (const { agentId, gatewayId } of whoTalked(input, platform, to)) {
     const [was, now] = [from, to].map((chatId) => ({ agentId, gatewayId, chatId })) as [Conversation, Conversation];
     for (const folderOf of [(key: Conversation) => attachmentsOf(kept.attachments, key), (key: Conversation) => spillFolder(kept.toolOutput, { agentId, sessionId: sessionIdFor(key) })]) {
       const [old, own] = [folderOf(was), folderOf(now)];
@@ -103,6 +104,19 @@ interface Conversation {
   gatewayId: string;
   chatId: string;
 }
+
+/**
+ * Whose files and notes to look for: of who has a conversation in the chat, and of each agent there is on each of the
+ * platform's connections, whose notes are kept for longer than a conversation nobody goes on with.
+ */
+function whoTalked({ config, db }: MoveInput, platform: string, chatId: string): Omit<Conversation, "chatId">[] {
+  const connections = config.gateways.filter((gateway) => gateway.platform === platform);
+  const may = packsOf(config).flatMap((agentId) => connections.map(({ id }) => ({ agentId, gatewayId: id })));
+  return [...new Map([...conversationsIn(db, platform, chatId), ...may].map((one) => [`${one.agentId} ${one.gatewayId}`, one])).values()];
+}
+
+/** The agents there are, by their packs' folders: none of them has loaded yet. */
+const packsOf = ({ daemon: { agentsDir } }: GlobalConfig): string[] => (dirExists(agentsDir) ? listDir(agentsDir) : []).filter((entry) => entry.isDirectory).map((entry) => entry.name);
 
 /** A folder's files in another, each under its own name: one that is there by that name already is the same file, and stays. */
 function moveInto(from: string, to: string): void {
@@ -122,9 +136,8 @@ function moveInto(from: string, to: string): void {
 /** The chat by its new id in `config.toml` and in every pack. Answers the files that could not be written. */
 async function renameInConfig({ config, configPath }: MoveInput, move: PlatformMove): Promise<string[]> {
   const written = async (path: string, edit: () => Promise<{ ok: boolean }>) => ((await edit().catch(() => ({ ok: false }))).ok ? [] : [path]);
-  const packs = (dirExists(config.daemon.agentsDir) ? listDir(config.daemon.agentsDir) : [])
-    .filter((entry) => entry.isDirectory)
-    .map((entry) => join(config.daemon.agentsDir, entry.name, "config.toml"))
+  const packs = packsOf(config)
+    .map((agentId) => join(config.daemon.agentsDir, agentId, "config.toml"))
     .filter((path) => statFile(path)?.isDirectory === false);
   const failed = [
     await written(configPath, () => editDaemonConfig(configPath, config, (source) => alertsMoved(source, move))),

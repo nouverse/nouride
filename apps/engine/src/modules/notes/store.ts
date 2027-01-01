@@ -233,12 +233,13 @@ export class NotesStore {
   /**
    * A conversation whose chat has another id from now on: its notes go with it. Where there are notes under both, they
    * become one set: every task, and of two with one title the one under the new id, as of the plan. Stopped halfway and
-   * run again, it ends the same.
+   * run again, it ends the same. Throws where a file of either cannot be read: taken as empty, it would be removed.
    */
   async moveChat(from: NotesKey, to: NotesKey): Promise<void> {
     const [was, now] = [this.base(from), this.base(to)];
     const ENDS = ["md", "json", "prev.md", "archive.md"];
     if (!ENDS.some((end) => fileExistsSync(`${was}.${end}`))) return;
+    for (const path of [was, now].flatMap((base) => ENDS.map((end) => `${base}.${end}`))) if (fileExistsSync(path)) readTextFileSync(path);
     const [older, newer] = [this.record(from), this.record(to)];
     const since = this.tasks(to);
     const tasks = [...this.tasks(from).filter((task) => !since.some((one) => sameTitle(one.title, task.title))), ...since];
